@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M0 — Dasar Aman** — SELESAI (WP-0.1 … WP-0.5). Lanjut **M1 — Otorisasi & Isolasi**, mulai dari **WP-1.1**.
+**M1 — Otorisasi & Isolasi** — BERJALAN (WP-1.1 selesai). Lanjut **WP-1.2**.
 
 ## Status WP
 
@@ -19,7 +19,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-0.3 | M0 | T-003 | DONE | [1796809735](../1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md) | Produksi: Swagger 404, body 3 MiB → 413, timeout 60 dtk, header keamanan |
 | WP-0.4 | M0 | T-104, T-124, T-200 | DONE | [1796810079](../1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md) | Dokumentasi akar sinkron 34 kode modul; skema manifest v1 punya lokasi tetap + kebijakan versi |
 | WP-0.5 | M0 | T-220, T-226 | DONE | [1796810080](../1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md) | Daftar hutang beku (45 FK, 21 SQL lintas modul); `db_lint.py` di CI |
-| WP-1.1 | M1 | T-010, T-011, T-015 | TODO | — | — |
+| WP-1.1 | M1 | T-010, T-011, T-015 | DONE | [1796811624](../1796811624_WP11_IZIN_DAN_KONTEKS_PORTAL.md) | `Permission` + `require_permission`; 29 rute modul staf menolak konteks wali/siswa; harness 12 kasus peran |
 | WP-1.2 | M1 | T-012, T-013, T-014 | TODO | — | — |
 | WP-1.3 | M1 | T-016 | TODO | — | — |
 | WP-1.4 | M1 | T-022, T-023 | TODO | — | — |
@@ -72,3 +72,4 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | 2026-12-09T16:48:54+07:00 | AI agent | WP-0.3 | Swagger hanya non-produksi (404 di produksi), body limit 2 MiB (413), timeout 60 dtk (408), header keamanan gateway + CSP web | `docs/1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md` |
 | 2026-12-09T16:54:40+07:00 | AI agent | WP-0.4 | GLOSARIUM/BRD/PRD/SRS/arsitektur disinkronkan ke 34 kode modul; status fase; lokasi tetap + kebijakan versi skema manifest v1 | `docs/1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md` |
 | 2026-12-09T16:54:40+07:00 | AI agent | WP-0.5 | Daftar hutang modularitas DB dibekukan (45 FK, 21 SQL, 5 tanpa RLS, 129 tanpa FORCE, 0 uang pecahan, 4 migrasi campur); `db_lint.py` di CI; uji negatif lulus | `docs/1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md` |
+| 2026-12-09T17:20:24+07:00 | AI agent | WP-1.1 | `Permission`/`ROLE_GRANTS`/`require_permission`; `RouteAudience` pada `module_guard` (29 rute staf); tabel §4.0 diuji identik dengan kode; harness 12 kasus peran di `backend/tests/authz`; 144 test lulus | `docs/1796811624_WP11_IZIN_DAN_KONTEKS_PORTAL.md` |

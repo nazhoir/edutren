@@ -20,12 +20,13 @@ Otorisasi berlapis:
    - `require_roles(&auth, ALLOWED)` → `ROLE_NOT_ALLOWED` (FR-CORE-01). Dipakai di `mod-wallet` dan `mod-sign` (jumlah total referensi di crate modul: 11 baris).
    - `require_superadmin` untuk operasi instance (`module_artifacts`, dll.).
    - `module_guard`: entitlement modul, pembatasan `PPDB_APPLICANT`, dan pemasangan dependensi.
-   - Konteks **wali** dan **siswa** ditolak untuk aksi tertentu (`ROLE_NOT_ALLOWED`, "Konteks wali atau siswa tidak dapat menjalankan aksi ini"). Nama role wali dan siswa **Perlu Klarifikasi** (tidak tercantum di konstanta yang dibaca).
+   - `require_permission(&auth, Permission::X)` (WP-1.1) membaca `ROLE_GRANTS` di `postren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
+   - Konteks **wali** dan **siswa** ditolak `require_permission` untuk semua izin selain `PORTAL_SELF`, dan ditolak seluruh rute staf oleh `module_guard(... RouteAudience::Staff)` (WP-1.1). Role string `GUARDIAN`/`STUDENT` dipetakan di `auth/mod.rs:1313-1314`.
 5. **RLS PostgreSQL**: pembatas data per scope (`postren_scope_allowed`), independen dari role.
 
 ### 1.1 Temuan otorisasi [AKTUAL]
 
-- Dari **179 endpoint tulis** pada crate modul (303 pasangan endpoint-method; lihat `07-endpoint-inventory.md`), hanya **10** yang ber-guard peran: `approvals/decide` (peran per langkah), `sign` (2), dan `wallet` (7). **169 endpoint tulis hanya dibatasi autentikasi, `module_guard`, dan filter scope.** Konteks `Guardian`/`Student` hanya ditolak oleh `require_roles`; `module_guard` tidak menolaknya.
+- Dari **179 endpoint tulis** pada crate modul (303 pasangan endpoint-method; lihat `07-endpoint-inventory.md`), hanya **10** yang ber-guard peran: `approvals/decide` (peran per langkah), `sign` (2), dan `wallet` (7). **169 endpoint tulis hanya dibatasi autentikasi, `module_guard`, dan filter scope.** Konteks `Guardian`/`Student` kini ditolak seluruh rute staf oleh `module_guard` (`RouteAudience::Staff`, WP-1.1) dan oleh `require_roles`/`require_permission`.
 - Contoh terverifikasi: `create_account` (`mod-accounting/src/lib.rs:87`) membuat akun kas tanpa `require_roles`. Pengguna dengan konteks aktif yang memiliki modul `accounting` dapat membuat akun, apa pun role-nya (selain pembatasan `PPDB_APPLICANT`).
 - Konsekuensi: aksi HR, keuangan, dan akademik pada sebagian besar modul hanya dibatasi oleh **apakah modul aktif** dan **apakah pengguna masuk ke scope tersebut**.
 - Status: **Critical (C-01)**. Verifikasi per endpoint dengan daftar uji ada di `05-gap-and-recommendations.md` bagian 7.
@@ -43,8 +44,8 @@ Otorisasi berlapis:
 | Pimpinan | `HEAD`, `KEPALA` | Approver tahap | Terverifikasi |
 | Akademik | `TEACHER`, `GURU`, `STAFF` | Pengajar dan staf | Terverifikasi |
 | PPDB_APPLICANT | `RESTRICTED_ROLES` | Calon siswa/pendaftar | Terverifikasi |
-| Wali | pesan `ROLE_NOT_ALLOWED` | Orang tua/wali siswa | **Perlu Klarifikasi** nama role |
-| Siswa | pesan `ROLE_NOT_ALLOWED` | Peserta didik | **Perlu Klarifikasi** nama role |
+| Wali | role `GUARDIAN`, konteks `Guardian` | Orang tua/wali siswa | Terdefinisi (WP-1.1; hanya `PORTAL_SELF`) |
+| Siswa | role `STUDENT`, konteks `Student` | Peserta didik | Terdefinisi (WP-1.1; hanya `PORTAL_SELF`) |
 | Pegawai (diri sendiri) | Implisit (`employee_id` = pengguna) | Pengajuan cuti, klaim | **Perlu Klarifikasi** hubungan user ↔ employee |
 
 Persona di `docs/02-product/user-personas.md` (Yayasan, SDM, Akuntansi, Koperasi/Gudang, Asrama, Kursus Mandiri, Humas, Pengajar, Wali) belum semuanya dipetakan ke role string. **Rekomendasi**: tetapkan tabel pemetaan persona → role → permission.
@@ -76,6 +77,40 @@ Legenda sel:
 - **(rek)** = rekomendasi, belum ada di kode.
 
 Kolom role: ADM = ADMIN, FIN = FINANCE family, HR = HR family, ACD = akademik (TEACHER/GURU/STAFF), PIM = HEAD/KEPALA, KSR = CASHIER/KASIR, PPDB = PPDB_APPLICANT, WLI = wali, SIS = siswa, SUP = superadmin.
+
+### 4.0 Matriks kanonik role → permission (dibaca uji)
+
+Tabel ini adalah sumber tunggal untuk `ROLE_GRANTS` di `backend/crates/postren-core/src/permissions.rs`.
+Uji `role_grants_match_document` membaca tabel ini dan gagal bila kode dan dokumen berbeda;
+tambahkan atau ubah baris di kedua tempat sekaligus.
+
+Permission: `MANAGE`, `APPROVE`, `FINANCE_READ`, `FINANCE_WRITE`, `HR_READ`, `HR_WRITE`,
+`ACADEMIC_READ`, `ACADEMIC_WRITE`, `COUNSELING_READ`, `CONTENT_PUBLISH`, `PORTAL_SELF`.
+Konteks wali/siswa hanya boleh `PORTAL_SELF`; permission staf ditolak `require_permission`
+dan seluruh rute staf ditolak `module_guard` dengan `RouteAudience::Staff` (T-010, T-011).
+
+| Role | Permission |
+|---|---|
+| ADMIN | MANAGE, APPROVE, FINANCE_READ, FINANCE_WRITE, HR_READ, HR_WRITE, ACADEMIC_READ, ACADEMIC_WRITE, COUNSELING_READ, CONTENT_PUBLISH |
+| TREASURER | FINANCE_READ, FINANCE_WRITE |
+| BENDAHARA | FINANCE_READ, FINANCE_WRITE |
+| FINANCE | FINANCE_READ, FINANCE_WRITE |
+| CASHIER | FINANCE_READ, FINANCE_WRITE |
+| KASIR | FINANCE_READ, FINANCE_WRITE |
+| HR | HR_READ, HR_WRITE |
+| SDM | HR_READ, HR_WRITE |
+| PRINCIPAL | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
+| HEAD | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
+| KEPALA | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
+| COUNSELOR | COUNSELING_READ, ACADEMIC_READ |
+| BK | COUNSELING_READ, ACADEMIC_READ |
+| TEACHER | ACADEMIC_READ, ACADEMIC_WRITE |
+| GURU | ACADEMIC_READ, ACADEMIC_WRITE |
+| STAFF | ACADEMIC_READ, ACADEMIC_WRITE |
+| HUMAS | CONTENT_PUBLISH |
+| PUBLISHER | CONTENT_PUBLISH |
+| GUARDIAN | PORTAL_SELF |
+| STUDENT | PORTAL_SELF |
 
 ### 4.1 Governance & Core
 

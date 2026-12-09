@@ -9,6 +9,7 @@ pub mod module_artifacts;
 pub mod module_host;
 pub mod module_placement;
 pub mod org;
+pub mod permissions;
 pub mod registry;
 pub mod state;
 

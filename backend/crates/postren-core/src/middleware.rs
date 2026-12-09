@@ -242,6 +242,26 @@ pub fn has_restricted_role(auth: &AuthContext) -> bool {
         .is_some_and(|role| RESTRICTED_ROLES.iter().any(|token| role.contains(token)))
 }
 
+/// Siapa yang boleh memakai satu rute modul. Rute staf menolak konteks wali/siswa
+/// (FR-CORE-01, T-011), rute portal hanya melayani data milik sendiri.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteAudience {
+    Staff,
+    Portal,
+}
+
+impl RouteAudience {
+    pub fn admits(self, auth: &AuthContext) -> bool {
+        match self {
+            Self::Staff => !matches!(
+                auth.ctx_type,
+                Some(ContextScopeType::Guardian | ContextScopeType::Student)
+            ),
+            Self::Portal => true,
+        }
+    }
+}
+
 /// Portal contexts (guardian and student) never reach staff-only actions, whatever
 /// their role code says.
 pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppError> {
@@ -377,10 +397,19 @@ pub async fn load_entitlement(
 pub async fn module_guard(
     State(state): State<AppState>,
     auth: AuthContext,
+    audience: RouteAudience,
     module: ModuleCode,
     req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
+    if !audience.admits(&auth) {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Konteks wali atau siswa tidak dapat mengakses rute staf.",
+        ));
+    }
+
     if has_restricted_role(&auth) {
         return Err(AppError::forbidden(
             "MODULE_ACCESS_RESTRICTED",
@@ -420,4 +449,39 @@ pub async fn module_guard(
     }
 
     Ok(next.run(req).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn auth(ctx_type: Option<ContextScopeType>) -> AuthContext {
+        AuthContext {
+            user_id: Uuid::nil(),
+            ctx_type,
+            ctx_id: None,
+            foundation_id: None,
+            institution_id: None,
+            role_code: Some("GUARDIAN".to_string()),
+            is_superadmin: false,
+            client_platform: ClientPlatform::Web,
+            brand_app_id: None,
+            client_ip: None,
+            user_agent: None,
+        }
+    }
+
+    #[test]
+    fn staff_audience_rejects_portal_contexts() {
+        for ctx_type in [ContextScopeType::Guardian, ContextScopeType::Student] {
+            assert!(!RouteAudience::Staff.admits(&auth(Some(ctx_type))));
+            assert!(RouteAudience::Portal.admits(&auth(Some(ctx_type))));
+        }
+    }
+
+    #[test]
+    fn staff_audience_admits_institution_contexts() {
+        assert!(RouteAudience::Staff.admits(&auth(Some(ContextScopeType::Institution))));
+        assert!(RouteAudience::Staff.admits(&auth(None)));
+    }
 }

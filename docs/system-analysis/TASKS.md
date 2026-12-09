@@ -43,12 +43,12 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-001 | `.gitignore`, rahasia, rotasi | P0 | S | C-02 | - | DONE |
 | T-002 | Bersihkan artefak repo, inisialisasi git | P1 | S | P-02, P-03 | T-001 | DONE |
 | T-003 | Matikan Swagger publik, header keamanan, batas body | P1 | S | M-10 | - | DONE |
-| T-010 | Model permission dan `require_permission` | P0 | M | C-01 | T-000 | TODO |
-| T-011 | Blokir konteks wali/siswa pada endpoint staf | P0 | M | C-01 | T-010 | TODO |
+| T-010 | Model permission dan `require_permission` | P0 | M | C-01 | T-000 | DONE |
+| T-011 | Blokir konteks wali/siswa pada endpoint staf | P0 | M | C-01 | T-010 | DONE |
 | T-012 | Guard endpoint keuangan | P0 | M | C-01, C-06 | T-010, T-011 | TODO |
 | T-013 | Guard endpoint SDM | P0 | M | C-01 | T-010, T-011 | TODO |
 | T-014 | Guard endpoint akademik, kesiswaan, PT, publik | P0 | L | C-01 | T-010, T-011 | TODO |
-| T-015 | Uji otorisasi berbasis matriks | P0 | M | C-01 | T-010 | TODO |
+| T-015 | Uji otorisasi berbasis matriks | P0 | M | C-01 | T-010 | DONE |
 | T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | TODO |
 | T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | TODO |
 | T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | TODO |

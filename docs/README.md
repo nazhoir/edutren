@@ -81,6 +81,7 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 - [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md) : Empat workflow GitHub Actions termasuk pabrik kompilasi otomatis `whitelabel-mobile-factory.yml`.
 
 ### Task (`docs/UNIXTIME_NAMA_TUGAS.md`)
+- [1796811624_WP11_IZIN_DAN_KONTEKS_PORTAL.md](./1796811624_WP11_IZIN_DAN_KONTEKS_PORTAL.md) : Model `Permission` + `require_permission`, `RouteAudience` staff/portal pada `module_guard`, tabel role→izin diuji identik dengan dokumen, harness 12 kasus peran.
 - [1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md](./1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md) : Daftar hutang modularitas DB dibekukan (45 FK, 21 SQL lintas modul) + lint DB di CI (`db_lint.py`).
 - [1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md](./1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md) : Sinkronisasi GLOSARIUM/BRD/PRD/SRS/dokumen arsitektur ke 34 kode modul; lokasi tetap dan kebijakan versi skema manifest v1.
 - [1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md](./1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md) : Swagger hanya non-produksi, batas body 2 MiB, timeout 60 dtk, header keamanan gateway dan web.

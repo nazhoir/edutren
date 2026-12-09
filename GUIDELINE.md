@@ -65,7 +65,7 @@ Sejak WP-0.1 folder ini adalah git repository dengan commit awal `5360b78`; `.gi
 ## 5. Backend (Rust)
 
 ### 5.1 Otorisasi (wajib pada setiap endpoint tulis)
-1. Setiap handler yang mengubah data memanggil pemeriksaan peran/izin **di baris awal** (`require_permission` setelah WP-1.1; sampai saat itu `require_roles` dengan konstanta peran di `middleware.rs`).
+1. Setiap handler yang mengubah data memanggil pemeriksaan peran/izin **di baris awal** (`require_permission` dari `postren-core/src/permissions.rs`, tersedia sejak WP-1.1; `require_roles` tetap dipakai untuk pemeriksaan peran khusus).
 2. Konteks portal (`Guardian`, `Student`) tidak boleh menjangkau endpoint staf.
 3. Identitas pelaku diambil dari token (`auth.user_id`, orang yang terikat), **bukan** dari body (`student_id`, `employee_id` untuk aksi swalayan).
 4. Approval: pengaju tidak boleh menyetujui permintaannya sendiri; request wajib berkategori.

@@ -18,7 +18,7 @@ use postren_shared::{MODULE_ROUTES, MODULE_SERVICES, service_binary_name, servic
 use crate::{
     config::{AppConfig, ModulesMode},
     idempotency::idempotency_guard,
-    middleware::{AuthContext, module_guard},
+    middleware::{AuthContext, RouteAudience, module_guard},
     state::AppState,
 };
 
@@ -211,7 +211,7 @@ pub fn proxy_routes(state: &AppState, targets: &ModuleTargets) -> Router<AppStat
         let sub = sub.layer(from_fn_with_state(
             state.clone(),
             move |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, code, req, next)
+                module_guard(State(s), auth, RouteAudience::Staff, code, req, next)
             },
         ));
         let sub = if route.idempotent {

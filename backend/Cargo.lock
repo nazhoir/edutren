@@ -1923,6 +1923,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "postren-authz-tests"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "jsonwebtoken",
+ "postren-core",
+ "postren-shared",
+ "sqlx",
+ "tokio",
+ "tower",
+ "uuid",
+]
+
+[[package]]
 name = "postren-core"
 version = "0.1.0"
 dependencies = [

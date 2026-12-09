@@ -14,7 +14,7 @@ use mimalloc::MiMalloc;
 #[cfg(feature = "embedded")]
 use postren_core::idempotency::idempotency_guard;
 #[cfg(feature = "embedded")]
-use postren_core::middleware::{AuthContext, module_guard};
+use postren_core::middleware::{AuthContext, RouteAudience, module_guard};
 use postren_core::{
     CoreApiDoc, api_v1_router,
     config::{AppConfig, AppMode, ModulesMode},
@@ -58,7 +58,7 @@ fn module_route(state: &AppState, code: ModuleCode, router: Router<AppState>) ->
     router.layer(from_fn_with_state(
         state.clone(),
         move |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-            module_guard(State(s), auth, code, req, next)
+            module_guard(State(s), auth, RouteAudience::Staff, code, req, next)
         },
     ))
 }
@@ -209,7 +209,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_approvals::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Approvals, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Approvals,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -218,7 +225,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_sign::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Sign, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Sign,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -227,7 +241,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_letters::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Letters, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Letters,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -236,7 +257,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_employees::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Employees, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Employees,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -245,7 +273,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_students::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Students, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Students,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -255,7 +290,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                    module_guard(State(s), auth, ModuleCode::Attendance, req, next)
+                    module_guard(
+                        State(s),
+                        auth,
+                        RouteAudience::Staff,
+                        ModuleCode::Attendance,
+                        req,
+                        next,
+                    )
                 },
             ))
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
@@ -266,7 +308,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                    module_guard(State(s), auth, ModuleCode::Invoicing, req, next)
+                    module_guard(
+                        State(s),
+                        auth,
+                        RouteAudience::Staff,
+                        ModuleCode::Invoicing,
+                        req,
+                        next,
+                    )
                 },
             ))
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
@@ -276,7 +325,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_id_cards::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::IdCards, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::IdCards,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -286,7 +342,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                    module_guard(State(s), auth, ModuleCode::Wallet, req, next)
+                    module_guard(
+                        State(s),
+                        auth,
+                        RouteAudience::Staff,
+                        ModuleCode::Wallet,
+                        req,
+                        next,
+                    )
                 },
             ))
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
@@ -297,7 +360,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                    module_guard(State(s), auth, ModuleCode::Pos, req, next)
+                    module_guard(
+                        State(s),
+                        auth,
+                        RouteAudience::Staff,
+                        ModuleCode::Pos,
+                        req,
+                        next,
+                    )
                 },
             ))
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
@@ -307,7 +377,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_inventory::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Inventory, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Inventory,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -317,7 +394,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                    module_guard(State(s), auth, ModuleCode::Expenses, req, next)
+                    module_guard(
+                        State(s),
+                        auth,
+                        RouteAudience::Staff,
+                        ModuleCode::Expenses,
+                        req,
+                        next,
+                    )
                 },
             ))
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
@@ -327,7 +411,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_accounting::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Accounting, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Accounting,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -336,7 +427,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_assets::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Assets, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Assets,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -345,7 +443,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_time_off::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::TimeOff, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::TimeOff,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -354,7 +459,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_payroll::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Payroll, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Payroll,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -363,7 +475,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_recruitment::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Recruitment, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Recruitment,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -372,7 +491,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_appraisals::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Appraisals, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Appraisals,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -381,7 +507,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_academic::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Academic, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Academic,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -390,7 +523,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_teaching_modules::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::TeachingModules, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::TeachingModules,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -399,7 +539,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_elearning::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Elearning, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Elearning,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -408,7 +555,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_cbt::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Cbt, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Cbt,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -417,7 +571,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_counseling::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Counseling, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Counseling,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -426,7 +587,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_student_affairs::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::StudentAffairs, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::StudentAffairs,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -435,7 +603,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_industry::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Industry, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Industry,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -444,7 +619,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_library::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Library, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Library,
+                    req,
+                    next,
+                )
             },
         )),
     )
@@ -453,7 +635,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         mod_boarding::router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
-                module_guard(State(s), auth, ModuleCode::Boarding, req, next)
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Boarding,
+                    req,
+                    next,
+                )
             },
         )),
     )

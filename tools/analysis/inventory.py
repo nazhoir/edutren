@@ -37,7 +37,7 @@ for f in sorted(glob.glob("crates/modules/*/src/lib.rs")):
                 b = body(h) if h in fns else ""
                 callees = [c for c in set(re.findall(r"\b([a-z_0-9]+)\(", b)) if c in fns and c != h]
                 bb = b + "".join(body(c) for c in callees)
-                if re.search(r"require_roles|require_superadmin", bb):
+                if re.search(r"require_roles|require_superadmin|require_permission", bb):
                     role = "ROLE"
                 elif "role_matches_step" in bb:
                     role = "STEP"

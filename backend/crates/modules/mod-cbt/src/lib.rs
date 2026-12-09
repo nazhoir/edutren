@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -159,6 +160,7 @@ pub async fn create_bank(
     auth: AuthContext,
     Json(req): Json<CreateBankRequest>,
 ) -> Result<Json<ApiResponse<BankRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         invalid(
             "name",
@@ -260,6 +262,7 @@ pub async fn create_question(
     Path(bank_id): Path<Uuid>,
     Json(req): Json<CreateQuestionRequest>,
 ) -> Result<Json<ApiResponse<QuestionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let question_type = allowed(&req.question_type, QUESTION_TYPES, "question_type")?;
     let prompt = clean_text(&req.prompt, 5000).ok_or_else(|| {
         invalid(
@@ -365,6 +368,7 @@ pub async fn create_exam(
     auth: AuthContext,
     Json(req): Json<CreateExamRequest>,
 ) -> Result<Json<ApiResponse<ExamRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
@@ -488,6 +492,7 @@ pub async fn create_session(
     Path(exam_id): Path<Uuid>,
     Json(req): Json<CreateSessionRequest>,
 ) -> Result<Json<ApiResponse<SessionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let mode = match req.mode.as_deref() {
         None => "ONLINE",
         Some(value) => allowed(value, &["ONLINE", "LAN_SYNC"], "mode")?,
@@ -561,6 +566,7 @@ pub async fn set_session_status(
     Path(session_id): Path<Uuid>,
     Json(req): Json<SessionStatusRequest>,
 ) -> Result<Json<ApiResponse<SessionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["SCHEDULED", "OPEN", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -635,6 +641,7 @@ pub async fn start_attempt(
     Path(session_id): Path<Uuid>,
     Json(req): Json<StartAttemptRequest>,
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let session: Option<(String, Uuid)> = sqlx::query_as(
@@ -719,6 +726,7 @@ pub async fn submit_attempt(
     Path(attempt_id): Path<Uuid>,
     Json(req): Json<SubmitAttemptRequest>,
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     if !req.score.is_finite() || !(0.0..=100.0).contains(&req.score) {
         return Err(invalid(
             "score",
@@ -768,6 +776,7 @@ pub async fn log_anti_cheat(
     Path(attempt_id): Path<Uuid>,
     Json(req): Json<AntiCheatRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let event_type = clean_text(&req.event_type, 40).ok_or_else(|| {
         invalid(
             "event_type",
@@ -829,6 +838,7 @@ pub async fn proctor_report(
     Path(session_id): Path<Uuid>,
     Json(req): Json<ProctorReportRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let notes = clean_text(&req.notes, 4000).ok_or_else(|| {
         invalid(
             "notes",

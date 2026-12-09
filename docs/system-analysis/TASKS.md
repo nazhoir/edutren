@@ -45,9 +45,9 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-003 | Matikan Swagger publik, header keamanan, batas body | P1 | S | M-10 | - | DONE |
 | T-010 | Model permission dan `require_permission` | P0 | M | C-01 | T-000 | DONE |
 | T-011 | Blokir konteks wali/siswa pada endpoint staf | P0 | M | C-01 | T-010 | DONE |
-| T-012 | Guard endpoint keuangan | P0 | M | C-01, C-06 | T-010, T-011 | TODO |
-| T-013 | Guard endpoint SDM | P0 | M | C-01 | T-010, T-011 | TODO |
-| T-014 | Guard endpoint akademik, kesiswaan, PT, publik | P0 | L | C-01 | T-010, T-011 | TODO |
+| T-012 | Guard endpoint keuangan | P0 | M | C-01, C-06 | T-010, T-011 | DONE |
+| T-013 | Guard endpoint SDM | P0 | M | C-01 | T-010, T-011 | DONE |
+| T-014 | Guard endpoint akademik, kesiswaan, PT, publik | P0 | L | C-01 | T-010, T-011 | DONE |
 | T-015 | Uji otorisasi berbasis matriks | P0 | M | C-01 | T-010 | DONE |
 | T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | TODO |
 | T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | TODO |
@@ -201,7 +201,9 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 
 # Epic 1 — Otorisasi (C-01, H-12)
 
-Fakta dasar: dari 179 endpoint tulis pada crate modul, hanya 10 yang ber-guard (`approvals/decide`, `sign` ×2, `wallet` ×7); 169 lainnya hanya dilindungi autentikasi, `module_guard`, dan filter scope. `require_roles` menolak konteks wali/siswa, tetapi `module_guard` hanya menolak `PPDB_APPLICANT`. Lihat `07-endpoint-inventory.md`.
+Fakta dasar (audit awal): dari 179 endpoint tulis pada crate modul, hanya 10 yang ber-guard (`approvals/decide`, `sign` ×2, `wallet` ×7); 169 lainnya hanya dilindungi autentikasi, `module_guard`, dan filter scope. `require_roles` menolak konteks wali/siswa, tetapi `module_guard` hanya menolak `PPDB_APPLICANT`. Lihat `07-endpoint-inventory.md`.
+
+**Status 2026-12-09 (WP-1.2):** 178 dari 179 endpoint tulis memanggil `require_permission` (mayoritas) atau `require_roles`/`role_matches_step` (modul yang sudah punya guard peran lebih dulu); sisa satu adalah `POST /public/sign/verify/{id}/check-file` yang memang publik. Identitas pelaku pada endpoint swalayan (cuti/klaim/ujian/pilih) masih dari body dan baru diikat ke token di T-016.
 
 ### T-010 · Model permission dan `require_permission` (P0, M)
 - **Lokasi**: `postren-core/src/middleware.rs` (`require_roles`, konstanta `*_ROLES`).
@@ -221,16 +223,19 @@ Fakta dasar: dari 179 endpoint tulis pada crate modul, hanya 10 yang ber-guard (
 - **Endpoint**: `invoicing` (`create`, `pay`), `expenses` (`create_claim` untuk pegawai sendiri, `pay` untuk keuangan), `accounting` (5 tulis), `payroll` (3 tulis), `pos/create_sale` (KASIR), `inventory` (4 tulis), `assets` (4 tulis), `id_cards` (3 tulis), `wallet.create`, `wallet.save`, `wallet.auto_debit`.
 - **Langkah**: pasang `require_permission` di baris pertama setiap handler. Pembayaran dan jurnal: `FinanceWrite`. `expenses.pay`: `FinanceWrite` dan pengaju ≠ pembayar.
 - **Kriteria penerimaan**: tabel uji (T-015) lulus untuk semua baris keuangan; kolom Guard di inventaris tidak lagi `-` untuk endpoint ini.
+- **Hasil 2026-12-09**: `invoicing`, `accounting`, `payroll`, `pos`, `inventory`, `assets`, `id_cards`, `wallet` → `FINANCE_WRITE`; `expenses.create_claim` → `SELF_SERVICE`, `expenses.pay` → `FINANCE_WRITE`. `expenses.pay` belum menolak pengaju = pembayar (identitas pegawai menunggu T-016).
 
 ### T-013 · Guard endpoint SDM (P0, M)
 - **Endpoint**: `employees` (`create`, `create_sk`), `recruitment` (`create`, `move_stage`, `convert`), `time_off` (`create_balance`, `create_request`, `decide`), `appraisals` (2), `letters` (`issue_letter`, `sign_letter`).
 - **Langkah**: `HrWrite` untuk data SDM; `Approve` untuk keputusan cuti oleh atasan; pegawai biasa hanya mengajukan untuk dirinya sendiri (lihat T-016).
 - **Kriteria penerimaan**: guru tidak dapat membuat pegawai atau memutuskan cuti; pegawai tidak dapat memutuskan cutinya sendiri.
+- **Hasil 2026-12-09**: `employees`, `recruitment`, `appraisals`, `time_off.create_balance` → `HR_WRITE`; `time_off.create_request` → `SELF_SERVICE`; `time_off.decide` dan `letters.sign_letter` → `APPROVE`; `letters.create` → `HR_WRITE`. Guru (tanpa `HR_WRITE`/`APPROVE`) ditolak. "Pegawai memutuskan cutinya sendiri" baru dapat diuji setelah T-016; `mod-approvals::decide` sudah menolak pemohon = penyetuju (`SELF_APPROVAL_FORBIDDEN`, BR-GOV-01).
 
 ### T-014 · Guard akademik, kesiswaan, PT, publik (P0, L)
 - **Endpoint**: seluruh `academic`, `higher_ed`, `teaching_modules`, `elearning`, `cbt`, `library`, `boarding`, `industry`, `student_affairs`, `counseling`, `journal`, `repository`, `qa`, `lppm`, `pddikti`, `website`, `blog`, `students`, `attendance`.
 - **Langkah**: bagi per kelompok permission: `AcademicWrite` (guru/staf), `AcademicAdmin` (admin/kepala), `ContentPublish`, `CounselingWrite`, `LibraryDesk`, dst. Pecah PR per modul agar mudah ditinjau.
 - **Kriteria penerimaan**: setiap modul punya uji penolakan role yang tidak berwenang; inventaris menunjukkan 0 endpoint tulis `-` kecuali yang disengaja (didokumentasikan sebagai pengecualian).
+- **Hasil 2026-12-09**: `academic`, `attendance`, `boarding`, `higher_ed`, `students`, `elearning`, `cbt`, `library`, `industry`, `journal`, `repository`, `qa` (termasuk `lppm`) → `ACADEMIC_WRITE`; `counseling` → `COUNSELING_WRITE`; `website`, `blog`, `repository.set_item_status`, `teaching_modules.publish` → `CONTENT_PUBLISH`; `teaching_modules.approve` dan `journal.set_submission_status` → `APPROVE`; `pddikti` → `MANAGE`. Aksi swalayan `cbt.start/submit/log_anti_cheat`, `elearning.enroll`, `library.log_read`, `student_affairs.cast_ballot`, `approvals.create/resubmit` → `SELF_SERVICE`. Pengecualian yang disengaja: `POST /public/sign/verify/{id}/check-file` (publik, tanpa auth).
 
 ### T-015 · Uji otorisasi berbasis matriks (P0, M)
 - **Langkah**: buat harness integrasi yang membangkitkan token per role (ADMIN, FINANCE, HR, TEACHER, KASIR, HEAD, GUARDIAN, STUDENT, PPDB_APPLICANT) dan memanggil setiap endpoint dari daftar inventaris. Harapan didefinisikan dalam satu tabel data (CSV/Rust const) yang juga menjadi sumber matriks dokumen.

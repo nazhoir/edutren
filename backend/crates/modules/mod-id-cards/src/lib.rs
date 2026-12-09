@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,7 @@ pub async fn create_template(
     auth: AuthContext,
     Json(req): Json<TemplateRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if req.name.trim().is_empty() {
         return Err(AppError::bad_request(
             "NAME_REQUIRED",
@@ -110,6 +112,7 @@ pub async fn issue(
     auth: AuthContext,
     Json(req): Json<IssueRequest>,
 ) -> Result<Json<ApiResponse<CardRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if req.holder_name.trim().is_empty() {
         return Err(AppError::bad_request(
             "HOLDER_REQUIRED",
@@ -202,6 +205,7 @@ pub async fn revoke(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
         r#"

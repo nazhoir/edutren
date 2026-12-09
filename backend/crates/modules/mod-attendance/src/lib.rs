@@ -3,6 +3,7 @@ use axum::{
     extract::{Query, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<AttendanceRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let method = req.method.trim().to_uppercase();
     if !valid_method(&method) {
         return Err(AppError::bad_request(
@@ -194,6 +196,7 @@ pub async fn fingerprint(
     auth: AuthContext,
     Json(req): Json<FingerprintRequest>,
 ) -> Result<Json<ApiResponse<AttendanceRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if req.device_id.trim().is_empty() {
         return Err(AppError::bad_request(
             "DEVICE_REQUIRED",

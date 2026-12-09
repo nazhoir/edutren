@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -287,6 +288,7 @@ pub async fn create_period(
     auth: AuthContext,
     Json(req): Json<CreatePeriodRequest>,
 ) -> Result<Json<ApiResponse<PeriodRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 60).ok_or_else(|| invalid_period_name(&req.name))?;
     let starts_on = parse_date(&req.starts_on, "starts_on")?;
     let ends_on = parse_date(&req.ends_on, "ends_on")?;
@@ -360,6 +362,7 @@ pub async fn activate_period(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<PeriodRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let found: Option<Uuid> = sqlx::query_scalar(
@@ -443,6 +446,7 @@ pub async fn create_grade_level(
     auth: AuthContext,
     Json(req): Json<CreateGradeLevelRequest>,
 ) -> Result<Json<ApiResponse<GradeLevelRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 40).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_GRADE_LEVEL_INVALID",
@@ -527,6 +531,7 @@ pub async fn create_specialization(
     auth: AuthContext,
     Json(req): Json<CreateSpecializationRequest>,
 ) -> Result<Json<ApiResponse<SpecializationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let code = clean_text(&req.code, 20)
         .map(|c| c.to_ascii_uppercase())
         .filter(|c| {
@@ -617,6 +622,7 @@ pub async fn create_curriculum(
     auth: AuthContext,
     Json(req): Json<CreateCurriculumRequest>,
 ) -> Result<Json<ApiResponse<CurriculumRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let framework_type = parse_framework_type(&req.framework_type)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         AppError::validation(
@@ -711,6 +717,7 @@ pub async fn create_study_group(
     auth: AuthContext,
     Json(req): Json<CreateStudyGroupRequest>,
 ) -> Result<Json<ApiResponse<StudyGroupRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 40).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_GROUP_NAME_INVALID",
@@ -890,6 +897,7 @@ pub async fn join_group(
     Path(group_id): Path<Uuid>,
     Json(req): Json<JoinGroupRequest>,
 ) -> Result<Json<ApiResponse<MemberRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // Serializes concurrent joins for the same student so the homeroom invariant cannot race.
@@ -1190,6 +1198,7 @@ pub async fn create_schedule(
     auth: AuthContext,
     Json(req): Json<CreateScheduleRequest>,
 ) -> Result<Json<ApiResponse<ScheduleRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let subject = clean_text(&req.subject, 80).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_SUBJECT_INVALID",
@@ -1323,6 +1332,7 @@ pub async fn create_substitution(
     Path(schedule_id): Path<Uuid>,
     Json(req): Json<CreateSubstitutionRequest>,
 ) -> Result<Json<ApiResponse<SubstitutionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let substitute_date = parse_date(&req.substitute_date, "substitute_date")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
@@ -1454,6 +1464,7 @@ pub async fn create_component(
     auth: AuthContext,
     Json(req): Json<CreateComponentRequest>,
 ) -> Result<Json<ApiResponse<ComponentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let subject = clean_text(&req.subject, 80).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_SUBJECT_INVALID",
@@ -1617,6 +1628,7 @@ pub async fn upsert_score(
     Path(component_id): Path<Uuid>,
     Json(req): Json<ScoreRequest>,
 ) -> Result<Json<ApiResponse<ScoreRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if !req.score.is_finite() || !(0.0..=100.0).contains(&req.score) {
         return Err(AppError::validation(
             "ACADEMIC_SCORE_INVALID",
@@ -1816,6 +1828,7 @@ pub async fn create_report_template(
     auth: AuthContext,
     Json(req): Json<CreateReportTemplateRequest>,
 ) -> Result<Json<ApiResponse<ReportTemplateRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_TEMPLATE_NAME_INVALID",
@@ -1939,6 +1952,7 @@ pub async fn create_report_card(
     auth: AuthContext,
     Json(req): Json<CreateReportCardRequest>,
 ) -> Result<Json<ApiResponse<ReportCardRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let payload = req.payload.unwrap_or_else(|| json!({}));
     if !payload.is_object() {
         return Err(AppError::validation(
@@ -2017,6 +2031,7 @@ pub async fn grant_dispensation(
     Path(card_id): Path<Uuid>,
     Json(req): Json<DispensationRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let reason = clean_text(&req.reason, 200).ok_or_else(|| {
         AppError::validation(
             "ACADEMIC_DISPENSATION_REASON_INVALID",

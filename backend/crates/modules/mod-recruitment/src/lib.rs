@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Datelike;
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -146,6 +147,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<ApplicantRequest>,
 ) -> Result<Json<ApiResponse<ApplicantRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if req.full_name.trim().is_empty() || req.position.trim().is_empty() {
         return Err(AppError::bad_request(
             "APPLICANT_INCOMPLETE",
@@ -274,6 +276,7 @@ pub async fn move_stage(
     Path(id): Path<Uuid>,
     Json(req): Json<StageRequest>,
 ) -> Result<Json<ApiResponse<ApplicantRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let stage = req.stage.trim().to_uppercase();
     if !valid_stage(&stage) {
         return Err(AppError::bad_request(
@@ -307,6 +310,7 @@ pub async fn convert(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let applicant = fetch_applicant(&state, id).await?;
     if applicant.converted_employee_id.is_some() {

@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,7 @@ pub async fn create_warehouse(
     auth: AuthContext,
     Json(req): Json<WarehouseRequest>,
 ) -> Result<Json<ApiResponse<WarehouseRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.code.trim().is_empty() || req.name.trim().is_empty() {
         return Err(AppError::bad_request(
             "WAREHOUSE_INCOMPLETE",
@@ -127,6 +129,7 @@ pub async fn create_item(
     auth: AuthContext,
     Json(req): Json<ItemRequest>,
 ) -> Result<Json<ApiResponse<StockRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.sku.trim().is_empty() || req.name.trim().is_empty() {
         return Err(AppError::bad_request(
             "ITEM_INCOMPLETE",
@@ -188,6 +191,7 @@ pub async fn adjust(
     Path(id): Path<Uuid>,
     Json(req): Json<AdjustRequest>,
 ) -> Result<Json<ApiResponse<StockRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.quantity_delta == 0 {
         return Err(AppError::bad_request(
             "NO_CHANGE",

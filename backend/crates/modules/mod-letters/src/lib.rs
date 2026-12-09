@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<LetterRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let id = issue_letter(&state, &auth, &req.title, &req.body).await?;
     let row = sqlx::query_as::<_, LetterRow>(
         r#"
@@ -114,6 +116,7 @@ pub async fn sign_letter(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::Approve)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let letter: LetterRow = sqlx::query_as(
         r#"

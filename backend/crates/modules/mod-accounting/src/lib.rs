@@ -3,6 +3,7 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,7 @@ pub async fn create_account(
     auth: AuthContext,
     Json(req): Json<AccountRequest>,
 ) -> Result<Json<ApiResponse<AccountRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let category = req.category.trim().to_uppercase();
     if !matches!(
         category.as_str(),
@@ -161,6 +163,7 @@ pub async fn create_journal(
     auth: AuthContext,
     Json(req): Json<JournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.description.trim().is_empty() || !balanced(&req.lines) {
         return Err(AppError::bad_request(
             "UNBALANCED_JOURNAL",
@@ -226,6 +229,7 @@ pub async fn reverse_journal(
     auth: AuthContext,
     axum::extract::Path(id): axum::extract::Path<Uuid>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let original: Option<(String, String)> = sqlx::query_as(
         "SELECT journal_number, status FROM mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -313,6 +317,7 @@ pub async fn create_budget(
     auth: AuthContext,
     Json(req): Json<BudgetRequest>,
 ) -> Result<Json<ApiResponse<BudgetRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.name.trim().is_empty() || req.period.trim().is_empty() || req.amount_minor < 0 {
         return Err(AppError::bad_request(
             "INVALID_BUDGET",

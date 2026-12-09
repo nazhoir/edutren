@@ -1,4 +1,5 @@
 use axum::{Json, Router, extract::State, routing::get};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -94,6 +95,7 @@ pub async fn create_run(
     auth: AuthContext,
     Json(req): Json<RunRequest>,
 ) -> Result<Json<ApiResponse<RunRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.period.trim().is_empty() {
         return Err(AppError::bad_request(
             "PERIOD_REQUIRED",
@@ -179,6 +181,7 @@ pub async fn create_payslip(
     axum::extract::Path(run_id): axum::extract::Path<Uuid>,
     Json(req): Json<PayslipRequest>,
 ) -> Result<Json<ApiResponse<PayslipRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let run: Option<(String, Option<chrono::NaiveDate>)> = sqlx::query_as(
         "SELECT period, cutoff_date FROM mod_payroll_runs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",

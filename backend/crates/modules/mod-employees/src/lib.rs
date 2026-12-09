@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -403,6 +404,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<EmployeeRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let row = issue_employee(&state, &auth, &req).await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -412,6 +414,7 @@ pub async fn create_sk(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let employee: EmployeeRow = sqlx::query_as(
         r#"

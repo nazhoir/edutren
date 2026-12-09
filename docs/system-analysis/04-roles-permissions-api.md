@@ -26,10 +26,10 @@ Otorisasi berlapis:
 
 ### 1.1 Temuan otorisasi [AKTUAL]
 
-- Dari **179 endpoint tulis** pada crate modul (303 pasangan endpoint-method; lihat `07-endpoint-inventory.md`), hanya **10** yang ber-guard peran: `approvals/decide` (peran per langkah), `sign` (2), dan `wallet` (7). **169 endpoint tulis hanya dibatasi autentikasi, `module_guard`, dan filter scope.** Konteks `Guardian`/`Student` kini ditolak seluruh rute staf oleh `module_guard` (`RouteAudience::Staff`, WP-1.1) dan oleh `require_roles`/`require_permission`.
-- Contoh terverifikasi: `create_account` (`mod-accounting/src/lib.rs:87`) membuat akun kas tanpa `require_roles`. Pengguna dengan konteks aktif yang memiliki modul `accounting` dapat membuat akun, apa pun role-nya (selain pembatasan `PPDB_APPLICANT`).
-- Konsekuensi: aksi HR, keuangan, dan akademik pada sebagian besar modul hanya dibatasi oleh **apakah modul aktif** dan **apakah pengguna masuk ke scope tersebut**.
-- Status: **Critical (C-01)**. Verifikasi per endpoint dengan daftar uji ada di `05-gap-and-recommendations.md` bagian 7.
+- Dari **179 endpoint tulis** pada crate modul (303 pasangan endpoint-method; lihat `07-endpoint-inventory.md`), **178** memanggil `require_permission`, `require_roles`, atau `role_matches_step` sejak WP-1.2. Satu-satunya sisa adalah `POST /public/sign/verify/{id}/check-file` yang publik tanpa autentikasi. Audit tulis masih **6/179** (WP-2.4).
+- Contoh: `create_account` (`mod-accounting/src/lib.rs`) kini menolak peran tanpa `FINANCE_WRITE`; `expenses/pay`, `invoicing/pay`, `payroll/*`, `wallet/auto-debit` memakai `FINANCE_WRITE`; `time_off/decide` dan `letters/sign` memakai `APPROVE`.
+- Konteks `Guardian`/`Student` ditolak seluruh rute staf oleh `module_guard` (`RouteAudience::Staff`, WP-1.1) dan hanya boleh `PORTAL_SELF`/`SELF_SERVICE` di `require_permission`.
+- Masih terbuka: keputusan perorangan (approver ≠ pemohon) sudah dijaga di `mod-approvals::decide`; penolakan "pegawai memutuskan cutinya sendiri" menunggu pengikatan user↔pegawai (T-016). Status: **sedang diperbaiki**, bukan lagi C-01 penuh.
 
 ---
 
@@ -78,6 +78,8 @@ Legenda sel:
 
 Kolom role: ADM = ADMIN, FIN = FINANCE family, HR = HR family, ACD = akademik (TEACHER/GURU/STAFF), PIM = HEAD/KEPALA, KSR = CASHIER/KASIR, PPDB = PPDB_APPLICANT, WLI = wali, SIS = siswa, SUP = superadmin.
 
+Catatan aktualisasi (WP-1.2): seluruh endpoint tulis kini memanggil `require_permission`; sel `S`, `?`, dan `(rek)` di tabel 4.1-4.5 adalah catatan rancangan/rekomendasi, bukan keadaan kode. Sumber izin yang berlaku adalah §4.0.
+
 ### 4.0 Matriks kanonik role → permission (dibaca uji)
 
 Tabel ini adalah sumber tunggal untuk `ROLE_GRANTS` di `backend/crates/postren-core/src/permissions.rs`.
@@ -85,32 +87,36 @@ Uji `role_grants_match_document` membaca tabel ini dan gagal bila kode dan dokum
 tambahkan atau ubah baris di kedua tempat sekaligus.
 
 Permission: `MANAGE`, `APPROVE`, `FINANCE_READ`, `FINANCE_WRITE`, `HR_READ`, `HR_WRITE`,
-`ACADEMIC_READ`, `ACADEMIC_WRITE`, `COUNSELING_READ`, `CONTENT_PUBLISH`, `PORTAL_SELF`.
-Konteks wali/siswa hanya boleh `PORTAL_SELF`; permission staf ditolak `require_permission`
-dan seluruh rute staf ditolak `module_guard` dengan `RouteAudience::Staff` (T-010, T-011).
+`ACADEMIC_READ`, `ACADEMIC_WRITE`, `COUNSELING_READ`, `COUNSELING_WRITE`, `CONTENT_PUBLISH`,
+`PORTAL_SELF`, `SELF_SERVICE`.
+Konteks wali/siswa hanya boleh `PORTAL_SELF`/`SELF_SERVICE`; permission staf ditolak
+`require_permission` dan seluruh rute staf ditolak `module_guard` dengan
+`RouteAudience::Staff` (T-010, T-011). `SELF_SERVICE` menandai aksi swalayan (mengajukan
+cuti/klaim, mengikuti ujian, memilih, mencatat bacaan); identitas pelaku tetap diambil dari
+token dan pengikatan orang menunggu T-016.
 
 | Role | Permission |
 |---|---|
-| ADMIN | MANAGE, APPROVE, FINANCE_READ, FINANCE_WRITE, HR_READ, HR_WRITE, ACADEMIC_READ, ACADEMIC_WRITE, COUNSELING_READ, CONTENT_PUBLISH |
-| TREASURER | FINANCE_READ, FINANCE_WRITE |
-| BENDAHARA | FINANCE_READ, FINANCE_WRITE |
-| FINANCE | FINANCE_READ, FINANCE_WRITE |
-| CASHIER | FINANCE_READ, FINANCE_WRITE |
-| KASIR | FINANCE_READ, FINANCE_WRITE |
-| HR | HR_READ, HR_WRITE |
-| SDM | HR_READ, HR_WRITE |
-| PRINCIPAL | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
-| HEAD | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
-| KEPALA | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE |
-| COUNSELOR | COUNSELING_READ, ACADEMIC_READ |
-| BK | COUNSELING_READ, ACADEMIC_READ |
-| TEACHER | ACADEMIC_READ, ACADEMIC_WRITE |
-| GURU | ACADEMIC_READ, ACADEMIC_WRITE |
-| STAFF | ACADEMIC_READ, ACADEMIC_WRITE |
-| HUMAS | CONTENT_PUBLISH |
-| PUBLISHER | CONTENT_PUBLISH |
-| GUARDIAN | PORTAL_SELF |
-| STUDENT | PORTAL_SELF |
+| ADMIN | MANAGE, APPROVE, FINANCE_READ, FINANCE_WRITE, HR_READ, HR_WRITE, ACADEMIC_READ, ACADEMIC_WRITE, COUNSELING_READ, COUNSELING_WRITE, CONTENT_PUBLISH, SELF_SERVICE |
+| TREASURER | FINANCE_READ, FINANCE_WRITE, SELF_SERVICE |
+| BENDAHARA | FINANCE_READ, FINANCE_WRITE, SELF_SERVICE |
+| FINANCE | FINANCE_READ, FINANCE_WRITE, SELF_SERVICE |
+| CASHIER | FINANCE_READ, FINANCE_WRITE, SELF_SERVICE |
+| KASIR | FINANCE_READ, FINANCE_WRITE, SELF_SERVICE |
+| HR | HR_READ, HR_WRITE, SELF_SERVICE |
+| SDM | HR_READ, HR_WRITE, SELF_SERVICE |
+| PRINCIPAL | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| HEAD | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| KEPALA | APPROVE, FINANCE_READ, HR_READ, ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| COUNSELOR | COUNSELING_READ, COUNSELING_WRITE, ACADEMIC_READ, SELF_SERVICE |
+| BK | COUNSELING_READ, COUNSELING_WRITE, ACADEMIC_READ, SELF_SERVICE |
+| TEACHER | ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| GURU | ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| STAFF | ACADEMIC_READ, ACADEMIC_WRITE, SELF_SERVICE |
+| HUMAS | CONTENT_PUBLISH, SELF_SERVICE |
+| PUBLISHER | CONTENT_PUBLISH, SELF_SERVICE |
+| GUARDIAN | PORTAL_SELF, SELF_SERVICE |
+| STUDENT | PORTAL_SELF, SELF_SERVICE |
 
 ### 4.1 Governance & Core
 

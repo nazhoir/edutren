@@ -5,6 +5,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -137,6 +138,7 @@ pub async fn create_website(
     auth: AuthContext,
     Json(req): Json<CreateWebsiteRequest>,
 ) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let name = clean_text(&req.name, 120).ok_or_else(|| {
         invalid(
             "name",
@@ -205,6 +207,7 @@ pub async fn set_website_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let status = allowed(&req.status, &["DRAFT", "LIVE"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "LIVE" {
@@ -266,6 +269,7 @@ pub async fn set_domain(
     Path(id): Path<Uuid>,
     Json(req): Json<DomainRequest>,
 ) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let domain = clean_text(&req.custom_domain, 160).ok_or_else(|| {
         invalid(
             "custom_domain",
@@ -359,6 +363,7 @@ pub async fn create_page(
     Path(website_id): Path<Uuid>,
     Json(req): Json<CreatePageRequest>,
 ) -> Result<Json<ApiResponse<PageRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     if !valid_slug(&req.slug) {
         return Err(invalid(
             "slug",
@@ -425,6 +430,7 @@ pub async fn set_page_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<PageRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -497,6 +503,7 @@ pub async fn create_block(
     Path(page_id): Path<Uuid>,
     Json(req): Json<CreateBlockRequest>,
 ) -> Result<Json<ApiResponse<BlockRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let block_type = clean_text(&req.block_type, 40).ok_or_else(|| {
         invalid(
             "block_type",
@@ -592,6 +599,7 @@ pub async fn create_category(
     auth: AuthContext,
     Json(req): Json<CreateCategoryRequest>,
 ) -> Result<Json<ApiResponse<CategoryRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         invalid(
             "name",
@@ -724,6 +732,7 @@ pub async fn create_post(
     auth: AuthContext,
     Json(req): Json<CreatePostRequest>,
 ) -> Result<Json<ApiResponse<PostRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let title = clean_text(&req.title, 200).ok_or_else(|| {
         invalid(
             "title",
@@ -816,6 +825,7 @@ pub async fn set_post_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<PostRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "ARCHIVED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(

@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -195,6 +196,7 @@ pub async fn create_item(
     auth: AuthContext,
     Json(req): Json<CreateItemRequest>,
 ) -> Result<Json<ApiResponse<ItemRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let item_type = allowed(
         &req.item_type,
         &["SKRIPSI", "TESIS", "DISERTASI", "RISALAH", "KKN"],
@@ -291,6 +293,7 @@ pub async fn set_item_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<ItemRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "WITHDRAWN"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -328,6 +331,7 @@ pub async fn ingest_thesis(
     Path(thesis_id): Path<Uuid>,
     Json(req): Json<IngestRequest>,
 ) -> Result<Json<ApiResponse<ItemRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let item_type = match req.item_type.as_deref() {
         Some(value) => allowed(
             value,
@@ -441,6 +445,7 @@ pub async fn create_file(
     Path(item_id): Path<Uuid>,
     Json(req): Json<CreateFileRequest>,
 ) -> Result<Json<ApiResponse<FileRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let chapter = clean_text(&req.chapter, 20).ok_or_else(|| {
         invalid(
             "chapter",

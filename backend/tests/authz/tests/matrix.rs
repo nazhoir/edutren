@@ -132,6 +132,8 @@ const CASES: &[Case] = &[
             Permission::HrWrite,
             Permission::AcademicWrite,
             Permission::ContentPublish,
+            Permission::CounselingWrite,
+            Permission::SelfService,
         ],
         deny: &[Permission::PortalSelf],
     },
@@ -140,7 +142,11 @@ const CASES: &[Case] = &[
         role: Some("TREASURER"),
         ctx: Some(ContextScopeType::Institution),
         superadmin: false,
-        allow: &[Permission::FinanceRead, Permission::FinanceWrite],
+        allow: &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
         deny: &[
             Permission::HrWrite,
             Permission::AcademicWrite,
@@ -154,7 +160,11 @@ const CASES: &[Case] = &[
         role: Some("HR"),
         ctx: Some(ContextScopeType::Institution),
         superadmin: false,
-        allow: &[Permission::HrRead, Permission::HrWrite],
+        allow: &[
+            Permission::HrRead,
+            Permission::HrWrite,
+            Permission::SelfService,
+        ],
         deny: &[
             Permission::FinanceWrite,
             Permission::AcademicWrite,
@@ -167,7 +177,11 @@ const CASES: &[Case] = &[
         role: Some("TEACHER"),
         ctx: Some(ContextScopeType::Institution),
         superadmin: false,
-        allow: &[Permission::AcademicRead, Permission::AcademicWrite],
+        allow: &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
         deny: &[
             Permission::FinanceWrite,
             Permission::HrWrite,
@@ -180,7 +194,11 @@ const CASES: &[Case] = &[
         role: Some("KASIR"),
         ctx: Some(ContextScopeType::Institution),
         superadmin: false,
-        allow: &[Permission::FinanceRead, Permission::FinanceWrite],
+        allow: &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
         deny: &[
             Permission::HrWrite,
             Permission::AcademicWrite,
@@ -197,6 +215,7 @@ const CASES: &[Case] = &[
             Permission::FinanceRead,
             Permission::HrRead,
             Permission::AcademicRead,
+            Permission::SelfService,
         ],
         deny: &[
             Permission::FinanceWrite,
@@ -210,7 +229,12 @@ const CASES: &[Case] = &[
         role: Some("COUNSELOR"),
         ctx: Some(ContextScopeType::Institution),
         superadmin: false,
-        allow: &[Permission::CounselingRead, Permission::AcademicRead],
+        allow: &[
+            Permission::CounselingRead,
+            Permission::CounselingWrite,
+            Permission::AcademicRead,
+            Permission::SelfService,
+        ],
         deny: &[
             Permission::FinanceWrite,
             Permission::HrWrite,
@@ -224,7 +248,7 @@ const CASES: &[Case] = &[
         role: Some("GUARDIAN"),
         ctx: Some(ContextScopeType::Guardian),
         superadmin: false,
-        allow: &[Permission::PortalSelf],
+        allow: &[Permission::PortalSelf, Permission::SelfService],
         deny: &[
             Permission::FinanceRead,
             Permission::AcademicRead,
@@ -238,7 +262,7 @@ const CASES: &[Case] = &[
         role: Some("STUDENT"),
         ctx: Some(ContextScopeType::Student),
         superadmin: false,
-        allow: &[Permission::PortalSelf],
+        allow: &[Permission::PortalSelf, Permission::SelfService],
         deny: &[
             Permission::AcademicWrite,
             Permission::FinanceWrite,
@@ -252,7 +276,11 @@ const CASES: &[Case] = &[
         ctx: Some(ContextScopeType::Guardian),
         superadmin: false,
         allow: &[],
-        deny: &[Permission::PortalSelf, Permission::AcademicRead],
+        deny: &[
+            Permission::PortalSelf,
+            Permission::AcademicRead,
+            Permission::SelfService,
+        ],
     },
     Case {
         label: "pendaftar PPDB",
@@ -262,6 +290,7 @@ const CASES: &[Case] = &[
         allow: &[],
         deny: &[
             Permission::PortalSelf,
+            Permission::SelfService,
             Permission::AcademicRead,
             Permission::FinanceRead,
         ],
@@ -277,6 +306,7 @@ const CASES: &[Case] = &[
             Permission::HrWrite,
             Permission::AcademicWrite,
             Permission::ContentPublish,
+            Permission::SelfService,
         ],
         deny: &[],
     },

@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -140,6 +141,7 @@ pub async fn create_journal(
     auth: AuthContext,
     Json(req): Json<CreateJournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 200).ok_or_else(|| {
         invalid(
             "name",
@@ -247,6 +249,7 @@ pub async fn create_issue(
     Path(journal_id): Path<Uuid>,
     Json(req): Json<CreateIssueRequest>,
 ) -> Result<Json<ApiResponse<IssueRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if req.volume <= 0 || req.number <= 0 || !(1900..=2200).contains(&req.year) {
         return Err(invalid(
             "volume",
@@ -387,6 +390,7 @@ pub async fn create_submission(
     auth: AuthContext,
     Json(req): Json<CreateSubmissionRequest>,
 ) -> Result<Json<ApiResponse<SubmissionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
@@ -497,6 +501,7 @@ pub async fn set_submission_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<SubmissionRow>>, AppError> {
+    require_permission(&auth, Permission::Approve)?;
     let status = allowed(
         &req.status,
         &[
@@ -636,6 +641,7 @@ pub async fn create_review(
     Path(submission_id): Path<Uuid>,
     Json(req): Json<CreateReviewRequest>,
 ) -> Result<Json<ApiResponse<ReviewRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let reviewer_ref = clean_text(&req.reviewer_ref, 80).ok_or_else(|| {
         invalid(
             "reviewer_ref",
@@ -707,6 +713,7 @@ pub async fn complete_review(
     Path((submission_id, review_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<CompleteReviewRequest>,
 ) -> Result<Json<ApiResponse<ReviewRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let recommendation = allowed(
         &req.recommendation,
         &["ACCEPT", "MINOR_REVISION", "MAJOR_REVISION", "REJECT"],

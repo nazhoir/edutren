@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -158,6 +159,7 @@ pub async fn create_dormitory(
     auth: AuthContext,
     Json(req): Json<CreateDormitoryRequest>,
 ) -> Result<Json<ApiResponse<DormitoryRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         invalid(
             "name",
@@ -252,6 +254,7 @@ pub async fn create_placement(
     auth: AuthContext,
     Json(req): Json<CreatePlacementRequest>,
 ) -> Result<Json<ApiResponse<PlacementRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let dorm: Option<(i16, String)> = sqlx::query_as(
@@ -336,6 +339,7 @@ pub async fn checkout(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<PlacementRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE edu_dorm_placements SET ends_on = CURRENT_DATE
@@ -410,6 +414,7 @@ pub async fn create_tahfidz(
     auth: AuthContext,
     Json(req): Json<CreateTahfidzRequest>,
 ) -> Result<Json<ApiResponse<TahfidzRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let surah = clean_text(&req.surah, 60).ok_or_else(|| {
         invalid(
             "surah",
@@ -516,6 +521,7 @@ pub async fn create_permit(
     auth: AuthContext,
     Json(req): Json<CreatePermitRequest>,
 ) -> Result<Json<ApiResponse<PermitRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let purpose = clean_text(&req.purpose, 200).ok_or_else(|| {
         invalid(
             "purpose",
@@ -573,6 +579,7 @@ pub async fn set_permit_status(
     Path(id): Path<Uuid>,
     Json(req): Json<PermitStatusRequest>,
 ) -> Result<Json<ApiResponse<PermitRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(
         &req.status,
         &["REQUESTED", "APPROVED", "REJECTED", "RETURNED"],
@@ -647,6 +654,7 @@ pub async fn create_health(
     auth: AuthContext,
     Json(req): Json<CreateHealthVisitRequest>,
 ) -> Result<Json<ApiResponse<HealthRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let complaint = clean_text(&req.complaint, 200).ok_or_else(|| {
         invalid(
             "complaint",

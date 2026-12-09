@@ -25,9 +25,13 @@ pub enum Permission {
     AcademicRead,
     AcademicWrite,
     CounselingRead,
+    CounselingWrite,
     ContentPublish,
     /// Hanya data milik sendiri (portal wali/siswa).
     PortalSelf,
+    /// Aksi swalayan staf maupun portal: mengajukan cuti/klaim, mengikuti ujian,
+    /// memilih, mencatat bacaan. Identitas pelaku tetap dari token (T-016).
+    SelfService,
 }
 
 impl Permission {
@@ -41,8 +45,10 @@ impl Permission {
         Self::AcademicRead,
         Self::AcademicWrite,
         Self::CounselingRead,
+        Self::CounselingWrite,
         Self::ContentPublish,
         Self::PortalSelf,
+        Self::SelfService,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -56,8 +62,10 @@ impl Permission {
             Self::AcademicRead => "ACADEMIC_READ",
             Self::AcademicWrite => "ACADEMIC_WRITE",
             Self::CounselingRead => "COUNSELING_READ",
+            Self::CounselingWrite => "COUNSELING_WRITE",
             Self::ContentPublish => "CONTENT_PUBLISH",
             Self::PortalSelf => "PORTAL_SELF",
+            Self::SelfService => "SELF_SERVICE",
         }
     }
 }
@@ -90,31 +98,67 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::AcademicRead,
             Permission::AcademicWrite,
             Permission::CounselingRead,
+            Permission::CounselingWrite,
             Permission::ContentPublish,
+            Permission::SelfService,
         ],
     ),
     (
         "TREASURER",
-        &[Permission::FinanceRead, Permission::FinanceWrite],
+        &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "BENDAHARA",
-        &[Permission::FinanceRead, Permission::FinanceWrite],
+        &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "FINANCE",
-        &[Permission::FinanceRead, Permission::FinanceWrite],
+        &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "CASHIER",
-        &[Permission::FinanceRead, Permission::FinanceWrite],
+        &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "KASIR",
-        &[Permission::FinanceRead, Permission::FinanceWrite],
+        &[
+            Permission::FinanceRead,
+            Permission::FinanceWrite,
+            Permission::SelfService,
+        ],
     ),
-    ("HR", &[Permission::HrRead, Permission::HrWrite]),
-    ("SDM", &[Permission::HrRead, Permission::HrWrite]),
+    (
+        "HR",
+        &[
+            Permission::HrRead,
+            Permission::HrWrite,
+            Permission::SelfService,
+        ],
+    ),
+    (
+        "SDM",
+        &[
+            Permission::HrRead,
+            Permission::HrWrite,
+            Permission::SelfService,
+        ],
+    ),
     (
         "PRINCIPAL",
         &[
@@ -123,6 +167,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::SelfService,
         ],
     ),
     (
@@ -133,6 +178,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::SelfService,
         ],
     ),
     (
@@ -143,32 +189,67 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::SelfService,
         ],
     ),
     (
         "COUNSELOR",
-        &[Permission::CounselingRead, Permission::AcademicRead],
+        &[
+            Permission::CounselingRead,
+            Permission::CounselingWrite,
+            Permission::AcademicRead,
+            Permission::SelfService,
+        ],
     ),
     (
         "BK",
-        &[Permission::CounselingRead, Permission::AcademicRead],
+        &[
+            Permission::CounselingRead,
+            Permission::CounselingWrite,
+            Permission::AcademicRead,
+            Permission::SelfService,
+        ],
     ),
     (
         "TEACHER",
-        &[Permission::AcademicRead, Permission::AcademicWrite],
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "GURU",
-        &[Permission::AcademicRead, Permission::AcademicWrite],
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
     ),
     (
         "STAFF",
-        &[Permission::AcademicRead, Permission::AcademicWrite],
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
     ),
-    ("HUMAS", &[Permission::ContentPublish]),
-    ("PUBLISHER", &[Permission::ContentPublish]),
-    ("GUARDIAN", &[Permission::PortalSelf]),
-    ("STUDENT", &[Permission::PortalSelf]),
+    (
+        "HUMAS",
+        &[Permission::ContentPublish, Permission::SelfService],
+    ),
+    (
+        "PUBLISHER",
+        &[Permission::ContentPublish, Permission::SelfService],
+    ),
+    (
+        "GUARDIAN",
+        &[Permission::PortalSelf, Permission::SelfService],
+    ),
+    (
+        "STUDENT",
+        &[Permission::PortalSelf, Permission::SelfService],
+    ),
 ];
 
 fn is_portal_context(auth: &AuthContext) -> bool {
@@ -186,12 +267,14 @@ pub fn role_grants(role_code: Option<&str>, permission: Permission) -> bool {
         .any(|(_, grants)| grants.contains(&permission))
 }
 
-/// Konteks wali/siswa hanya boleh `PortalSelf`; semua izin staf ditolak lebih dulu.
+/// Konteks wali/siswa hanya boleh `PortalSelf`/`SelfService`; izin staf ditolak lebih dulu.
 pub fn require_permission(auth: &AuthContext, permission: Permission) -> Result<(), AppError> {
     if auth.is_superadmin {
         return Ok(());
     }
-    if is_portal_context(auth) && permission != Permission::PortalSelf {
+    if is_portal_context(auth)
+        && !matches!(permission, Permission::PortalSelf | Permission::SelfService)
+    {
         return Err(AppError::forbidden(
             "ROLE_NOT_ALLOWED",
             Some("FR-CORE-01"),

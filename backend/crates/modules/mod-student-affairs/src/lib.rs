@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -152,6 +153,7 @@ pub async fn create_points(
     auth: AuthContext,
     Json(req): Json<CreatePointsRequest>,
 ) -> Result<Json<ApiResponse<PointsRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if !(1..=100).contains(&req.points) {
         return Err(invalid(
             "points",
@@ -260,6 +262,7 @@ pub async fn create_letter(
     auth: AuthContext,
     Json(req): Json<CreateLetterRequest>,
 ) -> Result<Json<ApiResponse<LetterRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let level = allowed(&req.level, &["SP1", "SP2", "SP3"], "level")?;
     let reason = clean_text(&req.reason, 2000).ok_or_else(|| {
         invalid(
@@ -346,6 +349,7 @@ pub async fn create_extracurricular(
     auth: AuthContext,
     Json(req): Json<CreateExtracurricularRequest>,
 ) -> Result<Json<ApiResponse<ExtracurricularRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         invalid(
             "name",
@@ -452,6 +456,7 @@ pub async fn create_org(
     auth: AuthContext,
     Json(req): Json<CreateOrgRequest>,
 ) -> Result<Json<ApiResponse<OrgRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 80).ok_or_else(|| {
         invalid(
             "name",
@@ -544,6 +549,7 @@ pub async fn create_election(
     auth: AuthContext,
     Json(req): Json<CreateElectionRequest>,
 ) -> Result<Json<ApiResponse<ElectionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
@@ -598,6 +604,7 @@ pub async fn set_election_status(
     Path(id): Path<Uuid>,
     Json(req): Json<ElectionStatusRequest>,
 ) -> Result<Json<ApiResponse<ElectionRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(
         &req.status,
         &["DRAFT", "OPEN", "CLOSED", "PUBLISHED"],
@@ -639,6 +646,7 @@ pub async fn add_voter(
     Path(election_id): Path<Uuid>,
     Json(req): Json<AddVoterRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
@@ -694,6 +702,7 @@ pub async fn cast_ballot(
     Path(election_id): Path<Uuid>,
     Json(req): Json<CastBallotRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let candidate_ref = clean_text(&req.candidate_ref, 80).ok_or_else(|| {
         invalid(
             "candidate_ref",

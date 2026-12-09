@@ -3,6 +3,7 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<StudentInput>,
 ) -> Result<Json<ApiResponse<StudentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let birth_date = validate(&req)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
@@ -151,6 +153,7 @@ pub async fn import_students(
     auth: AuthContext,
     Json(req): Json<ImportRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if req.rows.is_empty() {
         return Err(AppError::bad_request(
             "EMPTY_IMPORT",

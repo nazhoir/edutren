@@ -1,4 +1,5 @@
 use axum::{Json, Router, extract::State, routing::get};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, ModuleCode, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -69,6 +70,7 @@ pub async fn create_sale(
     auth: AuthContext,
     Json(req): Json<SaleRequest>,
 ) -> Result<Json<ApiResponse<SaleRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.items.is_empty() {
         return Err(AppError::bad_request(
             "EMPTY_SALE",

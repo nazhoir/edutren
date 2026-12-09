@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -154,6 +155,7 @@ pub async fn create_faculty(
     auth: AuthContext,
     Json(req): Json<CreateFacultyRequest>,
 ) -> Result<Json<ApiResponse<FacultyRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -272,6 +274,7 @@ pub async fn create_program(
     auth: AuthContext,
     Json(req): Json<CreateProgramRequest>,
 ) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -404,6 +407,7 @@ pub async fn create_concentration(
     auth: AuthContext,
     Json(req): Json<CreateConcentrationRequest>,
 ) -> Result<Json<ApiResponse<ConcentrationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -512,6 +516,7 @@ pub async fn create_krs(
     auth: AuthContext,
     Json(req): Json<CreateKrsRequest>,
 ) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if !(1..=14).contains(&req.semester) || !(1..=30).contains(&req.total_sks) {
         return Err(invalid(
             "semester",
@@ -601,6 +606,7 @@ pub async fn set_krs_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(
         &req.status,
         &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
@@ -684,6 +690,7 @@ pub async fn create_bap(
     auth: AuthContext,
     Json(req): Json<CreateBapRequest>,
 ) -> Result<Json<ApiResponse<BapRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let held_on = parse_date(&req.held_on, "held_on")?;
     let topic = clean_text(&req.topic, 300).ok_or_else(|| {
         invalid(
@@ -798,6 +805,7 @@ pub async fn create_mbkm(
     auth: AuthContext,
     Json(req): Json<CreateMbkmRequest>,
 ) -> Result<Json<ApiResponse<MbkmRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let activity = clean_text(&req.activity, 200).ok_or_else(|| {
         invalid(
             "activity",
@@ -856,6 +864,7 @@ pub async fn set_mbkm_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<MbkmRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["PROPOSED", "APPROVED", "REJECTED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "APPROVED" {
@@ -947,6 +956,7 @@ pub async fn create_thesis(
     auth: AuthContext,
     Json(req): Json<CreateThesisRequest>,
 ) -> Result<Json<ApiResponse<ThesisRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
@@ -1027,6 +1037,7 @@ pub async fn set_thesis_stage(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<ThesisRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let stage = allowed(
         &req.status,
         &["PROPOSAL", "SEMINAR", "DEFENSE", "REVISION", "GRADUATED"],
@@ -1105,6 +1116,7 @@ pub async fn create_yudisium(
     auth: AuthContext,
     Json(req): Json<CreateYudisiumRequest>,
 ) -> Result<Json<ApiResponse<YudisiumRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     if !req.gpa.is_finite() || !(0.0..=4.0).contains(&req.gpa) {
         return Err(invalid(
             "gpa",
@@ -1225,6 +1237,7 @@ pub async fn create_batch(
     auth: AuthContext,
     Json(req): Json<CreateBatchRequest>,
 ) -> Result<Json<ApiResponse<BatchRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -1317,6 +1330,7 @@ pub async fn create_group(
     auth: AuthContext,
     Json(req): Json<CreateGroupRequest>,
 ) -> Result<Json<ApiResponse<GroupRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let village = clean_text(&req.village, 160).ok_or_else(|| {
         invalid(
             "village",
@@ -1452,6 +1466,7 @@ pub async fn create_kkn_log(
     auth: AuthContext,
     Json(req): Json<CreateKknLogRequest>,
 ) -> Result<Json<ApiResponse<KknLogRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let log_date = parse_date(&req.log_date, "log_date")?;
     let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
         invalid(

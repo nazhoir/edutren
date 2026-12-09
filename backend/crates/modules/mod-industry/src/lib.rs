@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -122,6 +123,7 @@ pub async fn create_partner(
     auth: AuthContext,
     Json(req): Json<CreatePartnerRequest>,
 ) -> Result<Json<ApiResponse<PartnerRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 120).ok_or_else(|| {
         invalid(
             "name",
@@ -238,6 +240,7 @@ pub async fn create_placement(
     auth: AuthContext,
     Json(req): Json<CreatePlacementRequest>,
 ) -> Result<Json<ApiResponse<PlacementRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let starts_on = parse_date(&req.starts_on, "starts_on")?;
     let ends_on = parse_date(&req.ends_on, "ends_on")?;
     if ends_on < starts_on {
@@ -357,6 +360,7 @@ pub async fn create_journal(
     Path(placement_id): Path<Uuid>,
     Json(req): Json<CreateJournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let journal_date = parse_date(&req.journal_date, "journal_date")?;
     let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
         invalid(
@@ -435,6 +439,7 @@ pub async fn validate_journal(
     Path(id): Path<Uuid>,
     Json(req): Json<ValidateJournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let token = clean_text(&req.validation_token, 16).ok_or_else(|| {
         invalid(
             "validation_token",
@@ -516,6 +521,7 @@ pub async fn create_job(
     auth: AuthContext,
     Json(req): Json<CreateJobRequest>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",

@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -125,6 +126,7 @@ pub async fn create_course(
     auth: AuthContext,
     Json(req): Json<CreateCourseRequest>,
 ) -> Result<Json<ApiResponse<CourseRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let subject = clean_text(&req.subject, 80).ok_or_else(|| {
         invalid(
             "subject",
@@ -212,6 +214,7 @@ pub async fn enroll(
     Path(course_id): Path<Uuid>,
     Json(req): Json<EnrollRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     for (table, id, code) in [
         ("lms_courses", course_id, "LMS_COURSE_NOT_FOUND"),
@@ -294,6 +297,7 @@ pub async fn create_announcement(
     Path(course_id): Path<Uuid>,
     Json(req): Json<CreateAnnouncementRequest>,
 ) -> Result<Json<ApiResponse<AnnouncementRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
@@ -397,6 +401,7 @@ pub async fn create_lesson(
     Path(course_id): Path<Uuid>,
     Json(req): Json<CreateLessonRequest>,
 ) -> Result<Json<ApiResponse<LessonRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
@@ -496,6 +501,7 @@ pub async fn create_assignment(
     Path(course_id): Path<Uuid>,
     Json(req): Json<CreateAssignmentRequest>,
 ) -> Result<Json<ApiResponse<AssignmentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
@@ -631,6 +637,7 @@ pub async fn create_quiz(
     Path(course_id): Path<Uuid>,
     Json(req): Json<CreateQuizRequest>,
 ) -> Result<Json<ApiResponse<QuizRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",

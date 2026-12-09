@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -161,6 +162,7 @@ pub async fn create_session(
     auth: AuthContext,
     Json(req): Json<CreateSessionRequest>,
 ) -> Result<Json<ApiResponse<SessionRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let trigger_source = match req.trigger_source.as_deref() {
         None => "BOOKING",
         Some(value) => allowed(
@@ -249,6 +251,7 @@ pub async fn set_session_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<SessionRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let status = allowed(
         &req.status,
         &["REQUESTED", "SCHEDULED", "DONE", "CANCELLED"],
@@ -323,6 +326,7 @@ pub async fn create_case(
     auth: AuthContext,
     Json(req): Json<CreateCaseRequest>,
 ) -> Result<Json<ApiResponse<CaseRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let summary = clean_text(&req.summary, 200).ok_or_else(|| {
         invalid(
             "summary",
@@ -407,6 +411,7 @@ pub async fn create_interest(
     auth: AuthContext,
     Json(req): Json<CreateInterestRequest>,
 ) -> Result<Json<ApiResponse<InterestRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let instrument = clean_text(&req.instrument, 80).ok_or_else(|| {
         invalid(
             "instrument",
@@ -490,6 +495,7 @@ pub async fn create_home_visit(
     auth: AuthContext,
     Json(req): Json<CreateHomeVisitRequest>,
 ) -> Result<Json<ApiResponse<HomeVisitRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let visited_on = parse_date(&req.visited_on, "visited_on")?;
     let findings = clean_text(&req.findings, 4000).ok_or_else(|| {
         invalid(
@@ -567,6 +573,7 @@ pub async fn create_summons(
     auth: AuthContext,
     Json(req): Json<CreateSummonsRequest>,
 ) -> Result<Json<ApiResponse<SummonsRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
     let level = allowed(&req.level, &["SP1", "SP2", "SP3", "CALL"], "level")?;
     let reason = clean_text(&req.reason, 2000).ok_or_else(|| {
         invalid(

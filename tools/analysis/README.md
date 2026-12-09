@@ -12,7 +12,7 @@ Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan d
 | `check_endpoint_guards.py` | Bandingkan endpoint tulis dengan baseline `endpoint_guards.json`; gagal bila ada endpoint tulis baru tanpa baris harapan atau guard hilang | kode keluar 0/1 |
 | `db_lint.py` | Lint modularitas DB: tabel tanpa pemilik, RLS/FORCE hilang, FK dan SQL lintas modul di luar daftar beku, kolom uang pecahan, migrasi campur modul | kode keluar 0/1 |
 
-Baseline 2026-12-09: 303 endpoint-method, 179 tulis, 10 ber-guard, 6 diaudit; 45 FK lintas modul; 21 pembacaan SQL lintas modul; 129 tugas di 46 WP.
+Baseline 2026-12-09 (WP-1.2): 303 endpoint-method, 179 tulis, 178 ber-guard (`require_permission`/`require_roles`/`role_matches_step`), 6 diaudit; 45 FK lintas modul; 21 pembacaan SQL lintas modul; 129 tugas di 46 WP.
 
 `db_debt.json` **di-commit** sebagai daftar hutang modularitas database yang dibekukan (45 FK, 21 pembacaan SQL, 5 tabel ber-scope tanpa RLS, 129 tabel ber-RLS tanpa FORCE, 4 migrasi campur modul). Daftar hanya boleh berkurang: `db_lint.py` gagal bila ada entri baru. Setelah hutang benar-benar diperbaiki, jalankan `python tools/analysis/db_lint.py --write` dan sertakan perubahan daftar di PR yang sama.
 

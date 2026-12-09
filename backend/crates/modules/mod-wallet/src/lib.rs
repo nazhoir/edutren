@@ -8,6 +8,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{
     db::begin_tenant_tx,
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
@@ -163,6 +164,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<WalletRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let person_type = req.person_type.trim().to_uppercase();
     if person_type != "GTK" && person_type != "STUDENT" {
         return Err(AppError::bad_request(
@@ -583,6 +585,7 @@ pub async fn save(
     Path((id, savings_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<AmountRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
@@ -873,6 +876,7 @@ pub async fn auto_debit(
     Path(id): Path<Uuid>,
     Json(req): Json<AutoDebitRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let invoice = mod_invoicing::get_invoice(&state, req.invoice_id).await?;
     let due = invoice.total_minor - invoice.paid_minor;
     if due <= 0 {

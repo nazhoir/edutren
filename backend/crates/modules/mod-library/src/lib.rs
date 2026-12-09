@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -142,6 +143,7 @@ pub async fn create_book(
     auth: AuthContext,
     Json(req): Json<CreateBookRequest>,
 ) -> Result<Json<ApiResponse<BookRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 200).ok_or_else(|| {
         invalid(
             "title",
@@ -253,6 +255,7 @@ pub async fn create_copy(
     Path(book_id): Path<Uuid>,
     Json(req): Json<CreateCopyRequest>,
 ) -> Result<Json<ApiResponse<CopyRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let barcode = clean_text(&req.barcode, 40).ok_or_else(|| {
         invalid(
             "barcode",
@@ -354,6 +357,7 @@ pub async fn borrow(
     auth: AuthContext,
     Json(req): Json<BorrowRequest>,
 ) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let due_on = parse_date(&req.due_on, "due_on")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
@@ -424,6 +428,7 @@ pub async fn return_copy(
     Path(id): Path<Uuid>,
     Json(req): Json<ReturnRequest>,
 ) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let returned_on = match req
         .returned_on
         .as_deref()
@@ -514,6 +519,7 @@ pub async fn create_ebook(
     auth: AuthContext,
     Json(req): Json<CreateEbookRequest>,
 ) -> Result<Json<ApiResponse<EbookRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 200).ok_or_else(|| {
         invalid(
             "title",
@@ -586,6 +592,7 @@ pub async fn log_read(
     Path(id): Path<Uuid>,
     Json(req): Json<LogReadRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     for (table, ref_id, code) in [
         ("lib_ebooks", id, "LIB_EBOOK_NOT_FOUND"),

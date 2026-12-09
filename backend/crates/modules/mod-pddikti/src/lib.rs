@@ -10,6 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -257,6 +258,7 @@ pub async fn create_config(
     auth: AuthContext,
     Json(req): Json<CreateConfigRequest>,
 ) -> Result<Json<ApiResponse<ConfigRow>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let entity = allowed(&req.entity, ENTITIES, "entity")?;
     let endpoint_url = clean_text(&req.endpoint_url, 300).ok_or_else(|| {
         invalid(
@@ -374,6 +376,7 @@ pub async fn create_mapping(
     auth: AuthContext,
     Json(req): Json<CreateMappingRequest>,
 ) -> Result<Json<ApiResponse<MappingRow>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let entity = allowed(&req.entity, ENTITIES, "entity")?;
     let pddikti_uuid = clean_text(&req.pddikti_uuid, 64).ok_or_else(|| {
         invalid(
@@ -532,6 +535,7 @@ pub async fn dispatch_job(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let job: Option<(Uuid, String, bool, Value)> = sqlx::query_as(
         "SELECT config_id, direction, preflight_passed, payload FROM pddikti_sync_jobs
@@ -675,6 +679,7 @@ pub async fn create_job(
     auth: AuthContext,
     Json(req): Json<CreateJobRequest>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let direction = allowed(&req.direction, &["PUSH", "PULL"], "direction")?;
     if req.rows.is_empty() {
         return Err(invalid(
@@ -711,6 +716,7 @@ pub async fn create_job_csv(
     auth: AuthContext,
     Json(req): Json<CsvJobRequest>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let direction = allowed(&req.direction, &["PUSH", "PULL"], "direction")?;
     let (scope_type, scope_id) = validate_job_scope(&state, &auth, req.config_id).await?;
     let (rows, errors) = match parse_csv(&req.csv) {

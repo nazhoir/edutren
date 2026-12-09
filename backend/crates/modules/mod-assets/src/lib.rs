@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,7 @@ pub async fn create_asset(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<AssetRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.asset_code.trim().is_empty()
         || req.name.trim().is_empty()
         || req.purchase_minor < 0
@@ -180,10 +182,11 @@ pub async fn depreciation(
 
 pub async fn create_ticket(
     State(state): State<AppState>,
-    _auth: AuthContext,
+    auth: AuthContext,
     Path(id): Path<Uuid>,
     Json(req): Json<TicketRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.note.trim().is_empty() {
         return Err(AppError::bad_request(
             "NOTE_REQUIRED",
@@ -205,10 +208,11 @@ pub async fn create_ticket(
 
 pub async fn create_loan(
     State(state): State<AppState>,
-    _auth: AuthContext,
+    auth: AuthContext,
     Path(id): Path<Uuid>,
     Json(req): Json<LoanRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.borrower.trim().is_empty() {
         return Err(AppError::bad_request(
             "BORROWER_REQUIRED",
@@ -241,9 +245,10 @@ pub async fn create_loan(
 
 pub async fn return_loan(
     State(state): State<AppState>,
-    _auth: AuthContext,
+    auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let result = sqlx::query("UPDATE mod_asset_loans SET returned_at = CURRENT_DATE WHERE id = $1 AND returned_at IS NULL")
         .bind(id)
         .execute(&state.pool)

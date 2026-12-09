@@ -1,4 +1,5 @@
 use axum::{Json, Router, extract::State, routing::get};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,7 @@ pub async fn create_cycle(
     auth: AuthContext,
     Json(req): Json<CycleRequest>,
 ) -> Result<Json<ApiResponse<CycleRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if req.name.trim().is_empty() || req.period.trim().is_empty() {
         return Err(AppError::bad_request(
             "CYCLE_INCOMPLETE",
@@ -135,6 +137,7 @@ pub async fn create_appraisal(
     auth: AuthContext,
     Json(req): Json<AppraisalRequest>,
 ) -> Result<Json<ApiResponse<AppraisalRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if !(0..=100).contains(&req.kpi_score) {
         return Err(AppError::bad_request(
             "INVALID_SCORE",

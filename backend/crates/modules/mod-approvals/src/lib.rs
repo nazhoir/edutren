@@ -7,6 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Utc;
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{
     ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder, ModuleCode,
@@ -88,6 +89,19 @@ struct ApprovalState {
     status: String,
     category_id: Option<Uuid>,
     current_step: i32,
+    requester_id: Uuid,
+}
+
+/// BR-GOV-01: pemohon tidak boleh memutuskan permintaannya sendiri.
+pub fn ensure_distinct_approver(requester_id: Uuid, actor_id: Uuid) -> Result<(), AppError> {
+    if requester_id == actor_id {
+        return Err(AppError::forbidden(
+            "SELF_APPROVAL_FORBIDDEN",
+            Some("BR-GOV-01"),
+            "Pemohon tidak dapat menyetujui permintaannya sendiri.",
+        ));
+    }
+    Ok(())
 }
 
 /// Role configured for a workflow step.
@@ -213,6 +227,7 @@ pub async fn create_category(
     auth: AuthContext,
     Json(req): Json<CreateCategoryRequest>,
 ) -> Result<Json<ApiResponse<CategoryWithSteps>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     let code = req.code.trim();
     let name = req.name.trim();
     if code.is_empty() || name.is_empty() || req.steps.is_empty() {
@@ -421,6 +436,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let id = issue_request_with_category(
         &state,
         &auth,
@@ -461,7 +477,7 @@ pub async fn decide(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let approval: Option<ApprovalState> = sqlx::query_as::<_, ApprovalState>(
         r#"
-        SELECT status, category_id, current_step FROM mod_approval_requests
+        SELECT status, category_id, current_step, requester_id FROM mod_approval_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -482,6 +498,7 @@ pub async fn decide(
             "Permintaan tidak ditemukan atau sudah diputuskan.",
         ));
     }
+    ensure_distinct_approver(approval.requester_id, auth.user_id)?;
 
     let total_steps = match approval.category_id {
         Some(category_id) => {
@@ -569,6 +586,7 @@ pub async fn resubmit(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let found: Option<(String, Uuid)> = sqlx::query_as(
@@ -648,6 +666,13 @@ mod tests {
     fn rejects_unknown_module_code() {
         assert!(ModuleCode::parse("unknown").is_none());
         assert!(ModuleCode::parse("employees").is_some());
+    }
+
+    #[test]
+    fn requester_cannot_approve_own_request() {
+        let me = Uuid::now_v7();
+        assert!(ensure_distinct_approver(me, me).is_err());
+        assert!(ensure_distinct_approver(me, Uuid::now_v7()).is_ok());
     }
 
     #[test]

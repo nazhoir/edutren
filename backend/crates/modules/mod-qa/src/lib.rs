@@ -5,6 +5,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -148,6 +149,7 @@ pub async fn create_standard(
     auth: AuthContext,
     Json(req): Json<CreateStandardRequest>,
 ) -> Result<Json<ApiResponse<StandardRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let doc_type = allowed(
         &req.doc_type,
         &["KEBIJAKAN", "MANUAL", "STANDAR"],
@@ -261,6 +263,7 @@ pub async fn create_cycle(
     auth: AuthContext,
     Json(req): Json<CreateCycleRequest>,
 ) -> Result<Json<ApiResponse<CycleRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -318,6 +321,7 @@ pub async fn set_cycle_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<CycleRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["PLANNED", "RUNNING", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -407,6 +411,7 @@ pub async fn create_finding(
     auth: AuthContext,
     Json(req): Json<CreateFindingRequest>,
 ) -> Result<Json<ApiResponse<FindingRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let finding_type = allowed(&req.finding_type, &["KTS", "OB"], "finding_type")?;
     let description = clean_text(&req.description, 4000).ok_or_else(|| {
         invalid(
@@ -475,6 +480,7 @@ pub async fn set_finding_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<FindingRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["OPEN", "IN_PROGRESS", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -551,6 +557,7 @@ pub async fn create_ptk(
     Path(finding_id): Path<Uuid>,
     Json(req): Json<CreatePtkRequest>,
 ) -> Result<Json<ApiResponse<PtkRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let action = clean_text(&req.action, 4000).ok_or_else(|| {
         invalid(
             "action",
@@ -605,6 +612,7 @@ pub async fn verify_ptk(
     Path(id): Path<Uuid>,
     Json(req): Json<VerifyPtkRequest>,
 ) -> Result<Json<ApiResponse<PtkRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let verified_by = clean_text(&req.verified_by, 160).ok_or_else(|| {
         invalid(
             "verified_by",
@@ -683,6 +691,7 @@ pub async fn create_rtm(
     auth: AuthContext,
     Json(req): Json<CreateRtmRequest>,
 ) -> Result<Json<ApiResponse<RtmRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let minutes = clean_text(&req.minutes, 100_000).ok_or_else(|| {
         invalid(
             "minutes",
@@ -773,6 +782,7 @@ pub async fn create_accreditation(
     auth: AuthContext,
     Json(req): Json<CreateAccreditationRequest>,
 ) -> Result<Json<ApiResponse<AccreditationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let instrument = allowed(
         &req.instrument,
         &["BAN_PT", "LAMDIK", "LAMEMBA", "LAM_INFOKOM"],
@@ -806,6 +816,7 @@ pub async fn set_accreditation_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<AccreditationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["DRAFT", "SUBMITTED", "ASSESSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -855,6 +866,7 @@ pub async fn generate_lkps(
     auth: AuthContext,
     Path((id, table_code)): Path<(Uuid, String)>,
 ) -> Result<Json<ApiResponse<LkpsRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let code = allowed(
         &table_code,
         &[
@@ -972,6 +984,7 @@ pub async fn create_grant(
     auth: AuthContext,
     Json(req): Json<CreateGrantRequest>,
 ) -> Result<Json<ApiResponse<GrantRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
@@ -1064,6 +1077,7 @@ pub async fn set_grant_status(
     Path(id): Path<Uuid>,
     Json(req): Json<GrantStatusRequest>,
 ) -> Result<Json<ApiResponse<GrantRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(
         &req.status,
         &[
@@ -1155,6 +1169,7 @@ pub async fn create_output(
     auth: AuthContext,
     Json(req): Json<CreateOutputRequest>,
 ) -> Result<Json<ApiResponse<OutputRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let output_type = allowed(
         &req.output_type,
         &["PUBLIKASI", "BUKU", "PATEN", "HKI"],
@@ -1276,6 +1291,7 @@ pub async fn upsert_bkd(
     auth: AuthContext,
     Json(req): Json<UpsertBkdRequest>,
 ) -> Result<Json<ApiResponse<BkdRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let period_label = clean_text(&req.period_label, 40).ok_or_else(|| {
         invalid(
             "period_label",
@@ -1388,6 +1404,7 @@ pub async fn create_activity(
     auth: AuthContext,
     Json(req): Json<CreateActivityRequest>,
 ) -> Result<Json<ApiResponse<ActivityRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
@@ -1454,6 +1471,7 @@ pub async fn set_activity_status(
     Path(id): Path<Uuid>,
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<ActivityRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let status = allowed(&req.status, &["PROPOSED", "APPROVED", "DONE"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(

@@ -16,13 +16,13 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 ## 2. Status Saat Ini (2026-12-09)
 
-Audit menyeluruh selesai; **belum ada perbaikan kode**. Masalah utama terukur:
-- Hanya 10 dari 179 endpoint tulis modul memeriksa peran; 6 yang mencatat audit.
+Audit menyeluruh selesai. **M0 selesai; M1 berjalan (WP-1.1, WP-1.2 selesai).**
+- 178 dari 179 endpoint tulis modul memakai `require_permission`/`require_roles`/`role_matches_step`; sisa satu endpoint publik verifikasi. Audit tulis masih 6/179 (WP-2.4).
 - RLS tidak efektif (aplikasi terhubung sebagai pemilik tabel, tanpa `FORCE`); sebagian endpoint tanpa filter scope.
 - Approval menulis outbox tanpa konsumen; pembayaran tagihan baca-lalu-tulis tanpa kunci.
 - Rahasia di `backend/.env`/`infra/.env`, `.gitignore` root kosong, belum repository git.
 
-Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone aktif: M0. Mulai dari WP-0.1.** Status terkini selalu di `docs/implementation-plan/PROGRESS.md`.
+Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone aktif: M1.** Status terkini selalu di `docs/implementation-plan/PROGRESS.md`.
 
 ## 3. Urutan Baca
 

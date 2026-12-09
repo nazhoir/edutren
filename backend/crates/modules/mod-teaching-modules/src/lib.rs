@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<TeachingModuleRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let subject = clean_text(&req.subject, 80).ok_or_else(|| {
         invalid(
             "subject",
@@ -190,6 +192,7 @@ pub async fn submit(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<TeachingModuleRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     transition(&state, &auth, id, "DRAFT", "SUBMITTED").await
 }
 
@@ -198,6 +201,7 @@ pub async fn approve(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<TeachingModuleRow>>, AppError> {
+    require_permission(&auth, Permission::Approve)?;
     transition(&state, &auth, id, "SUBMITTED", "APPROVED").await
 }
 
@@ -247,6 +251,7 @@ pub async fn publish(
     Path(id): Path<Uuid>,
     Json(req): Json<PublishRequest>,
 ) -> Result<Json<ApiResponse<TeachingModuleRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let module: Option<(String, String, Value)> = sqlx::query_as(

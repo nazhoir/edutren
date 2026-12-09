@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -110,6 +111,7 @@ pub async fn create(
     auth: AuthContext,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     if req.items.is_empty() {
         return Err(AppError::bad_request(
             "EMPTY_INVOICE",
@@ -188,6 +190,7 @@ pub async fn pay(
     Path(id): Path<Uuid>,
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
     let row = record_payment(&state, &auth, id, &req.channel, req.amount_minor).await?;
     Ok(Json(ApiResponse::new(row)))
 }

@@ -188,7 +188,7 @@ Pelanggaran berikut **diketahui** dan dijadwalkan; perbaiki lewat WP terkait, bu
 
 | Aturan | Kondisi aktual (terukur) | WP |
 |---|---|---|
-| §5.1 otorisasi | 10 dari 179 endpoint tulis modul ber-guard | WP-1.1, WP-1.2 |
+| §5.1 otorisasi | 178 dari 179 endpoint tulis modul ber-guard `require_permission` (sisa: endpoint publik verifikasi tanda tangan); tabel role→izin diuji identik dengan dokumen (WP-1.1, WP-1.2) | selesai WP-1.2; uji per endpoint menunggu T-023 |
 | §5.2 isolasi | 160 dari 377 query ke tabel ber-scope tanpa predikat scope; 4 endpoint tanpa scope; RLS di-bypass (koneksi pemilik/superuser, tanpa FORCE) | WP-1.4, WP-1.5 |
 | §5.3 audit | 6 dari 179 endpoint tulis mencatat audit | WP-2.4 |
 | §5.4 batas modul | 6 crate modul saling mengimpor (employees→approvals/letters, expenses→approvals, letters→sign, pos→inventory/wallet, recruitment→employees, wallet→invoicing); 45 FK lintas modul; 21 tabel modul lain dibaca langsung — dibekukan di `tools/analysis/db_debt.json` (WP-0.5) | WP-5.3 |

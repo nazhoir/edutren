@@ -4,6 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, NaiveDate};
+use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -93,6 +94,7 @@ pub async fn create_balance(
     auth: AuthContext,
     Json(req): Json<BalanceRequest>,
 ) -> Result<Json<ApiResponse<BalanceRow>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
     if req.leave_type.trim().is_empty() || req.period.trim().is_empty() || req.quota_days < 0 {
         return Err(AppError::bad_request(
             "INVALID_BALANCE",
@@ -158,6 +160,7 @@ pub async fn create_request(
     auth: AuthContext,
     Json(req): Json<LeaveRequest>,
 ) -> Result<Json<ApiResponse<LeaveRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
     let start = NaiveDate::parse_from_str(req.start_date.trim(), "%Y-%m-%d")
         .map_err(|_| AppError::bad_request("INVALID_DATE", "Tanggal harus YYYY-MM-DD."))?;
     let end = NaiveDate::parse_from_str(req.end_date.trim(), "%Y-%m-%d")
@@ -261,6 +264,7 @@ pub async fn decide(
     Path(id): Path<Uuid>,
     Json(req): Json<DecisionRequest>,
 ) -> Result<Json<ApiResponse<LeaveRow>>, AppError> {
+    require_permission(&auth, Permission::Approve)?;
     let decision = req.decision.trim().to_uppercase();
     if decision != "APPROVED" && decision != "REJECTED" {
         return Err(AppError::bad_request(

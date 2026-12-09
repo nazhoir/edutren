@@ -59,6 +59,9 @@ axum = { version = "0.8.9", features = ["macros"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
 jsonwebtoken = "9.3"
+hex = "0.4"
+libc = "0.2"
+ring = "0.17"
 mimalloc = { version = "0.1", default-features = false }
 moka = { version = "0.12", features = ["future"] }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }

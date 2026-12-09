@@ -3,8 +3,8 @@ use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use axum::{
-    Json, Router,
-    extract::State,
+    Extension, Json, Router,
+    extract::{ConnectInfo, State},
     http::HeaderMap,
     routing::{get, post},
 };
@@ -100,6 +100,7 @@ pub struct MeResponse {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/login", post(login))
+        .route("/logout", post(logout))
         .route("/refresh", post(refresh_token))
         .route("/switch-context", post(switch_context))
         .route("/activate", post(activate))
@@ -240,7 +241,7 @@ pub async fn setup(
 
     tx.commit().await?;
 
-    let access_token = sign_access_token(&state, user_id, None, true)?;
+    let access_token = sign_access_token(&state, user_id, None, true, 0)?;
     Ok((
         axum::http::StatusCode::CREATED,
         Json(ApiResponse::new(AuthTokenResponse {
@@ -344,7 +345,7 @@ pub async fn activate(
 
     let contexts = fetch_user_contexts(&state, user_id).await?;
     let active = contexts.first().cloned();
-    let access_token = sign_access_token(&state, user_id, active.as_ref(), is_superadmin)?;
+    let access_token = sign_access_token(&state, user_id, active.as_ref(), is_superadmin, 0)?;
 
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
@@ -846,7 +847,7 @@ pub async fn ppdb_register(
         governance_mode: None,
         role_code: "PPDB_APPLICANT".to_string(),
     };
-    let access_token = sign_access_token(&state, user_id, Some(&context), false)?;
+    let access_token = sign_access_token(&state, user_id, Some(&context), false, 0)?;
 
     Ok((
         axum::http::StatusCode::CREATED,
@@ -870,22 +871,30 @@ pub async fn ppdb_register(
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<ApiResponse<AuthTokenResponse>>, AppError> {
     let identifier = req.identifier.trim().to_lowercase();
+    let ip =
+        crate::middleware::client_ip(&state.config, &headers, peer.map(|Extension(info)| info.0));
+    ensure_login_allowed(&state, &identifier, ip.as_deref()).await?;
     let row = sqlx::query(
         r#"
-        SELECT id, password_hash, is_active, is_superadmin
+        SELECT id, password_hash, is_active, is_superadmin, token_version
         FROM core_users
         WHERE email = $1 OR phone = $1
         "#,
     )
     .bind(&identifier)
     .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| {
-        AppError::unauthorized("INVALID_CREDENTIALS", "Email/No HP atau kata sandi salah.")
-    })?;
+    .await?;
+    let Some(row) = row else {
+        record_login_failure(&state, &identifier, ip.as_deref()).await;
+        return Err(AppError::unauthorized(
+            "INVALID_CREDENTIALS",
+            "Email/No HP atau kata sandi salah.",
+        ));
+    };
 
     let is_active: bool = row.get("is_active");
     if !is_active {
@@ -899,14 +908,21 @@ pub async fn login(
     let password_hash: String = row.get("password_hash");
     let parsed_hash = PasswordHash::new(&password_hash)
         .map_err(|e| AppError::Internal(format!("Invalid stored password hash: {e}")))?;
-    Argon2::default()
+    if Argon2::default()
         .verify_password(req.password.as_bytes(), &parsed_hash)
-        .map_err(|_| {
-            AppError::unauthorized("INVALID_CREDENTIALS", "Email/No HP atau kata sandi salah.")
-        })?;
+        .is_err()
+    {
+        record_login_failure(&state, &identifier, ip.as_deref()).await;
+        return Err(AppError::unauthorized(
+            "INVALID_CREDENTIALS",
+            "Email/No HP atau kata sandi salah.",
+        ));
+    }
+    clear_login_failures(&state, &identifier).await;
 
     let user_id: Uuid = row.get("id");
     let is_superadmin: bool = row.get("is_superadmin");
+    let token_version: i64 = row.get("token_version");
     let contexts = fetch_user_contexts(&state, user_id).await?;
     let mut active = contexts.first().cloned();
 
@@ -972,7 +988,13 @@ pub async fn login(
         .execute(&state.pool)
         .await?;
 
-    let access_token = sign_access_token(&state, user_id, active.as_ref(), is_superadmin)?;
+    let access_token = sign_access_token(
+        &state,
+        user_id,
+        active.as_ref(),
+        is_superadmin,
+        token_version,
+    )?;
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
         refresh_token: refresh_raw,
@@ -996,7 +1018,8 @@ pub async fn refresh_token(
     let token_hash = hash_token(&req.refresh_token);
     let row = sqlx::query(
         r#"
-        SELECT t.id, t.user_id, t.expires_at, t.revoked_at, u.is_superadmin
+        SELECT t.id, t.user_id, t.expires_at, t.revoked_at,
+               u.is_superadmin, u.is_active, u.token_version
         FROM core_refresh_tokens t
         JOIN core_users u ON u.id = t.user_id
         WHERE t.token_hash = $1
@@ -1019,6 +1042,14 @@ pub async fn refresh_token(
     let token_id: Uuid = row.get("id");
     let user_id: Uuid = row.get("user_id");
     let is_superadmin: bool = row.get("is_superadmin");
+    let token_version: i64 = row.get("token_version");
+    if !row.get::<bool, _>("is_active") {
+        return Err(AppError::forbidden(
+            "ACCOUNT_DISABLED",
+            None,
+            "Akun Anda sedang dinonaktifkan.",
+        ));
+    }
 
     // Rotate refresh token (NFR-SEC-03)
     sqlx::query("UPDATE core_refresh_tokens SET revoked_at = NOW() WHERE id = $1")
@@ -1043,7 +1074,13 @@ pub async fn refresh_token(
 
     let contexts = fetch_user_contexts(&state, user_id).await?;
     let active = contexts.first().cloned();
-    let access_token = sign_access_token(&state, user_id, active.as_ref(), is_superadmin)?;
+    let access_token = sign_access_token(
+        &state,
+        user_id,
+        active.as_ref(),
+        is_superadmin,
+        token_version,
+    )?;
 
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
@@ -1111,7 +1148,13 @@ pub async fn switch_context(
         }
     }
 
-    let access_token = sign_access_token(&state, auth.user_id, Some(&target), auth.is_superadmin)?;
+    let access_token = sign_access_token(
+        &state,
+        auth.user_id,
+        Some(&target),
+        auth.is_superadmin,
+        auth.token_version,
+    )?;
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
         refresh_token: String::new(),
@@ -1298,11 +1341,115 @@ pub async fn fetch_user_contexts(
         .collect())
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/logout",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<bool>))
+)]
+pub async fn logout(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<bool>>, AppError> {
+    sqlx::query(
+        "UPDATE core_refresh_tokens SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(auth.user_id)
+    .execute(&state.pool)
+    .await?;
+    // Naikkan versi token: seluruh access token yang beredar langsung mati (T-061).
+    sqlx::query("UPDATE core_users SET token_version = token_version + 1 WHERE id = $1")
+        .bind(auth.user_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(true)))
+}
+
+/// Lockout login (T-062): 5 kegagalan per akun atau 20 per IP membekukan login
+/// 15 menit. Hitungan disimpan di `core_login_attempts` agar bertahan saat restart.
+const LOGIN_MAX_FAILURES: i32 = 5;
+const LOGIN_IP_MAX_FAILURES: i32 = 20;
+const LOGIN_LOCK_MINUTES: i64 = 15;
+
+async fn ensure_login_allowed(
+    state: &AppState,
+    identifier: &str,
+    client_ip: Option<&str>,
+) -> Result<(), AppError> {
+    let locked: Option<(String,)> = sqlx::query_as(
+        "SELECT key_kind FROM core_login_attempts
+         WHERE locked_until > NOW()
+           AND ((key_kind = 'ACCOUNT' AND key_value = $1)
+                OR (key_kind = 'IP' AND key_value = $2))
+         LIMIT 1",
+    )
+    .bind(identifier)
+    .bind(client_ip.unwrap_or_default())
+    .fetch_optional(&state.pool)
+    .await?;
+    if locked.is_some() {
+        return Err(AppError::too_many_requests(
+            "LOGIN_LOCKED",
+            "Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.",
+        ));
+    }
+    Ok(())
+}
+
+async fn record_login_failure(state: &AppState, identifier: &str, client_ip: Option<&str>) {
+    let keys: [(&str, &str, i32); 2] = [
+        ("ACCOUNT", identifier, LOGIN_MAX_FAILURES),
+        ("IP", client_ip.unwrap_or_default(), LOGIN_IP_MAX_FAILURES),
+    ];
+    for (kind, value, max) in keys {
+        if value.is_empty() {
+            continue;
+        }
+        // Kegagalan di luar jendela lock dihitung ulang dari nol.
+        let _ = sqlx::query(
+            "INSERT INTO core_login_attempts (key_kind, key_value, failed_count, updated_at)
+             VALUES ($1, $2, 1, NOW())
+             ON CONFLICT (key_kind, key_value) DO UPDATE SET
+                 failed_count = CASE
+                     WHEN core_login_attempts.locked_until IS NOT NULL
+                          AND core_login_attempts.locked_until <= NOW() THEN 1
+                     ELSE core_login_attempts.failed_count + 1
+                 END,
+                 locked_until = CASE
+                     WHEN core_login_attempts.locked_until IS NOT NULL
+                          AND core_login_attempts.locked_until <= NOW() THEN NULL
+                     WHEN core_login_attempts.failed_count + 1 >= $3
+                         THEN NOW() + make_interval(mins => $4::int)
+                     ELSE core_login_attempts.locked_until
+                 END,
+                 updated_at = NOW()",
+        )
+        .bind(kind)
+        .bind(value)
+        .bind(max)
+        .bind(LOGIN_LOCK_MINUTES)
+        .execute(&state.pool)
+        .await;
+    }
+}
+
+async fn clear_login_failures(state: &AppState, identifier: &str) {
+    let _ = sqlx::query(
+        "DELETE FROM core_login_attempts WHERE key_kind = 'ACCOUNT' AND key_value = $1",
+    )
+    .bind(identifier)
+    .execute(&state.pool)
+    .await;
+}
+
 pub fn sign_access_token(
     state: &AppState,
     user_id: Uuid,
     ctx: Option<&ContextMembershipDto>,
     is_superadmin: bool,
+    token_version: i64,
 ) -> Result<String, AppError> {
     let now = Utc::now().timestamp() as usize;
     let exp = now + state.config.jwt_access_ttl_secs as usize;
@@ -1323,6 +1470,7 @@ pub fn sign_access_token(
         institution_id: ctx.and_then(|c| c.institution_id),
         role_code: ctx.map(|c| c.role_code.clone()),
         is_superadmin,
+        token_version,
         exp,
         iat: now,
     };

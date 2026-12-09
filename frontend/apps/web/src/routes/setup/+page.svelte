@@ -43,8 +43,7 @@
 
 		submitting = true;
 		try {
-			const res = await session.client.setup(parsed.data);
-			session.setTokens(res.access_token, res.refresh_token);
+			await session.client.setup(parsed.data);
 			await session.hydrate();
 			await goto("/onboarding");
 		} catch (err) {

@@ -26,7 +26,7 @@
 		</p>
 
 		<div class="mt-10 flex flex-wrap justify-center gap-4">
-			{#if session.accessToken}
+			{#if session.authenticated}
 				<a
 					href="/apps"
 					class="inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 hover:-translate-y-0.5 transition-all duration-200"

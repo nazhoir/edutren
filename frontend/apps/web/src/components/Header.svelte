@@ -28,17 +28,17 @@
 				<a href="/onboarding" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 					Ruang Kerja
 				</a>
-				{#if session.accessToken && session.enabledModules.some((code) => ["payroll", "accounting", "pddikti_connector"].includes(code))}
+				{#if session.authenticated && session.enabledModules.some((code) => ["payroll", "accounting", "pddikti_connector"].includes(code))}
 					<a href="/operasional" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Operasional
 					</a>
 				{/if}
-				{#if session.accessToken && session.isSuperadmin}
+				{#if session.authenticated && session.isSuperadmin}
 					<a href="/server" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Server
 					</a>
 				{/if}
-				{#if session.accessToken && (session.isSuperadmin || session.activeContext?.role_code?.includes("ADMIN"))}
+				{#if session.authenticated && (session.isSuperadmin || session.activeContext?.role_code?.includes("ADMIN"))}
 					<a href="/domain" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Domain
 					</a>
@@ -50,7 +50,7 @@
 		</div>
 
 		<div class="flex items-center gap-3">
-			{#if session.accessToken}
+			{#if session.authenticated}
 				<ContextSwitcher
 					activeContext={session.activeContext}
 					contexts={session.availableContexts}

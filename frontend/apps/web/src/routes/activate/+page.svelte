@@ -28,11 +28,10 @@
 
 		submitting = true;
 		try {
-			const res = await session.client.activate({
+			await session.client.activate({
 				token: token.trim(),
 				password: parsed.data.password,
 			});
-			session.setTokens(res.access_token, res.refresh_token);
 			await session.hydrate();
 			await goto("/apps");
 		} catch (err) {

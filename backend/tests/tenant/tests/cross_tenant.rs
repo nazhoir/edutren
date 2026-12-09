@@ -22,6 +22,7 @@ fn auth_for_scope(institution_id: Uuid) -> AuthContext {
         institution_id: Some(institution_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
         is_superadmin: false,
+        token_version: 0,
         client_platform: ClientPlatform::Web,
         brand_app_id: None,
         client_ip: None,

@@ -76,7 +76,15 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let config = AppConfig::from_env().map_err(|e| anyhow::anyhow!(e))?;
+    let mut config = AppConfig::from_env().map_err(|e| anyhow::anyhow!(e))?;
+    // Sidecar: kunci identitas internal dibuat sekali per start bila belum ada.
+    // Modul hanya menerima public key, jadi tidak memegang `JWT_*` gateway.
+    if config.modules_mode == ModulesMode::Sidecar && config.module_identity_private_key.is_none() {
+        let (private_key, public_key) = postren_core::module_host::generate_identity()
+            .map_err(|message| anyhow::anyhow!(message))?;
+        config.module_identity_private_key = Some(private_key);
+        config.module_identity_public_key = Some(public_key);
+    }
     tracing::info!(
         mode = ?config.mode,
         profile = ?config.profile,

@@ -471,6 +471,81 @@ fn authorize_debit(
     Ok(None)
 }
 
+const PIN_MAX_FAILURES: i32 = 5;
+const PIN_LOCK_MINUTES: i64 = 15;
+
+/// PIN salah berulang membekukan dompet (T-062). Hitungan dan kunci ditulis lewat
+/// pool sendiri agar tetap tersimpan walau transaksi pemanggil dibatalkan.
+async fn authorize_debit_checked(
+    state: &AppState,
+    auth: &AuthContext,
+    wallet_id: Uuid,
+    wallet: &WalletCredentials,
+    card_uid: Option<&str>,
+    fingerprint_template: Option<&str>,
+    pin: Option<&str>,
+) -> Result<Option<AuthorizationMethod>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let locked = sqlx::query_scalar::<_, bool>(
+        "SELECT COALESCE(pin_locked_until > NOW(), false) FROM mod_wallets
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(wallet_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if locked {
+        return Err(AppError::too_many_requests(
+            "WALLET_PIN_LOCKED",
+            "PIN terkunci karena terlalu banyak percobaan gagal. Hubungi admin.",
+        ));
+    }
+
+    match authorize_debit(wallet, card_uid, fingerprint_template, pin) {
+        Ok(method) => {
+            sqlx::query(
+                "UPDATE mod_wallets SET pin_failed_count = 0, pin_locked_until = NULL
+                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+                   AND (pin_failed_count <> 0 OR pin_locked_until IS NOT NULL)",
+            )
+            .bind(wallet_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .execute(&state.pool)
+            .await?;
+            Ok(method)
+        }
+        Err(err) if err.status_and_code().1 == "INVALID_PIN" => {
+            let frozen = sqlx::query_scalar::<_, bool>(
+                "UPDATE mod_wallets SET
+                     pin_failed_count = pin_failed_count + 1,
+                     status = CASE WHEN pin_failed_count + 1 >= $4 THEN 'FROZEN' ELSE status END,
+                     pin_locked_until = CASE WHEN pin_failed_count + 1 >= $4
+                                             THEN NOW() + make_interval(mins => $5::int)
+                                             ELSE pin_locked_until END
+                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+                 RETURNING status = 'FROZEN'",
+            )
+            .bind(wallet_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(PIN_MAX_FAILURES)
+            .bind(PIN_LOCK_MINUTES)
+            .fetch_one(&state.pool)
+            .await?;
+            if frozen {
+                return Err(AppError::too_many_requests(
+                    "WALLET_PIN_LOCKED",
+                    "Dompet dibekukan setelah percobaan PIN gagal berulang.",
+                ));
+            }
+            Err(err)
+        }
+        Err(err) => Err(err),
+    }
+}
+
 pub async fn debit(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -486,12 +561,16 @@ pub async fn debit(
             "Dompet sedang dibekukan.",
         ));
     }
-    let method = authorize_debit(
+    let method = authorize_debit_checked(
+        &state,
+        &auth,
+        id,
         &wallet,
         req.card_uid.as_deref(),
         req.fingerprint_template.as_deref(),
         req.pin.as_deref(),
-    )?;
+    )
+    .await?;
     let (_, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     if let Some(uid) = req.card_uid.as_deref()
@@ -525,7 +604,8 @@ pub async fn enroll_pin(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
-        "UPDATE mod_wallets SET pin_hash = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE mod_wallets SET pin_hash = $1, pin_failed_count = 0, pin_locked_until = NULL
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(hash_pin(pin)?)
     .bind(id)
@@ -964,7 +1044,16 @@ pub async fn pos_debit_tx(
             "Dompet sedang dibekukan.",
         ));
     }
-    let method = authorize_debit(&wallet, card_uid, fingerprint_template, pin)?;
+    let method = authorize_debit_checked(
+        state,
+        auth,
+        wallet_id,
+        &wallet,
+        card_uid,
+        fingerprint_template,
+        pin,
+    )
+    .await?;
     if let Some(uid) = card_uid {
         let (_, scope_id) = auth.active_module_scope()?;
         if card_is_revoked(tx, scope_id, uid).await? {

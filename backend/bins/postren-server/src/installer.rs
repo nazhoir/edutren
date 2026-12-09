@@ -102,6 +102,9 @@ mod unix_install {
         fs::create_dir_all("/etc/postren")?;
         fs::create_dir_all(MODULES_DIR)?;
         fs::create_dir_all(WEB_DIR)?;
+        // Berkas unggahan modul (ProtectSystem=strict membuat /var read-only).
+        fs::create_dir_all("/var/lib/postren/storage")?;
+        fs::create_dir_all("/run/postren")?;
         // Idempoten: useradd gagal bila pengguna sudah ada, dan itu bukan masalah.
         let _ = Command::new("useradd")
             .args([
@@ -113,11 +116,12 @@ mod unix_install {
                 "postren",
             ])
             .status();
-        for path in ["/var/lib/postren", MODULES_DIR] {
+        for path in ["/var/lib/postren", MODULES_DIR, "/run/postren"] {
             let _ = Command::new("chown")
                 .args(["-R", "postren:postren", path])
                 .status();
         }
+        fs::set_permissions("/run/postren", fs::Permissions::from_mode(0o750))?;
         fs::set_permissions("/etc/postren", fs::Permissions::from_mode(0o750))?;
         Ok(())
     }
@@ -160,8 +164,14 @@ DATABASE_MAX_CONNECTIONS=20
 JWT_ACCESS_SECRET={access}
 JWT_REFRESH_SECRET={refresh}
 CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000
+# Hanya proksi lokal (web/SvelteKit) yang boleh mengisi X-Forwarded-For (T-063).
+TRUSTED_PROXIES=127.0.0.1,::1
 POSTREN_MODULES={modules_mode}
 POSTREN_MODULES_DIR={MODULES_DIR}
+# Soket Unix modul (T-290); modul menolak koneksi dari UID selain gateway.
+POSTREN_MODULE_SOCKET_DIR=/run/postren
+# Penyimpanan lokal modul; satu-satunya jalur tulis di bawah ProtectSystem=strict.
+LOCAL_STORAGE_DIR=/var/lib/postren/storage
 # Isi dengan folder rilis artefak, mis. https://artifacts.contoh.id/postren/v0.1.0
 POSTREN_MODULE_ARTIFACT_BASE=
 # Cadangan bootstrap penempatan modul; utamakan halaman Server di dashboard.
@@ -252,12 +262,38 @@ Wants=postgresql.service
 Type=simple
 User=postren
 Group=postren
+WorkingDirectory=/var/lib/postren
+# /run/postren untuk soket Unix modul (T-290); dibuat systemd dengan pemilik postren.
+RuntimeDirectory=postren
+RuntimeDirectoryMode=0750
 EnvironmentFile={ENV_FILE}
 ExecStart={BIN_PATH}
 Restart=on-failure
 RestartSec=3
 # Sidecar modul ikut berhenti saat layanan inti di-restart.
 KillMode=control-group
+# Pengerasan baseline (T-296); batas cgroup/IP menunggu manifest runtime (WP-3.1).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ReadWritePaths=/var/lib/postren
 
 [Install]
 WantedBy=multi-user.target
@@ -298,6 +334,9 @@ Environment=PUBLIC_API_BASE_URL_INTERNAL=http://127.0.0.1:8080/api/v1
 Environment=ORIGIN=http://127.0.0.1:3000
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
+# Percaya X-Forwarded-For dari Caddy (satu lapis) agar audit memakai IP klien asli.
+Environment=ADDRESS_HEADER=X-Forwarded-For
+Environment=XFF_DEPTH=1
 ExecStart=/usr/bin/node build
 Restart=on-failure
 RestartSec=3

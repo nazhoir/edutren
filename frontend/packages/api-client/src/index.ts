@@ -183,7 +183,7 @@ export class PostrenClient {
 	async request<T>(path: string, init: RequestInit = {}): Promise<T> {
 		let response = await this.send(path, init);
 		// Token akses hanya 15 menit; coba sekali dengan token hasil refresh sebelum menyerah.
-		const isAuthEntry = /^\/auth\/(login|register|refresh)$/.test(path);
+		const isAuthEntry = /^\/auth\/(login|register|refresh|logout)$/.test(path);
 		if (response.status === 401 && !isAuthEntry && this.refresh) {
 			if (await this.refresh()) {
 				response = await this.send(path, init);
@@ -272,6 +272,10 @@ export class PostrenClient {
 			method: "POST",
 			body: JSON.stringify({ refresh_token: refreshToken }),
 		});
+	}
+
+	logout() {
+		return this.request<boolean>("/auth/logout", { method: "POST" });
 	}
 
 	switchContext(membershipId: string) {

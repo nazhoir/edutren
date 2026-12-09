@@ -17,7 +17,7 @@
 
 	$effect(() => {
 		const path = page.url.pathname;
-		if (session.hydrated && isProtected(path) && !session.accessToken) {
+		if (session.hydrated && isProtected(path) && !session.authenticated) {
 			void goto("/login");
 		}
 	});

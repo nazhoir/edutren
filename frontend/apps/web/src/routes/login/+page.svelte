@@ -36,7 +36,6 @@
 		submitting = true;
 		try {
 			const res = await session.client.login(parsed.data);
-			session.setTokens(res.access_token, res.refresh_token);
 			await session.hydrate();
 			await goto(res.available_contexts.length > 0 ? "/apps" : "/onboarding");
 		} catch (err) {

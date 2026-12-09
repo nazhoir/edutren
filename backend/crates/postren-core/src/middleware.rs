@@ -4,7 +4,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use jsonwebtoken::{DecodingKey, Validation, decode};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use postren_shared::{AppError, ModuleCode};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -34,6 +34,9 @@ pub struct JwtClaims {
     pub role_code: Option<String>,
     #[serde(default)]
     pub is_superadmin: bool,
+    /// Versi token akun; token dengan versi lama ditolak (T-061).
+    #[serde(default)]
+    pub token_version: i64,
     pub exp: usize,
     pub iat: usize,
 }
@@ -48,6 +51,8 @@ pub struct AuthContext {
     pub role_code: Option<String>,
     /// Admin global instalasi (pemilik instance open-source).
     pub is_superadmin: bool,
+    /// Versi token akun saat token diterbitkan; naik saat logout/pemaksaan cabut (T-061).
+    pub token_version: i64,
     pub client_platform: ClientPlatform,
     pub brand_app_id: Option<String>,
     pub client_ip: Option<String>,
@@ -117,18 +122,11 @@ pub async fn tenant_scope(State(state): State<AppState>, req: Request, next: Nex
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .and_then(|token| {
-            decode::<JwtClaims>(
-                token,
-                &DecodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
-                &Validation::default(),
-            )
-            .ok()
-        })
-        .map(|decoded| crate::tenant::TenantContext {
-            foundation_id: decoded.claims.foundation_id,
-            institution_id: decoded.claims.institution_id,
-            bypass: decoded.claims.is_superadmin,
+        .and_then(|token| decode_access_claims(&state.config, token))
+        .map(|claims| crate::tenant::TenantContext {
+            foundation_id: claims.foundation_id,
+            institution_id: claims.institution_id,
+            bypass: claims.is_superadmin,
         })
         .unwrap_or_default();
     crate::tenant::scope(tenant, next.run(req)).await
@@ -146,6 +144,53 @@ pub async fn public_scope(req: Request, next: Next) -> Response {
         next.run(req),
     )
     .await
+}
+
+/// IP klien untuk audit/tanda tangan (T-063). Header `X-Forwarded-For` hanya
+/// dipercaya bila koneksi berasal dari proxy terdaftar; selain itu alamat soket.
+pub fn client_ip(
+    config: &crate::config::AppConfig,
+    headers: &HeaderMap,
+    peer: Option<std::net::SocketAddr>,
+) -> Option<String> {
+    let trusted = peer.is_some_and(|addr| config.trusted_proxies.contains(&addr.ip()));
+    if !trusted {
+        return peer.map(|addr| addr.ip().to_string());
+    }
+    headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        })
+        .or_else(|| peer.map(|addr| addr.ip().to_string()))
+}
+
+/// Verifikasi token akses. Gateway memakai `JWT_ACCESS_SECRET`; proses modul
+/// (sidecar) hanya memegang kunci publik gateway, sehingga tidak perlu rahasia JWT.
+fn decode_access_claims(config: &crate::config::AppConfig, token: &str) -> Option<JwtClaims> {
+    if let Some(public_hex) = config.module_identity_public_key.as_deref() {
+        let der = hex::decode(public_hex).ok()?;
+        let key = DecodingKey::from_ed_der(&der);
+        let mut validation = Validation::new(Algorithm::EdDSA);
+        validation.validate_exp = true;
+        return decode::<JwtClaims>(token, &key, &validation)
+            .ok()
+            .map(|decoded| decoded.claims);
+    }
+    decode::<JwtClaims>(
+        token,
+        &DecodingKey::from_secret(config.jwt_access_secret.as_bytes()),
+        &Validation::default(),
+    )
+    .ok()
+    .map(|decoded| decoded.claims)
 }
 
 impl FromRequestParts<AppState> for AuthContext {
@@ -167,17 +212,41 @@ impl FromRequestParts<AppState> for AuthContext {
             AppError::unauthorized("INVALID_AUTH_SCHEME", "Format Authorization harus Bearer.")
         })?;
 
-        let decoded = decode::<JwtClaims>(
-            token,
-            &DecodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
-            &Validation::default(),
-        )
-        .map_err(|_| {
+        let claims = decode_access_claims(&state.config, token).ok_or_else(|| {
             AppError::unauthorized(
                 "INVALID_OR_EXPIRED_TOKEN",
                 "Token akses tidak valid atau sudah kedaluwarsa.",
             )
         })?;
+
+        // Revokasi (T-061): akun nonaktif dan token versi lama langsung mati tanpa
+        // menunggu TTL access. `core_users` tidak ber-RLS sehingga aman tanpa konteks.
+        if state.config.revalidate_sessions {
+            let account =
+                sqlx::query("SELECT is_active, token_version FROM core_users WHERE id = $1")
+                    .bind(claims.sub)
+                    .fetch_optional(&state.pool)
+                    .await?;
+            let Some(account) = account else {
+                return Err(AppError::unauthorized(
+                    "INVALID_OR_EXPIRED_TOKEN",
+                    "Token akses tidak valid atau sudah kedaluwarsa.",
+                ));
+            };
+            if !account.get::<bool, _>("is_active") {
+                return Err(AppError::forbidden(
+                    "ACCOUNT_DISABLED",
+                    None,
+                    "Akun Anda sedang dinonaktifkan.",
+                ));
+            }
+            if account.get::<i64, _>("token_version") != claims.token_version {
+                return Err(AppError::unauthorized(
+                    "TOKEN_REVOKED",
+                    "Sesi telah dicabut, silakan login ulang.",
+                ));
+            }
+        }
 
         let client_platform = ClientPlatform::from_headers(&parts.headers);
         let brand_app_id = parts
@@ -187,28 +256,13 @@ impl FromRequestParts<AppState> for AuthContext {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
 
-        // Client address for the audit trail (BR-GOV-02, NFR-INT-04). A proxy header wins
-        // over the socket peer because the server usually sits behind Caddy.
-        let client_ip = parts
-            .headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .or_else(|| {
-                parts
-                    .headers
-                    .get("x-real-ip")
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::to_string)
-            })
-            .or_else(|| {
-                parts
-                    .extensions
-                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                    .map(|info| info.0.ip().to_string())
-            });
+        // IP klien untuk audit (BR-GOV-02, NFR-INT-04). Header proxy hanya dipercaya
+        // bila soket berasal dari proxy terdaftar (T-063); selain itu alamat soket.
+        let peer = parts
+            .extensions
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map(|info| info.0);
+        let client_ip = client_ip(&state.config, &parts.headers, peer);
         let user_agent = parts
             .headers
             .get(axum::http::header::USER_AGENT)
@@ -216,13 +270,14 @@ impl FromRequestParts<AppState> for AuthContext {
             .map(str::to_string);
 
         let ctx = AuthContext {
-            user_id: decoded.claims.sub,
-            ctx_type: decoded.claims.ctx_type,
-            ctx_id: decoded.claims.ctx_id,
-            foundation_id: decoded.claims.foundation_id,
-            institution_id: decoded.claims.institution_id,
-            role_code: decoded.claims.role_code,
-            is_superadmin: decoded.claims.is_superadmin,
+            user_id: claims.sub,
+            ctx_type: claims.ctx_type,
+            ctx_id: claims.ctx_id,
+            foundation_id: claims.foundation_id,
+            institution_id: claims.institution_id,
+            role_code: claims.role_code,
+            is_superadmin: claims.is_superadmin,
+            token_version: claims.token_version,
             client_platform,
             brand_app_id,
             client_ip,
@@ -476,18 +531,26 @@ pub async fn module_guard(
     }
 
     // Ruang kerja lama bisa punya modul aktif tanpa prasyarat (data pra-BR-MOD-01).
-    // Pasang otomatis di sini agar endpoint tetap jalan, bukan error database.
-    if module
+    // Jangan menulis saat GET: laporkan prasyarat yang kurang agar admin memperbaiki.
+    let missing: Vec<&str> = module
         .depends_on()
         .iter()
-        .any(|dependency| !enabled.contains(dependency))
-    {
-        state
-            .modules
-            .install_module(scope_type, scope_id, module, auth.user_id)
-            .await?;
+        .filter(|dependency| !enabled.contains(dependency))
+        .map(|dependency| dependency.as_str())
+        .collect();
+    if !missing.is_empty() {
+        return Err(AppError::bad_request(
+            "MODULE_DEPENDENCY_MISSING",
+            format!(
+                "Modul '{}' membutuhkan modul: {}. Aktifkan prasyaratnya terlebih dahulu.",
+                module.as_str(),
+                missing.join(", ")
+            ),
+        ));
     }
 
+    let mut req = req;
+    req.extensions_mut().insert(auth.clone());
     Ok(next.run(req).await)
 }
 
@@ -504,6 +567,7 @@ mod tests {
             institution_id: None,
             role_code: Some("GUARDIAN".to_string()),
             is_superadmin: false,
+            token_version: 0,
             client_platform: ClientPlatform::Web,
             brand_app_id: None,
             client_ip: None,

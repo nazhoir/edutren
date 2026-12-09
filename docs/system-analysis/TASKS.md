@@ -397,22 +397,22 @@ Fakta dasar: `record_payment` membaca `paid_minor` melalui pool tanpa kunci, men
 ### T-060 · Sesi cookie `HttpOnly` dari server (P1, M)
 - **Lokasi**: `frontend/apps/web/src/lib/stores/session.svelte.ts` (cookie dipasang dari JS; fallback `localStorage`), `routes/api/[...path]/+server.ts`, `auth::login/refresh`.
 - **Langkah**: login dan refresh mengirim `Set-Cookie: HttpOnly; Secure; SameSite=Lax`; proxy SvelteKit meneruskan cookie ke API atau mengganti menjadi header `Authorization`; hapus `localStorage`; tambahkan perlindungan CSRF (header kustom + `SameSite`).
-- **Kriteria penerimaan**: `document.cookie` tidak menampilkan token; aplikasi tetap berfungsi di domain induk/subdomain (fitur `cookieDomain` dipertahankan).
+- **Hasil 2026-12-09**: proksi SvelteKit memasang `postren_access_token`/`postren_refresh_token` sebagai cookie `HttpOnly; SameSite=Lax; Secure`, mengosongkan token di body respons, dan mengisi `Authorization` dari cookie. `localStorage` serta penulisan cookie dari JS dihapus. `Domain` tetap dari `/public/domain-cookie`. Non-GET lintas origin ditolak `CSRF_ORIGIN_MISMATCH`.
 
 ### T-061 · Revokasi token dan pengecekan akun aktif (P1, M)
 - **Lokasi**: `AuthContext::from_request_parts` (`middleware.rs`): hanya decode JWT; `role_code` dan `is_active` tidak dicek ulang.
 - **Langkah**: TTL access pendek; saat refresh, validasi ulang `core_users.is_active` dan membership; `token_version` pada `core_users` untuk mencabut semua token; cache singkat (moka) untuk cek per request pada operasi sensitif.
-- **Kriteria penerimaan**: akun yang dinonaktifkan atau diturunkan perannya kehilangan akses dalam ≤ TTL access; logout mencabut refresh token.
+- **Hasil 2026-12-09**: `core_users.token_version` + `JwtClaims.token_version`; `AuthContext` memeriksa `is_active` dan versi tiap request (bisa dimatikan hanya oleh harness uji tanpa DB). `POST /auth/logout` mencabut semua refresh token user dan menaikkan versi sehingga access token lama langsung `401 TOKEN_REVOKED`. Refresh menolak akun nonaktif dan membaca ulang membership.
 
 ### T-062 · Rate limit dan lockout login/PIN (P1, M) — H-08
 - **Lokasi**: `auth::login`, `mod-wallet` (`verify_pin`, PIN 4–6 digit).
 - **Langkah**: batas per IP dan per akun (tower-governor atau tabel `core_login_attempts`), lockout bertahap; penghitung percobaan PIN per dompet dengan pembekuan otomatis (`FROZEN`) setelah N gagal; audit kegagalan.
-- **Kriteria penerimaan**: percobaan ke-N+1 ditolak 429 / dompet beku; tidak ada pembeda respons antara email tidak ada dan kata sandi salah (sudah demikian).
+- **Hasil 2026-12-09**: tabel `core_login_attempts` — 5 gagal per akun atau 20 per IP mengunci 15 menit (`429 LOGIN_LOCKED`). Dompet: `pin_failed_count`/`pin_locked_until`, 5 PIN salah membekukan dompet (`FROZEN`) dan `429 WALLET_PIN_LOCKED`; hitungan direset saat PIN benar/PIN diganti.
 
 ### T-063 · IP klien dari proxy tepercaya (P1, S) — H-09
 - **Lokasi**: `AuthContext::from_request_parts` (`client_ip` dari `x-forwarded-for` apa adanya).
 - **Langkah**: percaya header hanya bila koneksi berasal dari alamat proxy yang dikonfigurasi (`TRUSTED_PROXIES`); selain itu pakai alamat socket. IP dipakai untuk audit dan tanda tangan dokumen.
-- **Kriteria penerimaan**: klien yang mengirim `X-Forwarded-For` palsu tidak mengubah IP yang tercatat.
+- **Hasil 2026-12-09**: `TRUSTED_PROXIES` (default `127.0.0.1,::1`) menentukan apakah header proxy dipakai; `middleware::client_ip()` dipakai `AuthContext` dan `login`. Proksi web menulis ulang `X-Forwarded-For` dari `getClientAddress()` dan membuang `X-Real-IP` kiriman browser; unit web produksi memakai `ADDRESS_HEADER` + `XFF_DEPTH=1`.
 
 ---
 
@@ -526,6 +526,7 @@ Fakta dasar: seluruh komponen slip (`base_minor`, jam, `pph21_minor`, `employer_
 - **Lokasi**: `middleware.rs:377+` memanggil `install_module` saat dependensi belum aktif.
 - **Langkah**: `module_guard` hanya memeriksa; perbaikan data lama lewat migrasi/skrip sekali jalan yang diaudit; bila dependensi kurang, respons `MODULE_DEPENDENCY_MISSING`.
 - **Kriteria penerimaan**: `GET` tidak pernah menulis ke `core_workspace_modules`.
+- **Hasil 2026-12-09**: cabang `install_module` dihapus; dependensi kurang kini `400 MODULE_DEPENDENCY_MISSING` dengan daftar modul yang harus diaktifkan. `module_guard` juga menyisipkan `AuthContext` terverifikasi ke extension untuk proxy sidecar.
 
 ### T-123 · Perkuat CI (P1, M) — P-01
 - **Langkah**: tambah `cargo audit`/`cargo deny`, secret scan (T-001), `bun test`, `vite build`, smoke test web, uji migrasi dari nol dan dari snapshot sebelumnya, uji otorisasi (T-015) dan lintas tenant (T-023); cache dependensi.
@@ -816,6 +817,7 @@ Analisis dan rekomendasi (revisi 2, **Linux Ubuntu/Debian saja**): [11-module-ru
 - **Lokasi**: `postren-core/src/module_host.rs` (`start_sidecars`), `module-host/src/lib.rs` (`AppConfig::from_env`).
 - **Langkah**: (1) `env_clear()` dan hanya variabel yang diperlukan; (2) **role DB per modul** dengan autentikasi **peer** pada soket Unix PostgreSQL (`pg_hba.conf`: `local ... peer map=...`; `pg_ident.conf`: pengguna OS modul → role), atau kata sandi per modul lewat `LoadCredential=` bila DB jarak jauh; (3) modul **tidak memegang `JWT_*_SECRET`**: gateway menandatangani pernyataan identitas internal singkat, modul memverifikasi dengan kunci publik; (4) modul mendengarkan **soket Unix** (`/run/postren/modules/<unit>.sock`, 0660) dan memeriksa **UID peer** = `postren` (`SO_PEERCRED`); (5) `DATABASE_MAX_CONNECTIONS` sesuai manifest.
 - **Kriteria penerimaan**: proses modul tidak memiliki `DATABASE_URL`/`JWT_*` gateway; sambungan dari UID selain `postren` ditolak; modul tidak dapat membaca skema modul lain (uji dengan role terbatas).
+- **Hasil bagian A 2026-12-09**: `Command::env_clear()` + daftar putih environment (tanpa `JWT_*`/`MIGRATION_DATABASE_URL`); pernyataan identitas `EdDSA` 60 detik ditandatangani gateway dan diverifikasi modul dengan public key; modul mendengarkan soket Unix `0660` dan `PeerCheckedUnix` menolak UID peer selain `POSTREN_ALLOWED_PEER_UID`; gateway membuka jembatan TCP loopback ke soket. Uji unit `environment_modul_tanpa_rahasia_jwt` + `pernyataan_identitas_diverifikasi_kunci_publik` lulus. Kriteria "tanpa `DATABASE_URL`" baru terpenuhi penuh setelah role DB per skema (bagian B, WP-5.3); saat ini modul masih memakai `DATABASE_URL` role aplikasi `postren_app`. Jalur soket belum dieksekusi di Linux (mesin dev Windows).
 
 ### T-291 · Supervisi sidecar (P1, M) — H-16, H-19
 - **Langkah**: jangka pendek (selama masih proses anak): restart + backoff + kesehatan berkelanjutan + status `FAILED`. Jangka menengah: **digantikan unit systemd** (T-304) — `Restart=on-failure`, status dibaca lewat agen, log di journald; hilangkan keharusan `systemctl restart postren` untuk perubahan modul (unit modul terpisah dari `KillMode=control-group` gateway).
@@ -842,6 +844,7 @@ Analisis dan rekomendasi (revisi 2, **Linux Ubuntu/Debian saja**): [11-module-ru
 - **Lokasi**: `installer.rs: write_api_unit` (unit tanpa direktif pengerasan), template unit modul (T-304).
 - **Langkah**: baseline direktif untuk gateway dan modul: `NoNewPrivileges=yes`, `ProtectSystem=strict` + `ReadWritePaths=`, `ProtectHome=yes`, `PrivateTmp=yes`, `ProtectKernel*`, `RestrictAddressFamilies`, `CapabilityBoundingSet=` kosong, `SystemCallFilter=@system-service` (mulai konservatif); batas sumber daya cgroup dari `runtime.resources` (`MemoryMax`, `CPUQuota`, `TasksMax`); `IPAddressDeny/Allow` sesuai `runtime.network`; DB lokal lewat peer (hapus kata sandi dari `postren.env`); verifikasi dengan `systemd-analyze security`. Audit versi systemd minimum per direktif pada Ubuntu 24.04/26.04 dan Debian 13.
 - **Kriteria penerimaan**: skor `systemd-analyze security` untuk gateway dan modul di bawah ambang yang disepakati; modul yang melampaui `MemoryMax` dihentikan systemd (uji); seluruh test lulus di bawah profil.
+- **Hasil 2026-12-09 (parsial)**: unit gateway mendapat baseline direktif (`NoNewPrivileges`, `ProtectSystem=strict` + `ReadWritePaths=/var/lib/postren`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `ProtectKernel*`, `ProtectClock/Hostname`, `RestrictNamespaces/Realtime/SUIDSGID`, `LockPersonality`, `RemoveIPC`, `CapabilityBoundingSet=` kosong, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, `RuntimeDirectory=postren`). `create_layout` membuat `/var/lib/postren/storage` + `/run/postren`; env menulis `POSTREN_MODULE_SOCKET_DIR` dan `LOCAL_STORAGE_DIR`. Belum: `MemoryMax`/`CPUQuota`/`TasksMax` dan `IPAddressDeny/Allow` (butuh `runtime.resources`/`runtime.network` dari manifest, WP-3.1), unit modul (T-304), penghapusan kata sandi DB lewat peer (bagian B T-290, WP-5.3), dan `systemd-analyze security` (butuh host Linux).
 
 ### T-297 · Penegakan tingkat kepercayaan (P2, M)
 - **Langkah**: preflight pasang menolak modul yang tidak memenuhi aturan tingkatnya (skema sudah memuat aturan: tingkat 2 → container + `api_only` + image bersematan digest + jaringan/sumber daya); gateway menyuntikkan kredensial sesuai tingkat; modul tingkat 2 mengakses data hanya lewat API/SDK.

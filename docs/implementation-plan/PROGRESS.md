@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M1 — Otorisasi & Isolasi** — BERJALAN (WP-1.1–WP-1.5 selesai). Lanjut **WP-1.6** (T-290A, T-296, T-122).
+**M1 — Otorisasi & Isolasi** — SELESAI (WP-1.1–WP-1.7). Milestone berikutnya **M2** (WP-2.1: T-030, T-031, T-032, T-034, T-035).
 
 ## Status WP
 
@@ -24,8 +24,8 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-1.3 | M1 | T-016 | DONE | [1796813540](../1796813540_WP13_PENGIKATAN_USER_ORANG.md) | `core_guardianships` + helper `owns_employee`/`guardian_of`; 6 endpoint swalayan memakai identitas token; endpoint pengikatan admin & rute portal dicatat sebagai celah |
 | WP-1.4 | M1 | T-022, T-023 | DONE | [1796814984](../1796814984_WP14_SCOPE_DAN_UJI_TENANT.md) | Predikat scope pada 9 UPDATE + helper baca 14 modul; gerbang `scope_lint.py` (125 pembacaan ulang dibekukan); crate uji lintas tenant 2 uji di CI; matriks penuh endpoint dicatat sebagai celah |
 | WP-1.5 | M1 | T-020, T-021 | DONE | [1796842331](../1796842331_WP15_RLS_DAN_KONTEKS_TENANT.md) | `postren_app` (non-owner, NOBYPASSRLS) + `postren_migrator`; FORCE RLS 129 tabel; `MIGRATION_DATABASE_URL`; konteks tenant per checkout dari token; bypass publik eksplisit; jalur sidecar belum dijalankan end-to-end (celah tercatat) |
-| WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | TODO | — | T-290 bagian B di WP-5.3 |
-| WP-1.7 | M1 | T-060, T-061, T-062, T-063 | TODO | — | — |
+| WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | DONE (T-296 parsial) | [1796818404](../1796818404_WP16_SIDECAR_SYSTEMD_GUARD.md) | Sidecar `env_clear` tanpa `JWT_*`, soket Unix + UID peer, identitas Ed25519; unit gateway diperkeras (cgroup/IP menunggu manifest WP-3.1 + host Linux); `module_guard` tanpa tulis |
+| WP-1.7 | M1 | T-060, T-061, T-062, T-063 | DONE (uji runtime browser tercatat) | [1796818967](../1796818967_WP17_SESI_TOKEN_RATELIMIT_IP.md) | Cookie `HttpOnly` dari proksi, token tidak ke JS; `token_version` + logout mencabut; lockout login 429 + PIN dompet beku; `TRUSTED_PROXIES` |
 | WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | TODO | — | — |
 | WP-2.2 | M2 | T-033, T-040, T-041, T-042, T-043 | TODO | — | — |
 | WP-2.3 | M2 | T-050, T-051, T-052 | TODO | — | K-19: tambah `counselor_user_id` + `bk_case_access` |

@@ -74,11 +74,72 @@ async fn serve(service: &'static str) -> anyhow::Result<()> {
         ))
         .with_state(state);
 
+    #[cfg(unix)]
+    if let Some(path) = std::env::var("POSTREN_MODULE_SOCKET")
+        .ok()
+        .filter(|path| !path.trim().is_empty())
+    {
+        let allowed_uid: u32 = std::env::var("POSTREN_ALLOWED_PEER_UID")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| anyhow::anyhow!("POSTREN_ALLOWED_PEER_UID tidak valid"))?;
+        let _ = std::fs::remove_file(&path);
+        let listener = tokio::net::UnixListener::bind(&path)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
+        tracing::info!(%service, path = %path, "Modul sidecar mendengarkan soket Unix");
+        axum::serve(
+            PeerCheckedUnix {
+                listener,
+                allowed_uid,
+            },
+            app,
+        )
+        .await?;
+        return Ok(());
+    }
+
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%service, %addr, "Modul sidecar siap");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Listener soket Unix yang menolak koneksi dari UID selain gateway (T-290).
+#[cfg(unix)]
+struct PeerCheckedUnix {
+    listener: tokio::net::UnixListener,
+    allowed_uid: u32,
+}
+
+#[cfg(unix)]
+impl axum::serve::Listener for PeerCheckedUnix {
+    type Io = tokio::net::UnixStream;
+    type Addr = tokio::net::unix::SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            match self.listener.accept().await {
+                Ok((stream, addr)) => {
+                    let peer_uid = stream.peer_cred().map(|cred| cred.uid()).ok();
+                    if peer_uid == Some(self.allowed_uid) {
+                        return (stream, addr);
+                    }
+                    tracing::warn!(?peer_uid, "Koneksi soket modul dari UID tidak diizinkan");
+                }
+                Err(err) => {
+                    if err.kind() != std::io::ErrorKind::ConnectionAborted {
+                        tracing::warn!(error = %err, "Gagal menerima koneksi soket modul");
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.listener.local_addr()
+    }
 }
 
 fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {

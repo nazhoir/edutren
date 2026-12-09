@@ -42,7 +42,7 @@
 	}
 
 	$effect(() => {
-		if (session.hydrated && session.accessToken) {
+		if (session.hydrated && session.authenticated) {
 			void load();
 		}
 	});

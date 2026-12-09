@@ -1,0 +1,1533 @@
+// Mode SIAKAD Perguruan Tinggi (FR-EDU-01 PT): fakultas/prodi/peminatan, KRS,
+// BAP, konversi MBKM/RPL, tugas akhir, yudisium, dan KKN.
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    routing::{get, post},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::{middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError, FieldError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+use uuid::Uuid;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/faculties", get(list_faculties).post(create_faculty))
+        .route("/study-programs", get(list_programs).post(create_program))
+        .route(
+            "/concentrations",
+            get(list_concentrations).post(create_concentration),
+        )
+        .route("/krs", get(list_krs).post(create_krs))
+        .route("/krs/{id}/status", post(set_krs_status))
+        .route("/bap", get(list_bap).post(create_bap))
+        .route("/mbkm", get(list_mbkm).post(create_mbkm))
+        .route("/mbkm/{id}/status", post(set_mbkm_status))
+        .route("/theses", get(list_theses).post(create_thesis))
+        .route("/theses/{id}/stage", post(set_thesis_stage))
+        .route("/yudisium", get(list_yudisium).post(create_yudisium))
+        .route("/kkn/batches", get(list_batches).post(create_batch))
+        .route("/kkn/groups", get(list_groups).post(create_group))
+        .route("/kkn/logs", get(list_kkn_logs).post(create_kkn_log))
+}
+
+fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
+    AppError::validation(
+        code,
+        Some("FR-EDU-01"),
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+fn clean_text(value: &str, max: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
+    let normalized = value.trim().to_ascii_uppercase();
+    list.iter()
+        .copied()
+        .find(|item| *item == normalized)
+        .ok_or_else(|| invalid(field, "PT_VALUE_INVALID", "Nilai tidak dikenal.", value))
+}
+
+fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
+    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
+        invalid(
+            field,
+            "PT_DATE_INVALID",
+            "Tanggal harus berformat YYYY-MM-DD.",
+            value,
+        )
+    })
+}
+
+fn optional_text(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+async fn in_scope(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<bool, AppError> {
+    // table names are internal constants, never user input.
+    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
+    let found: Option<i32> = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+async fn require(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+    code: &'static str,
+    message: &'static str,
+) -> Result<(), AppError> {
+    if in_scope(state, table, id, scope_type, scope_id).await? {
+        return Ok(());
+    }
+    Err(AppError::not_found(code, message))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateFacultyRequest {
+    pub name: String,
+    pub code: String,
+    pub dean_employee_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct FacultyRow {
+    pub id: Uuid,
+    pub name: String,
+    pub code: String,
+    pub dean_employee_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_faculties(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<FacultyRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, FacultyRow>(
+        r#"
+        SELECT id, name, code, dean_employee_id, created_at
+        FROM pt_faculties
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY name LIMIT 100
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_faculty(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateFacultyRequest>,
+) -> Result<Json<ApiResponse<FacultyRow>>, AppError> {
+    let name = clean_text(&req.name, 160).ok_or_else(|| {
+        invalid(
+            "name",
+            "PT_NAME_INVALID",
+            "Nama fakultas wajib diisi, maksimal 160 karakter.",
+            &req.name,
+        )
+    })?;
+    let code = clean_text(&req.code, 20)
+        .map(|code| code.to_ascii_uppercase())
+        .ok_or_else(|| {
+            invalid(
+                "code",
+                "PT_CODE_INVALID",
+                "Kode fakultas wajib diisi, maksimal 20 karakter.",
+                &req.code,
+            )
+        })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if let Some(dean) = req.dean_employee_id {
+        require(
+            &state,
+            "mod_employees",
+            dean,
+            scope_type.as_str(),
+            scope_id,
+            "PT_DEAN_NOT_FOUND",
+            "Dekan tidak ditemukan pada ruang kerja ini.",
+        )
+        .await?;
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_faculties (id, scope_type, scope_id, name, code, dean_employee_id)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (scope_id, code) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&name)
+    .bind(&code)
+    .bind(req.dean_employee_id)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_FACULTY_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Kode fakultas sudah ada pada ruang kerja ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, FacultyRow>(
+        "SELECT id, name, code, dean_employee_id, created_at FROM pt_faculties WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateProgramRequest {
+    pub faculty_id: Uuid,
+    pub name: String,
+    pub code: String,
+    pub level: String,
+    pub accreditation: Option<String>,
+    pub head_employee_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ProgramRow {
+    pub id: Uuid,
+    pub faculty_id: Uuid,
+    pub name: String,
+    pub code: String,
+    pub level: String,
+    pub accreditation: Option<String>,
+    pub head_employee_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FacultyQuery {
+    pub faculty_id: Option<Uuid>,
+}
+
+pub async fn list_programs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<FacultyQuery>,
+) -> Result<Json<ApiResponse<Vec<ProgramRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, ProgramRow>(
+        r#"
+        SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
+        FROM pt_study_programs
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR faculty_id = $3)
+        ORDER BY name LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.faculty_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_program(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateProgramRequest>,
+) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
+    let name = clean_text(&req.name, 160).ok_or_else(|| {
+        invalid(
+            "name",
+            "PT_NAME_INVALID",
+            "Nama prodi wajib diisi, maksimal 160 karakter.",
+            &req.name,
+        )
+    })?;
+    let code = clean_text(&req.code, 20)
+        .map(|code| code.to_ascii_uppercase())
+        .ok_or_else(|| {
+            invalid(
+                "code",
+                "PT_CODE_INVALID",
+                "Kode prodi wajib diisi, maksimal 20 karakter.",
+                &req.code,
+            )
+        })?;
+    let level = allowed(
+        &req.level,
+        &["D3", "D4", "S1", "PROFESI", "S2", "S3", "MAHAD_ALY"],
+        "level",
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "pt_faculties",
+        req.faculty_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_FACULTY_NOT_FOUND",
+        "Fakultas tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    if let Some(head) = req.head_employee_id {
+        require(
+            &state,
+            "mod_employees",
+            head,
+            scope_type.as_str(),
+            scope_id,
+            "PT_HEAD_NOT_FOUND",
+            "Ketua prodi tidak ditemukan pada ruang kerja ini.",
+        )
+        .await?;
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_study_programs
+            (id, scope_type, scope_id, faculty_id, name, code, level, accreditation, head_employee_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (scope_id, code) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.faculty_id)
+    .bind(&name)
+    .bind(&code)
+    .bind(level)
+    .bind(optional_text(req.accreditation.as_deref()))
+    .bind(req.head_employee_id)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_PROGRAM_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Kode prodi sudah ada pada ruang kerja ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, ProgramRow>(
+        r#"
+        SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
+        FROM pt_study_programs WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateConcentrationRequest {
+    pub study_program_id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ConcentrationRow {
+    pub id: Uuid,
+    pub study_program_id: Uuid,
+    pub name: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ProgramQuery {
+    pub study_program_id: Option<Uuid>,
+}
+
+pub async fn list_concentrations(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<ProgramQuery>,
+) -> Result<Json<ApiResponse<Vec<ConcentrationRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, ConcentrationRow>(
+        r#"
+        SELECT id, study_program_id, name, created_at
+        FROM pt_concentrations
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR study_program_id = $3)
+        ORDER BY name LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.study_program_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_concentration(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateConcentrationRequest>,
+) -> Result<Json<ApiResponse<ConcentrationRow>>, AppError> {
+    let name = clean_text(&req.name, 160).ok_or_else(|| {
+        invalid(
+            "name",
+            "PT_NAME_INVALID",
+            "Nama peminatan wajib diisi, maksimal 160 karakter.",
+            &req.name,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "pt_study_programs",
+        req.study_program_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_PROGRAM_NOT_FOUND",
+        "Prodi tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_concentrations (id, scope_type, scope_id, study_program_id, name)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (study_program_id, name) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.study_program_id)
+    .bind(&name)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_CONCENTRATION_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Peminatan itu sudah ada pada prodi ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, ConcentrationRow>(
+        "SELECT id, study_program_id, name, created_at FROM pt_concentrations WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateKrsRequest {
+    pub student_id: Uuid,
+    pub study_program_id: Uuid,
+    pub period_id: Uuid,
+    pub semester: i16,
+    pub total_sks: i16,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct KrsRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub study_program_id: Uuid,
+    pub period_id: Uuid,
+    pub semester: i16,
+    pub total_sks: i16,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+const KRS_COLUMNS: &str =
+    "id, student_id, study_program_id, period_id, semester, total_sks, status, created_at";
+
+#[derive(Debug, Deserialize)]
+pub struct KrsQuery {
+    pub student_id: Option<Uuid>,
+    pub period_id: Option<Uuid>,
+}
+
+pub async fn list_krs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<KrsQuery>,
+) -> Result<Json<ApiResponse<Vec<KrsRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {KRS_COLUMNS} FROM pt_krs_entries
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR student_id = $3)
+           AND ($4::uuid IS NULL OR period_id = $4)
+         ORDER BY created_at DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, KrsRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(query.student_id)
+        .bind(query.period_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_krs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateKrsRequest>,
+) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
+    if !(1..=14).contains(&req.semester) || !(1..=30).contains(&req.total_sks) {
+        return Err(invalid(
+            "semester",
+            "PT_KRS_INVALID",
+            "Semester 1-14 dan total SKS 1-30.",
+            "krs",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "mod_students",
+        req.student_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_STUDENT_NOT_FOUND",
+        "Mahasiswa tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    for (table, id, code, message) in [
+        (
+            "pt_study_programs",
+            req.study_program_id,
+            "PT_PROGRAM_NOT_FOUND",
+            "Prodi tidak ditemukan pada ruang kerja ini.",
+        ),
+        (
+            "edu_academic_periods",
+            req.period_id,
+            "PT_PERIOD_NOT_FOUND",
+            "Periode akademik tidak ditemukan pada ruang kerja ini.",
+        ),
+    ] {
+        require(
+            &state,
+            table,
+            id,
+            scope_type.as_str(),
+            scope_id,
+            code,
+            message,
+        )
+        .await?;
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_krs_entries
+            (id, scope_type, scope_id, student_id, study_program_id, period_id, semester, total_sks)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (student_id, period_id) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.student_id)
+    .bind(req.study_program_id)
+    .bind(req.period_id)
+    .bind(req.semester)
+    .bind(req.total_sks)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_KRS_DUPLICATE",
+            Some("FR-EDU-01"),
+            "KRS mahasiswa untuk periode itu sudah ada.",
+        ));
+    }
+    let sql = format!("SELECT {KRS_COLUMNS} FROM pt_krs_entries WHERE id = $1");
+    let row = sqlx::query_as::<_, KrsRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StatusRequest {
+    pub status: String,
+}
+
+pub async fn set_krs_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
+        "status",
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE pt_krs_entries SET status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "PT_KRS_NOT_FOUND",
+            "KRS tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let sql = format!("SELECT {KRS_COLUMNS} FROM pt_krs_entries WHERE id = $1");
+    let row = sqlx::query_as::<_, KrsRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBapRequest {
+    pub schedule_id: Uuid,
+    pub held_on: String,
+    pub topic: String,
+    pub attendance_summary: Option<Value>,
+    pub signed_document_key: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BapRow {
+    pub id: Uuid,
+    pub schedule_id: Uuid,
+    pub held_on: NaiveDate,
+    pub topic: String,
+    pub attendance_summary: Value,
+    pub signed_document_key: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScheduleQuery {
+    pub schedule_id: Option<Uuid>,
+}
+
+pub async fn list_bap(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<ScheduleQuery>,
+) -> Result<Json<ApiResponse<Vec<BapRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, BapRow>(
+        r#"
+        SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
+        FROM pt_bap_logs
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR schedule_id = $3)
+        ORDER BY held_on DESC LIMIT 300
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.schedule_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_bap(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateBapRequest>,
+) -> Result<Json<ApiResponse<BapRow>>, AppError> {
+    let held_on = parse_date(&req.held_on, "held_on")?;
+    let topic = clean_text(&req.topic, 300).ok_or_else(|| {
+        invalid(
+            "topic",
+            "PT_TOPIC_INVALID",
+            "Topik perkuliahan wajib diisi, maksimal 300 karakter.",
+            &req.topic,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "edu_schedules",
+        req.schedule_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_SCHEDULE_NOT_FOUND",
+        "Jadwal tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_bap_logs
+            (id, scope_type, scope_id, schedule_id, held_on, topic,
+             attendance_summary, signed_document_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (schedule_id, held_on) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.schedule_id)
+    .bind(held_on)
+    .bind(&topic)
+    .bind(
+        req.attendance_summary
+            .unwrap_or_else(|| serde_json::json!({})),
+    )
+    .bind(optional_text(req.signed_document_key.as_deref()))
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_BAP_DUPLICATE",
+            Some("FR-EDU-01"),
+            "BAP untuk jadwal dan tanggal itu sudah ada.",
+        ));
+    }
+    let row = sqlx::query_as::<_, BapRow>(
+        r#"
+        SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
+        FROM pt_bap_logs WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateMbkmRequest {
+    pub student_id: Uuid,
+    pub activity: String,
+    pub sks: i16,
+    pub evidence_key: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct MbkmRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub activity: String,
+    pub sks: i16,
+    pub evidence_key: Option<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+const MBKM_COLUMNS: &str = "id, student_id, activity, sks, evidence_key, status, created_at";
+
+#[derive(Debug, Deserialize)]
+pub struct StudentQuery {
+    pub student_id: Option<Uuid>,
+}
+
+pub async fn list_mbkm(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<StudentQuery>,
+) -> Result<Json<ApiResponse<Vec<MbkmRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR student_id = $3)
+         ORDER BY created_at DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, MbkmRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(query.student_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_mbkm(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateMbkmRequest>,
+) -> Result<Json<ApiResponse<MbkmRow>>, AppError> {
+    let activity = clean_text(&req.activity, 200).ok_or_else(|| {
+        invalid(
+            "activity",
+            "PT_ACTIVITY_INVALID",
+            "Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter.",
+            &req.activity,
+        )
+    })?;
+    if !(1..=30).contains(&req.sks) {
+        return Err(invalid(
+            "sks",
+            "PT_SKS_INVALID",
+            "SKS konversi harus 1-30.",
+            &req.sks.to_string(),
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "mod_students",
+        req.student_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_STUDENT_NOT_FOUND",
+        "Mahasiswa tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO pt_mbkm_rpl_conversions
+            (id, scope_type, scope_id, student_id, activity, sks, evidence_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.student_id)
+    .bind(&activity)
+    .bind(req.sks)
+    .bind(optional_text(req.evidence_key.as_deref()))
+    .execute(&state.pool)
+    .await?;
+    let sql = format!("SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions WHERE id = $1");
+    let row = sqlx::query_as::<_, MbkmRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn set_mbkm_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<MbkmRow>>, AppError> {
+    let status = allowed(&req.status, &["PROPOSED", "APPROVED", "REJECTED"], "status")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if status == "APPROVED" {
+        let evidence: Option<String> = sqlx::query_scalar(
+            "SELECT evidence_key FROM pt_mbkm_rpl_conversions
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .flatten();
+        if evidence.is_none() {
+            return Err(AppError::conflict(
+                "PT_EVIDENCE_REQUIRED",
+                Some("FR-EDU-01"),
+                "Bukti konversi wajib diunggah sebelum APPROVED.",
+            ));
+        }
+    }
+    let updated = sqlx::query(
+        "UPDATE pt_mbkm_rpl_conversions SET status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "PT_MBKM_NOT_FOUND",
+            "Konversi MBKM tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let sql = format!("SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions WHERE id = $1");
+    let row = sqlx::query_as::<_, MbkmRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateThesisRequest {
+    pub student_id: Uuid,
+    pub study_program_id: Uuid,
+    pub title: String,
+    pub advisor_employee_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ThesisRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub study_program_id: Uuid,
+    pub title: String,
+    pub advisor_employee_id: Option<Uuid>,
+    pub stage: String,
+    pub decided_on: Option<NaiveDate>,
+    pub created_at: DateTime<Utc>,
+}
+
+const THESIS_COLUMNS: &str =
+    "id, student_id, study_program_id, title, advisor_employee_id, stage, decided_on, created_at";
+
+pub async fn list_theses(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ThesisRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {THESIS_COLUMNS} FROM pt_theses
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY created_at DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, ThesisRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_thesis(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateThesisRequest>,
+) -> Result<Json<ApiResponse<ThesisRow>>, AppError> {
+    let title = clean_text(&req.title, 300).ok_or_else(|| {
+        invalid(
+            "title",
+            "PT_TITLE_INVALID",
+            "Judul tugas akhir wajib diisi, maksimal 300 karakter.",
+            &req.title,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "mod_students",
+        req.student_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_STUDENT_NOT_FOUND",
+        "Mahasiswa tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    require(
+        &state,
+        "pt_study_programs",
+        req.study_program_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_PROGRAM_NOT_FOUND",
+        "Prodi tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    if let Some(advisor) = req.advisor_employee_id {
+        require(
+            &state,
+            "mod_employees",
+            advisor,
+            scope_type.as_str(),
+            scope_id,
+            "PT_ADVISOR_NOT_FOUND",
+            "Pembimbing tidak ditemukan pada ruang kerja ini.",
+        )
+        .await?;
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_theses
+            (id, scope_type, scope_id, student_id, study_program_id, title, advisor_employee_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (student_id) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.student_id)
+    .bind(req.study_program_id)
+    .bind(&title)
+    .bind(req.advisor_employee_id)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_THESIS_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Mahasiswa itu sudah punya tugas akhir.",
+        ));
+    }
+    let sql = format!("SELECT {THESIS_COLUMNS} FROM pt_theses WHERE id = $1");
+    let row = sqlx::query_as::<_, ThesisRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn set_thesis_stage(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<ThesisRow>>, AppError> {
+    let stage = allowed(
+        &req.status,
+        &["PROPOSAL", "SEMINAR", "DEFENSE", "REVISION", "GRADUATED"],
+        "status",
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let decided_on = (stage == "GRADUATED").then(|| Utc::now().date_naive());
+    let updated = sqlx::query(
+        "UPDATE pt_theses SET stage = $1, decided_on = COALESCE($2, decided_on)
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
+    )
+    .bind(stage)
+    .bind(decided_on)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "PT_THESIS_NOT_FOUND",
+            "Tugas akhir tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let sql = format!("SELECT {THESIS_COLUMNS} FROM pt_theses WHERE id = $1");
+    let row = sqlx::query_as::<_, ThesisRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateYudisiumRequest {
+    pub student_id: Uuid,
+    pub gpa: f64,
+    pub graduated_on: String,
+    pub ijazah_no: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct YudisiumRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub thesis_id: Option<Uuid>,
+    pub gpa: f64,
+    pub graduated_on: NaiveDate,
+    pub ijazah_no: Option<String>,
+    pub skpi: Value,
+    pub created_at: DateTime<Utc>,
+}
+
+const YUDISIUM_COLUMNS: &str =
+    "id, student_id, thesis_id, gpa::float8 AS gpa, graduated_on, ijazah_no, skpi, created_at";
+
+pub async fn list_yudisium(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<YudisiumRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {YUDISIUM_COLUMNS} FROM pt_yudisium_graduations
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY graduated_on DESC LIMIT 300"
+    );
+    let rows = sqlx::query_as::<_, YudisiumRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_yudisium(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateYudisiumRequest>,
+) -> Result<Json<ApiResponse<YudisiumRow>>, AppError> {
+    if !req.gpa.is_finite() || !(0.0..=4.0).contains(&req.gpa) {
+        return Err(invalid(
+            "gpa",
+            "PT_GPA_INVALID",
+            "IPK harus 0-4.",
+            &req.gpa.to_string(),
+        ));
+    }
+    let graduated_on = parse_date(&req.graduated_on, "graduated_on")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "mod_students",
+        req.student_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_STUDENT_NOT_FOUND",
+        "Mahasiswa tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    let thesis: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, stage FROM pt_theses
+         WHERE student_id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.student_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((thesis_id, stage)) = thesis else {
+        return Err(AppError::conflict(
+            "PT_THESIS_REQUIRED",
+            Some("FR-EDU-01"),
+            "Yudisium memerlukan tugas akhir yang sudah lulus.",
+        ));
+    };
+    if stage != "GRADUATED" {
+        return Err(AppError::conflict(
+            "PT_THESIS_NOT_GRADUATED",
+            Some("FR-EDU-01"),
+            "Tahap tugas akhir harus GRADUATED sebelum yudisium.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    let skpi = serde_json::json!({ "gpa": req.gpa, "graduated_on": graduated_on.to_string() });
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_yudisium_graduations
+            (id, scope_type, scope_id, student_id, thesis_id, gpa, graduated_on, ijazah_no, skpi)
+        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
+        ON CONFLICT (student_id) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.student_id)
+    .bind(thesis_id)
+    .bind(req.gpa.to_string())
+    .bind(graduated_on)
+    .bind(optional_text(req.ijazah_no.as_deref()))
+    .bind(skpi)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_YUDISIUM_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Mahasiswa itu sudah diyudisium.",
+        ));
+    }
+    let sql = format!("SELECT {YUDISIUM_COLUMNS} FROM pt_yudisium_graduations WHERE id = $1");
+    let row = sqlx::query_as::<_, YudisiumRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBatchRequest {
+    pub name: String,
+    pub starts_on: String,
+    pub ends_on: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BatchRow {
+    pub id: Uuid,
+    pub name: String,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_batches(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<BatchRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, BatchRow>(
+        r#"
+        SELECT id, name, starts_on, ends_on, created_at
+        FROM pt_kkn_batches
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY starts_on DESC LIMIT 100
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_batch(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateBatchRequest>,
+) -> Result<Json<ApiResponse<BatchRow>>, AppError> {
+    let name = clean_text(&req.name, 160).ok_or_else(|| {
+        invalid(
+            "name",
+            "PT_NAME_INVALID",
+            "Nama batch KKN wajib diisi, maksimal 160 karakter.",
+            &req.name,
+        )
+    })?;
+    let starts_on = parse_date(&req.starts_on, "starts_on")?;
+    let ends_on = parse_date(&req.ends_on, "ends_on")?;
+    if ends_on < starts_on {
+        return Err(invalid(
+            "ends_on",
+            "PT_RANGE_INVALID",
+            "ends_on harus setelah starts_on.",
+            &req.ends_on,
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO pt_kkn_batches (id, scope_type, scope_id, name, starts_on, ends_on)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&name)
+    .bind(starts_on)
+    .bind(ends_on)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, BatchRow>(
+        "SELECT id, name, starts_on, ends_on, created_at FROM pt_kkn_batches WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateGroupRequest {
+    pub batch_id: Uuid,
+    pub village: String,
+    pub dpl_employee_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct GroupRow {
+    pub id: Uuid,
+    pub batch_id: Uuid,
+    pub village: String,
+    pub dpl_employee_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BatchQuery {
+    pub batch_id: Option<Uuid>,
+}
+
+pub async fn list_groups(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<BatchQuery>,
+) -> Result<Json<ApiResponse<Vec<GroupRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, GroupRow>(
+        r#"
+        SELECT id, batch_id, village, dpl_employee_id, created_at
+        FROM pt_kkn_groups
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR batch_id = $3)
+        ORDER BY village LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.batch_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_group(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateGroupRequest>,
+) -> Result<Json<ApiResponse<GroupRow>>, AppError> {
+    let village = clean_text(&req.village, 160).ok_or_else(|| {
+        invalid(
+            "village",
+            "PT_VILLAGE_INVALID",
+            "Desa posko wajib diisi, maksimal 160 karakter.",
+            &req.village,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "pt_kkn_batches",
+        req.batch_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_BATCH_NOT_FOUND",
+        "Batch KKN tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    if let Some(dpl) = req.dpl_employee_id {
+        require(
+            &state,
+            "mod_employees",
+            dpl,
+            scope_type.as_str(),
+            scope_id,
+            "PT_DPL_NOT_FOUND",
+            "DPL tidak ditemukan pada ruang kerja ini.",
+        )
+        .await?;
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_kkn_groups (id, scope_type, scope_id, batch_id, village, dpl_employee_id)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (batch_id, village) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.batch_id)
+    .bind(&village)
+    .bind(req.dpl_employee_id)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_GROUP_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Posko desa itu sudah ada pada batch ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, GroupRow>(
+        "SELECT id, batch_id, village, dpl_employee_id, created_at FROM pt_kkn_groups WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateKknLogRequest {
+    pub group_id: Uuid,
+    pub log_date: String,
+    pub activity: String,
+    pub photo_key: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct KknLogRow {
+    pub id: Uuid,
+    pub group_id: Uuid,
+    pub log_date: NaiveDate,
+    pub activity: String,
+    pub photo_key: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub created_at: DateTime<Utc>,
+}
+
+const KKN_COLUMNS: &str = "id, group_id, log_date, activity, photo_key, latitude::float8 AS latitude, longitude::float8 AS longitude, created_at";
+
+#[derive(Debug, Deserialize)]
+pub struct GroupQuery {
+    pub group_id: Option<Uuid>,
+}
+
+fn coordinate(
+    value: Option<f64>,
+    limit: f64,
+    field: &'static str,
+) -> Result<Option<String>, AppError> {
+    match value {
+        None => Ok(None),
+        Some(v) if v.is_finite() && (-limit..=limit).contains(&v) => Ok(Some(v.to_string())),
+        Some(v) => Err(invalid(
+            field,
+            "PT_COORDINATE_INVALID",
+            "Koordinat di luar batas.",
+            &v.to_string(),
+        )),
+    }
+}
+
+pub async fn list_kkn_logs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<GroupQuery>,
+) -> Result<Json<ApiResponse<Vec<KknLogRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {KKN_COLUMNS} FROM pt_kkn_daily_logs
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR group_id = $3)
+         ORDER BY log_date DESC LIMIT 300"
+    );
+    let rows = sqlx::query_as::<_, KknLogRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(query.group_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_kkn_log(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateKknLogRequest>,
+) -> Result<Json<ApiResponse<KknLogRow>>, AppError> {
+    let log_date = parse_date(&req.log_date, "log_date")?;
+    let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
+        invalid(
+            "activity",
+            "PT_ACTIVITY_INVALID",
+            "Aktivitas harian wajib diisi.",
+            &req.activity,
+        )
+    })?;
+    let latitude = coordinate(req.latitude, 90.0, "latitude")?;
+    let longitude = coordinate(req.longitude, 180.0, "longitude")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require(
+        &state,
+        "pt_kkn_groups",
+        req.group_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_GROUP_NOT_FOUND",
+        "Posko KKN tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO pt_kkn_daily_logs
+            (id, scope_type, scope_id, group_id, log_date, activity, photo_key, latitude, longitude)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9::numeric)
+        ON CONFLICT (group_id, log_date) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.group_id)
+    .bind(log_date)
+    .bind(&activity)
+    .bind(optional_text(req.photo_key.as_deref()))
+    .bind(&latitude)
+    .bind(&longitude)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "PT_KKN_LOG_DUPLICATE",
+            Some("FR-EDU-01"),
+            "Log posko untuk tanggal itu sudah ada.",
+        ));
+    }
+    let sql = format!("SELECT {KKN_COLUMNS} FROM pt_kkn_daily_logs WHERE id = $1");
+    let row = sqlx::query_as::<_, KknLogRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounds_gps_coordinates() {
+        assert!(coordinate(Some(-6.2), 90.0, "latitude").unwrap().is_some());
+        assert!(coordinate(Some(90.0), 90.0, "latitude").is_ok());
+        assert!(coordinate(Some(91.0), 90.0, "latitude").is_err());
+        assert!(coordinate(Some(f64::NAN), 90.0, "latitude").is_err());
+        assert_eq!(coordinate(None, 90.0, "latitude").unwrap(), None);
+    }
+
+    #[test]
+    fn normalizes_program_levels() {
+        assert_eq!(
+            allowed("s1", &["D3", "D4", "S1", "S2", "S3"], "level").unwrap(),
+            "S1"
+        );
+        assert!(allowed("SMA", &["D3", "D4", "S1", "S2", "S3"], "level").is_err());
+    }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "mod-letters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+mod-sign = { path = "../mod-sign" }
+postren-core.workspace = true
+postren-shared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+uuid.workspace = true

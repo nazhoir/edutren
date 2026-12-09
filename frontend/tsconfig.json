@@ -1,0 +1,3 @@
+{
+  "extends": "@postren/config/tsconfig.base.json"
+}

@@ -1,0 +1,987 @@
+// Page builder publik (FR-WEB-01) dan blog (FR-WEB-02).
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    routing::{get, post},
+};
+use chrono::{DateTime, Utc};
+use postren_core::{middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError, FieldError};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/websites", get(list_websites).post(create_website))
+        .route("/websites/{id}/status", post(set_website_status))
+        .route("/websites/{id}/domain", post(set_domain))
+        .route("/websites/{id}/pages", get(list_pages).post(create_page))
+        .route("/pages/{id}/status", post(set_page_status))
+        .route("/pages/{id}/blocks", get(list_blocks).post(create_block))
+}
+
+pub fn blog_router() -> Router<AppState> {
+    Router::new()
+        .route("/categories", get(list_categories).post(create_category))
+        .route("/posts", get(list_posts).post(create_post))
+        .route("/posts/{id}/status", post(set_post_status))
+}
+
+/// Tanpa autentikasi: hanya konten berstatus LIVE/PUBLISHED yang disajikan.
+pub fn public_router() -> Router<AppState> {
+    Router::new()
+        .route("/websites/{slug}", get(public_website))
+        .route("/websites/{slug}/posts", get(public_posts))
+        .route("/websites/{slug}/posts/{post_slug}", get(public_post))
+}
+
+fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
+    AppError::validation(
+        code,
+        Some("FR-WEB-01"),
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+fn clean_text(value: &str, max: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn valid_slug(value: &str) -> bool {
+    let value = value.trim();
+    !value.is_empty()
+        && value.len() <= 60
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
+    let normalized = value.trim().to_ascii_uppercase();
+    list.iter()
+        .copied()
+        .find(|item| *item == normalized)
+        .ok_or_else(|| invalid(field, "WEB_VALUE_INVALID", "Nilai tidak dikenal.", value))
+}
+
+async fn in_scope(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<bool, AppError> {
+    // table names are internal constants, never user input.
+    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
+    let found: Option<i32> = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateWebsiteRequest {
+    pub name: String,
+    pub slug: String,
+    pub theme: Option<Value>,
+    pub custom_domain: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct WebsiteRow {
+    pub id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub custom_domain: Option<String>,
+    pub theme: Value,
+    pub ssl_status: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+const WEBSITE_COLUMNS: &str =
+    "id, name, slug, custom_domain, theme, ssl_status, status, created_at";
+
+pub async fn list_websites(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<WebsiteRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM cms_websites
+         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name LIMIT 50"
+    );
+    let rows = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_website(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateWebsiteRequest>,
+) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    let name = clean_text(&req.name, 120).ok_or_else(|| {
+        invalid(
+            "name",
+            "WEB_NAME_INVALID",
+            "Nama website wajib diisi, maksimal 120 karakter.",
+            &req.name,
+        )
+    })?;
+    if !valid_slug(&req.slug) {
+        return Err(invalid(
+            "slug",
+            "WEB_SLUG_INVALID",
+            "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
+            &req.slug,
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO cms_websites
+            (id, scope_type, scope_id, name, slug, custom_domain, theme)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (slug) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&name)
+    .bind(req.slug.trim())
+    .bind(non_empty(req.custom_domain.as_deref()))
+    .bind(req.theme.unwrap_or_else(|| json!({})))
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "WEB_SLUG_DUPLICATE",
+            Some("FR-WEB-01"),
+            "Slug website sudah dipakai lembaga lain.",
+        ));
+    }
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+fn non_empty(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StatusRequest {
+    pub status: String,
+}
+
+pub async fn set_website_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    let status = allowed(&req.status, &["DRAFT", "LIVE"], "status")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if status == "LIVE" {
+        let published: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM cms_pages
+             WHERE website_id = $1 AND scope_type = $2 AND scope_id = $3
+               AND status = 'PUBLISHED' LIMIT 1",
+        )
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if published.is_none() {
+            return Err(AppError::conflict(
+                "WEB_NO_PUBLISHED_PAGE",
+                Some("FR-WEB-01"),
+                "Terbitkan minimal satu halaman sebelum website LIVE.",
+            ));
+        }
+    }
+    let updated = sqlx::query(
+        "UPDATE cms_websites SET status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(not_found_website());
+    }
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+fn not_found_website() -> AppError {
+    AppError::not_found(
+        "WEB_WEBSITE_NOT_FOUND",
+        "Website tidak ditemukan pada ruang kerja ini.",
+    )
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DomainRequest {
+    pub custom_domain: String,
+    pub ssl_status: Option<String>,
+}
+
+pub async fn set_domain(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DomainRequest>,
+) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    let domain = clean_text(&req.custom_domain, 160).ok_or_else(|| {
+        invalid(
+            "custom_domain",
+            "WEB_DOMAIN_INVALID",
+            "Domain wajib diisi, maksimal 160 karakter.",
+            &req.custom_domain,
+        )
+    })?;
+    let ssl = match req.ssl_status.as_deref() {
+        Some(value) => allowed(value, &["PENDING", "ACTIVE", "FAILED"], "ssl_status")?,
+        None => "PENDING",
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE cms_websites SET custom_domain = $1, ssl_status = $2
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
+    )
+    .bind(&domain)
+    .bind(ssl)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await;
+    let updated = match updated {
+        Ok(done) => done,
+        Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
+            return Err(AppError::conflict(
+                "WEB_DOMAIN_DUPLICATE",
+                Some("FR-WEB-01"),
+                "Domain sudah dipakai website lain.",
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
+    if updated.rows_affected() == 0 {
+        return Err(not_found_website());
+    }
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePageRequest {
+    pub slug: String,
+    pub title: String,
+    pub seo: Option<Value>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PageRow {
+    pub id: Uuid,
+    pub website_id: Uuid,
+    pub slug: String,
+    pub title: String,
+    pub seo: Value,
+    pub status: String,
+    pub published_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+const PAGE_COLUMNS: &str = "id, website_id, slug, title, seo, status, published_at, created_at";
+
+pub async fn list_pages(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(website_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<PageRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {PAGE_COLUMNS} FROM cms_pages
+         WHERE website_id = $1 AND scope_type = $2 AND scope_id = $3
+         ORDER BY title LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, PageRow>(&sql)
+        .bind(website_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_page(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(website_id): Path<Uuid>,
+    Json(req): Json<CreatePageRequest>,
+) -> Result<Json<ApiResponse<PageRow>>, AppError> {
+    if !valid_slug(&req.slug) {
+        return Err(invalid(
+            "slug",
+            "WEB_SLUG_INVALID",
+            "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
+            &req.slug,
+        ));
+    }
+    let title = clean_text(&req.title, 200).ok_or_else(|| {
+        invalid(
+            "title",
+            "WEB_TITLE_INVALID",
+            "Judul halaman wajib diisi, maksimal 200 karakter.",
+            &req.title,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "cms_websites",
+        website_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(not_found_website());
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO cms_pages (id, scope_type, scope_id, website_id, slug, title, seo)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (website_id, slug) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(website_id)
+    .bind(req.slug.trim())
+    .bind(&title)
+    .bind(req.seo.unwrap_or_else(|| json!({})))
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "WEB_PAGE_DUPLICATE",
+            Some("FR-WEB-01"),
+            "Slug halaman sudah dipakai pada website ini.",
+        ));
+    }
+    let sql = format!("SELECT {PAGE_COLUMNS} FROM cms_pages WHERE id = $1");
+    let row = sqlx::query_as::<_, PageRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn set_page_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<PageRow>>, AppError> {
+    let status = allowed(&req.status, &["DRAFT", "PUBLISHED"], "status")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE cms_pages
+         SET status = $1, published_at = CASE WHEN $1 = 'PUBLISHED' THEN COALESCE(published_at, NOW()) END
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WEB_PAGE_NOT_FOUND",
+            "Halaman tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let sql = format!("SELECT {PAGE_COLUMNS} FROM cms_pages WHERE id = $1");
+    let row = sqlx::query_as::<_, PageRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBlockRequest {
+    pub block_type: String,
+    pub content: Option<Value>,
+    pub position: Option<i16>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BlockRow {
+    pub id: Uuid,
+    pub page_id: Uuid,
+    pub block_type: String,
+    pub content: Value,
+    pub position: i16,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_blocks(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(page_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<BlockRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, BlockRow>(
+        r#"
+        SELECT id, page_id, block_type, content, position, created_at
+        FROM cms_page_blocks
+        WHERE page_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY position, created_at LIMIT 200
+        "#,
+    )
+    .bind(page_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_block(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(page_id): Path<Uuid>,
+    Json(req): Json<CreateBlockRequest>,
+) -> Result<Json<ApiResponse<BlockRow>>, AppError> {
+    let block_type = clean_text(&req.block_type, 40).ok_or_else(|| {
+        invalid(
+            "block_type",
+            "WEB_BLOCK_INVALID",
+            "Tipe blok wajib diisi, maksimal 40 karakter.",
+            &req.block_type,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(&state, "cms_pages", page_id, scope_type.as_str(), scope_id).await? {
+        return Err(AppError::not_found(
+            "WEB_PAGE_NOT_FOUND",
+            "Halaman tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO cms_page_blocks (id, scope_type, scope_id, page_id, block_type, content, position)
+        VALUES (
+            $1, $2, $3, $4, $5, $6,
+            COALESCE($7, (SELECT COALESCE(MAX(position), 0) + 1 FROM cms_page_blocks WHERE page_id = $4))
+        )
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(page_id)
+    .bind(&block_type)
+    .bind(req.content.unwrap_or_else(|| json!({})))
+    .bind(req.position)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, BlockRow>(
+        r#"
+        SELECT id, page_id, block_type, content, position, created_at
+        FROM cms_page_blocks WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateCategoryRequest {
+    pub website_id: Uuid,
+    pub name: String,
+    pub slug: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CategoryRow {
+    pub id: Uuid,
+    pub website_id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BlogQuery {
+    pub website_id: Option<Uuid>,
+}
+
+pub async fn list_categories(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<BlogQuery>,
+) -> Result<Json<ApiResponse<Vec<CategoryRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, CategoryRow>(
+        r#"
+        SELECT id, website_id, name, slug, created_at
+        FROM cms_blog_categories
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR website_id = $3)
+        ORDER BY name LIMIT 100
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.website_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_category(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateCategoryRequest>,
+) -> Result<Json<ApiResponse<CategoryRow>>, AppError> {
+    let name = clean_text(&req.name, 80).ok_or_else(|| {
+        invalid(
+            "name",
+            "WEB_NAME_INVALID",
+            "Nama kategori wajib diisi, maksimal 80 karakter.",
+            &req.name,
+        )
+    })?;
+    if !valid_slug(&req.slug) {
+        return Err(invalid(
+            "slug",
+            "WEB_SLUG_INVALID",
+            "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
+            &req.slug,
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "cms_websites",
+        req.website_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(not_found_website());
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO cms_blog_categories (id, scope_type, scope_id, website_id, name, slug)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (website_id, slug) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.website_id)
+    .bind(&name)
+    .bind(req.slug.trim())
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "WEB_CATEGORY_DUPLICATE",
+            Some("FR-WEB-02"),
+            "Slug kategori sudah dipakai pada website ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, CategoryRow>(
+        r#"
+        SELECT id, website_id, name, slug, created_at
+        FROM cms_blog_categories WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePostRequest {
+    pub website_id: Uuid,
+    pub category_id: Option<Uuid>,
+    pub title: String,
+    pub slug: String,
+    pub excerpt: Option<String>,
+    pub body: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PostRow {
+    pub id: Uuid,
+    pub website_id: Uuid,
+    pub category_id: Option<Uuid>,
+    pub title: String,
+    pub slug: String,
+    pub excerpt: Option<String>,
+    pub body: String,
+    pub status: String,
+    pub published_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+const POST_COLUMNS: &str =
+    "id, website_id, category_id, title, slug, excerpt, body, status, published_at, created_at";
+
+#[derive(Debug, Deserialize)]
+pub struct PostQuery {
+    pub website_id: Option<Uuid>,
+    pub status: Option<String>,
+}
+
+pub async fn list_posts(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<PostQuery>,
+) -> Result<Json<ApiResponse<Vec<PostRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let status = match query.status.as_deref() {
+        Some(value) => Some(allowed(
+            value,
+            &["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "status",
+        )?),
+        None => None,
+    };
+    let sql = format!(
+        "SELECT {POST_COLUMNS} FROM cms_blog_posts
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR website_id = $3)
+           AND ($4::text IS NULL OR status = $4)
+         ORDER BY created_at DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, PostRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(query.website_id)
+        .bind(status)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_post(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreatePostRequest>,
+) -> Result<Json<ApiResponse<PostRow>>, AppError> {
+    let title = clean_text(&req.title, 200).ok_or_else(|| {
+        invalid(
+            "title",
+            "WEB_TITLE_INVALID",
+            "Judul artikel wajib diisi, maksimal 200 karakter.",
+            &req.title,
+        )
+    })?;
+    if !valid_slug(&req.slug) {
+        return Err(invalid(
+            "slug",
+            "WEB_SLUG_INVALID",
+            "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
+            &req.slug,
+        ));
+    }
+    let body = clean_text(&req.body, 100_000).ok_or_else(|| {
+        invalid(
+            "body",
+            "WEB_BODY_INVALID",
+            "Isi artikel wajib diisi.",
+            &req.body,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "cms_websites",
+        req.website_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(not_found_website());
+    }
+    if let Some(category_id) = req.category_id
+        && !in_scope(
+            &state,
+            "cms_blog_categories",
+            category_id,
+            scope_type.as_str(),
+            scope_id,
+        )
+        .await?
+    {
+        return Err(AppError::not_found(
+            "WEB_CATEGORY_NOT_FOUND",
+            "Kategori tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO cms_blog_posts
+            (id, scope_type, scope_id, website_id, category_id, title, slug, excerpt, body)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (website_id, slug) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.website_id)
+    .bind(req.category_id)
+    .bind(&title)
+    .bind(req.slug.trim())
+    .bind(non_empty(req.excerpt.as_deref()))
+    .bind(&body)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "WEB_POST_DUPLICATE",
+            Some("FR-WEB-02"),
+            "Slug artikel sudah dipakai pada website ini.",
+        ));
+    }
+    let sql = format!("SELECT {POST_COLUMNS} FROM cms_blog_posts WHERE id = $1");
+    let row = sqlx::query_as::<_, PostRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn set_post_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<PostRow>>, AppError> {
+    let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "ARCHIVED"], "status")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE cms_blog_posts
+         SET status = $1, published_at = CASE WHEN $1 = 'PUBLISHED' THEN COALESCE(published_at, NOW()) END
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WEB_POST_NOT_FOUND",
+            "Artikel tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let sql = format!("SELECT {POST_COLUMNS} FROM cms_blog_posts WHERE id = $1");
+    let row = sqlx::query_as::<_, PostRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicPage {
+    pub slug: String,
+    pub title: String,
+    pub seo: Value,
+    pub blocks: Value,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+struct PublicWebsiteRow {
+    id: Uuid,
+    name: String,
+    slug: String,
+    theme: Value,
+}
+
+pub async fn public_website(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    let website = sqlx::query_as::<_, PublicWebsiteRow>(
+        "SELECT id, name, slug, theme FROM cms_websites
+         WHERE slug = $1 AND status = 'LIVE' LIMIT 1",
+    )
+    .bind(slug.trim())
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(not_found_website)?;
+    let pages = sqlx::query_as::<_, PublicPage>(
+        r#"
+        SELECT p.slug, p.title, p.seo,
+               COALESCE(
+                   jsonb_agg(
+                       jsonb_build_object(
+                           'block_type', b.block_type,
+                           'content', b.content,
+                           'position', b.position
+                       ) ORDER BY b.position
+                   ) FILTER (WHERE b.id IS NOT NULL),
+                   '[]'::jsonb
+               ) AS blocks
+        FROM cms_pages p
+        LEFT JOIN cms_page_blocks b ON b.page_id = p.id
+        WHERE p.website_id = $1 AND p.status = 'PUBLISHED'
+        GROUP BY p.id
+        ORDER BY p.title
+        "#,
+    )
+    .bind(website.id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(json!({
+        "name": website.name,
+        "slug": website.slug,
+        "theme": website.theme,
+        "pages": pages,
+    }))))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicPost {
+    pub slug: String,
+    pub title: String,
+    pub excerpt: Option<String>,
+    pub published_at: Option<DateTime<Utc>>,
+}
+
+pub async fn public_posts(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Json<ApiResponse<Vec<PublicPost>>>, AppError> {
+    let rows = sqlx::query_as::<_, PublicPost>(
+        r#"
+        SELECT p.slug, p.title, p.excerpt, p.published_at
+        FROM cms_blog_posts p
+        JOIN cms_websites w ON w.id = p.website_id
+        WHERE w.slug = $1 AND w.status = 'LIVE' AND p.status = 'PUBLISHED'
+        ORDER BY p.published_at DESC NULLS LAST LIMIT 50
+        "#,
+    )
+    .bind(slug.trim())
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicPostDetail {
+    pub slug: String,
+    pub title: String,
+    pub excerpt: Option<String>,
+    pub body: String,
+    pub published_at: Option<DateTime<Utc>>,
+}
+
+pub async fn public_post(
+    State(state): State<AppState>,
+    Path((slug, post_slug)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<PublicPostDetail>>, AppError> {
+    let row = sqlx::query_as::<_, PublicPostDetail>(
+        r#"
+        SELECT p.slug, p.title, p.excerpt, p.body, p.published_at
+        FROM cms_blog_posts p
+        JOIN cms_websites w ON w.id = p.website_id
+        WHERE w.slug = $1 AND w.status = 'LIVE'
+          AND p.slug = $2 AND p.status = 'PUBLISHED'
+        LIMIT 1
+        "#,
+    )
+    .bind(slug.trim())
+    .bind(post_slug.trim())
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "WEB_POST_NOT_FOUND",
+            "Artikel tidak ditemukan atau belum terbit.",
+        )
+    })?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_slugs() {
+        assert!(valid_slug("profil-sekolah"));
+        assert!(valid_slug("2026"));
+        assert!(!valid_slug("Profil Sekolah"));
+        assert!(!valid_slug("profil_sekolah"));
+        assert!(!valid_slug(""));
+    }
+
+    #[test]
+    fn trims_optional_text() {
+        assert_eq!(non_empty(Some("  ")), None);
+        assert_eq!(non_empty(Some(" x ")), Some("x".to_string()));
+        assert_eq!(non_empty(None), None);
+    }
+}

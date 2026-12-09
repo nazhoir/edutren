@@ -1,0 +1,16 @@
+{
+  "$schema": "../module-group.schema.json",
+  "manifest_version": 1,
+  "id": "suite_keuangan",
+  "name": { "id": "Keuangan", "en": "Finance" },
+  "kind": "suite",
+  "members": [
+    { "module": "invoicing", "role": "required" },
+    { "module": "accounting", "role": "optional" },
+    { "module": "expenses", "role": "optional" },
+    { "module": "wallet", "role": "optional" },
+    { "module": "pos", "role": "optional" }
+  ],
+  "menu": { "label": { "id": "Keuangan", "en": "Finance" }, "icon": "wallet", "order": 20 },
+  "domain": { "default_subdomain": "keuangan", "path_prefix": "/keuangan", "allow_custom_domain": true }
+}

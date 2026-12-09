@@ -1,0 +1,485 @@
+use std::net::SocketAddr;
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::{HeaderValue, Method, StatusCode},
+    routing::get,
+};
+#[cfg(feature = "embedded")]
+use axum::{
+    extract::Request,
+    middleware::{Next, from_fn_with_state},
+};
+use mimalloc::MiMalloc;
+#[cfg(feature = "embedded")]
+use postren_core::idempotency::idempotency_guard;
+#[cfg(feature = "embedded")]
+use postren_core::middleware::{AuthContext, module_guard};
+use postren_core::{
+    CoreApiDoc, api_v1_router,
+    config::{AppConfig, AppMode, ModulesMode},
+    db::create_pg_pool,
+    state::AppState,
+};
+#[cfg(feature = "embedded")]
+use postren_shared::ModuleCode;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
+
+mod installer;
+
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
+#[cfg(feature = "embedded")]
+fn module_route(state: &AppState, code: ModuleCode, router: Router<AppState>) -> Router<AppState> {
+    router.layer(from_fn_with_state(
+        state.clone(),
+        move |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+            module_guard(State(s), auth, code, req, next)
+        },
+    ))
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("install") {
+        return installer::run();
+    }
+
+    tracing_subscriber::registry()
+        .with(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "postren_server=info,postren_core=info,tower_http=info".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let config = AppConfig::from_env().map_err(|e| anyhow::anyhow!(e))?;
+    tracing::info!(
+        mode = ?config.mode,
+        profile = ?config.profile,
+        modules = ?config.modules_mode,
+        "Starting Postren Server"
+    );
+
+    let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
+
+    // Run forward-compatible SQLx migrations automatically on startup
+    sqlx::migrate!("../../migrations").run(&pool).await?;
+    tracing::info!("PostgreSQL migrations verified");
+
+    if config.mode == AppMode::Migrate {
+        tracing::info!("Migration-only mode completed; exiting.");
+        return Ok(());
+    }
+
+    let state = AppState::new(pool, config.clone());
+
+    #[cfg(not(feature = "embedded"))]
+    if config.modules_mode == ModulesMode::Embedded {
+        tracing::warn!(
+            "Binary ini dibangun tanpa modul embedded; POSTREN_MODULES=embedded tidak menyediakan rute modul. Gunakan sidecar."
+        );
+    }
+
+    // Penempatan modul (lokal atau node lain) dibaca dari tabel yang diubah
+    // admin global di dashboard; perubahan berlaku setelah restart layanan.
+    let targets = postren_core::module_host::ModuleTargets::load(&config, &state.pool).await;
+
+    // Sidecar lama tetap hidup sampai proses inti berhenti; restart layanan
+    // memuat binary modul yang baru diunduh.
+    let sidecars = postren_core::module_host::start_sidecars(&config, &targets).await;
+    if !sidecars.is_empty() {
+        tracing::info!(count = sidecars.len(), "Modul sidecar aktif");
+    }
+    let _sidecars = sidecars;
+
+    let origins: Vec<HeaderValue> = config
+        .cors_allowed_origins
+        .iter()
+        .filter_map(|o| o.parse::<HeaderValue>().ok())
+        .collect();
+
+    let cors = CorsLayer::new()
+        .allow_origin(origins)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::CONTENT_TYPE,
+            axum::http::HeaderName::from_static("x-client-platform"),
+            axum::http::HeaderName::from_static("x-brand-app-id"),
+            axum::http::HeaderName::from_static("x-tenant-brand-id"),
+            axum::http::HeaderName::from_static("idempotency-key"),
+        ]);
+
+    let openapi = CoreApiDoc::openapi();
+
+    #[allow(unused_mut)]
+    let mut public =
+        postren_core::org::public_router().merge(postren_core::domains::public_router());
+    // Penempatan modul hanya ditentukan di `targets` (lihat di atas).
+    #[cfg(feature = "embedded")]
+    if config.modules_mode == ModulesMode::Embedded {
+        public = public
+            .merge(mod_website::public_router())
+            .merge(mod_repository::public_router());
+    }
+    if config.modules_mode == ModulesMode::Sidecar {
+        public = public.merge(postren_core::module_host::public_proxy_routes(&targets));
+    }
+
+    #[allow(unused_mut)]
+    let mut api = api_v1_router().nest("/public", public);
+
+    #[cfg(feature = "embedded")]
+    if config.modules_mode == ModulesMode::Embedded {
+        api = embedded_module_routes(&state, api);
+    }
+    if config.modules_mode == ModulesMode::Sidecar {
+        api = api.merge(postren_core::module_host::proxy_routes(&state, &targets));
+    }
+
+    let app = Router::new()
+        .route("/health/live", get(health_live))
+        .route("/health/ready", get(health_ready))
+        .nest("/api/v1", api)
+        .merge(SwaggerUi::new("/swagger-ui").url("/api/docs/openapi.json", openapi))
+        .layer(cors)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state);
+
+    let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, "Postren HTTP server listening");
+
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Modul yang dikompilasi masuk ke binary inti (mode `embedded`, default).
+#[cfg(feature = "embedded")]
+fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<AppState> {
+    api.nest(
+        "/approvals",
+        mod_approvals::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Approvals, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/sign",
+        mod_sign::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Sign, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/letters",
+        mod_letters::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Letters, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/employees",
+        mod_employees::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Employees, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/students",
+        mod_students::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Students, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/attendance",
+        mod_attendance::router()
+            .layer(from_fn_with_state(
+                state.clone(),
+                |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                    module_guard(State(s), auth, ModuleCode::Attendance, req, next)
+                },
+            ))
+            .layer(from_fn_with_state(state.clone(), idempotency_guard)),
+    )
+    .nest(
+        "/invoicing",
+        mod_invoicing::router()
+            .layer(from_fn_with_state(
+                state.clone(),
+                |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                    module_guard(State(s), auth, ModuleCode::Invoicing, req, next)
+                },
+            ))
+            .layer(from_fn_with_state(state.clone(), idempotency_guard)),
+    )
+    .nest(
+        "/id_cards",
+        mod_id_cards::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::IdCards, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/wallet",
+        mod_wallet::router()
+            .layer(from_fn_with_state(
+                state.clone(),
+                |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                    module_guard(State(s), auth, ModuleCode::Wallet, req, next)
+                },
+            ))
+            .layer(from_fn_with_state(state.clone(), idempotency_guard)),
+    )
+    .nest(
+        "/pos",
+        mod_pos::router()
+            .layer(from_fn_with_state(
+                state.clone(),
+                |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                    module_guard(State(s), auth, ModuleCode::Pos, req, next)
+                },
+            ))
+            .layer(from_fn_with_state(state.clone(), idempotency_guard)),
+    )
+    .nest(
+        "/inventory",
+        mod_inventory::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Inventory, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/expenses",
+        mod_expenses::router()
+            .layer(from_fn_with_state(
+                state.clone(),
+                |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                    module_guard(State(s), auth, ModuleCode::Expenses, req, next)
+                },
+            ))
+            .layer(from_fn_with_state(state.clone(), idempotency_guard)),
+    )
+    .nest(
+        "/accounting",
+        mod_accounting::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Accounting, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/assets",
+        mod_assets::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Assets, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/time_off",
+        mod_time_off::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::TimeOff, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/payroll",
+        mod_payroll::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Payroll, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/recruitment",
+        mod_recruitment::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Recruitment, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/appraisals",
+        mod_appraisals::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Appraisals, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/academic",
+        mod_academic::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Academic, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/teaching_modules",
+        mod_teaching_modules::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::TeachingModules, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/elearning",
+        mod_elearning::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Elearning, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/cbt",
+        mod_cbt::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Cbt, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/counseling",
+        mod_counseling::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Counseling, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/student_affairs",
+        mod_student_affairs::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::StudentAffairs, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/industry",
+        mod_industry::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Industry, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/library",
+        mod_library::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Library, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/boarding",
+        mod_boarding::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(State(s), auth, ModuleCode::Boarding, req, next)
+            },
+        )),
+    )
+    .nest(
+        "/website",
+        module_route(state, ModuleCode::Website, mod_website::router()),
+    )
+    .nest(
+        "/blog",
+        module_route(state, ModuleCode::Blog, mod_website::blog_router()),
+    )
+    .nest(
+        "/pddikti",
+        module_route(state, ModuleCode::PddiktiConnector, mod_pddikti::router()),
+    )
+    .nest(
+        "/repository",
+        module_route(state, ModuleCode::Repository, mod_repository::router()),
+    )
+    .nest(
+        "/journal",
+        module_route(state, ModuleCode::Journal, mod_journal::router()),
+    )
+    .nest(
+        "/qa",
+        module_route(state, ModuleCode::QualityAssurance, mod_qa::spmi_router()),
+    )
+    .nest(
+        "/lppm",
+        module_route(state, ModuleCode::LppmActivities, mod_qa::lppm_router()),
+    )
+    .nest(
+        "/higher_ed",
+        module_route(state, ModuleCode::Academic, mod_higher_ed::router()),
+    )
+}
+
+async fn health_live() -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "status": "live" })),
+    )
+}
+
+async fn health_ready(State(state): State<AppState>) -> (StatusCode, Json<serde_json::Value>) {
+    match sqlx::query("SELECT 1").execute(&state.pool).await {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "status": "ready", "database": "ok" })),
+        ),
+        Err(err) => {
+            tracing::error!(error = %err, "Readiness database check failed");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({ "status": "unavailable", "database": "error" })),
+            )
+        }
+    }
+}

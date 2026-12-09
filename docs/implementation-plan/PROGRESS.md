@@ -1,0 +1,69 @@
+# PROGRESS — Status Paket Kerja
+
+Satu-satunya tempat status WP. Diperbarui di akhir setiap sesi kerja (03-AGENT-WORKFLOW §5).
+
+Status: `TODO` · `IN_PROGRESS` · `BLOCKED` (sebutkan penghalang) · `REVIEW` (kode selesai, menunggu tinjauan/keputusan) · `DONE` (gate lulus, bukti di task file).
+
+Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat (00-MASTER-PLAN §3) `DONE` atau tercatat alasannya di kolom Catatan.
+
+## Milestone Aktif
+
+**M0 — Dasar Aman**. Mulai dari **WP-0.1** lalu **WP-0.2**.
+
+## Status WP
+
+| WP | Milestone | Tugas | Status | Task file | Catatan |
+|---|---|---|---|---|---|
+| WP-0.1 | M0 | T-001, T-002 | TODO | — | D-12: hapus `frontend/postren/` setelah diarsip; K-01: rotasi rahasia |
+| WP-0.2 | M0 | T-000, T-123 | TODO | — | — |
+| WP-0.3 | M0 | T-003 | TODO | — | — |
+| WP-0.4 | M0 | T-104, T-124, T-200 | TODO | — | GUIDELINE sudah direvisi (2026-12-09); sisa: GLOSARIUM, BRD, skema manifest v1 |
+| WP-0.5 | M0 | T-220, T-226 | TODO | — | — |
+| WP-1.1 | M1 | T-010, T-011, T-015 | TODO | — | — |
+| WP-1.2 | M1 | T-012, T-013, T-014 | TODO | — | — |
+| WP-1.3 | M1 | T-016 | TODO | — | — |
+| WP-1.4 | M1 | T-022, T-023 | TODO | — | — |
+| WP-1.5 | M1 | T-020, T-021 | TODO | — | — |
+| WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | TODO | — | T-290 bagian B di WP-5.3 |
+| WP-1.7 | M1 | T-060, T-061, T-062, T-063 | TODO | — | — |
+| WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | TODO | — | — |
+| WP-2.2 | M2 | T-033, T-040, T-041, T-042, T-043 | TODO | — | — |
+| WP-2.3 | M2 | T-050, T-051, T-052 | TODO | — | K-19: tambah `counselor_user_id` + `bk_case_access` |
+| WP-2.4 | M2 | T-070, T-100, T-103, T-105 | TODO | — | K-20: `fine_amount_minor` (expand–migrate–contract) |
+| WP-3.1 | M3 | T-215, T-201, T-202, T-203, T-204, T-205 | TODO | — | — |
+| WP-3.2 | M3 | T-210, T-212, T-245, T-121, T-120 | TODO | — | K-06: satu modul Academic, profil per rumpun |
+| WP-3.3 | M3 | T-280, T-211, T-281, T-282 | TODO | — | — |
+| WP-3.4 | M3 | T-213, T-216 | TODO | — | D-03 |
+| WP-3.5 | M3 | T-080, T-081, T-082 | TODO | — | — |
+| WP-4.1 | M4 | T-294 | TODO | — | — |
+| WP-4.2 | M4 | T-304, T-291, T-292, T-293 | TODO | — | — |
+| WP-4.3 | M4 | T-298, T-303, T-299, T-125 | TODO | — | D-10 |
+| WP-4.4 | M4 | T-217 | TODO | — | D-03 |
+| WP-4.5 | M4 | T-126 | TODO | — | — |
+| WP-5.1 | M5 | T-102, T-223, T-101 | TODO | — | K-22, K-23 |
+| WP-5.2 | M5 | T-221, T-224 | TODO | — | — |
+| WP-5.3 | M5 | T-222 (+ T-290 bagian B) | TODO | — | D-09 |
+| WP-5.4 | M5 | T-225, T-214, T-227 | TODO | — | D-07 |
+| WP-6.1 | M6 | T-230, T-231, T-232 | TODO | — | — |
+| WP-6.2 | M6 | T-247, T-240, T-241, T-243, T-242, T-244, T-246 | TODO | — | D-05: spike T-247 + OpenID Conformance Suite |
+| WP-7.1 | M7 | T-250, T-251, T-252 | TODO | — | — |
+| WP-7.2 | M7 | T-255, T-254 | TODO | — | — |
+| WP-7.3 | M7 | T-253 | TODO | — | — |
+| WP-8.1 | M8 | T-260, T-261, T-110, T-264 | TODO | — | — |
+| WP-8.2 | M8 | T-262, T-263, T-233, T-234 | TODO | — | — |
+| WP-8.3 | M8 | T-111 | TODO | — | — |
+| WP-8.4 | M8 | T-112, T-113 | TODO | — | — |
+| WP-9.1 | M9 | T-270, T-272, T-273 | TODO | — | D-08 |
+| WP-9.2 | M9 | T-271, T-274, T-275 | TODO | — | — |
+| WP-10.1 | M10 | T-090, T-091 | TODO | — | K-21: verifikasi nilai tarif ke sumber resmi |
+| WP-10.2 | M10 | T-045, T-046, T-092, T-044 | TODO | — | K-10: pilih penyedia (kontrak bisnis) |
+| WP-10.3 | M10 | T-053 | TODO | — | — |
+| WP-11.1 | M11 | T-295, T-297 | TODO | — | — |
+| WP-11.2 | M11 | T-301, T-302 | TODO | — | — |
+
+## Log Sesi (append-only, terbaru di bawah)
+
+| Waktu (+07:00) | Agent/Orang | WP | Ringkasan | Task file |
+|---|---|---|---|---|
+| 2026-12-09 | Claude (perencanaan) | — | Audit sistem (`docs/system-analysis/`), rencana implementasi M0–M11, GUIDELINE revisi 2, alat `tools/analysis/` | `docs/1796800793_RENCANA_PERBAIKAN_DAN_PENYESUAIAN_KODE.md` |
+| 2026-12-09 | Claude (keputusan) | — | Pemilik mendelegasikan keputusan terbuka; D-03, D-05, D-07..D-10, D-12, K-01, K-06, K-10, K-19..K-23 diputuskan di DECISIONS.md | `docs/1796800793_RENCANA_PERBAIKAN_DAN_PENYESUAIAN_KODE.md` |

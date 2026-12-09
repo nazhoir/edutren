@@ -1,0 +1,20 @@
+# Konteks build hanya butuh workspace Cargo (API) dan frontend (web).
+backend/target
+docs
+infra/loadtest
+infra/tools
+infra/.env
+_pkg_backup
+dist
+**/node_modules
+**/build
+**/.svelte-kit
+**/.turbo
+**/target
+.git
+.claude
+.agents
+.codex
+.commandcode
+*.log
+.expo-export

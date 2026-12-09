@@ -1,0 +1,18 @@
+{
+  "$schema": "../module-group.schema.json",
+  "manifest_version": 1,
+  "id": "paket_pesantren",
+  "name": { "id": "Paket Pesantren", "en": "Pesantren Bundle" },
+  "kind": "bundle",
+  "recommended_for": { "categories": ["PESANTREN"], "capabilities": ["boarding"] },
+  "members": [
+    { "module": "students", "role": "required" },
+    { "module": "academic", "role": "required" },
+    { "module": "boarding", "role": "required" },
+    { "module": "invoicing", "role": "required" },
+    { "module": "wallet", "role": "optional" },
+    { "module": "pos", "role": "optional" },
+    { "module": "attendance", "role": "optional" }
+  ],
+  "license": { "plan": "free" }
+}

@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://postren.id/schemas/module-manifest/1.json",
+  "title": "Postren Module Manifest v1",
+  "description": "Manifest deklaratif satu modul Postren (domain, platform, atau konektor). Lihat docs/system-analysis/09-module-manifest-spec.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "id", "name", "version", "kind", "trust_tier", "category", "applies_to", "runtime", "data"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "manifest_version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,39}$",
+      "description": "Kode modul stabil, snake_case. Tidak boleh berubah antar versi."
+    },
+    "name": { "$ref": "#/$defs/i18n" },
+    "summary": { "$ref": "#/$defs/i18n" },
+    "version": { "$ref": "#/$defs/semver" },
+    "kind": { "enum": ["domain", "platform", "connector"] },
+    "publisher": { "type": "string", "minLength": 1 },
+    "trust_tier": {
+      "enum": [0, 1, 2],
+      "description": "0 = resmi Postren; 1 = mitra terverifikasi; 2 = tidak tepercaya (hanya container + akses data lewat API gateway). Lihat dokumen 11 bagian 7."
+    },
+    "category": {
+      "enum": ["finance", "operations", "human_resources", "governance", "web_learning", "education", "higher_education", "identity", "integration", "platform"]
+    },
+    "icon": { "type": "string" },
+
+    "applies_to": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scopes", "categories"],
+      "properties": {
+        "scopes": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["foundation", "institution"] },
+          "description": "Tingkat ruang kerja tempat modul boleh diaktifkan (menggantikan ModuleAudience Unit/Both)."
+        },
+        "categories": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["*", "FORMAL", "PESANTREN", "NON_FORMAL", "HIGHER_ED"] }
+        },
+        "institution_types": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "include": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/code_upper" } },
+            "exclude": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/code_upper" } }
+          }
+        },
+        "requires_capabilities": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/code_lower" } },
+        "suggested_capabilities": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/code_lower" } },
+        "fit": {
+          "type": "object",
+          "description": "Tingkat kecocokan per kategori untuk tampilan katalog dan rekomendasi paket.",
+          "additionalProperties": false,
+          "propertyNames": { "enum": ["FORMAL", "PESANTREN", "NON_FORMAL", "HIGHER_ED"] },
+          "patternProperties": { "^[A-Z_]+$": { "enum": ["required", "recommended", "optional", "hidden"] } }
+        },
+        "platforms": {
+          "type": "array", "uniqueItems": true, "minItems": 1,
+          "items": { "enum": ["web", "mobile"] }
+        }
+      }
+    },
+
+    "dependencies": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "requires": { "type": "array", "items": { "$ref": "#/$defs/dependency" } },
+        "recommends": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["module"],
+            "properties": {
+              "module": { "$ref": "#/$defs/module_id" },
+              "version": { "type": "string" },
+              "enables": { "type": "array", "items": { "type": "string" }, "description": "Fitur yang aktif bila modul ini ada." }
+            }
+          }
+        },
+        "conflicts": { "type": "array", "items": { "$ref": "#/$defs/dependency" } },
+        "capabilities": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "provides": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/capability" } },
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["capability"],
+                "properties": {
+                  "capability": { "$ref": "#/$defs/capability" },
+                  "optional": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "required": ["model", "min_core", "api_prefix"],
+      "properties": {
+        "model": { "enum": ["embedded", "sidecar"] },
+        "min_core": { "type": "string", "description": "Rentang semver versi inti, mis. >=0.3.0" },
+        "api_prefix": { "$ref": "#/$defs/module_id" },
+        "health": { "type": "string", "pattern": "^/" },
+        "idempotent_paths": { "type": "array", "items": { "type": "string" } },
+        "unit": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,39}$",
+          "description": "Unit runtime: beberapa modul dengan tingkat kepercayaan sama dapat berbagi satu proses/container."
+        },
+        "isolation": {
+          "enum": ["none", "os_sandbox", "container"],
+          "description": "none = berbagi proses gateway (embedded); os_sandbox = proses dengan pengguna/batas OS terbatas; container = image OCI terisolasi."
+        },
+        "data_access": {
+          "enum": ["db_role", "api_only"],
+          "description": "db_role = role DB khusus skema modul; api_only = tanpa kredensial DB, hanya lewat API/SDK gateway (wajib untuk tingkat 2)."
+        },
+        "resources": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "memory_mb": { "type": "integer", "minimum": 16 },
+            "cpu_millicores": { "type": "integer", "minimum": 50 },
+            "db_connections": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "disk_mb": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "network": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "egress_mode": { "enum": ["none", "allowlist", "admin_configured"] },
+            "egress_hosts": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "image": {
+          "type": "object", "additionalProperties": false, "required": ["reference"],
+          "properties": {
+            "reference": { "type": "string", "description": "Referensi image OCI disematkan dengan digest, mis. registry/mod@sha256:..." },
+            "signature": { "type": "string" }
+          }
+        },
+        "binary": {
+          "type": "object", "additionalProperties": false, "required": ["name", "targets"],
+          "properties": {
+            "name": { "type": "string" },
+            "targets": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["os", "arch", "libc", "sha256"],
+                "properties": {
+                  "os": { "const": "linux", "description": "Target penerapan hanya Linux (Ubuntu/Debian), keputusan D-11." },
+                  "libc": { "enum": ["gnu", "musl"], "description": "gnu = dibangun terhadap baseline glibc distro terlama yang didukung; musl = statis." },
+                  "arch": { "enum": ["x86_64", "aarch64"] },
+                  "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "model": { "const": "sidecar" } } }, "then": { "required": ["binary", "health"] } }
+      ]
+    },
+
+    "data": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "tenant_column", "migrations_dir", "tables", "uninstall"],
+      "properties": {
+        "schema": { "type": "string", "pattern": "^m_[a-z][a-z0-9_]{1,38}$", "description": "Skema PostgreSQL milik modul." },
+        "legacy_prefix": { "type": "string", "description": "Prefiks tabel lama (mis. mod_invoice) untuk migrasi bertahap." },
+        "tenant_column": { "enum": ["scope", "none"], "description": "scope = kolom scope_type + scope_id dan kebijakan RLS standar." },
+        "migrations_dir": { "type": "string" },
+        "tables": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "pii"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+              "pii": { "enum": ["none", "personal", "sensitive"] },
+              "ledger": { "type": "boolean", "description": "Append-only; koreksi hanya lewat entri baru." },
+              "retention_days": { "type": "integer", "minimum": 0 },
+              "exportable": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        "public_tables": {
+          "type": "array", "items": { "type": "string" },
+          "description": "Tabel yang boleh dirujuk modul dependen (FK) karena dependensi keras; selainnya privat."
+        },
+        "core_references": {
+          "type": "array", "items": { "enum": ["person", "org_unit", "academic_period", "user", "file"] },
+          "description": "Entitas inti yang dirujuk lewat FK."
+        },
+        "uninstall": {
+          "type": "object", "additionalProperties": false, "required": ["default_policy"],
+          "properties": {
+            "default_policy": { "enum": ["deactivate", "archive", "purge"] },
+            "allow_purge": { "type": "boolean", "default": false },
+            "protected_tables": { "type": "array", "items": { "type": "string" }, "description": "Tabel yang tidak boleh dihapus permanen (retensi hukum/audit)." }
+          }
+        }
+      }
+    },
+
+    "contracts": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "api": { "type": "string", "description": "Path ke openapi.yaml di dalam paket." },
+        "events_published": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "schema"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}\\.v[0-9]+$" },
+              "schema": { "type": "string" }
+            }
+          }
+        },
+        "events_consumed": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}\\.v[0-9]+$" },
+              "from_module": { "$ref": "#/$defs/module_id" },
+              "optional": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        "ports": {
+          "type": "array", "items": { "type": "string" },
+          "description": "Kontrak sinkron antar modul (fungsi/endpoint internal), mis. people.lookup."
+        }
+      }
+    },
+
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["key", "description"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$" },
+          "description": { "type": "string" },
+          "default_roles": { "type": "array", "items": { "$ref": "#/$defs/code_upper" } },
+          "portal": { "type": "boolean", "default": false, "description": "Boleh dipanggil konteks wali/siswa." }
+        }
+      }
+    },
+
+    "sharing": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "datasets": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "classification", "modes"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" },
+              "classification": { "enum": ["public", "internal", "personal", "sensitive"] },
+              "modes": { "type": "array", "minItems": 1, "items": { "enum": ["AGGREGATE", "READ", "READ_WRITE"] } },
+              "default_mode": { "enum": ["OFF", "AGGREGATE", "READ", "READ_WRITE"], "default": "OFF" },
+              "schema": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+
+    "ui": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "web": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "menu": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["id", "label", "route"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "label": { "$ref": "#/$defs/i18n" },
+                  "icon": { "type": "string" },
+                  "route": { "type": "string", "pattern": "^/" },
+                  "permission": { "type": "string" },
+                  "order": { "type": "integer" }
+                }
+              }
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["id", "type", "route"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "type": { "enum": ["list", "detail", "form", "dashboard", "report", "custom"] },
+                  "entity": { "type": "string" },
+                  "route": { "type": "string", "pattern": "^/" },
+                  "permission": { "type": "string" },
+                  "schema": { "type": "string", "description": "Path skema halaman (kolom, filter, aksi, field) di dalam paket." }
+                }
+              }
+            },
+            "slots_provided": { "type": "array", "items": { "type": "string" } },
+            "slots_contributed": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["slot"],
+                "properties": {
+                  "slot": { "type": "string" },
+                  "requires_module": { "$ref": "#/$defs/module_id" },
+                  "schema": { "type": "string" },
+                  "permission": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "mobile": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "min_app": { "$ref": "#/$defs/semver" },
+            "requires_native": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+            "screens": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["id", "type"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "type": { "enum": ["list", "detail", "form", "dashboard", "approval", "scan", "custom"] },
+                  "entity": { "type": "string" },
+                  "permission": { "type": "string" },
+                  "requires_native": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+                  "schema": { "type": "string" },
+                  "api_allowlist": { "type": "array", "items": { "type": "string", "pattern": "^(GET|POST|PUT|PATCH|DELETE) /" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "domain": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "default_subdomain": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
+        "path_prefix": { "type": "string", "pattern": "^/" },
+        "allow_custom_domain": { "type": "boolean", "default": true }
+      }
+    },
+
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "schedule"],
+        "properties": {
+          "id": { "type": "string" },
+          "schedule": { "type": "string", "description": "Ekspresi cron atau 'on_event:<nama>'" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+
+    "settings_schema": { "type": "object", "description": "JSON Schema pengaturan modul per ruang kerja." },
+
+    "license": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "plan": { "enum": ["free", "paid", "addon"] },
+        "sku": { "type": "string" }
+      }
+    }
+  },
+
+  "allOf": [
+    {
+      "description": "Embedded hanya untuk modul resmi (tingkat 0) tanpa isolasi proses.",
+      "if": { "properties": { "runtime": { "properties": { "model": { "const": "embedded" } }, "required": ["model"] } }, "required": ["runtime"] },
+      "then": {
+        "properties": {
+          "trust_tier": { "const": 0 },
+          "runtime": { "properties": { "isolation": { "const": "none" } } }
+        }
+      }
+    },
+    {
+      "description": "Sidecar wajib menyatakan isolasi, akses data, dan sumber daya.",
+      "if": { "properties": { "runtime": { "properties": { "model": { "const": "sidecar" } }, "required": ["model"] } }, "required": ["runtime"] },
+      "then": {
+        "properties": {
+          "runtime": {
+            "required": ["isolation", "data_access", "resources"],
+            "properties": { "isolation": { "enum": ["os_sandbox", "container"] } }
+          }
+        }
+      }
+    },
+    {
+      "description": "Tingkat 2 (tidak tepercaya): sidecar container, tanpa kredensial DB, image tersemat, jaringan dan sumber daya dinyatakan.",
+      "if": { "properties": { "trust_tier": { "const": 2 } }, "required": ["trust_tier"] },
+      "then": {
+        "properties": {
+          "runtime": {
+            "required": ["model", "isolation", "data_access", "resources", "network", "image"],
+            "properties": {
+              "model": { "const": "sidecar" },
+              "isolation": { "const": "container" },
+              "data_access": { "const": "api_only" },
+              "network": { "required": ["egress_mode"], "properties": { "egress_mode": { "enum": ["none", "allowlist"] } } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "platform" } } },
+      "then": { "properties": { "dependencies": { "required": ["capabilities"] } }, "required": ["dependencies"] }
+    }
+  ],
+
+  "$defs": {
+    "i18n": {
+      "type": "object",
+      "required": ["id"],
+      "propertyNames": { "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "semver": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$" },
+    "module_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$" },
+    "code_upper": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "code_lower": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "capability": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+    "dependency": {
+      "type": "object", "additionalProperties": false, "required": ["module"],
+      "properties": {
+        "module": { "$ref": "#/$defs/module_id" },
+        "version": { "type": "string", "description": "Rentang semver, mis. ^1.2" },
+        "inheritable": { "type": "boolean", "default": false, "description": "Boleh dipenuhi oleh instalasi di yayasan induk." }
+      }
+    }
+  }
+}

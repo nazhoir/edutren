@@ -1,0 +1,638 @@
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError, FieldError};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/books", get(list_books).post(create_book))
+        .route("/books/{id}/copies", get(list_copies).post(create_copy))
+        .route("/circulations", get(list_circulations).post(borrow))
+        .route("/circulations/{id}/return", post(return_copy))
+        .route("/ebooks", get(list_ebooks).post(create_ebook))
+        .route("/ebooks/{id}/read", post(log_read))
+}
+
+fn clean_text(value: &str, max: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
+    AppError::validation(
+        code,
+        Some("FR-EDU-12"),
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
+    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
+        invalid(
+            field,
+            "LIB_DATE_INVALID",
+            "Tanggal harus berformat YYYY-MM-DD.",
+            value,
+        )
+    })
+}
+
+fn parse_format(value: &str) -> Result<&'static str, AppError> {
+    match value.trim().to_ascii_uppercase().as_str() {
+        "PDF" => Ok("PDF"),
+        "EPUB" => Ok("EPUB"),
+        other => Err(invalid(
+            "format",
+            "LIB_FORMAT_INVALID",
+            "format harus PDF atau EPUB.",
+            other,
+        )),
+    }
+}
+
+fn parse_fine(value: Option<f64>) -> Result<f64, AppError> {
+    let fine = value.unwrap_or(0.0);
+    if !fine.is_finite() || fine < 0.0 {
+        return Err(invalid(
+            "fine_amount",
+            "LIB_FINE_INVALID",
+            "fine_amount tidak boleh negatif.",
+            &fine.to_string(),
+        ));
+    }
+    Ok(fine)
+}
+
+async fn in_scope(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<bool, AppError> {
+    // table names are internal constants, never user input.
+    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
+    let found: Option<i32> = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBookRequest {
+    pub title: String,
+    pub author: Option<String>,
+    pub publisher: Option<String>,
+    pub published_year: Option<i16>,
+    pub isbn: Option<String>,
+    pub ddc: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BookRow {
+    pub id: Uuid,
+    pub title: String,
+    pub author: Option<String>,
+    pub publisher: Option<String>,
+    pub published_year: Option<i16>,
+    pub isbn: Option<String>,
+    pub ddc: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_books(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<BookRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, BookRow>(
+        r#"
+        SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
+        FROM lib_catalog_books
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY title LIMIT 500
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_book(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateBookRequest>,
+) -> Result<Json<ApiResponse<BookRow>>, AppError> {
+    let title = clean_text(&req.title, 200).ok_or_else(|| {
+        invalid(
+            "title",
+            "LIB_TITLE_INVALID",
+            "Judul buku wajib diisi, maksimal 200 karakter.",
+            &req.title,
+        )
+    })?;
+    if let Some(year) = req.published_year
+        && !(1400..=2200).contains(&year)
+    {
+        return Err(invalid(
+            "published_year",
+            "LIB_YEAR_INVALID",
+            "published_year harus 1400-2200.",
+            &year.to_string(),
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let isbn = req.isbn.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO lib_catalog_books
+            (id, scope_type, scope_id, title, author, publisher, published_year, isbn, ddc)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (scope_id, isbn) WHERE isbn IS NOT NULL DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&title)
+    .bind(
+        req.author
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.publisher
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(req.published_year)
+    .bind(isbn)
+    .bind(req.ddc.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "LIB_ISBN_DUPLICATE",
+            Some("FR-EDU-12"),
+            "Buku dengan ISBN itu sudah ada pada ruang kerja ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, BookRow>(
+        r#"
+        SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
+        FROM lib_catalog_books WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateCopyRequest {
+    pub barcode: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CopyRow {
+    pub id: Uuid,
+    pub book_id: Uuid,
+    pub barcode: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_copies(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(book_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<CopyRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, CopyRow>(
+        r#"
+        SELECT id, book_id, barcode, status, created_at
+        FROM lib_book_copies
+        WHERE book_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY barcode LIMIT 200
+        "#,
+    )
+    .bind(book_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_copy(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(book_id): Path<Uuid>,
+    Json(req): Json<CreateCopyRequest>,
+) -> Result<Json<ApiResponse<CopyRow>>, AppError> {
+    let barcode = clean_text(&req.barcode, 40).ok_or_else(|| {
+        invalid(
+            "barcode",
+            "LIB_BARCODE_INVALID",
+            "Barcode wajib diisi, maksimal 40 karakter.",
+            &req.barcode,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "lib_catalog_books",
+        book_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LIB_BOOK_NOT_FOUND",
+            "Buku tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO lib_book_copies (id, scope_type, scope_id, book_id, barcode)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (scope_id, barcode) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(book_id)
+    .bind(&barcode)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "LIB_BARCODE_DUPLICATE",
+            Some("FR-EDU-12"),
+            "Barcode eksemplar sudah dipakai.",
+        ));
+    }
+    let row = sqlx::query_as::<_, CopyRow>(
+        "SELECT id, book_id, barcode, status, created_at FROM lib_book_copies WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BorrowRequest {
+    pub copy_id: Uuid,
+    pub student_id: Uuid,
+    pub due_on: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CirculationRow {
+    pub id: Uuid,
+    pub copy_id: Uuid,
+    pub student_id: Uuid,
+    pub borrowed_on: NaiveDate,
+    pub due_on: NaiveDate,
+    pub returned_on: Option<NaiveDate>,
+    pub fine_amount: f64,
+    pub created_at: DateTime<Utc>,
+}
+
+const CIRCULATION_COLUMNS: &str = r#"
+    id, copy_id, student_id, borrowed_on, due_on, returned_on,
+    fine_amount::float8 AS fine_amount, created_at
+"#;
+
+pub async fn list_circulations(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CirculationRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {CIRCULATION_COLUMNS} FROM lib_circulations
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY created_at DESC LIMIT 300"
+    );
+    let rows = sqlx::query_as::<_, CirculationRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn borrow(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<BorrowRequest>,
+) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
+    let due_on = parse_date(&req.due_on, "due_on")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "mod_students",
+        req.student_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LIB_STUDENT_NOT_FOUND",
+            "Siswa tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let loaned = sqlx::query(
+        "UPDATE lib_book_copies SET status = 'LOANED'
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'AVAILABLE'",
+    )
+    .bind(req.copy_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    if loaned.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "LIB_COPY_NOT_AVAILABLE",
+            Some("FR-EDU-12"),
+            "Eksemplar tidak ditemukan atau sedang tidak tersedia.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lib_circulations
+            (id, scope_type, scope_id, copy_id, student_id, due_on)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.copy_id)
+    .bind(req.student_id)
+    .bind(due_on)
+    .execute(&mut *tx)
+    .await?;
+    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM lib_circulations WHERE id = $1");
+    let row = sqlx::query_as::<_, CirculationRow>(&sql)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReturnRequest {
+    pub returned_on: Option<String>,
+    pub fine_amount: Option<f64>,
+}
+
+pub async fn return_copy(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ReturnRequest>,
+) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
+    let returned_on = match req
+        .returned_on
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(value) => parse_date(value, "returned_on")?,
+        None => Utc::now().date_naive(),
+    };
+    let fine = parse_fine(req.fine_amount)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let returned: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        UPDATE lib_circulations
+        SET returned_on = $1, fine_amount = $2::numeric
+        WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND returned_on IS NULL
+        RETURNING copy_id
+        "#,
+    )
+    .bind(returned_on)
+    .bind(fine.to_string())
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(copy_id) = returned else {
+        return Err(AppError::conflict(
+            "LIB_LOAN_NOT_ACTIVE",
+            Some("FR-EDU-12"),
+            "Peminjaman tidak ditemukan atau sudah dikembalikan.",
+        ));
+    };
+    sqlx::query("UPDATE lib_book_copies SET status = 'AVAILABLE' WHERE id = $1")
+        .bind(copy_id)
+        .execute(&mut *tx)
+        .await?;
+    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM lib_circulations WHERE id = $1");
+    let row = sqlx::query_as::<_, CirculationRow>(&sql)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateEbookRequest {
+    pub book_id: Option<Uuid>,
+    pub title: String,
+    pub format: String,
+    pub file_key: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct EbookRow {
+    pub id: Uuid,
+    pub book_id: Option<Uuid>,
+    pub title: String,
+    pub format: String,
+    pub file_key: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_ebooks(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<EbookRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, EbookRow>(
+        r#"
+        SELECT id, book_id, title, format, file_key, created_at
+        FROM lib_ebooks
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY title LIMIT 300
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_ebook(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateEbookRequest>,
+) -> Result<Json<ApiResponse<EbookRow>>, AppError> {
+    let title = clean_text(&req.title, 200).ok_or_else(|| {
+        invalid(
+            "title",
+            "LIB_TITLE_INVALID",
+            "Judul e-book wajib diisi, maksimal 200 karakter.",
+            &req.title,
+        )
+    })?;
+    let format = parse_format(&req.format)?;
+    let file_key = clean_text(&req.file_key, 200).ok_or_else(|| {
+        invalid(
+            "file_key",
+            "LIB_FILE_KEY_INVALID",
+            "file_key wajib diisi, maksimal 200 karakter.",
+            &req.file_key,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if let Some(book_id) = req.book_id
+        && !in_scope(
+            &state,
+            "lib_catalog_books",
+            book_id,
+            scope_type.as_str(),
+            scope_id,
+        )
+        .await?
+    {
+        return Err(AppError::not_found(
+            "LIB_BOOK_NOT_FOUND",
+            "Buku tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lib_ebooks (id, scope_type, scope_id, book_id, title, format, file_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.book_id)
+    .bind(&title)
+    .bind(format)
+    .bind(&file_key)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, EbookRow>(
+        r#"
+        SELECT id, book_id, title, format, file_key, created_at
+        FROM lib_ebooks WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LogReadRequest {
+    pub student_id: Uuid,
+}
+
+pub async fn log_read(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<LogReadRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    for (table, ref_id, code) in [
+        ("lib_ebooks", id, "LIB_EBOOK_NOT_FOUND"),
+        ("mod_students", req.student_id, "LIB_STUDENT_NOT_FOUND"),
+    ] {
+        if !in_scope(&state, table, ref_id, scope_type.as_str(), scope_id).await? {
+            return Err(AppError::not_found(
+                code,
+                "Data tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+    }
+    let log_id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lib_ebook_read_logs (id, scope_type, scope_id, ebook_id, student_id)
+        VALUES ($1, $2, $3, $4, $5)
+        "#,
+    )
+    .bind(log_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(req.student_id)
+    .execute(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(
+        serde_json::json!({ "id": log_id, "ebook_id": id }),
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_ebook_formats() {
+        assert_eq!(parse_format("pdf").unwrap(), "PDF");
+        assert_eq!(parse_format(" Epub ").unwrap(), "EPUB");
+        assert!(parse_format("MOBI").is_err());
+    }
+
+    #[test]
+    fn rejects_negative_fine() {
+        assert_eq!(parse_fine(None).unwrap(), 0.0);
+        assert_eq!(parse_fine(Some(2500.0)).unwrap(), 2500.0);
+        assert!(parse_fine(Some(-1.0)).is_err());
+        assert!(parse_fine(Some(f64::INFINITY)).is_err());
+    }
+}

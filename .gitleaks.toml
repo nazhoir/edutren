@@ -1,0 +1,11 @@
+# Pemindaian rahasia memakai aturan bawaan gitleaks; contoh/placeholder di
+# dokumentasi dan .env.example dikecualikan agar tidak menjadi positif palsu.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder dokumentasi dan contoh env"
+paths = [
+  '''\.env\.example$''',
+  '''^docs/''',
+]

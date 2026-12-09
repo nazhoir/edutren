@@ -1,0 +1,110 @@
+name: Whitelabel Mobile Factory
+
+on:
+  workflow_dispatch:
+    inputs:
+      brand_slug:
+        description: "Slug tenant (huruf kecil, angka, tanda hubung)"
+        required: true
+        type: string
+      app_name:
+        description: "Nama tampilan aplikasi (maks 30 karakter)"
+        required: true
+        type: string
+      android_package:
+        description: "Package Android (kosongkan untuk turunan slug)"
+        required: false
+        type: string
+      ios_bundle:
+        description: "Bundle identifier iOS (kosongkan untuk turunan slug)"
+        required: false
+        type: string
+      primary_color:
+        description: "Warna primer merek (#RRGGBB)"
+        required: false
+        default: "#0f766e"
+        type: string
+      icon_url:
+        description: "URL ikon 1024x1024 PNG"
+        required: false
+        type: string
+      splash_url:
+        description: "URL splash 1024x1024 PNG (kosongkan untuk aset bawaan)"
+        required: false
+        type: string
+      update_channel:
+        description: "Channel EAS Update (kosongkan untuk brand-<slug>)"
+        required: false
+        type: string
+      publish_update:
+        description: "Terbitkan OTA ke channel merek setelah build"
+        required: true
+        default: false
+        type: boolean
+      profile:
+        description: "Profil EAS"
+        required: true
+        default: whitelabel
+        type: choice
+        options: [whitelabel, production]
+      submit:
+        description: "Unggah ke Play Store/App Store setelah build"
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  group: whitelabel-${{ inputs.brand_slug }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/apps/mobile
+    env:
+      BRAND_TENANT_SLUG: ${{ inputs.brand_slug }}
+      BRAND_APP_NAME: ${{ inputs.app_name }}
+      BRAND_ANDROID_PACKAGE: ${{ inputs.android_package }}
+      BRAND_IOS_BUNDLE_IDENTIFIER: ${{ inputs.ios_bundle }}
+      BRAND_PRIMARY_COLOR: ${{ inputs.primary_color }}
+      BRAND_UPDATE_CHANNEL: ${{ inputs.update_channel || format('brand-{0}', inputs.brand_slug) }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Resolve brand icon
+        if: inputs.icon_url != ''
+        run: |
+          mkdir -p assets/brand
+          curl -fsSL "${{ inputs.icon_url }}" -o assets/brand/icon.png
+          file assets/brand/icon.png
+          echo "BRAND_ICON_PATH=./assets/brand/icon.png" >> "$GITHUB_ENV"
+      - name: Resolve brand splash
+        if: inputs.splash_url != ''
+        run: |
+          mkdir -p assets/brand
+          curl -fsSL "${{ inputs.splash_url }}" -o assets/brand/splash.png
+          file assets/brand/splash.png
+          echo "BRAND_SPLASH_PATH=./assets/brand/splash.png" >> "$GITHUB_ENV"
+      - name: Set per-brand update channel
+        run: |
+          node -e "const fs=require('node:fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));for(const p of ['whitelabel','production'])j.build[p].channel=process.env.BRAND_UPDATE_CHANNEL;fs.writeFileSync('eas.json',JSON.stringify(j,null,2)+'\n')"
+      - name: Verify resolved Expo config
+        run: |
+          bunx expo config --type public --json > "$RUNNER_TEMP/app-config.json"
+          node -e "const c=require(process.env.RUNNER_TEMP+'/app-config.json');if(c.runtimeVersion?.policy!=='appVersion')process.exit(1);if(c.plugins?.includes?.('expo-updates')!==true)process.exit(1)"
+      - name: Build Android + iOS
+        run: bunx eas-cli@16 build --platform all --profile "${{ inputs.profile }}" --non-interactive --wait
+      - name: Publish OTA update
+        if: inputs.publish_update
+        run: bunx eas-cli@16 update --channel "$BRAND_UPDATE_CHANNEL" --message "OTA ${{ github.sha }}" --non-interactive
+      - name: Submit to stores
+        if: inputs.submit
+        run: bunx eas-cli@16 submit --platform all --profile "${{ inputs.profile }}" --non-interactive --latest

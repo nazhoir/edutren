@@ -1,0 +1,103 @@
+{
+  "$schema": "../module-manifest.schema.json",
+  "manifest_version": 1,
+  "id": "invoicing",
+  "name": { "id": "Tagihan", "en": "Invoicing" },
+  "summary": { "id": "Tagihan SPP/Syahriah/UKT, pembayaran, dan riwayat pembayaran", "en": "Tuition invoices, payments and payment history" },
+  "version": "1.0.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "finance",
+  "icon": "receipt",
+  "applies_to": {
+    "scopes": ["foundation", "institution"],
+    "categories": ["*"],
+    "fit": { "FORMAL": "recommended", "PESANTREN": "recommended", "NON_FORMAL": "recommended", "HIGHER_ED": "recommended" },
+    "platforms": ["web", "mobile"]
+  },
+  "dependencies": {
+    "requires": [ { "module": "students", "version": "^1.0" } ],
+    "recommends": [
+      { "module": "wallet", "enables": ["auto_debit"] },
+      { "module": "accounting", "enables": ["auto_journal"] },
+      { "module": "notifications", "enables": ["payment_reminder"] }
+    ],
+    "capabilities": {
+      "requires": [ { "capability": "payments.gateway", "optional": true } ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "isolation": "none",
+    "min_core": ">=0.1.0",
+    "api_prefix": "invoicing",
+    "idempotent_paths": ["POST /invoicing/{id}/pay"]
+  },
+  "data": {
+    "schema": "m_invoicing",
+    "legacy_prefix": "mod_invoice",
+    "tenant_column": "scope",
+    "migrations_dir": "migrations/",
+    "tables": [
+      { "name": "invoices", "pii": "personal", "ledger": false, "retention_days": 3650 },
+      { "name": "invoice_items", "pii": "none", "ledger": true, "retention_days": 3650 },
+      { "name": "invoice_payments", "pii": "personal", "ledger": true, "retention_days": 3650 }
+    ],
+    "public_tables": ["invoices"],
+    "core_references": ["person", "user"],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": ["invoices", "invoice_items", "invoice_payments"]
+    }
+  },
+  "contracts": {
+    "api": "api/openapi.yaml",
+    "events_published": [
+      { "name": "invoicing.invoice.created.v1", "schema": "contracts/invoice.created.v1.json" },
+      { "name": "invoicing.invoice.paid.v1", "schema": "contracts/invoice.paid.v1.json" }
+    ],
+    "events_consumed": [
+      { "name": "wallet.mandate.approved.v1", "from_module": "wallet", "optional": true }
+    ],
+    "ports": ["people.lookup"]
+  },
+  "permissions": [
+    { "key": "invoicing.invoice.read", "description": "Melihat tagihan", "default_roles": ["ADMIN", "FINANCE", "BENDAHARA"] },
+    { "key": "invoicing.invoice.read_own", "description": "Wali/siswa melihat tagihan sendiri", "default_roles": ["GUARDIAN", "STUDENT"], "portal": true },
+    { "key": "invoicing.invoice.create", "description": "Membuat tagihan", "default_roles": ["ADMIN", "FINANCE", "BENDAHARA"] },
+    { "key": "invoicing.payment.record", "description": "Mencatat pembayaran", "default_roles": ["ADMIN", "FINANCE", "BENDAHARA", "CASHIER"] },
+    { "key": "invoicing.invoice.void", "description": "Membatalkan tagihan (credit note)", "default_roles": ["ADMIN", "FINANCE"] }
+  ],
+  "sharing": {
+    "datasets": [
+      { "id": "invoicing.receivable_summary", "classification": "internal", "modes": ["AGGREGATE"], "default_mode": "OFF" }
+    ]
+  },
+  "ui": {
+    "web": {
+      "menu": [ { "id": "invoicing", "label": { "id": "Tagihan", "en": "Invoices" }, "icon": "receipt", "route": "/invoicing", "permission": "invoicing.invoice.read", "order": 10 } ],
+      "pages": [
+        { "id": "invoice_list", "type": "list", "entity": "invoice", "route": "/invoicing", "permission": "invoicing.invoice.read", "schema": "ui/web/invoice.list.json" },
+        { "id": "invoice_detail", "type": "detail", "entity": "invoice", "route": "/invoicing/{id}", "permission": "invoicing.invoice.read", "schema": "ui/web/invoice.detail.json" },
+        { "id": "invoice_form", "type": "form", "entity": "invoice", "route": "/invoicing/new", "permission": "invoicing.invoice.create", "schema": "ui/web/invoice.form.json" }
+      ],
+      "slots_provided": ["invoice.row.actions", "invoice.detail.sections"],
+      "slots_contributed": [
+        { "slot": "student.detail.tabs", "requires_module": "students", "schema": "ui/web/student.tab.json", "permission": "invoicing.invoice.read" }
+      ]
+    },
+    "mobile": {
+      "min_app": "1.0.0",
+      "screens": [
+        { "id": "my_invoices", "type": "list", "entity": "invoice", "permission": "invoicing.invoice.read_own", "schema": "ui/mobile/my_invoices.json", "api_allowlist": ["GET /invoicing"] }
+      ]
+    }
+  },
+  "domain": { "default_subdomain": "tagihan", "path_prefix": "/tagihan", "allow_custom_domain": true },
+  "jobs": [
+    { "id": "payment_reminder", "schedule": "0 8 * * *", "description": "Pengingat tagihan jatuh tempo" }
+  ],
+  "license": { "plan": "free", "sku": "invoicing" }
+}

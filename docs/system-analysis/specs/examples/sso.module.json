@@ -1,0 +1,51 @@
+{
+  "$schema": "../module-manifest.schema.json",
+  "manifest_version": 1,
+  "id": "sso",
+  "name": { "id": "Single Sign-On", "en": "Single Sign-On" },
+  "summary": { "id": "OpenID Connect provider, login terpusat lintas domain, federasi IdP eksternal, dan MFA", "en": "OpenID Connect provider, central cross-domain login, external IdP federation and MFA" },
+  "version": "1.0.0",
+  "kind": "platform",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "identity",
+  "applies_to": {
+    "scopes": ["foundation", "institution"],
+    "categories": ["*"],
+    "fit": { "FORMAL": "recommended", "PESANTREN": "recommended", "NON_FORMAL": "optional", "HIGHER_ED": "recommended" },
+    "platforms": ["web", "mobile"]
+  },
+  "dependencies": {
+    "capabilities": {
+      "provides": ["identity.sso", "identity.oidc_provider"],
+      "requires": [ { "capability": "files.storage", "optional": true } ]
+    }
+  },
+  "runtime": { "model": "embedded", "isolation": "none", "min_core": ">=0.1.0", "api_prefix": "sso" },
+  "data": {
+    "schema": "m_sso",
+    "tenant_column": "scope",
+    "migrations_dir": "migrations/",
+    "tables": [
+      { "name": "oidc_clients", "pii": "none" },
+      { "name": "upstream_idps", "pii": "sensitive" },
+      { "name": "mfa_factors", "pii": "sensitive" },
+      { "name": "login_sessions", "pii": "personal", "retention_days": 90 }
+    ],
+    "core_references": ["user"],
+    "uninstall": { "default_policy": "deactivate", "allow_purge": true }
+  },
+  "contracts": {
+    "events_published": [
+      { "name": "sso.session.revoked.v1", "schema": "contracts/session.revoked.v1.json" },
+      { "name": "sso.login.failed.v1", "schema": "contracts/login.failed.v1.json" }
+    ]
+  },
+  "permissions": [
+    { "key": "sso.client.manage", "description": "Mendaftarkan klien OIDC (domain modul/grup)", "default_roles": ["ADMIN"] },
+    { "key": "sso.idp.manage", "description": "Mengelola IdP eksternal", "default_roles": ["ADMIN"] },
+    { "key": "sso.session.revoke", "description": "Mencabut sesi pengguna", "default_roles": ["ADMIN"] }
+  ],
+  "domain": { "default_subdomain": "login", "allow_custom_domain": true },
+  "license": { "plan": "free", "sku": "sso" }
+}

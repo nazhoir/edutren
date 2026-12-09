@@ -1,0 +1,220 @@
+use crate::modules::ModuleCode;
+
+/// Peta rute modul ke layanan (binary) pemiliknya.
+///
+/// Dipakai dua sisi sekaligus: `postren-server` menyusun proxy per prefix saat
+/// mode sidecar, dan `postren-module-host` memasang router yang sama di proses
+/// modul. Satu sumber supaya prefix, guard, dan nama binary tidak bisa berbeda.
+#[derive(Debug, Clone, Copy)]
+pub struct ModuleRoute {
+    /// Prefix di bawah `/api/v1` (atau `/api/v1/public` untuk rute publik).
+    pub prefix: &'static str,
+    /// Nama crate/binary layanan, mis. `mod-academic`.
+    pub service: &'static str,
+    /// Modul yang harus aktif; `None` berarti rute publik tanpa guard.
+    pub guard: Option<ModuleCode>,
+    /// Rute mutasi yang butuh `Idempotency-Key`.
+    pub idempotent: bool,
+}
+
+const fn route(
+    prefix: &'static str,
+    service: &'static str,
+    guard: ModuleCode,
+    idempotent: bool,
+) -> ModuleRoute {
+    ModuleRoute {
+        prefix,
+        service,
+        guard: Some(guard),
+        idempotent,
+    }
+}
+
+const fn public(prefix: &'static str, service: &'static str) -> ModuleRoute {
+    ModuleRoute {
+        prefix,
+        service,
+        guard: None,
+        idempotent: false,
+    }
+}
+
+/// Seluruh layanan modul, urutannya menentukan offset port sidecar.
+pub const MODULE_SERVICES: &[&str] = &[
+    "mod-academic",
+    "mod-accounting",
+    "mod-appraisals",
+    "mod-approvals",
+    "mod-assets",
+    "mod-attendance",
+    "mod-boarding",
+    "mod-cbt",
+    "mod-counseling",
+    "mod-elearning",
+    "mod-employees",
+    "mod-expenses",
+    "mod-higher-ed",
+    "mod-id-cards",
+    "mod-industry",
+    "mod-inventory",
+    "mod-invoicing",
+    "mod-journal",
+    "mod-letters",
+    "mod-library",
+    "mod-payroll",
+    "mod-pddikti",
+    "mod-pos",
+    "mod-qa",
+    "mod-recruitment",
+    "mod-repository",
+    "mod-sign",
+    "mod-student-affairs",
+    "mod-students",
+    "mod-teaching-modules",
+    "mod-time-off",
+    "mod-wallet",
+    "mod-website",
+];
+
+pub const MODULE_ROUTES: &[ModuleRoute] = &[
+    route("approvals", "mod-approvals", ModuleCode::Approvals, false),
+    route("sign", "mod-sign", ModuleCode::Sign, false),
+    route("letters", "mod-letters", ModuleCode::Letters, false),
+    route("employees", "mod-employees", ModuleCode::Employees, false),
+    route("students", "mod-students", ModuleCode::Students, false),
+    route("attendance", "mod-attendance", ModuleCode::Attendance, true),
+    route("invoicing", "mod-invoicing", ModuleCode::Invoicing, true),
+    route("id_cards", "mod-id-cards", ModuleCode::IdCards, false),
+    route("wallet", "mod-wallet", ModuleCode::Wallet, true),
+    route("pos", "mod-pos", ModuleCode::Pos, true),
+    route("inventory", "mod-inventory", ModuleCode::Inventory, false),
+    route("expenses", "mod-expenses", ModuleCode::Expenses, true),
+    route(
+        "accounting",
+        "mod-accounting",
+        ModuleCode::Accounting,
+        false,
+    ),
+    route("assets", "mod-assets", ModuleCode::Assets, false),
+    route("time_off", "mod-time-off", ModuleCode::TimeOff, false),
+    route("payroll", "mod-payroll", ModuleCode::Payroll, false),
+    route(
+        "recruitment",
+        "mod-recruitment",
+        ModuleCode::Recruitment,
+        false,
+    ),
+    route(
+        "appraisals",
+        "mod-appraisals",
+        ModuleCode::Appraisals,
+        false,
+    ),
+    route("academic", "mod-academic", ModuleCode::Academic, false),
+    route(
+        "teaching_modules",
+        "mod-teaching-modules",
+        ModuleCode::TeachingModules,
+        false,
+    ),
+    route("elearning", "mod-elearning", ModuleCode::Elearning, false),
+    route("cbt", "mod-cbt", ModuleCode::Cbt, false),
+    route(
+        "counseling",
+        "mod-counseling",
+        ModuleCode::Counseling,
+        false,
+    ),
+    route(
+        "student_affairs",
+        "mod-student-affairs",
+        ModuleCode::StudentAffairs,
+        false,
+    ),
+    route("industry", "mod-industry", ModuleCode::Industry, false),
+    route("library", "mod-library", ModuleCode::Library, false),
+    route("boarding", "mod-boarding", ModuleCode::Boarding, false),
+    route("website", "mod-website", ModuleCode::Website, false),
+    route("blog", "mod-website", ModuleCode::Blog, false),
+    route(
+        "pddikti",
+        "mod-pddikti",
+        ModuleCode::PddiktiConnector,
+        false,
+    ),
+    route(
+        "repository",
+        "mod-repository",
+        ModuleCode::Repository,
+        false,
+    ),
+    route("journal", "mod-journal", ModuleCode::Journal, false),
+    route("qa", "mod-qa", ModuleCode::QualityAssurance, false),
+    route("lppm", "mod-qa", ModuleCode::LppmActivities, false),
+    // Modul PT memakai guard modul akademik karena tabelnya bergantung pada
+    // akademik; tidak ada ModuleCode tersendiri untuk prefix ini.
+    route("higher_ed", "mod-higher-ed", ModuleCode::Academic, false),
+    public("websites", "mod-website"),
+    public("repository", "mod-repository"),
+];
+
+/// Offset port sidecar untuk sebuah layanan (port dasar + offset).
+pub fn service_port_offset(service: &str) -> Option<u16> {
+    MODULE_SERVICES
+        .iter()
+        .position(|candidate| *candidate == service)
+        .map(|index| index as u16)
+}
+
+/// Nama file binary layanan, mis. `postren-mod-academic`.
+pub fn service_binary_name(service: &str) -> String {
+    format!("postren-{service}")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn services_are_unique_and_have_offsets() {
+        let unique: HashSet<_> = MODULE_SERVICES.iter().collect();
+        assert_eq!(unique.len(), MODULE_SERVICES.len());
+        for (index, service) in MODULE_SERVICES.iter().enumerate() {
+            assert_eq!(service_port_offset(service), Some(index as u16));
+        }
+    }
+
+    #[test]
+    fn guarded_prefixes_are_unique() {
+        let mut seen = HashSet::new();
+        for route in MODULE_ROUTES.iter().filter(|r| r.guard.is_some()) {
+            assert!(seen.insert(route.prefix), "prefix ganda: {}", route.prefix);
+        }
+    }
+
+    #[test]
+    fn every_route_points_at_a_known_service() {
+        for route in MODULE_ROUTES {
+            assert!(
+                service_port_offset(route.service).is_some(),
+                "layanan tidak dikenal: {}",
+                route.service
+            );
+        }
+    }
+
+    #[test]
+    fn every_module_code_is_served() {
+        let served: HashSet<_> = MODULE_ROUTES.iter().filter_map(|r| r.guard).collect();
+        for code in crate::modules::ALL_MODULES.iter().copied() {
+            assert!(
+                served.contains(&code),
+                "modul tanpa rute: {}",
+                code.as_str()
+            );
+        }
+    }
+}

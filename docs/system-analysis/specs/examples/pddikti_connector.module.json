@@ -1,0 +1,58 @@
+{
+  "$schema": "../module-manifest.schema.json",
+  "manifest_version": 1,
+  "id": "pddikti_connector",
+  "name": { "id": "Konektor PDDIKTI", "en": "PDDIKTI Connector" },
+  "summary": { "id": "Sinkronisasi Neo Feeder PDDIKTI / EMIS Pendis", "en": "Neo Feeder / EMIS Pendis synchronization" },
+  "version": "1.0.0",
+  "kind": "connector",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": ["institution"],
+    "categories": ["HIGHER_ED"],
+    "fit": { "HIGHER_ED": "recommended", "FORMAL": "hidden", "PESANTREN": "hidden", "NON_FORMAL": "hidden" },
+    "platforms": ["web"]
+  },
+  "dependencies": {
+    "requires": [ { "module": "academic", "version": "^1.0" } ]
+  },
+  "runtime": {
+    "model": "sidecar",
+    "unit": "pt_connectors",
+    "isolation": "os_sandbox",
+    "data_access": "db_role",
+    "resources": { "memory_mb": 64, "cpu_millicores": 250, "db_connections": 4 },
+    "network": { "egress_mode": "admin_configured" },
+    "min_core": ">=0.1.0",
+    "api_prefix": "pddikti",
+    "health": "/health/ready",
+    "binary": {
+      "name": "postren-mod-pddikti",
+      "targets": [ { "os": "linux", "arch": "x86_64", "libc": "gnu", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" } ]
+    }
+  },
+  "data": {
+    "schema": "m_pddikti",
+    "legacy_prefix": "pddikti_",
+    "tenant_column": "scope",
+    "migrations_dir": "migrations/",
+    "tables": [
+      { "name": "sync_configs", "pii": "sensitive" },
+      { "name": "sync_jobs", "pii": "none", "retention_days": 365 },
+      { "name": "entity_mappings", "pii": "none" }
+    ],
+    "uninstall": { "default_policy": "archive", "allow_purge": true }
+  },
+  "contracts": {
+    "events_consumed": [ { "name": "academic.enrollment.changed.v1", "from_module": "academic", "optional": false } ],
+    "ports": ["academic.enrollments.read"]
+  },
+  "permissions": [
+    { "key": "pddikti_connector.config.manage", "description": "Mengelola koneksi Neo Feeder", "default_roles": ["ADMIN"] },
+    { "key": "pddikti_connector.sync.run", "description": "Menjalankan sinkronisasi", "default_roles": ["ADMIN", "STAFF"] }
+  ],
+  "jobs": [ { "id": "scheduled_sync", "schedule": "0 2 * * *", "description": "Sinkron terjadwal dengan retry" } ],
+  "license": { "plan": "addon", "sku": "pddikti" }
+}

@@ -1,0 +1,19 @@
+{
+	"name": "@postren/schemas",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@postren/config": "workspace:*",
+		"typescript": "catalog:"
+	}
+}

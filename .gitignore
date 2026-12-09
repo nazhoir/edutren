@@ -1,0 +1,24 @@
+# Rahasia — jangan pernah di-commit. .env.example tetap dilacak.
+.env
+**/.env
+
+# Artefak build dan runtime
+*.log
+taste.tar
+*.tar
+dist/
+target/
+node_modules/
+.turbo/
+.svelte-kit/
+build/
+
+# Perkakas agent lokal (bukan sumber proyek)
+.agents/
+.claude/
+.commandcode/
+.hermes/
+
+# Berkas OS/editor
+.DS_Store
+Thumbs.db

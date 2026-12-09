@@ -1,0 +1,594 @@
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use postren_core::{middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError, FieldError};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/partners", get(list_partners).post(create_partner))
+        .route("/placements", get(list_placements).post(create_placement))
+        .route(
+            "/placements/{id}/journals",
+            get(list_journals).post(create_journal),
+        )
+        .route("/journals/{id}/validate", post(validate_journal))
+        .route("/bkk-jobs", get(list_jobs).post(create_job))
+}
+
+fn clean_text(value: &str, max: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn invalid(field: &'static str, message: &'static str, raw: &str) -> AppError {
+    AppError::validation(
+        "IND_INVALID",
+        Some("FR-EDU-11"),
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
+    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
+        .map_err(|_| invalid(field, "Tanggal harus berformat YYYY-MM-DD.", value))
+}
+
+fn to_f64(value: Option<f64>, field: &'static str) -> Result<Option<String>, AppError> {
+    match value {
+        None => Ok(None),
+        Some(v) if !v.is_finite() || !(-180.0..=180.0).contains(&v) => Err(invalid(
+            field,
+            "Nilai harus angka derajat yang valid.",
+            &v.to_string(),
+        )),
+        Some(v) => Ok(Some(v.to_string())),
+    }
+}
+
+async fn in_scope(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<bool, AppError> {
+    // table names are internal constants, never user input.
+    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
+    let found: Option<i32> = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePartnerRequest {
+    pub name: String,
+    pub sector: Option<String>,
+    pub mou_number: Option<String>,
+    pub mou_signed_on: Option<String>,
+    pub mou_document_key: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PartnerRow {
+    pub id: Uuid,
+    pub name: String,
+    pub sector: Option<String>,
+    pub mou_number: Option<String>,
+    pub mou_signed_on: Option<NaiveDate>,
+    pub mou_document_key: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_partners(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PartnerRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, PartnerRow>(
+        r#"
+        SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
+        FROM ind_partners_dudi
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY name LIMIT 300
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_partner(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreatePartnerRequest>,
+) -> Result<Json<ApiResponse<PartnerRow>>, AppError> {
+    let name = clean_text(&req.name, 120).ok_or_else(|| {
+        invalid(
+            "name",
+            "Nama mitra wajib diisi, maksimal 120 karakter.",
+            &req.name,
+        )
+    })?;
+    let mou_signed_on = match req
+        .mou_signed_on
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(value) => Some(parse_date(value, "mou_signed_on")?),
+        None => None,
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO ind_partners_dudi
+            (id, scope_type, scope_id, name, sector, mou_number, mou_signed_on, mou_document_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (scope_id, name) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&name)
+    .bind(
+        req.sector
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.mou_number
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(mou_signed_on)
+    .bind(
+        req.mou_document_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "IND_PARTNER_DUPLICATE",
+            Some("FR-EDU-11"),
+            "Nama mitra DU/DI sudah ada pada ruang kerja ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, PartnerRow>(
+        r#"
+        SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
+        FROM ind_partners_dudi WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePlacementRequest {
+    pub partner_id: Uuid,
+    pub student_id: Uuid,
+    pub starts_on: String,
+    pub ends_on: String,
+    pub mentor_name: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PlacementRow {
+    pub id: Uuid,
+    pub partner_id: Uuid,
+    pub student_id: Uuid,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub mentor_name: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_placements(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PlacementRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, PlacementRow>(
+        r#"
+        SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
+        FROM ind_pkl_placements
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY starts_on DESC LIMIT 300
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_placement(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreatePlacementRequest>,
+) -> Result<Json<ApiResponse<PlacementRow>>, AppError> {
+    let starts_on = parse_date(&req.starts_on, "starts_on")?;
+    let ends_on = parse_date(&req.ends_on, "ends_on")?;
+    if ends_on < starts_on {
+        return Err(invalid(
+            "ends_on",
+            "ends_on harus setelah starts_on.",
+            &req.ends_on,
+        ));
+    }
+    let mentor_name = clean_text(&req.mentor_name, 120).ok_or_else(|| {
+        invalid(
+            "mentor_name",
+            "Nama pembimbing wajib diisi, maksimal 120 karakter.",
+            &req.mentor_name,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    for (table, id, code) in [
+        ("ind_partners_dudi", req.partner_id, "IND_PARTNER_NOT_FOUND"),
+        ("mod_students", req.student_id, "IND_STUDENT_NOT_FOUND"),
+    ] {
+        if !in_scope(&state, table, id, scope_type.as_str(), scope_id).await? {
+            return Err(AppError::not_found(
+                code,
+                "Data tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO ind_pkl_placements
+            (id, scope_type, scope_id, partner_id, student_id, starts_on, ends_on, mentor_name)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (student_id, starts_on) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.partner_id)
+    .bind(req.student_id)
+    .bind(starts_on)
+    .bind(ends_on)
+    .bind(&mentor_name)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "IND_PLACEMENT_DUPLICATE",
+            Some("FR-EDU-11"),
+            "Siswa sudah punya penempatan PKL pada tanggal mulai itu.",
+        ));
+    }
+    let row = sqlx::query_as::<_, PlacementRow>(
+        r#"
+        SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
+        FROM ind_pkl_placements WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateJournalRequest {
+    pub journal_date: String,
+    pub activity: String,
+    pub photo_key: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct JournalRow {
+    pub id: Uuid,
+    pub placement_id: Uuid,
+    pub journal_date: NaiveDate,
+    pub activity: String,
+    pub photo_key: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub validated_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+const JOURNAL_COLUMNS: &str = r#"
+    id, placement_id, journal_date, activity, photo_key,
+    latitude::float8 AS latitude, longitude::float8 AS longitude, validated_at, created_at
+"#;
+
+pub async fn list_journals(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(placement_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<JournalRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals
+         WHERE placement_id = $1 AND scope_type = $2 AND scope_id = $3
+         ORDER BY journal_date DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, JournalRow>(&sql)
+        .bind(placement_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_journal(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(placement_id): Path<Uuid>,
+    Json(req): Json<CreateJournalRequest>,
+) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    let journal_date = parse_date(&req.journal_date, "journal_date")?;
+    let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
+        invalid(
+            "activity",
+            "Aktivitas wajib diisi, maksimal 4000 karakter.",
+            &req.activity,
+        )
+    })?;
+    let latitude = to_f64(req.latitude, "latitude")?;
+    let longitude = to_f64(req.longitude, "longitude")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "ind_pkl_placements",
+        placement_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "IND_PLACEMENT_NOT_FOUND",
+            "Penempatan PKL tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO ind_pkl_daily_journals
+            (id, scope_type, scope_id, placement_id, journal_date, activity,
+             photo_key, latitude, longitude, validation_token)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9::numeric, $10)
+        ON CONFLICT (placement_id, journal_date) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(placement_id)
+    .bind(journal_date)
+    .bind(&activity)
+    .bind(
+        req.photo_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(&latitude)
+    .bind(&longitude)
+    .bind(Uuid::now_v7().simple().to_string()[..8].to_ascii_uppercase())
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "IND_JOURNAL_DUPLICATE",
+            Some("FR-EDU-11"),
+            "Jurnal untuk tanggal itu sudah ada.",
+        ));
+    }
+    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals WHERE id = $1");
+    let row = sqlx::query_as::<_, JournalRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ValidateJournalRequest {
+    pub validation_token: String,
+}
+
+pub async fn validate_journal(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ValidateJournalRequest>,
+) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
+    let token = clean_text(&req.validation_token, 16).ok_or_else(|| {
+        invalid(
+            "validation_token",
+            "Token validasi wajib diisi.",
+            &req.validation_token,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        r#"
+        UPDATE ind_pkl_daily_journals
+        SET validated_at = NOW()
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+          AND validation_token = $4 AND validated_at IS NULL
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&token)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "IND_JOURNAL_VALIDATION_REJECTED",
+            Some("FR-EDU-11"),
+            "Token salah, jurnal tidak ditemukan, atau sudah divalidasi.",
+        ));
+    }
+    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals WHERE id = $1");
+    let row = sqlx::query_as::<_, JournalRow>(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateJobRequest {
+    pub title: String,
+    pub company: String,
+    pub description: Option<String>,
+    pub closes_on: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct JobRow {
+    pub id: Uuid,
+    pub title: String,
+    pub company: String,
+    pub description: Option<String>,
+    pub closes_on: Option<NaiveDate>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_jobs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<JobRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, JobRow>(
+        r#"
+        SELECT id, title, company, description, closes_on, status, created_at
+        FROM ind_bkk_jobs
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_job(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateJobRequest>,
+) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "Judul lowongan wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let company = clean_text(&req.company, 120).ok_or_else(|| {
+        invalid(
+            "company",
+            "Nama perusahaan wajib diisi, maksimal 120 karakter.",
+            &req.company,
+        )
+    })?;
+    let closes_on = match req
+        .closes_on
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(value) => Some(parse_date(value, "closes_on")?),
+        None => None,
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO ind_bkk_jobs
+            (id, scope_type, scope_id, title, company, description, closes_on)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&title)
+    .bind(&company)
+    .bind(
+        req.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(closes_on)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, JobRow>(
+        r#"
+        SELECT id, title, company, description, closes_on, status, created_at
+        FROM ind_bkk_jobs WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounds_coordinates() {
+        assert!(to_f64(Some(90.0), "latitude").unwrap().is_some());
+        assert!(to_f64(Some(181.0), "latitude").is_err());
+        assert!(to_f64(Some(f64::NAN), "latitude").is_err());
+        assert_eq!(to_f64(None, "latitude").unwrap(), None);
+    }
+
+    #[test]
+    fn parses_iso_dates() {
+        assert!(parse_date("2026-09-01", "starts_on").is_ok());
+        assert!(parse_date("01-09-2026", "starts_on").is_err());
+    }
+}

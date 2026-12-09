@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@layer base {
+	html {
+		font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+
+	body {
+		@apply bg-slate-50 text-slate-900 antialiased;
+	}
+
+	:where(a, button, input, select, textarea, summary):not(:disabled) {
+		cursor: pointer;
+	}
+
+	:where(button, input, select, textarea):disabled,
+	:where(button, input, select, textarea)[aria-disabled="true"] {
+		cursor: not-allowed;
+	}
+
+	:where(a, button, input, select, textarea, summary):focus-visible {
+		outline: 2px solid #0f766e;
+		outline-offset: 2px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+			scroll-behavior: auto !important;
+		}
+	}
+}

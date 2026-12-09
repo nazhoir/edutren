@@ -1,0 +1,16 @@
+{
+	"name": "@postren/api-client",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@postren/config": "workspace:*",
+		"typescript": "catalog:"
+	}
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "../module-manifest.schema.json",
+  "manifest_version": 1,
+  "id": "boarding",
+  "name": { "id": "Asrama & Pesantren", "en": "Boarding" },
+  "summary": { "id": "Asrama putra/putri, tahfidz, izin keluar, dan poskestren", "en": "Dormitories, tahfidz, leave permits and infirmary" },
+  "version": "1.0.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": ["institution"],
+    "categories": ["PESANTREN", "FORMAL", "HIGHER_ED"],
+    "requires_capabilities": ["boarding"],
+    "fit": { "PESANTREN": "recommended", "FORMAL": "optional", "HIGHER_ED": "optional", "NON_FORMAL": "hidden" },
+    "platforms": ["web", "mobile"]
+  },
+  "dependencies": {
+    "requires": [ { "module": "students", "version": "^1.0" } ],
+    "recommends": [
+      { "module": "wallet", "enables": ["dorm_pocket_money"] },
+      { "module": "attendance", "enables": ["dorm_gate_scan"] }
+    ]
+  },
+  "runtime": { "model": "embedded", "isolation": "none", "min_core": ">=0.1.0", "api_prefix": "boarding" },
+  "data": {
+    "schema": "m_boarding",
+    "legacy_prefix": "edu_dorm",
+    "tenant_column": "scope",
+    "migrations_dir": "migrations/",
+    "tables": [
+      { "name": "dormitories", "pii": "none" },
+      { "name": "dorm_placements", "pii": "personal" },
+      { "name": "tahfidz_logs", "pii": "personal" },
+      { "name": "leave_permits", "pii": "personal" },
+      { "name": "health_visits", "pii": "sensitive", "retention_days": 1825 }
+    ],
+    "core_references": ["person"],
+    "uninstall": { "default_policy": "archive", "allow_purge": true, "protected_tables": ["health_visits"] }
+  },
+  "contracts": {
+    "events_published": [ { "name": "boarding.permit.approved.v1", "schema": "contracts/permit.approved.v1.json" } ],
+    "ports": ["people.lookup"]
+  },
+  "permissions": [
+    { "key": "boarding.placement.manage", "description": "Menempatkan santri di asrama", "default_roles": ["ADMIN", "MUSYRIF"] },
+    { "key": "boarding.permit.decide", "description": "Memutuskan izin keluar", "default_roles": ["ADMIN", "MUSYRIF"] },
+    { "key": "boarding.health.read", "description": "Melihat catatan kesehatan", "default_roles": ["ADMIN", "NURSE"] }
+  ],
+  "ui": {
+    "web": {
+      "menu": [ { "id": "boarding", "label": { "id": "Asrama", "en": "Boarding" }, "route": "/boarding", "permission": "boarding.placement.manage", "order": 40 } ],
+      "pages": [ { "id": "dorm_list", "type": "list", "entity": "dormitory", "route": "/boarding", "permission": "boarding.placement.manage" } ]
+    },
+    "mobile": {
+      "min_app": "1.0.0",
+      "requires_native": ["camera"],
+      "screens": [ { "id": "gate_scan", "type": "scan", "requires_native": ["camera"], "permission": "boarding.permit.decide" } ]
+    }
+  },
+  "license": { "plan": "free" }
+}

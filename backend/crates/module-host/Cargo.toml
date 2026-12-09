@@ -1,0 +1,47 @@
+[package]
+name = "postren-module-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+mod-academic = { path = "../modules/mod-academic" }
+mod-accounting = { path = "../modules/mod-accounting" }
+mod-appraisals = { path = "../modules/mod-appraisals" }
+mod-approvals = { path = "../modules/mod-approvals" }
+mod-assets = { path = "../modules/mod-assets" }
+mod-attendance = { path = "../modules/mod-attendance" }
+mod-boarding = { path = "../modules/mod-boarding" }
+mod-cbt = { path = "../modules/mod-cbt" }
+mod-counseling = { path = "../modules/mod-counseling" }
+mod-elearning = { path = "../modules/mod-elearning" }
+mod-employees = { path = "../modules/mod-employees" }
+mod-expenses = { path = "../modules/mod-expenses" }
+mod-higher-ed = { path = "../modules/mod-higher-ed" }
+mod-id-cards = { path = "../modules/mod-id-cards" }
+mod-industry = { path = "../modules/mod-industry" }
+mod-inventory = { path = "../modules/mod-inventory" }
+mod-invoicing = { path = "../modules/mod-invoicing" }
+mod-journal = { path = "../modules/mod-journal" }
+mod-letters = { path = "../modules/mod-letters" }
+mod-library = { path = "../modules/mod-library" }
+mod-payroll = { path = "../modules/mod-payroll" }
+mod-pddikti = { path = "../modules/mod-pddikti" }
+mod-pos = { path = "../modules/mod-pos" }
+mod-qa = { path = "../modules/mod-qa" }
+mod-recruitment = { path = "../modules/mod-recruitment" }
+mod-repository = { path = "../modules/mod-repository" }
+mod-sign = { path = "../modules/mod-sign" }
+mod-student-affairs = { path = "../modules/mod-student-affairs" }
+mod-students = { path = "../modules/mod-students" }
+mod-teaching-modules = { path = "../modules/mod-teaching-modules" }
+mod-time-off = { path = "../modules/mod-time-off" }
+mod-wallet = { path = "../modules/mod-wallet" }
+mod-website = { path = "../modules/mod-website" }
+postren-core.workspace = true
+postren-shared.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

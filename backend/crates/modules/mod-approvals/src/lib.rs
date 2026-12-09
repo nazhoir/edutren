@@ -1,0 +1,698 @@
+use std::collections::HashMap;
+
+use axum::{
+    Json, Router,
+    extract::Path,
+    extract::State,
+    routing::{get, post},
+};
+use chrono::Utc;
+use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use postren_shared::{
+    ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder, ModuleCode,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+#[derive(Debug, Deserialize)]
+pub struct CreateRequest {
+    pub module_code: String,
+    pub entity_id: Uuid,
+    pub stage: String,
+    #[serde(default)]
+    pub category_code: Option<String>,
+    #[serde(default)]
+    pub amount_minor: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DecideRequest {
+    pub decision: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateCategoryRequest {
+    pub code: String,
+    pub name: String,
+    #[serde(default)]
+    pub min_amount_minor: i64,
+    pub steps: Vec<CreateStepRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateStepRequest {
+    pub step_order: i32,
+    pub approver_role: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ApprovalRow {
+    pub id: Uuid,
+    pub module_code: String,
+    pub entity_id: Uuid,
+    pub stage: String,
+    pub status: String,
+    pub decision_note: Option<String>,
+    pub created_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CategoryRow {
+    pub id: Uuid,
+    pub scope_type: String,
+    pub scope_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub min_amount_minor: i64,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct StepRow {
+    pub id: Uuid,
+    pub category_id: Uuid,
+    pub step_order: i32,
+    pub approver_role: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CategoryWithSteps {
+    #[serde(flatten)]
+    pub category: CategoryRow,
+    pub steps: Vec<StepRow>,
+}
+
+#[derive(Debug, FromRow)]
+struct ApprovalState {
+    status: String,
+    category_id: Option<Uuid>,
+    current_step: i32,
+}
+
+/// Role configured for a workflow step.
+pub fn step_role_for(step: &StepRow) -> &str {
+    step.approver_role.as_str()
+}
+
+pub fn role_matches_step(role_code: Option<&str>, expected_role: &str) -> bool {
+    role_code
+        .map(|role| role.trim().eq_ignore_ascii_case(expected_role.trim()))
+        .unwrap_or(false)
+}
+
+/// Returns the next step and whether the last step has been reached.
+pub fn advance_step(current_step: i32, total_steps: usize) -> (i32, bool) {
+    if total_steps == 0 || current_step >= total_steps as i32 {
+        (current_step, true)
+    } else {
+        (current_step + 1, false)
+    }
+}
+
+/// Maps a decision to the resulting status and step. `total_steps` is None for
+/// requests without a configured workflow (single-step behavior).
+pub fn resolve_decision(
+    decision: &str,
+    current_step: i32,
+    total_steps: Option<usize>,
+) -> (&'static str, i32) {
+    match decision {
+        "REJECTED" => ("REJECTED", current_step),
+        "REVISE" => ("REVISION_REQUESTED", 1),
+        "APPROVED" => match total_steps {
+            None => ("APPROVED", current_step),
+            Some(total) => {
+                let (next_step, complete) = advance_step(current_step, total);
+                if complete {
+                    ("APPROVED", next_step)
+                } else {
+                    ("PENDING", next_step)
+                }
+            }
+        },
+        _ => ("PENDING", current_step),
+    }
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/", get(list).post(create))
+        .route("/categories", get(list_categories).post(create_category))
+        .route("/{id}/decide", post(decide))
+        .route("/{id}/resubmit", post(resubmit))
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ApprovalRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, ApprovalRow>(
+        r#"
+        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
+        FROM mod_approval_requests
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn list_categories(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CategoryWithSteps>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let categories = sqlx::query_as::<_, CategoryRow>(
+        r#"
+        SELECT id, scope_type, scope_id, code, name, min_amount_minor
+        FROM mod_approval_categories
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY code LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let steps = sqlx::query_as::<_, StepRow>(
+        r#"
+        SELECT s.id, s.category_id, s.step_order, s.approver_role
+        FROM mod_approval_steps s
+        JOIN mod_approval_categories c ON c.id = s.category_id
+        WHERE c.scope_type = $1 AND c.scope_id = $2
+        ORDER BY s.step_order
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut by_category: HashMap<Uuid, Vec<StepRow>> = HashMap::new();
+    for step in steps {
+        by_category.entry(step.category_id).or_default().push(step);
+    }
+    let rows = categories
+        .into_iter()
+        .map(|category| CategoryWithSteps {
+            steps: by_category.remove(&category.id).unwrap_or_default(),
+            category,
+        })
+        .collect();
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_category(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateCategoryRequest>,
+) -> Result<Json<ApiResponse<CategoryWithSteps>>, AppError> {
+    let code = req.code.trim();
+    let name = req.name.trim();
+    if code.is_empty() || name.is_empty() || req.steps.is_empty() {
+        return Err(AppError::bad_request(
+            "CATEGORY_INCOMPLETE",
+            "Kode, nama, dan minimal satu langkah wajib diisi.",
+        ));
+    }
+    if req
+        .steps
+        .iter()
+        .any(|s| s.step_order < 1 || s.approver_role.trim().is_empty())
+    {
+        return Err(AppError::bad_request(
+            "CATEGORY_STEP_INVALID",
+            "Urutan dan peran approval langkah tidak valid.",
+        ));
+    }
+    if req.min_amount_minor < 0 {
+        return Err(AppError::bad_request(
+            "CATEGORY_AMOUNT_INVALID",
+            "Nilai minimum tidak boleh negatif.",
+        ));
+    }
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM mod_approval_categories WHERE scope_id = $1 AND code = $2",
+    )
+    .bind(scope_id)
+    .bind(code)
+    .fetch_optional(&state.pool)
+    .await?;
+    if existing.is_some() {
+        return Err(AppError::conflict(
+            "CATEGORY_CODE_EXISTS",
+            None,
+            "Kode kategori sudah digunakan.",
+        ));
+    }
+
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        r#"
+        INSERT INTO mod_approval_categories
+            (id, scope_type, scope_id, code, name, min_amount_minor)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(code)
+    .bind(name)
+    .bind(req.min_amount_minor)
+    .execute(&mut *tx)
+    .await?;
+    for step in &req.steps {
+        sqlx::query(
+            r#"
+            INSERT INTO mod_approval_steps (id, category_id, step_order, approver_role)
+            VALUES ($1, $2, $3, $4)
+            "#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(id)
+        .bind(step.step_order)
+        .bind(step.approver_role.trim())
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+
+    let category = sqlx::query_as::<_, CategoryRow>(
+        r#"
+        SELECT id, scope_type, scope_id, code, name, min_amount_minor
+        FROM mod_approval_categories WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    let steps = sqlx::query_as::<_, StepRow>(
+        r#"
+        SELECT id, category_id, step_order, approver_role
+        FROM mod_approval_steps WHERE category_id = $1 ORDER BY step_order
+        "#,
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(CategoryWithSteps {
+        category,
+        steps,
+    })))
+}
+
+/// Creates an approval request and writes its outbox event. Reused by other modules.
+pub async fn issue_request(
+    state: &AppState,
+    auth: &AuthContext,
+    module_code: &str,
+    entity_id: Uuid,
+    stage: &str,
+) -> Result<Uuid, AppError> {
+    issue_request_with_category(state, auth, module_code, entity_id, stage, None, None).await
+}
+
+/// Creates a request bound to a workflow category, if one is given.
+pub async fn issue_request_with_category(
+    state: &AppState,
+    auth: &AuthContext,
+    module_code: &str,
+    entity_id: Uuid,
+    stage: &str,
+    category_code: Option<&str>,
+    amount_minor: Option<i64>,
+) -> Result<Uuid, AppError> {
+    if ModuleCode::parse(module_code).is_none() {
+        return Err(AppError::bad_request(
+            "UNKNOWN_MODULE",
+            format!("Modul '{module_code}' tidak dikenali."),
+        ));
+    }
+    if stage.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "STAGE_REQUIRED",
+            "Tahap wajib diisi.",
+        ));
+    }
+    if amount_minor.is_some_and(|amount| amount < 0) {
+        return Err(AppError::bad_request(
+            "AMOUNT_INVALID",
+            "Jumlah tidak boleh negatif.",
+        ));
+    }
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let category_id = match category_code.map(str::trim).filter(|code| !code.is_empty()) {
+        Some(code) => {
+            let found: Option<(Uuid, i64)> = sqlx::query_as(
+                r#"
+                SELECT id, min_amount_minor FROM mod_approval_categories
+                WHERE scope_type = $1 AND scope_id = $2 AND code = $3
+                "#,
+            )
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(code)
+            .fetch_optional(&state.pool)
+            .await?;
+            let (category_id, min_amount) = found.ok_or_else(|| {
+                AppError::not_found("CATEGORY_NOT_FOUND", "Kategori approval tidak ditemukan.")
+            })?;
+            if amount_minor.is_some_and(|amount| amount < min_amount) {
+                return Err(AppError::bad_request(
+                    "CATEGORY_AMOUNT_BELOW_MINIMUM",
+                    "Jumlah di bawah minimum kategori approval.",
+                ));
+            }
+            Some(category_id)
+        }
+        None => None,
+    };
+
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO mod_approval_requests
+            (id, scope_type, scope_id, module_code, entity_id, stage, requester_id, category_id, current_step)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(module_code)
+    .bind(entity_id)
+    .bind(stage.trim())
+    .bind(auth.user_id)
+    .bind(category_id)
+    .execute(&mut *tx)
+    .await?;
+
+    ApprovalBridge::enqueue(
+        &mut tx,
+        &ApprovalEnvelope {
+            module: module_code.to_string(),
+            entity_id,
+            requester_id: auth.user_id,
+            stage: stage.trim().to_string(),
+            decision: None,
+            note: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateRequest>,
+) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    let id = issue_request_with_category(
+        &state,
+        &auth,
+        &req.module_code,
+        req.entity_id,
+        &req.stage,
+        req.category_code.as_deref(),
+        req.amount_minor,
+    )
+    .await?;
+    let row = sqlx::query_as::<_, ApprovalRow>(
+        r#"
+        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
+        FROM mod_approval_requests WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn decide(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DecideRequest>,
+) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    let decision = req.decision.trim().to_uppercase();
+    if !matches!(decision.as_str(), "APPROVED" | "REJECTED" | "REVISE") {
+        return Err(AppError::bad_request(
+            "INVALID_DECISION",
+            "Keputusan harus APPROVED, REJECTED, atau REVISE.",
+        ));
+    }
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let approval: Option<ApprovalState> = sqlx::query_as::<_, ApprovalState>(
+        r#"
+        SELECT status, category_id, current_step FROM mod_approval_requests
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let approval = approval.ok_or_else(|| {
+        AppError::not_found(
+            "APPROVAL_NOT_PENDING",
+            "Permintaan tidak ditemukan atau sudah diputuskan.",
+        )
+    })?;
+    if approval.status != "PENDING" {
+        return Err(AppError::not_found(
+            "APPROVAL_NOT_PENDING",
+            "Permintaan tidak ditemukan atau sudah diputuskan.",
+        ));
+    }
+
+    let total_steps = match approval.category_id {
+        Some(category_id) => {
+            let steps = sqlx::query_as::<_, StepRow>(
+                r#"
+                SELECT id, category_id, step_order, approver_role
+                FROM mod_approval_steps WHERE category_id = $1 ORDER BY step_order
+                "#,
+            )
+            .bind(category_id)
+            .fetch_all(&mut *tx)
+            .await?;
+            let step = steps
+                .get(usize::try_from(approval.current_step - 1).unwrap_or(usize::MAX))
+                .ok_or_else(|| AppError::Internal("Approval step tidak ditemukan.".into()))?;
+            if !role_matches_step(auth.role_code.as_deref(), step_role_for(step)) {
+                return Err(AppError::forbidden(
+                    "APPROVAL_STEP_ORDER",
+                    Some("BR-GOV-01"),
+                    "Bukan giliran peran Anda pada alur approval ini.",
+                ));
+            }
+            Some(steps.len())
+        }
+        None => None,
+    };
+    let (status, current_step) = resolve_decision(&decision, approval.current_step, total_steps);
+
+    sqlx::query(
+        r#"
+        UPDATE mod_approval_requests
+        SET status = $1, decision_note = $2, decided_by = $3, decided_at = NOW(), current_step = $4
+        WHERE id = $5 AND scope_type = $6 AND scope_id = $7
+        "#,
+    )
+    .bind(status)
+    .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(auth.user_id)
+    .bind(current_step)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_approval_requests",
+            entity_id: id,
+            action: "DECIDE",
+            before_state: Some(serde_json::json!({
+                "status": approval.status,
+                "current_step": approval.current_step,
+            })),
+            after_state: Some(serde_json::json!({
+                "status": status,
+                "current_step": current_step,
+                "decision": decision,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let row = sqlx::query_as::<_, ApprovalRow>(
+        r#"
+        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
+        FROM mod_approval_requests WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// BR-GOV-01: after a REVISE decision the requester restarts the workflow at step one.
+pub async fn resubmit(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let found: Option<(String, Uuid)> = sqlx::query_as(
+        r#"
+        SELECT status, requester_id FROM mod_approval_requests
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (status, requester_id) = found.ok_or_else(|| {
+        AppError::not_found("APPROVAL_NOT_FOUND", "Permintaan approval tidak ditemukan.")
+    })?;
+    if requester_id != auth.user_id {
+        return Err(AppError::forbidden(
+            "APPROVAL_RESUBMIT_FORBIDDEN",
+            Some("BR-GOV-01"),
+            "Hanya pemohon yang dapat mengirim ulang permintaan.",
+        ));
+    }
+    if status != "REVISION_REQUESTED" {
+        return Err(AppError::conflict(
+            "APPROVAL_NOT_IN_REVISION",
+            None,
+            "Permintaan tidak sedang menunggu revisi.",
+        ));
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE mod_approval_requests
+        SET status = 'PENDING', current_step = 1, decision_note = NULL,
+            decided_by = NULL, decided_at = NULL
+        WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_approval_requests",
+            entity_id: id,
+            action: "RESUBMIT",
+            before_state: Some(serde_json::json!({ "status": "REVISION_REQUESTED" })),
+            after_state: Some(serde_json::json!({ "status": "PENDING", "current_step": 1 })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let row = sqlx::query_as::<_, ApprovalRow>(
+        r#"
+        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
+        FROM mod_approval_requests WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_unknown_module_code() {
+        assert!(ModuleCode::parse("unknown").is_none());
+        assert!(ModuleCode::parse("employees").is_some());
+    }
+
+    #[test]
+    fn decision_values_are_lowercase_safe() {
+        assert_eq!(" approved ".trim().to_uppercase(), "APPROVED");
+        assert_eq!(" revise ".trim().to_uppercase(), "REVISE");
+    }
+
+    #[test]
+    fn step_role_for_returns_step_role() {
+        let step = StepRow {
+            id: Uuid::nil(),
+            category_id: Uuid::nil(),
+            step_order: 2,
+            approver_role: "FINANCE_MANAGER".to_string(),
+        };
+        assert_eq!(step_role_for(&step), "FINANCE_MANAGER");
+    }
+
+    #[test]
+    fn role_matches_step_ignores_case_and_surrounding_space() {
+        assert!(role_matches_step(
+            Some(" finance_manager "),
+            "FINANCE_MANAGER"
+        ));
+        assert!(!role_matches_step(Some("STAFF"), "FINANCE_MANAGER"));
+        assert!(!role_matches_step(None, "FINANCE_MANAGER"));
+    }
+
+    #[test]
+    fn advance_step_stops_at_last_step() {
+        assert_eq!(advance_step(1, 3), (2, false));
+        assert_eq!(advance_step(2, 3), (3, false));
+        assert_eq!(advance_step(3, 3), (3, true));
+    }
+
+    #[test]
+    fn resolve_decision_enforces_sequential_quorum() {
+        assert_eq!(resolve_decision("APPROVED", 1, Some(3)), ("PENDING", 2));
+        assert_eq!(resolve_decision("APPROVED", 3, Some(3)), ("APPROVED", 3));
+        assert_eq!(resolve_decision("REJECTED", 2, Some(3)), ("REJECTED", 2));
+        assert_eq!(
+            resolve_decision("REVISE", 2, Some(3)),
+            ("REVISION_REQUESTED", 1)
+        );
+        assert_eq!(resolve_decision("APPROVED", 1, None), ("APPROVED", 1));
+    }
+}

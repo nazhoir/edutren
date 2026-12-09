@@ -1,0 +1,241 @@
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+use uuid::Uuid;
+
+#[derive(Debug, Deserialize)]
+pub struct TemplateRequest {
+    pub name: String,
+    pub front_json: Option<Value>,
+    pub back_json: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct IssueRequest {
+    pub template_id: Option<Uuid>,
+    pub person_id: Uuid,
+    pub holder_name: String,
+    pub card_uid: Option<String>,
+    /// Masa berlaku kartu; kosong berarti tanpa batas.
+    pub valid_until: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CardRow {
+    pub id: Uuid,
+    pub holder_name: String,
+    pub card_uid: Option<String>,
+    pub qr_payload: String,
+    pub qr_token: String,
+    pub card_version: i32,
+    pub valid_until: Option<chrono::NaiveDate>,
+    pub status: String,
+    pub issued_at: chrono::DateTime<chrono::Utc>,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/", get(list).post(issue))
+        .route("/templates", post(create_template))
+        .route("/{id}/revoke", post(revoke))
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CardRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, CardRow>(
+        r#"
+        SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
+               status, issued_at
+        FROM mod_id_cards WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY issued_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_template(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<TemplateRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    if req.name.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "NAME_REQUIRED",
+            "Nama template wajib diisi.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let result = sqlx::query(
+        r#"
+        INSERT INTO mod_id_card_templates (id, scope_type, scope_id, name, front_json, back_json)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (scope_id, name) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.name.trim())
+    .bind(req.front_json.unwrap_or_else(|| serde_json::json!({})))
+    .bind(req.back_json.unwrap_or_else(|| serde_json::json!({})))
+    .execute(&state.pool)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "TEMPLATE_EXISTS",
+            None,
+            "Template dengan nama itu sudah ada.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(serde_json::json!({ "id": id }))))
+}
+
+pub async fn issue(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<IssueRequest>,
+) -> Result<Json<ApiResponse<CardRow>>, AppError> {
+    if req.holder_name.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "HOLDER_REQUIRED",
+            "Nama pemegang wajib diisi.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let valid_until = match req
+        .valid_until
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        Some(value) => Some(
+            chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
+                AppError::bad_request("INVALID_VALID_UNTIL", "valid_until harus YYYY-MM-DD.")
+            })?,
+        ),
+        None => None,
+    };
+    let uid = req
+        .card_uid
+        .map(|value| value.trim().to_ascii_uppercase())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| Uuid::now_v7().simple().to_string().to_ascii_uppercase());
+    let id = Uuid::now_v7();
+    let qr_token = format!("{}{}", Uuid::now_v7().simple(), Uuid::now_v7().simple());
+    let qr_payload = format!("POSTCARD:{uid}:{qr_token}");
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // BR-CARD-01: cetak ulang membatalkan token QR dan UID kartu versi sebelumnya.
+    sqlx::query(
+        "UPDATE mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",
+    )
+    .bind(scope_id)
+    .bind(req.person_id)
+    .execute(&mut *tx)
+    .await?;
+    let card_version: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(card_version), 0) + 1 FROM mod_id_cards WHERE scope_id = $1 AND person_id = $2",
+    )
+    .bind(scope_id)
+    .bind(req.person_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let result = sqlx::query(
+        r#"
+        INSERT INTO mod_id_cards
+            (id, scope_type, scope_id, template_id, person_id, holder_name, card_uid, qr_payload,
+             qr_token, card_version, valid_until)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (scope_id, card_uid) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.template_id)
+    .bind(req.person_id)
+    .bind(req.holder_name.trim())
+    .bind(&uid)
+    .bind(&qr_payload)
+    .bind(&qr_token)
+    .bind(card_version)
+    .bind(valid_until)
+    .execute(&mut *tx)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "CARD_UID_USED",
+            None,
+            "UID kartu sudah dipakai.",
+        ));
+    }
+    let row = sqlx::query_as::<_, CardRow>(
+        r#"
+        SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
+               status, issued_at
+        FROM mod_id_cards WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn revoke(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let result = sqlx::query(
+        r#"
+        UPDATE mod_id_cards SET status = 'REVOKED'
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "CARD_NOT_FOUND",
+            "Kartu tidak ditemukan.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(serde_json::json!({ "revoked": id }))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_uid_is_hex() {
+        let uid = Uuid::now_v7().simple().to_string().to_ascii_uppercase();
+        assert_eq!(uid.len(), 32);
+        assert!(uid.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn qr_payload_carries_uid() {
+        assert_eq!(format!("POSTCARD:{}", "ABC123"), "POSTCARD:ABC123");
+    }
+}

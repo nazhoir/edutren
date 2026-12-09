@@ -1,0 +1,79 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/postren-shared",
+    "crates/postren-core",
+    "crates/module-host",
+    "crates/modules/mod-approvals",
+    "crates/modules/mod-sign",
+    "crates/modules/mod-letters",
+    "crates/modules/mod-employees",
+    "crates/modules/mod-students",
+    "crates/modules/mod-academic",
+    "crates/modules/mod-elearning",
+    "crates/modules/mod-teaching-modules",
+    "crates/modules/mod-cbt",
+    "crates/modules/mod-counseling",
+    "crates/modules/mod-student-affairs",
+    "crates/modules/mod-industry",
+    "crates/modules/mod-library",
+    "crates/modules/mod-boarding",
+    "crates/modules/mod-website",
+    "crates/modules/mod-pddikti",
+    "crates/modules/mod-repository",
+    "crates/modules/mod-journal",
+    "crates/modules/mod-qa",
+    "crates/modules/mod-higher-ed",
+    "crates/modules/mod-attendance",
+    "crates/modules/mod-invoicing",
+    "crates/modules/mod-id-cards",
+    "crates/modules/mod-wallet",
+    "crates/modules/mod-pos",
+    "crates/modules/mod-inventory",
+    "crates/modules/mod-expenses",
+    "crates/modules/mod-accounting",
+    "crates/modules/mod-assets",
+    "crates/modules/mod-time-off",
+    "crates/modules/mod-payroll",
+    "crates/modules/mod-recruitment",
+    "crates/modules/mod-appraisals",
+    "services/pos-hardware-bridge",
+    "services/cbt-lan-node",
+    "services/face-recognition",
+    "services/neofeeder-bridge",
+    "bins/postren-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+aes-gcm = "0.10"
+anyhow = "1.0.105"
+argon2 = "0.5"
+axum = { version = "0.8.9", features = ["macros"] }
+chrono = { version = "0.4.45", features = ["serde"] }
+dotenvy = "0.15.7"
+jsonwebtoken = "9.3"
+mimalloc = { version = "0.1", default-features = false }
+moka = { version = "0.12", features = ["future"] }
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "macros", "migrate"] }
+thiserror = "2.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid"] }
+utoipa-swagger-ui = { version = "10.0.2", features = ["axum"] }
+uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+
+postren-shared = { path = "crates/postren-shared" }
+postren-core = { path = "crates/postren-core" }

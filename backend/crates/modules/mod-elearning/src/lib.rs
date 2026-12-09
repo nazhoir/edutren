@@ -1,0 +1,734 @@
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use chrono::{DateTime, Utc};
+use postren_core::{middleware::AuthContext, state::AppState};
+use postren_shared::{ApiResponse, AppError, FieldError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+use uuid::Uuid;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/courses", get(list_courses).post(create_course))
+        .route("/courses/{id}/enroll", post(enroll))
+        .route(
+            "/courses/{id}/announcements",
+            get(list_announcements).post(create_announcement),
+        )
+        .route(
+            "/courses/{id}/lessons",
+            get(list_lessons).post(create_lesson),
+        )
+        .route(
+            "/courses/{id}/assignments",
+            get(list_assignments).post(create_assignment),
+        )
+        .route("/courses/{id}/quizzes", get(list_quizzes).post(create_quiz))
+}
+
+fn clean_text(value: &str, max: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
+    AppError::validation(
+        code,
+        Some("FR-EDU-07"),
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+fn parse_json_object(value: Option<Value>, field: &'static str) -> Result<Value, AppError> {
+    let value = value.unwrap_or_else(|| serde_json::json!({}));
+    if !value.is_object() {
+        return Err(invalid(
+            field,
+            "LMS_JSON_OBJECT_REQUIRED",
+            "Nilai harus berupa objek JSON.",
+            &value.to_string(),
+        ));
+    }
+    Ok(value)
+}
+
+async fn in_scope(
+    state: &AppState,
+    table: &str,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<bool, AppError> {
+    // table names are internal constants, never user input.
+    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
+    let found: Option<i32> = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateCourseRequest {
+    pub study_group_id: Uuid,
+    pub subject: String,
+    pub title: String,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CourseRow {
+    pub id: Uuid,
+    pub study_group_id: Uuid,
+    pub subject: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_courses(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CourseRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, CourseRow>(
+        r#"
+        SELECT id, study_group_id, subject, title, description, status, created_at
+        FROM lms_courses
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 300
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_course(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateCourseRequest>,
+) -> Result<Json<ApiResponse<CourseRow>>, AppError> {
+    let subject = clean_text(&req.subject, 80).ok_or_else(|| {
+        invalid(
+            "subject",
+            "LMS_SUBJECT_INVALID",
+            "Mapel wajib diisi, maksimal 80 karakter.",
+            &req.subject,
+        )
+    })?;
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "LMS_TITLE_INVALID",
+            "Judul wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let description = req
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(2000).collect::<String>());
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "edu_study_groups",
+        req.study_group_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_GROUP_NOT_FOUND",
+            "Rombel tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO lms_courses (id, scope_type, scope_id, study_group_id, subject, title, description)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (scope_id, study_group_id, subject) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.study_group_id)
+    .bind(&subject)
+    .bind(&title)
+    .bind(&description)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "LMS_COURSE_DUPLICATE",
+            Some("FR-EDU-07"),
+            "Course untuk rombel dan mapel itu sudah ada.",
+        ));
+    }
+
+    let row = sqlx::query_as::<_, CourseRow>(
+        r#"
+        SELECT id, study_group_id, subject, title, description, status, created_at
+        FROM lms_courses WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EnrollRequest {
+    pub student_id: Uuid,
+}
+
+pub async fn enroll(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+    Json(req): Json<EnrollRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    for (table, id, code) in [
+        ("lms_courses", course_id, "LMS_COURSE_NOT_FOUND"),
+        ("mod_students", req.student_id, "LMS_STUDENT_NOT_FOUND"),
+    ] {
+        if !in_scope(&state, table, id, scope_type.as_str(), scope_id).await? {
+            return Err(AppError::not_found(
+                code,
+                "Data tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+    }
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO lms_enrollments (id, scope_type, scope_id, course_id, student_id)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (course_id, student_id) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(req.student_id)
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "LMS_ENROLLMENT_DUPLICATE",
+            Some("FR-EDU-07"),
+            "Siswa sudah terdaftar pada course ini.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(
+        serde_json::json!({ "id": id, "course_id": course_id, "student_id": req.student_id }),
+    )))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateAnnouncementRequest {
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct AnnouncementRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub title: String,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_announcements(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<AnnouncementRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, AnnouncementRow>(
+        r#"
+        SELECT id, course_id, title, body, created_at
+        FROM lms_class_announcements
+        WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY created_at DESC LIMIT 100
+        "#,
+    )
+    .bind(course_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_announcement(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+    Json(req): Json<CreateAnnouncementRequest>,
+) -> Result<Json<ApiResponse<AnnouncementRow>>, AppError> {
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "LMS_TITLE_INVALID",
+            "Judul wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let body = clean_text(&req.body, 4000).ok_or_else(|| {
+        invalid(
+            "body",
+            "LMS_BODY_INVALID",
+            "Isi pengumuman wajib diisi, maksimal 4000 karakter.",
+            &req.body,
+        )
+    })?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "lms_courses",
+        course_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_COURSE_NOT_FOUND",
+            "Course tidak ditemukan.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lms_class_announcements (id, scope_type, scope_id, course_id, title, body)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(&title)
+    .bind(&body)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, AnnouncementRow>(
+        "SELECT id, course_id, title, body, created_at FROM lms_class_announcements WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateLessonRequest {
+    pub title: String,
+    #[serde(default)]
+    pub content: Option<Value>,
+    pub position: Option<i16>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct LessonRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub teaching_module_id: Option<Uuid>,
+    pub title: String,
+    pub content: Value,
+    pub position: i16,
+    pub published_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_lessons(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<LessonRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, LessonRow>(
+        r#"
+        SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
+        FROM lms_lessons
+        WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY position, created_at LIMIT 300
+        "#,
+    )
+    .bind(course_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_lesson(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+    Json(req): Json<CreateLessonRequest>,
+) -> Result<Json<ApiResponse<LessonRow>>, AppError> {
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "LMS_TITLE_INVALID",
+            "Judul materi wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let content = parse_json_object(req.content, "content")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "lms_courses",
+        course_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_COURSE_NOT_FOUND",
+            "Course tidak ditemukan.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lms_lessons (id, scope_type, scope_id, course_id, title, content, position)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(&title)
+    .bind(&content)
+    .bind(req.position.unwrap_or(0))
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, LessonRow>(
+        r#"
+        SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
+        FROM lms_lessons WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateAssignmentRequest {
+    pub title: String,
+    pub instructions: Option<String>,
+    pub due_at: Option<String>,
+    pub max_score: Option<i16>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct AssignmentRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub title: String,
+    pub instructions: Option<String>,
+    pub due_at: Option<DateTime<Utc>>,
+    pub max_score: i16,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_assignments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<AssignmentRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, AssignmentRow>(
+        r#"
+        SELECT id, course_id, title, instructions, due_at, max_score, created_at
+        FROM lms_assignments
+        WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(course_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+    Json(req): Json<CreateAssignmentRequest>,
+) -> Result<Json<ApiResponse<AssignmentRow>>, AppError> {
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "LMS_TITLE_INVALID",
+            "Judul tugas wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let max_score = req.max_score.unwrap_or(100);
+    if !(1..=1000).contains(&max_score) {
+        return Err(invalid(
+            "max_score",
+            "LMS_MAX_SCORE_INVALID",
+            "max_score harus 1-1000.",
+            &max_score.to_string(),
+        ));
+    }
+    let due_at = match req
+        .due_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(value) => Some(
+            DateTime::parse_from_rfc3339(value)
+                .map_err(|_| {
+                    invalid(
+                        "due_at",
+                        "LMS_DUE_AT_INVALID",
+                        "due_at harus RFC 3339, mis. 2026-07-10T17:00:00+07:00.",
+                        value,
+                    )
+                })?
+                .with_timezone(&Utc),
+        ),
+        None => None,
+    };
+    let instructions = req
+        .instructions
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(4000).collect::<String>());
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "lms_courses",
+        course_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_COURSE_NOT_FOUND",
+            "Course tidak ditemukan.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lms_assignments
+            (id, scope_type, scope_id, course_id, title, instructions, due_at, max_score)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(&title)
+    .bind(&instructions)
+    .bind(due_at)
+    .bind(max_score)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, AssignmentRow>(
+        r#"
+        SELECT id, course_id, title, instructions, due_at, max_score, created_at
+        FROM lms_assignments WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateQuizRequest {
+    pub title: String,
+    pub quiz_type: Option<String>,
+    pub kktp: Option<i16>,
+    pub question_count: Option<i16>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct QuizRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub title: String,
+    pub quiz_type: String,
+    pub kktp: i16,
+    pub question_count: i16,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_quizzes(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<QuizRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, QuizRow>(
+        r#"
+        SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
+        FROM lms_quizzes
+        WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(course_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn create_quiz(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(course_id): Path<Uuid>,
+    Json(req): Json<CreateQuizRequest>,
+) -> Result<Json<ApiResponse<QuizRow>>, AppError> {
+    let title = clean_text(&req.title, 120).ok_or_else(|| {
+        invalid(
+            "title",
+            "LMS_TITLE_INVALID",
+            "Judul kuis wajib diisi, maksimal 120 karakter.",
+            &req.title,
+        )
+    })?;
+    let quiz_type = match req.quiz_type.as_deref() {
+        None => "QUIZ",
+        Some(value) if value.trim().eq_ignore_ascii_case("REMEDIAL") => "REMEDIAL",
+        Some(value) if value.trim().eq_ignore_ascii_case("QUIZ") => "QUIZ",
+        Some(value) => {
+            return Err(invalid(
+                "quiz_type",
+                "LMS_QUIZ_TYPE_INVALID",
+                "quiz_type harus QUIZ atau REMEDIAL.",
+                value,
+            ));
+        }
+    };
+    let kktp = req.kktp.unwrap_or(75);
+    if !(0..=100).contains(&kktp) {
+        return Err(invalid(
+            "kktp",
+            "LMS_KKTP_INVALID",
+            "kktp harus 0-100.",
+            &kktp.to_string(),
+        ));
+    }
+    let question_count = req.question_count.unwrap_or(0);
+    if question_count < 0 {
+        return Err(invalid(
+            "question_count",
+            "LMS_QUESTION_COUNT_INVALID",
+            "question_count tidak boleh negatif.",
+            &question_count.to_string(),
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state,
+        "lms_courses",
+        course_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_COURSE_NOT_FOUND",
+            "Course tidak ditemukan.",
+        ));
+    }
+    let id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO lms_quizzes
+            (id, scope_type, scope_id, course_id, title, quiz_type, kktp, question_count)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(&title)
+    .bind(quiz_type)
+    .bind(kktp)
+    .bind(question_count)
+    .execute(&state.pool)
+    .await?;
+    let row = sqlx::query_as::<_, QuizRow>(
+        r#"
+        SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
+        FROM lms_quizzes WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trims_and_bounds_text() {
+        assert_eq!(clean_text("  Materi 1 ", 120), Some("Materi 1".to_string()));
+        assert_eq!(clean_text("   ", 120), None);
+        assert_eq!(clean_text(&"a".repeat(121), 120), None);
+    }
+
+    #[test]
+    fn rejects_non_object_json() {
+        assert!(parse_json_object(Some(serde_json::json!([1, 2])), "content").is_err());
+        assert!(parse_json_object(None, "content").unwrap().is_object());
+    }
+}

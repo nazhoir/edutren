@@ -1,0 +1,423 @@
+use axum::{
+    extract::{FromRequestParts, Request, State},
+    http::{HeaderMap, request::Parts},
+    middleware::Next,
+    response::Response,
+};
+use jsonwebtoken::{DecodingKey, Validation, decode};
+use postren_shared::{AppError, ModuleCode};
+use serde::{Deserialize, Serialize};
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{
+    registry::ScopeType,
+    state::{AppState, WorkspaceEntitlement},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ContextScopeType {
+    Foundation,
+    Institution,
+    Guardian,
+    Student,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JwtClaims {
+    pub sub: Uuid,
+    pub ctx_type: Option<ContextScopeType>,
+    pub ctx_id: Option<Uuid>,
+    pub foundation_id: Option<Uuid>,
+    pub institution_id: Option<Uuid>,
+    pub role_code: Option<String>,
+    #[serde(default)]
+    pub is_superadmin: bool,
+    pub exp: usize,
+    pub iat: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthContext {
+    pub user_id: Uuid,
+    pub ctx_type: Option<ContextScopeType>,
+    pub ctx_id: Option<Uuid>,
+    pub foundation_id: Option<Uuid>,
+    pub institution_id: Option<Uuid>,
+    pub role_code: Option<String>,
+    /// Admin global instalasi (pemilik instance open-source).
+    pub is_superadmin: bool,
+    pub client_platform: ClientPlatform,
+    pub brand_app_id: Option<String>,
+    pub client_ip: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+impl AuthContext {
+    /// Hanya admin global instalasi (pemilik instance) yang boleh mengubah
+    /// penempatan modul, binary server, atau me-restart layanan.
+    pub fn require_superadmin(&self) -> Result<(), AppError> {
+        if self.is_superadmin {
+            return Ok(());
+        }
+        Err(AppError::forbidden(
+            "SUPERADMIN_ONLY",
+            None,
+            "Hanya admin global yang dapat mengubah pengaturan server.",
+        ))
+    }
+
+    pub fn active_module_scope(&self) -> Result<(ScopeType, Uuid), AppError> {
+        if let Some(iid) = self.institution_id {
+            return Ok((ScopeType::Institution, iid));
+        }
+        if let Some(fid) = self.foundation_id {
+            return Ok((ScopeType::Foundation, fid));
+        }
+        Err(AppError::bad_request(
+            "NO_ACTIVE_WORKSPACE",
+            "Pilih atau buat ruang kerja Yayasan/Lembaga terlebih dahulu.",
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientPlatform {
+    Web,
+    Android,
+    Ios,
+}
+
+impl ClientPlatform {
+    pub fn from_headers(headers: &HeaderMap) -> Self {
+        match headers
+            .get("x-client-platform")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("android") => Self::Android,
+            Some("ios") => Self::Ios,
+            _ => Self::Web,
+        }
+    }
+
+    pub fn is_mobile(self) -> bool {
+        matches!(self, Self::Android | Self::Ios)
+    }
+}
+
+impl FromRequestParts<AppState> for AuthContext {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let auth_header = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| {
+                AppError::unauthorized("MISSING_AUTH_HEADER", "Header Authorization diperlukan.")
+            })?;
+
+        let token = auth_header.strip_prefix("Bearer ").ok_or_else(|| {
+            AppError::unauthorized("INVALID_AUTH_SCHEME", "Format Authorization harus Bearer.")
+        })?;
+
+        let decoded = decode::<JwtClaims>(
+            token,
+            &DecodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
+            &Validation::default(),
+        )
+        .map_err(|_| {
+            AppError::unauthorized(
+                "INVALID_OR_EXPIRED_TOKEN",
+                "Token akses tidak valid atau sudah kedaluwarsa.",
+            )
+        })?;
+
+        let client_platform = ClientPlatform::from_headers(&parts.headers);
+        let brand_app_id = parts
+            .headers
+            .get("x-tenant-brand-id")
+            .or_else(|| parts.headers.get("x-brand-app-id"))
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+
+        // Client address for the audit trail (BR-GOV-02, NFR-INT-04). A proxy header wins
+        // over the socket peer because the server usually sits behind Caddy.
+        let client_ip = parts
+            .headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next())
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .or_else(|| {
+                parts
+                    .headers
+                    .get("x-real-ip")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string)
+            })
+            .or_else(|| {
+                parts
+                    .extensions
+                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+                    .map(|info| info.0.ip().to_string())
+            });
+        let user_agent = parts
+            .headers
+            .get(axum::http::header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+
+        let ctx = AuthContext {
+            user_id: decoded.claims.sub,
+            ctx_type: decoded.claims.ctx_type,
+            ctx_id: decoded.claims.ctx_id,
+            foundation_id: decoded.claims.foundation_id,
+            institution_id: decoded.claims.institution_id,
+            role_code: decoded.claims.role_code,
+            is_superadmin: decoded.claims.is_superadmin,
+            client_platform,
+            brand_app_id,
+            client_ip,
+            user_agent,
+        };
+
+        // Enforce paid Mobile App & Custom Branding lock when accessing from Android/iOS (BR-MOD-04, BR-MOD-05)
+        if ctx.client_platform.is_mobile()
+            && let Ok((scope_type, scope_id)) = ctx.active_module_scope()
+        {
+            let ent = load_entitlement(state, scope_type, scope_id).await?;
+            if !ent.mobile_app_enabled {
+                return Err(AppError::forbidden(
+                    "MOBILE_SUBSCRIPTION_REQUIRED",
+                    Some("BR-MOD-04"),
+                    "Organisasi ini belum mengaktifkan langganan Mobile App. Silakan gunakan Desktop Web Browser (Gratis).",
+                ));
+            }
+            if let Some(ref req_brand) = ctx.brand_app_id {
+                let matched = ent.brand_slug.as_deref() == Some(req_brand.as_str());
+                if !matched {
+                    return Err(AppError::forbidden(
+                        "BRAND_TENANT_MISMATCH",
+                        Some("BR-MOD-05"),
+                        "Aplikasi Custom Branding ini terkunci untuk institusi pemiliknya.",
+                    ));
+                }
+            }
+        }
+
+        Ok(ctx)
+    }
+}
+
+/// Role tokens for sensitive actions (FR-CORE-01). A role code matches when it contains
+/// any listed token, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` both satisfy `ADMIN`.
+pub const ADMIN_ROLES: &[&str] = &["ADMIN"];
+pub const FINANCE_ROLES: &[&str] = &[
+    "ADMIN",
+    "TREASURER",
+    "FINANCE",
+    "BENDAHARA",
+    "CASHIER",
+    "KASIR",
+];
+pub const HR_ROLES: &[&str] = &["ADMIN", "HR", "SDM", "HEAD", "KEPALA"];
+pub const ACADEMIC_ROLES: &[&str] = &["ADMIN", "TEACHER", "GURU", "HEAD", "KEPALA", "STAFF"];
+
+/// Peran yang hanya boleh memakai kanal PPDB/PSB (pendaftar), bukan modul ERP.
+/// Admin dapat menaikkan perannya lewat menu Pengguna.
+pub const RESTRICTED_ROLES: &[&str] = &["PPDB_APPLICANT"];
+
+pub fn has_restricted_role(auth: &AuthContext) -> bool {
+    auth.role_code
+        .as_deref()
+        .map(str::to_ascii_uppercase)
+        .is_some_and(|role| RESTRICTED_ROLES.iter().any(|token| role.contains(token)))
+}
+
+/// Portal contexts (guardian and student) never reach staff-only actions, whatever
+/// their role code says.
+pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppError> {
+    // Admin global mengelola instance dan tidak selalu punya peran di ruang kerja.
+    if auth.is_superadmin {
+        return Ok(());
+    }
+    if matches!(
+        auth.ctx_type,
+        Some(ContextScopeType::Guardian | ContextScopeType::Student)
+    ) {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Konteks wali atau siswa tidak dapat menjalankan aksi ini.",
+        ));
+    }
+    let role = auth
+        .role_code
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    if allowed.iter().any(|token| role.contains(token)) {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "ROLE_NOT_ALLOWED",
+        Some("FR-CORE-01"),
+        "Peran Anda tidak memiliki izin untuk aksi ini.",
+    ))
+}
+
+async fn fetch_entitlement_row(
+    state: &AppState,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+) -> Result<Option<WorkspaceEntitlement>, AppError> {
+    let row = sqlx::query(
+        r#"
+        SELECT e.mobile_app_enabled, e.custom_branding_enabled, e.plan_type,
+               e.max_paid_modules, e.valid_until, b.brand_slug
+        FROM core_workspace_entitlements e
+        LEFT JOIN core_mobile_brand_configs b
+            ON b.scope_type = e.scope_type AND b.scope_id = e.scope_id
+        WHERE e.scope_type = $1 AND e.scope_id = $2
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    Ok(row.map(|r| {
+        let valid_until: Option<chrono::DateTime<chrono::Utc>> = r.get("valid_until");
+        let plan_type: String = r.get("plan_type");
+        let expired = valid_until.is_some_and(|until| until < chrono::Utc::now())
+            && !matches!(plan_type.as_str(), "ONE_APP_FREE" | "SELF_HOSTED_CE");
+        if expired {
+            // An expired paid plan falls back to the free tier (BR-MOD-03).
+            return WorkspaceEntitlement {
+                mobile_app_enabled: false,
+                custom_branding_enabled: false,
+                plan_type: "ONE_APP_FREE".to_string(),
+                max_paid_modules: 1,
+                brand_slug: r.get("brand_slug"),
+            };
+        }
+        WorkspaceEntitlement {
+            mobile_app_enabled: r.get("mobile_app_enabled"),
+            custom_branding_enabled: r.get("custom_branding_enabled"),
+            plan_type,
+            max_paid_modules: r.get("max_paid_modules"),
+            brand_slug: r.get("brand_slug"),
+        }
+    }))
+}
+
+pub async fn load_entitlement(
+    state: &AppState,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+) -> Result<WorkspaceEntitlement, AppError> {
+    if let Some(cached) = state.entitlements.get(&(scope_type, scope_id)).await {
+        return Ok(cached);
+    }
+
+    let own = fetch_entitlement_row(state, scope_type, scope_id).await?;
+
+    // A MANAGED unit inherits the Yayasan subscription and white-label brand, so the
+    // brand lock never rejects the unit's own parent app (BR-MOD-05, TC-MOD-04).
+    let parent = if scope_type == ScopeType::Institution {
+        let foundation_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT foundation_id FROM core_institutions WHERE id = $1 AND governance_mode = 'MANAGED'",
+        )
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .flatten();
+        match foundation_id {
+            Some(fid) => fetch_entitlement_row(state, ScopeType::Foundation, fid).await?,
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let ent = match (own, parent) {
+        (Some(mut own), Some(parent)) => {
+            if own.brand_slug.is_none() {
+                own.brand_slug = parent.brand_slug;
+            }
+            own
+        }
+        (Some(own), None) => own,
+        (None, Some(parent)) => parent,
+        (None, None) => WorkspaceEntitlement {
+            mobile_app_enabled: false,
+            custom_branding_enabled: false,
+            plan_type: "ONE_APP_FREE".to_string(),
+            max_paid_modules: 1,
+            brand_slug: None,
+        },
+    };
+
+    state
+        .entitlements
+        .insert((scope_type, scope_id), ent.clone())
+        .await;
+    Ok(ent)
+}
+
+/// Middleware helper that protects any module's routes by checking L1 Moka cache (NFR-SEC-02).
+pub async fn module_guard(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    module: ModuleCode,
+    req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    if has_restricted_role(&auth) {
+        return Err(AppError::forbidden(
+            "MODULE_ACCESS_RESTRICTED",
+            Some("FR-CORE-01"),
+            "Akun pendaftaran hanya dapat mengakses layanan PPDB/PSB. Minta admin menaikkan peran Anda.",
+        ));
+    }
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let enabled = state
+        .modules
+        .get_enabled_modules(scope_type, scope_id)
+        .await?;
+
+    if !enabled.contains(&module) {
+        return Err(AppError::forbidden(
+            "MODULE_NOT_ENABLED",
+            Some("NFR-SEC-02"),
+            format!(
+                "Modul '{}' belum diaktifkan pada ruang kerja ini. Aktifkan melalui menu Apps.",
+                module.as_str()
+            ),
+        ));
+    }
+
+    // Ruang kerja lama bisa punya modul aktif tanpa prasyarat (data pra-BR-MOD-01).
+    // Pasang otomatis di sini agar endpoint tetap jalan, bukan error database.
+    if module
+        .depends_on()
+        .iter()
+        .any(|dependency| !enabled.contains(dependency))
+    {
+        state
+            .modules
+            .install_module(scope_type, scope_id, module, auth.user_id)
+            .await?;
+    }
+
+    Ok(next.run(req).await)
+}

@@ -176,6 +176,13 @@ pub async fn pay(
             "Klaim sudah dibayar.",
         ));
     }
+    if claim.status == "REIMBURSED_IN_PAYROLL" {
+        return Err(AppError::conflict(
+            "REIMBURSED_IN_PAYROLL",
+            Some("BR-FIN-03"),
+            "Klaim sudah diganti lewat slip gaji.",
+        ));
+    }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(

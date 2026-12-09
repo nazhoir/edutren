@@ -40,7 +40,7 @@ L.append(f"| Endpoint tulis **tanpa** guard peran | {len(writes)-len(guarded)} |
 L.append(f"| Endpoint tulis yang mencatat audit | {len(audited)} |")
 L.append(f"| Endpoint terautentikasi tanpa pemeriksaan scope | {len(noscope)} |")
 L.append("")
-L.append("Endpoint terautentikasi tanpa pemeriksaan scope: " + ", ".join(f"`{r['method']} {r['prefix']}{r['path']}`" for r in noscope) + ".\n")
+L.append("Endpoint terautentikasi tanpa pemeriksaan scope: " + (", ".join(f"`{r['method']} {r['prefix']}{r['path']}`" for r in noscope) if noscope else "tidak ada") + ".\n")
 L.append("## Rekap per prefix\n")
 L.append("| Prefix | Total | Tulis | Tulis ber-guard | Tulis beraudit |")
 L.append("|---|---:|---:|---:|---:|")

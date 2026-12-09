@@ -57,13 +57,13 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-030 | Worker outbox | P0 | L | C-03 | T-000 | DONE |
 | T-031 | Penyelesaian approval per modul | P0 | L | C-03 | T-030 | DONE |
 | T-032 | Kategori wajib, larangan self-approval | P0 | M | C-03 | T-010 | DONE |
-| T-033 | Status klaim biaya dan reimburse payroll | P0 | M | C-03, H-11 | T-031 | TODO |
+| T-033 | Status klaim biaya dan reimburse payroll | P0 | M | C-03, H-11 | T-031 | DONE |
 | T-034 | Pembatalan approval (CANCELLED) | P2 | S | C-03 | T-032 | DONE |
 | T-035 | Keputusan cuti: guard, state, self-approval | P0 | M | C-03, C-06 | T-010 | DONE |
-| T-040 | Pembayaran tagihan atomik dan tabel pembayaran | P0 | L | C-06, M-15 | T-012 | TODO |
-| T-041 | Guard, audit, dan akses wali pada tagihan | P0 | M | C-06 | T-012 | TODO |
-| T-042 | Mandat auto-debit | P0 | M | C-06 | T-040 | TODO |
-| T-043 | Pembatalan tagihan dan credit note | P1 | M | M-14 | T-040 | TODO |
+| T-040 | Pembayaran tagihan atomik dan tabel pembayaran | P0 | L | C-06, M-15 | T-012 | DONE |
+| T-041 | Guard, audit, dan akses wali pada tagihan | P0 | M | C-06 | T-012 | DONE |
+| T-042 | Mandat auto-debit | P0 | M | C-06 | T-040 | DONE |
+| T-043 | Pembatalan tagihan dan credit note | P1 | M | M-14 | T-040 | DONE |
 | T-044 | Single Invoice dan split ledger | P2 | XL | M-14 | T-040 | TODO |
 | T-045 | Adapter gateway VA/QRIS | P1 | XL | H-05 | T-040 | TODO |
 | T-046 | Harga POS dari master, jurnal, void | P1 | L | H-13 | T-012 | TODO |
@@ -319,6 +319,7 @@ Fakta dasar:
 - **Langkah**: lengkapi status (PENDING → APPROVED → PAID | REJECTED) via T-031; payroll menjumlahkan klaim yang belum dibayar tetapi berstatus `APPROVED` dan menandainya `REIMBURSED_IN_PAYROLL` agar tidak dibayar dua kali; `pay` mencatat jurnal (T-092).
 - **Kriteria penerimaan**: klaim disetujui muncul pada slip bulan berjalan tepat sekali; membayar manual setelah masuk slip ditolak.
 
+- **Hasil 2026-12-09**: `mod_payroll::create_payslip` mengunci klaim `APPROVED` periode itu (`FOR UPDATE`), menjumlahkannya, lalu menandai `REIMBURSED_IN_PAYROLL` dalam transaksi yang sama; `expenses.pay` menolak klaim bertanda itu (409 `REIMBURSED_IN_PAYROLL`). Migrasi `20261210000015` melebarkan kolom status ke `VARCHAR(32)`. Gate: `cargo test --workspace -j 1` 162 passed, 0 failed (122 suite).
 ### T-034 · Pembatalan approval (P2, S)
 - **Langkah**: endpoint `POST /approvals/{id}/cancel` oleh pengaju saat `PENDING`/`REVISION_REQUESTED`; tambahkan `CANCELLED` ke CHECK constraint melalui migrasi; audit.
 - **Kriteria penerimaan**: transisi `PENDING → CANCELLED` bekerja; tidak bisa diputuskan setelah dibatalkan.
@@ -344,19 +345,23 @@ Fakta dasar: `record_payment` membaca `paid_minor` melalui pool tanpa kunci, men
   3. Pertahankan `OVERPAYMENT`/`ALREADY_PAID`. Middleware sudah mewajibkan `Idempotency-Key` pada `POST …/pay` (`idempotency.rs: key_required`), tetapi dua key berbeda untuk tagihan yang sama tetap dapat saling menimpa; kunci baris `FOR UPDATE` menutup celah itu.
 - **Kriteria penerimaan**: 20 pembayaran paralel yang jumlahnya sama dengan total → status `PAID` dengan `paid_minor = total`, tidak ada selisih; pembayaran ulang dengan key sama mengembalikan hasil awal.
 
+- **Hasil 2026-12-09**: Migrasi `20261210000014` membuat `mod_invoice_payments` (RLS, unik `(invoice_id, idempotency_key)`); `record_payment_in_tx` mengunci invoice `FOR UPDATE`, menambah `paid_minor` relatif, dan key yang sama mengembalikan hasil awal; `pay` meneruskan header `Idempotency-Key`. Gate: `cargo test --workspace -j 1` 162 passed, 0 failed (122 suite).
 ### T-041 · Guard, audit, dan akses wali pada tagihan (P0, M)
 - **Langkah**: `create`/`pay` → `FinanceWrite` (T-012); audit untuk `create` dan `pay` (sudah ada di `record_payment`); wali (konteks `GUARDIAN`) hanya `GET` tagihan anaknya (T-016); `GET /invoicing` memakai paginasi keyset (T-103).
 - **Kriteria penerimaan**: wali tidak dapat memanggil `pay` atau melihat tagihan anak lain.
 
+- **Hasil 2026-12-09**: `create`/`pay` memakai `FinanceWrite` (sudah) dan audit `INVOICE_CREATED`/`PAYMENT_RECORDED`; rute portal `GET /portal/invoicing` hanya menampilkan tagihan anak dari `core_guardianships`; wali ditolak `require_permission` untuk rute staf. Paginasi keyset daftar tagihan diserahkan ke T-103 (WP-2.4). Gate: `cargo test --workspace -j 1` 162 passed, 0 failed (122 suite).
 ### T-042 · Mandat auto-debit (P0, M)
 - **Lokasi**: `mod-wallet/src/lib.rs` (`auto_debit`, ±870).
 - **Langkah**: tabel `mod_wallet_mandates` (wallet, wali yang menyetujui, batas per periode, aktif/nonaktif, kedaluwarsa); `auto_debit` memerlukan mandat aktif, `FinanceWrite`, invoice ber-scope milik pemegang dompet; hapus argumen `Some(AuthorizationMethod::Card)` yang menyiratkan verifikasi kartu yang tidak terjadi (mandat sebagai otorisasi); pembayaran memakai T-040.
 - **Kriteria penerimaan**: tanpa mandat → 403 `MANDATE_REQUIRED`; dengan mandat, debit dompet dan pencatatan pembayaran satu transaksi (gagal salah satu = rollback keduanya).
 
+- **Hasil 2026-12-09**: Migrasi `20261210000014` membuat `mod_wallet_mandates` (RLS); `POST /wallet/{id}/mandates` + revoke; `auto_debit` menolak tanpa mandat aktif (403 `MANDATE_REQUIRED`), menegakkan batas periode (`MANDATE_LIMIT_EXCEEDED`), memakai `FinanceWrite` dan invoice ber-scope, lalu debit dompet + pencatatan pembayaran dalam satu transaksi (tanpa `AuthorizationMethod::Card`). Gate: `cargo test --workspace -j 1` 162 passed, 0 failed (122 suite).
 ### T-043 · Pembatalan tagihan dan credit note (P1, M) — BR-FIN-01
 - **Langkah**: status `VOID`/`CREDITED` pada `mod_invoices` (migrasi); endpoint pembatalan dengan approval; pengembalian dana ke dompet lewat transaksi `REVERSAL` (tipe sudah ada di `mod_wallet_transactions`).
 - **Kriteria penerimaan**: tagihan lunas tidak dapat dihapus/diubah nominalnya; koreksi hanya lewat credit note yang tercatat.
 
+- **Hasil 2026-12-09**: Migrasi `20261210000014` menambah status `VOID`/`CREDITED`, kolom `voided_at`/`void_reason`, dan `mod_invoice_adjustments` (RLS). `POST /invoicing/{id}/void` (belum dibayar) dan `/credit-notes` membuat penyesuaian `PENDING` + approval kategori `INVOICE_ADJUSTMENT`; worker outbox menerapkan lewat `apply_adjustment_decision`; credit note dengan `refund_wallet_id` mengembalikan dana lewat `REVERSAL`. Tagihan lunas tidak dapat dibatalkan langsung. Gate: `cargo test --workspace -j 1` 162 passed, 0 failed (122 suite).
 ### T-044 · Single Invoice dan split ledger (P2, XL) — BR-FIN-02
 - **Langkah**: rancang dulu (dokumen desain): tagihan induk tingkat yayasan dengan alokasi per institusi (`mod_invoice_allocations`), pembayaran tunggal memecah penerimaan kas ke buku masing-masing unit. Pecah menjadi subtugas setelah desain disetujui.
 - **Kriteria penerimaan**: dokumen desain disetujui dan subtugas dibuat.

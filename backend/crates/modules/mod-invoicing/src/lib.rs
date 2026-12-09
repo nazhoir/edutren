@@ -1,6 +1,7 @@
 use axum::{
     Json, Router,
     extract::{Path, State},
+    http::HeaderMap,
     routing::{get, post},
 };
 use postren_core::permissions::{Permission, require_permission};
@@ -26,6 +27,20 @@ pub struct CreateRequest {
 pub struct PayRequest {
     pub channel: String,
     pub amount_minor: i64,
+    pub reference: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VoidRequest {
+    pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreditNoteRequest {
+    pub amount_minor: i64,
+    pub reason: String,
+    /// Dompet tujuan pengembalian dana; bila kosong dana tidak kembali otomatis.
+    pub refund_wallet_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -54,6 +69,13 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/{id}/ledger", get(ledger))
         .route("/{id}/pay", post(pay))
+        .route("/{id}/void", post(void_invoice))
+        .route("/{id}/credit-notes", post(credit_note))
+}
+
+/// Rute portal wali (T-041): hanya tagihan anak dari wali pemanggil.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/", get(portal_list))
 }
 
 pub async fn list(
@@ -71,6 +93,37 @@ pub async fn list(
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Tagihan milik anak dari wali pada token (T-041). Wali tidak pernah melihat
+/// tagihan siswa lain karena identitas anak diambil dari `core_guardianships`.
+pub async fn portal_list(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<InvoiceRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let guardian = auth.current_person(&state.pool).await?;
+    let rows = sqlx::query_as::<_, InvoiceRow>(
+        r#"
+        SELECT i.id, i.scope_type, i.scope_id, i.invoice_number, i.student_id,
+               i.total_minor, i.paid_minor, i.status, i.channel, i.created_at
+        FROM mod_invoices i
+        JOIN mod_students s ON s.id = i.student_id
+        WHERE i.scope_type = $1 AND i.scope_id = $2
+          AND s.person_id IN (
+              SELECT student_person_id FROM core_guardianships
+              WHERE guardian_person_id = $3
+          )
+        ORDER BY i.created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(guardian)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(rows)))
@@ -178,6 +231,24 @@ pub async fn create(
         .execute(&mut *tx)
         .await?;
     }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_invoices",
+            entity_id: id,
+            action: "INVOICE_CREATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "total_minor": total,
+                "student_id": req.student_id,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
     tx.commit().await?;
 
     let row = fetch_invoice(&state, id).await?;
@@ -188,20 +259,59 @@ pub async fn pay(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    let row = record_payment(&state, &auth, id, &req.channel, req.amount_minor).await?;
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::now_v7().to_string());
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = record_payment_in_tx(
+        &mut tx,
+        &auth,
+        id,
+        &req.channel,
+        req.amount_minor,
+        &key,
+        req.reference.as_deref(),
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Records a payment. Other modules call this for wallet auto-debit and POS settlement.
+/// Records a payment in its own transaction. Other modules call this for
+/// wallet auto-debit and POS settlement.
 pub async fn record_payment(
     state: &AppState,
     auth: &AuthContext,
     id: Uuid,
     channel: &str,
     amount_minor: i64,
+) -> Result<InvoiceRow, AppError> {
+    let key = Uuid::now_v7().to_string();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = record_payment_in_tx(&mut tx, auth, id, channel, amount_minor, &key, None).await?;
+    tx.commit().await?;
+    Ok(row)
+}
+
+/// T-040: mengunci baris tagihan, memeriksa ulang sisa, lalu menambah
+/// `paid_minor` secara relatif. `idempotency_key` yang sama mengembalikan hasil
+/// awal tanpa menagih dua kali.
+pub async fn record_payment_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    channel: &str,
+    amount_minor: i64,
+    idempotency_key: &str,
+    reference: Option<&str>,
 ) -> Result<InvoiceRow, AppError> {
     if amount_minor <= 0 {
         return Err(AppError::bad_request(
@@ -216,13 +326,46 @@ pub async fn record_payment(
             "Kanal harus CASH, VA, QRIS, atau WALLET.",
         ));
     }
+    let idempotency_key = idempotency_key.trim();
+    if idempotency_key.is_empty() || idempotency_key.len() > 120 {
+        return Err(AppError::bad_request(
+            "INVALID_IDEMPOTENCY_KEY",
+            "Idempotency-Key wajib 1-120 karakter.",
+        ));
+    }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let invoice = fetch_invoice(state, id).await?;
-    if invoice.scope_mismatch(scope_type.as_str(), scope_id) {
-        return Err(AppError::not_found(
-            "INVOICE_NOT_FOUND",
-            "Tagihan tidak ditemukan.",
+    let invoice = sqlx::query_as::<_, InvoiceRow>(
+        r#"
+        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
+        FROM mod_invoices
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("INVOICE_NOT_FOUND", "Tagihan tidak ditemukan."))?;
+
+    let replayed: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM mod_invoice_payments WHERE invoice_id = $1 AND idempotency_key = $2",
+    )
+    .bind(id)
+    .bind(idempotency_key)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if replayed.is_some() {
+        return Ok(invoice);
+    }
+
+    if matches!(invoice.status.as_str(), "VOID" | "CREDITED") {
+        return Err(AppError::conflict(
+            "INVOICE_NOT_PAYABLE",
+            None,
+            "Tagihan yang dibatalkan atau dikreditkan tidak dapat dibayar.",
         ));
     }
     if invoice.paid_minor >= invoice.total_minor {
@@ -245,16 +388,372 @@ pub async fn record_payment(
     } else {
         "PARTIAL"
     };
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
-        "UPDATE mod_invoices SET paid_minor = $1, status = $2, channel = $3 WHERE id = $4 AND scope_type = $5 AND scope_id = $6",
+        r#"
+        INSERT INTO mod_invoice_payments
+            (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
     )
-    .bind(new_paid)
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(amount_minor)
+    .bind(&channel)
+    .bind(reference)
+    .bind(idempotency_key)
+    .bind(auth.user_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        r#"
+        UPDATE mod_invoices SET paid_minor = paid_minor + $1, status = $2, channel = $3
+        WHERE id = $4 AND scope_type = $5 AND scope_id = $6
+        "#,
+    )
+    .bind(amount_minor)
     .bind(status)
     .bind(&channel)
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    AuditRecorder::record(
+        tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_invoices",
+            entity_id: id,
+            action: "PAYMENT_RECORDED",
+            before_state: AuditRecorder::to_json_opt(Some(&invoice)),
+            after_state: Some(serde_json::json!({
+                "paid_minor": new_paid,
+                "status": status,
+                "channel": channel,
+                "amount_minor": amount_minor,
+                "reference": reference,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+
+    Ok(InvoiceRow {
+        paid_minor: new_paid,
+        status: status.to_string(),
+        channel: Some(channel),
+        ..invoice
+    })
+}
+
+/// T-043: pembatalan tagihan belum dibayar. Berlaku setelah approval.
+pub async fn void_invoice(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<VoidRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    let reason = req.reason.trim();
+    if reason.is_empty() {
+        return Err(AppError::bad_request(
+            "REASON_REQUIRED",
+            "Alasan pembatalan wajib diisi.",
+        ));
+    }
+    let invoice = get_invoice(&state, &auth, id).await?;
+    if invoice.paid_minor > 0 {
+        return Err(AppError::conflict(
+            "CREDIT_NOTE_REQUIRED",
+            Some("BR-FIN-01"),
+            "Tagihan yang sudah dibayar hanya dapat dikoreksi lewat credit note.",
+        ));
+    }
+    if !matches!(invoice.status.as_str(), "UNPAID" | "PARTIAL") {
+        return Err(AppError::conflict(
+            "INVOICE_NOT_VOIDABLE",
+            Some("BR-FIN-01"),
+            "Status tagihan ini tidak dapat dibatalkan.",
+        ));
+    }
+    let adjustment_id = insert_adjustment(&state, &auth, id, "VOID", None, reason, None).await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "adjustment_id": adjustment_id,
+        "status": "PENDING",
+    }))))
+}
+
+/// T-043: credit note untuk tagihan yang sudah dibayar. Berlaku setelah approval.
+pub async fn credit_note(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreditNoteRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    let reason = req.reason.trim();
+    if reason.is_empty() {
+        return Err(AppError::bad_request(
+            "REASON_REQUIRED",
+            "Alasan credit note wajib diisi.",
+        ));
+    }
+    if req.amount_minor <= 0 {
+        return Err(AppError::bad_request(
+            "INVALID_CREDIT_AMOUNT",
+            "Jumlah credit note harus positif.",
+        ));
+    }
+    let invoice = get_invoice(&state, &auth, id).await?;
+    if req.amount_minor > invoice.paid_minor {
+        return Err(AppError::bad_request(
+            "CREDIT_EXCEEDS_PAID",
+            "Credit note melebihi jumlah yang sudah dibayar.",
+        ));
+    }
+    if let Some(wallet_id) = req.refund_wallet_id {
+        let (scope_type, scope_id) = auth.active_module_scope()?;
+        let wallet: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(wallet_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if wallet.is_none() {
+            return Err(AppError::not_found(
+                "WALLET_NOT_FOUND",
+                "Dompet pengembalian tidak ditemukan.",
+            ));
+        }
+    }
+    let adjustment_id = insert_adjustment(
+        &state,
+        &auth,
+        id,
+        "CREDIT_NOTE",
+        Some(req.amount_minor),
+        reason,
+        req.refund_wallet_id,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "adjustment_id": adjustment_id,
+        "status": "PENDING",
+    }))))
+}
+
+async fn insert_adjustment(
+    state: &AppState,
+    auth: &AuthContext,
+    invoice_id: Uuid,
+    kind: &str,
+    amount_minor: Option<i64>,
+    reason: &str,
+    refund_wallet_id: Option<Uuid>,
+) -> Result<Uuid, AppError> {
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let pending: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM mod_invoice_adjustments WHERE invoice_id = $1 AND status = 'PENDING' LIMIT 1",
+    )
+    .bind(invoice_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if pending.is_some() {
+        return Err(AppError::conflict(
+            "ADJUSTMENT_PENDING",
+            None,
+            "Tagihan ini masih punya penyesuaian yang menunggu keputusan.",
+        ));
+    }
+    sqlx::query(
+        r#"
+        INSERT INTO mod_invoice_adjustments
+            (id, invoice_id, kind, amount_minor, reason, refund_wallet_id, requested_by_user_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(id)
+    .bind(invoice_id)
+    .bind(kind)
+    .bind(amount_minor)
+    .bind(reason)
+    .bind(refund_wallet_id)
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let approval_id = mod_approvals::issue_request_with_category(
+        state,
+        auth,
+        "invoicing",
+        id,
+        "ADJUSTMENT",
+        None,
+        amount_minor,
+    )
+    .await?;
+    sqlx::query("UPDATE mod_invoice_adjustments SET approval_id = $1 WHERE id = $2")
+        .bind(approval_id)
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+    Ok(id)
+}
+
+#[derive(Debug, FromRow)]
+struct AdjustmentRow {
+    invoice_id: Uuid,
+    kind: String,
+    amount_minor: Option<i64>,
+    refund_wallet_id: Option<Uuid>,
+    reason: String,
+    status: String,
+}
+
+/// T-043: menerapkan keputusan approval ke penyesuaian tagihan. Idempoten —
+/// hanya baris `PENDING` yang berubah. Mengembalikan `true` bila ada efek.
+pub async fn apply_adjustment_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    adjustment_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    if !matches!(decision, "APPROVED" | "REJECTED") {
+        return Ok(false);
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row: Option<AdjustmentRow> = sqlx::query_as(
+        r#"
+        SELECT a.invoice_id, a.kind, a.amount_minor, a.refund_wallet_id, a.reason, a.status
+        FROM mod_invoice_adjustments a
+        JOIN mod_invoices i ON i.id = a.invoice_id
+        WHERE a.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
+        FOR UPDATE OF a
+        "#,
+    )
+    .bind(adjustment_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(AdjustmentRow {
+        invoice_id,
+        kind,
+        amount_minor,
+        refund_wallet_id,
+        reason,
+        status,
+    }) = row
+    else {
+        return Ok(false);
+    };
+    if status != "PENDING" {
+        return Ok(false);
+    }
+
+    if decision == "REJECTED" {
+        sqlx::query("UPDATE mod_invoice_adjustments SET status = 'REJECTED' WHERE id = $1")
+            .bind(adjustment_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        return Ok(true);
+    }
+
+    let (paid_minor, total_minor): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT paid_minor, total_minor FROM mod_invoices
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(invoice_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let new_paid = match kind.as_str() {
+        "VOID" => {
+            if paid_minor > 0 {
+                return Err(AppError::conflict(
+                    "CREDIT_NOTE_REQUIRED",
+                    Some("BR-FIN-01"),
+                    "Tagihan sudah dibayar saat pembatalan disetujui.",
+                ));
+            }
+            sqlx::query(
+                r#"
+                UPDATE mod_invoices
+                SET status = 'VOID', voided_at = NOW(), void_reason = $1
+                WHERE id = $2 AND scope_type = $3 AND scope_id = $4
+                "#,
+            )
+            .bind(&reason)
+            .bind(invoice_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .execute(&mut *tx)
+            .await?;
+            0
+        }
+        "CREDIT_NOTE" => {
+            let amount = amount_minor.unwrap_or_default();
+            if amount > paid_minor {
+                return Err(AppError::conflict(
+                    "CREDIT_EXCEEDS_PAID",
+                    Some("BR-FIN-01"),
+                    "Nilai credit note melebihi pembayaran yang tercatat.",
+                ));
+            }
+            let new_paid = paid_minor - amount;
+            let status = if new_paid == 0 {
+                "CREDITED"
+            } else if new_paid >= total_minor {
+                "PAID"
+            } else {
+                "PARTIAL"
+            };
+            sqlx::query(
+                r#"
+                UPDATE mod_invoices SET paid_minor = $1, status = $2
+                WHERE id = $3 AND scope_type = $4 AND scope_id = $5
+                "#,
+            )
+            .bind(new_paid)
+            .bind(status)
+            .bind(invoice_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .execute(&mut *tx)
+            .await?;
+            if let Some(wallet_id) = refund_wallet_id {
+                refund_wallet(
+                    &mut tx,
+                    scope_type.as_str(),
+                    scope_id,
+                    wallet_id,
+                    amount,
+                    invoice_id,
+                )
+                .await?;
+            }
+            new_paid
+        }
+        _ => return Ok(false),
+    };
+
+    sqlx::query(
+        "UPDATE mod_invoice_adjustments SET status = 'APPLIED', applied_at = NOW() WHERE id = $1",
+    )
+    .bind(adjustment_id)
     .execute(&mut *tx)
     .await?;
     AuditRecorder::record(
@@ -264,25 +763,62 @@ pub async fn record_payment(
             foundation_id: auth.foundation_id,
             institution_id: auth.institution_id,
             entity_table: "mod_invoices",
-            entity_id: id,
-            action: "PAYMENT_RECORDED",
-            before_state: AuditRecorder::to_json_opt(Some(&invoice)),
-            after_state:
-                serde_json::json!({ "paid_minor": new_paid, "status": status, "channel": channel })
-                    .into(),
+            entity_id: invoice_id,
+            action: "INVOICE_ADJUSTED",
+            before_state: Some(serde_json::json!({ "paid_minor": paid_minor })),
+            after_state: Some(serde_json::json!({
+                "kind": kind,
+                "amount_minor": amount_minor,
+                "paid_minor": new_paid,
+                "reason": reason,
+            })),
             ip_address: None,
         },
     )
     .await?;
     tx.commit().await?;
-
-    fetch_invoice(state, id).await
+    Ok(true)
 }
 
-impl InvoiceRow {
-    fn scope_mismatch(&self, scope_type: &str, scope_id: Uuid) -> bool {
-        self.scope_type != scope_type || self.scope_id != scope_id
+async fn refund_wallet(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    wallet_id: Uuid,
+    amount_minor: i64,
+    invoice_id: Uuid,
+) -> Result<(), AppError> {
+    let updated = sqlx::query(
+        r#"
+        UPDATE mod_wallets SET balance_minor = balance_minor + $1
+        WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'
+        "#,
+    )
+    .bind(amount_minor)
+    .bind(wallet_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WALLET_NOT_FOUND",
+            "Dompet pengembalian tidak ditemukan atau dibekukan.",
+        ));
     }
+    sqlx::query(
+        r#"
+        INSERT INTO mod_wallet_transactions (id, wallet_id, tx_type, amount_minor, reference)
+        VALUES ($1, $2, 'REVERSAL', $3, $4)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(wallet_id)
+    .bind(amount_minor)
+    .bind(format!("CREDIT_NOTE:{invoice_id}"))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Reads an invoice that must belong to the caller's active workspace.
@@ -293,7 +829,7 @@ pub async fn get_invoice(
 ) -> Result<InvoiceRow, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let invoice = fetch_invoice(state, id).await?;
-    if invoice.scope_mismatch(scope_type.as_str(), scope_id) {
+    if invoice.scope_type != scope_type.as_str() || invoice.scope_id != scope_id {
         return Err(AppError::not_found(
             "INVOICE_NOT_FOUND",
             "Tagihan tidak ditemukan.",
@@ -347,11 +883,11 @@ mod tests {
     fn channels_are_explicit() {
         assert!(matches!(
             "QRIS".to_uppercase().as_str(),
-            "CASH" | "VA" | "QRIS"
+            "CASH" | "VA" | "QRIS" | "WALLET"
         ));
         assert!(!matches!(
             "EWALLET".to_uppercase().as_str(),
-            "CASH" | "VA" | "QRIS"
+            "CASH" | "VA" | "QRIS" | "WALLET"
         ));
     }
 }

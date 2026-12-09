@@ -85,7 +85,7 @@ Catatan jumlah: 18 Existing + 16 Partial = 34 ✓.
 |---|---|---|---|---|
 | Buat tagihan | FINANCE (rekomendasi; **kode: tanpa guard**) | siswa ada di scope | insert `mod_invoices` + item di `mod_invoice_ledgers`; nomor dari `SequenceNumberEngine` | — → `UNPAID` [F: CHECK `UNPAID/PARTIAL/PAID`] |
 | Bayar (CASH/VA/QRIS/WALLET) | FINANCE (rekomendasi; **kode: tanpa guard**) | sisa tagihan > 0, jumlah ≤ sisa | update `paid_minor`, `status`, `channel`; audit `PAYMENT_RECORDED` | `UNPAID/PARTIAL` → `PARTIAL` atau `PAID`. **Issue**: baca-lalu-tulis tanpa kunci (lost update) dan tanpa riwayat pembayaran (C-06) |
-| Auto-debit dari dompet | via `wallet` (**kode: tanpa guard dan tanpa mandat wali**) | saldo cukup | debit wallet + `record_payment` | — (C-06, T-042) |
+| Auto-debit dari dompet | via `wallet` (`FINANCE_WRITE`, mandat aktif `mod_wallet_mandates`) | saldo cukup, dalam batas periode mandat | satu transaksi: debit wallet + `mod_invoice_payments` + `paid_minor` | — (C-06, T-042) |
 
 Notifikasi kepada wali setelah pembayaran: **Missing** (tidak ada notification service).
 

@@ -14,16 +14,16 @@ Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate
 
 | Metrik | Jumlah |
 |---|---:|
-| Pasangan endpoint-method modul | 303 |
-| Memakai `AuthContext` | 297 |
+| Pasangan endpoint-method modul | 309 |
+| Memakai `AuthContext` | 303 |
 | Publik (tanpa `AuthContext`) | 6 |
-| Endpoint tulis | 179 |
-| Endpoint tulis dengan guard peran | 178 |
+| Endpoint tulis | 184 |
+| Endpoint tulis dengan guard peran | 183 |
 | Endpoint tulis **tanpa** guard peran | 1 |
-| Endpoint tulis yang mencatat audit | 6 |
-| Endpoint terautentikasi tanpa pemeriksaan scope | 4 |
+| Endpoint tulis yang mencatat audit | 9 |
+| Endpoint terautentikasi tanpa pemeriksaan scope | 0 |
 
-Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `POST /assets/{id}/loans`, `POST /assets/loans/{id}/return`, `POST /wallet/{id}/auto-debit`.
+Endpoint terautentikasi tanpa pemeriksaan scope: tidak ada.
 
 ## Rekap per prefix
 
@@ -32,7 +32,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | `/academic` | 25 | 14 | 14 | 0 |
 | `/accounting` | 9 | 5 | 5 | 0 |
 | `/appraisals` | 6 | 3 | 3 | 0 |
-| `/approvals` | 6 | 4 | 4 | 2 |
+| `/approvals` | 7 | 5 | 5 | 3 |
 | `/assets` | 6 | 4 | 4 | 0 |
 | `/attendance` | 3 | 2 | 2 | 0 |
 | `/blog` | 5 | 3 | 3 | 0 |
@@ -46,13 +46,14 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | `/id_cards` | 4 | 3 | 3 | 0 |
 | `/industry` | 9 | 5 | 5 | 0 |
 | `/inventory` | 7 | 4 | 4 | 0 |
-| `/invoicing` | 4 | 2 | 2 | 1 |
+| `/invoicing` | 6 | 4 | 4 | 2 |
 | `/journal` | 11 | 6 | 6 | 0 |
 | `/letters` | 3 | 2 | 2 | 0 |
 | `/library` | 10 | 6 | 6 | 0 |
 | `/lppm` | 10 | 6 | 6 | 0 |
 | `/payroll` | 6 | 3 | 3 | 0 |
 | `/pddikti` | 9 | 5 | 5 | 0 |
+| `/portal/invoicing` | 1 | 0 | 0 | 0 |
 | `/pos` | 2 | 1 | 1 | 0 |
 | `/public` | 3 | 0 | 0 | 0 |
 | `/public/repository` | 1 | 0 | 0 | 0 |
@@ -64,8 +65,8 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | `/student_affairs` | 14 | 8 | 8 | 0 |
 | `/students` | 3 | 2 | 2 | 0 |
 | `/teaching_modules` | 5 | 4 | 4 | 0 |
-| `/time_off` | 7 | 4 | 4 | 0 |
-| `/wallet` | 12 | 10 | 10 | 0 |
+| `/time_off` | 7 | 4 | 4 | 1 |
+| `/wallet` | 14 | 12 | 12 | 0 |
 | `/website` | 9 | 6 | 6 | 0 |
 
 ## Daftar lengkap
@@ -133,6 +134,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | POST | `/approvals/` | `create` | ROLE | ya | ya | - |
 | GET | `/approvals/categories` | `list_categories` | - | ya | - | - |
 | POST | `/approvals/categories` | `create_category` | ROLE | ya | ya | - |
+| POST | `/approvals/{id}/cancel` | `cancel` | ROLE | ya | ya | ya |
 | POST | `/approvals/{id}/decide` | `decide` | STEP | ya | ya | ya |
 | POST | `/approvals/{id}/resubmit` | `resubmit` | ROLE | ya | ya | ya |
 
@@ -142,10 +144,10 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 |---|---|---|---|---|---|---|
 | GET | `/assets/` | `list` | - | ya | - | - |
 | POST | `/assets/` | `create_asset` | ROLE | ya | ya | - |
-| POST | `/assets/loans/{id}/return` | `return_loan` | ROLE | **tidak** | ya | - |
+| POST | `/assets/loans/{id}/return` | `return_loan` | ROLE | ya | ya | - |
 | GET | `/assets/{id}/depreciation` | `depreciation` | - | ya | - | - |
-| POST | `/assets/{id}/loans` | `create_loan` | ROLE | **tidak** | ya | - |
-| POST | `/assets/{id}/tickets` | `create_ticket` | ROLE | **tidak** | ya | - |
+| POST | `/assets/{id}/loans` | `create_loan` | ROLE | ya | ya | - |
+| POST | `/assets/{id}/tickets` | `create_ticket` | ROLE | ya | ya | - |
 
 ### `/attendance`
 
@@ -320,9 +322,11 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
 |---|---|---|---|---|---|---|
 | GET | `/invoicing/` | `list` | - | ya | - | - |
-| POST | `/invoicing/` | `create` | ROLE | ya | ya | - |
+| POST | `/invoicing/` | `create` | ROLE | ya | ya | ya |
+| POST | `/invoicing/{id}/credit-notes` | `credit_note` | ROLE | ya | ya | - |
 | GET | `/invoicing/{id}/ledger` | `ledger` | - | ya | - | - |
 | POST | `/invoicing/{id}/pay` | `pay` | ROLE | ya | ya | ya |
+| POST | `/invoicing/{id}/void` | `void_invoice` | ROLE | ya | ya | - |
 
 ### `/journal`
 
@@ -402,6 +406,12 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | POST | `/pddikti/jobs/{id}/dispatch` | `dispatch_job` | ROLE | ya | ya | - |
 | GET | `/pddikti/mappings` | `list_mappings` | - | ya | - | - |
 | POST | `/pddikti/mappings` | `create_mapping` | ROLE | ya | ya | - |
+
+### `/portal/invoicing`
+
+| Method | Path | Handler | Guard | Scope | Tulis | Audit |
+|---|---|---|---|---|---|---|
+| GET | `/portal/invoicing/` | `portal_list` | ROLE | ya | - | - |
 
 ### `/pos`
 
@@ -530,7 +540,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 | POST | `/time_off/balances` | `create_balance` | ROLE | ya | ya | - |
 | GET | `/time_off/requests` | `list_requests` | - | ya | - | - |
 | POST | `/time_off/requests` | `create_request` | ROLE | ya | ya | - |
-| POST | `/time_off/requests/{id}/decide` | `decide` | ROLE | ya | ya | - |
+| POST | `/time_off/requests/{id}/decide` | `decide` | ROLE | ya | ya | ya |
 
 ### `/wallet`
 
@@ -538,10 +548,12 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `POST /assets/{id}/tickets`, `P
 |---|---|---|---|---|---|---|
 | GET | `/wallet/` | `list` | - | ya | - | - |
 | POST | `/wallet/` | `create` | ROLE | ya | ya | - |
-| POST | `/wallet/{id}/auto-debit` | `auto_debit` | ROLE | **tidak** | ya | - |
+| POST | `/wallet/{id}/auto-debit` | `auto_debit` | ROLE | ya | ya | - |
 | POST | `/wallet/{id}/debit` | `debit` | ROLE | ya | ya | - |
 | POST | `/wallet/{id}/internal-transfer` | `internal_transfer` | ROLE | ya | ya | - |
 | PATCH | `/wallet/{id}/limit` | `set_limit` | ROLE | ya | ya | - |
+| POST | `/wallet/{id}/mandates` | `create_mandate` | ROLE | ya | ya | - |
+| POST | `/wallet/{id}/mandates/{mandate_id}/revoke` | `revoke_mandate` | ROLE | ya | ya | - |
 | POST | `/wallet/{id}/pin` | `enroll_pin` | ROLE | ya | ya | - |
 | POST | `/wallet/{id}/savings` | `create_savings` | ROLE | ya | ya | - |
 | GET | `/wallet/{id}/savings/withdrawals` | `list_withdrawals` | - | ya | - | - |

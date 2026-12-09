@@ -62,6 +62,14 @@ pub struct AutoDebitRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct MandateRequest {
+    /// Wali yang menyetujui; default: orang yang terikat pada akun pemanggil.
+    pub guardian_person_id: Option<Uuid>,
+    pub period_limit_minor: i64,
+    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct WithdrawalRequest {
     pub amount_minor: i64,
     pub authorized_by: String,
@@ -138,6 +146,8 @@ pub fn router() -> Router<AppState> {
             post(withdraw_savings),
         )
         .route("/{id}/auto-debit", post(auto_debit))
+        .route("/{id}/mandates", post(create_mandate))
+        .route("/{id}/mandates/{mandate_id}/revoke", post(revoke_mandate))
 }
 
 pub async fn list(
@@ -387,30 +397,6 @@ async fn debit_in_tx(
     };
     record_tx(tx, id, "DEBIT", amount_minor, Some(&auth_reference)).await?;
     Ok(())
-}
-
-async fn debit_balance(
-    state: &AppState,
-    auth: &AuthContext,
-    id: Uuid,
-    amount_minor: i64,
-    reference: Option<&str>,
-    method: Option<AuthorizationMethod>,
-    enforce_daily_limit: bool,
-) -> Result<WalletRow, AppError> {
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    debit_in_tx(
-        &mut tx,
-        auth,
-        id,
-        amount_minor,
-        reference,
-        method,
-        enforce_daily_limit,
-    )
-    .await?;
-    tx.commit().await?;
-    fetch_wallet(state, auth, id).await
 }
 
 async fn card_is_revoked(
@@ -984,20 +970,159 @@ pub async fn auto_debit(
             "Tagihan sudah lunas.",
         ));
     }
-    let row = debit_balance(
-        &state,
+
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let mandate: Option<(Uuid, i64)> = sqlx::query_as(
+        r#"
+        SELECT id, period_limit_minor FROM mod_wallet_mandates
+        WHERE wallet_id = $1 AND active AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > NOW())
+        ORDER BY created_at LIMIT 1
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((_mandate_id, period_limit_minor)) = mandate else {
+        return Err(AppError::forbidden(
+            "MANDATE_REQUIRED",
+            Some("BR-FIN-02"),
+            "Auto-debit memerlukan mandat wali yang aktif untuk dompet ini.",
+        ));
+    };
+    let spent_this_period: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(amount_minor), 0)::bigint FROM mod_wallet_transactions
+        WHERE wallet_id = $1 AND tx_type = 'DEBIT'
+          AND reference LIKE 'INVOICE:%'
+          AND created_at >= date_trunc('month', NOW())
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if spent_this_period.saturating_add(due) > period_limit_minor {
+        return Err(AppError::forbidden(
+            "MANDATE_LIMIT_EXCEEDED",
+            Some("BR-FIN-02"),
+            "Auto-debit melewati batas mandat periode ini.",
+        ));
+    }
+
+    let reference = format!("INVOICE:{}", req.invoice_id);
+    debit_in_tx(&mut tx, &auth, id, due, Some(&reference), None, false).await?;
+    let key = format!("AUTODEBIT:{}:{}", req.invoice_id, due);
+    let paid = mod_invoicing::record_payment_in_tx(
+        &mut tx,
         &auth,
-        id,
+        req.invoice_id,
+        "WALLET",
         due,
-        Some(&format!("INVOICE:{}", req.invoice_id)),
-        Some(AuthorizationMethod::Card),
-        false,
+        &key,
+        Some(&reference),
     )
     .await?;
-    let paid = mod_invoicing::record_payment(&state, &auth, req.invoice_id, "WALLET", due).await?;
+    tx.commit().await?;
+
+    let row = fetch_wallet(&state, &auth, id).await?;
     Ok(Json(ApiResponse::new(serde_json::json!({
         "wallet_balance_minor": row.balance_minor,
         "invoice_status": paid.status
+    }))))
+}
+
+/// T-042: mendaftarkan mandat debit otomatis. Wali yang menyetujui diambil dari
+/// body atau, bila kosong, dari orang yang terikat pada akun pemanggil.
+pub async fn create_mandate(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<MandateRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    if req.period_limit_minor <= 0 {
+        return Err(AppError::bad_request(
+            "INVALID_MANDATE_LIMIT",
+            "Batas mandat harus positif.",
+        ));
+    }
+    let guardian = match req.guardian_person_id {
+        Some(person_id) => person_id,
+        None => auth.current_person(&state.pool).await?,
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let wallet: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if wallet.is_none() {
+        return Err(AppError::not_found(
+            "WALLET_NOT_FOUND",
+            "Dompet tidak ditemukan.",
+        ));
+    }
+    let mandate_id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO mod_wallet_mandates
+            (id, wallet_id, guardian_person_id, period_limit_minor, expires_at)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (wallet_id, guardian_person_id) DO UPDATE
+            SET period_limit_minor = EXCLUDED.period_limit_minor,
+                expires_at = EXCLUDED.expires_at,
+                active = TRUE,
+                revoked_at = NULL
+        "#,
+    )
+    .bind(mandate_id)
+    .bind(id)
+    .bind(guardian)
+    .bind(req.period_limit_minor)
+    .bind(req.expires_at)
+    .execute(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "mandate_id": mandate_id,
+        "status": "ACTIVE",
+    }))))
+}
+
+/// T-042: mencabut mandat; auto-debit berikutnya ditolak `MANDATE_REQUIRED`.
+pub async fn revoke_mandate(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((id, mandate_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        r#"
+        UPDATE mod_wallet_mandates m SET active = FALSE, revoked_at = NOW()
+        FROM mod_wallets w
+        WHERE m.wallet_id = w.id AND w.id = $1 AND w.scope_type = $2 AND w.scope_id = $3
+          AND m.id = $4 AND m.active
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(mandate_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "MANDATE_NOT_FOUND",
+            "Mandat tidak ditemukan atau sudah dicabut.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "mandate_id": mandate_id,
+        "status": "REVOKED",
     }))))
 }
 

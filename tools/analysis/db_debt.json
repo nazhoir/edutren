@@ -30,7 +30,9 @@
     "higher_ed->academic: pt_bap_logs.schedule_id",
     "higher_ed->academic: pt_krs_entries.period_id",
     "industry->students: ind_pkl_placements.student_id",
+    "invoicing->approvals: mod_invoice_adjustments.approval_id",
     "invoicing->students: mod_invoices.student_id",
+    "invoicing->wallet: mod_invoice_adjustments.refund_wallet_id",
     "letters->sign: mod_letters.sign_document_id",
     "library->students: lib_circulations.student_id",
     "library->students: lib_ebook_read_logs.student_id",
@@ -60,6 +62,8 @@
     "expenses: mod_approval_requests",
     "expenses: mod_employees",
     "invoicing: mod_students",
+    "invoicing: mod_wallet_transactions",
+    "invoicing: mod_wallets",
     "payroll: mod_employees",
     "payroll: mod_expense_claims",
     "repository: mod_students",
@@ -85,6 +89,7 @@
     "20261203000001_fase1_modules.sql",
     "20261204000001_fase2_modules.sql",
     "20261205000001_fase3_modules.sql",
-    "20261209000120_fase5_website_blog.sql"
+    "20261209000120_fase5_website_blog.sql",
+    "20261210000014_billing_integrity.sql"
   ]
 }

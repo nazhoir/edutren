@@ -132,14 +132,14 @@ Diagram: halaman *Approval and Rejection Flow*.
 1. **Aktor**: FINANCE/BENDAHARA/CASHIER (`FINANCE_ROLES`), wali (pembayar), sistem (auto-debit).
 2. **Trigger**: periode tagihan dibuat (manual) atau jatuh tempo (**Missing**: scheduler).
 3. **Input**: `student_id`, daftar item (`label`, `amount_minor > 0`); pembayaran: `channel` (`CASH`/`VA`/`QRIS`/`WALLET`), `amount_minor`, header `Idempotency-Key` (diwajibkan middleware pada `POST …/pay`).
-4. **Tahapan** [AKTUAL]: `create` memeriksa siswa di scope → satu transaksi: nomor dari `SequenceNumberEngine`, insert `mod_invoices` (total = jumlah item), insert item ke `mod_invoice_ledgers` → `pay`/`record_payment`: baca invoice, tolak bila lunas atau `paid + amount > total`, hitung `new_paid`, `UPDATE paid_minor = new_paid, status, channel`, audit `PAYMENT_RECORDED`. VA/QRIS **tidak** memanggil gateway; hanya nilai `channel`.
-5. **Keputusan**: pembayaran melebihi sisa → `OVERPAYMENT`; sudah lunas → `ALREADY_PAID`. Single Invoice/split ledger (BR-FIN-02): **belum ada**.
-5a. **Catatan integritas**: baca-lalu-tulis tanpa kunci (dua pembayaran dengan `Idempotency-Key` berbeda dapat saling menimpa) dan tidak ada tabel riwayat pembayaran; `mod_invoice_ledgers` hanya berisi item tagihan (C-06, T-040).
-6. **Approval**: pembatalan atau koreksi tagihan lunas → approval [REKOMENDASI].
-7. **Status** (CHECK constraint): `UNPAID` → `PARTIAL` → `PAID`. Tidak ada status batal/credit note (BR-FIN-01, T-043).
+4. **Tahapan** [AKTUAL]: `create` memeriksa siswa di scope → satu transaksi: nomor dari `SequenceNumberEngine`, insert `mod_invoices` (total = jumlah item), insert item ke `mod_invoice_ledgers`, audit `INVOICE_CREATED` → `pay`/`record_payment`: satu transaksi, `SELECT … FOR UPDATE` invoice ber-scope, cek sisa, `INSERT mod_invoice_payments` (unik `(invoice_id, idempotency_key)`), `UPDATE paid_minor = paid_minor + $1, status, channel`, audit `PAYMENT_RECORDED`. VA/QRIS **tidak** memanggil gateway; hanya nilai `channel`.
+5. **Keputusan**: pembayaran melebihi sisa → `OVERPAYMENT`; sudah lunas → `ALREADY_PAID`; tagihan `VOID`/`CREDITED` → `INVOICE_NOT_PAYABLE`; key idempoten yang sama mengembalikan invoice tanpa menagih lagi. Single Invoice/split ledger (BR-FIN-02): **belum ada**.
+5a. **Catatan integritas**: baris tagihan dikunci `FOR UPDATE` sehingga pembayaran paralel berjumlah pas melunasi tanpa selisih (T-040); riwayat pembayaran tersimpan per baris di `mod_invoice_payments`.
+6. **Approval** [AKTUAL]: pembatalan tagihan belum dibayar (`POST /invoicing/{id}/void`) dan credit note (`POST /invoicing/{id}/credit-notes`) membuat `mod_invoice_adjustments` berstatus `PENDING` dan permintaan approval kategori `INVOICE_ADJUSTMENT`. Efek hanya berlaku setelah disetujui (worker outbox → `apply_adjustment_decision`); credit note dengan `refund_wallet_id` mengembalikan dana lewat transaksi `REVERSAL`.
+7. **Status** (CHECK constraint): `UNPAID` → `PARTIAL` → `PAID`, plus `VOID` (dibatalkan) dan `CREDITED` (seluruh pembayaran dikreditkan).
 8. **Output**: invoice dengan `paid_minor`/`status` baru. Jurnal ke `accounting`: **tidak dibuat** [AKTUAL].
 9. **Notifikasi**: **Missing** (kwitansi/pengingat ke wali).
-10. **Kegagalan**: webhook gateway: **Missing**. Retry dengan `Idempotency-Key` sama mengembalikan hasil awal [AKTUAL: `core_idempotency_keys`]. Endpoint `create`/`pay` tanpa guard peran (C-01): wali dapat menandai tagihan anak `PAID` dengan channel `CASH`.
+10. **Kegagalan**: webhook gateway: **Missing**. Retry dengan `Idempotency-Key` sama mengembalikan hasil awal [AKTUAL: `core_idempotency_keys` + unik `mod_invoice_payments`]. `create`/`pay` mewajibkan `FinanceWrite`; wali hanya dapat `GET /portal/invoicing` untuk anaknya (`core_guardianships`) dan tidak dapat memanggil `pay`. Paginasi keyset daftar tagihan menyusul T-103 (WP-2.4).
 
 ---
 

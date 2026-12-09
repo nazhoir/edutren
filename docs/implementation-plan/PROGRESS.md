@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M2 — Integritas Alur Kerja** — berjalan. WP-2.1 selesai; berikutnya **WP-2.2** (T-033, T-040, T-041, T-042, T-043).
+**M2 — Integritas Alur Kerja** — berjalan. WP-2.1 dan WP-2.2 selesai; berikutnya **WP-2.3** (T-050, T-051, T-052).
 
 ## Status WP
 
@@ -27,7 +27,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | DONE (T-296 parsial) | [1796818404](../1796818404_WP16_SIDECAR_SYSTEMD_GUARD.md) | Sidecar `env_clear` tanpa `JWT_*`, soket Unix + UID peer, identitas Ed25519; unit gateway diperkeras (cgroup/IP menunggu manifest WP-3.1 + host Linux); `module_guard` tanpa tulis |
 | WP-1.7 | M1 | T-060, T-061, T-062, T-063 | DONE (uji runtime browser tercatat) | [1796818967](../1796818967_WP17_SESI_TOKEN_RATELIMIT_IP.md) | Cookie `HttpOnly` dari proksi, token tidak ke JS; `token_version` + logout mencabut; lockout login 429 + PIN dompet beku; `TRUSTED_PROXIES` |
 | WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | DONE | [1796845732](../1796845732_WP21_OUTBOX_APPROVAL.md) | Outbox tahan lama (`FOR UPDATE SKIP LOCKED`, backoff, dead-letter) + worker gateway; efek keputusan `expenses`/`employees`/`time_off` idempoten; kategori default modul; `POST /approvals/{id}/cancel`; cuti lewat engine approval + guard `status='PENDING'` |
-| WP-2.2 | M2 | T-033, T-040, T-041, T-042, T-043 | TODO | — | — |
+| WP-2.2 | M2 | T-033, T-040, T-041, T-042, T-043 | DONE | [1796822443](../1796822443_WP22_BILLING_INTEGRITY.md) | `mod_invoice_payments` + kunci baris `FOR UPDATE` dan idempotensi; rute portal wali `GET /portal/invoicing`; mandat auto-debit + satu transaksi; void/credit note lewat approval `INVOICE_ADJUSTMENT` + outbox; klaim `REIMBURSED_IN_PAYROLL` |
 | WP-2.3 | M2 | T-050, T-051, T-052 | TODO | — | K-19: tambah `counselor_user_id` + `bk_case_access` |
 | WP-2.4 | M2 | T-070, T-100, T-103, T-105 | TODO | — | K-20: `fine_amount_minor` (expand–migrate–contract) |
 | WP-3.1 | M3 | T-215, T-201, T-202, T-203, T-204, T-205 | TODO | — | — |
@@ -80,3 +80,5 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | 2026-12-09T19:13:24+07:00 | AI agent | WP-1.6 | Sidecar `env_clear` tanpa `JWT_*`, soket Unix + UID peer, identitas Ed25519 gateway→modul; unit gateway diperkeras (cgroup/IP menunggu manifest) | `docs/1796818404_WP16_SIDECAR_SYSTEMD_GUARD.md` |
 | 2026-12-09T19:22:47+07:00 | AI agent | WP-1.7 | Cookie `HttpOnly` dari proksi (token tidak ke JS), `token_version`+logout mencabut, lockout login 429, PIN dompet beku, `TRUSTED_PROXIES` | `docs/1796818967_WP17_SESI_TOKEN_RATELIMIT_IP.md` |
 | 2026-12-09T19:56:00+07:00 | AI agent | WP-2.1 | Worker outbox (klaim SKIP LOCKED, backoff, dead-letter), handler keputusan `expenses`/`employees`/`time_off`, kategori default, cancel approval, cuti terkunci status | `docs/1796845732_WP21_OUTBOX_APPROVAL.md` |
+
+| 2026-12-09T21:39:37+07:00 | AI agent | WP-2.2 | Pembayaran tagihan atomik + idempoten, riwayat pembayaran, akses wali portal, mandat auto-debit satu transaksi, void/credit note ber-approval, klaim reimburse payroll; gate 162 test lulus (122 suite) | `docs/1796822443_WP22_BILLING_INTEGRITY.md` |

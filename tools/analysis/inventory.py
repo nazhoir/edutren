@@ -8,10 +8,10 @@ ROOT = str(REPO / "backend")
 os.chdir(ROOT)
 main = open("bins/postren-server/src/main.rs", encoding="utf-8").read()
 pref = {}
-for m in re.finditer(r'"(/[a-z_]+)",\s*(?:module_route\(\s*state,\s*ModuleCode::([A-Za-z]+),\s*)?(mod_[a-z_]+)::([a-z_]+)\(\)', main):
+for m in re.finditer(r'"(/[a-z_/]+)",\s*(?:module_route\(\s*state,\s*ModuleCode::([A-Za-z]+),\s*)?(mod_[a-z_]+)::([a-z_]+)\(\)', main):
     pref[(m.group(3), m.group(4))] = (m.group(1), m.group(2) or "Academic")
 # ModuleCode for non-module_route nests (explicit guard closure)
-for m in re.finditer(r'"(/[a-z_]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?ModuleCode::([A-Za-z]+)', main, re.S):
+for m in re.finditer(r'"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?ModuleCode::([A-Za-z]+)', main, re.S):
     pref[(m.group(2), m.group(3))] = (m.group(1), m.group(4))
 PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign"}
 

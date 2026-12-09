@@ -353,6 +353,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
     )
     .nest(
+        "/portal/invoicing",
+        mod_invoicing::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Invoicing,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/id_cards",
         mod_id_cards::router().layer(from_fn_with_state(
             state.clone(),

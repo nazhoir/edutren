@@ -16,13 +16,13 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 ## 2. Status Saat Ini (2026-12-09)
 
-Audit menyeluruh selesai. **M0 selesai; M1 berjalan (WP-1.1–WP-1.5 selesai).**
-- 178 dari 179 endpoint tulis modul memakai `require_permission`/`require_roles`/`role_matches_step`; sisa satu endpoint publik verifikasi. Audit tulis masih 6/179 (WP-2.4).
+Audit menyeluruh selesai. **M0 selesai; M2 berjalan (WP-2.1 dan WP-2.2 selesai).**
+- 183 dari 184 endpoint tulis modul memakai `require_permission`/`require_roles`/`role_matches_step`; sisa satu endpoint publik verifikasi. Audit tulis masih 9/184 (WP-2.4).
 - RLS aktif (WP-1.5): `postren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; 125 pembacaan ulang tanpa predikat dibekukan di `scope_debt.json`; uji lintas tenant baru 2 jalur.
-- Approval menulis outbox tanpa konsumen; pembayaran tagihan baca-lalu-tulis tanpa kunci.
-- Rahasia di `backend/.env`/`infra/.env`, `.gitignore` root kosong, belum repository git.
+- Outbox approval punya worker (WP-2.1); pembayaran tagihan memakai kunci baris + riwayat idempoten, auto-debit wajib mandat (WP-2.2).
+- Rahasia di `backend/.env`/`infra/.env`; repo git lokal, commit lokal saja (belum ada remote).
 
-Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone aktif: M1.** Status terkini selalu di `docs/implementation-plan/PROGRESS.md`.
+Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone aktif: M2.** Status terkini selalu di `docs/implementation-plan/PROGRESS.md`.
 
 ## 3. Urutan Baca
 

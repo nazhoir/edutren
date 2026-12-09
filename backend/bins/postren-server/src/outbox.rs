@@ -61,6 +61,15 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
             "time_off" => {
                 mod_time_off::apply_decision(state, &auth, envelope.entity_id, &decision).await
             }
+            "invoicing" => {
+                mod_invoicing::apply_adjustment_decision(
+                    state,
+                    &auth,
+                    envelope.entity_id,
+                    &decision,
+                )
+                .await
+            }
             other => {
                 tracing::warn!(module = other, "outbox: modul tanpa handler keputusan");
                 Ok(false)

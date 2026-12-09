@@ -57,15 +57,26 @@ async fn claim_is_exclusive_for_concurrent_workers() {
         return;
     };
     let _guard = QUEUE.lock().await;
-    let id = enqueue(&pool, 0).await;
-
+    // Antrean dipakai bersama modul lain, jadi event uji dibuat paling lama agar
+    // pasti terpilih lebih dulu dan tidak tertukar dengan sisa event uji lain.
+    let id = enqueue(&pool, -315_360_000).await;
     let (first, second) = tokio::join!(claim(&pool), claim(&pool));
     let claimed: Vec<_> = [first, second]
         .into_iter()
         .filter_map(|result| result.expect("klaim"))
         .collect();
-    assert_eq!(claimed.len(), 1, "hanya satu worker boleh mengklaim");
-    assert_eq!(claimed[0].id, id);
+    // Antrean dipakai bersama modul lain, jadi worker kedua boleh mendapat event
+    // lain; yang diuji adalah event ini tidak pernah diklaim dua kali.
+    let claimed_ids: Vec<_> = claimed.iter().map(|job| job.id).collect();
+    assert_eq!(
+        claimed_ids.iter().filter(|claimed| **claimed == id).count(),
+        1,
+        "event yang sama tidak boleh diklaim dua worker"
+    );
+    let mut unique = claimed_ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), claimed_ids.len(), "klaim harus unik");
 
     let attempts: i32 =
         sqlx::query_scalar("SELECT attempts FROM core_integration_outbox WHERE id = $1")

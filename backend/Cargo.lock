@@ -1428,6 +1428,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-approvals",
  "postren-core",
  "postren-shared",
  "serde",
@@ -2083,9 +2084,14 @@ dependencies = [
 name = "postren-tenant-tests"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "dotenvy",
+ "mod-approvals",
+ "mod-expenses",
  "mod-inventory",
  "mod-invoicing",
+ "mod-payroll",
+ "mod-wallet",
  "postren-core",
  "postren-shared",
  "serde_json",

@@ -184,6 +184,12 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
         "Persetujuan Cuti",
         &["INSTITUTION_ADMIN"],
     ),
+    (
+        "invoicing",
+        "INVOICE_ADJUSTMENT",
+        "Persetujuan Pembatalan/Credit Note Tagihan",
+        &["INSTITUTION_ADMIN"],
+    ),
 ];
 
 /// Kategori default untuk `module_code`, bila ada.

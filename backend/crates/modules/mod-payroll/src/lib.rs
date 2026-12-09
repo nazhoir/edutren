@@ -209,21 +209,27 @@ pub async fn create_payslip(
         ));
     }
 
-    let expenses_minor: i64 = sqlx::query_scalar(
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // T-033: klaim yang masuk slip ditandai agar tidak dibayar dua kali. Baris
+    // dikunci sebelum dijumlah supaya slip paralel tidak memakai klaim yang sama.
+    let claims: Vec<(Uuid, i64)> = sqlx::query_as(
         r#"
-        SELECT COALESCE(SUM(amount_minor), 0) FROM mod_expense_claims
-        WHERE employee_id = $1 AND scope_id = $2 AND status = 'APPROVED'
-          AND TO_CHAR(created_at, 'YYYY-MM') = $3
-          AND ($4::date IS NULL OR created_at::date <= $4::date)
+        SELECT id, amount_minor FROM mod_expense_claims
+        WHERE employee_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'APPROVED'
+          AND TO_CHAR(created_at, 'YYYY-MM') = $4
+          AND ($5::date IS NULL OR created_at::date <= $5::date)
+        ORDER BY id
+        FOR UPDATE
         "#,
     )
     .bind(req.employee_id)
+    .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(&period)
     .bind(cutoff_date)
-    .fetch_one(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
-
+    let expenses_minor: i64 = claims.iter().map(|(_, amount)| *amount).sum();
     let (gross, net) = calculate_pay(
         req.base_minor,
         req.teaching_hours,
@@ -232,7 +238,6 @@ pub async fn create_payslip(
         req.pph21_minor,
     );
     let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
         INSERT INTO mod_payslips
@@ -254,6 +259,15 @@ pub async fn create_payslip(
     .bind(net)
     .execute(&mut *tx)
     .await?;
+    if !claims.is_empty() {
+        // Hanya klaim yang persis masuk slip ini yang ditandai.
+        sqlx::query(
+            "UPDATE mod_expense_claims SET status = 'REIMBURSED_IN_PAYROLL' WHERE id = ANY($1)",
+        )
+        .bind(claims.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, PayslipRow>(

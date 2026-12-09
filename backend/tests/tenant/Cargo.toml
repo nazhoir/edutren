@@ -6,9 +6,14 @@ license.workspace = true
 publish = false
 
 [dev-dependencies]
+axum.workspace = true
 dotenvy.workspace = true
+mod-approvals = { path = "../../crates/modules/mod-approvals" }
+mod-expenses = { path = "../../crates/modules/mod-expenses" }
 mod-inventory = { path = "../../crates/modules/mod-inventory" }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" }
+mod-payroll = { path = "../../crates/modules/mod-payroll" }
+mod-wallet = { path = "../../crates/modules/mod-wallet" }
 postren-core.workspace = true
 postren-shared.workspace = true
 serde_json.workspace = true

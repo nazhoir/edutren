@@ -411,7 +411,7 @@ Rincian lengkap di [05-gap-and-recommendations.md](./05-gap-and-recommendations.
 | C-03 | Critical | Persetujuan tanpa akibat: outbox tanpa konsumen, request tanpa kategori dapat disetujui sendiri, SK dan klaim tidak tuntas | T-030…T-035 |
 | C-04 | Critical | RLS tidak efektif (koneksi pemilik/superuser, tanpa FORCE); 4 endpoint tanpa scope | T-020…T-023 |
 | C-05 | Critical | CBT: kunci jawaban terbuka, skor dari klien; E-Vote: identitas pemilih dari body | T-050, T-051 |
-| C-06 | Critical | Pembayaran SPP: lost update, tanpa riwayat, auto-debit tanpa mandat | T-040…T-043 |
+| C-06 | Critical | Pembayaran SPP: lost update, tanpa riwayat, auto-debit tanpa mandat — **diperbaiki WP-2.2** | T-040…T-043 |
 | H-01 | High | Sesi: cookie dapat dibaca JS, fallback `localStorage`, tanpa revokasi | T-060, T-061 |
 | H-02 | High | Tidak ada notification service | T-081 |
 | H-03 | High | Tidak ada scheduler | T-080, T-082 |

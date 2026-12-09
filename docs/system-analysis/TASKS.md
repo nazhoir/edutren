@@ -49,7 +49,7 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-013 | Guard endpoint SDM | P0 | M | C-01 | T-010, T-011 | DONE |
 | T-014 | Guard endpoint akademik, kesiswaan, PT, publik | P0 | L | C-01 | T-010, T-011 | DONE |
 | T-015 | Uji otorisasi berbasis matriks | P0 | M | C-01 | T-010 | DONE |
-| T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | TODO |
+| T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | DONE |
 | T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | TODO |
 | T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | TODO |
 | T-022 | Predikat scope pada query berbasis ID | P0 | M | C-04 | T-000 | TODO |
@@ -245,6 +245,7 @@ Fakta dasar (audit awal): dari 179 endpoint tulis pada crate modul, hanya 10 yan
 - **Masalah**: `employee_id`, `student_id`, `person_id` diterima dari body/path tanpa mengecek bahwa pemanggil adalah orang tersebut (mis. `cast_ballot`, `start_attempt`, `create_request`, `create_claim`).
 - **Langkah**: `core_users.person_id` sudah ada; tambah relasi `core_guardianships(guardian_person_id, student_person_id)`. Buat helper `auth.current_person()`, `auth.owns_employee(id)`, `auth.guardian_of(student)`. Endpoint swalayan memakai identitas dari token, bukan body.
 - **Kriteria penerimaan**: pegawai A tidak dapat mengajukan cuti/klaim atas nama B; wali hanya melihat anaknya.
+- **Hasil 2026-12-09**: migrasi `20261210000010_user_person_binding.sql` membuat `core_guardianships`; helper `AuthContext::current_person/owns_employee/guardian_of/require_self_student` di `postren-core/src/binding.rs`. Pemeriksaan dipasang di `expenses.create_claim`, `time_off.create_request`, `cbt.start_attempt`, `elearning.enroll`, `library.log_read`, `student_affairs.cast_ballot`; identitas pelaku dari `core_users.person_id`, bukan body. `wallet.create` tetap aksi keuangan (bukan swalayan). "Wali hanya melihat anaknya" belum punya rute portal untuk diuji; `module_guard` masih menolak seluruh rute staf untuk konteks wali, dan `guardian_of` siap dipakai saat rute portal dibuat. Pengikatan `core_users.person_id` belum punya endpoint admin (dicatat sebagai celah).
 
 ---
 

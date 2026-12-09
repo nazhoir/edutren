@@ -594,6 +594,8 @@ pub async fn log_read(
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    auth.require_self_student(&state.pool, req.student_id)
+        .await?;
     for (table, ref_id, code) in [
         ("lib_ebooks", id, "LIB_EBOOK_NOT_FOUND"),
         ("mod_students", req.student_id, "LIB_STUDENT_NOT_FOUND"),

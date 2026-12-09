@@ -712,6 +712,8 @@ pub async fn cast_ballot(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    auth.require_self_student(&state.pool, req.student_id)
+        .await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let election: Option<String> = sqlx::query_scalar(
         "SELECT status FROM saf_evote_elections

@@ -643,6 +643,8 @@ pub async fn start_attempt(
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    auth.require_self_student(&state.pool, req.student_id)
+        .await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let session: Option<(String, Uuid)> = sqlx::query_as(
         "SELECT status, study_group_id FROM cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",

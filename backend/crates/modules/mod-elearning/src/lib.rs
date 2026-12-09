@@ -216,6 +216,8 @@ pub async fn enroll(
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    auth.require_self_student(&state.pool, req.student_id)
+        .await?;
     for (table, id, code) in [
         ("lms_courses", course_id, "LMS_COURSE_NOT_FOUND"),
         ("mod_students", req.student_id, "LMS_STUDENT_NOT_FOUND"),

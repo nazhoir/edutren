@@ -86,6 +86,13 @@ pub async fn create_claim(
             "Pegawai tidak ditemukan.",
         ));
     }
+    if !auth.owns_employee(&state.pool, req.employee_id).await? {
+        return Err(AppError::forbidden(
+            "NOT_YOUR_RECORD",
+            None,
+            "Klaim hanya dapat diajukan untuk pegawai milik akun ini.",
+        ));
+    }
 
     let receipt_key = req.receipt_key.trim();
     let duplicate: Option<Uuid> = sqlx::query_scalar(

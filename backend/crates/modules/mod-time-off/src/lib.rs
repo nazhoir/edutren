@@ -174,6 +174,13 @@ pub async fn create_request(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !auth.owns_employee(&state.pool, req.employee_id).await? {
+        return Err(AppError::forbidden(
+            "NOT_YOUR_RECORD",
+            None,
+            "Cuti hanya dapat diajukan untuk pegawai milik akun ini.",
+        ));
+    }
     let overlapping: Option<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id FROM mod_attendance

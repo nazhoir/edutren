@@ -14,9 +14,9 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 | WP | Milestone | Tugas | Status | Task file | Catatan |
 |---|---|---|---|---|---|
-| WP-0.1 | M0 | T-001, T-002 | TODO | — | D-12: hapus `frontend/postren/` setelah diarsip; K-01: rotasi rahasia |
-| WP-0.2 | M0 | T-000, T-123 | TODO | — | — |
-| WP-0.3 | M0 | T-003 | TODO | — | — |
+| WP-0.1 | M0 | T-001, T-002 | DONE | [1796808022](../1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md) | D-12 terlaksana (arsip 147 entri); K-01 terlaksana; git `5360b78`, gitleaks bersih |
+| WP-0.2 | M0 | T-000, T-123 | DONE | [1796809734](../1796809734_WP02_BASELINE_DAN_CI.md) | Baseline 133 test lulus; gerbang guard endpoint tulis aktif (`endpoint_guards.json`) |
+| WP-0.3 | M0 | T-003 | DONE | [1796809735](../1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md) | Produksi: Swagger 404, body 3 MiB → 413, timeout 60 dtk, header keamanan |
 | WP-0.4 | M0 | T-104, T-124, T-200 | TODO | — | GUIDELINE sudah direvisi (2026-12-09); sisa: GLOSARIUM, BRD, skema manifest v1 |
 | WP-0.5 | M0 | T-220, T-226 | TODO | — | — |
 | WP-1.1 | M1 | T-010, T-011, T-015 | TODO | — | — |
@@ -67,3 +67,6 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 |---|---|---|---|---|
 | 2026-12-09 | Claude (perencanaan) | — | Audit sistem (`docs/system-analysis/`), rencana implementasi M0–M11, GUIDELINE revisi 2, alat `tools/analysis/` | `docs/1796800793_RENCANA_PERBAIKAN_DAN_PENYESUAIAN_KODE.md` |
 | 2026-12-09 | Claude (keputusan) | — | Pemilik mendelegasikan keputusan terbuka; D-03, D-05, D-07..D-10, D-12, K-01, K-06, K-10, K-19..K-23 diputuskan di DECISIONS.md | `docs/1796800793_RENCANA_PERBAIKAN_DAN_PENYESUAIAN_KODE.md` |
+| 2026-12-09T16:20:22+07:00 | AI agent | WP-0.1 | `.gitignore` root, gitleaks CI, rotasi JWT+DB (backend & self-hosted), artefak 207 MB dipindah ke backup luar repo, `frontend/postren` diarsip+hapus, git init `5360b78` | `docs/1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md` |
+| 2026-12-09T16:48:54+07:00 | AI agent | WP-0.2 | Baseline: 133 test lulus/0 gagal, 36 migrasi dari DB kosong, frontend build hijau; CI audit/analysis/guard/smoke; fix clippy `manual_contains` | `docs/1796809734_WP02_BASELINE_DAN_CI.md` |
+| 2026-12-09T16:48:54+07:00 | AI agent | WP-0.3 | Swagger hanya non-produksi (404 di produksi), body limit 2 MiB (413), timeout 60 dtk (408), header keamanan gateway + CSP web | `docs/1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md` |

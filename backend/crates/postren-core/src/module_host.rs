@@ -178,7 +178,7 @@ impl ModuleTargets {
 
     /// Binary modul ini dijalankan oleh proses inti (bukan node lain).
     pub fn is_local(&self, service: &str) -> bool {
-        self.local.iter().any(|candidate| *candidate == service)
+        self.local.contains(&service)
     }
 }
 

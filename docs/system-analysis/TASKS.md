@@ -39,10 +39,10 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 
 | ID | Judul | Prioritas | Ukuran | Temuan | Dep | Status |
 |---|---|---|---|---|---|---|
-| T-000 | Baseline build dan test | P0 | S | semua | — | TODO |
-| T-001 | `.gitignore`, rahasia, rotasi | P0 | S | C-02 | — | TODO |
-| T-002 | Bersihkan artefak repo, inisialisasi git | P1 | S | P-02, P-03 | T-001 | TODO |
-| T-003 | Matikan Swagger publik, header keamanan, batas body | P1 | S | M-10 | — | TODO |
+| T-000 | Baseline build dan test | P0 | S | semua | - | DONE |
+| T-001 | `.gitignore`, rahasia, rotasi | P0 | S | C-02 | - | DONE |
+| T-002 | Bersihkan artefak repo, inisialisasi git | P1 | S | P-02, P-03 | T-001 | DONE |
+| T-003 | Matikan Swagger publik, header keamanan, batas body | P1 | S | M-10 | - | DONE |
 | T-010 | Model permission dan `require_permission` | P0 | M | C-01 | T-000 | TODO |
 | T-011 | Blokir konteks wali/siswa pada endpoint staf | P0 | M | C-01 | T-010 | TODO |
 | T-012 | Guard endpoint keuangan | P0 | M | C-01, C-06 | T-010, T-011 | TODO |
@@ -95,7 +95,7 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-120 | Pisahkan `ModuleCode::Academic` | P2 | M | A-01 | — | TODO |
 | T-121 | Invalidasi cache lintas instance | P2 | M | M-03 | — | TODO |
 | T-122 | Hapus efek tulis `module_guard` | P1 | M | H-04 | — | TODO |
-| T-123 | Perkuat CI | P1 | M | P-01 | T-000 | TODO |
+| T-123 | Perkuat CI | P1 | M | P-01 | T-000 | DONE |
 | T-124 | Sinkron dokumentasi | P2 | S | M-01, M-05 | — | TODO |
 | T-125 | Tanda tangan binary modul | P2 | L | M-09 | — | TODO |
 | T-126 | Runbook backup, restore, ganti role DB | P2 | M | ops | T-020 | TODO |

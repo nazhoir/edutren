@@ -16,6 +16,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@cargo-audit
+      - name: Cargo audit
+        working-directory: backend
+        run: cargo audit
+
+  analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install validator dependency
+        run: pip install jsonschema
+      - name: Endpoint inventory and authorization baseline
+        run: |
+          python tools/analysis/inventory.py
+          python tools/analysis/check_endpoint_guards.py
+      - name: Cross-module FK scan
+        run: python tools/analysis/fkscan.py
+      - name: Plan consistency
+        run: python tools/analysis/check_plan.py
+      - name: Manifest examples
+        run: python docs/system-analysis/specs/validate_manifests.py
+
   backend:
     runs-on: ubuntu-latest
     defaults:
@@ -81,3 +110,18 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Type check
         run: bun run check-types
+      - name: Build
+        run: bun run build
+      - name: Smoke test web
+        run: |
+          PORT=4173 node apps/web/build/index.js &
+          server_pid=$!
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://localhost:4173/; then break; fi
+            sleep 1
+          done
+          curl -fsS -D /tmp/web-headers.txt -o /dev/null http://localhost:4173/
+          grep -qi 'x-content-type-options: nosniff' /tmp/web-headers.txt
+          grep -qi 'referrer-policy: no-referrer' /tmp/web-headers.txt
+          kill "$server_pid"
+

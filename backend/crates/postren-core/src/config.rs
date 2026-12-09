@@ -43,6 +43,7 @@ impl AppMode {
 pub struct AppConfig {
     pub host: String,
     pub port: u16,
+    pub env: String,
     pub mode: AppMode,
     pub profile: RuntimeProfile,
     pub database_url: String,
@@ -62,10 +63,17 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
+    /// `APP_ENV=production` mematikan dokumentasi API dan mengaktifkan perilaku
+    /// produksi lain (mis. Swagger tidak dipasang).
+    pub fn is_production(&self) -> bool {
+        self.env.eq_ignore_ascii_case("production")
+    }
+
     pub fn from_env() -> Result<Self, String> {
         let _ = dotenvy::dotenv();
 
         let host = env::var("APP_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+        let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
         let port = env::var("APP_PORT")
             .ok()
             .and_then(|v| v.parse::<u16>().ok())
@@ -122,6 +130,7 @@ impl AppConfig {
         Ok(Self {
             host,
             port,
+            env: app_env,
             mode: AppMode::from_env(),
             profile,
             database_url,

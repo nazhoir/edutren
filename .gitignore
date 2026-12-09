@@ -3,6 +3,7 @@
 **/.env
 
 # Artefak build dan runtime
+tools/analysis/out/
 *.log
 taste.tar
 *.tar

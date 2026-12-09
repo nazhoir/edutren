@@ -1,15 +1,14 @@
-use std::net::SocketAddr;
+use std::{net::SocketAddr, time::Duration};
 
+#[cfg(feature = "embedded")]
+use axum::middleware::from_fn_with_state;
 use axum::{
     Json, Router,
-    extract::State,
-    http::{HeaderValue, Method, StatusCode},
+    extract::{DefaultBodyLimit, Request, State},
+    http::{HeaderValue, Method, StatusCode, header},
+    middleware::{Next, from_fn},
+    response::Response,
     routing::get,
-};
-#[cfg(feature = "embedded")]
-use axum::{
-    extract::Request,
-    middleware::{Next, from_fn_with_state},
 };
 use mimalloc::MiMalloc;
 #[cfg(feature = "embedded")]
@@ -24,7 +23,7 @@ use postren_core::{
 };
 #[cfg(feature = "embedded")]
 use postren_shared::ModuleCode;
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -33,6 +32,26 @@ mod installer;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
+
+/// Batas body request; endpoint yang butuh lebih besar harus memasang
+/// `DefaultBodyLimit` sendiri secara eksplisit.
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response
+}
 
 #[cfg(feature = "embedded")]
 fn module_route(state: &AppState, code: ModuleCode, router: Router<AppState>) -> Router<AppState> {
@@ -150,14 +169,25 @@ async fn main() -> anyhow::Result<()> {
         api = api.merge(postren_core::module_host::proxy_routes(&state, &targets));
     }
 
-    let app = Router::new()
+    #[allow(unused_mut)]
+    let mut app = Router::new()
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
         .nest("/api/v1", api)
-        .merge(SwaggerUi::new("/swagger-ui").url("/api/docs/openapi.json", openapi))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(from_fn(security_headers))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
         .with_state(state);
+
+    // Dokumentasi API hanya untuk pengembangan/demo; produksi tidak memasangnya.
+    if !config.is_production() {
+        app = app.merge(SwaggerUi::new("/swagger-ui").url("/api/docs/openapi.json", openapi));
+    }
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;

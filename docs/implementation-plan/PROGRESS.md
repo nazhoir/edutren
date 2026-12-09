@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M0 — Dasar Aman**. Mulai dari **WP-0.1** lalu **WP-0.2**.
+**M0 — Dasar Aman** — SELESAI (WP-0.1 … WP-0.5). Lanjut **M1 — Otorisasi & Isolasi**, mulai dari **WP-1.1**.
 
 ## Status WP
 
@@ -17,8 +17,8 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-0.1 | M0 | T-001, T-002 | DONE | [1796808022](../1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md) | D-12 terlaksana (arsip 147 entri); K-01 terlaksana; git `5360b78`, gitleaks bersih |
 | WP-0.2 | M0 | T-000, T-123 | DONE | [1796809734](../1796809734_WP02_BASELINE_DAN_CI.md) | Baseline 133 test lulus; gerbang guard endpoint tulis aktif (`endpoint_guards.json`) |
 | WP-0.3 | M0 | T-003 | DONE | [1796809735](../1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md) | Produksi: Swagger 404, body 3 MiB → 413, timeout 60 dtk, header keamanan |
-| WP-0.4 | M0 | T-104, T-124, T-200 | TODO | — | GUIDELINE sudah direvisi (2026-12-09); sisa: GLOSARIUM, BRD, skema manifest v1 |
-| WP-0.5 | M0 | T-220, T-226 | TODO | — | — |
+| WP-0.4 | M0 | T-104, T-124, T-200 | DONE | [1796810079](../1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md) | Dokumentasi akar sinkron 34 kode modul; skema manifest v1 punya lokasi tetap + kebijakan versi |
+| WP-0.5 | M0 | T-220, T-226 | DONE | [1796810080](../1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md) | Daftar hutang beku (45 FK, 21 SQL lintas modul); `db_lint.py` di CI |
 | WP-1.1 | M1 | T-010, T-011, T-015 | TODO | — | — |
 | WP-1.2 | M1 | T-012, T-013, T-014 | TODO | — | — |
 | WP-1.3 | M1 | T-016 | TODO | — | — |
@@ -70,3 +70,5 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | 2026-12-09T16:20:22+07:00 | AI agent | WP-0.1 | `.gitignore` root, gitleaks CI, rotasi JWT+DB (backend & self-hosted), artefak 207 MB dipindah ke backup luar repo, `frontend/postren` diarsip+hapus, git init `5360b78` | `docs/1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md` |
 | 2026-12-09T16:48:54+07:00 | AI agent | WP-0.2 | Baseline: 133 test lulus/0 gagal, 36 migrasi dari DB kosong, frontend build hijau; CI audit/analysis/guard/smoke; fix clippy `manual_contains` | `docs/1796809734_WP02_BASELINE_DAN_CI.md` |
 | 2026-12-09T16:48:54+07:00 | AI agent | WP-0.3 | Swagger hanya non-produksi (404 di produksi), body limit 2 MiB (413), timeout 60 dtk (408), header keamanan gateway + CSP web | `docs/1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md` |
+| 2026-12-09T16:54:40+07:00 | AI agent | WP-0.4 | GLOSARIUM/BRD/PRD/SRS/arsitektur disinkronkan ke 34 kode modul; status fase; lokasi tetap + kebijakan versi skema manifest v1 | `docs/1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md` |
+| 2026-12-09T16:54:40+07:00 | AI agent | WP-0.5 | Daftar hutang modularitas DB dibekukan (45 FK, 21 SQL, 5 tanpa RLS, 129 tanpa FORCE, 0 uang pecahan, 4 migrasi campur); `db_lint.py` di CI; uji negatif lulus | `docs/1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md` |

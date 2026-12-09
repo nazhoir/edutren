@@ -33,7 +33,7 @@ Sasaran utama bisnis Postren meliputi:
 
 ## 3. Katalog Ekosistem Modul Postren (Modular App Suite)
 
-Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari lima rumpun aplikasi terintegrasi:
+Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri; kode aktual memiliki 34 kode modul dalam 33 crate `mod-*` (lihat [`docs/system-analysis/01-module-catalog.md`](../system-analysis/01-module-catalog.md)).
 
 ### A. Rumpun Keuangan (*Finance*)
 1. **Invoicing:** Penagihan SPP/Syahriah/UKT/Kursus, faktur berulang otomatis, *Single Invoice* lintas unit Yayasan, dan integrasi Payment Gateway (VA/QRIS).
@@ -46,11 +46,11 @@ Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari lima rumpun apli
 6. **Aset & Pemeliharaan (`assets`):** Inventarisasi aset tetap & sarpras ber-**QR Label** (terhubung penyusutan ke `Accounting`), **Tiket Kerusakan / Pemeliharaan (*Helpdesk*)** dengan foto & status teknisi, serta **Peminjaman Aset & Ruang** (lab, proyektor, aula, kendaraan) anti-bentrok.
 
 ### C. Rumpun Sumber Daya Manusia (*HR / SDM & GTK*)
-6. **Employees:** Direktori terpusat seluruh informasi pegawai dan GTK berbasis Profil Induk NIK, riwayat pendidikan/ijazah, penugasan lintas unit, dan arsip SK.
-7. **Recruitment:** Pelacakan pipeline rekrutmen calon Guru, Ustadz, Dosen, dan Staf (publikasi lowongan ke modul Website, papan tahapan seleksi/microteaching, dan konversi 1-klik pelamar diterima menjadi data *Employees*).
-8. **Time Off:** Pengelolaan jatah cuti tahunan (PTO), cuti melahirkan, izin sakit, dan dinas luar beserta kalender ketersediaan pengajar yang tersinkronisasi langsung dengan jadwal presensi.
-9. **Payroll:** Pengelolaan slip gaji, struktur gaji fleksibel, kalkulasi otomatis honor mengajar dari rekap presensi, komponen tunjangan/potongan, serta perhitungan biaya pemberi kerja (*employer costs* seperti BPJS/pajak) ke jurnal *Accounting*.
-10. **Appraisals:** Penilaian kinerja berkala GTK dan karyawan, instrumen supervisi akademik pengajar, target KPI, serta umpan balik terstruktur.
+7. **Employees:** Direktori terpusat seluruh informasi pegawai dan GTK berbasis Profil Induk NIK, riwayat pendidikan/ijazah, penugasan lintas unit, dan arsip SK.
+8. **Recruitment:** Pelacakan pipeline rekrutmen calon Guru, Ustadz, Dosen, dan Staf (publikasi lowongan ke modul Website, papan tahapan seleksi/microteaching, dan konversi 1-klik pelamar diterima menjadi data *Employees*).
+9. **Time Off:** Pengelolaan jatah cuti tahunan (PTO), cuti melahirkan, izin sakit, dan dinas luar beserta kalender ketersediaan pengajar yang tersinkronisasi langsung dengan jadwal presensi.
+10. **Payroll:** Pengelolaan slip gaji, struktur gaji fleksibel, kalkulasi otomatis honor mengajar dari rekap presensi, komponen tunjangan/potongan, serta perhitungan biaya pemberi kerja (*employer costs* seperti BPJS/pajak) ke jurnal *Accounting*.
+11. **Appraisals:** Penilaian kinerja berkala GTK dan karyawan, instrumen supervisi akademik pengajar, target KPI, serta umpan balik terstruktur.
 
 ### D. Rumpun Tata Kelola & Persuratan Digital (*Governance & Productivity*)
 12. **Approvals:** Mesin pembuatan dan validasi permohonan persetujuan dinamis lintas organisasi (persetujuan SK GTK oleh Yayasan, pengajuan pengadaan, RAPBS/RAB, izin kegiatan, peminjaman aset).

@@ -45,16 +45,15 @@ frontend/                        Bun workspace + Turborepo
   apps/fumadocs/                 dokumentasi (TanStack Start + Fumadocs)
   apps/mobile/                   Expo standalone (bun.lock sendiri, BUKAN anggota workspace), 9 layar
   packages/{api-client,schemas,i18n-terms,ui,config}
-  postren/                       SISA SCAFFOLD, bukan bagian workspace; menunggu keputusan hapus (WP-0.1)
 infra/                           compose dev/self-hosted/SaaS, Dockerfile.backend/web, loadtest, skrip
 docs/                            dokumen produk/teknis, task file, system-analysis/, implementation-plan/
-tools/analysis/                  alat audit yang dapat diulang (inventaris endpoint, FK lintas modul, diagram)
+tools/analysis/                  alat audit yang dapat diulang (inventaris endpoint, FK lintas modul, lint DB, diagram)
 AGENTS.md CLAUDE.md DESIGN.md GLOSARIUM.md GUIDELINE.md   dokumen root
 ```
 
 Struktur target dan rencana perpindahan: [`01-TARGET-STRUCTURE.md`](./docs/implementation-plan/01-TARGET-STRUCTURE.md).
 
-Folder kerja **belum** menjadi git repository (`.github/workflows/ci.yml` sudah ada). Sampai WP-0.1 selesai, buat cadangan manual sebelum perubahan destruktif.
+Sejak WP-0.1 folder ini adalah git repository dengan commit awal `5360b78`; `.gitignore` root aktif dan artefak besar disimpan di luar repo.
 
 ## 4. Platform Target
 
@@ -171,7 +170,7 @@ Backend (sesuai `.github/workflows/ci.yml`):
 
 Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run build`; `cd apps/fumadocs && bunx tsc --noEmit`; mobile §11.6.
 
-Audit ulang (wajib bila menyentuh endpoint/skema): `python tools/analysis/inventory.py`, `python tools/analysis/gen_inventory_md.py`, `python tools/analysis/fkscan.py`; manifest: `python docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`).
+Audit ulang (wajib bila menyentuh endpoint/skema): `python tools/analysis/inventory.py`, `python tools/analysis/gen_inventory_md.py`, `python tools/analysis/check_endpoint_guards.py`, `python tools/analysis/fkscan.py`, `python tools/analysis/db_lint.py`; manifest: `python docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`).
 
 Aturan: jangan menulis "sudah diuji" bila perintah belum dijalankan; perbaikan bug menyertakan test regresi; bukti (perintah + hasil) dicatat di task file.
 
@@ -192,16 +191,16 @@ Pelanggaran berikut **diketahui** dan dijadwalkan; perbaiki lewat WP terkait, bu
 | §5.1 otorisasi | 10 dari 179 endpoint tulis modul ber-guard | WP-1.1, WP-1.2 |
 | §5.2 isolasi | 160 dari 377 query ke tabel ber-scope tanpa predikat scope; 4 endpoint tanpa scope; RLS di-bypass (koneksi pemilik/superuser, tanpa FORCE) | WP-1.4, WP-1.5 |
 | §5.3 audit | 6 dari 179 endpoint tulis mencatat audit | WP-2.4 |
-| §5.4 batas modul | 6 crate modul saling mengimpor (employees→approvals/letters, expenses→approvals, letters→sign, pos→inventory/wallet, recruitment→employees, wallet→invoicing); 45 FK lintas modul; 21 tabel modul lain dibaca langsung | WP-0.5, WP-5.3 |
+| §5.4 batas modul | 6 crate modul saling mengimpor (employees→approvals/letters, expenses→approvals, letters→sign, pos→inventory/wallet, recruitment→employees, wallet→invoicing); 45 FK lintas modul; 21 tabel modul lain dibaca langsung — dibekukan di `tools/analysis/db_debt.json` (WP-0.5) | WP-5.3 |
 | §5.5.3 uang | `fine_amount: f64` di DTO `mod-library` | WP-2.4 |
 | §5.5.5 paginasi | `LIMIT 200` tanpa kursor di banyak daftar | WP-2.4 |
 | §5.5.8 atomik | `record_payment` baca-lalu-tulis tanpa kunci; keputusan cuti tanpa kunci status | WP-2.2, WP-2.1 |
 | §7.2 OpenAPI | 0 handler modul terdokumentasi | WP-3.1 |
-| §8.2 rahasia | `.gitignore` root kosong; `backend/.env`, `infra/.env` berisi rahasia | WP-0.1 |
+| §8.2 rahasia | `.gitignore` root dan rotasi rahasia selesai (WP-0.1); kewaspadaan tetap: rahasia hanya di berkas terabaikan | selesai WP-0.1 |
 | §8.3 proses modul | sidecar mewarisi seluruh environment gateway | WP-1.6 |
 | §8.4 masking | hanya di `mod-sign` | WP-2.4 |
 | §8.5 sesi | cookie dipasang JavaScript + fallback `localStorage` | WP-1.7 |
 | §10.6 form | input UUID manual di `/modules/[code]` | WP-8.1 |
-| §3 kebersihan | ±50 berkas log, `taste.tar` 38 MB, `dist/`, `frontend/postren/` di repo | WP-0.1 |
+| §3 kebersihan | artefak besar (log, `taste.tar`, `dist/`, `frontend/postren/`) dipindah/diarsipkan keluar repo (WP-0.1) | selesai WP-0.1 |
 
 Rincian dan bukti: `docs/system-analysis/05-gap-and-recommendations.md` dan `07-endpoint-inventory.md`.

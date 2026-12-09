@@ -1,6 +1,8 @@
 # Desain Database (Database Design) - Postren
 
-Dokumen ini merinci arsitektur skema **PostgreSQL 17** untuk mendukung sistem modular bergaya Odoo (19 modul), relasi Yayasan-Lembaga fleksibel, serta pengaturan lisensi antarmuka Mobile & *Custom Branding*.
+Dokumen ini merinci rancangan skema **PostgreSQL 17** untuk mendukung sistem modular bergaya Odoo (34 kode modul), relasi Yayasan-Lembaga fleksibel, serta pengaturan lisensi antarmuka Mobile & *Custom Branding*.
+
+> **Catatan aktualisasi (2026-12-09):** skema aktual terverifikasi ada di [`docs/system-analysis/03-data-model.md`](../system-analysis/03-data-model.md) dan `backend/migrations/` (36 migrasi): tenancy memakai `core_foundations`/`core_institutions` + `scope_type`/`scope_id` (tidak ada tabel `core_tenants`), prefiks tabel nyata `mod_`, `core_`, `edu_`, `cur_`, `pt_`, `wallet_`, dll. — bukan `hr_`/`gov_`/`fin_`/`inv_`/`pos_`/`cms_`/`lms_`. Uang memakai `BIGINT` minor/rupiah utuh, bukan `f64`.
 
 ---
 

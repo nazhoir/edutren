@@ -2,6 +2,8 @@
 
 Dokumen ini menetapkan kontrak komunikasi RESTful JSON API (`/api/v1`) antara **Desktop Web Browser (`apps/web`)**, **Aplikasi Mobile Android & iOS (`apps/mobile`)**, dan **Postren API Server (`Rust Axum + Utoipa OpenAPI 3.1`)**.
 
+> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kontrak aktual terverifikasi ada di [`docs/system-analysis/07-endpoint-inventory.md`](../system-analysis/07-endpoint-inventory.md) dan [`04-roles-permissions-api.md`](../system-analysis/04-roles-permissions-api.md): 303 endpoint-method pada 34 kode modul. Header `X-Client-Platform`/`X-Brand-App-Id` belum dipakai sebagai gerbang berbayar; entitlement modul diperiksa `module_guard`. Bila bertentangan, ikuti kode.
+
 ---
 
 ## 1. Header Standar, Konteks, & Identifikasi Platform UI
@@ -31,7 +33,7 @@ Selain validasi domain (`422`), API mengembalikan kode terstruktur berikut agar 
 - **Auth & Context:** `POST /auth/login`, `POST /auth/refresh`, `POST /auth/switch-context`, `GET /auth/me` (mengembalikan daftar modul aktif, kamus istilah rumpun, & status lisensi mobile), `POST /auth/push-devices` (registrasi token FCM/APNs).
 - **Yayasan & Lembaga:** `POST /foundations`, `POST /institutions`, `POST /organization-links/invite`, `POST /organization-links/{id}/respond`, `PATCH /organization-links/{id}/policy`, `POST /organization-links/{id}/detach`.
 - **Apps Manager (Ala Odoo):**
-  - `GET /apps` : Menampilkan katalog seluruh 19 modul, status pasang pada ruang kerja aktif, serta pohon dependensinya.
+  - `GET /apps` : Menampilkan katalog seluruh 34 kode modul, status pasang pada ruang kerja aktif, serta pohon dependensinya.
   - `POST /apps/{module_code}/install` : Mengaktifkan modul beserta prasyaratnya.
   - `POST /apps/{module_code}/disable` : Menonaktifkan modul (menolak jika masih menjadi prasyarat modul aktif lain).
 - **Custom Branding Mobile:**

@@ -1,3 +1,6 @@
+# Rencana Pembangunan per Fase (status 2026-12-09)
+
+Status aktual terverifikasi: Fase 0-5 SELESAI (33 crate modul, 36 migrasi, gateway + web + mobile berjalan), Fase 6 BERJALAN (pemasang, bundel offline, white-label). Rincian bukti ada di task file `docs/1796*_*.md` dan `docs/implementation-plan/PROGRESS.md`. Teks di bawah adalah rencana awal, bukan status.
 Fase 0: Pondasi Infra, Core Engine, & Shared Packages
 Siapkan infra/docker-compose.dev.yml (PostgreSQL 17 + pgvector, Redis, MinIO) dan .github/workflows/ci.yml.
 Ubah backend/ menjadi Cargo Workspace (mimalloc, Moka L1, sqlx, utoipa):

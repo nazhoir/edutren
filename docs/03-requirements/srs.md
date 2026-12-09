@@ -12,7 +12,7 @@ Postren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin
 ```mermaid
 flowchart TB
     subgraph Clients["Saluran Antarmuka Pengguna"]
-        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 19 Modul + SSR Website/Blog"]
+        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 34 kode modul + SSR Website/Blog"]
         MobStd["Postren Mobile App: Android & iOS (BERBAYAR)\nReact Native / Expo Resmi"]
         MobWL["Custom Branding Mobile App (BIAYA TAMBAHAN)\nExpo White-Label per Yayasan/Lembaga"]
     end
@@ -56,7 +56,7 @@ flowchart TB
 
 ### 2.1 Antarmuka Pengguna (UI Channels)
 1. **Aplikasi Web (`frontend/apps/web` - SvelteKit 5):**
-   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 19 modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
+   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 34 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
 2. **Aplikasi Mobile (`frontend/apps/mobile` - React Native / Expo):**
    - Fokus pada mobilitas harian: *Push Notification* instan, presensi kamera GPS Geofencing, pemindaian struk kamera untuk `Expenses`, pengajuan `Time Off`, ketuk setuju `Approvals`, goresan tanda tangan `Sign`, pencatatan Tahfidz/asrama, serta Portal Wali/Siswa/Mahasiswa.
    - Mendukung kompilasi ganda: satu rilis aplikasi resmi multi-tenant (*Postren Mobile*) dan pipeline rilis *Custom Branding* khusus institusi.

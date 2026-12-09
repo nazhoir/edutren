@@ -40,6 +40,8 @@ jobs:
           python tools/analysis/check_endpoint_guards.py
       - name: Cross-module FK scan
         run: python tools/analysis/fkscan.py
+      - name: Modularity debt gate
+        run: python tools/analysis/db_lint.py
       - name: Plan consistency
         run: python tools/analysis/check_plan.py
       - name: Manifest examples

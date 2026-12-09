@@ -31,7 +31,7 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 
 - [`AGENTS.md`](../AGENTS.md) : pintu masuk sesi kerja — konteks, aturan keras, urutan baca.
 - [implementation-plan/](./implementation-plan/README.md) : rencana perbaikan M0–M11 (46 paket kerja), struktur target, standar teknis + templat, protokol kerja agent, [PROGRESS](./implementation-plan/PROGRESS.md), [DECISIONS](./implementation-plan/DECISIONS.md).
-- [system-analysis/](./system-analysis/SYSTEM_ANALYSIS.md) : hasil audit kode 2026-12-09 (katalog modul, alur bisnis, model data, peran & API, gap, kepatuhan aturan bisnis, inventaris endpoint, rancangan platform modul, manifest, modularitas DB, runtime Linux) dan [TASKS.md](./system-analysis/TASKS.md).
+- [system-analysis/](./system-analysis/SYSTEM_ANALYSIS.md) : hasil audit kode 2026-12-09 (katalog modul, alur bisnis, model data, peran & API, gap, kepatuhan aturan bisnis, inventaris endpoint, rancangan platform modul, manifest, modularitas DB, runtime Linux) dan [TASKS.md](./system-analysis/TASKS.md). Spesifikasi manifest ada di [specs/](./system-analysis/specs/README.md).
 
 > **Catatan keakuratan:** dokumen di bawah (01–07, 00 REFERENCE) menggambarkan **rancangan produk**, bukan kondisi kode. Beberapa bagian tertinggal dari kode (mis. "19 modul" → aktual 34; prefiks tabel `hr_/fin_/gov_` → aktual `mod_`, `edu_`, dll.; "Transactional Domain Hooks" belum diimplementasikan). Bila bertentangan, ikuti kode, lalu `GUIDELINE.md` dan `docs/system-analysis/`.
 
@@ -46,12 +46,12 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 - [06-Wallet-Cashless-dan-ID-Card-Studio.md](./00%20REFERENCE/06-Wallet-Cashless-dan-ID-Card-Studio.md) : Cetak biru modul independen **`wallet`** (Multi-Kantong Dompet Cashless vs Tabungan Ber-Target, Otorisasi Kartu RFID/QR & Biometrik Sidik Jari via `pos-hardware-bridge`, Bayar/Auto-Debit Tagihan, & Jurnal Liabilitas Dana Titipan) serta **`id_cards`** (Kartu Multi-Fungsi + Kartu Khusus Per Fungsi, Editor 2 Sisi, & *E-Card*).
 
 ### 01 - Bisnis (`01-business`)
-- [brd.md](./01-business/brd.md) : *Business Requirements Document*, katalog 19 modul ala Odoo, mode tata kelola Yayasan-Lembaga, dan skema komersial Web Gratis vs Mobile Berbayar & *Custom Branding*.
+- [brd.md](./01-business/brd.md) : *Business Requirements Document*, katalog modul ala Odoo (versi rancangan), mode tata kelola Yayasan-Lembaga, dan skema komersial Web Gratis vs Mobile Berbayar & *Custom Branding*.
 - [business-process.md](./01-business/business-process.md) : Alur lintas modul (`Recruitment` -> `Employees` -> `Approvals` -> `Sign` -> `Payroll`, `Inventory` <-> `POS` <-> `Accounting`, `Website`/`E-Learning`, dan *Single Invoice*).
 - [business-rules.md](./01-business/business-rules.md) : Aturan bisnis mengikat (`BR-ORG`, `BR-MOD`, `BR-IDN`, `BR-HR`, `BR-GOV`, `BR-ACA`, `BR-FIN`, `BR-OPS`).
 
 ### 02 - Produk (`02-product`)
-- [prd.md](./02-product/prd.md) : Spesifikasi *Apps Manager*, rincian 19 modul, graf dependensi modul, bundel 4 rumpun lembaga, dan perbandingan saluran UI Web vs Mobile.
+- [prd.md](./02-product/prd.md) : Spesifikasi *Apps Manager*, rincian modul (versi rancangan), graf dependensi modul, bundel 4 rumpun lembaga, dan perbandingan saluran UI Web vs Mobile.
 - [user-personas.md](./02-product/user-personas.md) : Sembilan persona pengguna lintas Yayasan, SDM, Akuntansi, Koperasi/Gudang, Asrama, Kursus Mandiri, Humas, Pengajar, dan Wali.
 - [user-stories.md](./02-product/user-stories.md) : *User Stories* dan kriteria penerimaan untuk sistem modular, lisensi mobile/white-label, HR, Governance, Finance/POS/Inventory, CMS/LMS, dan Pendidikan.
 - [roadmap.md](./02-product/roadmap.md) : Peta jalan pengembangan Fase 1 hingga Fase 4 (termasuk peluncuran Expo Mobile & pabrik otomasi *Custom Branding*).
@@ -64,7 +64,7 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 ### 04 - Arsitektur Teknis (`04-architecture`)
 - [system-architecture.md](./04-architecture/system-architecture.md) : Arsitektur *Module Registry & Transactional Domain Hooks* di Rust, struktur monorepo (`apps/web` SvelteKit + `apps/mobile` Expo), dan *ClientEntitlementGuard*.
 - [database-design.md](./04-architecture/database-design.md) : ERD dan spesifikasi tabel PostgreSQL 17 untuk seluruh kelompok modul (`core_`, `hr_`, `gov_`, `fin_`, `inv_`, `pos_`, `cms_`, `lms_`, `edu_`).
-- [api-design.md](./04-architecture/api-design.md) : Kontrak REST API (`/api/v1`), header `X-Client-Platform` & `X-Brand-App-Id`, kode galat lisensi/modul, dan katalog endpoint 19 modul.
+- [api-design.md](./04-architecture/api-design.md) : Kontrak REST API (`/api/v1`), header `X-Client-Platform` & `X-Brand-App-Id`, kode galat lisensi/modul, dan katalog endpoint per modul (versi rancangan).
 
 ### 05 - Pengembangan (`05-development`)
 - [setup-guide.md](./05-development/setup-guide.md) : Panduan instalasi lokal untuk Rust API, SvelteKit Web, dan React Native / Expo (termasuk simulasi lokal `BRAND_TENANT_SLUG`).
@@ -81,6 +81,11 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 - [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md) : Empat workflow GitHub Actions termasuk pabrik kompilasi otomatis `whitelabel-mobile-factory.yml`.
 
 ### Task (`docs/UNIXTIME_NAMA_TUGAS.md`)
+- [1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md](./1796810080_WP05_HUTANG_FK_DAN_LINT_DB.md) : Daftar hutang modularitas DB dibekukan (45 FK, 21 SQL lintas modul) + lint DB di CI (`db_lint.py`).
+- [1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md](./1796810079_WP04_DOKUMENTASI_DAN_MANIFEST.md) : Sinkronisasi GLOSARIUM/BRD/PRD/SRS/dokumen arsitektur ke 34 kode modul; lokasi tetap dan kebijakan versi skema manifest v1.
+- [1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md](./1796809735_WP03_SWAGGER_HEADER_BATAS_BODY.md) : Swagger hanya non-produksi, batas body 2 MiB, timeout 60 dtk, header keamanan gateway dan web.
+- [1796809734_WP02_BASELINE_DAN_CI.md](./1796809734_WP02_BASELINE_DAN_CI.md) : Baseline build/test (133 test lulus, 36 migrasi), CI audit/analisis/smoke, gerbang guard endpoint tulis.
+- [1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md](./1796808022_WP01_GITIGNORE_RAHASIA_ARTEFAK.md) : `.gitignore` root, gitleaks, rotasi rahasia, pemindahan artefak, dan inisialisasi git.
 - [1796794066_FASE6_PEMASANG_OFFLINE_WEB_DAN_MODUL.md](./1796794066_FASE6_PEMASANG_OFFLINE_WEB_DAN_MODUL.md) : Pemasang satu perintah + bundel offline (image API+web), layanan web dalam Compose dengan proksi `/api/v1`, modul lepas-pasang tanpa akses server, dan bundel mobile 2,51 MB.
 - [1796787836_FASE6_SPLASH_MEREK_DAN_OTA.md](./1796787836_FASE6_SPLASH_MEREK_DAN_OTA.md) : Splash merek dengan aset bawaan dan OTA per merek via `runtimeVersion` + channel `brand-<slug>`.
 - [1796787589_FASE5_6_SSR_PUBLIK_DAN_UI_OPERASIONAL.md](./1796787589_FASE5_6_SSR_PUBLIK_DAN_UI_OPERASIONAL.md) : SSR situs publik SvelteKit (`/situs/{slug}`), layar operasional web/mobile untuk cutoff payroll, jurnal balik, dan dispatch feeder.

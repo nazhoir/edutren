@@ -86,7 +86,7 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-101 | `students.grade` menjadi relasi | P2 | M | DM-02 | — | TODO |
 | T-102 | Selaraskan identitas `person_id` | P2 | M | DM-01, BR-IDN-01 | — | TODO |
 | T-103 | Paginasi keyset | P2 | M | M-04 | — | TODO |
-| T-104 | Perbaikan dokumentasi akar | P2 | S | M-01, M-05 | — | TODO |
+| T-104 | Perbaikan dokumentasi akar | P2 | S | M-01, M-05 | - | DONE |
 | T-105 | Validasi hash nota | P2 | S | BR-FIN-04 | — | TODO |
 | T-110 | Picker relasi dan halaman detail | P1 | L | U-01, U-02 | — | TODO |
 | T-111 | UI modul prioritas | P1 | XL | U-03 | T-110 | TODO |
@@ -96,10 +96,10 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-121 | Invalidasi cache lintas instance | P2 | M | M-03 | — | TODO |
 | T-122 | Hapus efek tulis `module_guard` | P1 | M | H-04 | — | TODO |
 | T-123 | Perkuat CI | P1 | M | P-01 | T-000 | DONE |
-| T-124 | Sinkron dokumentasi | P2 | S | M-01, M-05 | — | TODO |
+| T-124 | Sinkron dokumentasi | P2 | S | M-01, M-05 | - | DONE |
 | T-125 | Tanda tangan binary modul | P2 | L | M-09 | — | TODO |
 | T-126 | Runbook backup, restore, ganti role DB | P2 | M | ops | T-020 | TODO |
-| T-200 | Manifest modul v1: skema, validator, contoh (draf ada di `specs/`) | P1 | S | Platform | — | DRAF |
+| T-200 | Manifest modul v1: skema, validator, contoh (draf ada di `specs/`) | P1 | S | Platform | - | DONE |
 | T-201 | Format paket `.pmod`, penandatanganan, indeks katalog | P1 | L | Platform | T-200 | TODO |
 | T-202 | Konvensi API/galat dan penggabungan OpenAPI modul | P2 | M | Platform | T-200 | TODO |
 | T-203 | Konvensi event, katalog event, uji kontrak | P1 | M | Platform | T-030, T-200 | TODO |
@@ -113,13 +113,13 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-215 | Generate manifest 34 modul dari kode + koreksi dependensi | P1 | L | Platform | T-200 | TODO |
 | T-216 | Grup modul (bundle dan suite) | P2 | L | Platform | T-212 | TODO |
 | T-217 | Pasang modul sidecar dinamis tanpa rebuild gerbang | P1 | XL | Platform | T-201, T-210 | TODO |
-| T-220 | Inventaris dan pembekuan "hutang" FK/SQL lintas modul | P1 | M | Platform DB | — | TODO |
+| T-220 | Inventaris dan pembekuan "hutang" FK/SQL lintas modul | P1 | M | Platform DB | - | DONE |
 | T-221 | Runner migrasi per modul dan `core_module_migrations` | P1 | L | Platform DB | T-210 | TODO |
 | T-222 | Expand/contract: FK kernel, referensi lunak, port, pindah skema | P1 | XL | Platform DB | T-220, T-223 | TODO |
 | T-223 | Kernel orang: backfill `person_id`, `person_roles`, port `people.*` | P1 | L | Platform DB | T-102 | TODO |
 | T-224 | Template RLS/FORCE dari manifest | P1 | M | Platform DB | T-020, T-204 | TODO |
 | T-225 | Ekspor, arsip, impor, purge per ruang kerja | P1 | XL | Platform DB | T-221 | TODO |
-| T-226 | Lint DB di CI | P1 | M | Platform DB | T-220 | TODO |
+| T-226 | Lint DB di CI | P1 | M | Platform DB | T-220 | DONE |
 | T-227 | Backup/restore per modul dan role sidecar | P2 | M | Platform DB | T-221 | TODO |
 | T-230 | `core_domain_bindings` (workspace/grup/modul) | P1 | L | Platform | T-210 | TODO |
 | T-231 | Resolver Host dan validasi token terhadap Host | P1 | L | Platform | T-230 | TODO |

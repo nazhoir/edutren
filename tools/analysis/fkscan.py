@@ -3,7 +3,6 @@ import re, glob, collections, json
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO / "tools" / "analysis" / "out"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
 MIG = str(REPO / "backend" / "migrations") + "/"
 
 
@@ -33,33 +32,45 @@ def owner(t):
     return "?"
 
 
-tables = {}
-fks = []
-for f in sorted(glob.glob(MIG + "*.sql")):
-    s = open(f, encoding="utf-8").read()
-    for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
-        t = m.group(1)
-        tables[t] = owner(t)
-        for r in re.finditer(r"([a-z_0-9]+)\s+UUID[^,\n]*REFERENCES ([a-z_0-9]+)\s*\(", m.group(2)):
-            fks.append((t, r.group(1), r.group(2), f.split("/")[-1]))
-    for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) UUID[^;,]*REFERENCES ([a-z_0-9]+)\s*\(", s):
-        fks.append((m.group(1), m.group(2), m.group(3), f.split("/")[-1]))
+def scan():
+    """Kembalikan (tables, fks): tables = {nama: pemilik}, fks = [(tabel, kolom, tabel_ref, berkas)]."""
+    tables = {}
+    fks = []
+    for f in sorted(glob.glob(MIG + "*.sql")):
+        s = open(f, encoding="utf-8").read()
+        for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
+            t = m.group(1)
+            tables[t] = owner(t)
+            for r in re.finditer(r"([a-z_0-9]+)\s+UUID[^,\n]*REFERENCES ([a-z_0-9]+)\s*\(", m.group(2)):
+                fks.append((t, r.group(1), r.group(2), f.split("/")[-1]))
+        for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) UUID[^;,]*REFERENCES ([a-z_0-9]+)\s*\(", s):
+            fks.append((m.group(1), m.group(2), m.group(3), f.split("/")[-1]))
+    return tables, fks
 
-unk = sorted(t for t, o in tables.items() if o == "?")
-cross = collections.defaultdict(list)
-core_refs = 0
-for t, c, ref, f in fks:
-    a, b = owner(t), owner(ref)
-    if a == b:
-        continue
-    if b == "core":
-        core_refs += 1
-        continue
-    cross[(a, b)].append(f"{t}.{c}")
-print("tables:", len(tables), "unmapped:", unk)
-print("FKs total:", len(fks), "| to core:", core_refs, "| cross-module (non-core):", sum(len(v) for v in cross.values()))
-print("module pairs:", len(cross))
-for (a, b), v in sorted(cross.items()):
-    print(f"  {a} -> {b}: {', '.join(v)}")
-json.dump({f"{a}->{b}": v for (a, b), v in cross.items()},
-          open(OUT_DIR / "fk_cross.json", "w"))
+
+def main():
+    tables, fks = scan()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    unk = sorted(t for t, o in tables.items() if o == "?")
+    cross = collections.defaultdict(list)
+    core_refs = 0
+    for t, c, ref, f in fks:
+        a, b = owner(t), owner(ref)
+        if a == b:
+            continue
+        if b == "core":
+            core_refs += 1
+            continue
+        cross[(a, b)].append(f"{t}.{c}")
+    print("tables:", len(tables), "unmapped:", unk)
+    print("FKs total:", len(fks), "| to core:", core_refs, "| cross-module (non-core):", sum(len(v) for v in cross.values()))
+    print("module pairs:", len(cross))
+    for (a, b), v in sorted(cross.items()):
+        print(f"  {a} -> {b}: {', '.join(v)}")
+    json.dump({f"{a}->{b}": v for (a, b), v in cross.items()},
+              open(OUT_DIR / "fk_cross.json", "w"))
+
+
+if __name__ == "__main__":
+    main()

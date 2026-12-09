@@ -333,7 +333,7 @@ Catatan teknis penting:
 |---|---|
 | Migrasi dari nol dan dari snapshot N−1 | berjalan di CI untuk inti dan setiap modul |
 | Pasang → nonaktifkan → pasang ulang → arsipkan → pasang dari arsip | data identik (hash per tabel) |
-| Lint DB | tabel tanpa pemilik, tabel ber-tenant tanpa RLS/FORCE, FK lintas modul tak terdeklarasi, `f64` untuk uang, SQL lintas modul |
+| Lint DB | `tools/analysis/db_lint.py` terhadap daftar beku `tools/analysis/db_debt.json`: tabel tanpa pemilik, tabel ber-tenant tanpa RLS/FORCE, FK lintas modul tak terdeklarasi, `f64` untuk uang, SQL lintas modul, migrasi campur modul |
 | Uji lintas tenant | T-023, dijalankan juga setelah setiap pemindahan skema |
 | Uji kontrak port/event | skema JSON dan perilaku konsumen idempoten |
 | Pemantauan | ukuran per modul/ruang kerja, bloat, migrasi tertunda, operasi yang gagal |

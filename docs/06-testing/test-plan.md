@@ -1,6 +1,6 @@
 # Rencana Pengujian (Test Plan) - Postren
 
-Dokumen ini menetapkan strategi, tingkatan, dan perkakas pengujian untuk memverifikasi keandalan sistem **Modular ERP + Pendidikan (19 Modul ala Odoo)**, isolasi multi-tenant Yayasan/Lembaga, serta perilaku lisensi antarmuka **Desktop Web Browser (Gratis)** dan **Mobile Android/iOS (Berbayar & Custom Branding)**.
+Dokumen ini menetapkan strategi, tingkatan, dan perkakas pengujian untuk memverifikasi keandalan sistem **Modular ERP + Pendidikan (34 Kode Modul ala Odoo)**, isolasi multi-tenant Yayasan/Lembaga, serta perilaku lisensi antarmuka **Desktop Web Browser (Gratis)** dan **Mobile Android/iOS (Berbayar & Custom Branding)**.
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TB
 
 ## 3. Profil Lingkungan Uji (*Seed Fixtures*)
 
-1. **Yayasan Terpadu Penuh (19 Modul + Custom Branding Mobile):** Menaungi Pondok, MTs, MA, dan Ma'had Aly (`MANAGED`), seluruh modul ERP & Pendidikan aktif, serta *Custom Branding Mobile App* aktif.
+1. **Yayasan Terpadu Penuh (34 Kode Modul + Custom Branding Mobile):** Menaungi Pondok, MTs, MA, dan Ma'had Aly (`MANAGED`), seluruh modul ERP & Pendidikan aktif, serta *Custom Branding Mobile App* aktif.
 2. **LKP Kursus Ringkas (Skema *One-App-Free* / Freemium Web):** Lembaga `STANDALONE` yang hanya memasang `Website`, `E-Learning`, dan `Invoicing`, tanpa langganan Mobile App (menguji akses Web Gratis & penolakan login Mobile).
 3. **Jaringan Yayasan Mode Afiliasi (`AFFILIATED`):** Menguji isolasi kas `Accounting`, stok `Inventory`, dan SK `Employees` antar-unit otonom.
 

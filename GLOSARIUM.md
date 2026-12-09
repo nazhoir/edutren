@@ -12,7 +12,7 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Apps Manager** | Layar/registry tempat pengguna mengaktifkan modul yang dibutuhkan (ala Odoo, on/off). |
 | **Yayasan** | Badan penyelenggara yang menaungi beberapa lembaga. |
 | **Lembaga** | Unit pendidikan (sekolah, pesantren, kursus, kampus) di bawah yayasan atau berdiri sendiri. |
-| **Tenant (`core_tenants`)** | Baris organisasi di database yang menjadi pemilik data; dipakai RLS. |
+| **Tenant** | Baris organisasi pemilik data yang dipakai RLS. Tidak ada tabel `core_tenants` (nama itu hanya muncul di nama berkas migrasi lama); tenancy aktual disimpan di `core_foundations` dan `core_institutions` dengan kolom `scope_type`/`scope_id`. |
 | **Context Switcher** | Mekanisme memilih konteks aktif (yayasan/lembaga, peran) setelah login. |
 | **`STANDALONE`** | Mode lembaga mandiri tanpa yayasan. |
 | **`MANAGED`** | Mode lembaga yang dikelola yayasan. |

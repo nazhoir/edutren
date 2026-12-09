@@ -2,6 +2,8 @@
 
 Dokumen ini menjelaskan rancangan arsitektur perangkat lunak Postren sebagai **Modular Monolith bergaya Odoo** menggunakan **Rust (Axum)** di sisi backend, **SvelteKit 5** untuk Desktop Web Browser (Gratis), serta **React Native / Expo** untuk Aplikasi Mobile Android & iOS (Berbayar & Custom Branding).
 
+> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kondisi kode terverifikasi ada di [`docs/system-analysis/`](../system-analysis/SYSTEM_ANALYSIS.md): 34 kode modul dalam 33 crate `mod-*` (Blog berbagi `mod-website`, LPPM berbagi `mod-qa`), gateway bernama `postren-server`, registry modul memakai entitlement tersimpan (bukan "Transactional Domain Hooks"), dan interaksi lintas modul lewat trait/hook `postren-core` + outbox. Bila bertentangan, ikuti kode.
+
 ---
 
 ## 1. Diagram Arsitektur Ekosistem
@@ -21,7 +23,7 @@ flowchart TB
     subgraph Backend["Postren Backend (Rust Binary: postren-api)"]
         direction TB
         Guards["Axum Middleware Stack\n(JWT Auth, Context Switcher, Client Platform Entitlement, Module Guard)"]
-        Registry["Module Registry & Dependency Resolver\n(19 Modul Pasang-Lepas ala Odoo)"]
+        Registry["Module Registry & Dependency Resolver\n(34 Kode Modul Pasang-Lepas ala Odoo)"]
         Bus["In-Process Transactional Domain Hooks\n(Jembatan Otomatis POS <-> Inventory <-> Accounting, HR <-> Payroll)"]
         Worker["Async Worker (Tokio + Redis)\n(Payroll Batch, Recurring Invoice, PDF Sign, Push/WA)"]
         Guards --> Registry --> Bus

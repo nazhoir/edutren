@@ -1,0 +1,16 @@
+[package]
+name = "postren-tenant-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+dotenvy.workspace = true
+mod-inventory = { path = "../../crates/modules/mod-inventory" }
+mod-invoicing = { path = "../../crates/modules/mod-invoicing" }
+postren-core.workspace = true
+postren-shared.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+uuid.workspace = true

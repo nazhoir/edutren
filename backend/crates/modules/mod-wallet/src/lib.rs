@@ -217,7 +217,7 @@ pub async fn create(
             "Dompet untuk orang ini sudah ada.",
         ));
     }
-    fetch_wallet(&state, id)
+    fetch_wallet(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -257,7 +257,7 @@ pub async fn topup(
     }
     record_tx(&mut tx, id, "TOPUP", req.amount_minor, None).await?;
     tx.commit().await?;
-    fetch_wallet(&state, id)
+    fetch_wallet(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -290,11 +290,19 @@ struct WalletCredentials {
     pin_hash: Option<String>,
 }
 
-async fn credentials(state: &AppState, id: Uuid) -> Result<WalletCredentials, AppError> {
+async fn credentials(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<WalletCredentials, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     let row: Option<WalletCredentials> = sqlx::query_as(
-        "SELECT status, card_uid, fingerprint_hash, pin_hash FROM mod_wallets WHERE id = $1",
+        "SELECT status, card_uid, fingerprint_hash, pin_hash FROM mod_wallets
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?;
     row.ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))
@@ -402,7 +410,7 @@ async fn debit_balance(
     )
     .await?;
     tx.commit().await?;
-    fetch_wallet(state, id).await
+    fetch_wallet(state, auth, id).await
 }
 
 async fn card_is_revoked(
@@ -470,7 +478,7 @@ pub async fn debit(
     Json(req): Json<DebitRequest>,
 ) -> Result<Json<ApiResponse<WalletRow>>, AppError> {
     require_roles(&auth, FINANCE_ROLES)?;
-    let wallet = credentials(&state, id).await?;
+    let wallet = credentials(&state, &auth, id).await?;
     if wallet.status != "ACTIVE" {
         return Err(AppError::forbidden(
             "WALLET_FROZEN",
@@ -497,7 +505,7 @@ pub async fn debit(
     }
     debit_in_tx(&mut tx, &auth, id, req.amount_minor, None, method, true).await?;
     tx.commit().await?;
-    let row = fetch_wallet(&state, id).await?;
+    let row = fetch_wallet(&state, &auth, id).await?;
     Ok(Json(ApiResponse::new(row)))
 }
 
@@ -686,11 +694,16 @@ pub async fn withdraw_savings(
         .bind(savings_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE mod_wallets SET balance_minor = balance_minor + $1 WHERE id = $2")
-        .bind(req.amount_minor)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_wallets SET balance_minor = balance_minor + $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(req.amount_minor)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     record_tx(
         &mut tx,
         id,
@@ -782,11 +795,16 @@ pub async fn internal_transfer(
         ));
     }
     let sign = if to_savings { 1 } else { -1 };
-    sqlx::query("UPDATE mod_wallets SET balance_minor = balance_minor - $1 WHERE id = $2")
-        .bind(req.amount_minor * sign)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_wallets SET balance_minor = balance_minor - $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(req.amount_minor * sign)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE mod_savings SET saved_minor = saved_minor + $1 WHERE id = $2")
         .bind(req.amount_minor * sign)
         .bind(req.savings_id)
@@ -835,7 +853,7 @@ pub async fn set_limit(
             "Dompet tidak ditemukan.",
         ));
     }
-    fetch_wallet(&state, id)
+    fetch_wallet(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -877,7 +895,7 @@ pub async fn auto_debit(
     Json(req): Json<AutoDebitRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    let invoice = mod_invoicing::get_invoice(&state, req.invoice_id).await?;
+    let invoice = mod_invoicing::get_invoice(&state, &auth, req.invoice_id).await?;
     let due = invoice.total_minor - invoice.paid_minor;
     if due <= 0 {
         return Err(AppError::conflict(
@@ -903,14 +921,21 @@ pub async fn auto_debit(
     }))))
 }
 
-async fn fetch_wallet(state: &AppState, id: Uuid) -> Result<WalletRow, AppError> {
+async fn fetch_wallet(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<WalletRow, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     let row = sqlx::query_as::<_, WalletRow>(
         r#"
         SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
-        FROM mod_wallets WHERE id = $1
+        FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))?;
@@ -931,7 +956,7 @@ pub async fn pos_debit_tx(
     fingerprint_template: Option<&str>,
     pin: Option<&str>,
 ) -> Result<(), AppError> {
-    let wallet = credentials(state, wallet_id).await?;
+    let wallet = credentials(state, auth, wallet_id).await?;
     if wallet.status != "ACTIVE" {
         return Err(AppError::forbidden(
             "WALLET_FROZEN",

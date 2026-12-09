@@ -300,6 +300,14 @@ pub async fn decide(
             "Permohonan sudah diputuskan.",
         ));
     }
+    // BR-GOV-01: pegawai tidak boleh memutuskan cutinya sendiri.
+    if auth.owns_employee(&state.pool, leave.employee_id).await? {
+        return Err(AppError::forbidden(
+            "SELF_APPROVAL_FORBIDDEN",
+            Some("BR-GOV-01"),
+            "Pegawai tidak dapat memutuskan cutinya sendiri.",
+        ));
+    }
 
     let days = requested_days(leave.start_date, leave.end_date);
     let period = format!("{:04}", leave.start_date.year());
@@ -361,21 +369,28 @@ pub async fn decide(
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query("UPDATE mod_leave_requests SET status = $1, decided_by = $2 WHERE id = $3")
-        .bind(&decision)
-        .bind(auth.user_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_leave_requests SET status = $1, decided_by = $2
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
+    )
+    .bind(&decision)
+    .bind(auth.user_id)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests WHERE id = $1
+        FROM mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

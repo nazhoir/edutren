@@ -246,13 +246,17 @@ pub async fn record_payment(
         "PARTIAL"
     };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query("UPDATE mod_invoices SET paid_minor = $1, status = $2, channel = $3 WHERE id = $4")
-        .bind(new_paid)
-        .bind(status)
-        .bind(&channel)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_invoices SET paid_minor = $1, status = $2, channel = $3 WHERE id = $4 AND scope_type = $5 AND scope_id = $6",
+    )
+    .bind(new_paid)
+    .bind(status)
+    .bind(&channel)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -281,8 +285,21 @@ impl InvoiceRow {
     }
 }
 
-pub async fn get_invoice(state: &AppState, id: Uuid) -> Result<InvoiceRow, AppError> {
-    fetch_invoice(state, id).await
+/// Reads an invoice that must belong to the caller's active workspace.
+pub async fn get_invoice(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<InvoiceRow, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let invoice = fetch_invoice(state, id).await?;
+    if invoice.scope_mismatch(scope_type.as_str(), scope_id) {
+        return Err(AppError::not_found(
+            "INVOICE_NOT_FOUND",
+            "Tagihan tidak ditemukan.",
+        ));
+    }
+    Ok(invoice)
 }
 
 async fn fetch_invoice(state: &AppState, id: Uuid) -> Result<InvoiceRow, AppError> {

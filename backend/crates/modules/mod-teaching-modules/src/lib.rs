@@ -166,7 +166,7 @@ pub async fn create(
     .execute(&mut *tx)
     .await?;
 
-    let row = fetch(&mut tx, id).await?;
+    let row = fetch(&mut tx, id, scope_type.as_str(), scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -174,15 +174,19 @@ pub async fn create(
 async fn fetch(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
 ) -> Result<TeachingModuleRow, AppError> {
     Ok(sqlx::query_as::<_, TeachingModuleRow>(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
                published_lesson_id, created_at, updated_at
-        FROM cur_teaching_modules WHERE id = $1
+        FROM cur_teaching_modules WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
     .fetch_one(&mut **tx)
     .await?)
 }
@@ -235,7 +239,7 @@ async fn transition(
             format!("Modul ajar harus berstatus {from} untuk diubah ke {to}."),
         ));
     }
-    let row = fetch(&mut tx, id).await?;
+    let row = fetch(&mut tx, id, scope_type.as_str(), scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -320,15 +324,17 @@ pub async fn publish(
         r#"
         UPDATE cur_teaching_modules
         SET status = 'PUBLISHED', published_lesson_id = $1, updated_at = NOW()
-        WHERE id = $2
+        WHERE id = $2 AND scope_type = $3 AND scope_id = $4
         "#,
     )
     .bind(lesson_id)
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .execute(&mut *tx)
     .await?;
 
-    let row = fetch(&mut tx, id).await?;
+    let row = fetch(&mut tx, id, scope_type.as_str(), scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }

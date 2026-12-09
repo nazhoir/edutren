@@ -100,7 +100,9 @@ pub async fn create_warehouse(
             "Kode gudang sudah ada.",
         ));
     }
-    fetch_warehouse(&state, id).await.map(Json)
+    fetch_warehouse(&state, id, scope_type.as_str(), scope_id)
+        .await
+        .map(Json)
 }
 
 pub async fn list_items(
@@ -214,7 +216,7 @@ pub async fn adjust(
         ));
     }
     if req.quantity_delta < 0 {
-        deduct_stock(&state, id, -req.quantity_delta).await?;
+        deduct_stock(&state, &auth, id, -req.quantity_delta).await?;
     } else {
         sqlx::query("UPDATE mod_inventory_stock SET quantity = quantity + $1, updated_at = NOW() WHERE item_id = $2")
             .bind(req.quantity_delta)
@@ -235,9 +237,14 @@ pub async fn adjust(
 }
 
 /// Called by mod-pos to cut stock automatically after a sale.
-pub async fn deduct_stock(state: &AppState, item_id: Uuid, quantity: i64) -> Result<(), AppError> {
+pub async fn deduct_stock(
+    state: &AppState,
+    auth: &AuthContext,
+    item_id: Uuid,
+    quantity: i64,
+) -> Result<(), AppError> {
     let mut tx = state.pool.begin().await?;
-    deduct_stock_tx(&mut tx, item_id, quantity).await?;
+    deduct_stock_tx(&mut tx, auth, item_id, quantity).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -246,6 +253,7 @@ pub async fn deduct_stock(state: &AppState, item_id: Uuid, quantity: i64) -> Res
 /// commit or roll back together (NFR-INT-02). Locks the stock row with FOR UPDATE.
 pub async fn deduct_stock_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
     item_id: Uuid,
     quantity: i64,
 ) -> Result<(), AppError> {
@@ -253,6 +261,22 @@ pub async fn deduct_stock_tx(
         return Err(AppError::bad_request(
             "INVALID_QUANTITY",
             "Jumlah potong stok harus positif.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let scoped: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM mod_inventory_items
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(item_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if scoped.is_none() {
+        return Err(AppError::not_found(
+            "ITEM_NOT_FOUND",
+            "Barang tidak ditemukan.",
         ));
     }
     let current: Option<i64> = sqlx::query_scalar(
@@ -275,11 +299,16 @@ pub async fn deduct_stock_tx(
 async fn fetch_warehouse(
     state: &AppState,
     id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
 ) -> Result<ApiResponse<WarehouseRow>, AppError> {
     let row = sqlx::query_as::<_, WarehouseRow>(
-        "SELECT id, code, name FROM mod_inventory_warehouses WHERE id = $1",
+        "SELECT id, code, name FROM mod_inventory_warehouses
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("WAREHOUSE_NOT_FOUND", "Gudang tidak ditemukan."))?;

@@ -842,7 +842,7 @@ pub async fn create_study_group(
         ));
     }
 
-    let row = fetch_group(&mut tx, id).await?;
+    let row = fetch_group(&mut tx, id, scope_type.as_str(), scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -850,6 +850,8 @@ pub async fn create_study_group(
 async fn fetch_group(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
 ) -> Result<StudyGroupRow, AppError> {
     let row = sqlx::query_as::<_, StudyGroupRow>(
         r#"
@@ -859,10 +861,12 @@ async fn fetch_group(
                g.created_at
         FROM edu_study_groups g
         JOIN edu_grade_levels gl ON gl.id = g.grade_level_id
-        WHERE g.id = $1
+        WHERE g.id = $1 AND g.scope_type = $2 AND g.scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
     .fetch_one(&mut **tx)
     .await?;
     Ok(row)

@@ -600,18 +600,25 @@ pub async fn dispatch_job(
     sqlx::query(
         "UPDATE pddikti_sync_jobs
          SET transport_status = $1, transport_attempts = $2, last_error = $3
-         WHERE id = $4",
+         WHERE id = $4 AND scope_type = $5 AND scope_id = $6",
     )
     .bind(transport_status)
     .bind(attempts as i32)
     .bind(error.as_deref())
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .execute(&state.pool)
     .await?;
 
-    let sql = format!("SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs WHERE id = $1");
+    let sql = format!(
+        "SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, JobRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))

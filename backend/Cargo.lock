@@ -2076,6 +2076,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "postren-tenant-tests"
+version = "0.1.0"
+dependencies = [
+ "dotenvy",
+ "mod-inventory",
+ "mod-invoicing",
+ "postren-core",
+ "postren-shared",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

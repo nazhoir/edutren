@@ -129,14 +129,21 @@ pub async fn list(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-async fn fetch_applicant(state: &AppState, id: Uuid) -> Result<ApplicantRow, AppError> {
+async fn fetch_applicant(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<ApplicantRow, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     sqlx::query_as::<_, ApplicantRow>(
         r#"
         SELECT id, full_name, email, phone, position, stage, source, converted_employee_id, created_at
-        FROM mod_applicants WHERE id = $1
+        FROM mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("APPLICANT_NOT_FOUND", "Pelamar tidak ditemukan."))
@@ -265,7 +272,7 @@ pub async fn create(
             .execute(&state.pool)
             .await?;
     }
-    fetch_applicant(&state, id)
+    fetch_applicant(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -300,7 +307,7 @@ pub async fn move_stage(
             "Pelamar tidak ditemukan.",
         ));
     }
-    fetch_applicant(&state, id)
+    fetch_applicant(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -312,7 +319,7 @@ pub async fn convert(
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let applicant = fetch_applicant(&state, id).await?;
+    let applicant = fetch_applicant(&state, &auth, id).await?;
     if applicant.converted_employee_id.is_some() {
         return Err(AppError::conflict(
             "ALREADY_CONVERTED",
@@ -428,10 +435,13 @@ pub async fn convert(
     .await?;
 
     sqlx::query(
-        "UPDATE mod_applicants SET stage = 'HIRED', converted_employee_id = $1 WHERE id = $2",
+        "UPDATE mod_applicants SET stage = 'HIRED', converted_employee_id = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(employee.id)
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .execute(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(serde_json::json!({

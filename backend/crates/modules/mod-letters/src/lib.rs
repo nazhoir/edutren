@@ -140,11 +140,16 @@ pub async fn sign_letter(
     }
 
     let document_id = mod_sign::issue_document(&state, &auth, &letter.title, &letter.body).await?;
-    sqlx::query("UPDATE mod_letters SET sign_document_id = $1 WHERE id = $2")
-        .bind(document_id)
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_letters SET sign_document_id = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(document_id)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
 
     Ok(Json(ApiResponse::new(serde_json::json!({
         "signed": true,

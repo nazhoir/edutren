@@ -280,10 +280,13 @@ pub async fn reverse_journal(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "UPDATE mod_journals SET status = 'REVERSED', reversed_by_journal_id = $1 WHERE id = $2",
+        "UPDATE mod_journals SET status = 'REVERSED', reversed_by_journal_id = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(reversal_id)
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

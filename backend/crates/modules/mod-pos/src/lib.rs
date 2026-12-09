@@ -189,7 +189,7 @@ pub async fn create_sale(
             let item_id = item_id.ok_or_else(|| {
                 AppError::bad_request("ITEM_REQUIRED", "item_id wajib diisi saat Inventory aktif.")
             })?;
-            mod_inventory::deduct_stock_tx(&mut tx, item_id, item.quantity).await?;
+            mod_inventory::deduct_stock_tx(&mut tx, &auth, item_id, item.quantity).await?;
         } else if item
             .item_name
             .as_deref()

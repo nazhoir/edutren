@@ -141,7 +141,7 @@ pub async fn create_claim(
         .await?;
     tx.commit().await?;
 
-    fetch_claim(&state, id)
+    fetch_claim(&state, id, scope_type.as_str(), scope_id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -153,7 +153,7 @@ pub async fn pay(
 ) -> Result<Json<ApiResponse<ClaimRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let claim = fetch_claim(&state, id).await?;
+    let claim = fetch_claim(&state, id, scope_type.as_str(), scope_id).await?;
     let approval_status: Option<String> = sqlx::query_scalar(
         "SELECT status FROM mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
@@ -178,10 +178,15 @@ pub async fn pay(
     }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query("UPDATE mod_expense_claims SET status = 'PAID' WHERE id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE mod_expense_claims SET status = 'PAID'
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -198,19 +203,26 @@ pub async fn pay(
     )
     .await?;
     tx.commit().await?;
-    fetch_claim(&state, id)
+    fetch_claim(&state, id, scope_type.as_str(), scope_id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-async fn fetch_claim(state: &AppState, id: Uuid) -> Result<ClaimRow, AppError> {
+async fn fetch_claim(
+    state: &AppState,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<ClaimRow, AppError> {
     let row = sqlx::query_as::<_, ClaimRow>(
         r#"
         SELECT id, employee_id, amount_minor, receipt_key, note, status, approval_id, created_at
-        FROM mod_expense_claims WHERE id = $1
+        FROM mod_expense_claims WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("CLAIM_NOT_FOUND", "Klaim tidak ditemukan."))?;

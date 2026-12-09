@@ -88,14 +88,21 @@ pub async fn list(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-async fn fetch_asset(state: &AppState, id: Uuid) -> Result<AssetRow, AppError> {
+async fn fetch_asset(
+    state: &AppState,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<AssetRow, AppError> {
     sqlx::query_as::<_, AssetRow>(
         r#"
         SELECT id, asset_code, name, purchase_minor, useful_life_months, acquired_at, status
-        FROM mod_assets WHERE id = $1
+        FROM mod_assets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("ASSET_NOT_FOUND", "Aset tidak ditemukan."))
@@ -146,7 +153,7 @@ pub async fn create_asset(
             "Kode aset sudah ada.",
         ));
     }
-    fetch_asset(&state, id)
+    fetch_asset(&state, id, scope_type.as_str(), scope_id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
@@ -157,21 +164,7 @@ pub async fn depreciation(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let asset = fetch_asset(&state, id).await?;
-    let scoped: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_assets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
-    if scoped.is_none() {
-        return Err(AppError::not_found(
-            "ASSET_NOT_FOUND",
-            "Aset tidak ditemukan.",
-        ));
-    }
+    let asset = fetch_asset(&state, id, scope_type.as_str(), scope_id).await?;
     let elapsed = months_since(asset.acquired_at);
     Ok(Json(ApiResponse::new(serde_json::json!({
         "monthly_depreciation_minor": monthly_depreciation(asset.purchase_minor, asset.useful_life_months),
@@ -193,7 +186,8 @@ pub async fn create_ticket(
             "Catatan kerusakan wajib diisi.",
         ));
     }
-    fetch_asset(&state, id).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    fetch_asset(&state, id, scope_type.as_str(), scope_id).await?;
     let ticket_id = Uuid::now_v7();
     sqlx::query("INSERT INTO mod_asset_tickets (id, asset_id, note) VALUES ($1, $2, $3)")
         .bind(ticket_id)
@@ -221,7 +215,8 @@ pub async fn create_loan(
     }
     let due = chrono::NaiveDate::parse_from_str(req.due_at.trim(), "%Y-%m-%d")
         .map_err(|_| AppError::bad_request("INVALID_DATE", "Tanggal harus YYYY-MM-DD."))?;
-    let asset = fetch_asset(&state, id).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let asset = fetch_asset(&state, id, scope_type.as_str(), scope_id).await?;
     if asset.status == "DISPOSED" {
         return Err(AppError::bad_request(
             "ASSET_DISPOSED",
@@ -249,10 +244,22 @@ pub async fn return_loan(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    let result = sqlx::query("UPDATE mod_asset_loans SET returned_at = CURRENT_DATE WHERE id = $1 AND returned_at IS NULL")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let result = sqlx::query(
+        r#"
+        UPDATE mod_asset_loans l SET returned_at = CURRENT_DATE
+        WHERE l.id = $1 AND l.returned_at IS NULL
+          AND EXISTS (
+              SELECT 1 FROM mod_assets a
+              WHERE a.id = l.asset_id AND a.scope_type = $2 AND a.scope_id = $3
+          )
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
     if result.rows_affected() == 0 {
         return Err(AppError::not_found(
             "LOAN_NOT_FOUND",

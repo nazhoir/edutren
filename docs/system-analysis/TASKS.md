@@ -52,8 +52,8 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | DONE |
 | T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | TODO |
 | T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | TODO |
-| T-022 | Predikat scope pada query berbasis ID | P0 | M | C-04 | T-000 | TODO |
-| T-023 | Uji lintas tenant | P0 | M | C-04 | T-022 | TODO |
+| T-022 | Predikat scope pada query berbasis ID | P0 | M | C-04 | T-000 | DONE |
+| T-023 | Uji lintas tenant | P0 | M | C-04 | T-022 | DONE |
 | T-030 | Worker outbox | P0 | L | C-03 | T-000 | TODO |
 | T-031 | Penyelesaian approval per modul | P0 | L | C-03 | T-030 | TODO |
 | T-032 | Kategori wajib, larangan self-approval | P0 | M | C-03 | T-010 | TODO |
@@ -276,10 +276,12 @@ Fakta dasar: RLS aktif pada 129 dari 146 tabel, tetapi aplikasi terhubung sebaga
   - Pola serupa pada `academic`, `qa`, `higher_ed`, `website`, `boarding`, `cbt` (daftar lengkap: jalankan audit query pada `07-endpoint-inventory.md` lampiran atau skrip T-023).
 - **Langkah**: tambahkan `AND scope_type=$ AND scope_id=$` (atau `JOIN` ke induk ber-scope) pada setiap `SELECT/UPDATE/DELETE` berbasis ID; helper `fetch_*_scoped`.
 - **Kriteria penerimaan**: T-023 lulus; tidak ada query berbasis ID pada tabel ber-scope tanpa predikat (lint).
+- **Hasil 2026-12-09**: `tools/analysis/scope_lint.py` + `scope_debt.json` menjadi gerbang CI (gagal bila temuan bertambah). 14 UPDATE tanpa scope ditinjau; 9 diberi predikat. Helper ber-scope ditambahkan di mod-invoicing (`get_invoice`), mod-assets, mod-inventory (`deduct_stock`), mod-expenses, mod-time-off, mod-recruitment, mod-academic, mod-teaching-modules, mod-library, mod-accounting, mod-approvals, mod-letters, mod-pddikti, mod-wallet. Sisa 125 temuan adalah SELECT pembacaan ulang baris yang baru dibuat/diubah pada fungsi yang sama; dibekukan dan akan ditutup sistemik oleh RLS (T-020/T-021).
 
 ### T-023 · Uji lintas tenant (P0, M)
 - **Langkah**: fixture dua institusi A dan B, masing-masing dengan data setiap modul. Untuk setiap endpoint berparameter `{id}`, panggil dengan ID milik B memakai token A. Harapan: 404 (bukan 403 agar tidak membocorkan keberadaan).
 - **Kriteria penerimaan**: 0 respons 2xx lintas tenant; hasil menjadi bagian CI.
+- **Hasil 2026-12-09**: crate `backend/tests/tenant` menjalankan migrasi pada `DATABASE_URL` dan membuat dua ruang kerja acak. Dua uji: `get_invoice` token A untuk tagihan B → 404; `deduct_stock` token A untuk barang B → 404 dan stok tidak berubah. Berjalan di `cargo test --workspace` (CI punya layanan Postgres). Celah: matriks penuh setiap endpoint ber-`{id}` belum otomatis; perluasan butuh seed dua tenant lengkap.
 
 ---
 

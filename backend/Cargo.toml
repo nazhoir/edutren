@@ -43,6 +43,7 @@ members = [
     "services/neofeeder-bridge",
     "bins/postren-server",
     "tests/authz",
+    "tests/tenant",
 ]
 
 [workspace.package]

@@ -623,10 +623,12 @@ pub async fn resubmit(
         UPDATE mod_approval_requests
         SET status = 'PENDING', current_step = 1, decision_note = NULL,
             decided_by = NULL, decided_at = NULL
-        WHERE id = $1
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .execute(&mut *tx)
     .await?;
     AuditRecorder::record(

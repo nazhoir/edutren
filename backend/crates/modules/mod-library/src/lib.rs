@@ -463,13 +463,23 @@ pub async fn return_copy(
             "Peminjaman tidak ditemukan atau sudah dikembalikan.",
         ));
     };
-    sqlx::query("UPDATE lib_book_copies SET status = 'AVAILABLE' WHERE id = $1")
-        .bind(copy_id)
-        .execute(&mut *tx)
-        .await?;
-    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM lib_circulations WHERE id = $1");
+    sqlx::query(
+        "UPDATE lib_book_copies SET status = 'AVAILABLE'
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(copy_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    let sql = format!(
+        "SELECT {CIRCULATION_COLUMNS} FROM lib_circulations
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, CirculationRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;

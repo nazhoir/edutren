@@ -1,0 +1,126 @@
+//! T-030: antrean outbox diproses tepat sekali, dicoba ulang, lalu dead-letter.
+//!
+//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+use postren_core::db::create_pg_pool;
+use postren_core::outbox::{MAX_ATTEMPTS, claim, fail};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Uji berbagi satu antrean global; serialkan agar klaim antar-uji tidak saling
+/// mencuri baris.
+static QUEUE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn setup() -> Option<PgPool> {
+    let _ = dotenvy::from_filename("../../.env");
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        eprintln!("T-030 dilewati: DATABASE_URL tidak di-set");
+        return None;
+    };
+    let pool = create_pg_pool(&url, 2).await.expect("koneksi database uji");
+    sqlx::migrate!("../../migrations")
+        .run(&pool)
+        .await
+        .expect("migrasi database uji");
+    Some(pool)
+}
+
+async fn enqueue(pool: &PgPool, ready_in_secs: i32) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO core_integration_outbox
+             (id, idempotency_key, target, payload, status, next_attempt_at)
+         VALUES ($1, $2, 'approvals', $3, 'PENDING', NOW() + ($4::int * interval '1 second'))",
+    )
+    .bind(id)
+    .bind(format!("uji-outbox-{}", id.simple()))
+    .bind(json!({ "module": "expenses", "entity_id": id }))
+    .bind(ready_in_secs)
+    .execute(pool)
+    .await
+    .expect("baris outbox uji");
+    id
+}
+
+async fn cleanup(pool: &PgPool, id: Uuid) {
+    sqlx::query("DELETE FROM core_integration_outbox WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await
+        .ok();
+}
+
+#[tokio::test]
+async fn claim_is_exclusive_for_concurrent_workers() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let _guard = QUEUE.lock().await;
+    let id = enqueue(&pool, 0).await;
+
+    let (first, second) = tokio::join!(claim(&pool), claim(&pool));
+    let claimed: Vec<_> = [first, second]
+        .into_iter()
+        .filter_map(|result| result.expect("klaim"))
+        .collect();
+    assert_eq!(claimed.len(), 1, "hanya satu worker boleh mengklaim");
+    assert_eq!(claimed[0].id, id);
+
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempts FROM core_integration_outbox WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .expect("attempts");
+    assert_eq!(attempts, 1);
+
+    cleanup(&pool, id).await;
+}
+
+#[tokio::test]
+async fn claim_skips_event_scheduled_in_the_future() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let _guard = QUEUE.lock().await;
+    let id = enqueue(&pool, 3600).await;
+
+    let claimed = claim(&pool).await.expect("klaim");
+    assert!(
+        claimed.as_ref().is_none_or(|job| job.id != id),
+        "event yang belum jatuh tempo tidak boleh diklaim"
+    );
+
+    cleanup(&pool, id).await;
+}
+
+#[tokio::test]
+async fn repeated_failures_end_in_dead_letter() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let _guard = QUEUE.lock().await;
+    let id = enqueue(&pool, 0).await;
+
+    for attempt in 1..=MAX_ATTEMPTS {
+        fail(&pool, id, attempt, "uji gagal")
+            .await
+            .expect("catat gagal");
+        let (status, last_error): (String, Option<String>) =
+            sqlx::query_as("SELECT status, last_error FROM core_integration_outbox WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .expect("status");
+        let expected = if attempt >= MAX_ATTEMPTS {
+            "FAILED"
+        } else {
+            "PENDING"
+        };
+        assert_eq!(status, expected, "percobaan ke-{attempt}");
+        assert_eq!(last_error.as_deref(), Some("uji gagal"));
+    }
+
+    cleanup(&pool, id).await;
+}

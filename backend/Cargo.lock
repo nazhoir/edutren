@@ -1632,6 +1632,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-approvals",
  "postren-core",
  "postren-shared",
  "serde",
@@ -2087,6 +2088,7 @@ dependencies = [
  "mod-invoicing",
  "postren-core",
  "postren-shared",
+ "serde_json",
  "sqlx",
  "tokio",
  "uuid",

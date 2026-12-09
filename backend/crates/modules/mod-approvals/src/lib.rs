@@ -8,7 +8,9 @@ use axum::{
 };
 use chrono::Utc;
 use postren_core::permissions::{Permission, require_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use postren_core::{
+    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+};
 use postren_shared::{
     ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder, ModuleCode,
 };
@@ -90,6 +92,9 @@ struct ApprovalState {
     category_id: Option<Uuid>,
     current_step: i32,
     requester_id: Uuid,
+    module_code: String,
+    entity_id: Uuid,
+    stage: String,
 }
 
 /// BR-GOV-01: pemohon tidak boleh memutuskan permintaannya sendiri.
@@ -154,7 +159,84 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/categories", get(list_categories).post(create_category))
         .route("/{id}/decide", post(decide))
+        .route("/{id}/cancel", post(cancel))
         .route("/{id}/resubmit", post(resubmit))
+}
+
+/// Kategori approval default per modul (T-032). Dibuat otomatis saat dipakai,
+/// sehingga ruang kerja baru tidak membutuhkan seed terpisah.
+pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
+    (
+        "employees",
+        "SK_REVIEW",
+        "Persetujuan SK Pegawai",
+        &["INSTITUTION_ADMIN"],
+    ),
+    (
+        "expenses",
+        "EXPENSE_CLAIM",
+        "Persetujuan Klaim Biaya",
+        &["INSTITUTION_ADMIN"],
+    ),
+    (
+        "time_off",
+        "LEAVE",
+        "Persetujuan Cuti",
+        &["INSTITUTION_ADMIN"],
+    ),
+];
+
+/// Kategori default untuk `module_code`, bila ada.
+pub fn default_category(
+    module_code: &str,
+) -> Option<(&'static str, &'static str, &'static [&'static str])> {
+    DEFAULT_CATEGORIES
+        .iter()
+        .find(|(module, ..)| *module == module_code)
+        .map(|(_, code, name, roles)| (*code, *name, *roles))
+}
+
+async fn ensure_default_category(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    module_code: &str,
+) -> Result<Option<Uuid>, AppError> {
+    let Some((code, name, roles)) = default_category(module_code) else {
+        return Ok(None);
+    };
+    let category_id: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO mod_approval_categories (id, scope_type, scope_id, code, name)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (scope_id, code) DO UPDATE SET name = EXCLUDED.name
+        RETURNING id
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(code)
+    .bind(name)
+    .fetch_one(&mut **tx)
+    .await?;
+    for (index, role) in roles.iter().enumerate() {
+        let step_order = i32::try_from(index + 1).unwrap_or(1);
+        sqlx::query(
+            r#"
+            INSERT INTO mod_approval_steps (id, category_id, step_order, approver_role)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (category_id, step_order) DO NOTHING
+            "#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(category_id)
+        .bind(step_order)
+        .bind(role)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(Some(category_id))
 }
 
 pub async fn list(
@@ -367,6 +449,9 @@ pub async fn issue_request_with_category(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+
     let category_id = match category_code.map(str::trim).filter(|code| !code.is_empty()) {
         Some(code) => {
             let found: Option<(Uuid, i64)> = sqlx::query_as(
@@ -378,7 +463,7 @@ pub async fn issue_request_with_category(
             .bind(scope_type.as_str())
             .bind(scope_id)
             .bind(code)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *tx)
             .await?;
             let (category_id, min_amount) = found.ok_or_else(|| {
                 AppError::not_found("CATEGORY_NOT_FOUND", "Kategori approval tidak ditemukan.")
@@ -391,11 +476,9 @@ pub async fn issue_request_with_category(
             }
             Some(category_id)
         }
-        None => None,
+        // Tanpa kategori eksplisit: pakai kategori default modul (T-032).
+        None => ensure_default_category(&mut tx, scope_type, scope_id, module_code).await?,
     };
-
-    let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
 
     sqlx::query(
         r#"
@@ -424,6 +507,8 @@ pub async fn issue_request_with_category(
             stage: stage.trim().to_string(),
             decision: None,
             note: None,
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
         },
     )
     .await?;
@@ -465,19 +550,38 @@ pub async fn decide(
     Path(id): Path<Uuid>,
     Json(req): Json<DecideRequest>,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
-    let decision = req.decision.trim().to_uppercase();
+    let decision = validate_decision(&req.decision)?;
+    let row = decide_request(&state, &auth, id, &decision, req.note.as_deref()).await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub fn validate_decision(decision: &str) -> Result<String, AppError> {
+    let decision = decision.trim().to_uppercase();
     if !matches!(decision.as_str(), "APPROVED" | "REJECTED" | "REVISE") {
         return Err(AppError::bad_request(
             "INVALID_DECISION",
             "Keputusan harus APPROVED, REJECTED, atau REVISE.",
         ));
     }
+    Ok(decision)
+}
 
+/// Inti keputusan approval. Dipakai endpoint dan modul sumber (T-035) agar aturan
+/// urutan langkah/peran tidak terduplikasi. Efek pada modul sumber diantrekan ke
+/// outbox hanya saat keputusan sudah final (APPROVED/REJECTED).
+pub async fn decide_request(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    decision: &str,
+    note: Option<&str>,
+) -> Result<ApprovalRow, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let approval: Option<ApprovalState> = sqlx::query_as::<_, ApprovalState>(
         r#"
-        SELECT status, category_id, current_step, requester_id FROM mod_approval_requests
+        SELECT status, category_id, current_step, requester_id, module_code, entity_id, stage
+        FROM mod_approval_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -525,7 +629,7 @@ pub async fn decide(
         }
         None => None,
     };
-    let (status, current_step) = resolve_decision(&decision, approval.current_step, total_steps);
+    let (status, current_step) = resolve_decision(decision, approval.current_step, total_steps);
 
     sqlx::query(
         r#"
@@ -535,7 +639,7 @@ pub async fn decide(
         "#,
     )
     .bind(status)
-    .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(note.map(str::trim).filter(|s| !s.is_empty()))
     .bind(auth.user_id)
     .bind(current_step)
     .bind(id)
@@ -566,6 +670,24 @@ pub async fn decide(
         },
     )
     .await?;
+
+    // Hanya hasil akhir yang diberitahukan ke modul sumber (T-031).
+    if status == "APPROVED" || status == "REJECTED" {
+        ApprovalBridge::enqueue(
+            &mut tx,
+            &ApprovalEnvelope {
+                module: approval.module_code.clone(),
+                entity_id: approval.entity_id,
+                requester_id: approval.requester_id,
+                stage: approval.stage.clone(),
+                decision: Some(decision.to_string()),
+                note: note.map(str::to_string),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, ApprovalRow>(
@@ -575,6 +697,79 @@ pub async fn decide(
         "#,
     )
     .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(row)
+}
+
+/// T-034: pemohon membatalkan permintaan yang belum diputuskan.
+pub async fn cancel(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let current: Option<String> = sqlx::query_scalar(
+        r#"
+        SELECT status FROM mod_approval_requests
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND requester_id = $4
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(auth.user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(current) =
+        current.filter(|status| matches!(status.as_str(), "PENDING" | "REVISION_REQUESTED"))
+    else {
+        return Err(AppError::conflict(
+            "APPROVAL_NOT_CANCELLABLE",
+            None,
+            "Hanya pemohon dapat membatalkan permintaan yang masih berjalan.",
+        ));
+    };
+    sqlx::query(
+        r#"
+        UPDATE mod_approval_requests SET status = 'CANCELLED'
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_approval_requests",
+            entity_id: id,
+            action: "CANCEL",
+            before_state: Some(serde_json::json!({ "status": current })),
+            after_state: Some(serde_json::json!({ "status": "CANCELLED" })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let row = sqlx::query_as::<_, ApprovalRow>(
+        r#"
+        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
+        FROM mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

@@ -208,6 +208,51 @@ pub async fn pay(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
+/// T-031: menerapkan keputusan approval ke klaim biaya. Idempoten — hanya klaim
+/// berstatus `PENDING` yang berubah, jadi worker boleh mengulang event.
+pub async fn apply_approval_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    claim_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    if !matches!(decision, "APPROVED" | "REJECTED") {
+        return Ok(false);
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let updated = sqlx::query(
+        "UPDATE mod_expense_claims SET status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'PENDING'",
+    )
+    .bind(decision)
+    .bind(claim_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(false);
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_expense_claims",
+            entity_id: claim_id,
+            action: "APPROVAL_SYNC",
+            before_state: Some(serde_json::json!({ "status": "PENDING" })),
+            after_state: Some(serde_json::json!({ "status": decision })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 async fn fetch_claim(
     state: &AppState,
     id: Uuid,

@@ -28,6 +28,8 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 mod installer;
+#[cfg(feature = "embedded")]
+mod outbox;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
@@ -117,6 +119,10 @@ async fn main() -> anyhow::Result<()> {
 
     let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
     let state = AppState::new(pool, config.clone());
+
+    // T-030: konsumen outbox berjalan di gateway (bukan di proses modul).
+    #[cfg(feature = "embedded")]
+    outbox::spawn(state.clone());
 
     #[cfg(not(feature = "embedded"))]
     if config.modules_mode == ModulesMode::Embedded {

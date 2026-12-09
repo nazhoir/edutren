@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M1 — Otorisasi & Isolasi** — SELESAI (WP-1.1–WP-1.7). Milestone berikutnya **M2** (WP-2.1: T-030, T-031, T-032, T-034, T-035).
+**M2 — Integritas Alur Kerja** — berjalan. WP-2.1 selesai; berikutnya **WP-2.2** (T-033, T-040, T-041, T-042, T-043).
 
 ## Status WP
 
@@ -26,7 +26,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-1.5 | M1 | T-020, T-021 | DONE | [1796842331](../1796842331_WP15_RLS_DAN_KONTEKS_TENANT.md) | `postren_app` (non-owner, NOBYPASSRLS) + `postren_migrator`; FORCE RLS 129 tabel; `MIGRATION_DATABASE_URL`; konteks tenant per checkout dari token; bypass publik eksplisit; jalur sidecar belum dijalankan end-to-end (celah tercatat) |
 | WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | DONE (T-296 parsial) | [1796818404](../1796818404_WP16_SIDECAR_SYSTEMD_GUARD.md) | Sidecar `env_clear` tanpa `JWT_*`, soket Unix + UID peer, identitas Ed25519; unit gateway diperkeras (cgroup/IP menunggu manifest WP-3.1 + host Linux); `module_guard` tanpa tulis |
 | WP-1.7 | M1 | T-060, T-061, T-062, T-063 | DONE (uji runtime browser tercatat) | [1796818967](../1796818967_WP17_SESI_TOKEN_RATELIMIT_IP.md) | Cookie `HttpOnly` dari proksi, token tidak ke JS; `token_version` + logout mencabut; lockout login 429 + PIN dompet beku; `TRUSTED_PROXIES` |
-| WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | TODO | — | — |
+| WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | DONE | [1796845732](../1796845732_WP21_OUTBOX_APPROVAL.md) | Outbox tahan lama (`FOR UPDATE SKIP LOCKED`, backoff, dead-letter) + worker gateway; efek keputusan `expenses`/`employees`/`time_off` idempoten; kategori default modul; `POST /approvals/{id}/cancel`; cuti lewat engine approval + guard `status='PENDING'` |
 | WP-2.2 | M2 | T-033, T-040, T-041, T-042, T-043 | TODO | — | — |
 | WP-2.3 | M2 | T-050, T-051, T-052 | TODO | — | K-19: tambah `counselor_user_id` + `bk_case_access` |
 | WP-2.4 | M2 | T-070, T-100, T-103, T-105 | TODO | — | K-20: `fine_amount_minor` (expand–migrate–contract) |
@@ -77,3 +77,6 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | 2026-12-09T17:32:20+07:00 | AI agent | WP-1.3 | Migrasi `core_guardianships`; `AuthContext::{current_person,owns_employee,guardian_of,require_self_student}`; 6 endpoint swalayan tidak lagi percaya body | `docs/1796813540_WP13_PENGIKATAN_USER_ORANG.md` |
 | 2026-12-09T17:58:00+07:00 | AI agent | WP-1.4 | Scope pada query berbasis ID + gerbang `scope_lint.py`; harness `tests/tenant` (tagihan & stok lintas tenant) | `docs/1796814984_WP14_SCOPE_DAN_UJI_TENANT.md` |
 | 2026-12-09T18:52:11+07:00 | AI agent | WP-1.5 | Role DB non-owner + FORCE RLS + konteks tenant per koneksi (pool GUC), installer/compose dua role, uji role aplikasi 0 baris, database kosong 38 migrasi | `docs/1796842331_WP15_RLS_DAN_KONTEKS_TENANT.md` |
+| 2026-12-09T19:13:24+07:00 | AI agent | WP-1.6 | Sidecar `env_clear` tanpa `JWT_*`, soket Unix + UID peer, identitas Ed25519 gateway→modul; unit gateway diperkeras (cgroup/IP menunggu manifest) | `docs/1796818404_WP16_SIDECAR_SYSTEMD_GUARD.md` |
+| 2026-12-09T19:22:47+07:00 | AI agent | WP-1.7 | Cookie `HttpOnly` dari proksi (token tidak ke JS), `token_version`+logout mencabut, lockout login 429, PIN dompet beku, `TRUSTED_PROXIES` | `docs/1796818967_WP17_SESI_TOKEN_RATELIMIT_IP.md` |
+| 2026-12-09T19:56:00+07:00 | AI agent | WP-2.1 | Worker outbox (klaim SKIP LOCKED, backoff, dead-letter), handler keputusan `expenses`/`employees`/`time_off`, kategori default, cancel approval, cuti terkunci status | `docs/1796845732_WP21_OUTBOX_APPROVAL.md` |

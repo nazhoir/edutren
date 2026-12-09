@@ -5,7 +5,7 @@ use axum::{
 };
 use postren_core::permissions::{Permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -303,13 +303,21 @@ pub async fn issue_employee(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    // BR-HR-02: pada mode MANAGED pegawai baru berstatus PENDING_SK sampai SK
+    // disetujui dan terbit (handler outbox T-031).
+    let governance_mode = active_governance_mode(state, auth).await?;
+    let status = if requires_sk_approval(governance_mode.as_deref()) {
+        "PENDING_SK"
+    } else {
+        "ACTIVE"
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
         INSERT INTO mod_employees
             (id, scope_type, scope_id, nik, full_name, birth_date, education, position,
-             birth_place, gender, marital_status, spouse_name)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             birth_place, gender, marital_status, spouse_name, status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         ON CONFLICT (scope_id, nik) DO NOTHING
         "#,
     )
@@ -335,6 +343,7 @@ pub async fn issue_employee(
     .bind(req.gender.trim().to_uppercase())
     .bind(req.marital_status.trim().to_uppercase())
     .bind(cleaned(req.spouse_name.as_deref()))
+    .bind(status)
     .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
@@ -453,6 +462,87 @@ pub async fn create_sk(
         "letter_id": letter_id,
         "employee_id": id
     }))))
+}
+
+/// T-031/BR-HR-02: keputusan SK_REVIEW yang final menerbitkan SK lalu
+/// mengaktifkan pegawai. Idempoten: hanya pegawai `PENDING_SK` yang diproses.
+pub async fn apply_sk_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    employee_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    if !matches!(decision, "APPROVED" | "REJECTED") {
+        return Ok(false);
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let employee: Option<EmployeeRow> = sqlx::query_as(
+        r#"
+        SELECT id, nik, full_name, birth_date, education, position, status, created_at
+        FROM mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING_SK'
+        "#,
+    )
+    .bind(employee_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(employee) = employee else {
+        return Ok(false);
+    };
+    if decision == "REJECTED" {
+        sqlx::query(
+            "UPDATE mod_employees SET status = 'REJECTED_SK'
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(employee_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .execute(&state.pool)
+        .await?;
+        return Ok(true);
+    }
+
+    let title = format!("Surat Keterangan Kerja {}", employee.full_name);
+    let body = format!(
+        "Dengan ini dinyatakan bahwa {} dengan NIK {} bertugas sebagai {} pada ruang kerja ini.",
+        employee.full_name,
+        employee.nik,
+        employee.position.as_deref().unwrap_or("staf")
+    );
+    let letter_id = mod_letters::issue_letter(state, auth, &title, &body).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        "UPDATE mod_employees SET status = 'ACTIVE', sk_letter_id = $1, sk_issued_at = NOW()
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'PENDING_SK'",
+    )
+    .bind(letter_id)
+    .bind(employee_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_employees",
+            entity_id: employee_id,
+            action: "SK_ISSUED",
+            before_state: Some(serde_json::json!({ "status": "PENDING_SK" })),
+            after_state: Some(serde_json::json!({
+                "status": "ACTIVE",
+                "sk_letter_id": letter_id,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 #[cfg(test)]

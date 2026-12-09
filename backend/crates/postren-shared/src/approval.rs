@@ -13,6 +13,11 @@ pub struct ApprovalEnvelope {
     pub stage: String,
     pub decision: Option<String>,
     pub note: Option<String>,
+    /// Ruang kerja sumber event; worker memakainya sebagai konteks tenant (T-030).
+    #[serde(default)]
+    pub foundation_id: Option<Uuid>,
+    #[serde(default)]
+    pub institution_id: Option<Uuid>,
 }
 
 impl ApprovalEnvelope {
@@ -64,6 +69,8 @@ mod tests {
             stage: stage.to_string(),
             decision: None,
             note: Some("Nota transport".to_string()),
+            foundation_id: None,
+            institution_id: None,
         }
     }
 

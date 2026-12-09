@@ -11,6 +11,7 @@ mod-inventory = { path = "../../crates/modules/mod-inventory" }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" }
 postren-core.workspace = true
 postren-shared.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 uuid.workspace = true

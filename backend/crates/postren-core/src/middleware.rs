@@ -73,6 +73,31 @@ impl AuthContext {
         ))
     }
 
+    /// Identitas sistem untuk worker outbox (T-030): bukan sesi pengguna, tetapi
+    /// memakai ruang kerja sumber event agar RLS dan audit tetap terikat.
+    pub fn system(
+        user_id: Uuid,
+        foundation_id: Option<Uuid>,
+        institution_id: Option<Uuid>,
+    ) -> Self {
+        Self {
+            user_id,
+            ctx_type: institution_id
+                .map(|_| ContextScopeType::Institution)
+                .or_else(|| foundation_id.map(|_| ContextScopeType::Foundation)),
+            ctx_id: institution_id.or(foundation_id),
+            foundation_id,
+            institution_id,
+            role_code: None,
+            is_superadmin: false,
+            token_version: 0,
+            client_platform: ClientPlatform::Web,
+            brand_app_id: None,
+            client_ip: None,
+            user_agent: None,
+        }
+    }
+
     pub fn active_module_scope(&self) -> Result<(ScopeType, Uuid), AppError> {
         if let Some(iid) = self.institution_id {
             return Ok((ScopeType::Institution, iid));

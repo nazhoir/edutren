@@ -62,24 +62,23 @@ Catatan umum:
 
 Diagram: halaman *Approval and Rejection Flow*.
 
-1. **Aktor**: pengaju (pegawai, bendahara, admin, sistem), approver per tahap (HEAD/KEPALA/HR/FINANCE, sesuai kategori).
-2. **Trigger** [AKTUAL]: hanya dua pemanggil kode yang membuat request: `employees.create_sk` (institusi `MANAGED`) dan `expenses.create_claim`. Pengguna juga dapat membuat request manual lewat `POST /approvals` (form UI: `module_code` ∈ employees/letters/invoicing/expenses, `entity_id`, `stage`). `letters`, `invoicing`, dan `time_off` **tidak** memakai engine approvals.
-3. **Input**: `module_code`, `entity_id` (UUID), `stage`, dan `category_code` opsional (`mod_approval_categories`, langkah di `mod_approval_steps` dengan `approver_role`). Form UI tidak mengirim kategori.
+1. **Aktor**: pengaju (pegawai, bendahara, admin, sistem), approver per tahap (sesuai kategori; default `INSTITUTION_ADMIN`).
+2. **Trigger** [AKTUAL]: `employees.create_sk` (institusi `MANAGED`), `expenses.create_claim`, dan `time_off.create_request`. Pengguna juga dapat membuat request manual lewat `POST /approvals`. `letters` dan `invoicing` **belum** memakai engine approvals.
+3. **Input**: `module_code`, `entity_id` (UUID), `stage`, dan `category_code` opsional (`mod_approval_categories`, langkah di `mod_approval_steps` dengan `approver_role`). Tanpa `category_code`, sistem membuat kategori default per modul saat itu juga (`SK_REVIEW`, `EXPENSE_CLAIM`, `LEAVE`) dengan satu langkah `INSTITUTION_ADMIN` (T-032).
 4. **Tahapan**:
-   - Pengaju membuat `mod_approval_requests` lewat `ApprovalBridge` (menulis juga `core_integration_outbox`) [AKTUAL: `approval.rs:39`].
+   - Pengaju membuat `mod_approval_requests` lewat `ApprovalBridge` (menulis juga `core_integration_outbox`). Event outbox membawa `foundation_id`/`institution_id` sumber.
    - Step dibuat dari `mod_approval_steps`.
-   - Approver memutuskan `APPROVED`, `REJECTED`, atau `REVISE` (`decide`, transaksi dengan `FOR UPDATE`, ber-scope).
-   - Bila request punya kategori: peran pemanggil harus cocok dengan `approver_role` langkah aktif (`role_matches_step`, `APPROVAL_STEP_ORDER`, BR-GOV-01); `APPROVED` memajukan `current_step`; langkah terakhir → status `APPROVED`.
-   - Bila request **tanpa kategori**: pemeriksaan peran dilewati dan satu keputusan `APPROVED` langsung final.
-   - **Modul sumber tidak diperbarui**: tidak ada hook atau konsumen outbox (C-03).
-5. **Keputusan**: (a) apakah request punya kategori? (b) apakah peran pemanggil sama dengan peran langkah? (c) apakah masih ada langkah berikut? **Tidak ada** pemeriksaan pemohon ≠ approver dan tidak ada kewajiban catatan saat `REJECTED`.
+   - Approver memutuskan `APPROVED`, `REJECTED`, atau `REVISE` (`decide`, transaksi dengan `FOR UPDATE`, ber-scope); pemohon tidak boleh memutuskan request sendiri (`SELF_APPROVAL_FORBIDDEN`, BR-GOV-01).
+   - Peran pemanggil harus cocok dengan `approver_role` langkah aktif (`role_matches_step`, `APPROVAL_STEP_ORDER`, BR-GOV-01); `APPROVED` memajukan `current_step`; langkah terakhir → status `APPROVED`.
+   - Keputusan final menulis event keputusan ke `core_integration_outbox`; worker gateway (`postren-core/src/outbox.rs`, klaim `FOR UPDATE SKIP LOCKED`, backoff, dead-letter) memanggil handler modul sumber: `expenses` (status klaim `APPROVED`/`REJECTED`), `employees` (SK terbit + status `ACTIVE`, atau `REJECTED_SK`), `time_off` (potong saldo/presensi). Idempoten karena handler hanya mengubah baris yang masih `PENDING`.
+5. **Keputusan**: (a) apakah request punya kategori? (b) apakah peran pemanggil sama dengan peran langkah? (c) apakah masih ada langkah berikut? (d) apakah pemanggil adalah pemohon? (ditolak).
 6. **Rejection/Revisi**: keputusan `REJECTED` mengakhiri request (tidak ada jalur kembali). Keputusan `REVISE` menghasilkan `REVISION_REQUESTED`; pemohon memanggil `resubmit` dan alur mulai lagi dari langkah 1 [AKTUAL: `decide`, `resubmit`].
-7. **Status** (CHECK constraint): `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUESTED`. Tidak ada `CANCELLED` [AKTUAL].
+7. **Status** (CHECK constraint): `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUESTED`, `CANCELLED`. Pemohon dapat membatalkan lewat `POST /approvals/{id}/cancel` selama `PENDING`/`REVISION_REQUESTED` (T-034).
 8. **Output**: keputusan final + jejak step. Audit lewat `AuditRecorder`.
 9. **Notifikasi**: **Missing**. Approver tidak diberi tahu.
-10. **Kegagalan**: request bukan `PENDING` → `APPROVAL_NOT_PENDING`; bukan giliran peran → `APPROVAL_STEP_ORDER` (403); outbox tidak diproses → modul sumber tidak pernah berubah (**Critical C-03**); pengaju dapat menyetujui request tanpa kategori miliknya sendiri (pemisahan tugas gagal). Pembatalan oleh pemohon: **Missing**.
+10. **Kegagalan**: request bukan `PENDING` → `APPROVAL_NOT_PENDING` (termasuk setelah `CANCELLED`); bukan giliran peran → `APPROVAL_STEP_ORDER` (403); event outbox gagal → dicoba ulang dengan backoff, lalu `FAILED` (dead-letter) dan tetap tersimpan untuk diperiksa. Modul tanpa handler (mis. `letters`) dicatat di log lalu ditandai selesai.
 
-**Gap utama**: sumber dan approval memiliki dua status yang bisa tidak sinkron (contoh: `mod_expense_claims.status` dan `approval_id`). Lihat DM-03 di `03-data-model.md`.
+**Gap utama** [REKOMENDASI]: peran approver default masih `INSTITUTION_ADMIN` untuk semua kategori; konfigurasi alur per jenis (mis. `HEAD` → `FINANCE`) belum punya UI. Lihat DM-03 di `03-data-model.md`.
 
 ---
 
@@ -118,13 +117,13 @@ Diagram: halaman *Approval and Rejection Flow*.
 1. **Aktor**: HR (`HR_ROLES`), pelamar, kepala unit.
 2. **Trigger**: lowongan dibuka dan pelamar masuk.
 3. **Input**: data pelamar (`mod_applicants`), ijazah, dokumen.
-4. **Tahapan** [AKTUAL]: pelamar bergerak melalui tahap (`move_stage`) → `convert` memakai `issue_employee` (validasi NIK 16 digit, ≥ 2 riwayat pendidikan, ijazah untuk SLTA+, pembuatan/penautan `core_persons` lewat `postren_ensure_person`) dalam satu transaksi → pegawai langsung `ACTIVE` → `create_sk`: pada institusi `STANDALONE`/`AFFILIATED` terbit surat via `letters`; pada `MANAGED` dibuat approval `SK_REVIEW` (**tanpa kategori**) lalu respons `PENDING`.
+4. **Tahapan** [AKTUAL]: pelamar bergerak melalui tahap (`move_stage`) → `convert` memakai `issue_employee` (validasi NIK 16 digit, ≥ 2 riwayat pendidikan, ijazah untuk SLTA+, pembuatan/penautan `core_persons` lewat `postren_ensure_person`) dalam satu transaksi → pegawai `PENDING_SK` bila institusi `MANAGED`, selain itu `ACTIVE` → `create_sk`: pada institusi `MANAGED` dibuat approval `SK_REVIEW` (kategori default); pada `STANDALONE`/`AFFILIATED` surat terbit via `letters`.
 5. **Keputusan**: NIK sudah terdaftar di scope? Mode tata kelola institusi (`MANAGED` atau bukan)?
-6. **Approval**: hanya `MANAGED`. Approver tidak ditentukan (tanpa kategori), sehingga siapa pun dapat memutuskan, termasuk pengaju (C-03).
-7. **Status** (CHECK constraint): pelamar `APPLIED → SCREENING → INTERVIEW → OFFER → HIRED` atau `REJECTED`; pegawai `ACTIVE` (default sejak dibuat); approval `PENDING/APPROVED/REJECTED/REVISION_REQUESTED`.
-8. **Output**: pegawai `ACTIVE` dengan profil terhubung; surat SK untuk non-`MANAGED`.
+6. **Approval**: hanya `MANAGED`, kategori `SK_REVIEW` (langkah `INSTITUTION_ADMIN`). Keputusan final diantrekan ke outbox; worker menerbitkan SK via `mod_letters` lalu mengubah status pegawai `PENDING_SK` → `ACTIVE` (atau `REJECTED_SK`), sehingga pemohon tidak dapat menerbitkan SK sendiri (BR-HR-02).
+7. **Status** (CHECK constraint): pelamar `APPLIED → SCREENING → INTERVIEW → OFFER → HIRED` atau `REJECTED`; pegawai `PENDING_SK`/`ACTIVE`/`REJECTED_SK`; approval `PENDING/APPROVED/REJECTED/REVISION_REQUESTED/CANCELLED`.
+8. **Output**: pegawai `ACTIVE` dengan profil terhubung; surat SK untuk semua mode (langsung atau setelah approval).
 9. **Notifikasi**: **Missing**.
-10. **Kegagalan**: NIK ganda → `NIK_ALREADY_USED` (409) [AKTUAL]. **Putus alur**: setelah approval `SK_REVIEW` berstatus `APPROVED`, **tidak ada kode yang menerbitkan SK**; BR-HR-02 menuntut pegawai baru berstatus `ACTIVE` setelah SK terbit, tetapi di kode pegawai sudah `ACTIVE` (T-030, T-031). Kanban: **Missing**.
+10. **Kegagalan**: NIK ganda → `NIK_ALREADY_USED` (409) [AKTUAL]. Bila event outbox gagal, pegawai tetap `PENDING_SK` sampai event berhasil atau diperiksa dari dead-letter. Kanban: **Missing**.
 
 ---
 
@@ -168,13 +167,13 @@ Diagram: halaman *Approval and Rejection Flow*.
 1. **Aktor**: pegawai (pengaju), approver (HEAD/KEPALA), FINANCE (bayar).
 2. **Trigger**: pegawai mengunggah nota dari mobile (`expenses.tsx`) atau web.
 3. **Input**: `employee_id`, `amount_minor`, `receipt_key` (kunci nota di storage), catatan.
-4. **Tahapan** [AKTUAL]: `create_claim` memeriksa pegawai di scope dan duplikat `receipt_key` (status ≠ `REJECTED`) → insert klaim + `issue_request("expenses", id, "REVIEW")` (**tanpa kategori**) → keputusan di `approvals` → `pay` membaca status approval dari tabel approval (harus `APPROVED`), lalu `UPDATE status = 'PAID'` dan audit `CLAIM_PAID`.
+4. **Tahapan** [AKTUAL]: `create_claim` memeriksa pegawai di scope dan duplikat `receipt_key` (status ≠ `REJECTED`) → insert klaim + `issue_request("expenses", id, "REVIEW")` (kategori default `EXPENSE_CLAIM`) → keputusan di `approvals` → worker outbox menulis `mod_expense_claims.status` = `APPROVED`/`REJECTED` → `pay` membaca status approval (harus `APPROVED`), lalu `UPDATE status = 'PAID'` dan audit `CLAIM_PAID`.
 5. **Keputusan**: nota ganda (`DUPLICATE_RECEIPT`)? approval sudah `APPROVED`? klaim belum `PAID`?
-6. **Approval**: wajib, tetapi karena tanpa kategori tidak ada pemeriksaan peran dan tidak ada larangan pengaju menyetujui sendiri (C-03).
-7. **Status** (CHECK constraint): `PENDING` → `PAID` atau `REJECTED`. Nilai `APPROVED` ada pada CHECK tetapi **tidak pernah ditulis** kode; status klaim tidak mengikuti keputusan approval.
-8. **Output**: klaim `PAID`. Tidak ada catatan kas atau jurnal. Payroll menjumlahkan klaim berstatus `APPROVED` sehingga reimburse selalu 0 (T-033).
+6. **Approval**: wajib, kategori `EXPENSE_CLAIM`, pemohon tidak dapat menyetujui sendiri (`SELF_APPROVAL_FORBIDDEN`).
+7. **Status** (CHECK constraint): `PENDING` → `APPROVED` → `PAID`, atau `PENDING` → `REJECTED`. Status klaim mengikuti keputusan approval lewat worker (idempoten; hanya baris `PENDING` yang berubah).
+8. **Output**: klaim `PAID`. Tidak ada catatan kas atau jurnal. Reimburse payroll (`REIMBURSED_IN_PAYROLL`) belum ada (T-033).
 9. **Notifikasi**: **Missing**.
-10. **Kegagalan**: `receipt_key` kosong → `CLAIM_INCOMPLETE`. Pembayaran ganda → `ALREADY_PAID` dan `Idempotency-Key` (wajib pada `POST …/expenses`). Status approval dan status klaim tidak sinkron → DM-03, C-03.
+10. **Kegagalan**: `receipt_key` kosong → `CLAIM_INCOMPLETE`. Pembayaran ganda → `ALREADY_PAID` dan `Idempotency-Key` (wajib pada `POST …/expenses`). Bila worker outbox gagal, klaim tetap `PENDING` dan event masuk dead-letter setelah 5 percobaan.
 
 ---
 
@@ -183,13 +182,13 @@ Diagram: halaman *Approval and Rejection Flow*.
 1. **Aktor**: pegawai (pengaju), HEAD/KEPALA/HR (approver), sistem (saldo, guru pengganti).
 2. **Trigger**: pegawai mengajukan cuti.
 3. **Input**: `employee_id`, `leave_type` (default PTO), `start_date`, `end_date`, `reason`.
-4. **Tahapan** [AKTUAL]: `create_request` menolak bila sudah ada presensi pada rentang (`ATTENDANCE_EXISTS`) atau `used_days + hari > quota_days` bila baris kuota ada (`QUOTA_EXCEEDED`, BR-HR-03) → insert `mod_leave_requests` `PENDING` → `decide` **di modul yang sama** (bukan engine `approvals`): bila `APPROVED`, satu transaksi memotong `used_days` (`... AND used_days + $1 <= quota_days`), membuat `mod_substitute_triggers`, dan mengisi `mod_attendance` metode `LEAVE` per hari (`ON CONFLICT DO NOTHING`).
-5. **Keputusan**: kuota cukup? bentrok presensi? Jenis cuti tanpa baris kuota dapat diajukan tetapi **gagal disetujui** (`rows_affected = 0` → `QUOTA_EXCEEDED`), padahal BR-HR-03 mengizinkan jenis tanpa kuota.
-6. **Approval**: keputusan oleh siapa pun di scope (tanpa guard, tanpa pengikatan user ↔ pegawai); status dibaca di luar transaksi dan `UPDATE` tanpa `AND status = 'PENDING'` (keputusan ganda dapat memotong saldo dua kali) (C-01, T-035).
-7. **Status** (CHECK constraint): `PENDING` → `APPROVED`/`REJECTED`.
+4. **Tahapan** [AKTUAL]: `create_request` menolak bila sudah ada presensi pada rentang (`ATTENDANCE_EXISTS`) atau `used_days + hari > quota_days` bila baris kuota ada (`QUOTA_EXCEEDED`, BR-HR-03) → insert `mod_leave_requests` `PENDING` dan request approval kategori `LEAVE` → `decide` memakai engine `approvals` (satu langkah `INSTITUTION_ADMIN`): bila keputusan final `APPROVED`, satu transaksi memotong `used_days` (`... AND used_days + $1 <= quota_days` hanya bila baris kuota ada), membuat `mod_substitute_triggers`, dan mengisi `mod_attendance` metode `LEAVE` per hari (`ON CONFLICT DO NOTHING`).
+5. **Keputusan**: kuota cukup? bentrok presensi? Jenis cuti tanpa baris kuota tidak memotong saldo (BR-HR-03), sehingga dapat disetujui tanpa kuota.
+6. **Approval**: guard `Approve` atau `HrWrite`; keputusan masuk engine `approvals` kategori `LEAVE` (langkah `INSTITUTION_ADMIN`) sehingga pemohon tidak dapat memutuskan sendiri; `UPDATE … WHERE status = 'PENDING'` + cek `rows_affected` menutup keputusan ganda.
+7. **Status** (CHECK constraint): `PENDING` → `APPROVED`/`REJECTED`; `approval_id` menautkan ke request approval.
 8. **Output**: saldo baru, pemicu guru pengganti, presensi `LEAVE`.
 9. **Notifikasi**: **Missing**.
-10. **Kegagalan**: saldo kurang → tolak. Pembatalan cuti yang sudah APPROVED: **Perlu Klarifikasi** (kembalikan saldo).
+10. **Kegagalan**: saldo kurang → `QUOTA_EXCEEDED` (BR-HR-03). Pembatalan cuti yang sudah APPROVED: **Perlu Klarifikasi** (kembalikan saldo).
 
 ---
 

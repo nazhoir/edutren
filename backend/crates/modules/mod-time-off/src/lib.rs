@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, NaiveDate};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_any_permission, require_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError};
+use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -253,6 +253,18 @@ pub async fn create_request(
     .execute(&state.pool)
     .await?;
 
+    // T-035: cuti masuk alur approval kategori LEAVE agar approver/urutan peran
+    // konsisten dengan modul lain.
+    let approval_id = mod_approvals::issue_request_with_category(
+        &state, &auth, "time_off", id, "LEAVE", None, None,
+    )
+    .await?;
+    sqlx::query("UPDATE mod_leave_requests SET approval_id = $1 WHERE id = $2")
+        .bind(approval_id)
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
     let row = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
@@ -271,19 +283,19 @@ pub async fn decide(
     Path(id): Path<Uuid>,
     Json(req): Json<DecisionRequest>,
 ) -> Result<Json<ApiResponse<LeaveRow>>, AppError> {
-    require_permission(&auth, Permission::Approve)?;
-    let decision = req.decision.trim().to_uppercase();
-    if decision != "APPROVED" && decision != "REJECTED" {
+    // T-035: SDM (HrWrite) dan atasan (Approve) sama-sama berwenang.
+    require_any_permission(&auth, &[Permission::Approve, Permission::HrWrite])?;
+    let decision = mod_approvals::validate_decision(&req.decision)?;
+    if decision == "REVISE" {
         return Err(AppError::bad_request(
             "INVALID_DECISION",
-            "Keputusan tidak valid.",
+            "Keputusan cuti hanya APPROVED atau REJECTED.",
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let leave: LeaveRow = sqlx::query_as(
+    let found: Option<(String, Uuid, Option<Uuid>)> = sqlx::query_as(
         r#"
-        SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests
+        SELECT status, employee_id, approval_id FROM mod_leave_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -291,9 +303,10 @@ pub async fn decide(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| AppError::not_found("LEAVE_NOT_FOUND", "Permohonan tidak ditemukan."))?;
-    if leave.status != "PENDING" {
+    .await?;
+    let (status, employee_id, approval_id) = found
+        .ok_or_else(|| AppError::not_found("LEAVE_NOT_FOUND", "Permohonan tidak ditemukan."))?;
+    if status != "PENDING" {
         return Err(AppError::conflict(
             "ALREADY_DECIDED",
             None,
@@ -301,7 +314,7 @@ pub async fn decide(
         ));
     }
     // BR-GOV-01: pegawai tidak boleh memutuskan cutinya sendiri.
-    if auth.owns_employee(&state.pool, leave.employee_id).await? {
+    if auth.owns_employee(&state.pool, employee_id).await? {
         return Err(AppError::forbidden(
             "SELF_APPROVAL_FORBIDDEN",
             Some("BR-GOV-01"),
@@ -309,30 +322,107 @@ pub async fn decide(
         ));
     }
 
-    let days = requested_days(leave.start_date, leave.end_date);
-    let period = format!("{:04}", leave.start_date.year());
+    match approval_id {
+        Some(approval_id) => {
+            let approval =
+                mod_approvals::decide_request(&state, &auth, approval_id, &decision, None).await?;
+            // Langkah antara: cuti belum berubah sampai keputusan final.
+            if approval.status == "APPROVED" || approval.status == "REJECTED" {
+                apply_decision(&state, &auth, id, &decision).await?;
+            }
+        }
+        // Data lama tanpa approval: terapkan langsung.
+        None => {
+            apply_decision(&state, &auth, id, &decision).await?;
+        }
+    }
+
+    let row = sqlx::query_as::<_, LeaveRow>(
+        r#"
+        SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
+        FROM mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// T-035: satu-satunya tempat saldo cuti, presensi LEAVE, dan pemicu pengganti
+/// diterapkan. Aman diulang: baris dikunci dan status diubah bersyarat
+/// `PENDING`, jadi dua keputusan serentak hanya satu yang berlaku.
+pub async fn apply_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    leave_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    if !matches!(decision, "APPROVED" | "REJECTED") {
+        return Ok(false);
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let leave: Option<LeaveRow> = sqlx::query_as(
+        r#"
+        SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
+        FROM mod_leave_requests
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING'
+        FOR UPDATE
+        "#,
+    )
+    .bind(leave_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(leave) = leave else {
+        return Ok(false);
+    };
+
     if decision == "APPROVED" {
-        let updated = sqlx::query(
+        let days = requested_days(leave.start_date, leave.end_date);
+        let period = format!("{:04}", leave.start_date.year());
+        // BR-HR-03: hanya jenis berkuota yang divalidasi; jenis tanpa saldo
+        // (izin/potong gaji) tidak memotong saldo.
+        let balance: Option<i32> = sqlx::query_scalar(
             r#"
-            UPDATE mod_time_off_balances
-            SET used_days = used_days + $1
-            WHERE scope_id = $2 AND employee_id = $3 AND leave_type = $4 AND period = $5
-              AND used_days + $1 <= quota_days
+            SELECT used_days FROM mod_time_off_balances
+            WHERE scope_id = $1 AND employee_id = $2 AND leave_type = $3 AND period = $4
+            FOR UPDATE
             "#,
         )
-        .bind(days)
         .bind(scope_id)
         .bind(leave.employee_id)
         .bind(&leave.leave_type)
         .bind(&period)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if updated.rows_affected() == 0 {
-            return Err(AppError::bad_request(
-                "QUOTA_EXCEEDED",
-                "Kuota cuti tidak mencukupi.",
-            ));
+        if balance.is_some() {
+            let updated = sqlx::query(
+                r#"
+                UPDATE mod_time_off_balances
+                SET used_days = used_days + $1
+                WHERE scope_id = $2 AND employee_id = $3 AND leave_type = $4 AND period = $5
+                  AND used_days + $1 <= quota_days
+                "#,
+            )
+            .bind(days)
+            .bind(scope_id)
+            .bind(leave.employee_id)
+            .bind(&leave.leave_type)
+            .bind(&period)
+            .execute(&mut *tx)
+            .await?;
+            if updated.rows_affected() == 0 {
+                return Err(AppError::conflict(
+                    "QUOTA_EXCEEDED",
+                    Some("BR-HR-03"),
+                    "Kuota cuti tidak mencukupi.",
+                ));
+            }
         }
         sqlx::query(
             r#"
@@ -344,13 +434,13 @@ pub async fn decide(
         .bind(Uuid::now_v7())
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .bind(id)
+        .bind(leave.id)
         .bind(leave.employee_id)
         .bind(leave.start_date)
         .bind(leave.end_date)
         .execute(&mut *tx)
         .await?;
-        // Cuti disetujui menjadi presensi LEAVE agar rekap GTK tidak menghitung alpa.
+        // BR-HR-04: cuti disetujui menjadi presensi LEAVE agar rekap tidak alpa.
         sqlx::query(
             r#"
             INSERT INTO mod_attendance
@@ -369,31 +459,38 @@ pub async fn decide(
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query(
+
+    let updated = sqlx::query(
         "UPDATE mod_leave_requests SET status = $1, decided_by = $2
-         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND status = 'PENDING'",
     )
-    .bind(&decision)
+    .bind(decision)
     .bind(auth.user_id)
-    .bind(id)
+    .bind(leave_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
-
-    let row = sqlx::query_as::<_, LeaveRow>(
-        r#"
-        SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
+    if updated.rows_affected() == 0 {
+        return Ok(false);
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_leave_requests",
+            entity_id: leave_id,
+            action: "LEAVE_DECIDE",
+            before_state: Some(serde_json::json!({ "status": "PENDING" })),
+            after_state: Some(serde_json::json!({ "status": decision })),
+            ip_address: None,
+        },
     )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_one(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(row)))
+    tx.commit().await?;
+    Ok(true)
 }
 
 #[cfg(test)]

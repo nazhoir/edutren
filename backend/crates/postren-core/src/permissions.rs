@@ -291,6 +291,35 @@ pub fn require_permission(auth: &AuthContext, permission: Permission) -> Result<
     ))
 }
 
+/// Salah satu izin dalam daftar cukup untuk lolos (mis. keputusan cuti: `Approve`
+/// atau `HrWrite`).
+pub fn require_any_permission(
+    auth: &AuthContext,
+    permissions: &[Permission],
+) -> Result<(), AppError> {
+    if auth.is_superadmin {
+        return Ok(());
+    }
+    if is_portal_context(auth) {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Konteks wali atau siswa hanya dapat mengakses data miliknya sendiri.",
+        ));
+    }
+    if permissions
+        .iter()
+        .any(|permission| role_grants(auth.role_code.as_deref(), *permission))
+    {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "PERMISSION_DENIED",
+        Some("FR-CORE-01"),
+        "Peran Anda tidak memiliki izin untuk aksi ini.",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -397,6 +426,23 @@ mod tests {
         assert!(role_grants(Some("INSTITUTION_ADMIN"), Permission::Manage));
         assert!(role_grants(Some("FOUNDATION_ADMIN"), Permission::HrWrite));
         assert!(!role_grants(Some("TEACHER"), Permission::Manage));
+    }
+
+    #[test]
+    fn any_permission_accepts_hr_or_head() {
+        fn staff(role: &str) -> crate::middleware::AuthContext {
+            let mut auth = crate::middleware::AuthContext::system(
+                uuid::Uuid::now_v7(),
+                None,
+                Some(uuid::Uuid::now_v7()),
+            );
+            auth.role_code = Some(role.to_string());
+            auth
+        }
+        let leave = [Permission::Approve, Permission::HrWrite];
+        assert!(require_any_permission(&staff("HR"), &leave).is_ok());
+        assert!(require_any_permission(&staff("PRINCIPAL"), &leave).is_ok());
+        assert!(require_any_permission(&staff("TEACHER"), &leave).is_err());
     }
 
     #[test]

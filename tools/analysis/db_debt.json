@@ -24,6 +24,7 @@
     "counseling->students: bk_sessions.student_id",
     "elearning->academic: lms_courses.study_group_id",
     "elearning->students: lms_enrollments.student_id",
+    "employees->letters: mod_employees.sk_letter_id",
     "expenses->approvals: mod_expense_claims.approval_id",
     "expenses->employees: mod_expense_claims.employee_id",
     "higher_ed->academic: pt_bap_logs.schedule_id",
@@ -43,6 +44,7 @@
     "student_affairs->students: saf_warning_letters.student_id",
     "teaching_modules->academic: cur_teaching_modules.schedule_id",
     "teaching_modules->academic: cur_teaching_modules.study_group_id",
+    "time_off->approvals: mod_leave_requests.approval_id",
     "time_off->employees: mod_leave_requests.employee_id",
     "time_off->employees: mod_substitute_triggers.employee_id",
     "time_off->employees: mod_time_off_balances.employee_id"

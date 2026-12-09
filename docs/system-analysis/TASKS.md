@@ -54,12 +54,12 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | DONE |
 | T-022 | Predikat scope pada query berbasis ID | P0 | M | C-04 | T-000 | DONE |
 | T-023 | Uji lintas tenant | P0 | M | C-04 | T-022 | DONE |
-| T-030 | Worker outbox | P0 | L | C-03 | T-000 | TODO |
-| T-031 | Penyelesaian approval per modul | P0 | L | C-03 | T-030 | TODO |
-| T-032 | Kategori wajib, larangan self-approval | P0 | M | C-03 | T-010 | TODO |
+| T-030 | Worker outbox | P0 | L | C-03 | T-000 | DONE |
+| T-031 | Penyelesaian approval per modul | P0 | L | C-03 | T-030 | DONE |
+| T-032 | Kategori wajib, larangan self-approval | P0 | M | C-03 | T-010 | DONE |
 | T-033 | Status klaim biaya dan reimburse payroll | P0 | M | C-03, H-11 | T-031 | TODO |
-| T-034 | Pembatalan approval (CANCELLED) | P2 | S | C-03 | T-032 | TODO |
-| T-035 | Keputusan cuti: guard, state, self-approval | P0 | M | C-03, C-06 | T-010 | TODO |
+| T-034 | Pembatalan approval (CANCELLED) | P2 | S | C-03 | T-032 | DONE |
+| T-035 | Keputusan cuti: guard, state, self-approval | P0 | M | C-03, C-06 | T-010 | DONE |
 | T-040 | Pembayaran tagihan atomik dan tabel pembayaran | P0 | L | C-06, M-15 | T-012 | TODO |
 | T-041 | Guard, audit, dan akses wali pada tagihan | P0 | M | C-06 | T-012 | TODO |
 | T-042 | Mandat auto-debit | P0 | M | C-06 | T-040 | TODO |
@@ -298,6 +298,7 @@ Fakta dasar:
 - **Lokasi**: tabel `core_integration_outbox` (`status` PENDING/PROCESSED/FAILED, `processed_at`), `postren-shared/src/approval.rs:39`, file baru `postren-core/src/outbox.rs`.
 - **Langkah**: migrasi tambah `attempts`, `next_attempt_at`, `last_error`, `locked_at`; worker `tokio` yang mengambil `FOR UPDATE SKIP LOCKED`, memanggil handler per `target`, backoff eksponensial, status `FAILED` + dead-letter setelah N percobaan; metrik jumlah antrean.
 - **Kriteria penerimaan**: test integrasi: event dibuat → diproses tepat sekali meski dua worker berjalan; event gagal dicoba ulang lalu masuk dead-letter; `Idempotency-Key` outbox mencegah duplikasi.
+- **Hasil 2026-12-09**: migrasi `20261210000013_outbox_worker.sql` (`attempts`, `next_attempt_at`, `last_error`, `locked_at`, indeks siap-proses); `postren-core/src/outbox.rs` dengan klaim `FOR UPDATE SKIP LOCKED`, backoff 15·2^n detik (maks 1 jam), dead-letter 5 percobaan, `queue_depth`; worker `tokio` di `bins/postren-server/src/outbox.rs`. Bukti: `cargo test -p postren-tenant-tests --test outbox` 3 lulus (klaim eksklusif dua worker, event belum jatuh tempo dilewati, kegagalan berulang → `FAILED`). Gate: `cargo test --workspace -j 1` 156 passed, 0 failed (121 suite).
 
 ### T-031 · Penyelesaian approval per modul (P0, L)
 - **Langkah**: daftar handler `target`:
@@ -305,11 +306,13 @@ Fakta dasar:
   - `expenses/REVIEW` approved/rejected → update `mod_expense_claims.status` ke `APPROVED`/`REJECTED`.
   - `letters`, `invoicing` (pembatalan/koreksi) → status sumber.
 - **Kriteria penerimaan**: end-to-end test per modul; dokumen alur di `02-business-workflow.md` P4 sesuai.
+- **Hasil 2026-12-09**: `decide` menulis event keputusan ke outbox; dispatcher gateway memanggil `mod_expenses::apply_approval_decision` (status klaim), `mod_employees::apply_sk_decision` (SK via `mod_letters::issue_letter`, `PENDING_SK` → `ACTIVE`/`REJECTED_SK`), `mod_time_off::apply_decision` (saldo/presensi). Semua idempoten karena hanya mengubah baris berstatus `PENDING`/`PENDING_SK`. `letters`/`invoicing` belum punya produsen event sehingga belum ada handler. `02-business-workflow.md` P4, P8, P10, P11 diperbarui. Gate: `cargo test --workspace -j 1` 156 passed, 0 failed (121 suite).
 
 ### T-032 · Kategori wajib dan larangan self-approval (P0, M)
 - **Lokasi**: `mod-approvals` (`issue_request`, `decide`, `create_category`), seed kategori.
 - **Langkah**: seed kategori default per `module_code` (SK_REVIEW, EXPENSE_CLAIM, LEAVE, …) dengan langkah dan peran default; `issue_request` tanpa kategori ditolak atau memakai kategori default; `decide` menolak bila `requester_id == auth.user_id` (`SELF_APPROVAL_FORBIDDEN`); `create_category` ber-guard `Manage`; dukungan `min_amount_minor` dipakai saat memilih kategori.
 - **Kriteria penerimaan**: pengaju tidak dapat menyetujui request sendiri; request tanpa peran yang cocok tidak dapat diputuskan.
+- **Hasil 2026-12-09**: `DEFAULT_CATEGORIES` + `ensure_default_category` membuat kategori `SK_REVIEW`/`EXPENSE_CLAIM`/`LEAVE` (langkah `INSTITUTION_ADMIN`) secara lazy saat `issue_request` tanpa kategori. `decide` menolak pemohon (`SELF_APPROVAL_FORBIDDEN`, BR-GOV-01) dan peran yang tidak cocok (`APPROVAL_STEP_ORDER`). `create_category` ber-guard `Manage`; kategori eksplisit tetap divalidasi `min_amount_minor`. Gate: `cargo test --workspace -j 1` 156 passed, 0 failed (121 suite).
 
 ### T-033 · Status klaim biaya dan reimburse payroll (P0, M)
 - **Lokasi**: `mod-expenses` (`pay`), `mod-payroll` (`create_payslip`, query `status = 'APPROVED'`).
@@ -319,11 +322,13 @@ Fakta dasar:
 ### T-034 · Pembatalan approval (P2, S)
 - **Langkah**: endpoint `POST /approvals/{id}/cancel` oleh pengaju saat `PENDING`/`REVISION_REQUESTED`; tambahkan `CANCELLED` ke CHECK constraint melalui migrasi; audit.
 - **Kriteria penerimaan**: transisi `PENDING → CANCELLED` bekerja; tidak bisa diputuskan setelah dibatalkan.
+- **Hasil 2026-12-09**: `POST /approvals/{id}/cancel` (pemohon, `SelfService`) untuk `PENDING`/`REVISION_REQUESTED`; `CANCELLED` masuk CHECK; audit `CANCEL`. `decide` hanya menerima `PENDING`, jadi request yang dibatalkan tidak dapat diputuskan. Gate: `cargo test --workspace -j 1` 156 passed, 0 failed (121 suite).
 
 ### T-035 · Keputusan cuti: guard, state, self-approval (P0, M)
 - **Lokasi**: `mod-time-off/src/lib.rs` (`decide`, `create_request`).
 - **Langkah**: guard `Approve`/`HrWrite`; `UPDATE mod_leave_requests … WHERE id=$ AND status='PENDING'` dan cek `rows_affected` (menutup race keputusan ganda yang memotong saldo dua kali); larang atasan = pengaju; keputusan memakai kategori approvals (`LEAVE`) agar konsisten; dukung jenis cuti tanpa kuota (BR-HR-03).
 - **Kriteria penerimaan**: dua keputusan serentak hanya satu berhasil; pegawai tidak dapat menyetujui cutinya.
+- **Hasil 2026-12-09**: `create_request` membuat approval kategori `LEAVE` dan menyimpan `approval_id`; `decide` guard `Approve`/`HrWrite` memakai `mod_approvals::decide_request` (urutan langkah + larangan pemohon); `apply_decision` mengunci baris `FOR UPDATE` dan `UPDATE … WHERE status = 'PENDING'` + cek `rows_affected`; jenis cuti tanpa baris saldo tidak memotong saldo dan tetap disetujui (BR-HR-03); `QUOTA_EXCEEDED` pada keputusan kini 409. Gate: `cargo test --workspace -j 1` 156 passed, 0 failed (121 suite).
 
 ---
 

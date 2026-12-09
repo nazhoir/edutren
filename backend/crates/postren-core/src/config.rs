@@ -47,6 +47,9 @@ pub struct AppConfig {
     pub mode: AppMode,
     pub profile: RuntimeProfile,
     pub database_url: String,
+    /// Koneksi pemilik skema untuk migrasi. Bila kosong, memakai `database_url`
+    /// (mode pengembangan satu role).
+    pub migration_database_url: Option<String>,
     pub database_max_connections: u32,
     pub jwt_access_secret: String,
     pub jwt_refresh_secret: String,
@@ -81,6 +84,10 @@ impl AppConfig {
 
         let database_url = env::var("DATABASE_URL")
             .map_err(|_| "DATABASE_URL belum dikonfigurasi pada environment".to_string())?;
+        let migration_database_url = env::var("MIGRATION_DATABASE_URL")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
 
         let profile = RuntimeProfile::from_env();
         let database_max_connections = env::var("DATABASE_MAX_CONNECTIONS")
@@ -134,6 +141,7 @@ impl AppConfig {
             mode: AppMode::from_env(),
             profile,
             database_url,
+            migration_database_url,
             database_max_connections,
             jwt_access_secret,
             jwt_refresh_secret,

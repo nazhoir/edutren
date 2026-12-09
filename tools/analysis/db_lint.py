@@ -62,6 +62,9 @@ def migration_facts():
             enabled.add(m.group(1))
         for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)[^;]*FORCE ROW LEVEL SECURITY", s, re.I):
             forced.add(m.group(1))
+        # FORCE diterapkan lewat loop dinamis ke semua tabel yang sudah ber-RLS.
+        if "FORCE ROW LEVEL SECURITY" in s and "EXECUTE format" in s:
+            forced |= enabled
         for m in re.finditer(r"FOREACH\s+table_name\s+IN\s+ARRAY\s+ARRAY\s*\[(.*?)\]", s, re.S | re.I):
             for t in re.findall(r"'([a-z_0-9]+)'", m.group(1)):
                 enabled.add(t)

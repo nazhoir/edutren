@@ -1,6 +1,5 @@
 use std::{net::SocketAddr, time::Duration};
 
-#[cfg(feature = "embedded")]
 use axum::middleware::from_fn_with_state;
 use axum::{
     Json, Router,
@@ -85,17 +84,30 @@ async fn main() -> anyhow::Result<()> {
         "Starting Postren Server"
     );
 
-    let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
-
-    // Run forward-compatible SQLx migrations automatically on startup
-    sqlx::migrate!("../../migrations").run(&pool).await?;
+    let migration_url = config
+        .migration_database_url
+        .as_deref()
+        .unwrap_or(&config.database_url);
+    let migration_pool = create_pg_pool(migration_url, 1).await?;
+    // Migrasi berjalan sebagai pemilik skema yang tetap tunduk FORCE RLS, jadi
+    // migrasi data butuh bypass eksplisit (sama seperti `begin_system_tx`).
+    postren_core::tenant::scope(
+        postren_core::tenant::TenantContext {
+            bypass: true,
+            ..postren_core::tenant::TenantContext::default()
+        },
+        sqlx::migrate!("../../migrations").run(&migration_pool),
+    )
+    .await?;
     tracing::info!("PostgreSQL migrations verified");
+    migration_pool.close().await;
 
     if config.mode == AppMode::Migrate {
         tracing::info!("Migration-only mode completed; exiting.");
         return Ok(());
     }
 
+    let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
     let state = AppState::new(pool, config.clone());
 
     #[cfg(not(feature = "embedded"))]
@@ -157,6 +169,8 @@ async fn main() -> anyhow::Result<()> {
     if config.modules_mode == ModulesMode::Sidecar {
         public = public.merge(postren_core::module_host::public_proxy_routes(&targets));
     }
+    // Rute publik membaca data lintas tenant dengan bypass RLS yang disengaja.
+    let public = public.layer(from_fn(postren_core::middleware::public_scope));
 
     #[allow(unused_mut)]
     let mut api = api_v1_router().nest("/public", public);
@@ -174,6 +188,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
         .nest("/api/v1", api)
+        .layer(from_fn_with_state(
+            state.clone(),
+            postren_core::middleware::tenant_scope,
+        ))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))

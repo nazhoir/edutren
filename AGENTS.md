@@ -16,9 +16,9 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 ## 2. Status Saat Ini (2026-12-09)
 
-Audit menyeluruh selesai. **M0 selesai; M1 berjalan (WP-1.1, WP-1.2 selesai).**
+Audit menyeluruh selesai. **M0 selesai; M1 berjalan (WP-1.1–WP-1.5 selesai).**
 - 178 dari 179 endpoint tulis modul memakai `require_permission`/`require_roles`/`role_matches_step`; sisa satu endpoint publik verifikasi. Audit tulis masih 6/179 (WP-2.4).
-- RLS tidak efektif (aplikasi terhubung sebagai pemilik tabel, tanpa `FORCE`); sebagian endpoint tanpa filter scope.
+- RLS aktif (WP-1.5): `postren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; 125 pembacaan ulang tanpa predikat dibekukan di `scope_debt.json`; uji lintas tenant baru 2 jalur.
 - Approval menulis outbox tanpa konsumen; pembayaran tagihan baca-lalu-tulis tanpa kunci.
 - Rahasia di `backend/.env`/`infra/.env`, `.gitignore` root kosong, belum repository git.
 
@@ -42,7 +42,7 @@ Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone ak
 1. Kerjakan hanya WP di PROGRESS sesuai urutan; setiap pekerjaan punya task file `docs/<UNIX>_<NAMA>.md`.
 2. Setiap endpoint tulis: periksa izin, scope dari token (bukan body), transaksi tenant, audit (GUIDELINE §5).
 3. Jangan mencetak nilai rahasia (`.env`, kredensial); sebut nama key saja.
-4. Jangan mengedit migrasi yang sudah ada; migrasi baru mulai `20261210000010_…`.
+4. Jangan mengedit migrasi yang sudah ada; migrasi baru mulai `20261210000012_…`.
 5. Jangan commit/push kecuali diminta; jangan hapus berkas di luar daftar WP tanpa konfirmasi.
 6. Jangan menulis "sudah diuji" tanpa menjalankan gate (GUIDELINE §13); catat perintah + hasil.
 7. Jangan memperbaiki pelanggaran lain sambil lalu (GUIDELINE §15) — catat dan biarkan untuk WP-nya.

@@ -13,6 +13,7 @@ pub mod org;
 pub mod permissions;
 pub mod registry;
 pub mod state;
+pub mod tenant;
 
 use axum::Router;
 use state::AppState;

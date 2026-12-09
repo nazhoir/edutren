@@ -42,6 +42,7 @@ fn test_state() -> AppState {
             mode: AppMode::Api,
             profile: RuntimeProfile::Lite,
             database_url: String::new(),
+            migration_database_url: None,
             database_max_connections: 1,
             jwt_access_secret: SECRET.to_string(),
             jwt_refresh_secret: SECRET.to_string(),

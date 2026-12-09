@@ -108,6 +108,46 @@ impl ClientPlatform {
     }
 }
 
+/// Menyiapkan konteks tenant (RLS) untuk seluruh request dari klaim JWT.
+/// Rute publik tanpa token berjalan tanpa konteks; query yang memang publik
+/// memakai `begin_system_tx` agar melewati RLS secara sadar.
+pub async fn tenant_scope(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let tenant = req
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| {
+            decode::<JwtClaims>(
+                token,
+                &DecodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
+                &Validation::default(),
+            )
+            .ok()
+        })
+        .map(|decoded| crate::tenant::TenantContext {
+            foundation_id: decoded.claims.foundation_id,
+            institution_id: decoded.claims.institution_id,
+            bypass: decoded.claims.is_superadmin,
+        })
+        .unwrap_or_default();
+    crate::tenant::scope(tenant, next.run(req)).await
+}
+
+/// Rute publik tanpa login (verifikasi dokumen, website, OAI) membaca data lintas
+/// tenant dengan bypass RLS yang disengaja — sama seperti `begin_system_tx`.
+/// Hanya dipasang pada router publik, tidak pernah pada rute ber-guard.
+pub async fn public_scope(req: Request, next: Next) -> Response {
+    crate::tenant::scope(
+        crate::tenant::TenantContext {
+            bypass: true,
+            ..crate::tenant::TenantContext::default()
+        },
+        next.run(req),
+    )
+    .await
+}
+
 impl FromRequestParts<AppState> for AuthContext {
     type Rejection = AppError;
 

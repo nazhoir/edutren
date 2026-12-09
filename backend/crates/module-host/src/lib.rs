@@ -5,7 +5,11 @@
 
 use std::net::SocketAddr;
 
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    middleware::{from_fn, from_fn_with_state},
+    routing::get,
+};
 use postren_core::{config::AppConfig, db::create_pg_pool, state::AppState};
 use postren_shared::MODULE_ROUTES;
 
@@ -52,11 +56,22 @@ async fn serve(service: &'static str) -> anyhow::Result<()> {
             // Router publik sudah memuat prefix-nya sendiri (`/websites`, `/repository/oai`).
             None => "/api/v1/public".to_string(),
         };
+        let router = if route.guard.is_none() {
+            router.layer(from_fn(postren_core::middleware::public_scope))
+        } else {
+            router
+        };
         app = app.nest(&mount, router);
     }
 
+    // RLS: sidecar menerima token yang sama dari inti; konteks tenant diambil
+    // kembali di sini karena prosesnya terpisah dari pool inti.
     let app = app
         .route("/health/live", get(|| async { "ok" }))
+        .layer(from_fn_with_state(
+            state.clone(),
+            postren_core::middleware::tenant_scope,
+        ))
         .with_state(state);
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;

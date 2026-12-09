@@ -96,6 +96,7 @@ Prinsip pemilihan: (1) keamanan dan kepatuhan hukum lebih dulu, (2) paling sedik
 - **Status**: DIPUTUSKAN (delegasi)
 - **Isi**: satu database PostgreSQL per instance; skema per modul (`m_<modul>`), RLS per tenant dengan role non-owner dan `FORCE`. Pelanggan yang butuh isolasi fisik (yayasan besar, persyaratan regulasi) diberi **instance sendiri** (self-host atau instance khusus di SaaS), bukan banyak database dalam satu instance. Federasi (D-06) menghubungkan instance.
 - **Alasan**: satu jalur kode, satu runner migrasi, pengoperasian sederhana; isolasi fisik tetap tersedia tanpa kompleksitas routing multi-database.
+- **Terlaksana (WP-1.5)**: role `postren_app` (DML, `NOBYPASSRLS`) untuk `DATABASE_URL`; `postren_migrator` (pemilik skema) untuk `MIGRATION_DATABASE_URL`; `FORCE ROW LEVEL SECURITY` pada semua tabel ber-RLS. Konteks tenant diisi per checkout koneksi dari klaim JWT (`tenant_scope` → `app.current_*`), rute publik memakai `public_scope` (baca lintas tenant yang disengaja), dan migrasi berjalan di scope bypass karena migrator tetap tunduk `FORCE`.
 
 ## D-10 — Distribusi modul
 - **Status**: DIPUTUSKAN (delegasi)

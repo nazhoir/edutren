@@ -8,7 +8,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 
 ## Milestone Aktif
 
-**M1 — Otorisasi & Isolasi** — BERJALAN (WP-1.1–WP-1.4 selesai). Lanjut **WP-1.5** (T-020, T-021).
+**M1 — Otorisasi & Isolasi** — BERJALAN (WP-1.1–WP-1.5 selesai). Lanjut **WP-1.6** (T-290A, T-296, T-122).
 
 ## Status WP
 
@@ -23,7 +23,7 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | WP-1.2 | M1 | T-012, T-013, T-014 | DONE | [1796812873](../1796812873_WP12_GUARD_ENDPOINT_TULIS.md) | 178/179 endpoint tulis ber-guard; sisa endpoint publik; SELF_SERVICE + tolak self-approval; identitas swalayan menunggu T-016 |
 | WP-1.3 | M1 | T-016 | DONE | [1796813540](../1796813540_WP13_PENGIKATAN_USER_ORANG.md) | `core_guardianships` + helper `owns_employee`/`guardian_of`; 6 endpoint swalayan memakai identitas token; endpoint pengikatan admin & rute portal dicatat sebagai celah |
 | WP-1.4 | M1 | T-022, T-023 | DONE | [1796814984](../1796814984_WP14_SCOPE_DAN_UJI_TENANT.md) | Predikat scope pada 9 UPDATE + helper baca 14 modul; gerbang `scope_lint.py` (125 pembacaan ulang dibekukan); crate uji lintas tenant 2 uji di CI; matriks penuh endpoint dicatat sebagai celah |
-| WP-1.5 | M1 | T-020, T-021 | TODO | — | — |
+| WP-1.5 | M1 | T-020, T-021 | DONE | [1796842331](../1796842331_WP15_RLS_DAN_KONTEKS_TENANT.md) | `postren_app` (non-owner, NOBYPASSRLS) + `postren_migrator`; FORCE RLS 129 tabel; `MIGRATION_DATABASE_URL`; konteks tenant per checkout dari token; bypass publik eksplisit; jalur sidecar belum dijalankan end-to-end (celah tercatat) |
 | WP-1.6 | M1 | T-290 (bagian A), T-296, T-122 | TODO | — | T-290 bagian B di WP-5.3 |
 | WP-1.7 | M1 | T-060, T-061, T-062, T-063 | TODO | — | — |
 | WP-2.1 | M2 | T-030, T-031, T-032, T-034, T-035 | TODO | — | — |
@@ -76,3 +76,4 @@ Aturan: satu WP `IN_PROGRESS` per agent; WP baru dimulai hanya bila WP prasyarat
 | 2026-12-09T17:21:13+07:00 | AI agent | WP-1.2 | 162 guard disisipkan + 16 sudah ada = 178/179 endpoint tulis; Permission::SelfService; SELF_APPROVAL_FORBIDDEN; inventaris & dokumen sinkron | docs/1796812873_WP12_GUARD_ENDPOINT_TULIS.md |
 | 2026-12-09T17:32:20+07:00 | AI agent | WP-1.3 | Migrasi `core_guardianships`; `AuthContext::{current_person,owns_employee,guardian_of,require_self_student}`; 6 endpoint swalayan tidak lagi percaya body | `docs/1796813540_WP13_PENGIKATAN_USER_ORANG.md` |
 | 2026-12-09T17:58:00+07:00 | AI agent | WP-1.4 | Scope pada query berbasis ID + gerbang `scope_lint.py`; harness `tests/tenant` (tagihan & stok lintas tenant) | `docs/1796814984_WP14_SCOPE_DAN_UJI_TENANT.md` |
+| 2026-12-09T18:52:11+07:00 | AI agent | WP-1.5 | Role DB non-owner + FORCE RLS + konteks tenant per koneksi (pool GUC), installer/compose dua role, uji role aplikasi 0 baris, database kosong 38 migrasi | `docs/1796842331_WP15_RLS_DAN_KONTEKS_TENANT.md` |

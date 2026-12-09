@@ -271,6 +271,9 @@ struct PublicDocument {
 }
 
 async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppError> {
+    // Halaman verifikasi publik tidak punya tenant; baca dengan bypass RLS yang
+    // disengaja (T-020) dan hanya mengembalikan kolom non-rahasia.
+    let mut tx = postren_core::db::begin_system_tx(&state.pool).await?;
     sqlx::query_as::<_, PublicDocument>(
         r#"
         SELECT id, title, sha256_hex, pdf_sha256, status, signed_at, ip_address, revoked_at
@@ -278,7 +281,7 @@ async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppEr
         "#,
     )
     .bind(id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("DOCUMENT_NOT_FOUND", "Dokumen tidak ditemukan."))
 }

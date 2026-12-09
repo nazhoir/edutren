@@ -13,7 +13,7 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 - **Definition of Done** berlaku untuk semua tugas:
   1. `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, dan `cargo test --workspace` lulus (GUIDELINE §3).
   2. Ada uji otomatis yang membuktikan perilaku baru, termasuk kasus penolakan (403/404/409).
-  3. Perubahan skema berupa file migrasi baru bernomor `YYYYMMDDNNNNNN_nama.sql` (terakhir dipakai: `20261209000240`; mulai dari `20261210000010`), non-destruktif (GUIDELINE §4).
+  3. Perubahan skema berupa file migrasi baru bernomor `YYYYMMDDNNNNNN_nama.sql` (terakhir dipakai: `20261210000011`; mulai dari `20261210000012`), non-destruktif (GUIDELINE §4).
   4. DTO, skema Zod (`@postren/schemas`), klien (`@postren/api-client`), OpenAPI (`CoreApiDoc`), dan dokumen terkait diperbarui (GUIDELINE §4.7, §5.2).
   5. Tidak ada rahasia di repo atau log (GUIDELINE §6.3).
 
@@ -50,8 +50,8 @@ Dasar bukti: pembacaan kode pada 2026-12-09. Build, test, dan runtime belum dija
 | T-014 | Guard endpoint akademik, kesiswaan, PT, publik | P0 | L | C-01 | T-010, T-011 | DONE |
 | T-015 | Uji otorisasi berbasis matriks | P0 | M | C-01 | T-010 | DONE |
 | T-016 | Pengikatan user ↔ pegawai/siswa/wali | P1 | L | H-12 | T-010 | DONE |
-| T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | TODO |
-| T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | TODO |
+| T-020 | Role DB non-owner dan `FORCE ROW LEVEL SECURITY` | P0 | L | C-04 | T-000 | DONE |
+| T-021 | Konteks tenant pada semua query | P0 | L | C-04 | T-020 | DONE |
 | T-022 | Predikat scope pada query berbasis ID | P0 | M | C-04 | T-000 | DONE |
 | T-023 | Uji lintas tenant | P0 | M | C-04 | T-022 | DONE |
 | T-030 | Worker outbox | P0 | L | C-03 | T-000 | TODO |
@@ -261,10 +261,12 @@ Fakta dasar: RLS aktif pada 129 dari 146 tabel, tetapi aplikasi terhubung sebaga
   3. Pisahkan `DATABASE_URL` (app) dan `MIGRATION_DATABASE_URL`. Perbarui compose, installer, CI, dan `.env.example`.
   4. Jalur `begin_system_tx` (`app.bypass_rls`) dipertahankan hanya untuk auth dan lookup lintas tenant yang disengaja; dokumentasikan penggunanya.
 - **Kriteria penerimaan**: koneksi `postren_app` tanpa konteks tenant membaca 0 baris dari `mod_*`; suite test lulus; `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='postren_app'` = `f,f`.
+- **Hasil 2026-12-09**: migrasi `20261210000011_rls_app_role.sql` membuat `postren_app` (DML, `NOBYPASSRLS`) dan `postren_migrator` (pemilik skema), memberi GRANT + `ALTER DEFAULT PRIVILEGES`, lalu `FORCE ROW LEVEL SECURITY` pada 129 tabel. `MIGRATION_DATABASE_URL` terpisah pada installer/compose/`.env.example`. Database kosong: 38 migrasi, role `f,f`, `SET ROLE postren_app` melihat 0 baris. Sisa 5 tabel ber-scope tanpa RLS (konfigurasi lintas tenant) tetap dibekukan di `db_debt.json`.
 
 ### T-021 · Konteks tenant pada semua query (P0, L)
 - **Langkah**: bungkus akses DB per request: extractor `Tenant(tx)` yang memanggil `begin_tenant_tx` sekali per request, atau `set_config` di `after_connect`/per-checkout. Ganti penggunaan `&state.pool` pada handler modul. Hitungan awal: `&state.pool` dipakai ratusan kali; `begin_tenant_tx` hanya pada sebagian modul.
 - **Kriteria penerimaan**: dengan T-020 aktif, seluruh test modul tetap lulus; tidak ada handler modul yang memanggil `&state.pool` langsung (lint kustom/grep di CI).
+- **Hasil 2026-12-09**: opsi kedua T-021 dipakai — `create_pg_pool` menulis GUC `app.current_*` pada setiap checkout (`before_acquire`) dari task-local `TenantContext` yang diisi `middleware::tenant_scope` berdasarkan klaim JWT. Karena konteks selalu terpasang sebelum query, `&state.pool` tetap terfilter RLS; 469 pemanggilan tidak perlu ditulis ulang dan kriteria grep "tanpa `&state.pool`" tidak berlaku untuk opsi ini. Router publik memakai `public_scope` (bypass baca) dan migrasi berjalan di scope bypass. Sidecar menerima `tenant_scope` yang sama. Uji `role_aplikasi_tanpa_konteks_melihat_nol_baris` lulus. Celah: jalur sidecar belum dijalankan end-to-end.
 
 ### T-022 · Predikat scope pada query berbasis ID (P0, M)
 - **Temuan konkret** (query yang membaca atau mengubah baris berdasarkan `id` tanpa `scope_id`):

@@ -44,9 +44,10 @@ mod unix_install {
 
         let fresh = !Path::new(ENV_FILE).exists();
         if fresh {
-            let password = random_hex(24);
-            write_env_file(&password)?;
-            provision_database(&password)?;
+            let app_password = random_hex(24);
+            let migration_password = random_hex(24);
+            write_env_file(&app_password, &migration_password)?;
+            provision_database(&app_password, &migration_password)?;
         } else {
             println!("Environment {ENV_FILE} sudah ada; kredensial lama dipertahankan.");
         }
@@ -140,7 +141,7 @@ mod unix_install {
         Ok(())
     }
 
-    fn write_env_file(password: &str) -> anyhow::Result<()> {
+    fn write_env_file(app_password: &str, migration_password: &str) -> anyhow::Result<()> {
         // Binary embedded sudah memuat semua modul; hanya build
         // --no-default-features yang butuh mode sidecar.
         let modules_mode = if cfg!(feature = "embedded") {
@@ -153,7 +154,8 @@ mod unix_install {
 APP_HOST=127.0.0.1
 APP_PORT=8080
 APP_PROFILE=lite
-DATABASE_URL=postgres://postren:{password}@127.0.0.1:5432/postren
+DATABASE_URL=postgres://postren_app:{app_password}@127.0.0.1:5432/postren
+MIGRATION_DATABASE_URL=postgres://postren_migrator:{migration_password}@127.0.0.1:5432/postren
 DATABASE_MAX_CONNECTIONS=20
 JWT_ACCESS_SECRET={access}
 JWT_REFRESH_SECRET={refresh}
@@ -176,29 +178,42 @@ POSTREN_MODULE_NODES=
         Ok(())
     }
 
-    fn provision_database(password: &str) -> anyhow::Result<()> {
-        let quoted = password.replace('\'', "''");
-        let role_exists = psql_as_postgres("SELECT 1 FROM pg_roles WHERE rolname='postren'")?;
-        if role_exists.trim() == "1" {
-            psql_as_postgres(&format!(
-                "ALTER ROLE postren WITH LOGIN PASSWORD '{quoted}'"
-            ))?;
-        } else {
-            psql_as_postgres(&format!(
-                "CREATE ROLE postren WITH LOGIN PASSWORD '{quoted}'"
-            ))?;
+    fn provision_database(app_password: &str, migration_password: &str) -> anyhow::Result<()> {
+        let app = app_password.replace('\'', "''");
+        let migrator = migration_password.replace('\'', "''");
+        // T-020: role aplikasi hanya DML dan tunduk RLS; migrasi memakai pemilik skema.
+        for (role, password) in [("postren_app", &app), ("postren_migrator", &migrator)] {
+            let exists =
+                psql_as_postgres(&format!("SELECT 1 FROM pg_roles WHERE rolname='{role}'"))?;
+            let attrs = if role == "postren_app" {
+                "LOGIN NOINHERIT NOBYPASSRLS"
+            } else {
+                "LOGIN NOINHERIT"
+            };
+            if exists.trim() == "1" {
+                psql_as_postgres(&format!(
+                    "ALTER ROLE {role} WITH {attrs} PASSWORD '{password}'"
+                ))?;
+            } else {
+                psql_as_postgres(&format!(
+                    "CREATE ROLE {role} WITH {attrs} PASSWORD '{password}'"
+                ))?;
+            }
         }
         let db_exists = psql_as_postgres("SELECT 1 FROM pg_database WHERE datname='postren'")?;
         if db_exists.trim() != "1" {
-            psql_as_postgres("CREATE DATABASE postren OWNER postren")?;
+            psql_as_postgres("CREATE DATABASE postren OWNER postren_migrator")?;
+        } else {
+            psql_as_postgres("ALTER DATABASE postren OWNER TO postren_migrator")?;
         }
         // Ekstensi dibuat sebagai superuser agar migrasi (dijalankan sebagai
-        // postren) cukup melihatnya sudah ada.
+        // postren_migrator) cukup melihatnya sudah ada.
         psql_as_postgres_in(
             "postren",
             "CREATE EXTENSION IF NOT EXISTS pgcrypto; \
              CREATE EXTENSION IF NOT EXISTS citext; \
-             CREATE EXTENSION IF NOT EXISTS btree_gist;",
+             CREATE EXTENSION IF NOT EXISTS btree_gist; \
+             GRANT ALL ON SCHEMA public TO postren_migrator;",
         )?;
         Ok(())
     }

@@ -12,6 +12,33 @@ pub async fn create_pg_pool(
         .max_connections(max_connections)
         .acquire_timeout(Duration::from_secs(10))
         .idle_timeout(Duration::from_secs(300))
+        // RLS (T-020/T-021): setiap koneksi membawa konteks tenant request yang
+        // sedang berjalan. Tanpa konteks, GUC dikosongkan sehingga kebijakan RLS
+        // menolak baris (koneksi aplikasi bukan pemilik tabel).
+        .before_acquire(|conn, _meta| {
+            Box::pin(async move {
+                let ctx = crate::tenant::current().unwrap_or_default();
+                let foundation = ctx
+                    .foundation_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_default();
+                let institution = ctx
+                    .institution_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_default();
+                sqlx::query(
+                    "SELECT set_config('app.current_foundation_id', $1, false),
+                        set_config('app.current_institution_id', $2, false),
+                        set_config('app.bypass_rls', $3, false)",
+                )
+                .bind(foundation)
+                .bind(institution)
+                .bind(if ctx.bypass { "on" } else { "off" })
+                .execute(&mut *conn)
+                .await?;
+                Ok(true)
+            })
+        })
         .connect(database_url)
         .await
 }

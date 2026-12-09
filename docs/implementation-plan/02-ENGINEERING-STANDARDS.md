@@ -17,7 +17,7 @@ API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`postr
 | `rule_ref` | `BR-…`, `FR-…`, `NFR-…` dari `docs/01-business` / `docs/03-requirements` | `Some("BR-GOV-01")` |
 | Izin | `modul.entitas.aksi` | `invoicing.payment.record` |
 | Event | `modul.entitas.kejadian.v<n>` | `invoicing.invoice.paid.v1` |
-| Migrasi | `YYYYMMDDNNNNNN_nama_singkat.sql` | `20261210000010_app_role_force_rls.sql` |
+| Migrasi | `YYYYMMDDNNNNNN_nama_singkat.sql` | `20261210000011_rls_app_role.sql` |
 | Branch | `feat|fix|refactor|docs|chore/<cakupan>-<ringkas>` | `fix/invoicing-atomic-payment` |
 | Commit | Conventional Commits `<tipe>(<cakupan>): <deskripsi imperatif>`, cakupan = nama modul/area | `fix(invoicing): kunci baris saat mencatat pembayaran` |
 
@@ -157,7 +157,7 @@ pub async fn list(
 ## 6. Templat Migrasi
 
 ```sql
--- 20261210000010_app_role_force_rls.sql
+-- 20261210000011_rls_app_role.sql
 -- WP-1.5 / T-020. Tahap: EXPAND (tidak menghapus apa pun).
 -- Tujuan: role aplikasi non-owner dan FORCE RLS pada tabel ber-tenant.
 -- Pembatalan: lihat bagian ROLLBACK di task file (migrasi maju-saja).

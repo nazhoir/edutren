@@ -1,0 +1,122 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Point of Sale API",
+    "version": "0.1.0",
+    "description": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "pos",
+      "description": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+    }
+  ],
+  "paths": {
+    "/api/v1/pos": {
+      "get": {
+        "operationId": "get_pos_list",
+        "summary": "list",
+        "tags": [
+          "pos"
+        ],
+        "x-postren-module": "pos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pos.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_pos_create_sale",
+        "summary": "create sale",
+        "tags": [
+          "pos"
+        ],
+        "x-postren-module": "pos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pos.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pos/{id}/void": {
+      "post": {
+        "operationId": "post_pos_request_void",
+        "summary": "request void",
+        "tags": [
+          "pos"
+        ],
+        "x-postren-module": "pos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pos.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "pos",
+    "version": "0.1.0"
+  }
+}

@@ -4,7 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -24,14 +24,21 @@ pub fn router() -> Router<AppState> {
             "/exams/{id}/sessions",
             get(list_sessions).post(create_session),
         )
+        .route("/sessions", get(list_all_sessions))
         .route("/sessions/{id}/status", post(set_session_status))
-        .route(
-            "/sessions/{id}/attempts",
-            get(list_attempts).post(start_attempt),
-        )
+        .route("/sessions/{id}/attempts", get(list_attempts))
+        .route("/attempts", get(list_all_attempts))
+        .route("/sessions/{id}/proctor-report", post(proctor_report))
+}
+
+/// Rute peserta (konteks siswa). Identitas siswa selalu dari token (T-050).
+pub fn portal_router() -> Router<AppState> {
+    Router::new()
+        .route("/sessions/{id}/attempts", post(start_attempt))
+        .route("/attempts", get(portal_attempts))
+        .route("/sessions/{id}/questions", get(participant_questions))
         .route("/attempts/{id}/submit", post(submit_attempt))
         .route("/attempts/{id}/anti-cheat", post(log_anti_cheat))
-        .route("/sessions/{id}/proctor-report", post(proctor_report))
 }
 
 const QUESTION_TYPES: &[&str] = &[
@@ -139,11 +146,13 @@ pub async fn list_banks(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BankRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BankRow>(
         r#"
         SELECT id, name, subject, shared_with_foundation, created_at
-        FROM cbt_question_banks
+        FROM m_cbt.cbt_question_banks
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 200
         "#,
@@ -181,7 +190,7 @@ pub async fn create_bank(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cbt_question_banks
+        INSERT INTO m_cbt.cbt_question_banks
             (id, scope_type, scope_id, name, subject, shared_with_foundation)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, name) DO NOTHING
@@ -203,7 +212,7 @@ pub async fn create_bank(
         ));
     }
     let row = sqlx::query_as::<_, BankRow>(
-        "SELECT id, name, subject, shared_with_foundation, created_at FROM cbt_question_banks WHERE id = $1",
+        "SELECT id, name, subject, shared_with_foundation, created_at FROM m_cbt.cbt_question_banks WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -234,16 +243,18 @@ pub struct QuestionRow {
     pub created_at: DateTime<Utc>,
 }
 
+/// Soal lengkap dengan `answer_key` hanya untuk penyusun (T-050).
 pub async fn list_questions(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(bank_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<QuestionRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, QuestionRow>(
         r#"
         SELECT id, bank_id, question_type, prompt, options, answer_key, media_key, created_at
-        FROM cbt_questions
+        FROM m_cbt.cbt_questions
         WHERE bank_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY created_at LIMIT 500
         "#,
@@ -277,7 +288,7 @@ pub async fn create_question(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cbt_question_banks",
+        "m_cbt.cbt_question_banks",
         bank_id,
         scope_type.as_str(),
         scope_id,
@@ -292,7 +303,7 @@ pub async fn create_question(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO cbt_questions
+        INSERT INTO m_cbt.cbt_questions
             (id, scope_type, scope_id, bank_id, question_type, prompt, options, answer_key, media_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
@@ -311,7 +322,7 @@ pub async fn create_question(
     let row = sqlx::query_as::<_, QuestionRow>(
         r#"
         SELECT id, bank_id, question_type, prompt, options, answer_key, media_key, created_at
-        FROM cbt_questions WHERE id = $1
+        FROM m_cbt.cbt_questions WHERE id = $1
         "#,
     )
     .bind(id)
@@ -347,11 +358,13 @@ pub async fn list_exams(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ExamRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ExamRow>(
         r#"
         SELECT id, bank_id, title, starts_at, ends_at, duration_minutes, mode, token, created_at
-        FROM cbt_exams
+        FROM m_cbt.cbt_exams
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY starts_at DESC LIMIT 200
         "#,
@@ -402,7 +415,7 @@ pub async fn create_exam(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cbt_question_banks",
+        "m_cbt.cbt_question_banks",
         req.bank_id,
         scope_type.as_str(),
         scope_id,
@@ -417,7 +430,7 @@ pub async fn create_exam(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO cbt_exams
+        INSERT INTO m_cbt.cbt_exams
             (id, scope_type, scope_id, bank_id, title, starts_at, ends_at, duration_minutes, mode, token)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         "#,
@@ -437,7 +450,7 @@ pub async fn create_exam(
     let row = sqlx::query_as::<_, ExamRow>(
         r#"
         SELECT id, bank_id, title, starts_at, ends_at, duration_minutes, mode, token, created_at
-        FROM cbt_exams WHERE id = $1
+        FROM m_cbt.cbt_exams WHERE id = $1
         "#,
     )
     .bind(id)
@@ -464,16 +477,50 @@ pub struct SessionRow {
     pub created_at: DateTime<Utc>,
 }
 
+/// Semua sesi ujian satu ruang kerja, terbaru dulu — dipakai layar "Sesi & pengawasan"
+/// yang tidak terikat satu ujian. `?exam_id=` menyaring satu ujian.
+pub async fn list_all_sessions(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    axum::extract::Query(filter): axum::extract::Query<SessionFilter>,
+) -> Result<Json<ApiResponse<Vec<SessionRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, SessionRow>(
+        r#"
+        SELECT id, exam_id, study_group_id, room, mode, status, created_at
+        FROM m_cbt.cbt_exam_sessions
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR exam_id = $3)
+        ORDER BY created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(filter.exam_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionFilter {
+    pub exam_id: Option<Uuid>,
+}
+
 pub async fn list_sessions(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(exam_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<SessionRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
-        FROM cbt_exam_sessions
+        FROM m_cbt.cbt_exam_sessions
         WHERE exam_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY created_at LIMIT 200
         "#,
@@ -498,7 +545,15 @@ pub async fn create_session(
         Some(value) => allowed(value, &["ONLINE", "LAN_SYNC"], "mode")?,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !in_scope(&state, "cbt_exams", exam_id, scope_type.as_str(), scope_id).await? {
+    if !in_scope(
+        &state,
+        "m_cbt.cbt_exams",
+        exam_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
         return Err(AppError::not_found(
             "CBT_EXAM_NOT_FOUND",
             "Ujian tidak ditemukan.",
@@ -506,7 +561,7 @@ pub async fn create_session(
     }
     if !in_scope(
         &state,
-        "edu_study_groups",
+        "m_academic.edu_study_groups",
         req.study_group_id,
         scope_type.as_str(),
         scope_id,
@@ -521,7 +576,7 @@ pub async fn create_session(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cbt_exam_sessions
+        INSERT INTO m_cbt.cbt_exam_sessions
             (id, scope_type, scope_id, exam_id, study_group_id, room, mode)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (exam_id, study_group_id) DO NOTHING
@@ -546,7 +601,7 @@ pub async fn create_session(
     let row = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
-        FROM cbt_exam_sessions WHERE id = $1
+        FROM m_cbt.cbt_exam_sessions WHERE id = $1
         "#,
     )
     .bind(id)
@@ -570,7 +625,7 @@ pub async fn set_session_status(
     let status = allowed(&req.status, &["SCHEDULED", "OPEN", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE cbt_exam_sessions SET status = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE m_cbt.cbt_exam_sessions SET status = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
     .bind(session_id)
@@ -587,18 +642,13 @@ pub async fn set_session_status(
     let row = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
-        FROM cbt_exam_sessions WHERE id = $1
+        FROM m_cbt.cbt_exam_sessions WHERE id = $1
         "#,
     )
     .bind(session_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct StartAttemptRequest {
-    pub student_id: Uuid,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -620,9 +670,10 @@ pub async fn list_attempts(
     auth: AuthContext,
     Path(session_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {ATTEMPT_COLUMNS} FROM cbt_student_attempts
+        "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts
          WHERE session_id = $1 AND scope_type = $2 AND scope_id = $3
          ORDER BY started_at LIMIT 1000"
     );
@@ -635,19 +686,65 @@ pub async fn list_attempts(
     Ok(Json(ApiResponse::new(rows)))
 }
 
+/// Semua percobaan ujian pada ruang kerja aktif (layar "Hasil ujian").
+pub async fn list_all_attempts(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY started_at DESC LIMIT 1000"
+    );
+    let rows = sqlx::query_as::<_, AttemptRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Percobaan ujian milik sendiri (siswa) atau anak (wali) pada token (T-050).
+pub async fn portal_attempts(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let person = auth.current_person(&state.pool).await?;
+    let rows = sqlx::query_as::<_, AttemptRow>(&format!(
+        r#"
+        SELECT a.id, a.session_id, a.student_id, a.started_at, a.submitted_at,
+               a.score::float8 AS score, a.status
+        FROM m_cbt.cbt_student_attempts a
+        WHERE a.scope_type = $1 AND a.scope_id = $2
+          AND {}
+        ORDER BY a.started_at DESC LIMIT 200
+        "#,
+        postren_core::portal_self::owned_person("a")
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
 pub async fn start_attempt(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(session_id): Path<Uuid>,
-    Json(req): Json<StartAttemptRequest>,
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    auth.require_self_student(&state.pool, req.student_id)
-        .await?;
+    // Body tidak dibaca: siswa peserta selalu pemilik token.
+    let student_id = auth.current_student(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let session: Option<(String, Uuid)> = sqlx::query_as(
-        "SELECT status, study_group_id FROM cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+        "SELECT status, study_group_id FROM m_cbt.cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
     )
     .bind(session_id)
     .bind(scope_type.as_str())
@@ -667,21 +764,15 @@ pub async fn start_attempt(
             "Sesi ujian belum dibuka atau sudah ditutup.",
         ));
     }
-    let member: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM edu_study_group_memberships WHERE study_group_id = $1 AND student_id = $2",
-    )
-    .bind(group_id)
-    .bind(req.student_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if member.is_none() {
+    let member = mod_academic::is_group_member(&mut tx, group_id, student_id).await?;
+    if !member {
         return Err(AppError::validation(
             "CBT_STUDENT_NOT_IN_GROUP",
             Some("FR-EDU-08"),
             "Siswa bukan anggota rombel sesi ujian ini.",
             vec![FieldError {
                 field: "student_id".to_string(),
-                issue: req.student_id.to_string(),
+                issue: student_id.to_string(),
             }],
         ));
     }
@@ -689,7 +780,7 @@ pub async fn start_attempt(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cbt_student_attempts (id, scope_type, scope_id, session_id, student_id)
+        INSERT INTO m_cbt.cbt_student_attempts (id, scope_type, scope_id, session_id, student_id)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (session_id, student_id) DO NOTHING
         "#,
@@ -698,7 +789,7 @@ pub async fn start_attempt(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(session_id)
-    .bind(req.student_id)
+    .bind(student_id)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -708,7 +799,7 @@ pub async fn start_attempt(
             "Siswa sudah memulai percobaan untuk sesi ini.",
         ));
     }
-    let sql = format!("SELECT {ATTEMPT_COLUMNS} FROM cbt_student_attempts WHERE id = $1");
+    let sql = format!("SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts WHERE id = $1");
     let row = sqlx::query_as::<_, AttemptRow>(&sql)
         .bind(id)
         .fetch_one(&mut *tx)
@@ -718,8 +809,125 @@ pub async fn start_attempt(
 }
 
 #[derive(Debug, Deserialize)]
+pub struct AnswerInput {
+    pub question_id: Uuid,
+    pub answer: Value,
+}
+
+/// Field selain `answers` (mis. `score` dari klien) diabaikan: skor dihitung server.
+#[derive(Debug, Deserialize)]
 pub struct SubmitAttemptRequest {
-    pub score: f64,
+    #[serde(default)]
+    pub answers: Vec<AnswerInput>,
+}
+
+fn norm_text(value: &Value) -> Option<String> {
+    let raw = match value {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        _ => return None,
+    };
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(collapsed.to_uppercase())
+}
+
+fn norm_set(value: &Value) -> Option<Vec<String>> {
+    let mut items = value
+        .as_array()?
+        .iter()
+        .map(norm_text)
+        .collect::<Option<Vec<_>>>()?;
+    items.sort();
+    items.dedup();
+    Some(items)
+}
+
+fn norm_map(value: &Value) -> Option<Vec<(String, String)>> {
+    let mut items = value
+        .as_object()?
+        .iter()
+        .map(|(k, v)| Some((k.trim().to_uppercase(), norm_text(v)?)))
+        .collect::<Option<Vec<_>>>()?;
+    items.sort();
+    Some(items)
+}
+
+/// Nilai satu jawaban dari `answer_key.correct`. `None` = perlu penilaian manual
+/// (esai, atau kunci tidak berbentuk yang dapat dinilai otomatis).
+fn grade_answer(question_type: &str, answer_key: &Value, answer: Option<&Value>) -> Option<bool> {
+    if question_type == "ESSAY" {
+        return None;
+    }
+    let key = answer_key.get("correct")?;
+    let Some(answer) = answer else {
+        // Soal objektif yang tidak dijawab bernilai salah, asalkan kuncinya valid.
+        let key_valid = match question_type {
+            "MULTIPLE_CHOICE" => norm_set(key).is_some(),
+            "MATCHING" => norm_map(key).is_some(),
+            "SHORT_ANSWER" => norm_text(key).is_some() || norm_set(key).is_some(),
+            _ => norm_text(key).is_some(),
+        };
+        return key_valid.then_some(false);
+    };
+    match question_type {
+        "SINGLE_CHOICE" => {
+            let key = norm_text(key)?;
+            Some(norm_text(answer).is_some_and(|a| a == key))
+        }
+        "MULTIPLE_CHOICE" => {
+            let key = norm_set(key)?;
+            Some(norm_set(answer).is_some_and(|a| a == key))
+        }
+        "MATCHING" => {
+            let key = norm_map(key)?;
+            Some(norm_map(answer).is_some_and(|a| a == key))
+        }
+        "SHORT_ANSWER" => {
+            let accepted = norm_set(key).or_else(|| norm_text(key).map(|k| vec![k]))?;
+            Some(norm_text(answer).is_some_and(|a| accepted.contains(&a)))
+        }
+        _ => None,
+    }
+}
+
+/// Skor 0–100 bila semua soal dapat dinilai otomatis; `None` bila ada yang manual.
+fn compute_score(results: &[Option<bool>]) -> Option<f64> {
+    if results.iter().any(Option::is_none) {
+        return None;
+    }
+    if results.is_empty() {
+        return Some(0.0);
+    }
+    let correct = results.iter().filter(|r| **r == Some(true)).count() as f64;
+    Some((correct * 10000.0 / results.len() as f64).round() / 100.0)
+}
+
+/// Percobaan milik siswa pemanggil (dikunci untuk ditulis).
+async fn own_attempt(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    attempt_id: Uuid,
+    student_id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<(Uuid, String), AppError> {
+    let found: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT session_id, status FROM m_cbt.cbt_student_attempts
+         WHERE id = $1 AND student_id = $2 AND scope_type = $3 AND scope_id = $4
+         FOR UPDATE",
+    )
+    .bind(attempt_id)
+    .bind(student_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    found.ok_or_else(|| {
+        AppError::not_found(
+            "CBT_ATTEMPT_NOT_FOUND",
+            "Percobaan tidak ditemukan untuk akun ini.",
+        )
+    })
 }
 
 pub async fn submit_attempt(
@@ -729,41 +937,229 @@ pub async fn submit_attempt(
     Json(req): Json<SubmitAttemptRequest>,
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
-    if !req.score.is_finite() || !(0.0..=100.0).contains(&req.score) {
-        return Err(invalid(
-            "score",
-            "CBT_SCORE_INVALID",
-            "Skor harus 0-100.",
-            &req.score.to_string(),
-        ));
-    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let updated = sqlx::query(
-        r#"
-        UPDATE cbt_student_attempts
-        SET submitted_at = NOW(), score = $1::numeric, status = 'SUBMITTED'
-        WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'IN_PROGRESS'
-        "#,
+    let student_id = auth.current_student(&state.pool).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let (session_id, status) = own_attempt(
+        &mut tx,
+        attempt_id,
+        student_id,
+        scope_type.as_str(),
+        scope_id,
     )
-    .bind(req.score.to_string())
-    .bind(attempt_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .execute(&state.pool)
     .await?;
-    if updated.rows_affected() == 0 {
+    if status != "IN_PROGRESS" {
         return Err(AppError::conflict(
             "CBT_ATTEMPT_NOT_OPEN",
             Some("FR-EDU-08"),
-            "Percobaan tidak ditemukan atau sudah dikumpulkan.",
+            "Percobaan sudah dikumpulkan.",
         ));
     }
-    let sql = format!("SELECT {ATTEMPT_COLUMNS} FROM cbt_student_attempts WHERE id = $1");
+    let session_status: String = sqlx::query_scalar(
+        "SELECT status FROM m_cbt.cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(session_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if session_status != "OPEN" {
+        return Err(AppError::conflict(
+            "CBT_SESSION_NOT_OPEN",
+            Some("FR-EDU-08"),
+            "Sesi ujian sudah ditutup.",
+        ));
+    }
+
+    // Soal ujian sesi ini beserta kuncinya; kunci tidak pernah keluar dari server.
+    let questions: Vec<(Uuid, String, Value)> = sqlx::query_as(
+        r#"
+        SELECT q.id, q.question_type, q.answer_key
+        FROM m_cbt.cbt_exam_sessions s
+        JOIN m_cbt.cbt_exams e ON e.id = s.exam_id
+        JOIN m_cbt.cbt_questions q ON q.bank_id = e.bank_id
+        WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
+        "#,
+    )
+    .bind(session_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let mut answers = std::collections::HashMap::new();
+    for item in req.answers {
+        if !questions.iter().any(|(id, _, _)| *id == item.question_id) {
+            return Err(invalid(
+                "answers",
+                "CBT_QUESTION_UNKNOWN",
+                "Jawaban menyebut soal yang bukan bagian ujian ini.",
+                &item.question_id.to_string(),
+            ));
+        }
+        if answers.insert(item.question_id, item.answer).is_some() {
+            return Err(invalid(
+                "answers",
+                "CBT_ANSWER_DUPLICATE",
+                "Satu soal hanya boleh dijawab sekali.",
+                &item.question_id.to_string(),
+            ));
+        }
+    }
+
+    let mut results = Vec::with_capacity(questions.len());
+    for (question_id, question_type, answer_key) in &questions {
+        let answer = answers.get(question_id);
+        let verdict = grade_answer(question_type, answer_key, answer);
+        results.push(verdict);
+        if let Some(answer) = answer {
+            sqlx::query(
+                r#"
+                INSERT INTO m_cbt.cbt_attempt_answers (id, attempt_id, question_id, answer, is_correct)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (attempt_id, question_id)
+                DO UPDATE SET answer = EXCLUDED.answer, is_correct = EXCLUDED.is_correct
+                "#,
+            )
+            .bind(Uuid::now_v7())
+            .bind(attempt_id)
+            .bind(question_id)
+            .bind(answer)
+            .bind(verdict)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    let score = compute_score(&results);
+    let next_status = if score.is_some() {
+        "GRADED"
+    } else {
+        "SUBMITTED"
+    };
+    sqlx::query(
+        r#"
+        UPDATE m_cbt.cbt_student_attempts
+        SET submitted_at = NOW(), score = $1::numeric, status = $2
+        WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND status = 'IN_PROGRESS'
+        "#,
+    )
+    .bind(score.map(|v| format!("{v:.2}")))
+    .bind(next_status)
+    .bind(attempt_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(raw_score) = score {
+        let context: Option<(Uuid, String, String)> = sqlx::query_as(
+            r#"
+            SELECT s.study_group_id, b.subject, e.title
+            FROM m_cbt.cbt_student_attempts a
+            JOIN m_cbt.cbt_exam_sessions s ON s.id = a.session_id
+            JOIN m_cbt.cbt_exams e ON e.id = s.exam_id
+            JOIN m_cbt.cbt_question_banks b ON b.id = e.bank_id
+            WHERE a.id = $1 AND a.scope_type = $2 AND a.scope_id = $3
+            "#,
+        )
+        .bind(attempt_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((study_group_id, subject, exam_title)) = context {
+            let note = format!("CBT: {exam_title}");
+            mod_academic::sync_external_score_tx(
+                &mut tx,
+                scope_type.as_str(),
+                scope_id,
+                &mod_academic::ExternalScore {
+                    study_group_id,
+                    subject: &subject,
+                    student_id,
+                    score: raw_score,
+                    source_type: "CBT",
+                    source_id: attempt_id,
+                    note: Some(&note),
+                },
+            )
+            .await?;
+        }
+    }
+    let sql = format!(
+        "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, AttemptRow>(&sql)
         .bind(attempt_id)
-        .fetch_one(&state.pool)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ParticipantQuestion {
+    pub id: Uuid,
+    pub question_type: String,
+    pub prompt: String,
+    pub options: Value,
+    pub media_key: Option<String>,
+}
+
+/// Soal untuk peserta: tanpa `answer_key`, urutan acak stabil per percobaan,
+/// hanya selama sesi `OPEN` dan percobaan milik siswa masih berjalan.
+pub async fn participant_questions(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(session_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<ParticipantQuestion>>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let student_id = auth.current_student(&state.pool).await?;
+    let attempt: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        SELECT a.id
+        FROM m_cbt.cbt_student_attempts a
+        JOIN m_cbt.cbt_exam_sessions s ON s.id = a.session_id
+        WHERE a.session_id = $1 AND a.student_id = $2
+          AND a.scope_type = $3 AND a.scope_id = $4
+          AND a.status = 'IN_PROGRESS' AND s.status = 'OPEN'
+        "#,
+    )
+    .bind(session_id)
+    .bind(student_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(attempt_id) = attempt else {
+        return Err(AppError::conflict(
+            "CBT_ATTEMPT_NOT_OPEN",
+            Some("FR-EDU-08"),
+            "Mulai percobaan pada sesi yang sedang dibuka terlebih dahulu.",
+        ));
+    };
+    let rows = sqlx::query_as::<_, ParticipantQuestion>(
+        r#"
+        SELECT q.id, q.question_type, q.prompt, q.options, q.media_key
+        FROM m_cbt.cbt_exam_sessions s
+        JOIN m_cbt.cbt_exams e ON e.id = s.exam_id
+        JOIN m_cbt.cbt_questions q ON q.bank_id = e.bank_id
+        WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
+        ORDER BY md5(q.id::text || $4::text)
+        LIMIT 500
+        "#,
+    )
+    .bind(session_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(attempt_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -788,24 +1184,27 @@ pub async fn log_anti_cheat(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !in_scope(
-        &state,
-        "cbt_student_attempts",
-        attempt_id,
-        scope_type.as_str(),
-        scope_id,
+    let student_id = auth.current_student(&state.pool).await?;
+    let owned: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM m_cbt.cbt_student_attempts
+         WHERE id = $1 AND student_id = $2 AND scope_type = $3 AND scope_id = $4",
     )
-    .await?
-    {
+    .bind(attempt_id)
+    .bind(student_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if owned.is_none() {
         return Err(AppError::not_found(
             "CBT_ATTEMPT_NOT_FOUND",
-            "Percobaan tidak ditemukan.",
+            "Percobaan tidak ditemukan untuk akun ini.",
         ));
     }
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO cbt_anti_cheat_events
+        INSERT INTO m_cbt.cbt_anti_cheat_events
             (id, scope_type, scope_id, attempt_id, event_type, detail)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
@@ -852,7 +1251,7 @@ pub async fn proctor_report(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cbt_exam_sessions",
+        "m_cbt.cbt_exam_sessions",
         session_id,
         scope_type.as_str(),
         scope_id,
@@ -867,7 +1266,7 @@ pub async fn proctor_report(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cbt_proctor_reports
+        INSERT INTO m_cbt.cbt_proctor_reports
             (id, scope_type, scope_id, session_id, notes, signed_document_key)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (session_id) DO NOTHING
@@ -915,6 +1314,114 @@ mod tests {
             "ESSAY"
         );
         assert!(allowed("HOTS", QUESTION_TYPES, "question_type").is_err());
+    }
+
+    #[test]
+    fn grades_objective_answers_on_server() {
+        let key = serde_json::json!({ "correct": "b" });
+        assert_eq!(
+            grade_answer("SINGLE_CHOICE", &key, Some(&serde_json::json!(" B "))),
+            Some(true)
+        );
+        assert_eq!(
+            grade_answer("SINGLE_CHOICE", &key, Some(&serde_json::json!("C"))),
+            Some(false)
+        );
+        assert_eq!(
+            grade_answer("SINGLE_CHOICE", &key, Some(&serde_json::json!(["B"]))),
+            Some(false)
+        );
+        assert_eq!(grade_answer("SINGLE_CHOICE", &key, None), Some(false));
+
+        let multi = serde_json::json!({ "correct": ["A", "C"] });
+        assert_eq!(
+            grade_answer(
+                "MULTIPLE_CHOICE",
+                &multi,
+                Some(&serde_json::json!(["c", "a"]))
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            grade_answer("MULTIPLE_CHOICE", &multi, Some(&serde_json::json!(["A"]))),
+            Some(false)
+        );
+
+        let matching = serde_json::json!({ "correct": { "1": "x", "2": "y" } });
+        assert_eq!(
+            grade_answer(
+                "MATCHING",
+                &matching,
+                Some(&serde_json::json!({ "2": "Y", "1": "X" }))
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            grade_answer(
+                "MATCHING",
+                &matching,
+                Some(&serde_json::json!({ "1": "y", "2": "x" }))
+            ),
+            Some(false)
+        );
+
+        let short = serde_json::json!({ "correct": ["Jakarta", "DKI Jakarta"] });
+        assert_eq!(
+            grade_answer(
+                "SHORT_ANSWER",
+                &short,
+                Some(&serde_json::json!("  dki   jakarta "))
+            ),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn essays_and_keyless_questions_wait_for_manual_grading() {
+        let key = serde_json::json!({ "correct": "A" });
+        assert_eq!(
+            grade_answer("ESSAY", &key, Some(&serde_json::json!("teks"))),
+            None
+        );
+        assert_eq!(
+            grade_answer(
+                "SINGLE_CHOICE",
+                &serde_json::json!({}),
+                Some(&serde_json::json!("A"))
+            ),
+            None
+        );
+        assert_eq!(compute_score(&[Some(true), None]), None);
+    }
+
+    #[test]
+    fn score_is_server_computed_percentage() {
+        assert_eq!(
+            compute_score(&[Some(true), Some(false), Some(true)]),
+            Some(66.67)
+        );
+        assert_eq!(compute_score(&[Some(true), Some(true)]), Some(100.0));
+        assert_eq!(compute_score(&[]), Some(0.0));
+    }
+
+    #[test]
+    fn client_score_field_is_ignored() {
+        let req: SubmitAttemptRequest =
+            serde_json::from_value(serde_json::json!({ "score": 100, "answers": [] })).unwrap();
+        assert!(req.answers.is_empty());
+    }
+
+    #[test]
+    fn participant_question_has_no_answer_key() {
+        let row = ParticipantQuestion {
+            id: Uuid::nil(),
+            question_type: "SINGLE_CHOICE".into(),
+            prompt: "?".into(),
+            options: serde_json::json!(["A", "B"]),
+            media_key: None,
+        };
+        let json = serde_json::to_value(row).unwrap();
+        assert!(json.get("answer_key").is_none());
     }
 
     #[test]

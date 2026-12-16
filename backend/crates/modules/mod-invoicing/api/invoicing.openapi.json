@@ -1,0 +1,392 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Invoicing API",
+    "version": "0.1.0",
+    "description": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "invoicing",
+      "description": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"
+    }
+  ],
+  "paths": {
+    "/api/v1/invoicing": {
+      "get": {
+        "operationId": "get_invoicing_list",
+        "summary": "list",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_invoicing_create",
+        "summary": "create",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/export": {
+      "get": {
+        "operationId": "get_invoicing_export_invoices",
+        "summary": "export invoices",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/parent-invoices": {
+      "post": {
+        "operationId": "post_invoicing_create_parent_invoice",
+        "summary": "create parent invoice",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/parent-invoices/{id}/pay": {
+      "post": {
+        "operationId": "post_invoicing_pay_parent_invoice",
+        "summary": "pay parent invoice",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/payment-channels": {
+      "get": {
+        "operationId": "get_invoicing_payment_channels_handler",
+        "summary": "payment channels handler",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/credit-notes": {
+      "post": {
+        "operationId": "post_invoicing_credit_note",
+        "summary": "credit note",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/gateway-charge": {
+      "post": {
+        "operationId": "post_invoicing_create_gateway_charge",
+        "summary": "create gateway charge",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/ledger": {
+      "get": {
+        "operationId": "get_invoicing_ledger",
+        "summary": "ledger",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/pay": {
+      "post": {
+        "operationId": "post_invoicing_pay",
+        "summary": "pay",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/void": {
+      "post": {
+        "operationId": "post_invoicing_void_invoice",
+        "summary": "void invoice",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/invoicing": {
+      "get": {
+        "operationId": "get_invoicing_portal_list",
+        "summary": "portal list",
+        "tags": [
+          "invoicing"
+        ],
+        "x-postren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "invoicing.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "invoicing",
+    "version": "0.1.0"
+  }
+}

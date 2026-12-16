@@ -1,25 +1,131 @@
+pub mod pesantren;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
+use postren_core::{
+    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(pesantren::router())
         .route("/dormitories", get(list_dormitories).post(create_dormitory))
         .route("/placements", get(list_placements).post(create_placement))
         .route("/placements/{id}/checkout", post(checkout))
         .route("/tahfidz", get(list_tahfidz).post(create_tahfidz))
+        .route("/prayer", get(list_prayer))
         .route("/leave-permits", get(list_permits).post(create_permit))
         .route("/leave-permits/{id}/status", post(set_permit_status))
         .route("/health-visits", get(list_health).post(create_health))
+}
+
+/// Rute portal peserta didik & wali: absensi ibadah, setoran tahfidz, penempatan asrama,
+/// izin pulang, dan sambang — hanya untuk dirinya/anaknya (T-050).
+pub fn portal_router() -> Router<AppState> {
+    Router::new()
+        .route("/prayer", get(portal_prayer))
+        .route("/tahfidz", get(portal_tahfidz))
+        .route("/placements", get(portal_placements))
+        .route("/leave-permits", get(portal_permits))
+        .route("/visits", get(portal_visits))
+}
+
+/// Setoran hafalan siswa/anak.
+pub async fn portal_tahfidz(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(t) AS row
+            FROM m_boarding.edu_tahfidz_logs t
+            WHERE t.scope_type = $1 AND t.scope_id = $2 AND {}
+            ORDER BY t.recorded_on DESC, t.created_at DESC LIMIT 500
+            "#,
+            postren_core::portal_self::owned_person("t")
+        ),
+    )
+    .await
+}
+
+/// Penempatan asrama siswa/anak yang masih berjalan.
+pub async fn portal_placements(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(p) AS row
+            FROM m_boarding.edu_dorm_placements p
+            WHERE p.scope_type = $1 AND p.scope_id = $2 AND {}
+            ORDER BY p.starts_on DESC LIMIT 50
+            "#,
+            postren_core::portal_self::owned_person("p")
+        ),
+    )
+    .await
+}
+
+/// Izin pulang siswa/anak.
+pub async fn portal_permits(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(l) AS row
+            FROM m_boarding.edu_leave_permits l
+            WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
+            ORDER BY l.starts_at DESC LIMIT 100
+            "#,
+            postren_core::portal_self::owned_person("l")
+        ),
+    )
+    .await
+}
+
+/// Jadwal kunjungan (sambang) untuk siswa/anak.
+pub async fn portal_visits(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(v) AS row
+            FROM m_boarding.pst_visits v
+            WHERE v.scope_type = $1 AND v.scope_id = $2 AND {}
+            ORDER BY v.visit_date DESC LIMIT 100
+            "#,
+            postren_core::portal_self::owned_person("v")
+        ),
+    )
+    .await
 }
 
 fn clean_text(value: &str, max: usize) -> Option<String> {
@@ -85,31 +191,14 @@ fn valid_ayah_range(from: i16, to: i16) -> bool {
     from > 0 && to >= from
 }
 
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
-}
-
 async fn require_student(
     state: &AppState,
     student_id: Uuid,
-    scope_type: &str,
+    scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<(), AppError> {
-    if in_scope(state, "mod_students", student_id, scope_type, scope_id).await? {
+    if postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
+    {
         return Ok(());
     }
     Err(AppError::not_found(
@@ -138,11 +227,13 @@ pub async fn list_dormitories(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<DormitoryRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, DormitoryRow>(
         r#"
         SELECT id, name, gender, capacity, created_at
-        FROM edu_dormitories
+        FROM m_boarding.edu_dormitories
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 100
         "#,
@@ -181,7 +272,7 @@ pub async fn create_dormitory(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_dormitories (id, scope_type, scope_id, name, gender, capacity)
+        INSERT INTO m_boarding.edu_dormitories (id, scope_type, scope_id, name, gender, capacity)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -202,7 +293,7 @@ pub async fn create_dormitory(
         ));
     }
     let row = sqlx::query_as::<_, DormitoryRow>(
-        "SELECT id, name, gender, capacity, created_at FROM edu_dormitories WHERE id = $1",
+        "SELECT id, name, gender, capacity, created_at FROM m_boarding.edu_dormitories WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -235,9 +326,11 @@ pub async fn list_placements(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PlacementRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {PLACEMENT_COLUMNS} FROM edu_dorm_placements
+        "SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY created_at DESC LIMIT 500"
     );
@@ -258,7 +351,7 @@ pub async fn create_placement(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let dorm: Option<(i16, String)> = sqlx::query_as(
-        "SELECT capacity, gender FROM edu_dormitories
+        "SELECT capacity, gender FROM m_boarding.edu_dormitories
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
     )
     .bind(req.dormitory_id)
@@ -272,22 +365,17 @@ pub async fn create_placement(
             "Asrama tidak ditemukan pada ruang kerja ini.",
         ));
     };
-    let student: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_students WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(req.student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if student.is_none() {
+    let student =
+        postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+            .await?;
+    if !student {
         return Err(AppError::not_found(
             "BOARDING_STUDENT_NOT_FOUND",
             "Santri tidak ditemukan pada ruang kerja ini.",
         ));
     }
     let occupied: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM edu_dorm_placements
+        "SELECT count(*) FROM m_boarding.edu_dorm_placements
          WHERE dormitory_id = $1 AND ends_on IS NULL",
     )
     .bind(req.dormitory_id)
@@ -304,7 +392,7 @@ pub async fn create_placement(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_dorm_placements
+        INSERT INTO m_boarding.edu_dorm_placements
             (id, scope_type, scope_id, dormitory_id, student_id, room)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (student_id) WHERE ends_on IS NULL DO NOTHING
@@ -325,7 +413,8 @@ pub async fn create_placement(
             "Santri masih menempati kamar aktif; akhiri penempatan lama lebih dulu.",
         ));
     }
-    let sql = format!("SELECT {PLACEMENT_COLUMNS} FROM edu_dorm_placements WHERE id = $1");
+    let sql =
+        format!("SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1");
     let row = sqlx::query_as::<_, PlacementRow>(&sql)
         .bind(id)
         .fetch_one(&mut *tx)
@@ -342,7 +431,7 @@ pub async fn checkout(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE edu_dorm_placements SET ends_on = CURRENT_DATE
+        "UPDATE m_boarding.edu_dorm_placements SET ends_on = CURRENT_DATE
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND ends_on IS NULL",
     )
     .bind(id)
@@ -357,7 +446,8 @@ pub async fn checkout(
             "Penempatan tidak ditemukan atau sudah berakhir.",
         ));
     }
-    let sql = format!("SELECT {PLACEMENT_COLUMNS} FROM edu_dorm_placements WHERE id = $1");
+    let sql =
+        format!("SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1");
     let row = sqlx::query_as::<_, PlacementRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -393,17 +483,78 @@ pub async fn list_tahfidz(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<TahfidzRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, TahfidzRow>(
         r#"
         SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
-        FROM edu_tahfidz_logs
+        FROM m_boarding.edu_tahfidz_logs
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY recorded_on DESC, created_at DESC LIMIT 500
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PrayerRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub prayer_date: NaiveDate,
+    pub prayer: String,
+    pub status: String,
+    pub note: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Absensi ibadah (subuh–isya) pada ruang kerja aktif.
+pub async fn list_prayer(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PrayerRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, PrayerRow>(
+        r#"
+        SELECT id, student_id, prayer_date, prayer, status, note, created_at
+        FROM m_boarding.pst_prayer_attendance
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY prayer_date DESC, created_at DESC LIMIT 500
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Absensi ibadah milik sendiri (siswa) atau anak (wali) pada token.
+pub async fn portal_prayer(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PrayerRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let person = auth.current_person(&state.pool).await?;
+    let rows = sqlx::query_as::<_, PrayerRow>(&format!(
+        r#"
+        SELECT p.id, p.student_id, p.prayer_date, p.prayer, p.status, p.note, p.created_at
+        FROM m_boarding.pst_prayer_attendance p
+        WHERE p.scope_type = $1 AND p.scope_id = $2
+          AND {}
+        ORDER BY p.prayer_date DESC, p.created_at DESC LIMIT 500
+        "#,
+        postren_core::portal_self::owned_person("p")
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(rows)))
@@ -442,11 +593,11 @@ pub async fn create_tahfidz(
         None => Utc::now().date_naive(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO edu_tahfidz_logs
+        INSERT INTO m_boarding.edu_tahfidz_logs
             (id, scope_type, scope_id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         "#,
@@ -466,7 +617,7 @@ pub async fn create_tahfidz(
     let row = sqlx::query_as::<_, TahfidzRow>(
         r#"
         SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
-        FROM edu_tahfidz_logs WHERE id = $1
+        FROM m_boarding.edu_tahfidz_logs WHERE id = $1
         "#,
     )
     .bind(id)
@@ -502,9 +653,11 @@ pub async fn list_permits(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PermitRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {PERMIT_COLUMNS} FROM edu_leave_permits
+        "SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY starts_at DESC LIMIT 300"
     );
@@ -541,11 +694,11 @@ pub async fn create_permit(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO edu_leave_permits
+        INSERT INTO m_boarding.edu_leave_permits
             (id, scope_type, scope_id, student_id, purpose, starts_at, ends_at, qr_token)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -560,7 +713,7 @@ pub async fn create_permit(
     .bind(Uuid::now_v7().simple().to_string())
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {PERMIT_COLUMNS} FROM edu_leave_permits WHERE id = $1");
+    let sql = format!("SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1");
     let row = sqlx::query_as::<_, PermitRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -587,7 +740,7 @@ pub async fn set_permit_status(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE edu_leave_permits SET status = $1
+        "UPDATE m_boarding.edu_leave_permits SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -602,7 +755,7 @@ pub async fn set_permit_status(
             "Izin tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {PERMIT_COLUMNS} FROM edu_leave_permits WHERE id = $1");
+    let sql = format!("SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1");
     let row = sqlx::query_as::<_, PermitRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -633,11 +786,13 @@ pub async fn list_health(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<HealthRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, HealthRow>(
         r#"
         SELECT id, student_id, complaint, treatment, referred, visited_at
-        FROM edu_health_visits
+        FROM m_boarding.edu_health_visits
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY visited_at DESC LIMIT 300
         "#,
@@ -664,11 +819,11 @@ pub async fn create_health(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO edu_health_visits
+        INSERT INTO m_boarding.edu_health_visits
             (id, scope_type, scope_id, student_id, complaint, treatment, referred)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
@@ -690,7 +845,7 @@ pub async fn create_health(
     let row = sqlx::query_as::<_, HealthRow>(
         r#"
         SELECT id, student_id, complaint, treatment, referred, visited_at
-        FROM edu_health_visits WHERE id = $1
+        FROM m_boarding.edu_health_visits WHERE id = $1
         "#,
     )
     .bind(id)

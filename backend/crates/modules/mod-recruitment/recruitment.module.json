@@ -1,0 +1,98 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "recruitment",
+  "name": {
+    "id": "Recruitment"
+  },
+  "summary": {
+    "id": "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "human_resources",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "website"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "recruitment",
+    "service": "mod-recruitment",
+    "routes": [
+      {
+        "prefix": "recruitment",
+        "guard": "recruitment"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_recruitment",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_applicants",
+        "pii": "sensitive"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/recruitment.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "recruitment.read",
+      "description": "Membaca data SDM modul."
+    },
+    {
+      "key": "recruitment.write",
+      "description": "Menulis data SDM modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

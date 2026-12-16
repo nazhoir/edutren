@@ -1,6 +1,7 @@
 export type InstitutionCategory =
 	| "FORMAL"
 	| "PESANTREN"
+	| "DINIYAH"
 	| "NON_FORMAL"
 	| "HIGHER_ED";
 
@@ -33,6 +34,15 @@ const PRESET_TERMS: Record<InstitutionCategory, TerminologyDictionary> = {
 		headmaster: "Mudir / Pimpinan Pondok",
 		idNumber: "NIS Pondok",
 	},
+	DINIYAH: {
+		student: "Santri",
+		teacher: "Ustadz / Ustadzah",
+		group: "Kelas diniyah",
+		level: "Jenjang",
+		period: "Tahun Ajaran",
+		headmaster: "Kepala Madrasah",
+		idNumber: "NIS Diniyah",
+	},
 	NON_FORMAL: {
 		student: "Peserta",
 		teacher: "Instruktur / Tutor",
@@ -59,6 +69,7 @@ export function getTerminology(
 ): TerminologyDictionary {
 	const key: InstitutionCategory =
 		category === "PESANTREN" ||
+		category === "DINIYAH" ||
 		category === "NON_FORMAL" ||
 		category === "HIGHER_ED"
 			? category

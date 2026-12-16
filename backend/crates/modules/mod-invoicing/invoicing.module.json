@@ -1,0 +1,169 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "invoicing",
+  "name": {
+    "id": "Invoicing"
+  },
+  "summary": {
+    "id": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "required",
+      "PESANTREN": "required",
+      "DINIYAH": "required",
+      "NON_FORMAL": "required",
+      "HIGHER_ED": "required"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "wallet"
+      },
+      {
+        "module": "accounting"
+      }
+    ],
+    "capabilities": {
+      "requires": [
+        {
+          "capability": "payments.gateway",
+          "optional": true
+        }
+      ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "invoicing",
+    "service": "mod-invoicing",
+    "routes": [
+      {
+        "prefix": "invoicing",
+        "guard": "invoicing",
+        "idempotent": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": [
+      "/invoicing/{id}/pay",
+      "/invoicing/parent-invoices/{id}/pay"
+    ]
+  },
+  "data": {
+    "schema": "m_invoicing",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_invoice_adjustments",
+        "pii": "none"
+      },
+      {
+        "name": "mod_invoice_allocations",
+        "pii": "none"
+      },
+      {
+        "name": "mod_invoice_ledgers",
+        "pii": "none"
+      },
+      {
+        "name": "mod_invoice_payment_charges",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_invoice_payments",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_invoices",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "mod_invoice_payment_charges",
+        "mod_invoice_payments"
+      ]
+    },
+    "legacy_prefix": "mod_"
+  },
+  "sharing": {
+    "datasets": [
+      {
+        "id": "invoicing.receivable_summary",
+        "classification": "internal",
+        "modes": [
+          "AGGREGATE",
+          "READ"
+        ],
+        "default_mode": "OFF"
+      }
+    ]
+  },
+  "contracts": {
+    "api": "api/invoicing.openapi.json",
+    "events_consumed": [
+      {
+        "name": "approvals.request.submitted.v1",
+        "from_module": "approvals",
+        "optional": true
+      },
+      {
+        "name": "approvals.request.decided.v1",
+        "from_module": "approvals",
+        "optional": true
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "invoicing.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "invoicing.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "invoicing.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

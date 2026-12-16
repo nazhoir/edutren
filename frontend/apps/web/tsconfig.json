@@ -1,7 +1,9 @@
 {
   "extends": "$app/tsconfig",
   "include": ["src", "test", "*"],
-  "exclude": ["src/service-worker"],
+  // shortcut: berkas uji dikecualikan dari svelte-check karena `bun:test` dan `import.meta.dir`
+  // menuntut `bun-types`; tambahkan dependensi itu bila uji perlu diperiksa tipenya.
+  "exclude": ["src/service-worker", "src/**/*.test.ts"],
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,

@@ -1,0 +1,674 @@
+<script lang="ts">
+	// Satu tampilan modul di aplikasi nyata: remah, judul, pencarian, tabel bertipe,
+	// form tambah/ubah bertipe (relasi lewat pemilih entitas, uang, tanggal, enum),
+	// detail baris, dan tombol yang hanya tampil bila endpoint backend mendukungnya.
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { ErrorState, LoadingState } from "@postren/ui";
+	import { session } from "#lib";
+	import { readEndpointForTable, httpApiAdapter, isPending, isReadOnlyTable, staffReadEndpointForTable, UnmappedTableError, writeEndpointForTable } from "./adapter";
+	import { actionsFor, actionsForRow, statusColumnOf, type RowAction } from "./actions";
+	import ActionDialog from "./ActionDialog.svelte";
+	import { GENERIC_READ_ONLY_TABLES, routeAllows } from "./capabilities";
+	import {
+		formSections,
+		initialValues,
+		listColumns,
+		toPayload,
+		typedField,
+		type TypedField,
+	} from "./form";
+	import { liveViewLabel } from "./liveNav";
+	import { ensureRelationLabels, invalidateRelationLabels } from "./relationLabels.svelte";
+	import TypedCell from "./TypedCell.svelte";
+	import TypedInput from "./TypedInput.svelte";
+	import { SCHEMA } from "../demo/data/schema";
+	import { titleOf } from "../demo/data/titles";
+	import { moduleByCode } from "../demo/modules/registry";
+	import type { ColumnDef, Row } from "../demo/core/types";
+	import type { ViewConfig } from "../demo/modules/types";
+	import Button from "../demo/ui/Button.svelte";
+	import EmptyState from "../demo/ui/EmptyState.svelte";
+	import Icon from "../demo/ui/Icon.svelte";
+	import PageHeader from "../demo/ui/PageHeader.svelte";
+
+	let {
+		code,
+		viewKey = "",
+		readonly = false,
+		portal = false,
+		home = "/",
+		approval = false,
+	}: {
+		code: string;
+		viewKey?: string;
+		readonly?: boolean;
+		/** Dirender di kerangka portal: remah "Beranda" menuju `home`, bukan "Admin". */
+		portal?: boolean;
+		home?: string;
+		/** Form tulis dipakai untuk mengusulkan perubahan (dipasang pada layar persetujuan). */
+		approval?: boolean;
+	} = $props();
+
+	const mod = $derived(moduleByCode(code));
+	const category = $derived(session.activeContext?.institution_category ?? null);
+	// Izin efektif peran aktif; kosong (belum dimuat) diperlakukan optimistis agar tombol
+	// tidak berkedip hilang, dan server tetap menjadi penentu akhir.
+	const permissions = $derived(session.permissions);
+	const roleCan = (needed: string): boolean =>
+		session.isSuperadmin || permissions.length === 0 || permissions.includes(needed);
+	/** Menulis master data memerlukan `MANAGE`; aksi alur kerja diperiksa per aksi. */
+	const canWriteRows = $derived(roleCan("MANAGE"));
+	const canAct = $derived(
+		roleCan("APPROVE") ||
+			roleCan("FINANCE_WRITE") ||
+			roleCan("ACADEMIC_WRITE") ||
+			roleCan("HR_WRITE"),
+	);
+	const views = $derived((mod?.views ?? []).filter((v) => !v.custom && !v.hidden));
+	const customView = $derived(
+		viewKey ? mod?.views.find((v) => v.key === viewKey && v.custom && !v.hidden) : undefined,
+	);
+	const fullView = $derived(
+		customView ? views.find((v) => v.table === customView.table) : undefined,
+	);
+	const activeView = $derived(
+		views.find((v) => v.key === viewKey) ??
+			(customView ? ({ ...customView, custom: undefined, readonly: true } as ViewConfig) : undefined) ??
+			(viewKey ? undefined : views[0]),
+	);
+
+	const schema = $derived(activeView ? SCHEMA[activeView.table] : undefined);
+	const columns = $derived((schema?.columns ?? []) as ColumnDef[]);
+	// Rute langsung modul, atau jalur generik `/rows` untuk data master — sama dengan yang
+	// dipakai adapter, agar tombol dan isi tabel memutuskan dari sumber yang sama.
+	const base = $derived(readEndpointForTable(activeView?.table ?? "", activeView?.module ?? code));
+	const canList = $derived(Boolean(base && routeAllows(base, "get")));
+	/** Tabel jalur generik yang hanya baca (transaksi/ledger): ubah/hapus hanya lewat aksi. */
+	const genericReadOnly = $derived(
+		Boolean(activeView && GENERIC_READ_ONLY_TABLES.has(activeView.table)),
+	);
+	const table = $derived(activeView?.table ?? "");
+	const moduleCode = $derived(activeView?.module ?? code);
+	// Tiap tombol ditanya ke endpoint dengan metode yang sama dengan yang akan dikirim,
+	// jadi tombol tidak pernah tampil untuk rute yang hanya GET/POST.
+	const postBase = $derived(writeEndpointForTable(table, moduleCode, "post"));
+	const patchBase = $derived(writeEndpointForTable(table, moduleCode, "patch"));
+	const deleteBase = $derived(writeEndpointForTable(table, moduleCode, "delete"));
+	const writable = $derived(
+		Boolean(!readonly && !activeView?.readonly && activeView && !isReadOnlyTable(table)),
+	);
+	const canCreate = $derived(Boolean(writable && postBase && canWriteRows && !genericReadOnly));
+	const canEdit = $derived(Boolean(writable && patchBase && canWriteRows && !genericReadOnly));
+	const canDelete = $derived(Boolean(writable && deleteBase && canWriteRows && !genericReadOnly));
+	const canImport = $derived(Boolean(postBase && routeAllows(`${postBase}/import`, "post")));
+	// Ekspor CSV tersedia bila rute `.../export` benar-benar ada.
+	const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
+	const canExport = $derived(Boolean(exportBase && routeAllows(`${exportBase}/export`, "get")));
+	const canDetail = $derived(Boolean(base && routeAllows(`${base}/{id}`, "get")));
+	// Aksi alur kerja diturunkan dari rute POST nyata; kosong bila tampilan hanya baca.
+	const actions = $derived(
+		readonly || !canAct ? [] : activeView ? actionsFor(activeView.table, code) : [],
+	);
+	const statusColumn = $derived(activeView ? statusColumnOf(activeView.table) : "status");
+	const hasRowActions = $derived(actions.length > 0);
+
+	const sections = $derived(
+		activeView ? formSections(activeView, columns, category) : [],
+	);
+	const allFields = $derived(sections.flatMap((section) => section.fields));
+	const tableColumns = $derived(
+		activeView ? listColumns(activeView, columns).map((column) => typedField(activeView, column)) : [],
+	);
+	const detailFields = $derived(
+		activeView
+			? columns
+					.filter((column) => column.name !== "id" && column.kind !== "bytes")
+					.map((column) => typedField(activeView, column))
+			: [],
+	);
+	const title = $derived(activeView ? liveViewLabel(activeView, category) : "Halaman tidak ditemukan");
+	const description = $derived(
+		activeView?.description ??
+			(activeView
+				? `${activeView.readonly ? "Daftar" : "Kelola"} ${activeView.singular.toLowerCase()} pada modul ${mod?.label ?? ""}.`
+				: (mod?.description ?? "")),
+	);
+	const crumbs = $derived(
+		portal
+			? [{ label: "Beranda", href: home }, { label: title }]
+			: [
+					{ label: "Admin", href: "/" },
+					{ label: mod?.label ?? code, href: `/modules/${code}` },
+					{ label: title },
+				],
+	);
+
+	let rows = $state<Row[]>([]);
+	let loading = $state(false);
+	let saving = $state(false);
+	let error = $state<string | null>(null);
+	let notice = $state<string | null>(null);
+	let search = $state("");
+	let loadToken = 0;
+
+	let formOpen = $state(false);
+	let editingId = $state<string | null>(null);
+	let formValues = $state<Record<string, unknown>>({});
+	let fieldErrors = $state<Record<string, string>>({});
+
+	let detailRow = $state<Row | null>(null);
+	let detailLoading = $state(false);
+
+	let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
+	let actionBusy = $state(false);
+	let actionError = $state<string | null>(null);
+	let actionFieldErrors = $state<Record<string, string>>({});
+	/** Kanal bayar dari kapabilitas `payments.gateway`; null = belum dimuat. */
+	let paymentChannels = $state<string[] | null>(null);
+
+	const SKIP_COLS = new Set(["id", "scope_type", "scope_id", "created_at", "updated_at"]);
+
+	const filteredRows = $derived.by(() => {
+		const needle = search.trim().toLowerCase();
+		if (!needle) return rows;
+		return rows.filter((row) =>
+			Object.entries(row).some(
+				([key, value]) =>
+					!SKIP_COLS.has(key) && value != null && String(value).toLowerCase().includes(needle),
+			),
+		);
+	});
+
+	function fieldByName(name: string): TypedField | undefined {
+		return allFields.find((field) => field.name === name);
+	}
+
+	function labelOf(column: string): string {
+		return fieldByName(column)?.label ?? column.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+	}
+
+	function rowLink(row: Row): string | null {
+		if (!activeView || !canDetail || row.id == null) return null;
+		// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
+		if (portal) return null;
+		return `/modules/${code}/${activeView.key}/${String(row.id)}`;
+	}
+
+	async function ensureLabels() {
+		const refs = tableColumns
+			.filter((field) => field.ref)
+			.map((field) => field.ref as string);
+		if (refs.length) ensureRelationLabels(refs);
+	}
+
+	async function loadView() {
+		if (!activeView || !canList) return;
+		const token = ++loadToken;
+		loading = true;
+		error = null;
+		try {
+			const res = await httpApiAdapter.listRows(activeView, { q: search.trim() || undefined });
+			if (token !== loadToken) return;
+			rows = res.items;
+			void ensureLabels();
+		} catch (e) {
+			if (token !== loadToken) return;
+			rows = [];
+			error =
+				e instanceof UnmappedTableError
+					? "Layar ini belum tersambung ke server: endpoint belum tersedia."
+					: e instanceof Error
+						? e.message
+						: "Gagal memuat data modul.";
+		} finally {
+			if (token === loadToken) loading = false;
+		}
+	}
+
+	function openCreate() {
+		editingId = null;
+		formValues = initialValues(sections);
+		fieldErrors = {};
+		formOpen = true;
+		notice = null;
+		error = null;
+	}
+
+	function openEdit(row: Row) {
+		editingId = String(row.id ?? "");
+		formValues = initialValues(sections, row);
+		fieldErrors = {};
+		formOpen = true;
+		notice = null;
+		error = null;
+	}
+
+	async function openDetail(row: Row) {
+		if (!activeView || !canDetail) return;
+		detailRow = row;
+		detailLoading = true;
+		try {
+			detailRow = await httpApiAdapter.getRow(activeView.table, String(row.id));
+			void ensureLabels();
+		} catch (e) {
+			notice = e instanceof Error ? e.message : "Detail tidak dapat dimuat; menampilkan data daftar.";
+		} finally {
+			detailLoading = false;
+		}
+	}
+
+	function closeForm() {
+		formOpen = false;
+		editingId = null;
+		fieldErrors = {};
+	}
+
+	async function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		if (!activeView) return;
+		saving = true;
+		error = null;
+		notice = null;
+		try {
+			const payload = approval
+				? {
+						feature_key: `${code}/${activeView.key}`,
+						action: editingId ? "edit" : "create",
+						entity_id: editingId,
+						title: `${editingId ? "Ubah" : "Tambah"} ${activeView.singular}`,
+						payload: toPayload(allFields, formValues),
+					}
+				: toPayload(allFields, formValues);
+			const result = editingId
+				? await httpApiAdapter.updateRow(activeView, editingId, payload)
+				: await httpApiAdapter.createRow(activeView, payload);
+			notice = isPending(result)
+				? "Diajukan untuk persetujuan."
+				: editingId
+					? `${activeView.singular} diperbarui.`
+					: `${activeView.singular} ditambahkan.`;
+			invalidateRelationLabels();
+			closeForm();
+			await loadView();
+		} catch (e) {
+			const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+			if (errors) fieldErrors = errors;
+			error = e instanceof Error ? e.message : "Gagal menyimpan data.";
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function handleDelete(row: Row) {
+		if (!activeView || row.id == null) return;
+		const name = titleOf(activeView.table, row);
+		if (!confirm(`Hapus ${activeView.singular.toLowerCase()} "${name}"?`)) return;
+		error = null;
+		notice = null;
+		try {
+			const result = await httpApiAdapter.deleteRow(activeView, String(row.id));
+			notice = isPending(result)
+				? "Permintaan hapus diajukan untuk persetujuan."
+				: `${activeView.singular} dihapus.`;
+			await loadView();
+		} catch (e) {
+			error = e instanceof Error ? e.message : "Gagal menghapus data.";
+		}
+	}
+
+	function openAction(action: RowAction, row: Row) {
+		actionDialog = { action, row };
+		actionError = null;
+		actionFieldErrors = {};
+		// T-245: pilihan kanal bayar mengikuti modul penyedia; kegagalan tidak
+		// memblokir dialog (opsi bawaan dipakai).
+		if (action.fields.some((field) => field.name === "channel") && !paymentChannels) {
+			void session.client
+				.getPaymentChannels()
+				.then((result) => (paymentChannels = result.channels))
+				.catch(() => (paymentChannels = null));
+		}
+	}
+
+	async function submitAction(values: Record<string, unknown>) {
+		if (!activeView || !actionDialog) return;
+		actionBusy = true;
+		actionError = null;
+		actionFieldErrors = {};
+		try {
+			const result = await httpApiAdapter.runAction(
+				activeView,
+				String(actionDialog.row.id),
+				actionDialog.action.key,
+				values,
+			);
+			notice = result.message;
+			if (detailRow) detailRow = null;
+			actionDialog = null;
+			await loadView();
+		} catch (e) {
+			const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+			if (errors) actionFieldErrors = errors;
+			actionError = e instanceof Error ? e.message : "Aksi gagal dijalankan.";
+		} finally {
+			actionBusy = false;
+		}
+	}
+
+	function rowActions(row: Row): RowAction[] {
+		return actionsForRow(actions, row);
+	}
+
+	$effect(() => {
+		if (!activeView) return;
+		formOpen = false;
+		editingId = null;
+		detailRow = null;
+		void loadView();
+	});
+</script>
+
+<svelte:head>
+	<title>{title} · {mod?.label ?? "Modul"} · Postren</title>
+</svelte:head>
+
+{#if !mod}
+	<EmptyState title="Modul tidak ditemukan" description={`Kode modul '${code}' belum terdaftar.`} />
+{:else}
+	<div class="space-y-5">
+		<PageHeader title={title} {description} icon={activeView?.icon ?? mod.icon} {crumbs}>
+			{#snippet actions()}
+				{#if canCreate}
+					<Button variant="primary" icon="plus" onclick={openCreate}>
+						{activeView?.createLabel ?? `Tambah ${activeView?.singular ?? "data"}`}
+					</Button>
+				{:else if fullView && !portal}
+					<Button href={`/modules/${code}/${fullView.key}`} icon="arrow-right">
+						Buka {liveViewLabel(fullView, category)}
+					</Button>
+				{/if}
+				{#if canExport}
+					<Button icon="download" href={`${exportBase}/export`}>Ekspor CSV</Button>
+				{/if}
+			{/snippet}
+		</PageHeader>
+
+		{#if notice}
+			<div
+				class="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900"
+			>
+				<span class="inline-flex items-center gap-2"><Icon name="check" size={16} /> {notice}</span>
+				<button
+					type="button"
+					onclick={() => (notice = null)}
+					class="cursor-pointer text-teal-700 hover:text-teal-900"
+					aria-label="Tutup"
+				>
+					<Icon name="x" size={16} />
+				</button>
+			</div>
+		{/if}
+
+		{#if formOpen && activeView}
+			<form onsubmit={handleSubmit} class="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
+				<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+					<h2 class="text-base font-semibold text-slate-900">
+						{editingId ? `Ubah ${activeView.singular}` : `Tambah ${activeView.singular}`}
+					</h2>
+					<button
+						type="button"
+						onclick={closeForm}
+						class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+						aria-label="Tutup formulir"
+					>
+						<Icon name="x" size={16} />
+					</button>
+				</div>
+
+				{#if Object.keys(fieldErrors).length}
+					<div class="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+						{Object.keys(fieldErrors).length} isian perlu diperbaiki.
+					</div>
+				{/if}
+
+				{#each sections as section (section.title)}
+					<section class="mb-4">
+						<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
+						{#if section.description}
+							<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
+						{/if}
+						<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+							{#each section.fields as field (field.name)}
+								<TypedInput
+									{field}
+									value={formValues[field.name]}
+									error={fieldErrors[field.name]}
+									onChange={(value) => (formValues = { ...formValues, [field.name]: value })}
+								/>
+							{/each}
+						</div>
+					</section>
+				{/each}
+
+				<div class="mt-5 flex justify-end gap-2">
+					<button
+						type="button"
+						onclick={closeForm}
+						class="min-h-10 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+					>
+						Batal
+					</button>
+					<button
+						type="submit"
+						disabled={saving}
+						class="min-h-10 cursor-pointer rounded-md bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+					>
+						{saving ? "Menyimpan…" : editingId ? "Simpan perubahan" : "Simpan"}
+					</button>
+				</div>
+			</form>
+		{/if}
+
+		{#if detailRow && activeView}
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<div class="mb-3 flex items-start justify-between gap-3">
+					<div>
+						<p class="text-xs font-semibold tracking-wide text-teal-700 uppercase">Detail</p>
+						<h2 class="text-base font-semibold text-slate-900">
+							{detailLoading ? "Memuat…" : titleOf(activeView.table, detailRow)}
+						</h2>
+					</div>
+					<button
+						type="button"
+						onclick={() => (detailRow = null)}
+						class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+						aria-label="Tutup detail"
+					>
+						<Icon name="x" size={16} />
+					</button>
+				</div>
+				<dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					{#each detailFields as field (field.name)}
+						<div class="text-sm">
+							<dt class="text-xs text-slate-500">{field.label}</dt>
+							<dd class="mt-0.5 text-slate-900"><TypedCell {field} row={detailRow} /></dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+
+		{#if activeView}
+			<div
+				class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+			>
+				<div class="relative w-full sm:w-72">
+					<Icon
+						name="search"
+						size={16}
+						class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+					/>
+					<input
+						type="search"
+						bind:value={search}
+						placeholder={`Cari ${activeView.label.toLowerCase()}…`}
+						class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+					/>
+				</div>
+				<div class="flex items-center gap-3 text-xs text-slate-500">
+					{#if canImport}
+						<Button href={`/modules/${code}/${activeView.key}/import`} size="sm" icon="upload">
+							Impor
+						</Button>
+					{/if}
+					<span class="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+						{filteredRows.length} data
+					</span>
+					<button
+						type="button"
+						onclick={() => void loadView()}
+						class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+					>
+						<Icon name="refresh" size={14} /> Muat ulang
+					</button>
+				</div>
+			</div>
+		{/if}
+
+		{#if !activeView}
+			<EmptyState
+				title="Tampilan tidak ditemukan"
+				description={`Tampilan '${viewKey}' tidak ada pada modul ${mod.label}.`}
+			/>
+		{:else if !canList}
+			<EmptyState
+				title="Layar belum tersambung"
+				description="Endpoint daftar untuk tampilan ini belum tersedia. Data hanya dapat dikelola dari layar induknya."
+			/>
+		{:else if error}
+			<ErrorState message={error} onRetry={loadView} />
+		{:else if loading}
+			<LoadingState label="Memuat data…" />
+		{:else if filteredRows.length === 0}
+			<EmptyState
+				title={`Belum ada ${activeView.label}`}
+				description={canCreate
+					? `Tidak ada data pada lembaga aktif. Tambah ${activeView.singular.toLowerCase()} pertama.`
+					: "Tidak ada data pada lembaga aktif."}
+			>
+				{#if canCreate}
+					<Button variant="primary" icon="plus" onclick={openCreate}>
+						{activeView.createLabel ?? `Tambah ${activeView.singular}`}
+					</Button>
+				{/if}
+			</EmptyState>
+		{:else}
+			<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+				<table class="min-w-full divide-y divide-slate-200 text-sm">
+					<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
+						<tr>
+							{#each tableColumns as column (column.name)}
+								<th class="px-4 py-3">{labelOf(column.name)}</th>
+							{/each}
+							{#if hasRowActions}
+								<th class="px-4 py-3">Aksi</th>
+							{/if}
+							{#if canEdit || canDelete || canDetail || hasRowActions}
+								<th class="px-4 py-3 text-right">Kelola</th>
+							{/if}
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-slate-100">
+						{#each filteredRows as row, index (row.id ?? index)}
+							{@const href = rowLink(row)}
+							<tr class="hover:bg-slate-50/70">
+								{#each tableColumns as column (column.name)}
+									<td class="px-4 py-2.5 text-slate-800"><TypedCell field={column} {row} /></td>
+								{/each}
+								{#if hasRowActions}
+									<td class="px-4 py-2.5 whitespace-nowrap">
+										<div class="flex flex-wrap items-center gap-1">
+											{#each rowActions(row) as action (action.key)}
+												<button
+													type="button"
+													onclick={() => openAction(action, row)}
+													class="inline-flex min-h-8 cursor-pointer items-center rounded-md border px-2 text-xs font-medium {action.tone ===
+													'danger'
+														? 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
+														: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
+												>
+													{action.label}
+												</button>
+											{/each}
+										</div>
+									</td>
+								{/if}
+								{#if canEdit || canDelete || canDetail || hasRowActions}
+									<td class="px-4 py-2.5 text-right whitespace-nowrap">
+										<div class="inline-flex items-center gap-1">
+											{#if canDetail}
+												<a
+													href={href ?? `/modules/${code}/${activeView?.key}/${String(row.id)}`}
+													onclick={(event) => {
+														// Tanpa halaman detail, tetap tampilkan panel di tempat.
+														if (!href) {
+															event.preventDefault();
+															void openDetail(row);
+														}
+													}}
+													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+													title="Lihat detail"
+													aria-label="Lihat detail"
+												>
+													<Icon name="eye" size={15} />
+												</a>
+											{/if}
+											{#if canEdit}
+												<button
+													type="button"
+													onclick={() => openEdit(row)}
+													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-teal-50 hover:text-teal-700"
+													title="Ubah"
+													aria-label="Ubah"
+												>
+													<Icon name="edit" size={15} />
+												</button>
+											{/if}
+											{#if canDelete}
+												<button
+													type="button"
+													onclick={() => void handleDelete(row)}
+													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+													title="Hapus"
+													aria-label="Hapus"
+												>
+													<Icon name="trash" size={15} />
+												</button>
+											{/if}
+										</div>
+									</td>
+								{/if}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+<ActionDialog
+	action={actionDialog?.action ?? null}
+	row={actionDialog?.row ?? null}
+	title={actionDialog && activeView ? titleOf(activeView.table, actionDialog.row) : ""}
+	busy={actionBusy}
+	error={actionError}
+	fieldErrors={actionFieldErrors}
+	channels={paymentChannels}
+	onSubmit={(values) => void submitAction(values)}
+	onClose={() => {
+		actionDialog = null;
+		actionError = null;
+	}}
+/>

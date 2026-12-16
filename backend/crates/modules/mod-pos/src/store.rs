@@ -1,0 +1,217 @@
+//! ACT-24: toko/koperasi multi-outlet (`pos_outlets`, `pos_products`, `pos_shifts`).
+//! Memakai izin terpisah: `StoreSell` (kasir), `StoreManage` (pengelola toko).
+
+use axum::{Json, Router, extract::State, routing::get};
+use postren_core::{
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    permissions::{Permission, require_any_permission, require_permission},
+    state::AppState,
+};
+use postren_shared::{ApiResponse, AppError};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct OutletRow {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: String,
+    pub location: Option<String>,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateOutletRequest {
+    pub name: String,
+    pub kind: String,
+    pub location: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ProductRow {
+    pub id: Uuid,
+    pub outlet_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub cost_minor: i64,
+    pub price_minor: i64,
+    pub stock_qty: i32,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateProductRequest {
+    pub outlet_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub cost_minor: Option<i64>,
+    pub price_minor: i64,
+    pub stock_qty: Option<i32>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ShiftRow {
+    pub id: Uuid,
+    pub outlet_id: Uuid,
+    pub cashier_user_id: Uuid,
+    pub opening_cash_minor: i64,
+    pub sales_total_minor: i64,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpenShiftRequest {
+    pub outlet_id: Uuid,
+    pub opening_cash_minor: Option<i64>,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/outlets", get(list_outlets).post(create_outlet))
+        .route("/products", get(list_products).post(create_product))
+        .route("/shifts", get(list_shifts).post(open_shift))
+}
+
+async fn list_outlets(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<OutletRow>>>, AppError> {
+    require_any_permission(&auth, &[Permission::StoreSell, Permission::StoreManage])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, OutletRow>(
+        "SELECT id, name, kind, location, status FROM m_pos.pos_outlets
+         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn create_outlet(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateOutletRequest>,
+) -> Result<Json<ApiResponse<OutletRow>>, AppError> {
+    require_permission(&auth, Permission::StoreManage)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, OutletRow>(
+        "INSERT INTO m_pos.pos_outlets (id, scope_type, scope_id, name, kind, location)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, name, kind, location, status",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.name.trim())
+    .bind(req.kind.trim().to_ascii_uppercase())
+    .bind(req.location.as_deref())
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+async fn list_products(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ProductRow>>>, AppError> {
+    require_any_permission(&auth, &[Permission::StoreSell, Permission::StoreManage])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, ProductRow>(
+        "SELECT id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status FROM m_pos.pos_products
+         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn create_product(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateProductRequest>,
+) -> Result<Json<ApiResponse<ProductRow>>, AppError> {
+    require_permission(&auth, Permission::StoreManage)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, ProductRow>(
+        "INSERT INTO m_pos.pos_products (id, scope_type, scope_id, outlet_id, sku, name, cost_minor, price_minor, stock_qty)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.outlet_id)
+    .bind(req.sku.trim().to_ascii_uppercase())
+    .bind(req.name.trim())
+    .bind(req.cost_minor.unwrap_or(0))
+    .bind(req.price_minor)
+    .bind(req.stock_qty.unwrap_or(0))
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+async fn list_shifts(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ShiftRow>>>, AppError> {
+    require_any_permission(
+        &auth,
+        &[
+            Permission::StoreSell,
+            Permission::StoreManage,
+            Permission::FinanceRead,
+        ],
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, ShiftRow>(
+        "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status FROM m_pos.pos_shifts
+         WHERE scope_type = $1 AND scope_id = $2 ORDER BY opened_at DESC LIMIT 100",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn open_shift(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<OpenShiftRequest>,
+) -> Result<Json<ApiResponse<ShiftRow>>, AppError> {
+    require_permission(&auth, Permission::StoreSell)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, ShiftRow>(
+        "INSERT INTO m_pos.pos_shifts (id, scope_type, scope_id, outlet_id, cashier_user_id, opening_cash_minor)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.outlet_id)
+    .bind(auth.user_id)
+    .bind(req.opening_cash_minor.unwrap_or(0))
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}

@@ -1,0 +1,532 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SPMI & SPME API",
+    "version": "0.1.0",
+    "description": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "quality_assurance",
+      "description": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+    }
+  ],
+  "paths": {
+    "/api/v1/qa/accreditations": {
+      "get": {
+        "operationId": "get_quality_assurance_list_accreditations",
+        "summary": "list accreditations",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_accreditation",
+        "summary": "create accreditation",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/accreditations/{id}/lkps/{table_code}/generate": {
+      "post": {
+        "operationId": "post_quality_assurance_generate_lkps",
+        "summary": "generate lkps",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/accreditations/{id}/status": {
+      "post": {
+        "operationId": "post_quality_assurance_set_accreditation_status",
+        "summary": "set accreditation status",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/cycles": {
+      "get": {
+        "operationId": "get_quality_assurance_list_cycles",
+        "summary": "list cycles",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_cycle",
+        "summary": "create cycle",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/cycles/{id}/status": {
+      "post": {
+        "operationId": "post_quality_assurance_set_cycle_status",
+        "summary": "set cycle status",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/findings": {
+      "get": {
+        "operationId": "get_quality_assurance_list_findings",
+        "summary": "list findings",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_finding",
+        "summary": "create finding",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/findings/{id}/ptk": {
+      "get": {
+        "operationId": "get_quality_assurance_list_ptk",
+        "summary": "list ptk",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_ptk",
+        "summary": "create ptk",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/findings/{id}/status": {
+      "post": {
+        "operationId": "post_quality_assurance_set_finding_status",
+        "summary": "set finding status",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/ptk/{id}/verify": {
+      "post": {
+        "operationId": "post_quality_assurance_verify_ptk",
+        "summary": "verify ptk",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/rtm": {
+      "get": {
+        "operationId": "get_quality_assurance_list_rtm",
+        "summary": "list rtm",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_rtm",
+        "summary": "create rtm",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/qa/standards": {
+      "get": {
+        "operationId": "get_quality_assurance_list_standards",
+        "summary": "list standards",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_quality_assurance_create_standard",
+        "summary": "create standard",
+        "tags": [
+          "quality_assurance"
+        ],
+        "x-postren-module": "quality_assurance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "quality_assurance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "quality_assurance",
+    "version": "0.1.0"
+  }
+}

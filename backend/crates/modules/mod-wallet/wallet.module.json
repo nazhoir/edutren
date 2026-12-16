@@ -1,0 +1,147 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "wallet",
+  "name": {
+    "id": "Wallet & Tabungan"
+  },
+  "summary": {
+    "id": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "id_cards"
+      },
+      {
+        "module": "pos"
+      },
+      {
+        "module": "invoicing"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "wallet",
+    "service": "mod-wallet",
+    "routes": [
+      {
+        "prefix": "wallet",
+        "guard": "wallet",
+        "idempotent": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": [
+      "/wallet/{id}/topup",
+      "/wallet/{id}/debit",
+      "/wallet/{id}/internal-transfer",
+      "/wallet/{id}/savings/{savings_id}/save",
+      "/wallet/{id}/savings/{savings_id}/withdraw",
+      "/wallet/{id}/auto-debit"
+    ]
+  },
+  "data": {
+    "schema": "m_wallet",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_savings",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_savings_withdrawals",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_wallet_mandates",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_wallet_transactions",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_wallets",
+        "pii": "personal",
+        "ledger": true
+      }
+    ],
+    "public_tables": [
+      "mod_wallets"
+    ],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "mod_savings",
+        "mod_savings_withdrawals",
+        "mod_wallet_mandates",
+        "mod_wallet_transactions",
+        "mod_wallets"
+      ]
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/wallet.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "wallet.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "wallet.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "wallet.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "wallet.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

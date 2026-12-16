@@ -1,28 +1,115 @@
+pub mod extended;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
+use postren_core::permissions::{
+    Permission, require_any_permission, require_permission, role_grants,
+};
+use postren_core::{
+    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+};
+use postren_shared::audit::{AuditEntry, AuditRecorder};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::FromRow;
+use sqlx::{FromRow, Row as SqlxRow};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(extended::router())
         .route("/sessions", get(list_sessions).post(create_session))
         .route("/sessions/{id}/status", post(set_session_status))
         .route("/cases", get(list_cases).post(create_case))
+        .route("/cases/homeroom", get(homeroom_cases))
+        .route("/cases/stats", get(case_stats))
+        .route("/cases/{id}", get(get_case))
+        .route("/cases/{id}/access", post(grant_case_access))
         .route("/interests", get(list_interests).post(create_interest))
         .route(
             "/home-visits",
             get(list_home_visits).post(create_home_visit),
         )
         .route("/summons", get(list_summons).post(create_summons))
+}
+
+/// Rute wali: hanya catatan BK yang dibagikan untuk anaknya (BR-BK-01).
+pub fn portal_router() -> Router<AppState> {
+    Router::new()
+        .route("/cases", get(portal_cases))
+        .route("/sessions", get(portal_sessions))
+        .route("/requests", get(portal_requests).post(create_my_request))
+}
+
+/// Siswa meminta sesi BK untuk dirinya sendiri; nomor siswa dari token, bukan isian.
+pub async fn create_my_request(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<MyRequestInput>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let student_id = auth.current_student(&state.pool).await?;
+    let topic = req.topic.trim();
+    if topic.is_empty() {
+        return Err(AppError::validation(
+            "TOPIC_REQUIRED",
+            Some("FR-EDU-09"),
+            "Topik permintaan wajib diisi.",
+            vec![FieldError {
+                field: "topic".to_string(),
+                issue: "Topik wajib diisi.".to_string(),
+            }],
+        ));
+    }
+    let row = sqlx::query(
+        "INSERT INTO m_counseling.bk_requests (id, scope_type, scope_id, student_id, requested_by, topic, description, preferred_on)
+         VALUES ($1, $2, $3, $4, 'STUDENT', $5, $6, $7)
+         RETURNING to_jsonb(bk_requests) AS row",
+    )
+    .bind(Uuid::now_v7())
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .bind(student_id)
+    .bind(topic)
+    .bind(req.description.as_deref().map(str::trim))
+    .bind(req.preferred_on)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row.get("row"))))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MyRequestInput {
+    pub topic: String,
+    pub description: Option<String>,
+    pub preferred_on: Option<NaiveDate>,
+}
+
+/// Permintaan konseling milik siswa/anak (bukan seluruh antrean BK).
+pub async fn portal_requests(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(r) AS row
+            FROM m_counseling.bk_requests r
+            WHERE r.scope_type = $1 AND r.scope_id = $2 AND {}
+            ORDER BY r.created_at DESC LIMIT 100
+            "#,
+            postren_core::portal_self::owned_person("r")
+        ),
+    )
+    .await
 }
 
 fn clean_text(value: &str, max: usize) -> Option<String> {
@@ -70,30 +157,14 @@ fn parse_ts(value: &str, field: &'static str) -> Result<DateTime<Utc>, AppError>
         })
 }
 
-async fn student_in_scope(
-    state: &AppState,
-    student_id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM mod_students WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(student_id)
-    .bind(scope_type)
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
-    Ok(found.is_some())
-}
-
 async fn require_student(
     state: &AppState,
     student_id: Uuid,
-    scope_type: &str,
+    scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<(), AppError> {
-    if student_in_scope(state, student_id, scope_type, scope_id).await? {
+    if postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
+    {
         return Ok(());
     }
     Err(AppError::not_found(
@@ -141,9 +212,10 @@ pub async fn list_sessions(
     auth: AuthContext,
     axum::extract::Query(filter): axum::extract::Query<SessionFilter>,
 ) -> Result<Json<ApiResponse<Vec<SessionRow>>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {SESSION_COLUMNS} FROM bk_sessions
+        "SELECT {SESSION_COLUMNS} FROM m_counseling.bk_sessions
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
          ORDER BY created_at DESC LIMIT 300"
@@ -193,17 +265,12 @@ pub async fn create_session(
         .map(|s| s.chars().take(4000).collect::<String>());
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     if let Some(employee_id) = req.counselor_employee_id {
-        let found: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        )
-        .bind(employee_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-        if found.is_none() {
+        let found =
+            postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, employee_id)
+                .await?;
+        if !found {
             return Err(AppError::not_found(
                 "BK_COUNSELOR_NOT_FOUND",
                 "Guru BK tidak ditemukan pada ruang kerja ini.",
@@ -214,7 +281,7 @@ pub async fn create_session(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO bk_sessions
+        INSERT INTO m_counseling.bk_sessions
             (id, scope_type, scope_id, student_id, counselor_employee_id,
              trigger_source, scheduled_at, notes, share_with_guardian)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -232,7 +299,7 @@ pub async fn create_session(
     .execute(&state.pool)
     .await?;
 
-    let sql = format!("SELECT {SESSION_COLUMNS} FROM bk_sessions WHERE id = $1");
+    let sql = format!("SELECT {SESSION_COLUMNS} FROM m_counseling.bk_sessions WHERE id = $1");
     let row = sqlx::query_as::<_, SessionRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -259,7 +326,7 @@ pub async fn set_session_status(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE bk_sessions SET status = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE m_counseling.bk_sessions SET status = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
     .bind(id)
@@ -273,7 +340,7 @@ pub async fn set_session_status(
             "Sesi konseling tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {SESSION_COLUMNS} FROM bk_sessions WHERE id = $1");
+    let sql = format!("SELECT {SESSION_COLUMNS} FROM m_counseling.bk_sessions WHERE id = $1");
     let row = sqlx::query_as::<_, SessionRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -288,6 +355,8 @@ pub struct CreateCaseRequest {
     pub summary: String,
     #[serde(default)]
     pub share_with_guardian: bool,
+    /// Konselor penanggung jawab; default pembuat kasus (K-19).
+    pub counselor_user_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -298,24 +367,356 @@ pub struct CaseRow {
     pub summary: String,
     pub status: String,
     pub share_with_guardian: bool,
+    pub counselor_user_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
+}
+
+const CASE_COLUMNS: &str = "c.id, c.student_id, c.severity, c.summary, c.status, c.share_with_guardian, c.counselor_user_id, c.created_at";
+
+/// Koordinator BK (K-19): admin lembaga, atau peran BK yang kodenya memuat
+/// `KOORDINATOR`/`COORDINATOR`. Konselor biasa hanya melihat kasus miliknya.
+fn is_bk_coordinator(auth: &AuthContext) -> bool {
+    if auth.is_superadmin || role_grants(auth.role_code.as_deref(), Permission::Manage) {
+        return true;
+    }
+    let role = auth
+        .role_code
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    role_grants(Some(&role), Permission::CounselingRead)
+        && (role.contains("KOORDINATOR") || role.contains("COORDINATOR"))
+}
+
+/// Filter SQL kasus yang boleh dibaca: koordinator semua, selain itu konselor
+/// penanggung jawab atau pemegang akses per kasus yang belum kedaluwarsa.
+const CASE_ACCESS_PREDICATE: &str = r#"
+    ($3::boolean OR c.counselor_user_id = $4 OR EXISTS (
+        SELECT 1 FROM m_counseling.bk_case_access a
+        WHERE a.case_id = c.id AND a.user_id = $4
+          AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    ))
+"#;
+
+async fn audit_case_read(
+    state: &AppState,
+    auth: &AuthContext,
+    case_ids: &[Uuid],
+    action: &str,
+) -> Result<(), AppError> {
+    if case_ids.is_empty() {
+        return Ok(());
+    }
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    for case_id in case_ids {
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "bk_cases",
+                entity_id: *case_id,
+                action,
+                before_state: None,
+                after_state: None,
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn list_cases(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CaseRow>>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let rows = sqlx::query_as::<_, CaseRow>(
+    let sql = format!(
+        "SELECT {CASE_COLUMNS} FROM m_counseling.bk_cases c
+         WHERE c.scope_type = $1 AND c.scope_id = $2 AND {CASE_ACCESS_PREDICATE}
+         ORDER BY c.created_at DESC LIMIT 300"
+    );
+    let rows = sqlx::query_as::<_, CaseRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(is_bk_coordinator(&auth))
+        .bind(auth.user_id)
+        .fetch_all(&state.pool)
+        .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    audit_case_read(&state, &auth, &ids, "BK_CASE_READ").await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn get_case(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<CaseRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {CASE_COLUMNS} FROM m_counseling.bk_cases c
+         WHERE c.scope_type = $1 AND c.scope_id = $2 AND {CASE_ACCESS_PREDICATE}
+           AND c.id = $5"
+    );
+    let row = sqlx::query_as::<_, CaseRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(is_bk_coordinator(&auth))
+        .bind(auth.user_id)
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("BK_CASE_NOT_FOUND", "Kasus tidak ditemukan."))?;
+    audit_case_read(&state, &auth, &[row.id], "BK_CASE_READ").await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GrantAccessRequest {
+    pub user_id: Uuid,
+    pub expires_at: Option<String>,
+}
+
+/// Konselor penanggung jawab atau koordinator memberi akses baca per kasus,
+/// mis. kepada wali kelas pendamping (K-19 butir 2).
+pub async fn grant_case_access(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<GrantAccessRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
+    let expires_at = match req
+        .expires_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(value) => Some(parse_ts(value, "expires_at")?),
+        None => None,
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let counselor: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT counselor_user_id FROM m_counseling.bk_cases
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(counselor) = counselor else {
+        return Err(AppError::not_found(
+            "BK_CASE_NOT_FOUND",
+            "Kasus tidak ditemukan.",
+        ));
+    };
+    if counselor != Some(auth.user_id) && !is_bk_coordinator(&auth) {
+        return Err(AppError::forbidden(
+            "BK_NOT_CASE_COUNSELOR",
+            Some("BR-BK-01"),
+            "Hanya konselor penanggung jawab atau koordinator BK yang dapat memberi akses.",
+        ));
+    }
+    let member: Option<i32> = sqlx::query_scalar("SELECT 1 FROM core_users WHERE id = $1")
+        .bind(req.user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if member.is_none() {
+        return Err(AppError::not_found(
+            "BK_USER_NOT_FOUND",
+            "Pengguna tidak ditemukan.",
+        ));
+    }
+    sqlx::query(
         r#"
-        SELECT id, student_id, severity, summary, status, share_with_guardian, created_at
-        FROM bk_cases
-        WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 300
+        INSERT INTO m_counseling.bk_case_access (case_id, user_id, granted_by, expires_at)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (case_id, user_id)
+        DO UPDATE SET granted_by = EXCLUDED.granted_by, granted_at = NOW(),
+                      expires_at = EXCLUDED.expires_at
+        "#,
+    )
+    .bind(id)
+    .bind(req.user_id)
+    .bind(auth.user_id)
+    .bind(expires_at)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "bk_cases",
+            entity_id: id,
+            action: "BK_CASE_ACCESS_GRANTED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "user_id": req.user_id,
+                "expires_at": expires_at,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(
+        serde_json::json!({ "case_id": id, "user_id": req.user_id, "expires_at": expires_at }),
+    )))
+}
+
+/// Wali kelas: hanya status rujukan siswa rombel induk yang ia ampu, tanpa
+/// ringkasan kasus (K-19 butir 2).
+#[derive(Debug, Serialize, FromRow)]
+pub struct HomeroomCaseRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn homeroom_cases(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<HomeroomCaseRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let Some(employee_id) = auth.current_employee(&state.pool).await? else {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    };
+    let students =
+        mod_academic::homeroom_student_ids(&state.pool, scope_type.as_str(), scope_id, employee_id)
+            .await?;
+    if students.is_empty() {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    }
+    let rows = sqlx::query_as::<_, HomeroomCaseRow>(
+        r#"
+        SELECT c.id, c.student_id, c.status, c.created_at
+        FROM m_counseling.bk_cases c
+        WHERE c.scope_type = $1 AND c.scope_id = $2 AND c.student_id = ANY($3)
+        ORDER BY c.created_at DESC LIMIT 300
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(&students)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Kepala sekolah/yayasan: statistik agregat tanpa identitas (K-19 butir 3).
+#[derive(Debug, Serialize, FromRow)]
+pub struct CaseStatRow {
+    pub status: String,
+    pub severity: String,
+    pub total: i64,
+}
+
+pub async fn case_stats(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CaseStatRow>>>, AppError> {
+    require_any_permission(&auth, &[Permission::Approve, Permission::CounselingRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, CaseStatRow>(
+        r#"
+        SELECT status, severity, count(*) AS total
+        FROM m_counseling.bk_cases
+        WHERE scope_type = $1 AND scope_id = $2
+        GROUP BY status, severity
+        ORDER BY status, severity
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Catatan yang dibagikan ke wali (`share_with_guardian = true`) untuk anaknya.
+#[derive(Debug, Serialize, FromRow)]
+pub struct GuardianCaseRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub severity: String,
+    pub summary: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn portal_cases(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<GuardianCaseRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let guardian = auth.current_person(&state.pool).await?;
+    let rows = sqlx::query_as::<_, GuardianCaseRow>(
+        r#"
+        SELECT c.id, c.student_id, c.severity, c.summary, c.status, c.created_at
+        FROM m_counseling.bk_cases c
+        WHERE c.scope_type = $1 AND c.scope_id = $2
+          AND c.share_with_guardian = TRUE
+          AND c.person_id IN (
+              SELECT student_person_id FROM core_guardianships
+              WHERE guardian_person_id = $3
+          )
+        ORDER BY c.created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(guardian)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct GuardianSessionRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub scheduled_at: Option<DateTime<Utc>>,
+    pub status: String,
+    pub notes: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn portal_sessions(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<GuardianSessionRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let guardian = auth.current_person(&state.pool).await?;
+    let rows = sqlx::query_as::<_, GuardianSessionRow>(
+        r#"
+        SELECT b.id, b.student_id, b.scheduled_at, b.status, b.notes, b.created_at
+        FROM m_counseling.bk_sessions b
+        WHERE b.scope_type = $1 AND b.scope_id = $2
+          AND b.share_with_guardian = TRUE
+          AND b.person_id IN (
+              SELECT student_person_id FROM core_guardianships
+              WHERE guardian_person_id = $3
+          )
+        ORDER BY b.created_at DESC LIMIT 200
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(guardian)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(rows)))
@@ -339,13 +740,23 @@ pub async fn create_case(
         Some(value) => allowed(value, &["LOW", "MEDIUM", "HIGH"], "severity")?,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
+    let counselor = req.counselor_user_id.unwrap_or(auth.user_id);
+    if counselor != auth.user_id && !is_bk_coordinator(&auth) {
+        return Err(AppError::forbidden(
+            "BK_NOT_CASE_COUNSELOR",
+            Some("BR-BK-01"),
+            "Hanya koordinator BK yang dapat menunjuk konselor lain.",
+        ));
+    }
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
-        INSERT INTO bk_cases
-            (id, scope_type, scope_id, student_id, severity, summary, share_with_guardian)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO m_counseling.bk_cases
+            (id, scope_type, scope_id, student_id, severity, summary, share_with_guardian,
+             counselor_user_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
     )
     .bind(id)
@@ -355,17 +766,39 @@ pub async fn create_case(
     .bind(severity)
     .bind(&summary)
     .bind(req.share_with_guardian)
-    .execute(&state.pool)
+    .bind(counselor)
+    .execute(&mut *tx)
     .await?;
-    let row = sqlx::query_as::<_, CaseRow>(
-        r#"
-        SELECT id, student_id, severity, summary, status, share_with_guardian, created_at
-        FROM bk_cases WHERE id = $1
-        "#,
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "bk_cases",
+            entity_id: id,
+            action: "BK_CASE_CREATED",
+            before_state: None,
+            // Ringkasan kasus sengaja tidak disalin ke log audit.
+            after_state: Some(serde_json::json!({
+                "student_id": req.student_id,
+                "counselor_user_id": counselor,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
     )
-    .bind(id)
-    .fetch_one(&state.pool)
     .await?;
+    let sql = format!(
+        "SELECT {CASE_COLUMNS} FROM m_counseling.bk_cases c
+         WHERE c.id = $1 AND c.scope_type = $2 AND c.scope_id = $3"
+    );
+    let row = sqlx::query_as::<_, CaseRow>(&sql)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 
@@ -390,11 +823,12 @@ pub async fn list_interests(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<InterestRow>>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, InterestRow>(
         r#"
         SELECT id, student_id, instrument, result, created_at
-        FROM bk_interest_assessments
+        FROM m_counseling.bk_interest_assessments
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 300
         "#,
@@ -428,11 +862,11 @@ pub async fn create_interest(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO bk_interest_assessments
+        INSERT INTO m_counseling.bk_interest_assessments
             (id, scope_type, scope_id, student_id, instrument, result)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
@@ -446,7 +880,7 @@ pub async fn create_interest(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, InterestRow>(
-        "SELECT id, student_id, instrument, result, created_at FROM bk_interest_assessments WHERE id = $1",
+        "SELECT id, student_id, instrument, result, created_at FROM m_counseling.bk_interest_assessments WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -474,11 +908,12 @@ pub async fn list_home_visits(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<HomeVisitRow>>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, HomeVisitRow>(
         r#"
         SELECT id, student_id, visited_on, findings, created_at
-        FROM bk_home_visits
+        FROM m_counseling.bk_home_visits
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY visited_on DESC LIMIT 300
         "#,
@@ -505,11 +940,11 @@ pub async fn create_home_visit(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO bk_home_visits (id, scope_type, scope_id, student_id, visited_on, findings)
+        INSERT INTO m_counseling.bk_home_visits (id, scope_type, scope_id, student_id, visited_on, findings)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -522,7 +957,7 @@ pub async fn create_home_visit(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, HomeVisitRow>(
-        "SELECT id, student_id, visited_on, findings, created_at FROM bk_home_visits WHERE id = $1",
+        "SELECT id, student_id, visited_on, findings, created_at FROM m_counseling.bk_home_visits WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -552,11 +987,12 @@ pub async fn list_summons(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<SummonsRow>>>, AppError> {
+    require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, SummonsRow>(
         r#"
         SELECT id, student_id, level, reason, issued_on, created_at
-        FROM bk_parent_summons
+        FROM m_counseling.bk_parent_summons
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY issued_on DESC LIMIT 300
         "#,
@@ -592,11 +1028,11 @@ pub async fn create_summons(
         None => Utc::now().date_naive(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type.as_str(), scope_id).await?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO bk_parent_summons
+        INSERT INTO m_counseling.bk_parent_summons
             (id, scope_type, scope_id, student_id, level, reason, issued_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
@@ -613,7 +1049,7 @@ pub async fn create_summons(
     let row = sqlx::query_as::<_, SummonsRow>(
         r#"
         SELECT id, student_id, level, reason, issued_on, created_at
-        FROM bk_parent_summons WHERE id = $1
+        FROM m_counseling.bk_parent_summons WHERE id = $1
         "#,
     )
     .bind(id)
@@ -625,6 +1061,31 @@ pub async fn create_summons(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn staff(role: &str) -> AuthContext {
+        let mut auth = AuthContext::system(Uuid::now_v7(), None, Some(Uuid::now_v7()));
+        auth.role_code = Some(role.to_string());
+        auth
+    }
+
+    #[test]
+    fn only_coordinators_see_every_case() {
+        assert!(is_bk_coordinator(&staff("INSTITUTION_ADMIN")));
+        assert!(is_bk_coordinator(&staff("KOORDINATOR_BK")));
+        assert!(is_bk_coordinator(&staff("BK_COORDINATOR")));
+        assert!(!is_bk_coordinator(&staff("GURU_BK")));
+        assert!(!is_bk_coordinator(&staff("COUNSELOR")));
+        assert!(!is_bk_coordinator(&staff("TEACHER")));
+        // Kata KOORDINATOR tanpa izin BK tidak memberi akses kasus.
+        assert!(!is_bk_coordinator(&staff("KOORDINATOR_KURIKULUM")));
+    }
+
+    #[test]
+    fn subject_teacher_cannot_read_cases() {
+        assert!(require_permission(&staff("TEACHER"), Permission::CounselingRead).is_err());
+        assert!(require_permission(&staff("GURU"), Permission::CounselingRead).is_err());
+        assert!(require_permission(&staff("GURU_BK"), Permission::CounselingRead).is_ok());
+    }
 
     #[test]
     fn normalizes_trigger_sources() {

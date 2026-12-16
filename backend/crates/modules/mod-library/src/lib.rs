@@ -4,11 +4,11 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Row};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
@@ -19,6 +19,35 @@ pub fn router() -> Router<AppState> {
         .route("/circulations/{id}/return", post(return_copy))
         .route("/ebooks", get(list_ebooks).post(create_ebook))
         .route("/ebooks/{id}/read", post(log_read))
+}
+
+/// Katalog bacaan untuk portal siswa: buku & e-book aktif satu lembaga.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/catalog", get(portal_catalog))
+}
+
+pub async fn portal_catalog(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    // Katalog bukan data pribadi, tetapi tetap hanya untuk konteks portal.
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let rows = sqlx::query(
+        r#"
+        SELECT to_jsonb(b) AS row
+        FROM m_library.lib_catalog_books b
+        WHERE b.scope_type = $1 AND b.scope_id = $2
+        ORDER BY b.title LIMIT 500
+        "#,
+    )
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|row| row.get::<serde_json::Value, _>("row"))
+    .collect();
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 fn clean_text(value: &str, max: usize) -> Option<String> {
@@ -65,13 +94,14 @@ fn parse_format(value: &str) -> Result<&'static str, AppError> {
     }
 }
 
-fn parse_fine(value: Option<f64>) -> Result<f64, AppError> {
-    let fine = value.unwrap_or(0.0);
-    if !fine.is_finite() || fine < 0.0 {
+/// Denda dalam satuan minor (sen), K-20: tanpa `f64` untuk uang.
+fn parse_fine(value: Option<i64>) -> Result<i64, AppError> {
+    let fine = value.unwrap_or(0);
+    if fine < 0 {
         return Err(invalid(
-            "fine_amount",
+            "fine_amount_minor",
             "LIB_FINE_INVALID",
-            "fine_amount tidak boleh negatif.",
+            "fine_amount_minor tidak boleh negatif.",
             &fine.to_string(),
         ));
     }
@@ -122,11 +152,13 @@ pub async fn list_books(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BookRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BookRow>(
         r#"
         SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
-        FROM lib_catalog_books
+        FROM m_library.lib_catalog_books
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY title LIMIT 500
         "#,
@@ -167,7 +199,7 @@ pub async fn create_book(
     let isbn = req.isbn.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let inserted = sqlx::query(
         r#"
-        INSERT INTO lib_catalog_books
+        INSERT INTO m_library.lib_catalog_books
             (id, scope_type, scope_id, title, author, publisher, published_year, isbn, ddc)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (scope_id, isbn) WHERE isbn IS NOT NULL DO NOTHING
@@ -204,7 +236,7 @@ pub async fn create_book(
     let row = sqlx::query_as::<_, BookRow>(
         r#"
         SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
-        FROM lib_catalog_books WHERE id = $1
+        FROM m_library.lib_catalog_books WHERE id = $1
         "#,
     )
     .bind(id)
@@ -232,11 +264,13 @@ pub async fn list_copies(
     auth: AuthContext,
     Path(book_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<CopyRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CopyRow>(
         r#"
         SELECT id, book_id, barcode, status, created_at
-        FROM lib_book_copies
+        FROM m_library.lib_book_copies
         WHERE book_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY barcode LIMIT 200
         "#,
@@ -267,7 +301,7 @@ pub async fn create_copy(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "lib_catalog_books",
+        "m_library.lib_catalog_books",
         book_id,
         scope_type.as_str(),
         scope_id,
@@ -282,7 +316,7 @@ pub async fn create_copy(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO lib_book_copies (id, scope_type, scope_id, book_id, barcode)
+        INSERT INTO m_library.lib_book_copies (id, scope_type, scope_id, book_id, barcode)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (scope_id, barcode) DO NOTHING
         "#,
@@ -302,7 +336,7 @@ pub async fn create_copy(
         ));
     }
     let row = sqlx::query_as::<_, CopyRow>(
-        "SELECT id, book_id, barcode, status, created_at FROM lib_book_copies WHERE id = $1",
+        "SELECT id, book_id, barcode, status, created_at FROM m_library.lib_book_copies WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -325,22 +359,24 @@ pub struct CirculationRow {
     pub borrowed_on: NaiveDate,
     pub due_on: NaiveDate,
     pub returned_on: Option<NaiveDate>,
-    pub fine_amount: f64,
+    pub fine_amount_minor: i64,
     pub created_at: DateTime<Utc>,
 }
 
 const CIRCULATION_COLUMNS: &str = r#"
     id, copy_id, student_id, borrowed_on, due_on, returned_on,
-    fine_amount::float8 AS fine_amount, created_at
+    fine_amount_minor, created_at
 "#;
 
 pub async fn list_circulations(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CirculationRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {CIRCULATION_COLUMNS} FROM lib_circulations
+        "SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY created_at DESC LIMIT 300"
     );
@@ -360,23 +396,27 @@ pub async fn borrow(
     require_permission(&auth, Permission::AcademicWrite)?;
     let due_on = parse_date(&req.due_on, "due_on")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !in_scope(
-        &state,
-        "mod_students",
-        req.student_id,
-        scope_type.as_str(),
+    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    let person_id =
+        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+            .await?
+            .ok_or_else(|| {
+                AppError::not_found(
+                    "LIB_STUDENT_NOT_FOUND",
+                    "Siswa tidak ditemukan pada ruang kerja ini.",
+                )
+            })?;
+    postren_core::people::assert_role(
+        &state.pool,
+        person_id,
+        postren_core::people::PersonRole::Student,
+        scope_type,
         scope_id,
     )
-    .await?
-    {
-        return Err(AppError::not_found(
-            "LIB_STUDENT_NOT_FOUND",
-            "Siswa tidak ditemukan pada ruang kerja ini.",
-        ));
-    }
+    .await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let loaned = sqlx::query(
-        "UPDATE lib_book_copies SET status = 'LOANED'
+        "UPDATE m_library.lib_book_copies SET status = 'LOANED'
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'AVAILABLE'",
     )
     .bind(req.copy_id)
@@ -394,9 +434,9 @@ pub async fn borrow(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lib_circulations
-            (id, scope_type, scope_id, copy_id, student_id, due_on)
-        VALUES ($1, $2, $3, $4, $5, $6)
+        INSERT INTO m_library.lib_circulations
+            (id, scope_type, scope_id, copy_id, student_id, person_id, due_on)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
     .bind(id)
@@ -404,10 +444,11 @@ pub async fn borrow(
     .bind(scope_id)
     .bind(req.copy_id)
     .bind(req.student_id)
+    .bind(person_id)
     .bind(due_on)
     .execute(&mut *tx)
     .await?;
-    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM lib_circulations WHERE id = $1");
+    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations WHERE id = $1");
     let row = sqlx::query_as::<_, CirculationRow>(&sql)
         .bind(id)
         .fetch_one(&mut *tx)
@@ -419,7 +460,7 @@ pub async fn borrow(
 #[derive(Debug, Deserialize)]
 pub struct ReturnRequest {
     pub returned_on: Option<String>,
-    pub fine_amount: Option<f64>,
+    pub fine_amount_minor: Option<i64>,
 }
 
 pub async fn return_copy(
@@ -438,19 +479,21 @@ pub async fn return_copy(
         Some(value) => parse_date(value, "returned_on")?,
         None => Utc::now().date_naive(),
     };
-    let fine = parse_fine(req.fine_amount)?;
+    let fine = parse_fine(req.fine_amount_minor)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let returned: Option<Uuid> = sqlx::query_scalar(
         r#"
-        UPDATE lib_circulations
-        SET returned_on = $1, fine_amount = $2::numeric
+        UPDATE m_library.lib_circulations
+        SET returned_on = $1, fine_amount_minor = $2,
+            -- EXPAND: kolom lama tetap diisi sampai tugas CONTRACT.
+            fine_amount = ($2::numeric / 100)
         WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND returned_on IS NULL
         RETURNING copy_id
         "#,
     )
     .bind(returned_on)
-    .bind(fine.to_string())
+    .bind(fine)
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -464,7 +507,7 @@ pub async fn return_copy(
         ));
     };
     sqlx::query(
-        "UPDATE lib_book_copies SET status = 'AVAILABLE'
+        "UPDATE m_library.lib_book_copies SET status = 'AVAILABLE'
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(copy_id)
@@ -473,7 +516,7 @@ pub async fn return_copy(
     .execute(&mut *tx)
     .await?;
     let sql = format!(
-        "SELECT {CIRCULATION_COLUMNS} FROM lib_circulations
+        "SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, CirculationRow>(&sql)
@@ -508,11 +551,13 @@ pub async fn list_ebooks(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<EbookRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, EbookRow>(
         r#"
         SELECT id, book_id, title, format, file_key, created_at
-        FROM lib_ebooks
+        FROM m_library.lib_ebooks
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY title LIMIT 300
         "#,
@@ -551,7 +596,7 @@ pub async fn create_ebook(
     if let Some(book_id) = req.book_id
         && !in_scope(
             &state,
-            "lib_catalog_books",
+            "m_library.lib_catalog_books",
             book_id,
             scope_type.as_str(),
             scope_id,
@@ -566,7 +611,7 @@ pub async fn create_ebook(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lib_ebooks (id, scope_type, scope_id, book_id, title, format, file_key)
+        INSERT INTO m_library.lib_ebooks (id, scope_type, scope_id, book_id, title, format, file_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
@@ -582,7 +627,7 @@ pub async fn create_ebook(
     let row = sqlx::query_as::<_, EbookRow>(
         r#"
         SELECT id, book_id, title, format, file_key, created_at
-        FROM lib_ebooks WHERE id = $1
+        FROM m_library.lib_ebooks WHERE id = $1
         "#,
     )
     .bind(id)
@@ -607,8 +652,12 @@ pub async fn log_read(
     auth.require_self_student(&state.pool, req.student_id)
         .await?;
     for (table, ref_id, code) in [
-        ("lib_ebooks", id, "LIB_EBOOK_NOT_FOUND"),
-        ("mod_students", req.student_id, "LIB_STUDENT_NOT_FOUND"),
+        ("m_library.lib_ebooks", id, "LIB_EBOOK_NOT_FOUND"),
+        (
+            "m_students.mod_students",
+            req.student_id,
+            "LIB_STUDENT_NOT_FOUND",
+        ),
     ] {
         if !in_scope(&state, table, ref_id, scope_type.as_str(), scope_id).await? {
             return Err(AppError::not_found(
@@ -617,11 +666,20 @@ pub async fn log_read(
             ));
         }
     }
+    let person_id =
+        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+            .await?
+            .ok_or_else(|| {
+                AppError::not_found(
+                    "LIB_STUDENT_NOT_FOUND",
+                    "Siswa tidak ditemukan pada ruang kerja ini.",
+                )
+            })?;
     let log_id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lib_ebook_read_logs (id, scope_type, scope_id, ebook_id, student_id)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO m_library.lib_ebook_read_logs (id, scope_type, scope_id, ebook_id, student_id, person_id)
+        VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
     .bind(log_id)
@@ -629,6 +687,7 @@ pub async fn log_read(
     .bind(scope_id)
     .bind(id)
     .bind(req.student_id)
+    .bind(person_id)
     .execute(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(
@@ -649,9 +708,9 @@ mod tests {
 
     #[test]
     fn rejects_negative_fine() {
-        assert_eq!(parse_fine(None).unwrap(), 0.0);
-        assert_eq!(parse_fine(Some(2500.0)).unwrap(), 2500.0);
-        assert!(parse_fine(Some(-1.0)).is_err());
-        assert!(parse_fine(Some(f64::INFINITY)).is_err());
+        assert_eq!(parse_fine(None).unwrap(), 0);
+        // Rp1.500,50 = 150050 sen, tepat tanpa pembulatan biner.
+        assert_eq!(parse_fine(Some(150_050)).unwrap(), 150_050);
+        assert!(parse_fine(Some(-1)).is_err());
     }
 }

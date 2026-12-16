@@ -1,8 +1,41 @@
 use std::time::Duration;
 
 use postren_shared::AppError;
-use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use uuid::Uuid;
+
+/// Skema modul yang sudah dipisah (T-222d). Kueri modul sengaja tetap tanpa
+/// kualifikasi; `search_path` setiap koneksi pool menyertakan skema-skema ini.
+/// Tambahkan di sini saat migrasi memindahkan tabel modul berikutnya.
+pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cbt, m_counseling, m_courses, m_elearning, m_employees, m_expenses, m_federation, m_id_cards, m_industry, m_inventory, m_invoicing, m_journal, m_letters, m_library, m_lppm_activities, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_wallet, m_website";
+
+/// Menyalin konteks tenant task ini ke GUC koneksi. Dipakai hook pool: RLS
+/// (T-020/T-021) butuh `app.current_*`, dan kueri modul butuh `search_path`
+/// (T-222d).
+async fn apply_connection_gucs(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    let ctx = crate::tenant::current().unwrap_or_default();
+    let foundation = ctx
+        .foundation_id
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    let institution = ctx
+        .institution_id
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    sqlx::query(
+        "SELECT set_config('app.current_foundation_id', $1, false),
+            set_config('app.current_institution_id', $2, false),
+            set_config('app.bypass_rls', $3, false),
+            set_config('search_path', $4, false)",
+    )
+    .bind(foundation)
+    .bind(institution)
+    .bind(if ctx.bypass { "on" } else { "off" })
+    .bind(MODULE_SCHEMAS)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
 
 pub async fn create_pg_pool(
     database_url: &str,
@@ -12,32 +45,11 @@ pub async fn create_pg_pool(
         .max_connections(max_connections)
         .acquire_timeout(Duration::from_secs(10))
         .idle_timeout(Duration::from_secs(300))
-        // RLS (T-020/T-021): setiap koneksi membawa konteks tenant request yang
-        // sedang berjalan. Tanpa konteks, GUC dikosongkan sehingga kebijakan RLS
-        // menolak baris (koneksi aplikasi bukan pemilik tabel).
+        // sqlx hanya memanggil `before_acquire` untuk koneksi idle yang dipakai
+        // ulang, jadi koneksi baru mendapat GUC di sini.
+        .after_connect(|conn, _meta| Box::pin(async move { apply_connection_gucs(conn).await }))
         .before_acquire(|conn, _meta| {
-            Box::pin(async move {
-                let ctx = crate::tenant::current().unwrap_or_default();
-                let foundation = ctx
-                    .foundation_id
-                    .map(|id| id.to_string())
-                    .unwrap_or_default();
-                let institution = ctx
-                    .institution_id
-                    .map(|id| id.to_string())
-                    .unwrap_or_default();
-                sqlx::query(
-                    "SELECT set_config('app.current_foundation_id', $1, false),
-                        set_config('app.current_institution_id', $2, false),
-                        set_config('app.bypass_rls', $3, false)",
-                )
-                .bind(foundation)
-                .bind(institution)
-                .bind(if ctx.bypass { "on" } else { "off" })
-                .execute(&mut *conn)
-                .await?;
-                Ok(true)
-            })
+            Box::pin(async move { apply_connection_gucs(conn).await.map(|()| true) })
         })
         .connect(database_url)
         .await

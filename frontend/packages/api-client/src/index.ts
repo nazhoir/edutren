@@ -40,6 +40,10 @@ export interface AuthTokenResponse {
 	expires_in_secs: number;
 	active_context?: ContextMembership | null;
 	available_contexts: ContextMembership[];
+	/** T-246: langkah MFA belum selesai; tukar lewat `/auth/mfa/verify`. */
+	mfa_challenge?: string | null;
+	/** T-246: peran pengguna mewajibkan MFA tetapi belum didaftarkan. */
+	mfa_enrollment_required?: boolean | null;
 }
 
 export interface MeResponse {
@@ -53,6 +57,8 @@ export interface MeResponse {
 	mobile_app_enabled: boolean;
 	is_superadmin: boolean;
 	terminology?: Record<string, unknown>;
+	/** Izin efektif peran aktif (`MANAGE`, `APPROVE`, `FINANCE_WRITE`, …). */
+	permissions?: string[];
 }
 
 export interface SetupStatus {
@@ -70,23 +76,111 @@ export interface ManagedUser {
 	user_id: string;
 	membership_id: string;
 	full_name: string;
+	nik?: string | null;
 	email?: string | null;
 	role_code: string;
 	is_active: boolean;
 	has_pending_activation: boolean;
 }
 
+export interface RoleSpec {
+	code: string;
+	label: string;
+	/** null = peran inti yang selalu tersedia. */
+	module: string | null;
+}
+
+export interface WorkspaceOptions {
+	can_create_foundation: boolean;
+	can_create_standalone_institution: boolean;
+	can_create_institution_under_foundation: boolean;
+	foundation_exists: boolean;
+	standalone_institutions: number;
+}
+
 export interface AppCatalogItem {
 	code: string;
+	/** `domain`, `platform`, atau `connector`. */
+	kind?: string;
 	name: string;
 	summary: string;
 	category: string;
+	/** core = data pokok, plugin = tambahan. */
+	tier: "core" | "plugin";
 	depends_on: string[];
 	is_enabled: boolean;
+	/** T-211/T-281: `required`, `recommended`, `optional`, atau `hidden`. */
+	fit?: string;
+	/** Kebutuhan kapabilitas lembaga yang belum dipenuhi. */
+	unavailable_reason?: string | null;
+	/** T-282: termasuk paket yang disarankan untuk kategori lembaga ini. */
+	in_bundle?: boolean;
+}
+
+/** T-280: jenis lembaga terkontrol. */
+export interface InstitutionTypeDto {
+	code: string;
+	category: string;
+	label: string;
+}
+
+/** T-282: saran paket modul untuk kategori lembaga. */
+export interface ModuleBundle {
+	id: string;
+	label: string;
+	modules: string[];
+}
+
+/** T-213: satu operasi siklus hidup modul (tercatat, dapat dipratinjau). */
+export interface ModuleOperation {
+	id: string;
+	module_id: string | null;
+	action: "INSTALL" | "DISABLE" | "INSTALL_GROUP" | "DISABLE_GROUP";
+	status: "RUNNING" | "SUCCEEDED" | "FAILED";
+	steps: Array<{ module: string; status: string }>;
+	skipped: string[];
+	error: string | null;
+	actor_user_id: string | null;
+	started_at: string;
+	finished_at: string | null;
+}
+
+/** T-216: grup modul (paket pasang bersama atau kelompok runtime satu menu). */
+export interface ModuleGroup {
+	code: string;
+	label: string;
+	kind: "BUNDLE" | "SUITE";
+	category: string;
+	members: Array<{ module_id: string; required: boolean }>;
+	installed: boolean;
+}
+
+export interface ModuleOperationPreview {
+	action: string;
+	steps: string[];
+	recommended: string[];
+	unavailable_optional: string[];
+	blocked: string[];
+	provides_capabilities: string[];
+	data_schemas: string[];
+}
+
+export interface GroupOperationResult {
+	operation_id: string;
+	group: string;
+	installed_modules: string[];
+	disabled_modules: string[];
+	skipped: string[];
 }
 
 export interface ModuleDomainEntry {
 	module_code: string;
+	subdomain: string;
+	hostname: string;
+}
+
+export interface GroupDomainEntry {
+	group_code: string;
 	subdomain: string;
 	hostname: string;
 }
@@ -96,6 +190,20 @@ export interface DomainSettings {
 	mode: "SINGLE" | "SUBDOMAIN";
 	hostname: string;
 	modules: ModuleDomainEntry[];
+	groups: GroupDomainEntry[];
+}
+
+export interface DomainBinding {
+	id: string;
+	target_type: "WORKSPACE" | "GROUP" | "MODULE";
+	target_code: string | null;
+	hostname: string;
+	path_prefix: string;
+	kind: "PLATFORM_SUBDOMAIN" | "CUSTOM";
+	is_primary: boolean;
+	verification_status: "PENDING" | "VERIFIED" | "FAILED";
+	verification_token: string | null;
+	tls_status: "PENDING" | "ACTIVE" | "FAILED";
 }
 
 export interface InstallModuleResult {
@@ -120,6 +228,8 @@ export interface ModuleBinaryAction {
 
 export interface ModulePlacement {
 	service: string;
+	/** Nama modul yang dilayani, bukan nama binary. */
+	name: string;
 	base_url: string | null;
 }
 
@@ -141,6 +251,13 @@ export interface InstitutionDto {
 	governance_mode: string;
 	category: string;
 	sub_type?: string | null;
+	npsn?: string | null;
+	nsm?: string | null;
+	nspp?: string | null;
+	nsmd?: string | null;
+	diniyah_type?: string | null;
+	parent_institution_id?: string | null;
+	calendar?: string;
 	code: string;
 	name: string;
 	timezone: string;
@@ -210,7 +327,7 @@ export class PostrenClient {
 		return this.request<SetupStatus>("/setup");
 	}
 
-	setup(payload: { full_name: string; email: string; password: string }) {
+	setup(payload: { full_name: string; nik: string; email: string; password: string }) {
 		return this.request<AuthTokenResponse>("/setup", {
 			method: "POST",
 			body: JSON.stringify(payload),
@@ -226,6 +343,7 @@ export class PostrenClient {
 
 	ppdbRegister(payload: {
 		full_name: string;
+		nik: string;
 		email: string;
 		password: string;
 		institution_id: string;
@@ -240,7 +358,16 @@ export class PostrenClient {
 		return this.request<ManagedUser[]>("/auth/users");
 	}
 
-	inviteUser(payload: { full_name: string; email: string; role_code: string }) {
+	/** Peran yang modulnya aktif di ruang kerja aktif. */
+	listRoles() {
+		return this.request<RoleSpec[]>("/roles");
+	}
+
+	workspaceOptions() {
+		return this.request<WorkspaceOptions>("/workspace-options");
+	}
+
+	inviteUser(payload: { full_name: string; nik: string; email: string; role_code: string }) {
 		return this.request<ActivationToken>("/auth/users", {
 			method: "POST",
 			body: JSON.stringify(payload),
@@ -307,14 +434,27 @@ export class PostrenClient {
 		category: string;
 		sub_type?: string;
 		reg_number?: string;
+		npsn?: string;
+		nsm?: string;
+		nspp?: string;
+		nsmd?: string;
+		diniyah_type?: string;
+		parent_institution_id?: string;
+		calendar?: string;
 		governance_mode?: string;
 		postren_token?: string;
 		yayasan_token?: string;
+		/** T-280: kapabilitas operasional awal. */
+		capabilities?: string[];
 	}) {
 		return this.request<InstitutionDto>("/institutions", {
 			method: "POST",
 			body: JSON.stringify(payload),
 		});
+	}
+
+	listFoundationInstitutions(foundationId: string) {
+		return this.request<InstitutionDto[]>(`/foundations/${foundationId}/institutions`);
 	}
 
 	createFoundationIntegrationToken(foundationId: string, publicUrl?: string) {
@@ -331,10 +471,80 @@ export class PostrenClient {
 		return this.request<AppCatalogItem[]>("/apps");
 	}
 
+	// T-245: kanal bayar mengikuti modul penyedia `payments.gateway`.
+	getPaymentChannels() {
+		return this.request<{ channels: string[]; unavailable: string[] }>(
+			"/invoicing/payment-channels",
+		);
+	}
+
 	installApp(code: string) {
 		return this.request<InstallModuleResult>(`/apps/${code}/install`, {
 			method: "POST",
 		});
+	}
+
+	// T-282: paket modul per kategori lembaga.
+	getModuleBundle() {
+		return this.request<ModuleBundle | null>("/apps/bundle");
+	}
+
+	installModuleBundle() {
+		return this.request<{ bundle: string; installed_modules: string[]; skipped: string[] }>(
+			"/apps/bundle/install",
+			{ method: "POST" },
+		);
+	}
+
+	// T-213: operasi modul — riwayat dan pratinjau (dry-run).
+	listModuleOperations() {
+		return this.request<ModuleOperation[]>("/apps/operations");
+	}
+
+	previewModuleOperation(payload: {
+		action: "INSTALL" | "DISABLE";
+		targets?: string[];
+		group?: string;
+	}) {
+		return this.request<ModuleOperationPreview>("/apps/operations/preview", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	// T-216: grup modul (pasang/copot bersama).
+	listModuleGroups() {
+		return this.request<ModuleGroup[]>("/apps/groups");
+	}
+
+	installModuleGroup(code: string) {
+		return this.request<GroupOperationResult>(`/apps/groups/${code}/install`, {
+			method: "POST",
+		});
+	}
+
+	disableModuleGroup(code: string) {
+		return this.request<GroupOperationResult>(`/apps/groups/${code}/disable`, {
+			method: "POST",
+		});
+	}
+
+	// T-280: taksonomi jenis lembaga + kapabilitas operasional.
+	listInstitutionTypes() {
+		return this.request<InstitutionTypeDto[]>("/institution-types");
+	}
+
+	getInstitutionCapabilities(institutionId: string) {
+		return this.request<{ institution_type: string | null; capabilities: string[] }>(
+			`/institutions/${institutionId}/capabilities`,
+		);
+	}
+
+	updateInstitutionCapabilities(institutionId: string, capabilities: string[]) {
+		return this.request<{ institution_type: string | null; capabilities: string[] }>(
+			`/institutions/${institutionId}/capabilities`,
+			{ method: "PUT", body: JSON.stringify({ capabilities }) },
+		);
 	}
 
 	listModuleBinaries() {
@@ -393,10 +603,33 @@ export class PostrenClient {
 		mode: "SINGLE" | "SUBDOMAIN";
 		domain: string;
 		modules?: Array<{ module_code: string; subdomain: string }>;
+		groups?: Array<{ group_code: string; subdomain: string }>;
 	}) {
 		return this.request<DomainSettings>("/domains", {
 			method: "PUT",
 			body: JSON.stringify(payload),
+		});
+	}
+
+	listDomainBindings() {
+		return this.request<DomainBinding[]>("/domains/bindings");
+	}
+
+	createDomainBinding(payload: {
+		target_type: "WORKSPACE" | "GROUP" | "MODULE";
+		target_code?: string;
+		hostname: string;
+		path_prefix?: string;
+	}) {
+		return this.request<DomainBinding>("/domains/bindings", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	verifyDomainBinding(id: string) {
+		return this.request<DomainBinding>(`/domains/bindings/${id}/verify`, {
+			method: "POST",
 		});
 	}
 

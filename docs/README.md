@@ -31,6 +31,7 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 
 - [`AGENTS.md`](../AGENTS.md) : pintu masuk sesi kerja — konteks, aturan keras, urutan baca.
 - [implementation-plan/](./implementation-plan/README.md) : rencana perbaikan M0–M11 (46 paket kerja), struktur target, standar teknis + templat, protokol kerja agent, [PROGRESS](./implementation-plan/PROGRESS.md), [DECISIONS](./implementation-plan/DECISIONS.md).
+- [modules/](./modules/README.md) : **spesifikasi fungsional & UI 34 modul** (fitur, entitas & relasi, halaman, form & input, tombol, operasi massal, matriks CRUD, alur status, aturan, hak akses, gap) dengan status terhadap kode, ditambah [standar UI & CRUD bersama](./modules/00-standar-ui-crud.md). Lampiran tiap modul dibangkitkan dari kode.
 - [system-analysis/](./system-analysis/SYSTEM_ANALYSIS.md) : hasil audit kode 2026-12-09 (katalog modul, alur bisnis, model data, peran & API, gap, kepatuhan aturan bisnis, inventaris endpoint, rancangan platform modul, manifest, modularitas DB, runtime Linux) dan [TASKS.md](./system-analysis/TASKS.md). Spesifikasi manifest ada di [specs/](./system-analysis/specs/README.md).
 
 > **Catatan keakuratan:** dokumen di bawah (01–07, 00 REFERENCE) menggambarkan **rancangan produk**, bukan kondisi kode. Beberapa bagian tertinggal dari kode (mis. "19 modul" → aktual 34; prefiks tabel `hr_/fin_/gov_` → aktual `mod_`, `edu_`, dll.; "Transactional Domain Hooks" belum diimplementasikan). Bila bertentangan, ikuti kode, lalu `GUIDELINE.md` dan `docs/system-analysis/`.

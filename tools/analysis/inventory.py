@@ -13,44 +13,77 @@ for m in re.finditer(r'"(/[a-z_/]+)",\s*(?:module_route\(\s*state,\s*ModuleCode:
 # ModuleCode for non-module_route nests (explicit guard closure)
 for m in re.finditer(r'"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?ModuleCode::([A-Za-z]+)', main, re.S):
     pref[(m.group(2), m.group(3))] = (m.group(1), m.group(4))
-PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign"}
+# T-070: `module_guard` mencatat audit setiap request tulis yang sukses, jadi rute
+# modul yang dipasang lewat guard itu teraudit di gateway. Dicek dari sumbernya agar
+# menghapus pemanggilan `audit_write` langsung menurunkan angka inventaris.
+_mw = open("crates/postren-core/src/middleware.rs", encoding="utf-8").read()
+_guard = _mw[_mw.find("pub async fn module_guard"):]
+_guard = _guard[: _guard.find(chr(10) + "}" + chr(10)) + 3]
+GATEWAY_AUDIT = "write_audit::audit_write" in _guard
+# POST yang hanya membaca (unggah berkas untuk dihitung hash-nya, tanpa SQL tulis).
+# Ditinjau manual; tambahkan hanya bila handler terbukti tidak memutasi data.
+READ_ONLY_POST = {("mod_sign", "public_check_file")}
+PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign", ("mod_federation", "public_router"): "/public", ("mod_invoicing", "public_router"): "/public"}
 
-rows = []
-for f in sorted(glob.glob("crates/modules/*/src/lib.rs")):
-    crate = os.path.basename(os.path.dirname(os.path.dirname(f))).replace("-", "_")
-    s = open(f, encoding="utf-8").read().split("#[cfg(test)]")[0]
-    fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", s)}
-    order = sorted((p, n) for n, p in fns.items())
+def scan_file(f, crate, prefix_fn):
+    """Baris inventaris satu berkas router. `prefix_fn(router_name)` -> prefix atau None."""
+    text = open(f, encoding="utf-8").read().split("#[cfg(test)]")[0]
+    fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
+    order = sorted((pos, name) for name, pos in fns.items())
 
-    def body(n):
-        i = [x for x, _ in order].index(fns[n])
-        e = order[i + 1][0] if i + 1 < len(order) else len(s)
-        return s[fns[n]:e]
+    def body(name):
+        i = [name for _, name in order].index(name)
+        e = order[i + 1][0] if i + 1 < len(order) else len(text)
+        return text[fns[name]:e]
 
-    for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> Router<AppState> \{(.*?)\n\}", s, re.S):
+    out = []
+    # `Router<AppState>` boleh ditulis dengan jalur penuh (`axum::Router<AppState>`).
+    for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> (?:\w+::)*Router<AppState> \{(.*?)\n\}", text, re.S):
         rname, rb = rm.group(1), rm.group(2)
-        p = pref.get((crate, rname))
-        prefix = p[0] if p else PUBLIC.get((crate, rname), "?")
+        prefix = prefix_fn(rname)
         for r in re.finditer(r'\.route\(\s*"([^"]+)",\s*((?:[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', rb, re.S):
             for mm in re.finditer(r"(get|post|put|patch|delete)\(([a-z_:]+)\)", r.group(2)):
                 meth, h = mm.group(1).upper(), mm.group(2).split("::")[-1]
                 b = body(h) if h in fns else ""
                 callees = [c for c in set(re.findall(r"\b([a-z_0-9]+)\(", b)) if c in fns and c != h]
                 bb = b + "".join(body(c) for c in callees)
-                if re.search(r"require_roles|require_superadmin|require_permission|require_any_permission", bb):
+                if re.search(r"require_roles|require_superadmin|require_permission|require_any_permission|require_read_permission", bb):
                     role = "ROLE"
                 elif "role_matches_step" in bb:
                     role = "STEP"
+                elif re.search(r"portal_self::actor|own_student_filter|portal_self::rows", bb):
+                    # Guard portal lintas crate: `PortalSelf` + saringan identitas pelaku.
+                    role = "PORTAL"
                 else:
                     role = "-"
-                rows.append(dict(
+                out.append(dict(
                     crate=crate, prefix=prefix, path=r.group(1), method=meth, handler=h, role=role,
                     auth="AuthContext" in b[:800],
                     scope=bool(re.search(r"active_module_scope|scope_id", bb)),
-                    writes=meth != "GET" or bool(re.search(r"(?i)INSERT INTO|UPDATE\s+[a-z_]+\s+SET|DELETE FROM", b)),
-                    audit="AuditRecorder" in bb,
+                    writes=((meth != "GET" and (crate, h) not in READ_ONLY_POST)
+                            or bool(re.search(r"(?i)INSERT INTO|UPDATE\s+[a-z_]+\s+SET|DELETE FROM", b))),
+                    audit="AuditRecorder" in bb or (GATEWAY_AUDIT and prefix != "?"),
+                    audit_source=("handler" if "AuditRecorder" in bb else
+                                  "gateway" if (GATEWAY_AUDIT and prefix != "?") else "-"),
                     idem=False,
                 ))
+    return out
+
+
+rows = []
+for f in sorted(glob.glob("crates/modules/*/src/lib.rs")):
+    crate = os.path.basename(os.path.dirname(os.path.dirname(f))).replace("-", "_")
+
+    def mod_prefix(rname, _crate=crate):
+        p = pref.get((_crate, rname))
+        return p[0] if p else PUBLIC.get((_crate, rname), "?")
+
+    rows.extend(scan_file(f, crate, mod_prefix))
+
+# Inti: rute `/api/v1/rows` memasang POST/PATCH/DELETE ber-guard `Manage` dan mengaudit
+# sendiri lewat `AuditRecorder`. Pemindaian berkas inti tidak dipakai karena penentuan
+# prefix `nest` (mis. `/roles` + `/custom`) belum presisi di sini; `check_endpoint_guards.py`
+# dengan baseline menutup celah tersebut per endpoint.
 
 json.dump(rows, open(OUT_DIR / "endpoints.json", "w"))
 w = [r for r in rows if r["writes"]]

@@ -52,6 +52,10 @@ export const fallback: RequestHandler = async ({
 		"v1/auth/activate",
 		"v1/auth/register",
 		"v1/setup",
+		// T-242: tiket login IdP eksternal ditukar menjadi cookie sesi web.
+		"v1/public/sso/upstreams/redeem",
+		// T-246: verifikasi MFA juga menerbitkan sesi.
+		"v1/auth/mfa/verify",
 	].includes(path);
 	const isRefresh = path === "v1/auth/refresh";
 	const isLogout = path === "v1/auth/logout";

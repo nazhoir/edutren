@@ -1,0 +1,416 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Payroll API",
+    "version": "0.1.0",
+    "description": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "payroll",
+      "description": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+    }
+  ],
+  "paths": {
+    "/api/v1/payroll": {
+      "get": {
+        "operationId": "get_payroll_list_runs",
+        "summary": "list runs",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_payroll_create_run",
+        "summary": "create run",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/payslips": {
+      "get": {
+        "operationId": "get_payroll_list_all_payslips",
+        "summary": "list all payslips",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/payslips/{id}": {
+      "patch": {
+        "operationId": "patch_payroll_update_payslip",
+        "summary": "update payslip",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/rates": {
+      "get": {
+        "operationId": "get_payroll_list_rates",
+        "summary": "list rates",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_payroll_create_rate",
+        "summary": "create rate",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/runs": {
+      "get": {
+        "operationId": "get_payroll_list_runs",
+        "summary": "list runs",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_payroll_create_run",
+        "summary": "create run",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/calculate": {
+      "post": {
+        "operationId": "post_payroll_calculate_run",
+        "summary": "calculate run",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/payslips": {
+      "get": {
+        "operationId": "get_payroll_list_payslips",
+        "summary": "list payslips",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_payroll_create_payslip",
+        "summary": "create payslip",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/post": {
+      "post": {
+        "operationId": "post_payroll_post_run",
+        "summary": "post run",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.payroll_post",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/payroll/payslips": {
+      "get": {
+        "operationId": "get_payroll_portal_payslips",
+        "summary": "portal payslips",
+        "tags": [
+          "payroll"
+        ],
+        "x-postren-module": "payroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "payroll.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "payroll",
+    "version": "0.1.0"
+  }
+}

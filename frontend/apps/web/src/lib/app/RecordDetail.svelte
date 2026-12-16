@@ -1,0 +1,385 @@
+<script lang="ts">
+	// Halaman detail satu baris: seluruh kolom bertipe, tab anak (baris turunan yang
+	// menunjuk baris induk), serta aksi alur kerja yang endpoint-nya benar-benar ada.
+	import { page } from "$app/state";
+	import { ErrorState, LoadingState } from "@postren/ui";
+	import { session } from "#lib";
+	import ActionDialog from "./ActionDialog.svelte";
+	import { actionsFor, actionsForRow, type RowAction } from "./actions";
+	import { readEndpointForTable, httpApiAdapter, UnmappedTableError } from "./adapter";
+	import { routeAllows } from "./capabilities";
+	import { detailColumns, typedField } from "./form";
+	import { liveViewLabel } from "./liveNav";
+	import { ensureRelationLabels } from "./relationLabels.svelte";
+	import { slotsForTable } from "./slots";
+	import TypedCell from "./TypedCell.svelte";
+	import { dateTimeId } from "../demo/core/format";
+	import Button from "../demo/ui/Button.svelte";
+	import EmptyState from "../demo/ui/EmptyState.svelte";
+	import Icon from "../demo/ui/Icon.svelte";
+	import PageHeader from "../demo/ui/PageHeader.svelte";
+	import Tabs from "../demo/ui/Tabs.svelte";
+	import { SCHEMA } from "../demo/data/schema";
+	import { titleOf } from "../demo/data/titles";
+	import { moduleByCode } from "../demo/modules/registry";
+	import type { ColumnDef, Row } from "../demo/core/types";
+	import type { ChildConfig } from "../demo/modules/types";
+
+	interface Props {
+		code: string;
+		viewKey: string;
+		id: string;
+		portal?: boolean;
+		home?: string;
+	}
+
+	const { code, viewKey, id, portal = false, home = "/" }: Props = $props();
+
+	type HistoryEntry = { id: string; action: string; created_at: string; actor_user_id?: string | null };
+
+	/** Tab riwayat ditulis sebagai kunci tetap agar tidak bentrok dengan nama tabel anak. */
+	const HISTORY = "__riwayat";
+
+	const mod = $derived(moduleByCode(code));
+	const category = $derived(session.activeContext?.institution_category ?? null);
+	const view = $derived(mod?.views.find((candidate) => candidate.key === viewKey && !candidate.hidden));
+	const schema = $derived(view ? SCHEMA[view.table] : undefined);
+	const columns = $derived((schema?.columns ?? []) as ColumnDef[]);
+	const fields = $derived(view ? detailColumns(columns, category).map((column) => typedField(view, column)) : []);
+	const actions = $derived(view ? actionsFor(view.table, code) : []);
+	const label = $derived(view ? liveViewLabel(view, category) : "Data");
+	const listHref = $derived(portal ? home : `/modules/${code}/${viewKey}`);
+	const crumbList = $derived(
+		portal
+			? [
+					{ label: "Beranda", href: home },
+					{ label: label, href: listHref },
+				]
+			: [
+					{ label: "Admin", href: "/" },
+					{ label: mod?.label ?? code, href: `/modules/${code}` },
+					{ label: label, href: listHref },
+				],
+	);
+
+	let row = $state<Row | null>(null);
+	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let activeTab = $state("");
+	let childRows = $state<Record<string, Row[]>>({});
+	let childLoading = $state<Record<string, boolean>>({});
+	let history = $state<HistoryEntry[] | null>(null);
+	let historyError = $state<string | null>(null);
+	let historyBusy = $state(false);
+	let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
+	let actionBusy = $state(false);
+	let actionError = $state<string | null>(null);
+	let actionFieldErrors = $state<Record<string, string>>({});
+
+	const children = $derived<ChildConfig[]>(
+		view && view.children ? (view.children as ChildConfig[]) : [],
+	);
+	const slots = $derived(
+		view
+			? slotsForTable(view.table, {
+					enabledModules: session.enabledModules,
+					permissions: session.permissions,
+				})
+			: [],
+	);
+	const tabs = $derived([
+		{ key: "", label: "Rincian" },
+		...children.map((child) => ({ key: child.table, label: child.label })),
+		// Tab dari modul lain (T-262): hanya yang modulnya terpasang dan pengguna berizin.
+		...slots.map((slot) => ({ key: slot.table, label: slot.label })),
+		// Riwayat (audit) hanya bila endpoint audit tersedia pada server ini.
+		...(routeAllows("/api/v1/audit-logs", "get") ? [{ key: HISTORY, label: "Riwayat" }] : []),
+	]);
+	const availableActions = $derived(row ? actionsForRow(actions, row) : []);
+	const title = $derived(row && view ? titleOf(view.table, row) : label);
+
+	async function loadRow() {
+		if (!view) return;
+		const base = readEndpointForTable(view.table, view.module);
+		if (!base || !routeAllows(`${base}/{id}`, "get")) {
+			error = "Detail baris untuk layar ini belum tersedia di server.";
+			loading = false;
+			return;
+		}
+		loading = true;
+		error = null;
+		try {
+			row = await httpApiAdapter.getRow(view.table, id, view);
+			void ensureRelationLabels(
+				fields.filter((field) => field.ref).map((field) => field.ref as string),
+			);
+		} catch (e) {
+			row = null;
+			error =
+				e instanceof UnmappedTableError
+					? "Layar ini belum tersambung ke server."
+					: e instanceof Error
+						? e.message
+						: "Gagal memuat detail.";
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function loadChild(child: ChildConfig, module = view?.module) {
+		const base = readEndpointForTable(child.table, module);
+		if (!base || !routeAllows(base, "get")) {
+			childRows = { ...childRows, [child.table]: [] };
+			return;
+		}
+		childLoading = { ...childLoading, [child.table]: true };
+		try {
+			// Rute bersarang (`students/{id}/guardians`) sudah memuat induknya: staf memanggil
+			// langsung; baris lain memakai jalur generik dengan saringan kunci induk.
+			const nested = base.includes("{id}");
+			const view = { key: child.table, table: child.table, label: child.label, singular: child.label };
+			let items: Row[];
+			if (nested && !portal) {
+				const url = base.replace("{id}", encodeURIComponent(id));
+				const res = await fetch(url, { credentials: "same-origin", headers: { accept: "application/json" } });
+				if (!res.ok) throw new Error(`Permintaan gagal (${res.status}).`);
+				const body = (await res.json()) as { data?: Row[] | { items?: Row[] } };
+				const raw = body.data;
+				items = Array.isArray(raw) ? raw : ((raw?.items ?? []) as Row[]);
+			} else {
+				const res = await httpApiAdapter.listRows(view, { filters: { [child.fk]: id } });
+				items = res.items.filter((item) => String(item[child.fk]) === id);
+			}
+			childRows = { ...childRows, [child.table]: items };
+			const childColumns = SCHEMA[child.table]?.columns ?? [];
+			void ensureRelationLabels(
+				(child.columns ?? [])
+					.map((name) => childColumns.find((column) => column.name === name))
+					.filter((column): column is ColumnDef => Boolean(column))
+					.map((column) => typedField(view, column).ref)
+					.filter((ref): ref is string => Boolean(ref)),
+			);
+		} catch {
+			childRows = { ...childRows, [child.table]: [] };
+		} finally {
+			childLoading = { ...childLoading, [child.table]: false };
+		}
+	}
+
+	function selectTab(key: string) {
+		activeTab = key;
+		// Tab baris anak memakai modul tampilan ini; tab slot memakai modul pemilik tabelnya.
+		const child = children.find((candidate) => candidate.table === key);
+		const slot = child ? undefined : slots.find((candidate) => candidate.table === key);
+		const target = child ?? slot;
+		if (target && !childRows[target.table]) {
+			void loadChild(target, child ? view?.module : slot?.requires_module);
+		}
+		if (key === HISTORY && history === null) void loadHistory();
+	}
+
+	/** Riwayat baris ini: gateway mencatat tulis modul sebagai `api:<modul>` + id baris. */
+	async function loadHistory() {
+		if (!view) return;
+		historyBusy = true;
+		historyError = null;
+		try {
+			const query = new URLSearchParams({
+				entity_table: `api:${view.module ?? code}`,
+				entity_id: id,
+				limit: "50",
+			});
+			const res = await fetch(`/api/v1/audit-logs?${query}`, {
+				credentials: "same-origin",
+				headers: { accept: "application/json" },
+			});
+			if (res.status === 403) {
+				history = [];
+				historyError = "Riwayat hanya dapat dilihat ADMIN ruang kerja.";
+				return;
+			}
+			const body = (await res.json()) as { data?: HistoryEntry[] | { items?: HistoryEntry[] }; error?: { message?: string } };
+			if (!res.ok) throw new Error(body.error?.message ?? `Permintaan gagal (${res.status}).`);
+			const data = body.data;
+			history = Array.isArray(data) ? data : (data?.items ?? []);
+		} catch (e) {
+			history = [];
+			historyError = e instanceof Error ? e.message : "Gagal memuat riwayat.";
+		} finally {
+			historyBusy = false;
+		}
+	}
+
+	function childFields(child: ChildConfig) {
+		const childColumns = SCHEMA[child.table]?.columns ?? [];
+		const names = child.columns ?? childColumns.slice(0, 6).map((column) => column.name);
+		const childView = { key: child.table, table: child.table, label: child.label, singular: child.label };
+		return names
+			.map((name) => childColumns.find((column) => column.name === name))
+			.filter((column): column is ColumnDef => Boolean(column))
+			.map((column) => typedField(childView, column));
+	}
+
+	async function submitAction(values: Record<string, unknown>) {
+		if (!view || !actionDialog) return;
+		actionBusy = true;
+		actionError = null;
+		actionFieldErrors = {};
+		try {
+			await httpApiAdapter.runAction(view, String(actionDialog.row.id), actionDialog.action.key, values);
+			actionDialog = null;
+			await loadRow();
+		} catch (e) {
+			const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+			if (errors) actionFieldErrors = errors;
+			actionError = e instanceof Error ? e.message : "Aksi gagal dijalankan.";
+		} finally {
+			actionBusy = false;
+		}
+	}
+
+	$effect(() => {
+		void id;
+		void viewKey;
+		history = null;
+		activeTab = "";
+		void loadRow();
+	});
+</script>
+
+<svelte:head>
+	<title>{title} · {mod?.label ?? "Modul"} · Postren</title>
+</svelte:head>
+
+{#if !mod || !view}
+	<EmptyState
+		title="Data tidak ditemukan"
+		description={`Tampilan '${viewKey}' tidak ada pada modul ${code}.`}
+	/>
+{:else if loading}
+	<LoadingState label="Memuat detail…" />
+{:else if error}
+	<ErrorState message={error} onRetry={loadRow} />
+{:else if row}
+	{@const record = row}
+	<div class="space-y-5">
+		<PageHeader title={title} description={`Rincian ${view.singular.toLowerCase()} pada modul ${mod.label}.`} icon={view.icon ?? mod.icon} crumbs={crumbList}>
+			{#snippet actions()}
+				<Button href={listHref} icon="arrow-left">Kembali</Button>
+				{#each availableActions as action (action.key)}
+					<Button
+						variant={action.tone === "danger" ? "danger" : action.tone === "primary" ? "primary" : "secondary"}
+						onclick={() => {
+							actionDialog = { action, row: record };
+							actionError = null;
+						}}
+					>
+						{action.label}
+					</Button>
+				{/each}
+			{/snippet}
+		</PageHeader>
+
+		{#if tabs.length > 1}
+			<Tabs label="Bagian detail" {tabs} active={activeTab} onChange={selectTab} />
+		{/if}
+
+		{#if activeTab === ""}
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{#each fields as field (field.name)}
+						<div class="text-sm">
+							<dt class="text-xs text-slate-500">{field.label}</dt>
+							<dd class="mt-0.5 text-slate-900"><TypedCell {field} row={record} /></dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{:else if activeTab === HISTORY}
+			{#if historyBusy}
+				<LoadingState label="Memuat riwayat…" />
+			{:else if historyError}
+				<EmptyState title="Riwayat tidak dapat ditampilkan" description={historyError} />
+			{:else if !history || history.length === 0}
+				<EmptyState
+					title="Belum ada riwayat"
+					description="Perubahan tulis pada data ini akan tercatat otomatis di log audit."
+				/>
+			{:else}
+				<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+					<table class="min-w-full divide-y divide-slate-200 text-sm">
+						<caption class="sr-only">Riwayat perubahan data ini</caption>
+						<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
+							<tr>
+								<th class="px-4 py-3">Waktu</th>
+								<th class="px-4 py-3">Aksi</th>
+								<th class="px-4 py-3">Pelaku</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-slate-100">
+							{#each history as entry (entry.id)}
+								<tr class="hover:bg-slate-50/70">
+									<td class="px-4 py-2.5 whitespace-nowrap text-slate-700">{dateTimeId(entry.created_at)}</td>
+									<td class="px-4 py-2.5 font-mono text-xs text-slate-900">{entry.action}</td>
+									<td class="px-4 py-2.5 font-mono text-xs text-slate-600">{entry.actor_user_id ?? "-"}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		{:else}
+			{@const child = children.find((candidate) => candidate.table === activeTab) ?? slots.find((candidate) => candidate.table === activeTab)}
+			{@const rows = childRows[activeTab] ?? []}
+			{@const fieldsOfChild = child ? childFields(child) : []}
+			{#if child}
+				{#if childLoading[activeTab]}
+					<LoadingState label={`Memuat ${child.label.toLowerCase()}…`} />
+				{:else if rows.length === 0}
+					<EmptyState
+						title={`Belum ada ${child.label.toLowerCase()}`}
+						description={`${child.label} yang terhubung ke data ini belum ada.`}
+					/>
+				{:else}
+					<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+						<table class="min-w-full divide-y divide-slate-200 text-sm">
+							<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
+								<tr>
+									{#each fieldsOfChild as field (field.name)}
+										<th class="px-4 py-3">{field.label}</th>
+									{/each}
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-slate-100">
+								{#each rows as childRow, index (childRow.id ?? index)}
+									<tr class="hover:bg-slate-50/70">
+										{#each fieldsOfChild as field (field.name)}
+											<td class="px-4 py-2.5 text-slate-800"><TypedCell field={field} row={childRow} /></td>
+										{/each}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			{/if}
+		{/if}
+	</div>
+{/if}
+
+<ActionDialog
+	action={actionDialog?.action ?? null}
+	row={actionDialog?.row ?? null}
+	title={actionDialog && view ? titleOf(view.table, actionDialog.row) : ""}
+	busy={actionBusy}
+	error={actionError}
+	fieldErrors={actionFieldErrors}
+	onSubmit={(values) => void submitAction(values)}
+	onClose={() => {
+		actionDialog = null;
+		actionError = null;
+	}}
+/>
+
+<!-- Menjaga `page` tetap dilacak agar parameter berubah memicu muat ulang; lihat `$effect`. -->
+<span hidden>{page.params.id}</span>

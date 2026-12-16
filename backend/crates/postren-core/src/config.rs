@@ -9,6 +9,7 @@ pub enum AppMode {
     Api,
     Worker,
     Migrate,
+    Seed,
 }
 
 /// Modul dijalankan di dalam proses inti (`embedded`) atau sebagai sidecar
@@ -34,6 +35,7 @@ impl AppMode {
             Ok("api") => Self::Api,
             Ok("worker") => Self::Worker,
             Ok("migrate") => Self::Migrate,
+            Ok("seed") => Self::Seed,
             _ => Self::All,
         }
     }
@@ -72,9 +74,50 @@ pub struct AppConfig {
     /// Direktori soket Unix untuk sidecar (produksi). Kosong = TCP loopback.
     pub module_socket_dir: Option<PathBuf>,
     pub module_artifact_base: Option<String>,
+    /// Kunci publik Ed25519 publisher modul (hex) untuk memverifikasi
+    /// `index.json` bertanda tangan (T-201). Kosong = jalur lama `.sha256`.
+    pub module_artifact_public_key: Option<String>,
     /// Penempatan modul di server lain: `layanan=base_url`, dipisah koma.
     /// Nanti diisi dari registry node oleh modul bridge; hari ini lewat env.
     pub module_nodes: std::collections::HashMap<String, String>,
+    /// T-304: soket agen root. Kosong = operasi modul dilakukan proses gateway
+    /// sendiri (unduh binary + `ProcessRunner`), bukan lewat `postren-agent`.
+    pub agent_socket: Option<PathBuf>,
+    /// T-304: versi paket di repositori offline agen
+    /// (`/var/lib/postren/packages/<versi>`). Kosong = ambil segmen terakhir
+    /// `POSTREN_MODULE_ARTIFACT_BASE`.
+    pub module_package_version: Option<String>,
+    /// T-081: SMTP kanal email. Bila `smtp_host` kosong, kanal email dilewati
+    /// (bukan galat) sehingga instalasi tanpa email tetap berjalan.
+    pub smtp_host: Option<String>,
+    pub smtp_port: u16,
+    pub smtp_username: Option<String>,
+    pub smtp_password: Option<String>,
+    pub smtp_from: String,
+    /// T-081: kunci server FCM (HTTP legacy) untuk kanal push. Kosong = dilewati.
+    pub fcm_server_key: Option<String>,
+    /// T-080: jeda polling scheduler dan masa berlaku kunci job.
+    pub scheduler_interval_secs: u64,
+    pub scheduler_lease_secs: i32,
+    /// T-232: kunci bersama reverse proxy untuk melaporkan status penerbitan
+    /// sertifikat (`POST /api/v1/internal/domain-tls`). Kosong = callback mati.
+    pub proxy_secret: Option<String>,
+    /// T-240: `iss` OIDC dan dasar URL discovery SSO. Kosong = `PUBLIC_APP_URL`.
+    pub sso_issuer: String,
+    /// T-240: kunci penanda tangan Ed25519 (PKCS#8 hex). Kosong = SSO mati (500).
+    pub sso_signing_key: Option<String>,
+    /// T-240: `kid` JWKS. Kosong = 16 karakter pertama SHA-256 kunci publik.
+    pub sso_key_id: Option<String>,
+    /// T-242: klien OAuth Google Workspace (rahasia hanya di env).
+    pub sso_google_client_id: Option<String>,
+    pub sso_google_client_secret: Option<String>,
+    /// T-242: klien OAuth Microsoft Entra.
+    pub sso_microsoft_client_id: Option<String>,
+    pub sso_microsoft_client_secret: Option<String>,
+    /// T-242: tenant Entra (`common`, `organizations`, atau ID tenant).
+    pub sso_microsoft_tenant: String,
+    /// T-242: alihkan seluruh endpoint penyedia ke server uji (CI tanpa internet).
+    pub sso_upstream_base_url: Option<String>,
 }
 
 impl AppConfig {
@@ -165,9 +208,51 @@ impl AppConfig {
             .ok()
             .map(|value| value.trim().trim_end_matches('/').to_string())
             .filter(|value| !value.is_empty());
+        let module_artifact_public_key = env::var("POSTREN_MODULE_ARTIFACT_PUBLIC_KEY")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
 
         let module_nodes =
             parse_module_nodes(&env::var("POSTREN_MODULE_NODES").unwrap_or_default());
+        let agent_socket = optional_env("POSTREN_AGENT_SOCKET").map(PathBuf::from);
+        let module_package_version = optional_env("POSTREN_MODULE_PACKAGE_VERSION");
+
+        let smtp_host = optional_env("SMTP_HOST");
+        let smtp_port = env::var("SMTP_PORT")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or(587);
+        let smtp_username = optional_env("SMTP_USERNAME");
+        let smtp_password = optional_env("SMTP_PASSWORD");
+        let smtp_from = env::var("SMTP_FROM")
+            .unwrap_or_else(|_| "Postren <no-reply@postren.local>".to_string());
+        let fcm_server_key = optional_env("FCM_SERVER_KEY");
+        let scheduler_interval_secs = env::var("SCHEDULER_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(30)
+            .max(1);
+        let scheduler_lease_secs = env::var("SCHEDULER_LEASE_SECS")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(300)
+            .max(30);
+        let proxy_secret = optional_env("POSTREN_PROXY_SECRET");
+        let sso_issuer = env::var("POSTREN_SSO_ISSUER")
+            .or_else(|_| env::var("PUBLIC_APP_URL"))
+            .unwrap_or_else(|_| "http://localhost:5173".to_string());
+        let sso_signing_key = optional_env("POSTREN_SSO_SIGNING_KEY");
+        let sso_key_id = optional_env("POSTREN_SSO_KEY_ID");
+        let sso_google_client_id = optional_env("POSTREN_SSO_GOOGLE_CLIENT_ID");
+        let sso_google_client_secret = optional_env("POSTREN_SSO_GOOGLE_CLIENT_SECRET");
+        let sso_microsoft_client_id = optional_env("POSTREN_SSO_MICROSOFT_CLIENT_ID");
+        let sso_microsoft_client_secret = optional_env("POSTREN_SSO_MICROSOFT_CLIENT_SECRET");
+        let sso_microsoft_tenant = env::var("POSTREN_SSO_MICROSOFT_TENANT")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "common".to_string());
+        let sso_upstream_base_url = optional_env("POSTREN_SSO_UPSTREAM_BASE_URL");
 
         Ok(Self {
             host,
@@ -192,9 +277,37 @@ impl AppConfig {
             module_port_base,
             module_socket_dir,
             module_artifact_base,
+            module_artifact_public_key,
             module_nodes,
+            agent_socket,
+            module_package_version,
+            smtp_host,
+            smtp_port,
+            smtp_username,
+            smtp_password,
+            smtp_from,
+            fcm_server_key,
+            scheduler_interval_secs,
+            scheduler_lease_secs,
+            proxy_secret,
+            sso_issuer,
+            sso_signing_key,
+            sso_key_id,
+            sso_google_client_id,
+            sso_google_client_secret,
+            sso_microsoft_client_id,
+            sso_microsoft_client_secret,
+            sso_microsoft_tenant,
+            sso_upstream_base_url,
         })
     }
+}
+
+fn optional_env(key: &str) -> Option<String> {
+    env::var(key)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 fn parse_module_nodes(raw: &str) -> std::collections::HashMap<String, String> {

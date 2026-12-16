@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mod-higher-ed = { path = "../mod-higher-ed" }
 axum.workspace = true
 chrono.workspace = true
 postren-core.workspace = true

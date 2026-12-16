@@ -1,16 +1,30 @@
 <script lang="ts">
+	// Aktivasi akun undangan — selaras dengan `/demo/activate`.
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { PostrenApiError } from "@postren/api-client";
 	import { activationSchema } from "@postren/schemas";
-	import { ErrorState } from "@postren/ui";
+	import Banner from "../../lib/demo/ui/Banner.svelte";
+	import Button from "../../lib/demo/ui/Button.svelte";
+	import Icon from "../../lib/demo/ui/Icon.svelte";
+	import Progress from "../../lib/demo/ui/Progress.svelte";
 	import { session } from "#lib";
 
 	let token = $state(page.url.searchParams.get("token") ?? "");
 	let password = $state("");
 	let confirm = $state("");
+	let show = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let submitting = $state(false);
+
+	const score = $derived(
+		[
+			password.length >= 8,
+			/[a-z]/.test(password) && /[A-Z]/.test(password),
+			/\d/.test(password),
+			/[^A-Za-z0-9]/.test(password),
+		].filter(Boolean).length,
+	);
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
@@ -18,11 +32,11 @@
 
 		const parsed = activationSchema.safeParse({ password, confirm });
 		if (!parsed.success) {
-			errorMessage = parsed.error.issues[0]?.message ?? "Input tidak valid.";
+			errorMessage = parsed.error.issues[0]?.message ?? "Periksa kembali kata sandi.";
 			return;
 		}
 		if (!token.trim()) {
-			errorMessage = "Tempel tautan/token aktivasi dari admin.";
+			errorMessage = "Tempel token aktivasi dari tautan undangan admin.";
 			return;
 		}
 
@@ -33,10 +47,9 @@
 				password: parsed.data.password,
 			});
 			await session.hydrate();
-			await goto("/apps");
+			await goto("/");
 		} catch (err) {
-			errorMessage =
-				err instanceof PostrenApiError ? err.message : "Gagal terhubung ke server.";
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal terhubung ke server.";
 		} finally {
 			submitting = false;
 		}
@@ -44,67 +57,84 @@
 </script>
 
 <svelte:head>
-	<title>Aktivasi Akun | Postren</title>
+	<title>Aktivasi akun · Postren</title>
 </svelte:head>
 
-<div class="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 md:p-8">
-	<h1 class="text-xl font-bold text-slate-900">Aktivasi Akun</h1>
-	<p class="mt-1 text-sm text-slate-600">
-		Pendaftaran mandiri ditutup. Akun dibuat oleh admin lembaga; aktifkan dengan tautan undangan.
-	</p>
+<div class="grid min-h-svh place-items-center px-4 py-10">
+	<div class="w-full max-w-sm">
+		<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+		<section class="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+			<div>
+				<h1 class="text-lg font-semibold text-slate-900">Aktivasi akun</h1>
+				<p class="mt-1 text-sm text-slate-600">
+					Akun dibuat oleh admin lembaga. Masukkan token undangan dan atur kata sandi baru Anda.
+				</p>
+			</div>
 
-	{#if errorMessage}
-		<div class="mt-4">
-			<ErrorState title="Aktivasi Gagal" message={errorMessage} />
-		</div>
-	{/if}
+			{#if errorMessage}
+				<Banner tone="danger" title="Aktivasi gagal">{errorMessage}</Banner>
+			{/if}
 
-	<form onsubmit={handleSubmit} class="mt-5 space-y-4">
-		<div>
-			<label for="activate-token" class="block text-sm font-medium text-slate-800">Token Aktivasi</label>
-			<input
-				id="activate-token"
-				type="text"
-				bind:value={token}
-				required
-				class="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700"
-			/>
-		</div>
+			<form onsubmit={handleSubmit} class="space-y-3" novalidate>
+				<label class="block text-sm">
+					<span class="mb-1 block font-medium text-slate-800">Token aktivasi</span>
+					<input
+						id="activate-token"
+						type="text"
+						bind:value={token}
+						required
+						placeholder="Tempel token dari tautan undangan"
+						class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 focus:border-teal-700"
+					/>
+				</label>
 
-		<div>
-			<label for="activate-password" class="block text-sm font-medium text-slate-800">
-				Kata Sandi Baru (Min. 8 Karakter)
-			</label>
-			<input
-				id="activate-password"
-				type="password"
-				bind:value={password}
-				required
-				class="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700"
-			/>
-		</div>
+				<label class="block text-sm">
+					<span class="mb-1 block font-medium text-slate-800">Kata sandi baru</span>
+					<span class="flex">
+						<input
+							id="activate-password"
+							type={show ? "text" : "password"}
+							autocomplete="new-password"
+							bind:value={password}
+							required
+							class="min-h-11 w-full rounded-l-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+						/>
+						<button
+							type="button"
+							class="grid w-11 shrink-0 place-items-center rounded-r-md border border-l-0 border-slate-300 text-slate-600 hover:bg-slate-50"
+							aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+							onclick={() => (show = !show)}
+						>
+							<Icon name={show ? "eye-off" : "eye"} size={17} />
+						</button>
+					</span>
+				</label>
 
-		<div>
-			<label for="activate-confirm" class="block text-sm font-medium text-slate-800">Ulangi Kata Sandi</label>
-			<input
-				id="activate-confirm"
-				type="password"
-				bind:value={confirm}
-				required
-				class="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700"
-			/>
-		</div>
+				<Progress
+					value={score}
+					max={4}
+					tone={score >= 3 ? "success" : score >= 2 ? "warning" : "danger"}
+					label="Kekuatan: {['sangat lemah', 'lemah', 'cukup', 'kuat', 'sangat kuat'][score]}"
+				/>
 
-		<button
-			type="submit"
-			disabled={submitting}
-			class="min-h-11 w-full cursor-pointer rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
-		>
-			{submitting ? "Mengaktifkan…" : "Aktifkan Akun"}
-		</button>
-	</form>
+				<label class="block text-sm">
+					<span class="mb-1 block font-medium text-slate-800">Ulangi kata sandi</span>
+					<input
+						id="activate-confirm"
+						type={show ? "text" : "password"}
+						autocomplete="new-password"
+						bind:value={confirm}
+						required
+						class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+					/>
+				</label>
 
-	<p class="mt-4 text-center text-sm text-slate-600">
-		Sudah aktif? <a href="/login" class="font-semibold text-teal-700 hover:underline">Masuk</a>
-	</p>
+				<Button type="submit" variant="primary" full loading={submitting}>Aktifkan akun</Button>
+			</form>
+
+			<p class="border-t border-slate-100 pt-3 text-center text-xs text-slate-600">
+				Akun sudah aktif? <a href="/login" class="font-semibold text-teal-800 hover:underline">Masuk</a>
+			</p>
+		</section>
+	</div>
 </div>

@@ -5,7 +5,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -120,9 +120,11 @@ pub async fn list_websites(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<WebsiteRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {WEBSITE_COLUMNS} FROM cms_websites
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY name LIMIT 50"
     );
     let rows = sqlx::query_as::<_, WebsiteRow>(&sql)
@@ -159,7 +161,7 @@ pub async fn create_website(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cms_websites
+        INSERT INTO m_website.cms_websites
             (id, scope_type, scope_id, name, slug, custom_domain, theme)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (slug) DO NOTHING
@@ -181,7 +183,7 @@ pub async fn create_website(
             "Slug website sudah dipakai lembaga lain.",
         ));
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -212,7 +214,7 @@ pub async fn set_website_status(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "LIVE" {
         let published: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM cms_pages
+            "SELECT id FROM m_website.cms_pages
              WHERE website_id = $1 AND scope_type = $2 AND scope_id = $3
                AND status = 'PUBLISHED' LIMIT 1",
         )
@@ -230,7 +232,7 @@ pub async fn set_website_status(
         }
     }
     let updated = sqlx::query(
-        "UPDATE cms_websites SET status = $1
+        "UPDATE m_website.cms_websites SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -242,7 +244,7 @@ pub async fn set_website_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_website());
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -284,7 +286,7 @@ pub async fn set_domain(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE cms_websites SET custom_domain = $1, ssl_status = $2
+        "UPDATE m_website.cms_websites SET custom_domain = $1, ssl_status = $2
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
     )
     .bind(&domain)
@@ -308,7 +310,7 @@ pub async fn set_domain(
     if updated.rows_affected() == 0 {
         return Err(not_found_website());
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM cms_websites WHERE id = $1");
+    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -342,9 +344,11 @@ pub async fn list_pages(
     auth: AuthContext,
     Path(website_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<PageRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {PAGE_COLUMNS} FROM cms_pages
+        "SELECT {PAGE_COLUMNS} FROM m_website.cms_pages
          WHERE website_id = $1 AND scope_type = $2 AND scope_id = $3
          ORDER BY title LIMIT 200"
     );
@@ -383,7 +387,7 @@ pub async fn create_page(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cms_websites",
+        "m_website.cms_websites",
         website_id,
         scope_type.as_str(),
         scope_id,
@@ -395,7 +399,7 @@ pub async fn create_page(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cms_pages (id, scope_type, scope_id, website_id, slug, title, seo)
+        INSERT INTO m_website.cms_pages (id, scope_type, scope_id, website_id, slug, title, seo)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (website_id, slug) DO NOTHING
         "#,
@@ -416,7 +420,7 @@ pub async fn create_page(
             "Slug halaman sudah dipakai pada website ini.",
         ));
     }
-    let sql = format!("SELECT {PAGE_COLUMNS} FROM cms_pages WHERE id = $1");
+    let sql = format!("SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1");
     let row = sqlx::query_as::<_, PageRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -434,7 +438,7 @@ pub async fn set_page_status(
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE cms_pages
+        "UPDATE m_website.cms_pages
          SET status = $1, published_at = CASE WHEN $1 = 'PUBLISHED' THEN COALESCE(published_at, NOW()) END
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
@@ -450,7 +454,7 @@ pub async fn set_page_status(
             "Halaman tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {PAGE_COLUMNS} FROM cms_pages WHERE id = $1");
+    let sql = format!("SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1");
     let row = sqlx::query_as::<_, PageRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -480,11 +484,13 @@ pub async fn list_blocks(
     auth: AuthContext,
     Path(page_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<BlockRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BlockRow>(
         r#"
         SELECT id, page_id, block_type, content, position, created_at
-        FROM cms_page_blocks
+        FROM m_website.cms_page_blocks
         WHERE page_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY position, created_at LIMIT 200
         "#,
@@ -513,7 +519,15 @@ pub async fn create_block(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !in_scope(&state, "cms_pages", page_id, scope_type.as_str(), scope_id).await? {
+    if !in_scope(
+        &state,
+        "m_website.cms_pages",
+        page_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
         return Err(AppError::not_found(
             "WEB_PAGE_NOT_FOUND",
             "Halaman tidak ditemukan pada ruang kerja ini.",
@@ -522,10 +536,10 @@ pub async fn create_block(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO cms_page_blocks (id, scope_type, scope_id, page_id, block_type, content, position)
+        INSERT INTO m_website.cms_page_blocks (id, scope_type, scope_id, page_id, block_type, content, position)
         VALUES (
             $1, $2, $3, $4, $5, $6,
-            COALESCE($7, (SELECT COALESCE(MAX(position), 0) + 1 FROM cms_page_blocks WHERE page_id = $4))
+            COALESCE($7, (SELECT COALESCE(MAX(position), 0) + 1 FROM m_website.cms_page_blocks WHERE page_id = $4))
         )
         "#,
     )
@@ -541,7 +555,7 @@ pub async fn create_block(
     let row = sqlx::query_as::<_, BlockRow>(
         r#"
         SELECT id, page_id, block_type, content, position, created_at
-        FROM cms_page_blocks WHERE id = $1
+        FROM m_website.cms_page_blocks WHERE id = $1
         "#,
     )
     .bind(id)
@@ -576,11 +590,13 @@ pub async fn list_categories(
     auth: AuthContext,
     Query(query): Query<BlogQuery>,
 ) -> Result<Json<ApiResponse<Vec<CategoryRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, website_id, name, slug, created_at
-        FROM cms_blog_categories
+        FROM m_blog.cms_blog_categories
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR website_id = $3)
         ORDER BY name LIMIT 100
@@ -619,7 +635,7 @@ pub async fn create_category(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cms_websites",
+        "m_website.cms_websites",
         req.website_id,
         scope_type.as_str(),
         scope_id,
@@ -631,7 +647,7 @@ pub async fn create_category(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cms_blog_categories (id, scope_type, scope_id, website_id, name, slug)
+        INSERT INTO m_blog.cms_blog_categories (id, scope_type, scope_id, website_id, name, slug)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (website_id, slug) DO NOTHING
         "#,
@@ -654,7 +670,7 @@ pub async fn create_category(
     let row = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, website_id, name, slug, created_at
-        FROM cms_blog_categories WHERE id = $1
+        FROM m_blog.cms_blog_categories WHERE id = $1
         "#,
     )
     .bind(id)
@@ -701,6 +717,8 @@ pub async fn list_posts(
     auth: AuthContext,
     Query(query): Query<PostQuery>,
 ) -> Result<Json<ApiResponse<Vec<PostRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let status = match query.status.as_deref() {
         Some(value) => Some(allowed(
@@ -711,7 +729,7 @@ pub async fn list_posts(
         None => None,
     };
     let sql = format!(
-        "SELECT {POST_COLUMNS} FROM cms_blog_posts
+        "SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR website_id = $3)
            AND ($4::text IS NULL OR status = $4)
@@ -760,7 +778,7 @@ pub async fn create_post(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "cms_websites",
+        "m_website.cms_websites",
         req.website_id,
         scope_type.as_str(),
         scope_id,
@@ -772,7 +790,7 @@ pub async fn create_post(
     if let Some(category_id) = req.category_id
         && !in_scope(
             &state,
-            "cms_blog_categories",
+            "m_blog.cms_blog_categories",
             category_id,
             scope_type.as_str(),
             scope_id,
@@ -787,7 +805,7 @@ pub async fn create_post(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cms_blog_posts
+        INSERT INTO m_blog.cms_blog_posts
             (id, scope_type, scope_id, website_id, category_id, title, slug, excerpt, body)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (website_id, slug) DO NOTHING
@@ -811,7 +829,7 @@ pub async fn create_post(
             "Slug artikel sudah dipakai pada website ini.",
         ));
     }
-    let sql = format!("SELECT {POST_COLUMNS} FROM cms_blog_posts WHERE id = $1");
+    let sql = format!("SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1");
     let row = sqlx::query_as::<_, PostRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -829,7 +847,7 @@ pub async fn set_post_status(
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "ARCHIVED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE cms_blog_posts
+        "UPDATE m_blog.cms_blog_posts
          SET status = $1, published_at = CASE WHEN $1 = 'PUBLISHED' THEN COALESCE(published_at, NOW()) END
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
@@ -845,7 +863,7 @@ pub async fn set_post_status(
             "Artikel tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {POST_COLUMNS} FROM cms_blog_posts WHERE id = $1");
+    let sql = format!("SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1");
     let row = sqlx::query_as::<_, PostRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -874,7 +892,7 @@ pub async fn public_website(
     Path(slug): Path<String>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     let website = sqlx::query_as::<_, PublicWebsiteRow>(
-        "SELECT id, name, slug, theme FROM cms_websites
+        "SELECT id, name, slug, theme FROM m_website.cms_websites
          WHERE slug = $1 AND status = 'LIVE' LIMIT 1",
     )
     .bind(slug.trim())
@@ -894,8 +912,8 @@ pub async fn public_website(
                    ) FILTER (WHERE b.id IS NOT NULL),
                    '[]'::jsonb
                ) AS blocks
-        FROM cms_pages p
-        LEFT JOIN cms_page_blocks b ON b.page_id = p.id
+        FROM m_website.cms_pages p
+        LEFT JOIN m_website.cms_page_blocks b ON b.page_id = p.id
         WHERE p.website_id = $1 AND p.status = 'PUBLISHED'
         GROUP BY p.id
         ORDER BY p.title
@@ -927,8 +945,8 @@ pub async fn public_posts(
     let rows = sqlx::query_as::<_, PublicPost>(
         r#"
         SELECT p.slug, p.title, p.excerpt, p.published_at
-        FROM cms_blog_posts p
-        JOIN cms_websites w ON w.id = p.website_id
+        FROM m_blog.cms_blog_posts p
+        JOIN m_website.cms_websites w ON w.id = p.website_id
         WHERE w.slug = $1 AND w.status = 'LIVE' AND p.status = 'PUBLISHED'
         ORDER BY p.published_at DESC NULLS LAST LIMIT 50
         "#,
@@ -955,8 +973,8 @@ pub async fn public_post(
     let row = sqlx::query_as::<_, PublicPostDetail>(
         r#"
         SELECT p.slug, p.title, p.excerpt, p.body, p.published_at
-        FROM cms_blog_posts p
-        JOIN cms_websites w ON w.id = p.website_id
+        FROM m_blog.cms_blog_posts p
+        JOIN m_website.cms_websites w ON w.id = p.website_id
         WHERE w.slug = $1 AND w.status = 'LIVE'
           AND p.slug = $2 AND p.status = 'PUBLISHED'
         LIMIT 1

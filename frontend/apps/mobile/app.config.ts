@@ -17,6 +17,23 @@ const projectId =
   process.env.EAS_PROJECT_ID?.trim() ||
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
 
+// T-272: sertifikat kode penanda tangan pembaruan (PEM) diberikan operator lewat
+// berkas; tanpa itu pembaruan OTA tidak wajib bertanda tangan.
+const updatesCertificate = process.env.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE?.trim();
+const updatesKeyId = process.env.EXPO_UPDATES_CODE_SIGNING_KEY_ID?.trim() || "main";
+
+// T-273: gabungan kapabilitas native yang dibangun untuk merek ini. Nilai ini
+// dilaporkan klien ke `/mobile/bootstrap` saat negosiasi fitur.
+function mobileCapabilities(): string[] {
+  const raw = process.env.EXPO_PUBLIC_MOBILE_CAPABILITIES?.trim() || "camera,location";
+  const values: string[] = [];
+  for (const value of raw.split(",")) {
+    const normalized = value.trim().toLowerCase();
+    if (normalized && !values.includes(normalized)) values.push(normalized);
+  }
+  return values;
+}
+
 function withReleaseConfig(
   cfg: ExpoConfig,
   primaryColor: string,
@@ -50,20 +67,34 @@ function withReleaseConfig(
       },
     ]);
   }
+  const updates: NonNullable<ExpoConfig["updates"]> = {
+    ...(projectId
+      ? {
+          url: `https://u.expo.dev/${projectId}`,
+          checkAutomatically: "ON_LOAD" as const,
+          fallbackToCacheTimeout: 0,
+        }
+      : {}),
+    ...(updatesCertificate
+      ? {
+          codeSigningCertificate: updatesCertificate,
+          codeSigningMetadata: {
+            keyid: updatesKeyId,
+            alg: "rsa-v1_5-sha256" as const,
+          },
+        }
+      : {}),
+  };
   return {
     ...cfg,
     plugins,
     runtimeVersion: { policy: "appVersion" },
-    ...(projectId
-      ? {
-          updates: {
-            url: `https://u.expo.dev/${projectId}`,
-            checkAutomatically: "ON_LOAD",
-            fallbackToCacheTimeout: 0,
-          },
-          extra: { ...cfg.extra, eas: { projectId } },
-        }
-      : {}),
+    ...(projectId || updatesCertificate ? { updates } : {}),
+    extra: {
+      ...cfg.extra,
+      mobileCapabilities: mobileCapabilities(),
+      ...(projectId ? { eas: { projectId } } : {}),
+    },
   };
 }
 

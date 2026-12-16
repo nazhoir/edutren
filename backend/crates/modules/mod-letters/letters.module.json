@@ -1,0 +1,128 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "letters",
+  "name": {
+    "id": "Letters & Permits"
+  },
+  "summary": {
+    "id": "Pembuat surat resmi, SK, & surat perizinan otomatis"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "governance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "sign"
+      },
+      {
+        "module": "approvals"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "letters",
+    "service": "mod-letters",
+    "routes": [
+      {
+        "prefix": "letters",
+        "guard": "letters"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_letters",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "ltr_dispositions",
+        "pii": "personal"
+      },
+      {
+        "name": "ltr_incoming",
+        "pii": "none"
+      },
+      {
+        "name": "ltr_requests",
+        "pii": "personal"
+      },
+      {
+        "name": "ltr_templates",
+        "pii": "none"
+      },
+      {
+        "name": "mod_letters",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [
+      "mod_letters"
+    ],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/letters.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "letters.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "letters.letter_process",
+      "description": "Memproses persuratan modul."
+    },
+    {
+      "key": "letters.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "letters.read",
+      "description": "Membaca data SDM modul."
+    },
+    {
+      "key": "letters.write",
+      "description": "Menulis data SDM modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

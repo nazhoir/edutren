@@ -1,0 +1,42 @@
+{
+  "events": {
+    "approvals.request.decided.v1": {
+      "sha256": "f6b9232d1e77082f4a30c756bce5b102b9d2fbf9ce1d1b14232d1ae4047d22b3",
+      "required": [
+        "entity_id",
+        "module",
+        "requester_id",
+        "stage"
+      ],
+      "types": {
+        "decision": "[\"string\", \"null\"]",
+        "entity_id": "\"string\"",
+        "foundation_id": "[\"string\", \"null\"]",
+        "institution_id": "[\"string\", \"null\"]",
+        "module": "\"string\"",
+        "note": "[\"string\", \"null\"]",
+        "requester_id": "\"string\"",
+        "stage": "\"string\""
+      }
+    },
+    "approvals.request.submitted.v1": {
+      "sha256": "f6b9232d1e77082f4a30c756bce5b102b9d2fbf9ce1d1b14232d1ae4047d22b3",
+      "required": [
+        "entity_id",
+        "module",
+        "requester_id",
+        "stage"
+      ],
+      "types": {
+        "decision": "[\"string\", \"null\"]",
+        "entity_id": "\"string\"",
+        "foundation_id": "[\"string\", \"null\"]",
+        "institution_id": "[\"string\", \"null\"]",
+        "module": "\"string\"",
+        "note": "[\"string\", \"null\"]",
+        "requester_id": "\"string\"",
+        "stage": "\"string\""
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Utc;
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
@@ -17,6 +17,30 @@ use postren_shared::{
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+pub mod crud_effects;
+
+/// Port baca (T-222c): status permintaan persetujuan pada ruang kerja itu.
+/// Modul lain tidak membaca `mod_approval_requests` langsung.
+pub async fn request_status<'e, E>(
+    executor: E,
+    approval_id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<Option<String>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT status FROM m_approvals.mod_approval_requests
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(approval_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateRequest {
@@ -190,6 +214,12 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
         "Persetujuan Pembatalan/Credit Note Tagihan",
         &["INSTITUTION_ADMIN"],
     ),
+    (
+        "pos",
+        "POS_VOID",
+        "Persetujuan Void Penjualan POS",
+        &["INSTITUTION_ADMIN"],
+    ),
 ];
 
 /// Kategori default untuk `module_code`, bila ada.
@@ -213,7 +243,7 @@ async fn ensure_default_category(
     };
     let category_id: Uuid = sqlx::query_scalar(
         r#"
-        INSERT INTO mod_approval_categories (id, scope_type, scope_id, code, name)
+        INSERT INTO m_approvals.mod_approval_categories (id, scope_type, scope_id, code, name)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (scope_id, code) DO UPDATE SET name = EXCLUDED.name
         RETURNING id
@@ -230,7 +260,7 @@ async fn ensure_default_category(
         let step_order = i32::try_from(index + 1).unwrap_or(1);
         sqlx::query(
             r#"
-            INSERT INTO mod_approval_steps (id, category_id, step_order, approver_role)
+            INSERT INTO m_approvals.mod_approval_steps (id, category_id, step_order, approver_role)
             VALUES ($1, $2, $3, $4)
             ON CONFLICT (category_id, step_order) DO NOTHING
             "#,
@@ -245,35 +275,50 @@ async fn ensure_default_category(
     Ok(Some(category_id))
 }
 
+/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ApprovalRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
+) -> Result<Json<postren_shared::PaginatedResponse<ApprovalRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::SelfService])?;
+
+    let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM mod_approval_requests
+        FROM m_approvals.mod_approval_requests
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR id < $3)
+        ORDER BY id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 pub async fn list_categories(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CategoryWithSteps>>>, AppError> {
+    require_read_permission(&auth, &[Permission::SelfService])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let categories = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, scope_type, scope_id, code, name, min_amount_minor
-        FROM mod_approval_categories
+        FROM m_approvals.mod_approval_categories
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY code LIMIT 200
         "#,
@@ -285,8 +330,8 @@ pub async fn list_categories(
     let steps = sqlx::query_as::<_, StepRow>(
         r#"
         SELECT s.id, s.category_id, s.step_order, s.approver_role
-        FROM mod_approval_steps s
-        JOIN mod_approval_categories c ON c.id = s.category_id
+        FROM m_approvals.mod_approval_steps s
+        JOIN m_approvals.mod_approval_categories c ON c.id = s.category_id
         WHERE c.scope_type = $1 AND c.scope_id = $2
         ORDER BY s.step_order
         "#,
@@ -343,7 +388,7 @@ pub async fn create_category(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let existing: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_approval_categories WHERE scope_id = $1 AND code = $2",
+        "SELECT id FROM m_approvals.mod_approval_categories WHERE scope_id = $1 AND code = $2",
     )
     .bind(scope_id)
     .bind(code)
@@ -361,7 +406,7 @@ pub async fn create_category(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
-        INSERT INTO mod_approval_categories
+        INSERT INTO m_approvals.mod_approval_categories
             (id, scope_type, scope_id, code, name, min_amount_minor)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
@@ -377,7 +422,7 @@ pub async fn create_category(
     for step in &req.steps {
         sqlx::query(
             r#"
-            INSERT INTO mod_approval_steps (id, category_id, step_order, approver_role)
+            INSERT INTO m_approvals.mod_approval_steps (id, category_id, step_order, approver_role)
             VALUES ($1, $2, $3, $4)
             "#,
         )
@@ -393,7 +438,7 @@ pub async fn create_category(
     let category = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, scope_type, scope_id, code, name, min_amount_minor
-        FROM mod_approval_categories WHERE id = $1
+        FROM m_approvals.mod_approval_categories WHERE id = $1
         "#,
     )
     .bind(id)
@@ -402,7 +447,7 @@ pub async fn create_category(
     let steps = sqlx::query_as::<_, StepRow>(
         r#"
         SELECT id, category_id, step_order, approver_role
-        FROM mod_approval_steps WHERE category_id = $1 ORDER BY step_order
+        FROM m_approvals.mod_approval_steps WHERE category_id = $1 ORDER BY step_order
         "#,
     )
     .bind(id)
@@ -462,7 +507,7 @@ pub async fn issue_request_with_category(
         Some(code) => {
             let found: Option<(Uuid, i64)> = sqlx::query_as(
                 r#"
-                SELECT id, min_amount_minor FROM mod_approval_categories
+                SELECT id, min_amount_minor FROM m_approvals.mod_approval_categories
                 WHERE scope_type = $1 AND scope_id = $2 AND code = $3
                 "#,
             )
@@ -488,7 +533,7 @@ pub async fn issue_request_with_category(
 
     sqlx::query(
         r#"
-        INSERT INTO mod_approval_requests
+        INSERT INTO m_approvals.mod_approval_requests
             (id, scope_type, scope_id, module_code, entity_id, stage, requester_id, category_id, current_step)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
         "#,
@@ -518,6 +563,35 @@ pub async fn issue_request_with_category(
         },
     )
     .await?;
+
+    // T-081: approver tahap pertama menerima notifikasi (in-app/email/push).
+    let approver_role: Option<String> = sqlx::query_scalar(
+        "SELECT approver_role FROM m_approvals.mod_approval_steps
+         WHERE category_id = $1 ORDER BY step_order LIMIT 1",
+    )
+    .bind(category_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let mut vars = serde_json::Map::new();
+    vars.insert("stage".into(), serde_json::json!(stage.trim()));
+    vars.insert("module".into(), serde_json::json!(module_code));
+    postren_core::notifications::publish(
+        &mut tx,
+        postren_core::notifications::NotifyEvent {
+            scope_type,
+            scope_id,
+            user_id: None,
+            role_code: Some(approver_role.as_deref().unwrap_or("INSTITUTION_ADMIN")),
+            audience: "admin",
+            kind: "ACTION",
+            event_code: "approval.request.created",
+            link: Some(&format!("/approvals/{id}")),
+            dedupe_key: Some(&format!("approval-created:{id}")),
+            vars,
+        },
+    )
+    .await?;
+
     tx.commit().await?;
     Ok(id)
 }
@@ -541,7 +615,7 @@ pub async fn create(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1
         "#,
     )
     .bind(id)
@@ -587,7 +661,7 @@ pub async fn decide_request(
     let approval: Option<ApprovalState> = sqlx::query_as::<_, ApprovalState>(
         r#"
         SELECT status, category_id, current_step, requester_id, module_code, entity_id, stage
-        FROM mod_approval_requests
+        FROM m_approvals.mod_approval_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -615,7 +689,7 @@ pub async fn decide_request(
             let steps = sqlx::query_as::<_, StepRow>(
                 r#"
                 SELECT id, category_id, step_order, approver_role
-                FROM mod_approval_steps WHERE category_id = $1 ORDER BY step_order
+                FROM m_approvals.mod_approval_steps WHERE category_id = $1 ORDER BY step_order
                 "#,
             )
             .bind(category_id)
@@ -639,7 +713,7 @@ pub async fn decide_request(
 
     sqlx::query(
         r#"
-        UPDATE mod_approval_requests
+        UPDATE m_approvals.mod_approval_requests
         SET status = $1, decision_note = $2, decided_by = $3, decided_at = NOW(), current_step = $4
         WHERE id = $5 AND scope_type = $6 AND scope_id = $7
         "#,
@@ -677,8 +751,20 @@ pub async fn decide_request(
     )
     .await?;
 
+    // Perubahan CRUD generik (ber-`payload`) diterapkan di atas, bukan lewat worker;
+    // event outbox hanya untuk aksi modul sumber yang punya handler keputusan.
+    let staged = sqlx::query_scalar::<_, bool>(
+        "SELECT payload IS NOT NULL FROM m_approvals.mod_approval_requests
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .unwrap_or(false);
     // Hanya hasil akhir yang diberitahukan ke modul sumber (T-031).
-    if status == "APPROVED" || status == "REJECTED" {
+    if !staged && (status == "APPROVED" || status == "REJECTED") {
         ApprovalBridge::enqueue(
             &mut tx,
             &ApprovalEnvelope {
@@ -694,18 +780,108 @@ pub async fn decide_request(
         )
         .await?;
     }
+
+    // T-081: pemohon menerima notifikasi setiap keputusan tahap.
+    let mut vars = serde_json::Map::new();
+    vars.insert("stage".into(), serde_json::json!(approval.stage));
+    vars.insert("module".into(), serde_json::json!(approval.module_code));
+    vars.insert("status".into(), serde_json::json!(status));
+    postren_core::notifications::publish(
+        &mut tx,
+        postren_core::notifications::NotifyEvent {
+            scope_type,
+            scope_id,
+            user_id: Some(approval.requester_id),
+            role_code: None,
+            audience: "admin",
+            kind: "INFO",
+            event_code: "approval.request.decided",
+            link: Some(&format!("/approvals/{id}")),
+            dedupe_key: Some(&format!("approval-decided:{id}:{status}:{current_step}")),
+            vars,
+        },
+    )
+    .await?;
+
     tx.commit().await?;
+
+    // Perubahan CRUD generik yang ditahan (`202`) diterapkan setelah keputusan tercatat.
+    // Bila penerapan gagal, permintaan sudah APPROVED; pengguna dapat mengubah ulang
+    // (perubahan idempoten per id) atau membatalkan lewat alur modulnya. Efeknya tetap
+    // atomik di dalam transaksi `apply_staged_change`.
+    if staged && status == "APPROVED" {
+        let _ = apply_crud_effect(state, auth, id, decision).await?;
+    }
 
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1
         "#,
     )
     .bind(id)
     .fetch_one(&state.pool)
     .await?;
     Ok(row)
+}
+
+/// Terapkan perubahan CRUD generik yang ditahan pada permintaan approval.
+///
+/// Mengembalikan `Some(applied)` bila permintaan berasal dari jalur generik
+/// (`payload` terisi), `None` untuk permintaan modul lain. Pemohon asli dipakai
+/// sebagai pelaku agar audit mencatat orang yang mengajukan, bukan approver.
+async fn apply_crud_effect(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    decision: &str,
+) -> Result<Option<bool>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let Some((module_code, entity_id, action, payload, requester_id)) = sqlx::query_as::<
+        _,
+        (
+            String,
+            Uuid,
+            Option<String>,
+            Option<serde_json::Value>,
+            Uuid,
+        ),
+    >(
+        r#"
+            SELECT module_code, entity_id, action, payload, requester_id
+            FROM m_approvals.mod_approval_requests
+            WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+            "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let (Some(action), Some(payload)) = (action, payload) else {
+        return Ok(None);
+    };
+    let Some(table) = payload.get("table").and_then(serde_json::Value::as_str) else {
+        return Ok(None);
+    };
+    if decision != "APPROVED" {
+        return Ok(Some(false));
+    }
+    let actor = AuthContext::system(requester_id, auth.foundation_id, auth.institution_id);
+    let applied = crud_effects::apply_staged_change(
+        state,
+        &actor,
+        &module_code,
+        table,
+        &action,
+        entity_id,
+        &payload,
+    )
+    .await?;
+    Ok(Some(applied))
 }
 
 /// T-034: pemohon membatalkan permintaan yang belum diputuskan.
@@ -719,7 +895,7 @@ pub async fn cancel(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let current: Option<String> = sqlx::query_scalar(
         r#"
-        SELECT status FROM mod_approval_requests
+        SELECT status FROM m_approvals.mod_approval_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND requester_id = $4
         FOR UPDATE
         "#,
@@ -741,7 +917,7 @@ pub async fn cancel(
     };
     sqlx::query(
         r#"
-        UPDATE mod_approval_requests SET status = 'CANCELLED'
+        UPDATE m_approvals.mod_approval_requests SET status = 'CANCELLED'
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -770,7 +946,7 @@ pub async fn cancel(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_approvals.mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -792,7 +968,7 @@ pub async fn resubmit(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let found: Option<(String, Uuid)> = sqlx::query_as(
         r#"
-        SELECT status, requester_id FROM mod_approval_requests
+        SELECT status, requester_id FROM m_approvals.mod_approval_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -821,7 +997,7 @@ pub async fn resubmit(
 
     sqlx::query(
         r#"
-        UPDATE mod_approval_requests
+        UPDATE m_approvals.mod_approval_requests
         SET status = 'PENDING', current_step = 1, decision_note = NULL,
             decided_by = NULL, decided_at = NULL
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
@@ -852,7 +1028,7 @@ pub async fn resubmit(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1
         "#,
     )
     .bind(id)

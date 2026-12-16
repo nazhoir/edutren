@@ -1,0 +1,268 @@
+//! T-092: mesin jurnal otomatis lintas modul.
+//!
+//! Modul sumber memanggil [`post_journal_in_tx`] di dalam transaksi tenant yang
+//! sama dengan transaksi bisnisnya. Akun ditentukan dari pemetaan per ruang kerja
+//! (`mod_journal_account_mappings`); bila pemetaan belum lengkap, jurnal dilewati
+//! agar pencatatan bisnis tidak gagal. Satu sumber hanya menghasilkan satu jurnal
+//! (`mod_journal_sources`), dan koreksi memakai jurnal balik (BR-FIN-01).
+
+use std::collections::HashMap;
+
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::{AppError, SequenceNumberEngine};
+
+/// Satu baris jurnal yang merujuk kunci pemetaan akun ruang kerja.
+#[derive(Debug, Clone, Copy)]
+pub struct JournalEntryLine<'a> {
+    pub mapping_key: &'a str,
+    pub debit_minor: i64,
+    pub credit_minor: i64,
+}
+
+/// Jumlah debit dan kredit harus sama, positif, dan minimal dua baris.
+pub fn lines_balanced(lines: &[JournalEntryLine<'_>]) -> Option<i64> {
+    if lines.len() < 2 {
+        return None;
+    }
+    if lines
+        .iter()
+        .any(|line| line.debit_minor < 0 || line.credit_minor < 0)
+    {
+        return None;
+    }
+    let debit: i64 = lines.iter().map(|line| line.debit_minor).sum();
+    let credit: i64 = lines.iter().map(|line| line.credit_minor).sum();
+    if debit == credit && debit > 0 {
+        Some(debit)
+    } else {
+        None
+    }
+}
+
+/// Mencatat jurnal seimbang untuk satu sumber bisnis. Idempoten per
+/// `(scope, source_type, source_id)`; mengembalikan `None` bila total nol atau
+/// pemetaan akun belum lengkap.
+#[allow(clippy::too_many_arguments)]
+pub async fn post_journal_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    source_type: &str,
+    source_id: Uuid,
+    description: &str,
+    lines: &[JournalEntryLine<'_>],
+) -> Result<Option<Uuid>, AppError> {
+    let Some(total) = lines_balanced(lines) else {
+        if lines
+            .iter()
+            .all(|line| line.debit_minor == 0 && line.credit_minor == 0)
+        {
+            return Ok(None);
+        }
+        return Err(AppError::bad_request(
+            "UNBALANCED_JOURNAL",
+            "Jurnal otomatis harus seimbang dan bernilai positif.",
+        ));
+    };
+    let _ = total;
+
+    let lock_key = format!("journal:{scope_type}:{scope_id}:{source_type}:{source_id}");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(&lock_key)
+        .execute(&mut **tx)
+        .await?;
+
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT journal_id FROM m_accounting.mod_journal_sources
+         WHERE scope_type = $1 AND scope_id = $2 AND source_type = $3 AND source_id = $4",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(source_type)
+    .bind(source_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if existing.is_some() {
+        return Ok(existing);
+    }
+
+    let keys: Vec<&str> = lines.iter().map(|line| line.mapping_key).collect();
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT mapping_key, account_id FROM m_accounting.mod_journal_account_mappings
+         WHERE scope_type = $1 AND scope_id = $2 AND mapping_key = ANY($3)",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(&keys)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mappings: HashMap<String, Uuid> = rows.into_iter().collect();
+    let mut resolved = Vec::with_capacity(lines.len());
+    for line in lines {
+        let Some(account_id) = mappings.get(line.mapping_key).copied() else {
+            tracing::debug!(
+                %scope_id,
+                mapping_key = line.mapping_key,
+                source_type,
+                "jurnal otomatis dilewati: pemetaan akun belum ada"
+            );
+            return Ok(None);
+        };
+        resolved.push((account_id, line.debit_minor, line.credit_minor));
+    }
+
+    let journal_id = Uuid::now_v7();
+    let number = SequenceNumberEngine::next_formatted(&mut *tx, scope_id, "journal", "JRN").await?;
+    sqlx::query(
+        "INSERT INTO m_accounting.mod_journals (id, scope_type, scope_id, journal_number, description)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(journal_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(&number)
+    .bind(description)
+    .execute(&mut **tx)
+    .await?;
+    for (account_id, debit_minor, credit_minor) in resolved {
+        sqlx::query(
+            "INSERT INTO m_accounting.mod_journal_lines
+                (id, journal_id, account_id, debit_minor, credit_minor)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(journal_id)
+        .bind(account_id)
+        .bind(debit_minor)
+        .bind(credit_minor)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO m_accounting.mod_journal_sources
+            (id, scope_type, scope_id, source_type, source_id, journal_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (scope_type, scope_id, source_type, source_id) DO NOTHING",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(source_type)
+    .bind(source_id)
+    .bind(journal_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(Some(journal_id))
+}
+
+/// Membuat jurnal balik untuk jurnal terposting. Mengembalikan `None` bila
+/// jurnal sudah dibalik atau tidak ada di ruang kerja tersebut.
+pub async fn reverse_journal_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    journal_id: Uuid,
+    description: &str,
+) -> Result<Option<Uuid>, AppError> {
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM m_accounting.mod_journals
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(journal_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if status.as_deref() != Some("POSTED") {
+        return Ok(None);
+    }
+    let reversal_id = Uuid::now_v7();
+    let number = SequenceNumberEngine::next_formatted(&mut *tx, scope_id, "journal", "JRN").await?;
+    sqlx::query(
+        "INSERT INTO m_accounting.mod_journals
+            (id, scope_type, scope_id, journal_number, description, reverses_journal_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(reversal_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(&number)
+    .bind(description)
+    .bind(journal_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO m_accounting.mod_journal_lines
+            (id, journal_id, account_id, debit_minor, credit_minor)
+         SELECT gen_random_uuid(), $1, account_id, credit_minor, debit_minor
+         FROM m_accounting.mod_journal_lines WHERE journal_id = $2",
+    )
+    .bind(reversal_id)
+    .bind(journal_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE m_accounting.mod_journals SET status = 'REVERSED', reversed_by_journal_id = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(reversal_id)
+    .bind(journal_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(Some(reversal_id))
+}
+
+/// Membalik jurnal milik satu sumber bisnis (mis. saat penjualan di-void).
+pub async fn reverse_source_journal_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    source_type: &str,
+    source_id: Uuid,
+    description: &str,
+) -> Result<Option<Uuid>, AppError> {
+    let journal_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT journal_id FROM m_accounting.mod_journal_sources
+         WHERE scope_type = $1 AND scope_id = $2 AND source_type = $3 AND source_id = $4",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(source_type)
+    .bind(source_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(journal_id) = journal_id else {
+        return Ok(None);
+    };
+    reverse_journal_in_tx(tx, scope_type, scope_id, journal_id, description).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(debit: i64, credit: i64) -> JournalEntryLine<'static> {
+        JournalEntryLine {
+            mapping_key: "CASH",
+            debit_minor: debit,
+            credit_minor: credit,
+        }
+    }
+
+    #[test]
+    fn balanced_lines_pass() {
+        assert_eq!(lines_balanced(&[line(100, 0), line(0, 100)]), Some(100));
+        assert_eq!(lines_balanced(&[line(0, 0), line(0, 0)]), None);
+    }
+
+    #[test]
+    fn unbalanced_or_negative_lines_fail() {
+        assert_eq!(lines_balanced(&[line(100, 0), line(0, 90)]), None);
+        assert_eq!(lines_balanced(&[line(100, 0)]), None);
+        assert_eq!(lines_balanced(&[line(-100, 0), line(0, -100)]), None);
+    }
+}

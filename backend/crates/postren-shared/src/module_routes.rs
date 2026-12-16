@@ -49,6 +49,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-assets",
     "mod-attendance",
     "mod-boarding",
+    "mod-courses",
     "mod-cbt",
     "mod-counseling",
     "mod-elearning",
@@ -75,6 +76,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-time-off",
     "mod-wallet",
     "mod-website",
+    "mod-federation",
 ];
 
 pub const MODULE_ROUTES: &[ModuleRoute] = &[
@@ -135,6 +137,7 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     route("industry", "mod-industry", ModuleCode::Industry, false),
     route("library", "mod-library", ModuleCode::Library, false),
     route("boarding", "mod-boarding", ModuleCode::Boarding, false),
+    route("courses", "mod-courses", ModuleCode::Courses, false),
     route("website", "mod-website", ModuleCode::Website, false),
     route("blog", "mod-website", ModuleCode::Blog, false),
     route(
@@ -152,12 +155,36 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     route("journal", "mod-journal", ModuleCode::Journal, false),
     route("qa", "mod-qa", ModuleCode::QualityAssurance, false),
     route("lppm", "mod-qa", ModuleCode::LppmActivities, false),
+    route(
+        "federation",
+        "mod-federation",
+        ModuleCode::Federation,
+        false,
+    ),
     // Modul PT memakai guard modul akademik karena tabelnya bergantung pada
     // akademik; tidak ada ModuleCode tersendiri untuk prefix ini.
     route("higher_ed", "mod-higher-ed", ModuleCode::Academic, false),
     public("websites", "mod-website"),
     public("repository", "mod-repository"),
+    public("federation", "mod-federation"),
 ];
+
+/// Modul yang dilayani sebuah layanan (satu binary bisa memuat beberapa modul).
+pub fn service_modules(service: &str) -> Vec<ModuleCode> {
+    MODULE_ROUTES
+        .iter()
+        .filter(|route| route.service == service)
+        .filter_map(|route| route.guard)
+        .collect()
+}
+
+/// Nama tampilan layanan: nama modul pertamanya, atau nama binary bila publik.
+pub fn service_display_name(service: &str) -> &str {
+    service_modules(service)
+        .first()
+        .map(|module| module.manifest().name)
+        .unwrap_or(service)
+}
 
 /// Offset port sidecar untuk sebuah layanan (port dasar + offset).
 pub fn service_port_offset(service: &str) -> Option<u16> {

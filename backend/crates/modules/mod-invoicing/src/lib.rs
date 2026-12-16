@@ -1,10 +1,14 @@
+pub mod gateway;
+pub mod parent;
+pub use gateway::public_router;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
     http::HeaderMap,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -67,10 +71,78 @@ pub struct LedgerRow {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
+        .route("/export", get(export_invoices))
+        .route("/payment-channels", get(payment_channels_handler))
         .route("/{id}/ledger", get(ledger))
         .route("/{id}/pay", post(pay))
         .route("/{id}/void", post(void_invoice))
         .route("/{id}/credit-notes", post(credit_note))
+        .route("/{id}/gateway-charge", post(create_gateway_charge))
+        .route("/parent-invoices", post(create_parent_invoice))
+        .route("/parent-invoices/{id}/pay", post(pay_parent_invoice))
+}
+
+async fn create_gateway_charge(
+    state: State<AppState>,
+    auth: AuthContext,
+    id: Path<Uuid>,
+    req: Json<gateway::ChargeRequest>,
+) -> Result<Json<ApiResponse<gateway::ChargeRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    gateway::create_gateway_charge(state, auth, id, req).await
+}
+
+async fn create_parent_invoice(
+    state: State<AppState>,
+    auth: AuthContext,
+    req: Json<parent::ParentInvoiceRequest>,
+) -> Result<Json<ApiResponse<parent::ParentInvoiceDto>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    parent::create_parent_invoice(state, auth, req).await
+}
+
+async fn pay_parent_invoice(
+    state: State<AppState>,
+    auth: AuthContext,
+    id: Path<Uuid>,
+    headers: HeaderMap,
+    req: Json<PayRequest>,
+) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    parent::pay_parent_invoice(state, auth, id, headers, req).await
+}
+
+#[derive(Debug, Serialize)]
+pub struct PaymentChannelsDto {
+    pub channels: Vec<&'static str>,
+    /// Kanal yang butuh penyedia `payments.gateway`; kosong di UI, bukan galat.
+    pub unavailable: Vec<&'static str>,
+}
+
+/// T-245: kanal pembayaran mengikuti modul penyedia kapabilitas `payments.gateway`.
+pub fn payment_channels(has_gateway: bool) -> PaymentChannelsDto {
+    let mut channels = vec!["CASH", "WALLET"];
+    let mut unavailable = Vec::new();
+    if has_gateway {
+        channels.extend(["VA", "QRIS"]);
+    } else {
+        unavailable.extend(["VA", "QRIS"]);
+    }
+    PaymentChannelsDto {
+        channels,
+        unavailable,
+    }
+}
+
+pub async fn payment_channels_handler(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<PaymentChannelsDto>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
+    let has_gateway = postren_core::module_catalog::has_capability(&enabled, "payments.gateway");
+    Ok(Json(ApiResponse::new(payment_channels(has_gateway))))
 }
 
 /// Rute portal wali (T-041): hanya tagihan anak dari wali pemanggil.
@@ -78,24 +150,37 @@ pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_list))
 }
 
+/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<InvoiceRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
+) -> Result<Json<postren_shared::PaginatedResponse<InvoiceRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
+    let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, InvoiceRow>(
         r#"
         SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
-        FROM mod_invoices
+        FROM m_invoicing.mod_invoices
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR id < $3)
+        ORDER BY id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 /// Tagihan milik anak dari wali pada token (T-041). Wali tidak pernah melihat
@@ -111,10 +196,9 @@ pub async fn portal_list(
         r#"
         SELECT i.id, i.scope_type, i.scope_id, i.invoice_number, i.student_id,
                i.total_minor, i.paid_minor, i.status, i.channel, i.created_at
-        FROM mod_invoices i
-        JOIN mod_students s ON s.id = i.student_id
+        FROM m_invoicing.mod_invoices i
         WHERE i.scope_type = $1 AND i.scope_id = $2
-          AND s.person_id IN (
+          AND i.person_id IN (
               SELECT student_person_id FROM core_guardianships
               WHERE guardian_person_id = $3
           )
@@ -134,9 +218,11 @@ pub async fn ledger(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<LedgerRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let exists: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_invoices WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_invoicing.mod_invoices WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -151,12 +237,38 @@ pub async fn ledger(
     }
 
     let rows = sqlx::query_as::<_, LedgerRow>(
-        "SELECT id, label, amount_minor FROM mod_invoice_ledgers WHERE invoice_id = $1 ORDER BY created_at",
+        "SELECT id, label, amount_minor FROM m_invoicing.mod_invoice_ledgers WHERE invoice_id = $1 ORDER BY created_at",
     )
     .bind(id)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Ekspor daftar tagihan sebagai CSV (nominal rupiah utuh, bukan pecahan).
+pub async fn export_invoices(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<axum::response::Response, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    postren_core::export::export_csv(
+        &state,
+        &auth,
+        "tagihan.csv",
+        &["nomor", "status", "total", "dibayar", "kanal", "dibuat"],
+        r#"
+        SELECT invoice_number,
+               status,
+               (total_minor / 100)::text AS total,
+               (paid_minor / 100)::text AS paid,
+               channel,
+               to_char(created_at, 'YYYY-MM-DD') AS created_on
+        FROM m_invoicing.mod_invoices
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 10000
+        "#,
+    )
+    .await
 }
 
 pub async fn create(
@@ -183,20 +295,19 @@ pub async fn create(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let student: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_students WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    let person_id =
+        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+            .await?
+            .ok_or_else(|| AppError::not_found("STUDENT_NOT_FOUND", "Siswa tidak ditemukan."))?;
+    postren_core::people::assert_role(
+        &state.pool,
+        person_id,
+        postren_core::people::PersonRole::Student,
+        scope_type,
+        scope_id,
     )
-    .bind(req.student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
     .await?;
-    if student.is_none() {
-        return Err(AppError::not_found(
-            "STUDENT_NOT_FOUND",
-            "Siswa tidak ditemukan.",
-        ));
-    }
 
     let total: i64 = req.items.iter().map(|item| item.amount_minor).sum();
     let id = Uuid::now_v7();
@@ -206,9 +317,9 @@ pub async fn create(
 
     sqlx::query(
         r#"
-        INSERT INTO mod_invoices
-            (id, scope_type, scope_id, invoice_number, student_id, total_minor)
-        VALUES ($1, $2, $3, $4, $5, $6)
+        INSERT INTO m_invoicing.mod_invoices
+            (id, scope_type, scope_id, invoice_number, student_id, person_id, total_minor)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
     .bind(id)
@@ -216,13 +327,14 @@ pub async fn create(
     .bind(scope_id)
     .bind(&invoice_number)
     .bind(req.student_id)
+    .bind(person_id)
     .bind(total)
     .execute(&mut *tx)
     .await?;
 
     for item in &req.items {
         sqlx::query(
-            "INSERT INTO mod_invoice_ledgers (id, invoice_id, label, amount_minor) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO m_invoicing.mod_invoice_ledgers (id, invoice_id, label, amount_minor) VALUES ($1, $2, $3, $4)",
         )
         .bind(Uuid::now_v7())
         .bind(id)
@@ -338,7 +450,7 @@ pub async fn record_payment_in_tx(
     let invoice = sqlx::query_as::<_, InvoiceRow>(
         r#"
         SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
-        FROM mod_invoices
+        FROM m_invoicing.mod_invoices
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         FOR UPDATE
         "#,
@@ -351,7 +463,7 @@ pub async fn record_payment_in_tx(
     .ok_or_else(|| AppError::not_found("INVOICE_NOT_FOUND", "Tagihan tidak ditemukan."))?;
 
     let replayed: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_invoice_payments WHERE invoice_id = $1 AND idempotency_key = $2",
+        "SELECT id FROM m_invoicing.mod_invoice_payments WHERE invoice_id = $1 AND idempotency_key = $2",
     )
     .bind(id)
     .bind(idempotency_key)
@@ -388,14 +500,15 @@ pub async fn record_payment_in_tx(
     } else {
         "PARTIAL"
     };
+    let payment_id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO mod_invoice_payments
+        INSERT INTO m_invoicing.mod_invoice_payments
             (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
-    .bind(Uuid::now_v7())
+    .bind(payment_id)
     .bind(id)
     .bind(amount_minor)
     .bind(&channel)
@@ -406,7 +519,7 @@ pub async fn record_payment_in_tx(
     .await?;
     sqlx::query(
         r#"
-        UPDATE mod_invoices SET paid_minor = paid_minor + $1, status = $2, channel = $3
+        UPDATE m_invoicing.mod_invoices SET paid_minor = paid_minor + $1, status = $2, channel = $3
         WHERE id = $4 AND scope_type = $5 AND scope_id = $6
         "#,
     )
@@ -417,6 +530,33 @@ pub async fn record_payment_in_tx(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut **tx)
+    .await?;
+    // T-092: penerimaan pembayaran tagihan menghasilkan jurnal kas/dompet.
+    let debit_account = if channel == "WALLET" {
+        "WALLET_LIABILITY"
+    } else {
+        "CASH"
+    };
+    postren_shared::journal::post_journal_in_tx(
+        tx,
+        scope_type.as_str(),
+        scope_id,
+        "invoice_payment",
+        payment_id,
+        &format!("Pembayaran tagihan {}", invoice.invoice_number),
+        &[
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: debit_account,
+                debit_minor: amount_minor,
+                credit_minor: 0,
+            },
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: "REVENUE",
+                debit_minor: 0,
+                credit_minor: amount_minor,
+            },
+        ],
+    )
     .await?;
     AuditRecorder::record(
         tx,
@@ -516,7 +656,7 @@ pub async fn credit_note(
     if let Some(wallet_id) = req.refund_wallet_id {
         let (scope_type, scope_id) = auth.active_module_scope()?;
         let wallet: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(wallet_id)
         .bind(scope_type.as_str())
@@ -558,7 +698,7 @@ async fn insert_adjustment(
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let pending: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_invoice_adjustments WHERE invoice_id = $1 AND status = 'PENDING' LIMIT 1",
+        "SELECT id FROM m_invoicing.mod_invoice_adjustments WHERE invoice_id = $1 AND status = 'PENDING' LIMIT 1",
     )
     .bind(invoice_id)
     .fetch_optional(&mut *tx)
@@ -572,7 +712,7 @@ async fn insert_adjustment(
     }
     sqlx::query(
         r#"
-        INSERT INTO mod_invoice_adjustments
+        INSERT INTO m_invoicing.mod_invoice_adjustments
             (id, invoice_id, kind, amount_minor, reason, refund_wallet_id, requested_by_user_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
@@ -598,7 +738,7 @@ async fn insert_adjustment(
         amount_minor,
     )
     .await?;
-    sqlx::query("UPDATE mod_invoice_adjustments SET approval_id = $1 WHERE id = $2")
+    sqlx::query("UPDATE m_invoicing.mod_invoice_adjustments SET approval_id = $1 WHERE id = $2")
         .bind(approval_id)
         .bind(id)
         .execute(&state.pool)
@@ -632,8 +772,8 @@ pub async fn apply_adjustment_decision(
     let row: Option<AdjustmentRow> = sqlx::query_as(
         r#"
         SELECT a.invoice_id, a.kind, a.amount_minor, a.refund_wallet_id, a.reason, a.status
-        FROM mod_invoice_adjustments a
-        JOIN mod_invoices i ON i.id = a.invoice_id
+        FROM m_invoicing.mod_invoice_adjustments a
+        JOIN m_invoicing.mod_invoices i ON i.id = a.invoice_id
         WHERE a.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         FOR UPDATE OF a
         "#,
@@ -659,17 +799,19 @@ pub async fn apply_adjustment_decision(
     }
 
     if decision == "REJECTED" {
-        sqlx::query("UPDATE mod_invoice_adjustments SET status = 'REJECTED' WHERE id = $1")
-            .bind(adjustment_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE m_invoicing.mod_invoice_adjustments SET status = 'REJECTED' WHERE id = $1",
+        )
+        .bind(adjustment_id)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         return Ok(true);
     }
 
     let (paid_minor, total_minor): (i64, i64) = sqlx::query_as(
         r#"
-        SELECT paid_minor, total_minor FROM mod_invoices
+        SELECT paid_minor, total_minor FROM m_invoicing.mod_invoices
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         FOR UPDATE
         "#,
@@ -691,7 +833,7 @@ pub async fn apply_adjustment_decision(
             }
             sqlx::query(
                 r#"
-                UPDATE mod_invoices
+                UPDATE m_invoicing.mod_invoices
                 SET status = 'VOID', voided_at = NOW(), void_reason = $1
                 WHERE id = $2 AND scope_type = $3 AND scope_id = $4
                 "#,
@@ -723,7 +865,7 @@ pub async fn apply_adjustment_decision(
             };
             sqlx::query(
                 r#"
-                UPDATE mod_invoices SET paid_minor = $1, status = $2
+                UPDATE m_invoicing.mod_invoices SET paid_minor = $1, status = $2
                 WHERE id = $3 AND scope_type = $4 AND scope_id = $5
                 "#,
             )
@@ -742,16 +884,43 @@ pub async fn apply_adjustment_decision(
                     wallet_id,
                     amount,
                     invoice_id,
+                    auth.user_id,
                 )
                 .await?;
             }
+            // T-092: credit note membalik pendapatan ke kas atau dompet.
+            postren_shared::journal::post_journal_in_tx(
+                &mut tx,
+                scope_type.as_str(),
+                scope_id,
+                "invoice_credit_note",
+                adjustment_id,
+                &format!("Credit note tagihan {invoice_id}"),
+                &[
+                    postren_shared::journal::JournalEntryLine {
+                        mapping_key: "REVENUE",
+                        debit_minor: amount,
+                        credit_minor: 0,
+                    },
+                    postren_shared::journal::JournalEntryLine {
+                        mapping_key: if refund_wallet_id.is_some() {
+                            "WALLET_LIABILITY"
+                        } else {
+                            "CASH"
+                        },
+                        debit_minor: 0,
+                        credit_minor: amount,
+                    },
+                ],
+            )
+            .await?;
             new_paid
         }
         _ => return Ok(false),
     };
 
     sqlx::query(
-        "UPDATE mod_invoice_adjustments SET status = 'APPLIED', applied_at = NOW() WHERE id = $1",
+        "UPDATE m_invoicing.mod_invoice_adjustments SET status = 'APPLIED', applied_at = NOW() WHERE id = $1",
     )
     .bind(adjustment_id)
     .execute(&mut *tx)
@@ -787,10 +956,11 @@ async fn refund_wallet(
     wallet_id: Uuid,
     amount_minor: i64,
     invoice_id: Uuid,
+    actor: Uuid,
 ) -> Result<(), AppError> {
     let updated = sqlx::query(
         r#"
-        UPDATE mod_wallets SET balance_minor = balance_minor + $1
+        UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'
         "#,
     )
@@ -808,14 +978,16 @@ async fn refund_wallet(
     }
     sqlx::query(
         r#"
-        INSERT INTO mod_wallet_transactions (id, wallet_id, tx_type, amount_minor, reference)
-        VALUES ($1, $2, 'REVERSAL', $3, $4)
+        INSERT INTO m_wallet.mod_wallet_transactions
+            (id, wallet_id, tx_type, amount_minor, reference, actor_user_id)
+        VALUES ($1, $2, 'REVERSAL', $3, $4, $5)
         "#,
     )
     .bind(Uuid::now_v7())
     .bind(wallet_id)
     .bind(amount_minor)
     .bind(format!("CREDIT_NOTE:{invoice_id}"))
+    .bind(actor)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -842,7 +1014,7 @@ async fn fetch_invoice(state: &AppState, id: Uuid) -> Result<InvoiceRow, AppErro
     sqlx::query_as::<_, InvoiceRow>(
         r#"
         SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
-        FROM mod_invoices WHERE id = $1
+        FROM m_invoicing.mod_invoices WHERE id = $1
         "#,
     )
     .bind(id)
@@ -889,5 +1061,15 @@ mod tests {
             "EWALLET".to_uppercase().as_str(),
             "CASH" | "VA" | "QRIS" | "WALLET"
         ));
+    }
+
+    #[test]
+    fn gateway_capability_controls_va_and_qris() {
+        let without = payment_channels(false);
+        assert_eq!(without.channels, vec!["CASH", "WALLET"]);
+        assert_eq!(without.unavailable, vec!["VA", "QRIS"]);
+        let with = payment_channels(true);
+        assert_eq!(with.channels, vec!["CASH", "WALLET", "VA", "QRIS"]);
+        assert!(with.unavailable.is_empty());
     }
 }

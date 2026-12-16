@@ -1,0 +1,108 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "repository",
+  "name": {
+    "id": "Repository Kampus"
+  },
+  "summary": {
+    "id": "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "journal"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "repository",
+    "service": "mod-repository",
+    "routes": [
+      {
+        "prefix": "repository",
+        "guard": "repository"
+      },
+      {
+        "prefix": "repository",
+        "public": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_repository",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "repo_item_files",
+        "pii": "none"
+      },
+      {
+        "name": "repo_items",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "repo_"
+  },
+  "contracts": {
+    "api": "api/repository.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "repository.publish",
+      "description": "Menerbitkan konten publik modul."
+    },
+    {
+      "key": "repository.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "repository.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

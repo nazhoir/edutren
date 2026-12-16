@@ -41,7 +41,7 @@ impl AuthContext {
     pub async fn owns_employee(&self, pool: &PgPool, employee_id: Uuid) -> Result<bool, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let target: Option<Option<Uuid>> = sqlx::query_scalar(
-            "SELECT person_id FROM mod_employees
+            "SELECT person_id FROM m_employees.mod_employees
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(employee_id)
@@ -59,7 +59,7 @@ impl AuthContext {
     pub async fn guardian_of(&self, pool: &PgPool, student_id: Uuid) -> Result<bool, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let target: Option<Option<Uuid>> = sqlx::query_scalar(
-            "SELECT person_id FROM mod_students
+            "SELECT person_id FROM m_students.mod_students
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(student_id)
@@ -82,6 +82,48 @@ impl AuthContext {
         Ok(linked.is_some())
     }
 
+    /// `mod_students.id` milik pemanggil pada ruang kerja aktif, hanya dari token.
+    /// `STUDENT_NOT_LINKED` bila akun tidak terhubung ke data siswa mana pun.
+    pub async fn current_student(&self, pool: &PgPool) -> Result<Uuid, AppError> {
+        let (scope_type, scope_id) = self.active_module_scope()?;
+        let person = self.current_person(pool).await?;
+        let student: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM m_students.mod_students
+             WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3
+             LIMIT 1",
+        )
+        .bind(person)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(pool)
+        .await?;
+        student.ok_or_else(|| {
+            AppError::forbidden(
+                "STUDENT_NOT_LINKED",
+                None,
+                "Akun ini bukan siswa pada ruang kerja aktif.",
+            )
+        })
+    }
+
+    /// `mod_employees.id` milik pemanggil pada ruang kerja aktif, bila ada.
+    pub async fn current_employee(&self, pool: &PgPool) -> Result<Option<Uuid>, AppError> {
+        let (scope_type, scope_id) = self.active_module_scope()?;
+        let Some(person) = self.linked_person(pool).await? else {
+            return Ok(None);
+        };
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM m_employees.mod_employees
+             WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3
+             LIMIT 1",
+        )
+        .bind(person)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(pool)
+        .await?)
+    }
+
     /// Aksi swalayan siswa: `student_id` pada body wajib milik pemanggil.
     pub async fn require_self_student(
         &self,
@@ -90,7 +132,7 @@ impl AuthContext {
     ) -> Result<(), AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let target: Option<Option<Uuid>> = sqlx::query_scalar(
-            "SELECT person_id FROM mod_students
+            "SELECT person_id FROM m_students.mod_students
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(student_id)

@@ -1,0 +1,137 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "student_affairs",
+  "name": {
+    "id": "Kesiswaan & E-Vote"
+  },
+  "summary": {
+    "id": "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "employees"
+      },
+      {
+        "module": "sign"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "student_affairs",
+    "service": "mod-student-affairs",
+    "routes": [
+      {
+        "prefix": "student_affairs",
+        "guard": "student_affairs"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_student_affairs",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "saf_discipline_points",
+        "pii": "personal"
+      },
+      {
+        "name": "saf_evote_ballots",
+        "pii": "none"
+      },
+      {
+        "name": "saf_evote_elections",
+        "pii": "none"
+      },
+      {
+        "name": "saf_evote_voter_roll",
+        "pii": "personal"
+      },
+      {
+        "name": "saf_extracurriculars",
+        "pii": "personal"
+      },
+      {
+        "name": "saf_student_orgs",
+        "pii": "none"
+      },
+      {
+        "name": "saf_warning_letters",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [
+      "saf_extracurriculars"
+    ],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "saf_"
+  },
+  "contracts": {
+    "api": "api/student_affairs.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "student_affairs.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "student_affairs.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "student_affairs.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "student_affairs.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

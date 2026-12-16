@@ -1,0 +1,305 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "academic",
+  "name": {
+    "id": "Academic / SIAKAD"
+  },
+  "summary": {
+    "id": "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "required",
+      "PESANTREN": "required",
+      "DINIYAH": "required",
+      "NON_FORMAL": "required",
+      "HIGHER_ED": "required"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      },
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "academic",
+    "service": "mod-academic",
+    "routes": [
+      {
+        "prefix": "academic",
+        "guard": "academic"
+      },
+      {
+        "prefix": "higher_ed",
+        "guard": "academic",
+        "service": "mod-higher-ed"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_academic",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "cur_curricula",
+        "pii": "none"
+      },
+      {
+        "name": "edu_academic_periods",
+        "pii": "none"
+      },
+      {
+        "name": "edu_academic_years",
+        "pii": "none"
+      },
+      {
+        "name": "edu_calendar_events",
+        "pii": "none"
+      },
+      {
+        "name": "edu_grade_levels",
+        "pii": "none"
+      },
+      {
+        "name": "edu_promotion_batches",
+        "pii": "none"
+      },
+      {
+        "name": "edu_promotion_items",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_rooms",
+        "pii": "none"
+      },
+      {
+        "name": "edu_schedule_substitutions",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_schedules",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_specializations",
+        "pii": "none"
+      },
+      {
+        "name": "edu_study_group_memberships",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_study_groups",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_subjects",
+        "pii": "none"
+      },
+      {
+        "name": "edu_teaching_assignments",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_teaching_group_members",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_time_slots",
+        "pii": "none"
+      },
+      {
+        "name": "grd_components",
+        "pii": "none"
+      },
+      {
+        "name": "grd_learning_objectives",
+        "pii": "none"
+      },
+      {
+        "name": "grd_remedial_logs",
+        "pii": "none",
+        "exportable": false
+      },
+      {
+        "name": "grd_scores",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_academic_leaves",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_bap_logs",
+        "pii": "none",
+        "exportable": false
+      },
+      {
+        "name": "pt_ceremonies",
+        "pii": "none"
+      },
+      {
+        "name": "pt_class_offerings",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_concentrations",
+        "pii": "none"
+      },
+      {
+        "name": "pt_courses",
+        "pii": "none"
+      },
+      {
+        "name": "pt_faculties",
+        "pii": "none"
+      },
+      {
+        "name": "pt_grades",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_kkn_batches",
+        "pii": "none"
+      },
+      {
+        "name": "pt_kkn_daily_logs",
+        "pii": "none",
+        "exportable": false
+      },
+      {
+        "name": "pt_kkn_groups",
+        "pii": "none"
+      },
+      {
+        "name": "pt_krs_entries",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_krs_items",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_mbkm_rpl_conversions",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_student_semesters",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_study_programs",
+        "pii": "none"
+      },
+      {
+        "name": "pt_theses",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_tracer_studies",
+        "pii": "personal"
+      },
+      {
+        "name": "pt_yudisium_graduations",
+        "pii": "personal"
+      },
+      {
+        "name": "rpt_cards",
+        "pii": "personal"
+      },
+      {
+        "name": "rpt_cocurricular",
+        "pii": "personal"
+      },
+      {
+        "name": "rpt_dispensations",
+        "pii": "none"
+      },
+      {
+        "name": "rpt_extracurricular_grades",
+        "pii": "personal"
+      },
+      {
+        "name": "rpt_report_periods",
+        "pii": "none"
+      },
+      {
+        "name": "rpt_templates",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [
+      "edu_schedules",
+      "edu_study_groups"
+    ],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "sharing": {
+    "datasets": [
+      {
+        "id": "academic.enrollment_stats",
+        "classification": "internal",
+        "modes": [
+          "AGGREGATE"
+        ],
+        "default_mode": "OFF"
+      }
+    ]
+  },
+  "contracts": {
+    "api": "api/academic.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "academic.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "academic.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "academic.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

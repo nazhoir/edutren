@@ -1,19 +1,174 @@
+pub mod setup;
+
 use axum::{
     Json, Router,
+    body::Body,
     extract::{Path, Query, State},
+    http::{StatusCode, header::CONTENT_TYPE},
+    response::Response,
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
+use postren_core::{
+    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+};
+use postren_shared::{ApiResponse, AppError, DocumentPdfQrEngine, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+/// Port baca untuk modul lain: siswa rombel induk (`PRIMARY_HOMEROOM`) yang wali
+/// kelasnya `employee_id`. Modul pemakai tidak menyentuh tabel `edu_*` langsung.
+pub async fn homeroom_student_ids(
+    pool: &sqlx::PgPool,
+    scope_type: &str,
+    scope_id: Uuid,
+    employee_id: Uuid,
+) -> Result<Vec<Uuid>, AppError> {
+    Ok(sqlx::query_scalar(
+        r#"
+        SELECT DISTINCT m.student_id
+        FROM m_academic.edu_study_group_memberships m
+        JOIN m_academic.edu_study_groups g ON g.id = m.study_group_id
+        WHERE g.group_type = 'PRIMARY_HOMEROOM'
+          AND g.homeroom_employee_id = $3
+          AND g.scope_type = $1 AND g.scope_id = $2
+        "#,
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(employee_id)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Port baca (T-222c): rombel milik modul ini ada pada ruang kerja tersebut.
+pub async fn study_group_in_scope(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    group_id: Uuid,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM m_academic.edu_study_groups
+            WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        )",
+    )
+    .bind(group_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Port baca (T-222c): jadwal milik modul ini ada pada ruang kerja tersebut.
+pub async fn schedule_in_scope(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    schedule_id: Uuid,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM m_academic.edu_schedules
+            WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        )",
+    )
+    .bind(schedule_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Port baca (T-222c): siswa adalah anggota rombel (RLS menyaring ruang kerja).
+pub async fn is_group_member(
+    conn: &mut sqlx::PgConnection,
+    group_id: Uuid,
+    student_id: Uuid,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM m_academic.edu_study_group_memberships
+            WHERE study_group_id = $1 AND student_id = $2
+        )",
+    )
+    .bind(group_id)
+    .bind(student_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Jam mengajar & jam pengganti pegawai pada rentang tanggal (BR-SCH-02).
+///
+/// Satu sesi jadwal yang cocok dengan `edu_schedule_matches_date` dihitung 1 jam
+/// pelajaran. Tanggal yang digantikan guru lain dialihkan: guru asal tidak dapat,
+/// guru pengganti mendapat 1 jam.
+#[derive(Debug, Default, Serialize)]
+pub struct TeachingHourSummary {
+    pub teaching_hours: i32,
+    pub substitute_hours: i32,
+}
+
+pub async fn teaching_hours_for_period(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    employee_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<TeachingHourSummary, AppError> {
+    let teaching_hours: i32 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)::int
+        FROM generate_series($4::date, $5::date, interval '1 day') AS g(day)
+        JOIN m_academic.edu_schedules s ON s.scope_type = $1 AND s.scope_id = $2
+        JOIN m_academic.edu_academic_periods p ON p.id = s.period_id
+        LEFT JOIN m_academic.edu_schedule_substitutions sub
+            ON sub.schedule_id = s.id AND sub.substitute_date = g.day::date
+        WHERE s.employee_id = $3
+          AND sub.id IS NULL
+          AND edu_schedule_matches_date(
+                g.day::date, s.day_of_week, s.schedule_mode, s.cycle_length,
+                s.active_weeks, s.cycle_anchor_date, s.specific_dates, p.starts_on
+              )
+        "#,
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(employee_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
+    let substitute_hours: i32 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)::int
+        FROM m_academic.edu_schedule_substitutions sub
+        WHERE sub.scope_type = $1 AND sub.scope_id = $2
+          AND sub.substitute_employee_id = $3
+          AND sub.substitute_date BETWEEN $4::date AND $5::date
+        "#,
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(employee_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(TeachingHourSummary {
+        teaching_hours,
+        substitute_hours,
+    })
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(setup::router())
         .route("/periods", get(list_periods).post(create_period))
         .route("/periods/{id}/activate", post(activate_period))
         .route(
@@ -48,6 +203,15 @@ pub fn router() -> Router<AppState> {
             get(list_scores).post(upsert_score),
         )
         .route(
+            "/teaching-assignments",
+            get(list_teaching_assignments).post(create_teaching_assignment),
+        )
+        .route(
+            "/teaching-assignments/{id}/members",
+            get(list_teaching_group_members).put(set_teaching_group_members),
+        )
+        .route("/scores", get(list_all_scores))
+        .route(
             "/report-templates",
             get(list_report_templates).post(create_report_template),
         )
@@ -56,6 +220,198 @@ pub fn router() -> Router<AppState> {
             get(list_report_cards).post(create_report_card),
         )
         .route("/report-cards/{id}/dispensations", post(grant_dispensation))
+        .route(
+            "/report-periods",
+            get(list_report_periods).post(create_report_period),
+        )
+        .route(
+            "/report-periods/{id}",
+            get(get_report_period)
+                .patch(update_report_period)
+                .delete(delete_report_period),
+        )
+        .route("/report-periods/{id}/pdf", get(report_period_pdf))
+}
+
+/// Rute portal peserta didik & wali: hanya nilai, KHS, jadwal, KRS, dan rapor milik
+/// sendiri/anak (T-050). Identitas pelaku selalu dari token.
+pub fn portal_router() -> Router<AppState> {
+    Router::new()
+        .route("/grades", get(portal_grades))
+        .route("/semesters", get(portal_semesters))
+        .route("/schedules", get(portal_schedules))
+        .route("/classes", get(portal_classes))
+        .route("/krs", get(portal_krs))
+        .route("/report-cards", get(portal_report_cards))
+}
+
+/// Jadwal pelajaran rombel tempat siswa/anak terdaftar (mendukung pembagian kelompok per mapel
+/// dan opsional `?date=YYYY-MM-DD` untuk jadwal siklus/tanggal fleksibel).
+pub async fn portal_schedules(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(filter): Query<PortalScheduleFilter>,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let sql = format!(
+        r#"
+        SELECT to_jsonb(sc)
+            || jsonb_build_object('group_label', a.group_label) AS row
+        FROM m_academic.edu_schedules sc
+        JOIN m_academic.edu_academic_periods p ON p.id = sc.period_id
+        JOIN m_academic.edu_study_group_memberships m ON m.study_group_id = sc.study_group_id
+        LEFT JOIN m_academic.edu_teaching_assignments a ON a.id = sc.assignment_id
+        WHERE sc.scope_type = $1 AND sc.scope_id = $2
+          AND m.scope_type = $1 AND m.scope_id = $2
+          AND {}
+          AND (
+              sc.assignment_id IS NULL
+              OR NOT EXISTS (
+                  SELECT 1 FROM m_academic.edu_teaching_group_members gm
+                  WHERE gm.assignment_id = sc.assignment_id
+              )
+              OR EXISTS (
+                  SELECT 1 FROM m_academic.edu_teaching_group_members gm
+                  WHERE gm.assignment_id = sc.assignment_id AND gm.student_id = m.student_id
+              )
+          )
+          AND (
+              $4::date IS NULL
+              OR edu_schedule_matches_date(
+                    $4::date, sc.day_of_week, sc.schedule_mode, sc.cycle_length,
+                    sc.active_weeks, sc.cycle_anchor_date, sc.specific_dates, p.starts_on
+                 )
+          )
+        ORDER BY sc.day_of_week, sc.starts_minute LIMIT 500
+        "#,
+        postren_core::portal_self::owned_person("m")
+    );
+    let rows: Vec<Value> = sqlx::query_scalar(&sql)
+        .bind(actor.scope_type.as_str())
+        .bind(actor.scope_id)
+        .bind(actor.person_id)
+        .bind(filter.date)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct PortalScheduleFilter {
+    pub date: Option<NaiveDate>,
+}
+
+/// Rombel/kelas yang diikuti siswa/anak.
+pub async fn portal_classes(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT DISTINCT ON (g.id) to_jsonb(g) AS row
+            FROM m_academic.edu_study_groups g
+            JOIN m_academic.edu_study_group_memberships m ON m.study_group_id = g.id
+            WHERE g.scope_type = $1 AND g.scope_id = $2
+              AND m.scope_type = $1 AND m.scope_id = $2
+              AND {}
+            ORDER BY g.id LIMIT 50
+            "#,
+            postren_core::portal_self::owned_person("m")
+        ),
+    )
+    .await
+}
+
+/// KRS mahasiswa (dan anak wali) pada ruang kerja aktif.
+pub async fn portal_krs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let student_ids = postren_core::portal_self::owned_student_ids(&state, &actor).await?;
+    let rows = mod_higher_ed::portal_krs_rows(
+        &state.pool,
+        actor.scope_type.as_str(),
+        actor.scope_id,
+        &student_ids,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Rapor/rapor semester yang sudah dipublikasikan untuk siswa/anak.
+pub async fn portal_report_cards(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(c) AS row
+            FROM m_academic.rpt_cards c
+            WHERE c.scope_type = $1 AND c.scope_id = $2
+              AND {}
+            ORDER BY c.created_at DESC LIMIT 50
+            "#,
+            postren_core::portal_self::owned_person("c")
+        ),
+    )
+    .await
+}
+
+/// Subjek siswa yang boleh dibaca pemanggil: dirinya (siswa) atau anak-anaknya (wali).
+async fn own_student_filter(
+    state: &AppState,
+    auth: &AuthContext,
+) -> Result<(String, Uuid, Uuid), AppError> {
+    require_permission(auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let person = auth.current_person(&state.pool).await?;
+    Ok((scope_type.as_str().to_string(), scope_id, person))
+}
+
+pub async fn portal_grades(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ScoreRow>>>, AppError> {
+    let (scope_type, scope_id, person) = own_student_filter(&state, &auth).await?;
+    let rows = sqlx::query_as::<_, ScoreRow>(
+        r#"
+        SELECT g.id, g.component_id, g.student_id, g.score::float8 AS score, g.letter,
+               g.narrative, g.status, g.created_at
+        FROM m_academic.grd_scores g
+        WHERE g.scope_type = $1 AND g.scope_id = $2
+          AND (g.person_id = $3
+               OR g.person_id IN (
+                   SELECT student_person_id FROM core_guardianships WHERE guardian_person_id = $3))
+        ORDER BY g.created_at DESC LIMIT 500
+        "#,
+    )
+    .bind(&scope_type)
+    .bind(scope_id)
+    .bind(person)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn portal_semesters(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let (scope_type, scope_id, person) = own_student_filter(&state, &auth).await?;
+    let rows =
+        mod_higher_ed::portal_semester_rows(&state.pool, &scope_type, scope_id, person).await?;
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -267,11 +623,13 @@ pub async fn list_periods(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PeriodRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, PeriodRow>(
         r#"
         SELECT id, name, starts_on, ends_on, is_active, created_at
-        FROM edu_academic_periods
+        FROM m_academic.edu_academic_periods
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY starts_on DESC LIMIT 100
         "#,
@@ -309,7 +667,7 @@ pub async fn create_period(
     if req.is_active {
         sqlx::query(
             r#"
-            UPDATE edu_academic_periods SET is_active = FALSE
+            UPDATE m_academic.edu_academic_periods SET is_active = FALSE
             WHERE scope_type = $1 AND scope_id = $2 AND is_active
             "#,
         )
@@ -322,7 +680,7 @@ pub async fn create_period(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_academic_periods (id, scope_type, scope_id, name, starts_on, ends_on, is_active)
+        INSERT INTO m_academic.edu_academic_periods (id, scope_type, scope_id, name, starts_on, ends_on, is_active)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -347,7 +705,7 @@ pub async fn create_period(
     let row = sqlx::query_as::<_, PeriodRow>(
         r#"
         SELECT id, name, starts_on, ends_on, is_active, created_at
-        FROM edu_academic_periods WHERE id = $1
+        FROM m_academic.edu_academic_periods WHERE id = $1
         "#,
     )
     .bind(id)
@@ -367,7 +725,7 @@ pub async fn activate_period(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let found: Option<Uuid> = sqlx::query_scalar(
         r#"
-        SELECT id FROM edu_academic_periods
+        SELECT id FROM m_academic.edu_academic_periods
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -387,7 +745,7 @@ pub async fn activate_period(
     // UPDATE that flips one row on before another goes off would collide.
     sqlx::query(
         r#"
-        UPDATE edu_academic_periods SET is_active = FALSE
+        UPDATE m_academic.edu_academic_periods SET is_active = FALSE
         WHERE scope_type = $1 AND scope_id = $2 AND is_active
         "#,
     )
@@ -398,7 +756,7 @@ pub async fn activate_period(
 
     sqlx::query(
         r#"
-        UPDATE edu_academic_periods SET is_active = TRUE
+        UPDATE m_academic.edu_academic_periods SET is_active = TRUE
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -411,7 +769,7 @@ pub async fn activate_period(
     let row = sqlx::query_as::<_, PeriodRow>(
         r#"
         SELECT id, name, starts_on, ends_on, is_active, created_at
-        FROM edu_academic_periods WHERE id = $1
+        FROM m_academic.edu_academic_periods WHERE id = $1
         "#,
     )
     .bind(id)
@@ -425,11 +783,13 @@ pub async fn list_grade_levels(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<GradeLevelRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, GradeLevelRow>(
         r#"
         SELECT id, name, sequence, created_at
-        FROM edu_grade_levels
+        FROM m_academic.edu_grade_levels
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY sequence, name LIMIT 200
         "#,
@@ -474,7 +834,7 @@ pub async fn create_grade_level(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_grade_levels (id, scope_type, scope_id, name, sequence)
+        INSERT INTO m_academic.edu_grade_levels (id, scope_type, scope_id, name, sequence)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -497,7 +857,7 @@ pub async fn create_grade_level(
     let row = sqlx::query_as::<_, GradeLevelRow>(
         r#"
         SELECT id, name, sequence, created_at
-        FROM edu_grade_levels WHERE id = $1
+        FROM m_academic.edu_grade_levels WHERE id = $1
         "#,
     )
     .bind(id)
@@ -510,11 +870,13 @@ pub async fn list_specializations(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<SpecializationRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, SpecializationRow>(
         r#"
         SELECT id, code, name, created_at
-        FROM edu_specializations
+        FROM m_academic.edu_specializations
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY code LIMIT 200
         "#,
@@ -565,7 +927,7 @@ pub async fn create_specialization(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_specializations (id, scope_type, scope_id, code, name)
+        INSERT INTO m_academic.edu_specializations (id, scope_type, scope_id, code, name)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (scope_id, code) DO NOTHING
         "#,
@@ -588,7 +950,7 @@ pub async fn create_specialization(
     let row = sqlx::query_as::<_, SpecializationRow>(
         r#"
         SELECT id, code, name, created_at
-        FROM edu_specializations WHERE id = $1
+        FROM m_academic.edu_specializations WHERE id = $1
         "#,
     )
     .bind(id)
@@ -601,11 +963,13 @@ pub async fn list_curricula(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CurriculumRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CurriculumRow>(
         r#"
         SELECT id, framework_type, name, grading_scale_config, created_at
-        FROM cur_curricula
+        FROM m_academic.cur_curricula
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 200
         "#,
@@ -652,7 +1016,7 @@ pub async fn create_curriculum(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO cur_curricula (id, scope_type, scope_id, framework_type, name, grading_scale_config)
+        INSERT INTO m_academic.cur_curricula (id, scope_type, scope_id, framework_type, name, grading_scale_config)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -676,7 +1040,7 @@ pub async fn create_curriculum(
     let row = sqlx::query_as::<_, CurriculumRow>(
         r#"
         SELECT id, framework_type, name, grading_scale_config, created_at
-        FROM cur_curricula WHERE id = $1
+        FROM m_academic.cur_curricula WHERE id = $1
         "#,
     )
     .bind(id)
@@ -690,15 +1054,17 @@ pub async fn list_study_groups(
     auth: AuthContext,
     Query(filter): Query<GroupFilter>,
 ) -> Result<Json<ApiResponse<Vec<StudyGroupRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, StudyGroupRow>(
         r#"
         SELECT g.id, g.period_id, g.grade_level_id, gl.name AS grade_level_name, g.name,
                g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id, g.quota,
-               (SELECT COUNT(*) FROM edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
+               (SELECT COUNT(*) FROM m_academic.edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
                g.created_at
-        FROM edu_study_groups g
-        JOIN edu_grade_levels gl ON gl.id = g.grade_level_id
+        FROM m_academic.edu_study_groups g
+        JOIN m_academic.edu_grade_levels gl ON gl.id = g.grade_level_id
         WHERE g.scope_type = $1 AND g.scope_id = $2
           AND ($3::uuid IS NULL OR g.period_id = $3)
         ORDER BY gl.sequence, g.name LIMIT 200
@@ -735,7 +1101,7 @@ pub async fn create_study_group(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let period_ok: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM edu_academic_periods WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_academic.edu_academic_periods WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(req.period_id)
     .bind(scope_type.as_str())
@@ -749,7 +1115,7 @@ pub async fn create_study_group(
         ));
     }
     let level_ok: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM edu_grade_levels WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_academic.edu_grade_levels WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(req.grade_level_id)
     .bind(scope_type.as_str())
@@ -764,7 +1130,7 @@ pub async fn create_study_group(
     }
     if let Some(specialization_id) = req.specialization_id {
         let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM edu_specializations WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_academic.edu_specializations WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(specialization_id)
         .bind(scope_type.as_str())
@@ -780,7 +1146,7 @@ pub async fn create_study_group(
     }
     if let Some(curriculum_id) = req.curriculum_id {
         let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM cur_curricula WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_academic.cur_curricula WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(curriculum_id)
         .bind(scope_type.as_str())
@@ -795,15 +1161,10 @@ pub async fn create_study_group(
         }
     }
     if let Some(employee_id) = req.homeroom_employee_id {
-        let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        )
-        .bind(employee_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if found.is_none() {
+        let found =
+            postren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id)
+                .await?;
+        if !found {
             return Err(AppError::not_found(
                 "ACADEMIC_HOMEROOM_NOT_FOUND",
                 "Guru wali kelas tidak ditemukan pada ruang kerja ini.",
@@ -814,7 +1175,7 @@ pub async fn create_study_group(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_study_groups
+        INSERT INTO m_academic.edu_study_groups
             (id, scope_type, scope_id, period_id, grade_level_id, name, group_type,
              specialization_id, curriculum_id, homeroom_employee_id, quota)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -857,10 +1218,10 @@ async fn fetch_group(
         r#"
         SELECT g.id, g.period_id, g.grade_level_id, gl.name AS grade_level_name, g.name,
                g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id, g.quota,
-               (SELECT COUNT(*) FROM edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
+               (SELECT COUNT(*) FROM m_academic.edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
                g.created_at
-        FROM edu_study_groups g
-        JOIN edu_grade_levels gl ON gl.id = g.grade_level_id
+        FROM m_academic.edu_study_groups g
+        JOIN m_academic.edu_grade_levels gl ON gl.id = g.grade_level_id
         WHERE g.id = $1 AND g.scope_type = $2 AND g.scope_id = $3
         "#,
     )
@@ -877,14 +1238,15 @@ pub async fn list_members(
     auth: AuthContext,
     Path(group_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<MemberRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let rows = sqlx::query_as::<_, MemberRow>(
+    let members: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
         r#"
-        SELECT m.student_id, s.full_name, m.joined_on
-        FROM edu_study_group_memberships m
-        JOIN mod_students s ON s.id = m.student_id
+        SELECT m.student_id, m.joined_on
+        FROM m_academic.edu_study_group_memberships m
         WHERE m.study_group_id = $1 AND m.scope_type = $2 AND m.scope_id = $3
-        ORDER BY s.full_name LIMIT 500
+        LIMIT 500
         "#,
     )
     .bind(group_id)
@@ -892,6 +1254,23 @@ pub async fn list_members(
     .bind(scope_id)
     .fetch_all(&state.pool)
     .await?;
+    let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
+    let labels = postren_core::people::student_labels(&state.pool, scope_type, scope_id, &ids)
+        .await?
+        .into_iter()
+        .map(|(id, name, _)| (id, name))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut rows: Vec<MemberRow> = members
+        .into_iter()
+        .filter_map(|(student_id, joined_on)| {
+            Some(MemberRow {
+                student_id,
+                full_name: labels.get(&student_id)?.clone(),
+                joined_on,
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| a.full_name.cmp(&b.full_name));
     Ok(Json(ApiResponse::new(rows)))
 }
 
@@ -912,7 +1291,7 @@ pub async fn join_group(
 
     let group: Option<(Uuid, String, i32)> = sqlx::query_as(
         r#"
-        SELECT period_id, group_type, quota FROM edu_study_groups
+        SELECT period_id, group_type, quota FROM m_academic.edu_study_groups
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
@@ -925,15 +1304,9 @@ pub async fn join_group(
         AppError::not_found("ACADEMIC_GROUP_NOT_FOUND", "Rombel tidak ditemukan.")
     })?;
 
-    let student_ok: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_students WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(req.student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if student_ok.is_none() {
+    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+        .await?
+    {
         return Err(AppError::not_found(
             "ACADEMIC_STUDENT_NOT_FOUND",
             "Siswa tidak ditemukan pada ruang kerja ini.",
@@ -941,7 +1314,7 @@ pub async fn join_group(
     }
 
     let member_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM edu_study_group_memberships WHERE study_group_id = $1",
+        "SELECT COUNT(*) FROM m_academic.edu_study_group_memberships WHERE study_group_id = $1",
     )
     .bind(group_id)
     .fetch_one(&mut *tx)
@@ -958,7 +1331,7 @@ pub async fn join_group(
     if let Some(primary_period_id) = primary_period_id {
         let taken: Option<Uuid> = sqlx::query_scalar(
             r#"
-            SELECT id FROM edu_study_group_memberships
+            SELECT id FROM m_academic.edu_study_group_memberships
             WHERE student_id = $1 AND primary_period_id = $2 LIMIT 1
             "#,
         )
@@ -977,7 +1350,7 @@ pub async fn join_group(
 
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_study_group_memberships
+        INSERT INTO m_academic.edu_study_group_memberships
             (id, scope_type, scope_id, study_group_id, student_id, primary_period_id)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (study_group_id, student_id) DO NOTHING
@@ -1010,11 +1383,10 @@ pub async fn join_group(
         Err(err) => return Err(err.into()),
     }
 
-    let row = sqlx::query_as::<_, MemberRow>(
+    let (student_id, joined_on): (Uuid, NaiveDate) = sqlx::query_as(
         r#"
-        SELECT m.student_id, s.full_name, m.joined_on
-        FROM edu_study_group_memberships m
-        JOIN mod_students s ON s.id = m.student_id
+        SELECT m.student_id, m.joined_on
+        FROM m_academic.edu_study_group_memberships m
         WHERE m.study_group_id = $1 AND m.student_id = $2
         "#,
     )
@@ -1022,8 +1394,19 @@ pub async fn join_group(
     .bind(req.student_id)
     .fetch_one(&mut *tx)
     .await?;
+    let full_name =
+        postren_core::people::student_labels(&mut *tx, scope_type, scope_id, &[student_id])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, name, _)| name)
+            .unwrap_or_default();
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
+    Ok(Json(ApiResponse::new(MemberRow {
+        student_id,
+        full_name,
+        joined_on,
+    })))
 }
 
 pub async fn leave_group(
@@ -1034,7 +1417,7 @@ pub async fn leave_group(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let deleted = sqlx::query(
         r#"
-        DELETE FROM edu_study_group_memberships
+        DELETE FROM m_academic.edu_study_group_memberships
         WHERE study_group_id = $1 AND student_id = $2 AND scope_type = $3 AND scope_id = $4
         "#,
     )
@@ -1118,10 +1501,45 @@ fn parse_minutes(value: &str, field: &'static str) -> Result<i16, AppError> {
     Ok(hour * 60 + minute)
 }
 
-#[derive(Debug, Deserialize)]
+fn resolve_minutes(
+    clock: Option<&str>,
+    minutes: Option<i16>,
+    field: &'static str,
+) -> Result<i16, AppError> {
+    if let Some(raw) = clock.map(str::trim).filter(|s| !s.is_empty()) {
+        return parse_minutes(raw, field);
+    }
+    if let Some(m) = minutes {
+        if !(0..=1440).contains(&m) {
+            return Err(AppError::validation(
+                "ACADEMIC_TIME_INVALID",
+                Some("FR-EDU-05"),
+                format!("{field} harus 0..1440 menit."),
+                vec![FieldError {
+                    field: field.to_string(),
+                    issue: m.to_string(),
+                }],
+            ));
+        }
+        return Ok(m);
+    }
+    Err(AppError::validation(
+        "ACADEMIC_TIME_INVALID",
+        Some("FR-EDU-05"),
+        format!("{field} wajib diisi (HH:MM atau menit)."),
+        vec![FieldError {
+            field: field.to_string(),
+            issue: String::new(),
+        }],
+    ))
+}
+
+#[derive(Debug, Deserialize, Default)]
 pub struct ScheduleFilter {
     pub period_id: Option<Uuid>,
     pub study_group_id: Option<Uuid>,
+    pub employee_id: Option<Uuid>,
+    pub date: Option<NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1130,10 +1548,19 @@ pub struct CreateScheduleRequest {
     pub study_group_id: Uuid,
     pub subject: String,
     pub employee_id: Option<Uuid>,
+    pub assignment_id: Option<Uuid>,
     pub day_of_week: i16,
-    pub starts_at: String,
-    pub ends_at: String,
+    pub starts_at: Option<String>,
+    pub ends_at: Option<String>,
+    pub starts_minute: Option<i16>,
+    pub ends_minute: Option<i16>,
     pub room: Option<String>,
+    pub schedule_mode: Option<String>,
+    pub cycle_length: Option<i16>,
+    pub active_weeks: Option<Vec<i16>>,
+    pub cycle_anchor_date: Option<NaiveDate>,
+    pub specific_dates: Option<Vec<NaiveDate>>,
+    pub week_label: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -1143,10 +1570,18 @@ pub struct ScheduleRow {
     pub study_group_id: Uuid,
     pub subject: String,
     pub employee_id: Option<Uuid>,
+    pub assignment_id: Option<Uuid>,
+    pub group_label: Option<String>,
     pub day_of_week: i16,
     pub starts_at: String,
     pub ends_at: String,
     pub room: Option<String>,
+    pub schedule_mode: String,
+    pub cycle_length: i16,
+    pub active_weeks: Value,
+    pub cycle_anchor_date: Option<NaiveDate>,
+    pub specific_dates: Value,
+    pub week_label: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -1168,10 +1603,12 @@ pub struct SubstitutionRow {
 }
 
 const SCHEDULE_COLUMNS: &str = r#"
-    s.id, s.period_id, s.study_group_id, s.subject, s.employee_id, s.day_of_week,
+    s.id, s.period_id, s.study_group_id, s.subject, s.employee_id, s.assignment_id,
+    a.group_label, s.day_of_week,
     lpad((s.starts_minute / 60)::text, 2, '0') || ':' || lpad((s.starts_minute % 60)::text, 2, '0') AS starts_at,
     lpad((s.ends_minute / 60)::text, 2, '0') || ':' || lpad((s.ends_minute % 60)::text, 2, '0') AS ends_at,
-    s.room, s.created_at
+    s.room, s.schedule_mode, s.cycle_length, s.active_weeks, s.cycle_anchor_date,
+    s.specific_dates, s.week_label, s.created_at
 "#;
 
 pub async fn list_schedules(
@@ -1179,12 +1616,25 @@ pub async fn list_schedules(
     auth: AuthContext,
     Query(filter): Query<ScheduleFilter>,
 ) -> Result<Json<ApiResponse<Vec<ScheduleRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let sql = format!(
-        "SELECT {SCHEDULE_COLUMNS} FROM edu_schedules s
+        "SELECT {SCHEDULE_COLUMNS} FROM m_academic.edu_schedules s
+         JOIN m_academic.edu_academic_periods p ON p.id = s.period_id
+         LEFT JOIN m_academic.edu_teaching_assignments a ON a.id = s.assignment_id
          WHERE s.scope_type = $1 AND s.scope_id = $2
            AND ($3::uuid IS NULL OR s.period_id = $3)
            AND ($4::uuid IS NULL OR s.study_group_id = $4)
+           AND ($5::uuid IS NULL OR s.employee_id = $5)
+           AND (
+               $6::date IS NULL
+               OR edu_schedule_matches_date(
+                    $6::date, s.day_of_week, s.schedule_mode, s.cycle_length,
+                    s.active_weeks, s.cycle_anchor_date, s.specific_dates, p.starts_on
+                  )
+           )
          ORDER BY s.day_of_week, s.starts_minute LIMIT 500"
     );
     let rows = sqlx::query_as::<_, ScheduleRow>(&sql)
@@ -1192,8 +1642,11 @@ pub async fn list_schedules(
         .bind(scope_id)
         .bind(filter.period_id)
         .bind(filter.study_group_id)
-        .fetch_all(&state.pool)
+        .bind(filter.employee_id)
+        .bind(filter.date)
+        .fetch_all(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(rows)))
 }
 
@@ -1225,8 +1678,8 @@ pub async fn create_schedule(
             }],
         ));
     }
-    let starts_minute = parse_minutes(&req.starts_at, "starts_at")?;
-    let ends_minute = parse_minutes(&req.ends_at, "ends_at")?;
+    let starts_minute = resolve_minutes(req.starts_at.as_deref(), req.starts_minute, "starts_at")?;
+    let ends_minute = resolve_minutes(req.ends_at.as_deref(), req.ends_minute, "ends_at")?;
     if ends_minute <= starts_minute {
         return Err(AppError::validation(
             "ACADEMIC_TIME_RANGE_INVALID",
@@ -1234,15 +1687,93 @@ pub async fn create_schedule(
             "ends_at harus setelah starts_at.",
             vec![FieldError {
                 field: "ends_at".to_string(),
-                issue: req.ends_at.clone(),
+                issue: req
+                    .ends_at
+                    .clone()
+                    .unwrap_or_else(|| ends_minute.to_string()),
             }],
         ));
     }
 
+    let schedule_mode = match req.schedule_mode.as_deref() {
+        None => "EVERY_WEEK".to_string(),
+        Some(value) => parse_allowed(
+            value,
+            &["EVERY_WEEK", "CYCLE", "CUSTOM_DATES"],
+            "ACADEMIC_SCHEDULE_MODE_INVALID",
+            "schedule_mode",
+        )?
+        .to_string(),
+    };
+    let cycle_length = req
+        .cycle_length
+        .unwrap_or(if schedule_mode == "CYCLE" { 2 } else { 1 });
+    if !(1..=52).contains(&cycle_length) {
+        return Err(AppError::validation(
+            "ACADEMIC_CYCLE_LENGTH_INVALID",
+            Some("FR-EDU-05"),
+            "cycle_length harus antara 1 dan 52 pekan.",
+            vec![FieldError {
+                field: "cycle_length".to_string(),
+                issue: cycle_length.to_string(),
+            }],
+        ));
+    }
+    let mut active_weeks = req.active_weeks.clone().unwrap_or_else(|| vec![1]);
+    active_weeks.sort_unstable();
+    active_weeks.dedup();
+    if schedule_mode != "CUSTOM_DATES"
+        && (active_weeks.is_empty() || active_weeks.iter().any(|&w| w < 1 || w > cycle_length))
+    {
+        return Err(AppError::validation(
+            "ACADEMIC_ACTIVE_WEEKS_INVALID",
+            Some("FR-EDU-05"),
+            "active_weeks harus berisi nomor pekan 1..cycle_length.",
+            vec![FieldError {
+                field: "active_weeks".to_string(),
+                issue: format!("{active_weeks:?}"),
+            }],
+        ));
+    }
+    if active_weeks.is_empty() {
+        active_weeks.push(1);
+    }
+    let specific_dates = req.specific_dates.clone().unwrap_or_default();
+    if schedule_mode == "CUSTOM_DATES" && specific_dates.is_empty() {
+        return Err(AppError::validation(
+            "ACADEMIC_SPECIFIC_DATES_REQUIRED",
+            Some("FR-EDU-05"),
+            "specific_dates wajib diisi jika schedule_mode adalah CUSTOM_DATES.",
+            vec![FieldError {
+                field: "specific_dates".to_string(),
+                issue: "[]".to_string(),
+            }],
+        ));
+    }
+    let week_label = match req
+        .week_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => Some(clean_text(raw, 60).ok_or_else(|| {
+            AppError::validation(
+                "ACADEMIC_WEEK_LABEL_INVALID",
+                Some("FR-EDU-05"),
+                "week_label maksimal 60 karakter.",
+                vec![FieldError {
+                    field: "week_label".to_string(),
+                    issue: raw.to_string(),
+                }],
+            )
+        })?),
+        None => None,
+    };
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let group_period: Option<Uuid> = sqlx::query_scalar(
-        "SELECT period_id FROM edu_study_groups WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT period_id FROM m_academic.edu_study_groups WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(req.study_group_id)
     .bind(scope_type.as_str())
@@ -1269,7 +1800,7 @@ pub async fn create_schedule(
     if let Some(employee_id) = req.employee_id
         && !scoped_exists(
             &mut tx,
-            "mod_employees",
+            "m_employees.mod_employees",
             employee_id,
             scope_type.as_str(),
             scope_id,
@@ -1281,14 +1812,57 @@ pub async fn create_schedule(
             "Guru tidak ditemukan pada ruang kerja ini.",
         ));
     }
+    if let Some(assignment_id) = req.assignment_id {
+        let a_row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+            "SELECT period_id, study_group_id, employee_id
+             FROM m_academic.edu_teaching_assignments
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(assignment_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((a_period, a_group, a_emp)) = a_row else {
+            return Err(AppError::not_found(
+                "ACADEMIC_ASSIGNMENT_NOT_FOUND",
+                "Penugasan mengajar tidak ditemukan pada ruang kerja ini.",
+            ));
+        };
+        if a_period != req.period_id || a_group != req.study_group_id {
+            return Err(AppError::validation(
+                "ACADEMIC_ASSIGNMENT_MISMATCH",
+                Some("FR-EDU-05"),
+                "Penugasan mengajar harus sesuai dengan periode dan rombel jadwal.",
+                vec![FieldError {
+                    field: "assignment_id".to_string(),
+                    issue: assignment_id.to_string(),
+                }],
+            ));
+        }
+        if let Some(emp) = req.employee_id
+            && emp != a_emp
+        {
+            return Err(AppError::validation(
+                "ACADEMIC_ASSIGNMENT_TEACHER_MISMATCH",
+                Some("FR-EDU-05"),
+                "Guru pada jadwal harus sama dengan guru pada penugasan yang dipilih.",
+                vec![FieldError {
+                    field: "employee_id".to_string(),
+                    issue: emp.to_string(),
+                }],
+            ));
+        }
+    }
 
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_schedules
+        INSERT INTO m_academic.edu_schedules
             (id, scope_type, scope_id, period_id, study_group_id, subject, employee_id,
-             day_of_week, starts_minute, ends_minute, room)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             assignment_id, day_of_week, starts_minute, ends_minute, room,
+             schedule_mode, cycle_length, active_weeks, cycle_anchor_date, specific_dates, week_label)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         "#,
     )
     .bind(id)
@@ -1298,10 +1872,17 @@ pub async fn create_schedule(
     .bind(req.study_group_id)
     .bind(&subject)
     .bind(req.employee_id)
+    .bind(req.assignment_id)
     .bind(req.day_of_week)
     .bind(starts_minute)
     .bind(ends_minute)
     .bind(req.room.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(&schedule_mode)
+    .bind(cycle_length)
+    .bind(json!(active_weeks))
+    .bind(req.cycle_anchor_date)
+    .bind(json!(specific_dates))
+    .bind(week_label)
     .execute(&mut *tx)
     .await;
     match inserted {
@@ -1310,20 +1891,26 @@ pub async fn create_schedule(
             if matches!(
                 db.constraint(),
                 Some("ex_edu_schedule_teacher") | Some("ex_edu_schedule_group")
-            ) =>
+            ) || db.code().as_deref() == Some("23P01") =>
         {
             return Err(AppError::conflict(
                 "ACADEMIC_SCHEDULE_CONFLICT",
                 Some("FR-EDU-05"),
-                "Jadwal bentrok dengan guru atau rombel lain pada jam yang sama.",
+                "Jadwal bentrok dengan guru atau rombel lain pada jam, pekan, dan kelompok yang sama.",
             ));
         }
         Err(err) => return Err(err.into()),
     }
 
-    let sql = format!("SELECT {SCHEDULE_COLUMNS} FROM edu_schedules s WHERE s.id = $1");
+    let sql = format!(
+        "SELECT {SCHEDULE_COLUMNS} FROM m_academic.edu_schedules s
+         LEFT JOIN m_academic.edu_teaching_assignments a ON a.id = s.assignment_id
+         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3"
+    );
     let row = sqlx::query_as::<_, ScheduleRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -1342,7 +1929,7 @@ pub async fn create_substitution(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     if !scoped_exists(
         &mut tx,
-        "edu_schedules",
+        "m_academic.edu_schedules",
         schedule_id,
         scope_type.as_str(),
         scope_id,
@@ -1356,7 +1943,7 @@ pub async fn create_substitution(
     }
     if !scoped_exists(
         &mut tx,
-        "mod_employees",
+        "m_employees.mod_employees",
         req.substitute_employee_id,
         scope_type.as_str(),
         scope_id,
@@ -1372,7 +1959,7 @@ pub async fn create_substitution(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO edu_schedule_substitutions
+        INSERT INTO m_academic.edu_schedule_substitutions
             (id, scope_type, scope_id, schedule_id, substitute_employee_id, substitute_date, reason)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (schedule_id, substitute_date) DO NOTHING
@@ -1403,7 +1990,7 @@ pub async fn create_substitution(
     let row = sqlx::query_as::<_, SubstitutionRow>(
         r#"
         SELECT id, schedule_id, substitute_employee_id, substitute_date, reason, created_at
-        FROM edu_schedule_substitutions WHERE id = $1
+        FROM m_academic.edu_schedule_substitutions WHERE id = $1
         "#,
     )
     .bind(id)
@@ -1445,11 +2032,13 @@ pub async fn list_components(
     auth: AuthContext,
     Query(filter): Query<ComponentFilter>,
 ) -> Result<Json<ApiResponse<Vec<ComponentRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ComponentRow>(
         r#"
         SELECT id, study_group_id, subject, name, weight_pct, kktp, remedial_policy, created_at
-        FROM grd_components
+        FROM m_academic.grd_components
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR study_group_id = $3)
         ORDER BY subject, name LIMIT 300
@@ -1517,19 +2106,24 @@ pub async fn create_component(
     }
     let remedial_policy = match req.remedial_policy.as_deref() {
         None => "HIGHEST",
-        Some(value) => parse_allowed(
-            value,
-            &["HIGHEST", "CAPPED_KKM", "AVERAGE"],
-            "ACADEMIC_REMEDIAL_POLICY_INVALID",
-            "remedial_policy",
-        )?,
+        Some(value) => normalize_remedial_policy(value).ok_or_else(|| {
+            AppError::validation(
+                "ACADEMIC_REMEDIAL_POLICY_INVALID",
+                Some("FR-EDU-06"),
+                "remedial_policy tidak dikenal.",
+                vec![FieldError {
+                    field: "remedial_policy".to_string(),
+                    issue: value.to_string(),
+                }],
+            )
+        })?,
     };
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     if !scoped_exists(
         &mut tx,
-        "edu_study_groups",
+        "m_academic.edu_study_groups",
         req.study_group_id,
         scope_type.as_str(),
         scope_id,
@@ -1545,7 +2139,7 @@ pub async fn create_component(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO grd_components
+        INSERT INTO m_academic.grd_components
             (id, scope_type, scope_id, study_group_id, subject, name, weight_pct, kktp, remedial_policy)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (study_group_id, subject, name) DO NOTHING
@@ -1573,7 +2167,7 @@ pub async fn create_component(
     let row = sqlx::query_as::<_, ComponentRow>(
         r#"
         SELECT id, study_group_id, subject, name, weight_pct, kktp, remedial_policy, created_at
-        FROM grd_components WHERE id = $1
+        FROM m_academic.grd_components WHERE id = $1
         "#,
     )
     .bind(id)
@@ -1609,11 +2203,13 @@ pub async fn list_scores(
     auth: AuthContext,
     Path(component_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ScoreRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ScoreRow>(
         r#"
         SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at
-        FROM grd_scores
+        FROM m_academic.grd_scores
         WHERE component_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY student_id LIMIT 1000
         "#,
@@ -1624,6 +2220,777 @@ pub async fn list_scores(
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScoreFilter {
+    pub component_id: Option<Uuid>,
+    pub student_id: Option<Uuid>,
+}
+
+pub async fn list_all_scores(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(filter): Query<ScoreFilter>,
+) -> Result<Json<ApiResponse<Vec<ScoreRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, ScoreRow>(
+        r#"
+        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at
+        FROM m_academic.grd_scores
+        WHERE scope_type = $1 AND scope_id = $2
+          AND ($3::uuid IS NULL OR component_id = $3)
+          AND ($4::uuid IS NULL OR student_id = $4)
+        ORDER BY created_at DESC LIMIT 1000
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(filter.component_id)
+    .bind(filter.student_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct TeachingAssignmentFilter {
+    pub period_id: Option<Uuid>,
+    pub employee_id: Option<Uuid>,
+    pub study_group_id: Option<Uuid>,
+    pub subject_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateTeachingAssignmentRequest {
+    pub period_id: Uuid,
+    pub employee_id: Uuid,
+    pub subject_id: Uuid,
+    pub study_group_id: Uuid,
+    pub weekly_hours: i32,
+    pub sk_number: Option<String>,
+    pub group_label: Option<String>,
+    pub student_ids: Option<Vec<Uuid>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetTeachingGroupMembersRequest {
+    pub student_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct TeachingAssignmentRow {
+    pub id: Uuid,
+    pub period_id: Uuid,
+    pub employee_id: Uuid,
+    pub subject_id: Uuid,
+    pub study_group_id: Uuid,
+    pub weekly_hours: i32,
+    pub sk_number: Option<String>,
+    pub group_label: Option<String>,
+    pub member_count: i64,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct TeachingGroupMemberRow {
+    pub id: Uuid,
+    pub assignment_id: Uuid,
+    pub student_id: Uuid,
+    pub full_name: String,
+    pub nis: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_teaching_assignments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(filter): Query<TeachingAssignmentFilter>,
+) -> Result<Json<ApiResponse<Vec<TeachingAssignmentRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, TeachingAssignmentRow>(
+        r#"
+        SELECT a.id, a.period_id, a.employee_id, a.subject_id, a.study_group_id, a.weekly_hours,
+               a.sk_number, a.group_label,
+               (SELECT COUNT(*) FROM m_academic.edu_teaching_group_members m WHERE m.assignment_id = a.id) AS member_count,
+               a.status, a.created_at
+        FROM m_academic.edu_teaching_assignments a
+        WHERE a.scope_type = $1 AND a.scope_id = $2
+          AND ($3::uuid IS NULL OR a.period_id = $3)
+          AND ($4::uuid IS NULL OR a.employee_id = $4)
+          AND ($5::uuid IS NULL OR a.study_group_id = $5)
+          AND ($6::uuid IS NULL OR a.subject_id = $6)
+        ORDER BY a.created_at DESC LIMIT 500
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(filter.period_id)
+    .bind(filter.employee_id)
+    .bind(filter.study_group_id)
+    .bind(filter.subject_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn apply_teaching_group_members(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    assignment_id: Uuid,
+    study_group_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<(), AppError> {
+    let mut unique_ids = student_ids.to_vec();
+    unique_ids.sort_unstable();
+    unique_ids.dedup();
+
+    sqlx::query(
+        "DELETE FROM m_academic.edu_teaching_group_members
+         WHERE assignment_id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(assignment_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+
+    for student_id in unique_ids {
+        let in_membership: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM m_academic.edu_study_group_memberships m
+                 WHERE m.study_group_id = $1 AND m.student_id = $2
+                   AND m.scope_type = $3 AND m.scope_id = $4
+             )",
+        )
+        .bind(study_group_id)
+        .bind(student_id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        let in_group = in_membership
+            || postren_core::people::student_homeroom_is(
+                &mut **tx,
+                scope_type,
+                scope_id,
+                student_id,
+                study_group_id,
+            )
+            .await?;
+        if !in_group {
+            return Err(AppError::validation(
+                "ACADEMIC_STUDENT_NOT_IN_GROUP",
+                Some("FR-EDU-05"),
+                "Siswa harus terdaftar sebagai anggota rombel terkait.",
+                vec![FieldError {
+                    field: "student_ids".to_string(),
+                    issue: student_id.to_string(),
+                }],
+            ));
+        }
+
+        let inserted = sqlx::query(
+            "INSERT INTO m_academic.edu_teaching_group_members
+                (id, scope_type, scope_id, assignment_id, student_id)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope_type)
+        .bind(scope_id)
+        .bind(assignment_id)
+        .bind(student_id)
+        .execute(&mut **tx)
+        .await;
+        match inserted {
+            Ok(_) => {}
+            Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23P01") => {
+                return Err(AppError::conflict(
+                    "ACADEMIC_GROUP_MEMBER_CONFLICT",
+                    Some("FR-EDU-05"),
+                    "Siswa sudah terdaftar di kelompok guru lain pada mapel & rombel ini atau jadwalnya bentrok.",
+                ));
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(())
+}
+
+pub async fn create_teaching_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateTeachingAssignmentRequest>,
+) -> Result<Json<ApiResponse<TeachingAssignmentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    if req.weekly_hours < 0 {
+        return Err(AppError::validation(
+            "ACADEMIC_WEEKLY_HOURS_INVALID",
+            Some("FR-EDU-05"),
+            "weekly_hours tidak boleh negatif.",
+            vec![FieldError {
+                field: "weekly_hours".to_string(),
+                issue: req.weekly_hours.to_string(),
+            }],
+        ));
+    }
+    let group_label = match req
+        .group_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => Some(clean_text(raw, 40).ok_or_else(|| {
+            AppError::validation(
+                "ACADEMIC_GROUP_LABEL_INVALID",
+                Some("FR-EDU-05"),
+                "group_label maksimal 40 karakter.",
+                vec![FieldError {
+                    field: "group_label".to_string(),
+                    issue: raw.to_string(),
+                }],
+            )
+        })?),
+        None => None,
+    };
+    let sk_number = req
+        .sk_number
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(80).collect::<String>());
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    for (table, id, field) in [
+        (
+            "m_academic.edu_academic_periods",
+            req.period_id,
+            "period_id",
+        ),
+        ("m_employees.mod_employees", req.employee_id, "employee_id"),
+        ("m_academic.edu_subjects", req.subject_id, "subject_id"),
+        (
+            "m_academic.edu_study_groups",
+            req.study_group_id,
+            "study_group_id",
+        ),
+    ] {
+        if !scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await? {
+            return Err(AppError::not_found(
+                "ACADEMIC_REFERENCE_NOT_FOUND",
+                format!("{field} tidak ditemukan pada ruang kerja ini."),
+            ));
+        }
+    }
+
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO m_academic.edu_teaching_assignments
+            (id, scope_type, scope_id, period_id, employee_id, subject_id, study_group_id,
+             weekly_hours, sk_number, group_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.period_id)
+    .bind(req.employee_id)
+    .bind(req.subject_id)
+    .bind(req.study_group_id)
+    .bind(req.weekly_hours)
+    .bind(&sk_number)
+    .bind(&group_label)
+    .execute(&mut *tx)
+    .await?;
+
+    if let Some(student_ids) = &req.student_ids {
+        apply_teaching_group_members(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            id,
+            req.study_group_id,
+            student_ids,
+        )
+        .await?;
+    }
+
+    let row = sqlx::query_as::<_, TeachingAssignmentRow>(
+        r#"
+        SELECT a.id, a.period_id, a.employee_id, a.subject_id, a.study_group_id, a.weekly_hours,
+               a.sk_number, a.group_label,
+               (SELECT COUNT(*) FROM m_academic.edu_teaching_group_members m WHERE m.assignment_id = a.id) AS member_count,
+               a.status, a.created_at
+        FROM m_academic.edu_teaching_assignments a
+        WHERE a.id = $1 AND a.scope_type = $2 AND a.scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn list_teaching_group_members(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(assignment_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<TeachingGroupMemberRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    if !scoped_exists(
+        &mut tx,
+        "m_academic.edu_teaching_assignments",
+        assignment_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_ASSIGNMENT_NOT_FOUND",
+            "Penugasan mengajar tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let rows = teaching_group_members_in(&mut tx, scope_type, scope_id, assignment_id).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn teaching_group_members_in(
+    conn: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    assignment_id: Uuid,
+) -> Result<Vec<TeachingGroupMemberRow>, AppError> {
+    let base: Vec<(Uuid, Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT m.id, m.assignment_id, m.student_id, m.created_at
+         FROM m_academic.edu_teaching_group_members m
+         WHERE m.assignment_id = $1 AND m.scope_type = $2 AND m.scope_id = $3",
+    )
+    .bind(assignment_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let ids: Vec<Uuid> = base
+        .iter()
+        .map(|(_, _, student_id, _)| *student_id)
+        .collect();
+    let labels = postren_core::people::student_labels(&mut *conn, scope_type, scope_id, &ids)
+        .await?
+        .into_iter()
+        .map(|(id, name, nis)| (id, (name, nis)))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut rows: Vec<TeachingGroupMemberRow> = base
+        .into_iter()
+        .filter_map(|(id, assignment_id, student_id, created_at)| {
+            let (full_name, nis) = labels.get(&student_id)?.clone();
+            Some(TeachingGroupMemberRow {
+                id,
+                assignment_id,
+                student_id,
+                full_name,
+                nis,
+                created_at,
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| a.full_name.cmp(&b.full_name));
+    Ok(rows)
+}
+
+pub async fn set_teaching_group_members(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(assignment_id): Path<Uuid>,
+    Json(req): Json<SetTeachingGroupMembersRequest>,
+) -> Result<Json<ApiResponse<Vec<TeachingGroupMemberRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let study_group_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT study_group_id FROM m_academic.edu_teaching_assignments
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(assignment_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(study_group_id) = study_group_id else {
+        return Err(AppError::not_found(
+            "ACADEMIC_ASSIGNMENT_NOT_FOUND",
+            "Penugasan mengajar tidak ditemukan pada ruang kerja ini.",
+        ));
+    };
+
+    apply_teaching_group_members(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        assignment_id,
+        study_group_id,
+        &req.student_ids,
+    )
+    .await?;
+
+    let rows = teaching_group_members_in(&mut tx, scope_type, scope_id, assignment_id).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Kebijakan remedial yang dikenali; alias nama panjang diterima dan disimpan
+/// dalam bentuk kanonik sesuai CHECK `grd_components`.
+fn normalize_remedial_policy(value: &str) -> Option<&'static str> {
+    match value.trim().to_ascii_uppercase().as_str() {
+        "HIGHEST" | "HIGHEST_SCORE" => Some("HIGHEST"),
+        "CAPPED_KKM" | "CAPPED_AT_KKM" => Some("CAPPED_KKM"),
+        "AVERAGE" => Some("AVERAGE"),
+        _ => None,
+    }
+}
+
+fn round_score(value: f64) -> f64 {
+    (value.clamp(0.0, 100.0) * 100.0).round() / 100.0
+}
+
+/// Nilai akhir komponen dari seluruh percobaan (nilai asli + remedial).
+///
+/// `HIGHEST` mengambil tertinggi; `CAPPED_KKM` membatasi hasil remedial pada
+/// KKTP bila nilai asli di bawah KKTP; `AVERAGE` merata-ratakan seluruh percobaan.
+fn final_score(policy: &str, kktp: i16, attempts: &[f64]) -> f64 {
+    if attempts.is_empty() {
+        return 0.0;
+    }
+    let highest = attempts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let kktp = f64::from(kktp);
+    let raw = match normalize_remedial_policy(policy).unwrap_or("HIGHEST") {
+        "CAPPED_KKM" => {
+            if attempts[0] >= kktp {
+                highest
+            } else {
+                highest.min(kktp)
+            }
+        }
+        "AVERAGE" => attempts.iter().sum::<f64>() / attempts.len() as f64,
+        _ => highest,
+    };
+    round_score(raw)
+}
+
+struct ScoreAttempt {
+    log_id: Uuid,
+    raw: f64,
+    source_type: String,
+    source_id: Option<Uuid>,
+}
+
+struct ScoreWrite<'a> {
+    scope_type: &'a str,
+    scope_id: Uuid,
+    component_id: Uuid,
+    student_id: Uuid,
+    raw_score: f64,
+    letter: Option<&'a str>,
+    narrative: Option<&'a str>,
+    status: &'a str,
+    source_type: &'a str,
+    source_id: Option<Uuid>,
+}
+
+/// Nilai eksternal (CBT/LMS) yang mengalir ke buku nilai akademik.
+pub struct ExternalScore<'a> {
+    pub study_group_id: Uuid,
+    pub subject: &'a str,
+    pub student_id: Uuid,
+    pub score: f64,
+    pub source_type: &'a str,
+    pub source_id: Uuid,
+    pub note: Option<&'a str>,
+}
+
+async fn load_score_attempts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    score_id: Uuid,
+) -> Result<Vec<ScoreAttempt>, AppError> {
+    let rows: Vec<(Uuid, f64, String, Option<Uuid>)> = sqlx::query_as(
+        r#"
+        SELECT id, raw_score::float8, source_type, source_id
+        FROM m_academic.grd_remedial_logs
+        WHERE score_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY created_at, id
+        "#,
+    )
+    .bind(score_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(log_id, raw, source_type, source_id)| ScoreAttempt {
+            log_id,
+            raw,
+            source_type,
+            source_id,
+        })
+        .collect())
+}
+
+/// Menulis satu nilai asli/percobaan, menghitung nilai akhir sesuai kebijakan
+/// remedial komponen, dan menyimpan jejak nilai asli di `grd_remedial_logs`.
+async fn write_score_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    write: &ScoreWrite<'_>,
+    kktp: i16,
+    policy: &str,
+) -> Result<ScoreRow, AppError> {
+    let raw_score = round_score(write.raw_score);
+    let previous: Option<(Uuid, f64)> = sqlx::query_as(
+        r#"
+        SELECT id, score::float8 FROM m_academic.grd_scores
+        WHERE component_id = $1 AND student_id = $2
+          AND scope_type = $3 AND scope_id = $4
+        FOR UPDATE
+        "#,
+    )
+    .bind(write.component_id)
+    .bind(write.student_id)
+    .bind(write.scope_type)
+    .bind(write.scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    let (id, mut attempts, previous_final) = match &previous {
+        Some((id, final_value)) => {
+            let mut attempts =
+                load_score_attempts(tx, write.scope_type, write.scope_id, *id).await?;
+            if attempts.is_empty() {
+                // Baris lama sebelum jejak percobaan ada: simpan nilai tersimpan sebagai nilai asli.
+                let log_id = Uuid::now_v7();
+                sqlx::query(
+                    r#"
+                    INSERT INTO m_academic.grd_remedial_logs
+                        (id, scope_type, scope_id, score_id, previous_score, new_score,
+                         raw_score, note, source_type)
+                    VALUES ($1, $2, $3, $4, $5::numeric, $5::numeric, $5::numeric,
+                            'NILAI_AWAL', 'MANUAL')
+                    "#,
+                )
+                .bind(log_id)
+                .bind(write.scope_type)
+                .bind(write.scope_id)
+                .bind(id)
+                .bind(format!("{final_value:.2}"))
+                .execute(&mut **tx)
+                .await?;
+                attempts.push(ScoreAttempt {
+                    log_id,
+                    raw: *final_value,
+                    source_type: "MANUAL".to_string(),
+                    source_id: None,
+                });
+            }
+            (*id, attempts, Some(*final_value))
+        }
+        None => (Uuid::now_v7(), Vec::new(), None),
+    };
+
+    let mut new_attempt: Option<(Uuid, Option<Uuid>)> = None;
+    let mut modified_log_id: Option<Uuid> = None;
+    if let Some(source_id) = write.source_id {
+        if let Some(existing) = attempts
+            .iter_mut()
+            .find(|a| a.source_type == write.source_type && a.source_id == Some(source_id))
+        {
+            if (existing.raw - raw_score).abs() > f64::EPSILON {
+                existing.raw = raw_score;
+                modified_log_id = Some(existing.log_id);
+            }
+        } else {
+            let log_id = Uuid::now_v7();
+            attempts.push(ScoreAttempt {
+                log_id,
+                raw: raw_score,
+                source_type: write.source_type.to_string(),
+                source_id: Some(source_id),
+            });
+            new_attempt = Some((log_id, Some(source_id)));
+        }
+    } else {
+        let duplicate = attempts
+            .last()
+            .is_some_and(|a| (a.raw - raw_score).abs() <= f64::EPSILON);
+        if !duplicate {
+            let log_id = Uuid::now_v7();
+            attempts.push(ScoreAttempt {
+                log_id,
+                raw: raw_score,
+                source_type: write.source_type.to_string(),
+                source_id: None,
+            });
+            new_attempt = Some((log_id, None));
+        }
+    }
+
+    let raw_values: Vec<f64> = attempts.iter().map(|a| a.raw).collect();
+    let computed = final_score(policy, kktp, &raw_values);
+
+    sqlx::query(
+        r#"
+        INSERT INTO m_academic.grd_scores
+            (id, scope_type, scope_id, component_id, student_id, score, letter, narrative, status)
+        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
+        ON CONFLICT (component_id, student_id) DO UPDATE
+        SET score = EXCLUDED.score, letter = EXCLUDED.letter,
+            narrative = EXCLUDED.narrative, status = EXCLUDED.status
+        "#,
+    )
+    .bind(id)
+    .bind(write.scope_type)
+    .bind(write.scope_id)
+    .bind(write.component_id)
+    .bind(write.student_id)
+    .bind(format!("{computed:.2}"))
+    .bind(write.letter)
+    .bind(write.narrative)
+    .bind(write.status)
+    .execute(&mut **tx)
+    .await?;
+
+    if let Some((log_id, source_id)) = new_attempt {
+        let previous_value = previous_final.unwrap_or(raw_score);
+        sqlx::query(
+            r#"
+            INSERT INTO m_academic.grd_remedial_logs
+                (id, scope_type, scope_id, score_id, previous_score, new_score,
+                 raw_score, note, source_type, source_id)
+            VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, $7::numeric, $8, $9, $10)
+            "#,
+        )
+        .bind(log_id)
+        .bind(write.scope_type)
+        .bind(write.scope_id)
+        .bind(id)
+        .bind(format!("{previous_value:.2}"))
+        .bind(format!("{computed:.2}"))
+        .bind(format!("{raw_score:.2}"))
+        .bind(write.narrative)
+        .bind(write.source_type)
+        .bind(source_id)
+        .execute(&mut **tx)
+        .await?;
+    } else if let Some(log_id) = modified_log_id {
+        sqlx::query(
+            r#"
+            UPDATE m_academic.grd_remedial_logs
+            SET raw_score = $1::numeric, new_score = $2::numeric
+            WHERE id = $3 AND scope_type = $4 AND scope_id = $5
+            "#,
+        )
+        .bind(format!("{raw_score:.2}"))
+        .bind(format!("{computed:.2}"))
+        .bind(log_id)
+        .bind(write.scope_type)
+        .bind(write.scope_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    let row = sqlx::query_as::<_, ScoreRow>(
+        r#"
+        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at
+        FROM m_academic.grd_scores WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(row)
+}
+
+/// Port tulis untuk modul lain (CBT/LMS): nilai hasil ujian/tugas mengalir ke
+/// komponen nilai mapel+rombel yang sesuai. `None` bila komponen belum ada.
+pub async fn sync_external_score_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    score: &ExternalScore<'_>,
+) -> Result<Option<ScoreRow>, AppError> {
+    if !score.score.is_finite() || !(0.0..=100.0).contains(&score.score) {
+        return Err(AppError::validation(
+            "ACADEMIC_SCORE_INVALID",
+            Some("FR-EDU-06"),
+            "score harus 0-100.",
+            vec![FieldError {
+                field: "score".to_string(),
+                issue: score.score.to_string(),
+            }],
+        ));
+    }
+    if !matches!(score.source_type, "CBT" | "LMS") {
+        return Err(AppError::validation(
+            "ACADEMIC_SCORE_SOURCE_INVALID",
+            Some("FR-EDU-06"),
+            "source_type harus CBT atau LMS.",
+            vec![FieldError {
+                field: "source_type".to_string(),
+                issue: score.source_type.to_string(),
+            }],
+        ));
+    }
+    let component: Option<(Uuid, i16, String)> = sqlx::query_as(
+        r#"
+        SELECT id, kktp, remedial_policy
+        FROM m_academic.grd_components
+        WHERE scope_type = $1 AND scope_id = $2
+          AND study_group_id = $3 AND lower(subject) = lower($4)
+        ORDER BY created_at, id
+        LIMIT 1
+        "#,
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(score.study_group_id)
+    .bind(score.subject)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((component_id, kktp, policy)) = component else {
+        return Ok(None);
+    };
+    let row = write_score_in_tx(
+        tx,
+        &ScoreWrite {
+            scope_type,
+            scope_id,
+            component_id,
+            student_id: score.student_id,
+            raw_score: score.score,
+            letter: None,
+            narrative: score.note,
+            status: "DRAFT",
+            source_type: score.source_type,
+            source_id: Some(score.source_id),
+        },
+        kktp,
+        &policy,
+    )
+    .await?;
+    Ok(Some(row))
 }
 
 pub async fn upsert_score(
@@ -1682,28 +3049,26 @@ pub async fn upsert_score(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    if !scoped_exists(
-        &mut tx,
-        "grd_components",
-        component_id,
-        scope_type.as_str(),
-        scope_id,
+    let component: Option<(i16, String)> = sqlx::query_as(
+        r#"
+        SELECT kktp, remedial_policy
+        FROM m_academic.grd_components
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
     )
-    .await?
-    {
+    .bind(component_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((kktp, policy)) = component else {
         return Err(AppError::not_found(
             "ACADEMIC_COMPONENT_NOT_FOUND",
             "Komponen penilaian tidak ditemukan pada ruang kerja ini.",
         ));
-    }
-    if !scoped_exists(
-        &mut tx,
-        "mod_students",
-        req.student_id,
-        scope_type.as_str(),
-        scope_id,
-    )
-    .await?
+    };
+    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+        .await?
     {
         return Err(AppError::not_found(
             "ACADEMIC_STUDENT_NOT_FOUND",
@@ -1711,71 +3076,23 @@ pub async fn upsert_score(
         ));
     }
 
-    let previous: Option<(Uuid, f64)> = sqlx::query_as(
-        "SELECT id, score::float8 FROM grd_scores WHERE component_id = $1 AND student_id = $2 FOR UPDATE",
+    let row = write_score_in_tx(
+        &mut tx,
+        &ScoreWrite {
+            scope_type: scope_type.as_str(),
+            scope_id,
+            component_id,
+            student_id: req.student_id,
+            raw_score: req.score,
+            letter: letter.as_deref(),
+            narrative: narrative.as_deref(),
+            status,
+            source_type: "MANUAL",
+            source_id: None,
+        },
+        kktp,
+        &policy,
     )
-    .bind(component_id)
-    .bind(req.student_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-
-    let id = previous.as_ref().map_or_else(Uuid::now_v7, |(id, _)| *id);
-    sqlx::query(
-        r#"
-        INSERT INTO grd_scores
-            (id, scope_type, scope_id, component_id, student_id, score, letter, narrative, status)
-        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
-        ON CONFLICT (component_id, student_id) DO UPDATE
-        SET score = EXCLUDED.score, letter = EXCLUDED.letter,
-            narrative = EXCLUDED.narrative, status = EXCLUDED.status
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(component_id)
-    .bind(req.student_id)
-    .bind(req.score.to_string())
-    .bind(&letter)
-    .bind(&narrative)
-    .bind(status)
-    .execute(&mut *tx)
-    .await?;
-
-    if let Some((_, previous_score)) = previous
-        && (previous_score - req.score).abs() > f64::EPSILON
-    {
-        sqlx::query(
-            r#"
-            INSERT INTO grd_remedial_logs
-                (id, scope_type, scope_id, score_id, previous_score, new_score, note)
-            VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, $7)
-            "#,
-        )
-        .bind(Uuid::now_v7())
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(id)
-        .bind(previous_score.to_string())
-        .bind(req.score.to_string())
-        .bind(
-            req.narrative
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty()),
-        )
-        .execute(&mut *tx)
-        .await?;
-    }
-
-    let row = sqlx::query_as::<_, ScoreRow>(
-        r#"
-        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at
-        FROM grd_scores WHERE id = $1
-        "#,
-    )
-    .bind(id)
-    .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1811,11 +3128,13 @@ pub async fn list_report_templates(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ReportTemplateRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ReportTemplateRow>(
         r#"
         SELECT id, name, format, layout, created_at
-        FROM rpt_templates
+        FROM m_academic.rpt_templates
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 100
         "#,
@@ -1867,7 +3186,7 @@ pub async fn create_report_template(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO rpt_templates (id, scope_type, scope_id, name, format, layout)
+        INSERT INTO m_academic.rpt_templates (id, scope_type, scope_id, name, format, layout)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -1890,7 +3209,7 @@ pub async fn create_report_template(
 
     let row = sqlx::query_as::<_, ReportTemplateRow>(
         r#"
-        SELECT id, name, format, layout, created_at FROM rpt_templates WHERE id = $1
+        SELECT id, name, format, layout, created_at FROM m_academic.rpt_templates WHERE id = $1
         "#,
     )
     .bind(id)
@@ -1931,11 +3250,13 @@ pub async fn list_report_cards(
     auth: AuthContext,
     Query(filter): Query<CardFilter>,
 ) -> Result<Json<ApiResponse<Vec<ReportCardRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ReportCardRow>(
         r#"
         SELECT id, period_id, student_id, template_id, payload, status, published_at, created_at
-        FROM rpt_cards
+        FROM m_academic.rpt_cards
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR period_id = $3)
           AND ($4::uuid IS NULL OR student_id = $4)
@@ -1973,9 +3294,12 @@ pub async fn create_report_card(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     for (table, id, field) in [
-        ("edu_academic_periods", req.period_id, "period_id"),
-        ("mod_students", req.student_id, "student_id"),
-        ("rpt_templates", req.template_id, "template_id"),
+        (
+            "m_academic.edu_academic_periods",
+            req.period_id,
+            "period_id",
+        ),
+        ("m_academic.rpt_templates", req.template_id, "template_id"),
     ] {
         if !scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await? {
             return Err(AppError::not_found(
@@ -1984,11 +3308,19 @@ pub async fn create_report_card(
             ));
         }
     }
+    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+        .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_REFERENCE_NOT_FOUND",
+            "student_id tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
 
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO rpt_cards (id, scope_type, scope_id, period_id, student_id, template_id, payload)
+        INSERT INTO m_academic.rpt_cards (id, scope_type, scope_id, period_id, student_id, template_id, payload)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (period_id, student_id, template_id) DO NOTHING
         "#,
@@ -2013,7 +3345,7 @@ pub async fn create_report_card(
     let row = sqlx::query_as::<_, ReportCardRow>(
         r#"
         SELECT id, period_id, student_id, template_id, payload, status, published_at, created_at
-        FROM rpt_cards WHERE id = $1
+        FROM m_academic.rpt_cards WHERE id = $1
         "#,
     )
     .bind(id)
@@ -2054,7 +3386,15 @@ pub async fn grant_dispensation(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    if !scoped_exists(&mut tx, "rpt_cards", card_id, scope_type.as_str(), scope_id).await? {
+    if !scoped_exists(
+        &mut tx,
+        "m_academic.rpt_cards",
+        card_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
         return Err(AppError::not_found(
             "ACADEMIC_CARD_NOT_FOUND",
             "Rapor tidak ditemukan pada ruang kerja ini.",
@@ -2063,7 +3403,7 @@ pub async fn grant_dispensation(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO rpt_dispensations (id, scope_type, scope_id, card_id, reason, valid_until)
+        INSERT INTO m_academic.rpt_dispensations (id, scope_type, scope_id, card_id, reason, valid_until)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (card_id) DO NOTHING
         "#,
@@ -2087,6 +3427,569 @@ pub async fn grant_dispensation(
     Ok(Json(ApiResponse::new(
         json!({ "id": id, "card_id": card_id, "reason": reason, "valid_until": valid_until }),
     )))
+}
+
+const REPORT_PERIOD_TYPES: &[&str] = &[
+    "HARIAN",
+    "MINGGUAN",
+    "BULANAN",
+    "PTS",
+    "PAS",
+    "PAT",
+    "SEMESTER_GANJIL",
+    "SEMESTER_GENAP",
+    "KENAIKAN_KELAS",
+    "PROJEK",
+];
+const REPORT_PERIOD_STATUSES: &[&str] = &["DRAFT", "ACTIVE", "COMPLETED"];
+const REPORT_SEMESTERS: &[&str] = &["GANJIL", "GENAP"];
+
+const REPORT_PERIOD_SELECT: &str = r#"
+    SELECT rp.id, rp.name, rp.report_type, rp.period_id, p.name AS period_name,
+           rp.semester, rp.study_group_id, g.name AS study_group_name,
+           rp.fill_starts_on, rp.fill_ends_on, rp.status, rp.note,
+           rp.created_at, rp.updated_at
+    FROM m_academic.rpt_report_periods rp
+    JOIN m_academic.edu_academic_periods p ON p.id = rp.period_id
+    LEFT JOIN m_academic.edu_study_groups g ON g.id = rp.study_group_id
+"#;
+
+fn clean_note(value: &str) -> Result<Option<String>, AppError> {
+    let trimmed = value.trim();
+    if trimmed.chars().count() > 500 {
+        return Err(AppError::validation(
+            "ACADEMIC_REPORT_NOTE_INVALID",
+            Some("FR-EDU-06"),
+            "Keterangan maksimal 500 karakter.",
+            vec![FieldError {
+                field: "note".to_string(),
+                issue: value.to_string(),
+            }],
+        ));
+    }
+    Ok((!trimmed.is_empty()).then(|| trimmed.to_string()))
+}
+
+fn optional_code(
+    value: Option<&str>,
+    allowed: &[&str],
+    code: &'static str,
+    field: &'static str,
+) -> Result<Option<String>, AppError> {
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => Ok(Some(parse_allowed(v, allowed, code, field)?.to_string())),
+        None => Ok(None),
+    }
+}
+
+fn invalid_report_period_name(raw: &str) -> AppError {
+    AppError::validation(
+        "ACADEMIC_REPORT_NAME_INVALID",
+        Some("FR-EDU-06"),
+        "Nama rapor wajib diisi, maksimal 120 karakter.",
+        vec![FieldError {
+            field: "name".to_string(),
+            issue: raw.to_string(),
+        }],
+    )
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReportPeriodFilter {
+    pub period_id: Option<Uuid>,
+    pub study_group_id: Option<Uuid>,
+    pub semester: Option<String>,
+    pub report_type: Option<String>,
+    pub status: Option<String>,
+    pub q: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateReportPeriodRequest {
+    pub name: String,
+    pub report_type: String,
+    pub period_id: Uuid,
+    pub semester: String,
+    pub study_group_id: Option<Uuid>,
+    pub fill_starts_on: String,
+    pub fill_ends_on: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateReportPeriodRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub report_type: Option<String>,
+    #[serde(default)]
+    pub period_id: Option<Uuid>,
+    #[serde(default)]
+    pub semester: Option<String>,
+    #[serde(default)]
+    pub study_group_id: Option<Uuid>,
+    #[serde(default)]
+    pub fill_starts_on: Option<String>,
+    #[serde(default)]
+    pub fill_ends_on: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportPeriodRow {
+    pub id: Uuid,
+    pub name: String,
+    pub report_type: String,
+    pub period_id: Uuid,
+    pub period_name: String,
+    pub semester: String,
+    pub study_group_id: Option<Uuid>,
+    pub study_group_name: Option<String>,
+    pub fill_starts_on: NaiveDate,
+    pub fill_ends_on: NaiveDate,
+    pub status: String,
+    pub note: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, FromRow)]
+struct ReportPeriodEditRow {
+    name: String,
+    report_type: String,
+    period_id: Uuid,
+    semester: String,
+    study_group_id: Option<Uuid>,
+    fill_starts_on: NaiveDate,
+    fill_ends_on: NaiveDate,
+    status: String,
+    note: Option<String>,
+}
+
+pub async fn list_report_periods(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(filter): Query<ReportPeriodFilter>,
+) -> Result<Json<ApiResponse<Vec<ReportPeriodRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let report_type = optional_code(
+        filter.report_type.as_deref(),
+        REPORT_PERIOD_TYPES,
+        "ACADEMIC_REPORT_TYPE_INVALID",
+        "report_type",
+    )?;
+    let semester = optional_code(
+        filter.semester.as_deref(),
+        REPORT_SEMESTERS,
+        "ACADEMIC_REPORT_SEMESTER_INVALID",
+        "semester",
+    )?;
+    let status = optional_code(
+        filter.status.as_deref(),
+        REPORT_PERIOD_STATUSES,
+        "ACADEMIC_REPORT_STATUS_INVALID",
+        "status",
+    )?;
+    let q = filter
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| format!("%{v}%"));
+    let sql = format!(
+        r#"{REPORT_PERIOD_SELECT}
+        WHERE rp.scope_type = $1 AND rp.scope_id = $2
+          AND ($3::uuid IS NULL OR rp.period_id = $3)
+          AND ($4::uuid IS NULL OR rp.study_group_id = $4)
+          AND ($5::text IS NULL OR rp.report_type = $5)
+          AND ($6::text IS NULL OR rp.semester = $6)
+          AND ($7::text IS NULL OR rp.status = $7)
+          AND ($8::text IS NULL OR rp.name ILIKE $8)
+        ORDER BY rp.fill_starts_on DESC, rp.created_at DESC
+        LIMIT 500"#
+    );
+    let rows = sqlx::query_as::<_, ReportPeriodRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(filter.period_id)
+        .bind(filter.study_group_id)
+        .bind(report_type)
+        .bind(semester)
+        .bind(status)
+        .bind(q)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+pub async fn get_report_period(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ReportPeriodRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let row = fetch_report_period(&state.pool, id, scope_type.as_str(), scope_id).await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn create_report_period(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateReportPeriodRequest>,
+) -> Result<Json<ApiResponse<ReportPeriodRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let name = clean_text(&req.name, 120).ok_or_else(|| invalid_report_period_name(&req.name))?;
+    let report_type = parse_allowed(
+        &req.report_type,
+        REPORT_PERIOD_TYPES,
+        "ACADEMIC_REPORT_TYPE_INVALID",
+        "report_type",
+    )?;
+    let semester = parse_allowed(
+        &req.semester,
+        REPORT_SEMESTERS,
+        "ACADEMIC_REPORT_SEMESTER_INVALID",
+        "semester",
+    )?;
+    let fill_starts_on = parse_date(&req.fill_starts_on, "fill_starts_on")?;
+    let fill_ends_on = parse_date(&req.fill_ends_on, "fill_ends_on")?;
+    if fill_ends_on < fill_starts_on {
+        return Err(AppError::validation(
+            "ACADEMIC_REPORT_RANGE_INVALID",
+            Some("FR-EDU-06"),
+            "Tanggal penutupan tidak boleh sebelum tanggal mulai pengisian.",
+            vec![FieldError {
+                field: "fill_ends_on".to_string(),
+                issue: req.fill_ends_on.clone(),
+            }],
+        ));
+    }
+    let note = req.note.as_deref().map(clean_note).transpose()?.flatten();
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    if !scoped_exists(
+        &mut tx,
+        "m_academic.edu_academic_periods",
+        req.period_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_REFERENCE_NOT_FOUND",
+            "Tahun ajaran tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    if let Some(group_id) = req.study_group_id
+        && !scoped_exists(
+            &mut tx,
+            "m_academic.edu_study_groups",
+            group_id,
+            scope_type.as_str(),
+            scope_id,
+        )
+        .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_REFERENCE_NOT_FOUND",
+            "Kelas tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO m_academic.rpt_report_periods
+            (id, scope_type, scope_id, name, report_type, period_id, semester,
+             study_group_id, fill_starts_on, fill_ends_on, note)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (scope_id, name) DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&name)
+    .bind(report_type)
+    .bind(req.period_id)
+    .bind(semester)
+    .bind(req.study_group_id)
+    .bind(fill_starts_on)
+    .bind(fill_ends_on)
+    .bind(&note)
+    .execute(&mut *tx)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "ACADEMIC_REPORT_DUPLICATE",
+            Some("FR-EDU-06"),
+            "Nama rapor sudah ada pada ruang kerja ini.",
+        ));
+    }
+    let row = fetch_report_period(&mut *tx, id, scope_type.as_str(), scope_id).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn update_report_period(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateReportPeriodRequest>,
+) -> Result<Json<ApiResponse<ReportPeriodRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let existing = sqlx::query_as::<_, ReportPeriodEditRow>(
+        r#"
+        SELECT name, report_type, period_id, semester, study_group_id,
+               fill_starts_on, fill_ends_on, status, note
+        FROM m_academic.rpt_report_periods
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "ACADEMIC_REPORT_PERIOD_NOT_FOUND",
+            "Rapor tidak ditemukan pada ruang kerja ini.",
+        )
+    })?;
+
+    let name = match req.name.as_deref() {
+        Some(value) => clean_text(value, 120).ok_or_else(|| invalid_report_period_name(value))?,
+        None => existing.name,
+    };
+    let report_type = match req.report_type.as_deref() {
+        Some(value) => parse_allowed(
+            value,
+            REPORT_PERIOD_TYPES,
+            "ACADEMIC_REPORT_TYPE_INVALID",
+            "report_type",
+        )?
+        .to_string(),
+        None => existing.report_type,
+    };
+    let semester = match req.semester.as_deref() {
+        Some(value) => parse_allowed(
+            value,
+            REPORT_SEMESTERS,
+            "ACADEMIC_REPORT_SEMESTER_INVALID",
+            "semester",
+        )?
+        .to_string(),
+        None => existing.semester,
+    };
+    let period_id = req.period_id.unwrap_or(existing.period_id);
+    let study_group_id = req.study_group_id.or(existing.study_group_id);
+    let fill_starts_on = match req.fill_starts_on.as_deref() {
+        Some(value) => parse_date(value, "fill_starts_on")?,
+        None => existing.fill_starts_on,
+    };
+    let fill_ends_on = match req.fill_ends_on.as_deref() {
+        Some(value) => parse_date(value, "fill_ends_on")?,
+        None => existing.fill_ends_on,
+    };
+    if fill_ends_on < fill_starts_on {
+        return Err(AppError::validation(
+            "ACADEMIC_REPORT_RANGE_INVALID",
+            Some("FR-EDU-06"),
+            "Tanggal penutupan tidak boleh sebelum tanggal mulai pengisian.",
+            vec![FieldError {
+                field: "fill_ends_on".to_string(),
+                issue: fill_ends_on.to_string(),
+            }],
+        ));
+    }
+    let status = match req.status.as_deref() {
+        Some(value) => parse_allowed(
+            value,
+            REPORT_PERIOD_STATUSES,
+            "ACADEMIC_REPORT_STATUS_INVALID",
+            "status",
+        )?
+        .to_string(),
+        None => existing.status,
+    };
+    let note = match req.note.as_deref() {
+        Some(value) => clean_note(value)?,
+        None => existing.note,
+    };
+
+    if !scoped_exists(
+        &mut tx,
+        "m_academic.edu_academic_periods",
+        period_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_REFERENCE_NOT_FOUND",
+            "Tahun ajaran tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    if let Some(group_id) = study_group_id
+        && !scoped_exists(
+            &mut tx,
+            "m_academic.edu_study_groups",
+            group_id,
+            scope_type.as_str(),
+            scope_id,
+        )
+        .await?
+    {
+        return Err(AppError::not_found(
+            "ACADEMIC_REFERENCE_NOT_FOUND",
+            "Kelas tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let duplicate: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM m_academic.rpt_report_periods WHERE scope_id = $1 AND name = $2 AND id <> $3",
+    )
+    .bind(scope_id)
+    .bind(&name)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if duplicate.is_some() {
+        return Err(AppError::conflict(
+            "ACADEMIC_REPORT_DUPLICATE",
+            Some("FR-EDU-06"),
+            "Nama rapor sudah ada pada ruang kerja ini.",
+        ));
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE m_academic.rpt_report_periods
+        SET name = $1, report_type = $2, period_id = $3, semester = $4,
+            study_group_id = $5, fill_starts_on = $6, fill_ends_on = $7,
+            status = $8, note = $9, updated_at = NOW()
+        WHERE id = $10 AND scope_type = $11 AND scope_id = $12
+        "#,
+    )
+    .bind(&name)
+    .bind(&report_type)
+    .bind(period_id)
+    .bind(&semester)
+    .bind(study_group_id)
+    .bind(fill_starts_on)
+    .bind(fill_ends_on)
+    .bind(&status)
+    .bind(&note)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let row = fetch_report_period(&mut *tx, id, scope_type.as_str(), scope_id).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn delete_report_period(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let deleted = sqlx::query(
+        "DELETE FROM m_academic.rpt_report_periods WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "ACADEMIC_REPORT_PERIOD_NOT_FOUND",
+            "Rapor tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(json!({ "deleted": true }))))
+}
+
+pub async fn report_period_pdf(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Response, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let row = fetch_report_period(&state.pool, id, scope_type.as_str(), scope_id).await?;
+
+    let class_label = row
+        .study_group_name
+        .clone()
+        .unwrap_or_else(|| "Semua kelas".to_string());
+    let note = row.note.clone().unwrap_or_else(|| "-".to_string());
+    let lines = [
+        format!("Jenis: {}", row.report_type),
+        format!("Tahun ajaran: {}", row.period_name),
+        format!("Semester: {}", row.semester),
+        format!("Kelas: {class_label}"),
+        format!(
+            "Pengisian: {} s.d. {}",
+            row.fill_starts_on, row.fill_ends_on
+        ),
+        format!("Status: {}", row.status),
+        format!("Keterangan: {note}"),
+    ];
+    let line_refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let hash = DocumentPdfQrEngine::sha256_hex(format!("{}:{}", row.id, row.updated_at).as_bytes());
+    let url = format!("postren:report-period/{}", row.id);
+    let pdf = DocumentPdfQrEngine::build_pdf(&row.name, &line_refs, &hash, &url)?;
+
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, "application/pdf")
+        .body(Body::from(pdf))
+        .expect("PDF response is valid"))
+}
+
+async fn fetch_report_period<'e, E>(
+    executor: E,
+    id: Uuid,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<ReportPeriodRow, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let sql = format!(
+        r#"{REPORT_PERIOD_SELECT}
+        WHERE rp.id = $1 AND rp.scope_type = $2 AND rp.scope_id = $3"#
+    );
+    sqlx::query_as::<_, ReportPeriodRow>(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(executor)
+        .await?
+        .ok_or_else(|| {
+            AppError::not_found(
+                "ACADEMIC_REPORT_PERIOD_NOT_FOUND",
+                "Rapor tidak ditemukan pada ruang kerja ini.",
+            )
+        })
 }
 
 #[cfg(test)]
@@ -2147,5 +4050,24 @@ mod tests {
         assert_eq!(parse_quota(Some(1)).unwrap(), 1);
         assert!(parse_quota(Some(0)).is_err());
         assert!(parse_quota(Some(201)).is_err());
+    }
+
+    #[test]
+    fn remedial_policy_computes_final_score() {
+        assert_eq!(final_score("HIGHEST", 75, &[60.0, 80.0]), 80.0);
+        assert_eq!(final_score("HIGHEST_SCORE", 75, &[60.0, 80.0]), 80.0);
+        assert_eq!(final_score("CAPPED_KKM", 75, &[60.0, 80.0]), 75.0);
+        assert_eq!(final_score("CAPPED_AT_KKM", 75, &[60.0, 80.0]), 75.0);
+        assert_eq!(final_score("CAPPED_KKM", 75, &[60.0, 70.0]), 70.0);
+        assert_eq!(final_score("CAPPED_KKM", 75, &[80.0, 90.0]), 90.0);
+        assert_eq!(final_score("AVERAGE", 75, &[60.0, 80.0]), 70.0);
+        assert_eq!(final_score("AVERAGE", 75, &[60.0, 70.0, 80.0]), 70.0);
+        assert_eq!(final_score("AVERAGE", 75, &[50.0, 50.0, 80.0]), 60.0);
+        assert_eq!(normalize_remedial_policy("highest_score"), Some("HIGHEST"));
+        assert_eq!(
+            normalize_remedial_policy("capped_at_kkm"),
+            Some("CAPPED_KKM")
+        );
+        assert_eq!(normalize_remedial_policy("lain"), None);
     }
 }

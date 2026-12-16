@@ -1,0 +1,137 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "elearning",
+  "name": {
+    "id": "LMS / E-Learning"
+  },
+  "summary": {
+    "id": "Ruang kelas harian (materi, tugas, pengumuman) & kursus daring"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "web_learning",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      },
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "teaching_modules"
+      },
+      {
+        "module": "cbt"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "elearning",
+    "service": "mod-elearning",
+    "routes": [
+      {
+        "prefix": "elearning",
+        "guard": "elearning"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_elearning",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "lms_assignments",
+        "pii": "none"
+      },
+      {
+        "name": "lms_class_announcements",
+        "pii": "none"
+      },
+      {
+        "name": "lms_courses",
+        "pii": "none"
+      },
+      {
+        "name": "lms_enrollments",
+        "pii": "personal"
+      },
+      {
+        "name": "lms_lessons",
+        "pii": "none"
+      },
+      {
+        "name": "lms_quizzes",
+        "pii": "none"
+      },
+      {
+        "name": "lms_submissions",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "lms_"
+  },
+  "contracts": {
+    "api": "api/elearning.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "elearning.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "elearning.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "elearning.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "elearning.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

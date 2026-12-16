@@ -111,3 +111,11 @@ disesuaikan: antrean dipakai bersama modul lain, jadi assertion diubah dari
 - Dokumentasi `docs/system-analysis/` (02, 01, 05, 06, SYSTEM_ANALYSIS, 07) diperbarui untuk C-06.
 - Uji wali sungguhan (login wali → `GET /portal/invoicing`) belum dijalankan: belum ada helper penaut akun↔`person_id` untuk data uji.
 - Jurnal akuntansi pembayaran tetap belum dibuat (T-092).
+
+## Koreksi pasca-tutup (2026-12-10)
+
+`check_endpoint_guards.py` gagal karena empat endpoint baru WP ini
+(`invoicing/{id}/void`, `invoicing/{id}/credit-notes`, `wallet/{id}/mandates`,
+`wallet/{id}/mandates/{mandate_id}/revoke`) belum masuk baseline. Guard keempatnya
+(`FinanceWrite`) ditinjau dan baseline ditulis ulang di
+`docs/1796916819_WP23_CBT_EVOTE_BK.md`.

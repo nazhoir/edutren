@@ -1,0 +1,326 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LPPM & Kegiatan API",
+    "version": "0.1.0",
+    "description": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "lppm_activities",
+      "description": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+    }
+  ],
+  "paths": {
+    "/api/v1/lppm/activities": {
+      "get": {
+        "operationId": "get_lppm_activities_list_activities",
+        "summary": "list activities",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_lppm_activities_create_activity",
+        "summary": "create activity",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lppm/activities/{id}/status": {
+      "post": {
+        "operationId": "post_lppm_activities_set_activity_status",
+        "summary": "set activity status",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lppm/bkd": {
+      "get": {
+        "operationId": "get_lppm_activities_list_bkd",
+        "summary": "list bkd",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_lppm_activities_upsert_bkd",
+        "summary": "upsert bkd",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lppm/grants": {
+      "get": {
+        "operationId": "get_lppm_activities_list_grants",
+        "summary": "list grants",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_lppm_activities_create_grant",
+        "summary": "create grant",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lppm/grants/{id}/status": {
+      "post": {
+        "operationId": "post_lppm_activities_set_grant_status",
+        "summary": "set grant status",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lppm/outputs": {
+      "get": {
+        "operationId": "get_lppm_activities_list_outputs",
+        "summary": "list outputs",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_lppm_activities_create_output",
+        "summary": "create output",
+        "tags": [
+          "lppm_activities"
+        ],
+        "x-postren-module": "lppm_activities",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "lppm_activities.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "lppm_activities",
+    "version": "0.1.0"
+  }
+}

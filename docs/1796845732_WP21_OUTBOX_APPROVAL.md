@@ -123,3 +123,11 @@ mod_leave_requests.approval_id                                                  
    yang punya transaksi sendiri, lalu memperbarui status pegawai di transaksi
    berikutnya. Bila worker gagal tepat di antara keduanya, percobaan ulang dapat
    menerbitkan SK kedua; pemeriksaan `status = 'PENDING_SK'` mencegah efek lain.
+
+## Koreksi pasca-tutup (2026-12-10)
+
+Audit ulang menemukan dua gerbang CI merah yang tidak tercatat saat WP ini ditutup:
+`scope_lint.py` regresi (`mod-time-off` `create_request`: UPDATE `approval_id` dan
+SELECT hasil tanpa predikat scope) dan `check_endpoint_guards.py` (endpoint
+`POST /approvals/{id}/cancel` belum di baseline). Keduanya diperbaiki di
+`docs/1796916819_WP23_CBT_EVOTE_BK.md` (bagian Pemulihan gate).

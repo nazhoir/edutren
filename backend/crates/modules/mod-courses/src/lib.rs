@@ -1,0 +1,476 @@
+//! ACT-23: modul Kursus / LKP (`mod-courses`).
+//! Melayani program kursus, unit kompetensi, angkatan, peserta, sesi,
+//! asesmen K/BK, sertifikat, penyaluran kerja, dan evaluasi instruktur.
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::get,
+};
+use chrono::NaiveDate;
+use postren_core::{
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    permissions::{Permission, require_permission},
+    state::AppState,
+};
+use postren_shared::{ApiResponse, AppError};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, Row};
+use uuid::Uuid;
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ProgramRow {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub duration_hours: i32,
+    pub fee_minor: i64,
+    pub description: Option<String>,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateProgramRequest {
+    pub code: String,
+    pub name: String,
+    pub duration_hours: Option<i32>,
+    pub fee_minor: Option<i64>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BatchRow {
+    pub id: Uuid,
+    pub program_id: Uuid,
+    pub name: String,
+    pub instructor_employee_id: Option<Uuid>,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub quota: i32,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBatchRequest {
+    pub program_id: Uuid,
+    pub name: String,
+    pub instructor_employee_id: Option<Uuid>,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub quota: Option<i32>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct EnrollmentRow {
+    pub id: Uuid,
+    pub batch_id: Uuid,
+    pub student_id: Uuid,
+    pub enrolled_on: Option<NaiveDate>,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateEnrollmentRequest {
+    pub batch_id: Uuid,
+    pub student_id: Uuid,
+    pub enrolled_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CertificateRow {
+    pub id: Uuid,
+    pub enrollment_id: Uuid,
+    pub certificate_number: String,
+    pub issued_on: NaiveDate,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct IssueCertificateRequest {
+    pub enrollment_id: Uuid,
+    pub certificate_number: String,
+    pub issued_on: NaiveDate,
+}
+
+pub fn valid_competency_result(score: f64, min_score: f64) -> &'static str {
+    if score >= min_score { "K" } else { "BK" }
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/programs", get(list_programs).post(create_program))
+        .route("/programs/{id}", axum::routing::delete(delete_program))
+        .route("/batches", get(list_batches).post(create_batch))
+        .route(
+            "/enrollments",
+            get(list_enrollments).post(create_enrollment),
+        )
+        .route(
+            "/certificates",
+            get(list_certificates).post(issue_certificate),
+        )
+        .route(
+            "/assessments",
+            get(list_assessments).post(record_assessment),
+        )
+}
+
+/// Rute portal peserta: hasil asesmen kompetensi milik sendiri/anak (T-050).
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/assessments", get(portal_assessments))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct AssessmentRow {
+    pub id: Uuid,
+    pub enrollment_id: Uuid,
+    pub unit_id: Uuid,
+    pub score: f64,
+    pub result: String,
+    pub assessed_on: Option<NaiveDate>,
+}
+
+const ASSESSMENT_SELECT: &str = "SELECT a.id, a.enrollment_id, a.unit_id, a.score::float8 AS score,
+        a.result, a.assessed_on FROM m_courses.crs_assessments a";
+
+async fn list_assessments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<AssessmentRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "{ASSESSMENT_SELECT} WHERE a.scope_type = $1 AND a.scope_id = $2
+         ORDER BY a.assessed_on DESC NULLS LAST LIMIT 500"
+    );
+    let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn portal_assessments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<AssessmentRow>>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let person = auth.current_person(&state.pool).await?;
+    let sql = format!(
+        "{ASSESSMENT_SELECT}
+         JOIN m_courses.crs_enrollments e ON e.id = a.enrollment_id
+         WHERE a.scope_type = $1 AND a.scope_id = $2
+           AND {}
+         ORDER BY a.assessed_on DESC NULLS LAST LIMIT 200",
+        postren_core::portal_self::owned_person("e")
+    );
+    let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(person)
+        .fetch_all(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn list_programs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ProgramRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, ProgramRow>(
+        "SELECT id, code, name, duration_hours, fee_minor, description, status
+         FROM m_courses.crs_programs
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY code",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn create_program(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateProgramRequest>,
+) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let fee = req.fee_minor.unwrap_or(0);
+    if fee < 0 {
+        return Err(AppError::bad_request(
+            "INVALID_FEE",
+            "Biaya program tidak boleh negatif.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, ProgramRow>(
+        "INSERT INTO m_courses.crs_programs
+            (id, scope_type, scope_id, code, name, duration_hours, fee_minor, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, code, name, duration_hours, fee_minor, description, status",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.code.trim().to_ascii_uppercase())
+    .bind(req.name.trim())
+    .bind(req.duration_hours.unwrap_or(0))
+    .bind(fee)
+    .bind(req.description.as_deref())
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+async fn delete_program(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        "DELETE FROM m_courses.crs_programs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
+}
+
+async fn list_batches(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<BatchRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, BatchRow>(
+        "SELECT id, program_id, name, instructor_employee_id, starts_on, ends_on, quota, status
+         FROM m_courses.crs_batches
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY starts_on DESC",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn create_batch(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateBatchRequest>,
+) -> Result<Json<ApiResponse<BatchRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    if req.ends_on < req.starts_on {
+        return Err(AppError::bad_request(
+            "INVALID_DATE_RANGE",
+            "Tanggal selesai harus setelah atau sama dengan tanggal mulai.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, BatchRow>(
+        "INSERT INTO m_courses.crs_batches
+            (id, scope_type, scope_id, program_id, name, instructor_employee_id, starts_on, ends_on, quota)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, program_id, name, instructor_employee_id, starts_on, ends_on, quota, status",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.program_id)
+    .bind(req.name.trim())
+    .bind(req.instructor_employee_id)
+    .bind(req.starts_on)
+    .bind(req.ends_on)
+    .bind(req.quota.unwrap_or(20))
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+async fn list_enrollments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<EnrollmentRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, EnrollmentRow>(
+        "SELECT id, batch_id, student_id, enrolled_on, status
+         FROM m_courses.crs_enrollments
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY created_at DESC LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn create_enrollment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateEnrollmentRequest>,
+) -> Result<Json<ApiResponse<EnrollmentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, EnrollmentRow>(
+        "INSERT INTO m_courses.crs_enrollments (id, scope_type, scope_id, batch_id, student_id, enrolled_on)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, batch_id, student_id, enrolled_on, status",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.batch_id)
+    .bind(req.student_id)
+    .bind(req.enrolled_on)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecordAssessmentRequest {
+    pub enrollment_id: Uuid,
+    pub unit_id: Uuid,
+    pub score: f64,
+    pub assessed_on: Option<NaiveDate>,
+}
+
+async fn record_assessment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<RecordAssessmentRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let min_score: f64 = sqlx::query(
+        "SELECT min_score::float8 AS min_score FROM m_courses.crs_competency_units
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.unit_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Unit kompetensi tidak ditemukan."))?
+    .get("min_score");
+    let result = valid_competency_result(req.score, min_score);
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO m_courses.crs_assessments
+            (id, scope_type, scope_id, enrollment_id, unit_id, score, result, assessed_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (enrollment_id, unit_id) DO UPDATE SET
+            score = EXCLUDED.score,
+            result = EXCLUDED.result,
+            assessed_on = EXCLUDED.assessed_on,
+            updated_at = NOW()",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.enrollment_id)
+    .bind(req.unit_id)
+    .bind(req.score)
+    .bind(result)
+    .bind(req.assessed_on)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "id": id,
+        "result": result,
+        "score": req.score
+    }))))
+}
+
+async fn list_certificates(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CertificateRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, CertificateRow>(
+        "SELECT id, enrollment_id, certificate_number, issued_on, status
+         FROM m_courses.crs_certificates
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY issued_on DESC LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+async fn issue_certificate(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<IssueCertificateRequest>,
+) -> Result<Json<ApiResponse<CertificateRow>>, AppError> {
+    require_permission(&auth, Permission::Approve)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let qr_token = format!("CRS-{id}");
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as::<_, CertificateRow>(
+        "INSERT INTO m_courses.crs_certificates
+            (id, scope_type, scope_id, enrollment_id, certificate_number, issued_on, qr_token)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, enrollment_id, certificate_number, issued_on, status",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(req.enrollment_id)
+    .bind(req.certificate_number.trim())
+    .bind(req.issued_on)
+    .bind(&qr_token)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn competency_result_respects_threshold() {
+        assert_eq!(valid_competency_result(70.0, 70.0), "K");
+        assert_eq!(valid_competency_result(69.9, 70.0), "BK");
+    }
+}

@@ -2,9 +2,10 @@
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { type AppCatalogItem, PostrenApiError } from "@postren/api-client";
+	import { type AppCatalogItem, type DomainBinding, type ModuleGroup, PostrenApiError } from "@postren/api-client";
 	import { updateDomainSchema } from "@postren/schemas";
 	import { ErrorState, LoadingState } from "@postren/ui";
+	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
 	import { session } from "#lib";
 
 	const CATEGORY_LABELS: Record<string, string> = {
@@ -20,11 +21,21 @@
 	let mode = $state<"SINGLE" | "SUBDOMAIN">("SINGLE");
 	let domain = $state("");
 	let labels = $state<Record<string, string>>({});
+	let groupLabels = $state<Record<string, string>>({});
 	let enabledApps = $state<AppCatalogItem[]>([]);
+	let moduleGroups = $state<ModuleGroup[]>([]);
+	let bindings = $state<DomainBinding[]>([]);
+	let customHostname = $state("");
+	let customTarget = $state("WORKSPACE");
+	let bindingBusy = $state(false);
+	let bindingNotice = $state<string | null>(null);
 	let loading = $state(true);
 	let saving = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let notice = $state<string | null>(null);
+
+	const installedGroups = $derived(moduleGroups.filter((group) => group.installed));
+	const customBindings = $derived(bindings.filter((binding) => binding.kind === "CUSTOM"));
 
 	const setupMode = $derived(page.url.searchParams.get("setup") === "1");
 	const groups = $derived.by(() => {
@@ -44,7 +55,7 @@
 	function preview(item: AppCatalogItem) {
 		const label = labels[item.code]?.trim();
 		if (mode !== "SUBDOMAIN" || !label || !domain.trim()) {
-			return domain.trim() || "—";
+			return domain.trim() || "-";
 		}
 		return `${label}.${domain.trim()}`;
 	}
@@ -57,15 +68,22 @@
 		loading = true;
 		errorMessage = null;
 		try {
-			const [settings, apps] = await Promise.all([
+			const [settings, apps, groups, list] = await Promise.all([
 				session.client.getDomains(),
 				session.client.listApps(),
+				session.client.listModuleGroups(),
+				session.client.listDomainBindings(),
 			]);
 			enabledApps = apps.filter((item) => item.is_enabled);
+			moduleGroups = groups;
+			bindings = list;
 			mode = settings.mode;
 			domain = settings.hostname;
 			labels = Object.fromEntries(
 				settings.modules.map((item) => [item.module_code, item.subdomain]),
+			);
+			groupLabels = Object.fromEntries(
+				(settings.groups ?? []).map((item) => [item.group_code, item.subdomain]),
 			);
 		} catch (err) {
 			errorMessage =
@@ -74,6 +92,63 @@
 					: "Gagal memuat pengaturan domain.";
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function addBinding() {
+		errorMessage = null;
+		bindingNotice = null;
+		const [targetType, targetCode] = customTarget.split(":");
+		const hostname = customHostname.trim().toLowerCase();
+		if (!hostname) {
+			errorMessage = "Tulis hostname kustom lebih dulu, mis. erp.sekolahku.com.";
+			return;
+		}
+		bindingBusy = true;
+		try {
+			await session.client.createDomainBinding({
+				target_type: targetType as DomainBinding["target_type"],
+				target_code: targetCode || undefined,
+				hostname,
+			});
+			customHostname = "";
+			bindings = await session.client.listDomainBindings();
+			bindingNotice = `Hostname ${hostname} ditambahkan. Buat record DNS verifikasi, lalu tekan Verifikasi.`;
+		} catch (err) {
+			errorMessage =
+				err instanceof PostrenApiError ? err.message : "Gagal menambah hostname.";
+		} finally {
+			bindingBusy = false;
+		}
+	}
+
+	async function verifyBinding(binding: DomainBinding) {
+		errorMessage = null;
+		bindingNotice = null;
+		bindingBusy = true;
+		try {
+			const updated = await session.client.verifyDomainBinding(binding.id);
+			bindings = bindings.map((item) => (item.id === updated.id ? updated : item));
+			bindingNotice =
+				updated.verification_status === "VERIFIED"
+					? `Hostname ${updated.hostname} terverifikasi.`
+					: `DNS ${updated.hostname} belum cocok. Periksa record TXT/CNAME lalu coba lagi.`;
+		} catch (err) {
+			errorMessage =
+				err instanceof PostrenApiError ? err.message : "Gagal memverifikasi hostname.";
+		} finally {
+			bindingBusy = false;
+		}
+	}
+
+	function targetLabel(binding: DomainBinding) {
+		switch (binding.target_type) {
+			case "MODULE":
+				return `Modul ${binding.target_code}`;
+			case "GROUP":
+				return `Grup ${binding.target_code}`;
+			default:
+				return "Ruang kerja";
 		}
 	}
 
@@ -92,6 +167,15 @@
 							.map((item) => ({
 								module_code: item.code,
 								subdomain: labels[item.code].trim(),
+							}))
+					: undefined,
+			groups:
+				mode === "SUBDOMAIN"
+					? installedGroups
+							.filter((group) => groupLabels[group.code]?.trim())
+							.map((group) => ({
+								group_code: group.code,
+								subdomain: groupLabels[group.code].trim(),
 							}))
 					: undefined,
 		};
@@ -131,15 +215,15 @@
 	<title>Domain Aplikasi | Postren</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-slate-900">Domain Aplikasi</h1>
-		<p class="mt-1 text-sm text-slate-600">
-			{setupMode
-				? "Langkah terakhir. Tentukan alamat yang dipakai untuk membuka Postren."
-				: "Atur alamat domain ruang kerja aktif. Bisa diubah kapan saja."}
-		</p>
-	</div>
+<div class="space-y-6">
+	<PageHeader
+		title="Domain aplikasi"
+		description={setupMode
+			? "Langkah terakhir. Tentukan alamat yang dipakai untuk membuka Postren."
+			: "Atur alamat domain ruang kerja aktif. Bisa diubah kapan saja."}
+		icon="globe"
+		crumbs={[{ label: "Admin", href: "/" }, { label: "Domain" }]}
+	/>
 
 	{#if errorMessage}
 		<ErrorState title="Domain Belum Tersimpan" message={errorMessage} onRetry={load} />
@@ -243,6 +327,37 @@
 							</li>
 						</ol>
 					{/if}
+
+					<details class="mt-4 rounded-md border border-slate-200 bg-white p-3">
+						<summary class="cursor-pointer text-sm font-semibold text-slate-900">
+							Bila domain dikelola di Cloudflare
+						</summary>
+						<div class="mt-3 space-y-2 text-sm text-slate-700">
+							<p>
+								<strong>Satu domain.</strong> Tambahkan record <code>A</code> dengan nama
+								<code>@{domain.trim() || "erp.sekolah.sch.id"}</code> (atau bagian subdomainnya)
+								ke IP server dan biarkan <em>Proxied</em> (awan oranye). Di menu SSL/TLS pilih
+								<em>Full (strict)</em>, sehingga server tetap memakai sertifikat aslinya
+								(Let's Encrypt dari reverse proxy). Mode <em>Flexible</em> membuat loop redirect
+								dan tidak aman.
+							</p>
+							<p>
+								<strong>Subdomain per modul.</strong> Cloudflare gratis hanya mem-proxy record
+								per host, bukan wildcard: buat satu record <code>A</code> untuk tiap label modul
+								(<code>akademik</code>, <code>ppdb</code>, dst.) dan biarkan Proxied. Record
+								wildcard <code>*</code> hanya bisa dipakai bila di-<em>DNS only</em>, sehingga
+								tidak melewati Cloudflare. Sertifikat Universal Cloudflare hanya mencakup satu
+								level di bawah zona; untuk label bertingkat pakai Advanced Certificate Manager
+								atau sertifikat Let's Encrypt DNS-01 di server.
+							</p>
+							<p>
+								<strong>Tanpa membuka port.</strong> Alternatifnya pasang Cloudflare Tunnel
+								(<code>cloudflared</code>) di server dan arahkan ke
+								<code>http://127.0.0.1:3096</code>; tidak perlu record A ke IP publik maupun
+								port forwarding. Pastikan <em>Always Use HTTPS</em> aktif.
+							</p>
+						</div>
+					</details>
 				</div>
 			</fieldset>
 
@@ -291,6 +406,124 @@
 					{/if}
 				</fieldset>
 			{/if}
+
+			{#if mode === "SUBDOMAIN" && installedGroups.length > 0}
+				<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
+					<legend class="px-1 text-sm font-semibold text-slate-900">Subdomain Grup Modul</legend>
+					<p class="mt-2 text-sm text-slate-600">
+						Grup terpasang boleh punya alamat sendiri, mis. <code>akademik.sekolah.sch.id</code>.
+						Prioritas: modul &gt; grup &gt; ruang kerja.
+					</p>
+					<div class="mt-4 space-y-3">
+						{#each installedGroups as group (group.code)}
+							<div class="grid gap-2 sm:grid-cols-[1fr_14rem] sm:items-center">
+								<div>
+									<label
+										for={`group-${group.code}`}
+										class="block text-sm font-medium text-slate-800"
+									>
+										{group.label}
+									</label>
+									<p class="text-xs text-slate-500">
+										{groupLabels[group.code]?.trim()
+											? `${groupLabels[group.code].trim()}.${domain.trim() || "sekolah.sch.id"}`
+											: "Memakai domain dasar"}
+									</p>
+								</div>
+								<input
+									id={`group-${group.code}`}
+									type="text"
+									bind:value={groupLabels[group.code]}
+									placeholder={group.code.replaceAll("_", "-")}
+									class="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm lowercase text-slate-900 focus:border-teal-700"
+								/>
+							</div>
+						{/each}
+					</div>
+				</fieldset>
+			{/if}
+
+			<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
+				<legend class="px-1 text-sm font-semibold text-slate-900">Domain Kustom</legend>
+				<p class="mt-2 text-sm text-slate-600">
+					Hostname milik sendiri untuk ruang kerja, grup, atau modul. Setelah ditambahkan,
+					buat record DNS <code>_postren-verify.&lt;hostname&gt;</code> berisi token, lalu
+					verifikasi. Hanya hostname terverifikasi yang dilayani.
+				</p>
+
+				{#if customBindings.length > 0}
+					<ul class="mt-4 space-y-2">
+						{#each customBindings as binding (binding.id)}
+							<li class="rounded-md border border-slate-200 p-3 text-sm">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<div>
+										<p class="font-mono text-slate-900">{binding.hostname}</p>
+										<p class="text-xs text-slate-500">
+											{targetLabel(binding)} · {binding.verification_status} · TLS
+											{binding.tls_status}
+										</p>
+									</div>
+									{#if binding.verification_status !== "VERIFIED"}
+										<button
+											type="button"
+											disabled={bindingBusy}
+											onclick={() => void verifyBinding(binding)}
+											class="min-h-9 cursor-pointer rounded-md border border-teal-700 px-3 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-60"
+										>
+											Verifikasi
+										</button>
+									{/if}
+								</div>
+								{#if binding.verification_status !== "VERIFIED" && binding.verification_token}
+									<p class="mt-2 break-all rounded bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700">
+										TXT _postren-verify.{binding.hostname} = {binding.verification_token}
+									</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+
+				<div class="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+					<label class="block text-sm font-medium text-slate-800">
+						Hostname
+						<input
+							type="text"
+							bind:value={customHostname}
+							placeholder="erp.sekolahku.com"
+							class="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm lowercase text-slate-900 focus:border-teal-700"
+						/>
+					</label>
+					<label class="block text-sm font-medium text-slate-800">
+						Target
+						<select
+							bind:value={customTarget}
+							class="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700"
+						>
+							<option value="WORKSPACE">Ruang kerja</option>
+							{#each enabledApps as item (item.code)}
+								<option value={`MODULE:${item.code}`}>Modul {item.name}</option>
+							{/each}
+							{#each installedGroups as group (group.code)}
+								<option value={`GROUP:${group.code}`}>Grup {group.label}</option>
+							{/each}
+						</select>
+					</label>
+					<button
+						type="button"
+						disabled={bindingBusy}
+						onclick={() => void addBinding()}
+						class="min-h-11 cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+					>
+						Tambah
+					</button>
+				</div>
+				{#if bindingNotice}
+					<p class="mt-3 rounded-md bg-teal-50 px-3 py-2 text-sm text-teal-900">
+						{bindingNotice}
+					</p>
+				{/if}
+			</fieldset>
 
 			<div class="flex flex-wrap items-center gap-3">
 				<button

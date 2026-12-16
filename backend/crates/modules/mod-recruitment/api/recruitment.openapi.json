@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Recruitment API",
+    "version": "0.1.0",
+    "description": "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "recruitment",
+      "description": "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees"
+    }
+  ],
+  "paths": {
+    "/api/v1/recruitment": {
+      "get": {
+        "operationId": "get_recruitment_list",
+        "summary": "list",
+        "tags": [
+          "recruitment"
+        ],
+        "x-postren-module": "recruitment",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "recruitment.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_recruitment_create",
+        "summary": "create",
+        "tags": [
+          "recruitment"
+        ],
+        "x-postren-module": "recruitment",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "recruitment.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/recruitment/{id}/convert": {
+      "post": {
+        "operationId": "post_recruitment_convert",
+        "summary": "convert",
+        "tags": [
+          "recruitment"
+        ],
+        "x-postren-module": "recruitment",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "recruitment.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/recruitment/{id}/stage": {
+      "post": {
+        "operationId": "post_recruitment_move_stage",
+        "summary": "move stage",
+        "tags": [
+          "recruitment"
+        ],
+        "x-postren-module": "recruitment",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "recruitment.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "recruitment",
+    "version": "0.1.0"
+  }
+}

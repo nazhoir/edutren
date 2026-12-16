@@ -8,7 +8,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{
     db::begin_tenant_tx,
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
@@ -130,9 +130,43 @@ fn verify_pin(pin: &str, stored_hash: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Rute portal: saldo dompet milik sendiri atau anak (identitas dari token).
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/", get(portal_wallets))
+}
+
+pub async fn portal_wallets(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let rows = sqlx::query(
+        r#"
+        SELECT to_jsonb(w) AS row
+        FROM m_wallet.mod_wallets w
+        WHERE w.scope_type = $1 AND w.scope_id = $2
+          AND (w.person_id = $3
+               OR w.person_id IN (
+                   SELECT student_person_id FROM core_guardianships
+                   WHERE guardian_person_id = $3))
+        ORDER BY w.created_at DESC LIMIT 10
+        "#,
+    )
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .bind(actor.person_id)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
+    .collect();
+    Ok(Json(ApiResponse::new(rows)))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
+        .route("/export", get(export_wallets))
         .route("/{id}/topup", post(topup))
         .route("/{id}/debit", post(debit))
         .route("/{id}/limit", patch(set_limit))
@@ -150,15 +184,42 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/mandates/{mandate_id}/revoke", post(revoke_mandate))
 }
 
+/// Ekspor daftar dompet sebagai CSV; UID kartu dimasker (hanya 4 digit akhir).
+pub async fn export_wallets(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<axum::response::Response, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    postren_core::export::export_csv(
+        &state,
+        &auth,
+        "dompet.csv",
+        &["jenis_pemilik", "saldo", "kartu_masked", "status"],
+        r#"
+        SELECT person_type,
+               (balance_minor / 100)::text AS balance,
+               CASE WHEN card_uid IS NULL THEN NULL
+                    ELSE '****' || right(card_uid, 4) END AS card_masked,
+               status
+        FROM m_wallet.mod_wallets
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 10000
+        "#,
+    )
+    .await
+}
+
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<WalletRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, WalletRow>(
         r#"
         SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
-        FROM mod_wallets WHERE scope_type = $1 AND scope_id = $2
+        FROM m_wallet.mod_wallets WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 200
         "#,
     )
@@ -200,7 +261,7 @@ pub async fn create(
         .map(|value| HardwareBridge::fingerprint_hash(value.as_bytes()));
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_wallets
+        INSERT INTO m_wallet.mod_wallets
             (id, scope_type, scope_id, person_id, person_type, card_uid, fingerprint_hash)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (scope_id, person_id, person_type) DO NOTHING
@@ -249,7 +310,7 @@ pub async fn topup(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
-        UPDATE mod_wallets SET balance_minor = balance_minor + $1
+        UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'
         "#,
     )
@@ -265,29 +326,99 @@ pub async fn topup(
             "Dompet tidak ditemukan.",
         ));
     }
-    record_tx(&mut tx, id, "TOPUP", req.amount_minor, None).await?;
+    let tx_id = record_tx(&mut tx, auth.user_id, id, "TOPUP", req.amount_minor, None).await?;
+    postren_shared::journal::post_journal_in_tx(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        "wallet_topup",
+        tx_id,
+        &format!("Topup dompet {id}"),
+        &[
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: "CASH",
+                debit_minor: req.amount_minor,
+                credit_minor: 0,
+            },
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: "WALLET_LIABILITY",
+                debit_minor: 0,
+                credit_minor: req.amount_minor,
+            },
+        ],
+    )
+    .await?;
     tx.commit().await?;
     fetch_wallet(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))
 }
 
+/// T-070: setiap mutasi saldo menyimpan pelaku (`actor_user_id`).
 async fn record_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: Uuid,
     wallet_id: Uuid,
     tx_type: &str,
     amount_minor: i64,
     reference: Option<&str>,
-) -> Result<(), AppError> {
+) -> Result<Uuid, AppError> {
+    let tx_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO mod_wallet_transactions (id, wallet_id, tx_type, amount_minor, reference) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO m_wallet.mod_wallet_transactions
+            (id, wallet_id, tx_type, amount_minor, reference, actor_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
-    .bind(Uuid::now_v7())
+    .bind(tx_id)
     .bind(wallet_id)
     .bind(tx_type)
     .bind(amount_minor)
     .bind(reference)
+    .bind(actor)
     .execute(&mut **tx)
+    .await?;
+    Ok(tx_id)
+}
+
+/// T-046: mengembalikan saldo dompet di dalam transaksi pemanggil (void POS).
+pub async fn refund_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    wallet_id: Uuid,
+    amount_minor: i64,
+    reference: &str,
+) -> Result<(), AppError> {
+    if amount_minor <= 0 {
+        return Err(AppError::bad_request(
+            "INVALID_AMOUNT",
+            "Jumlah harus positif.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'",
+    )
+    .bind(amount_minor)
+    .bind(wallet_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WALLET_NOT_FOUND",
+            "Dompet tidak ditemukan atau dibekukan.",
+        ));
+    }
+    record_tx(
+        tx,
+        auth.user_id,
+        wallet_id,
+        "REVERSAL",
+        amount_minor,
+        Some(reference),
+    )
     .await?;
     Ok(())
 }
@@ -307,7 +438,7 @@ async fn credentials(
 ) -> Result<WalletCredentials, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let row: Option<WalletCredentials> = sqlx::query_as(
-        "SELECT status, card_uid, fingerprint_hash, pin_hash FROM mod_wallets
+        "SELECT status, card_uid, fingerprint_hash, pin_hash FROM m_wallet.mod_wallets
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
@@ -341,7 +472,7 @@ async fn debit_in_tx(
         r#"
         SELECT daily_limit_minor,
                CASE WHEN spending_date = CURRENT_DATE THEN spent_today_minor ELSE 0 END
-        FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
+        FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
     )
     .bind(id)
@@ -365,7 +496,7 @@ async fn debit_in_tx(
     };
     let result = sqlx::query(
         r#"
-        UPDATE mod_wallets
+        UPDATE m_wallet.mod_wallets
         SET balance_minor = balance_minor - $1,
             spent_today_minor = $2,
             spending_date = CURRENT_DATE
@@ -395,7 +526,15 @@ async fn debit_in_tx(
         (None, Some(reference)) => format!("PIN:{reference}"),
         (None, None) => "PIN".to_string(),
     };
-    record_tx(tx, id, "DEBIT", amount_minor, Some(&auth_reference)).await?;
+    record_tx(
+        tx,
+        auth.user_id,
+        id,
+        "DEBIT",
+        amount_minor,
+        Some(&auth_reference),
+    )
+    .await?;
     Ok(())
 }
 
@@ -404,17 +543,11 @@ async fn card_is_revoked(
     scope_id: Uuid,
     card_uid: &str,
 ) -> Result<bool, AppError> {
-    let revoked: bool = sqlx::query_scalar(
-        r#"
-        SELECT EXISTS(
-            SELECT 1 FROM mod_id_cards
-            WHERE scope_id = $1 AND card_uid = $2 AND status <> 'ACTIVE'
-        )
-        "#,
+    let revoked = mod_id_cards::card_is_revoked(
+        &mut **tx,
+        scope_id,
+        &HardwareBridge::normalize_card_uid(card_uid),
     )
-    .bind(scope_id)
-    .bind(HardwareBridge::normalize_card_uid(card_uid))
-    .fetch_one(&mut **tx)
     .await?;
     Ok(revoked)
 }
@@ -473,7 +606,7 @@ async fn authorize_debit_checked(
 ) -> Result<Option<AuthorizationMethod>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let locked = sqlx::query_scalar::<_, bool>(
-        "SELECT COALESCE(pin_locked_until > NOW(), false) FROM mod_wallets
+        "SELECT COALESCE(pin_locked_until > NOW(), false) FROM m_wallet.mod_wallets
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(wallet_id)
@@ -491,7 +624,7 @@ async fn authorize_debit_checked(
     match authorize_debit(wallet, card_uid, fingerprint_template, pin) {
         Ok(method) => {
             sqlx::query(
-                "UPDATE mod_wallets SET pin_failed_count = 0, pin_locked_until = NULL
+                "UPDATE m_wallet.mod_wallets SET pin_failed_count = 0, pin_locked_until = NULL
                  WHERE id = $1 AND scope_type = $2 AND scope_id = $3
                    AND (pin_failed_count <> 0 OR pin_locked_until IS NOT NULL)",
             )
@@ -504,7 +637,7 @@ async fn authorize_debit_checked(
         }
         Err(err) if err.status_and_code().1 == "INVALID_PIN" => {
             let frozen = sqlx::query_scalar::<_, bool>(
-                "UPDATE mod_wallets SET
+                "UPDATE m_wallet.mod_wallets SET
                      pin_failed_count = pin_failed_count + 1,
                      status = CASE WHEN pin_failed_count + 1 >= $4 THEN 'FROZEN' ELSE status END,
                      pin_locked_until = CASE WHEN pin_failed_count + 1 >= $4
@@ -590,7 +723,7 @@ pub async fn enroll_pin(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
-        "UPDATE mod_wallets SET pin_hash = $1, pin_failed_count = 0, pin_locked_until = NULL
+        "UPDATE m_wallet.mod_wallets SET pin_hash = $1, pin_failed_count = 0, pin_locked_until = NULL
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(hash_pin(pin)?)
@@ -625,7 +758,7 @@ pub async fn create_savings(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let owned: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -640,7 +773,7 @@ pub async fn create_savings(
     }
     let savings_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO mod_savings (id, wallet_id, name, target_minor) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO m_wallet.mod_savings (id, wallet_id, name, target_minor) VALUES ($1, $2, $3, $4)",
     )
     .bind(savings_id)
     .bind(id)
@@ -664,7 +797,7 @@ pub async fn save(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
-        UPDATE mod_wallets SET balance_minor = balance_minor - $1
+        UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor - $1
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE' AND balance_minor >= $1
         "#,
     )
@@ -681,7 +814,7 @@ pub async fn save(
         ));
     }
     let saved = sqlx::query(
-        "UPDATE mod_savings SET saved_minor = saved_minor + $1 WHERE id = $2 AND wallet_id = $3",
+        "UPDATE m_wallet.mod_savings SET saved_minor = saved_minor + $1 WHERE id = $2 AND wallet_id = $3",
     )
     .bind(req.amount_minor)
     .bind(savings_id)
@@ -694,7 +827,15 @@ pub async fn save(
             "Tabungan tidak ditemukan.",
         ));
     }
-    record_tx(&mut tx, id, "DEBIT", req.amount_minor, Some("SAVINGS")).await?;
+    record_tx(
+        &mut tx,
+        auth.user_id,
+        id,
+        "DEBIT",
+        req.amount_minor,
+        Some("SAVINGS"),
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "saved": true }))))
 }
@@ -731,8 +872,8 @@ pub async fn withdraw_savings(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let saved: Option<i64> = sqlx::query_scalar(
         r#"
-        SELECT s.saved_minor FROM mod_savings s
-        JOIN mod_wallets w ON w.id = s.wallet_id
+        SELECT s.saved_minor FROM m_wallet.mod_savings s
+        JOIN m_wallet.mod_wallets w ON w.id = s.wallet_id
         WHERE s.id = $1 AND s.wallet_id = $2 AND w.scope_type = $3 AND w.scope_id = $4
         FOR UPDATE OF s
         "#,
@@ -755,13 +896,13 @@ pub async fn withdraw_savings(
             "Saldo tabungan tidak mencukupi untuk penarikan.",
         ));
     }
-    sqlx::query("UPDATE mod_savings SET saved_minor = saved_minor - $1 WHERE id = $2")
+    sqlx::query("UPDATE m_wallet.mod_savings SET saved_minor = saved_minor - $1 WHERE id = $2")
         .bind(req.amount_minor)
         .bind(savings_id)
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "UPDATE mod_wallets SET balance_minor = balance_minor + $1
+        "UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(req.amount_minor)
@@ -772,6 +913,7 @@ pub async fn withdraw_savings(
     .await?;
     record_tx(
         &mut tx,
+        auth.user_id,
         id,
         "TOPUP",
         req.amount_minor,
@@ -780,7 +922,7 @@ pub async fn withdraw_savings(
     .await?;
     let row = sqlx::query_as::<_, WithdrawalRow>(
         r#"
-        INSERT INTO mod_savings_withdrawals (id, savings_id, wallet_id, amount_minor, status, authorized_by)
+        INSERT INTO m_wallet.mod_savings_withdrawals (id, savings_id, wallet_id, amount_minor, status, authorized_by)
         VALUES ($1, $2, $3, $4, 'APPROVED', $5)
         RETURNING id, savings_id, wallet_id, amount_minor, status, authorized_by, created_at
         "#,
@@ -823,7 +965,7 @@ pub async fn internal_transfer(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let balance: Option<i64> = sqlx::query_scalar(
-        "SELECT balance_minor FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE' FOR UPDATE",
+        "SELECT balance_minor FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE' FOR UPDATE",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -837,7 +979,7 @@ pub async fn internal_transfer(
         ));
     };
     let saved: Option<i64> = sqlx::query_scalar(
-        "SELECT saved_minor FROM mod_savings WHERE id = $1 AND wallet_id = $2 FOR UPDATE",
+        "SELECT saved_minor FROM m_wallet.mod_savings WHERE id = $1 AND wallet_id = $2 FOR UPDATE",
     )
     .bind(req.savings_id)
     .bind(id)
@@ -862,7 +1004,7 @@ pub async fn internal_transfer(
     }
     let sign = if to_savings { 1 } else { -1 };
     sqlx::query(
-        "UPDATE mod_wallets SET balance_minor = balance_minor - $1
+        "UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor - $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(req.amount_minor * sign)
@@ -871,7 +1013,7 @@ pub async fn internal_transfer(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE mod_savings SET saved_minor = saved_minor + $1 WHERE id = $2")
+    sqlx::query("UPDATE m_wallet.mod_savings SET saved_minor = saved_minor + $1 WHERE id = $2")
         .bind(req.amount_minor * sign)
         .bind(req.savings_id)
         .execute(&mut *tx)
@@ -881,7 +1023,15 @@ pub async fn internal_transfer(
     } else {
         "TRANSFER_IN"
     };
-    record_tx(&mut tx, id, tx_type, req.amount_minor, Some(label)).await?;
+    record_tx(
+        &mut tx,
+        auth.user_id,
+        id,
+        tx_type,
+        req.amount_minor,
+        Some(label),
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({
         "direction": if to_savings { "TO_SAVINGS" } else { "TO_SPENDING" },
@@ -905,7 +1055,7 @@ pub async fn set_limit(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
-        "UPDATE mod_wallets SET daily_limit_minor = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE m_wallet.mod_wallets SET daily_limit_minor = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(req.daily_limit_minor)
     .bind(id)
@@ -936,12 +1086,14 @@ pub async fn list_withdrawals(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<WithdrawalRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, WithdrawalRow>(
         r#"
         SELECT w.id, w.savings_id, w.wallet_id, w.amount_minor, w.status, w.authorized_by, w.created_at
-        FROM mod_savings_withdrawals w
-        JOIN mod_wallets mw ON mw.id = w.wallet_id
+        FROM m_wallet.mod_savings_withdrawals w
+        JOIN m_wallet.mod_wallets mw ON mw.id = w.wallet_id
         WHERE w.wallet_id = $1 AND mw.scope_type = $2 AND mw.scope_id = $3
         ORDER BY w.created_at DESC LIMIT 200
         "#,
@@ -974,7 +1126,7 @@ pub async fn auto_debit(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let mandate: Option<(Uuid, i64)> = sqlx::query_as(
         r#"
-        SELECT id, period_limit_minor FROM mod_wallet_mandates
+        SELECT id, period_limit_minor FROM m_wallet.mod_wallet_mandates
         WHERE wallet_id = $1 AND active AND revoked_at IS NULL
           AND (expires_at IS NULL OR expires_at > NOW())
         ORDER BY created_at LIMIT 1
@@ -993,7 +1145,7 @@ pub async fn auto_debit(
     };
     let spent_this_period: i64 = sqlx::query_scalar(
         r#"
-        SELECT COALESCE(SUM(amount_minor), 0)::bigint FROM mod_wallet_transactions
+        SELECT COALESCE(SUM(amount_minor), 0)::bigint FROM m_wallet.mod_wallet_transactions
         WHERE wallet_id = $1 AND tx_type = 'DEBIT'
           AND reference LIKE 'INVOICE:%'
           AND created_at >= date_trunc('month', NOW())
@@ -1053,7 +1205,7 @@ pub async fn create_mandate(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let wallet: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -1069,7 +1221,7 @@ pub async fn create_mandate(
     let mandate_id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO mod_wallet_mandates
+        INSERT INTO m_wallet.mod_wallet_mandates
             (id, wallet_id, guardian_person_id, period_limit_minor, expires_at)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (wallet_id, guardian_person_id) DO UPDATE
@@ -1102,8 +1254,8 @@ pub async fn revoke_mandate(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         r#"
-        UPDATE mod_wallet_mandates m SET active = FALSE, revoked_at = NOW()
-        FROM mod_wallets w
+        UPDATE m_wallet.mod_wallet_mandates m SET active = FALSE, revoked_at = NOW()
+        FROM m_wallet.mod_wallets w
         WHERE m.wallet_id = w.id AND w.id = $1 AND w.scope_type = $2 AND w.scope_id = $3
           AND m.id = $4 AND m.active
         "#,
@@ -1135,7 +1287,7 @@ async fn fetch_wallet(
     let row = sqlx::query_as::<_, WalletRow>(
         r#"
         SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
-        FROM mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)

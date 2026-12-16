@@ -15,6 +15,18 @@ use postren_shared::MODULE_ROUTES;
 
 /// Jalankan layanan modul. Tidak pernah kembali: keluar dengan kode 1 saat gagal.
 pub fn run(service: &'static str) {
+    run_services(&[service]);
+}
+
+/// Jalankan satu proses untuk beberapa modul (T-293): unit runtime gabungan.
+///
+/// Hanya untuk modul dengan tingkat kepercayaan sama; satu pool DB dipakai
+/// bersama, karenanya role DB unit gabungan harus mencakup skema anggotanya.
+pub fn run_services(services: &[&'static str]) {
+    if services.is_empty() {
+        eprintln!("postren-module-unit: daftar layanan kosong");
+        std::process::exit(1);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -22,24 +34,61 @@ pub fn run(service: &'static str) {
         )
         .init();
 
+    let label = services.join(",");
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
     {
         Ok(runtime) => runtime,
         Err(err) => {
-            eprintln!("{service}: gagal membuat runtime: {err}");
+            eprintln!("{label}: gagal membuat runtime: {err}");
             std::process::exit(1);
         }
     };
 
-    if let Err(err) = runtime.block_on(serve(service)) {
-        eprintln!("{service}: {err:#}");
+    if let Err(err) = runtime.block_on(serve(services)) {
+        eprintln!("{label}: {err:#}");
         std::process::exit(1);
     }
 }
 
-async fn serve(service: &'static str) -> anyhow::Result<()> {
+/// Layanan yang digabung ke satu proses, dari `POSTREN_MODULE_SERVICES`
+/// (dipisah koma). Nama harus ada di `MODULE_ROUTES`.
+pub fn parse_services(raw: &str) -> anyhow::Result<Vec<&'static str>> {
+    let mut services: Vec<&'static str> = Vec::new();
+    for name in raw
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        let service = MODULE_ROUTES
+            .iter()
+            .map(|route| route.service)
+            .find(|service| *service == name)
+            .ok_or_else(|| anyhow::anyhow!("layanan modul '{name}' tidak dikenal"))?;
+        if !services.contains(&service) {
+            services.push(service);
+        }
+    }
+    if services.is_empty() {
+        anyhow::bail!("POSTREN_MODULE_SERVICES tidak berisi layanan dikenal");
+    }
+    Ok(services)
+}
+
+/// Titik masuk bin `postren-module-unit`: baca layanan dari environment.
+pub fn run_from_env() {
+    let raw = std::env::var("POSTREN_MODULE_SERVICES").unwrap_or_default();
+    match parse_services(&raw) {
+        Ok(services) => run_services(&services),
+        Err(error) => {
+            eprintln!("postren-module-unit: {error:#}");
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
     let config = AppConfig::from_env().map_err(|message| anyhow::anyhow!(message))?;
     let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
     let state = AppState::new(pool, config.clone());
@@ -47,7 +96,7 @@ async fn serve(service: &'static str) -> anyhow::Result<()> {
     let mut app = Router::new();
     for route in MODULE_ROUTES
         .iter()
-        .filter(|route| route.service == service)
+        .filter(|route| services.contains(&route.service))
     {
         let router = router(route.prefix, route.guard.is_none())
             .ok_or_else(|| anyhow::anyhow!("rute '{}' tidak punya router", route.prefix))?;
@@ -86,7 +135,7 @@ async fn serve(service: &'static str) -> anyhow::Result<()> {
         let _ = std::fs::remove_file(&path);
         let listener = tokio::net::UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
-        tracing::info!(%service, path = %path, "Modul sidecar mendengarkan soket Unix");
+        tracing::info!(services = %services.join(","), path = %path, "Modul mendengarkan soket Unix");
         axum::serve(
             PeerCheckedUnix {
                 listener,
@@ -100,7 +149,7 @@ async fn serve(service: &'static str) -> anyhow::Result<()> {
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%service, %addr, "Modul sidecar siap");
+    tracing::info!(services = %services.join(","), %addr, "Modul siap");
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -147,6 +196,8 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         return match prefix {
             "websites" => Some(mod_website::public_router()),
             "repository" => Some(mod_repository::public_router()),
+            "federation" => Some(mod_federation::public_router()),
+            "invoicing" => Some(mod_invoicing::public_router()),
             _ => None,
         };
     }
@@ -178,6 +229,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "industry" => mod_industry::router(),
         "library" => mod_library::router(),
         "boarding" => mod_boarding::router(),
+        "courses" => mod_courses::router(),
         "website" => mod_website::router(),
         "blog" => mod_website::blog_router(),
         "pddikti" => mod_pddikti::router(),
@@ -186,6 +238,48 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "qa" => mod_qa::spmi_router(),
         "lppm" => mod_qa::lppm_router(),
         "higher_ed" => mod_higher_ed::router(),
+        "federation" => mod_federation::router(),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_services;
+    use postren_shared::MODULE_ROUTES;
+
+    #[test]
+    fn layanan_gabungan_dibaca_dan_diduplikasi_dibuang() {
+        assert_eq!(
+            parse_services("mod-academic").unwrap(),
+            vec!["mod-academic"]
+        );
+        assert_eq!(
+            parse_services(" mod-academic , mod-cbt ,mod-academic").unwrap(),
+            vec!["mod-academic", "mod-cbt"]
+        );
+    }
+
+    #[test]
+    fn layanan_asing_atau_kosong_ditolak() {
+        assert!(parse_services("mod-tidak-ada").is_err());
+        assert!(parse_services("").is_err());
+        assert!(parse_services(" , ").is_err());
+    }
+
+    /// Semua layanan resmi harus bisa digabung; kalau tidak, unit gabungan
+    /// tidak akan pernah menyala untuk anggota tersebut.
+    #[test]
+    fn semua_layanan_resmi_bisa_digabung() {
+        let joined = postren_shared::MODULE_SERVICES.join(",");
+        assert_eq!(
+            parse_services(&joined).unwrap(),
+            postren_shared::MODULE_SERVICES.to_vec()
+        );
+        assert!(
+            MODULE_ROUTES
+                .iter()
+                .all(|route| postren_shared::MODULE_SERVICES.contains(&route.service))
+        );
+    }
 }

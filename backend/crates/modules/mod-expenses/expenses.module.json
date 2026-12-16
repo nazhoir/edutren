@@ -1,0 +1,127 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "expenses",
+  "name": {
+    "id": "Expenses"
+  },
+  "summary": {
+    "id": "Klaim pengeluaran operasional & reimbursement pegawai berfoto struk"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "employees"
+      },
+      {
+        "module": "approvals",
+        "inheritable": true
+      }
+    ],
+    "recommends": [
+      {
+        "module": "accounting"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "expenses",
+    "service": "mod-expenses",
+    "routes": [
+      {
+        "prefix": "expenses",
+        "guard": "expenses",
+        "idempotent": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": [
+      "/expenses",
+      "/expenses/{id}/pay"
+    ]
+  },
+  "data": {
+    "schema": "m_expenses",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_expense_claims",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "mod_expense_"
+  },
+  "contracts": {
+    "api": "api/expenses.openapi.json",
+    "events_consumed": [
+      {
+        "name": "approvals.request.submitted.v1",
+        "from_module": "approvals",
+        "optional": false
+      },
+      {
+        "name": "approvals.request.decided.v1",
+        "from_module": "approvals",
+        "optional": false
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "expenses.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "expenses.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "expenses.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "expenses.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

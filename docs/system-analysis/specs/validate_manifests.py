@@ -44,6 +44,8 @@ def check_module(f, m):
         if not ev["name"].startswith(m["id"] + "."):
             err(f, f"event '{ev['name']}' harus berawalan '{m['id']}.'")
     names = [t["name"] for t in m["data"]["tables"]]
+    if m["kind"] == "domain" and not names:
+        err(f, "modul domain tanpa tabel data")
     if len(names) != len(set(names)):
         err(f, "nama tabel tidak unik")
     for t in m["data"].get("public_tables", []) + m["data"]["uninstall"].get("protected_tables", []):
@@ -98,7 +100,7 @@ def check_group(f, g):
         warn(f, "grup tanpa anggota required")
 
 
-for f in sorted(target.glob("*.json")):
+for f in sorted(target.rglob("*.json")):
     data = json.loads(f.read_text(encoding="utf-8"))
     if f.name.endswith(".module.json"):
         validator, kind = mod_schema, "module"

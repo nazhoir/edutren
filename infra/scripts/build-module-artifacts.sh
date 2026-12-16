@@ -31,5 +31,13 @@ for bin in target/release/postren-mod-*; do
     (cd "$out" && sha256sum "$(basename "$artifact")" > "$(basename "$artifact").sha256")
 done
 
+# T-293: satu biner untuk unit runtime gabungan (beberapa layanan per proses).
+if [ -x target/release/postren-module-unit ]; then
+    artifact="$out/postren-module-unit-${arch}-linux"
+    cp target/release/postren-module-unit "$artifact"
+    chmod 755 "$artifact"
+    (cd "$out" && sha256sum "$(basename "$artifact")" > "$(basename "$artifact").sha256")
+fi
+
 echo "Artefak modul siap di $out"
 echo "Set POSTREN_MODULE_ARTIFACT_BASE=https://<host>/postren/$version lalu restart postren."

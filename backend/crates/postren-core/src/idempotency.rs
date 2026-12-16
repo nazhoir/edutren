@@ -50,6 +50,20 @@ pub async fn idempotency_guard(
     req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
+    idempotency_with(&state, &auth, req, |req| next.run(req)).await
+}
+
+/// Logika idempotensi yang sama untuk dispatcher rute dinamis (T-217).
+pub async fn idempotency_with<F, Fut>(
+    state: &AppState,
+    auth: &AuthContext,
+    req: Request,
+    next: F,
+) -> Result<Response, AppError>
+where
+    F: FnOnce(Request) -> Fut,
+    Fut: std::future::Future<Output = Response>,
+{
     let method = req.method().clone();
     // Nested routers strip the mount prefix from `Uri`; use the original path so
     // path-based rules (attendance/expenses/pos) still match.
@@ -76,10 +90,10 @@ pub async fn idempotency_guard(
                 "Header Idempotency-Key wajib untuk transaksi ini.",
             ));
         }
-        return Ok(next.run(req).await);
+        return Ok(next(req).await);
     };
     if !is_write {
-        return Ok(next.run(req).await);
+        return Ok(next(req).await);
     }
     if key.len() > MAX_KEY_LEN {
         return Err(AppError::bad_request(
@@ -150,9 +164,7 @@ pub async fn idempotency_guard(
         };
     }
 
-    let response = next
-        .run(Request::from_parts(parts, Body::from(bytes)))
-        .await;
+    let response = next(Request::from_parts(parts, Body::from(bytes))).await;
     let (resp_parts, resp_body) = response.into_parts();
     let resp_bytes = to_bytes(resp_body, MAX_BODY_BYTES * 2)
         .await

@@ -4,7 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -73,11 +73,13 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AssetRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead, Permission::AssetManage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, AssetRow>(
         r#"
         SELECT id, asset_code, name, purchase_minor, useful_life_months, acquired_at, status
-        FROM mod_assets WHERE scope_type = $1 AND scope_id = $2
+        FROM m_assets.mod_assets WHERE scope_type = $1 AND scope_id = $2
         ORDER BY asset_code LIMIT 200
         "#,
     )
@@ -97,7 +99,7 @@ async fn fetch_asset(
     sqlx::query_as::<_, AssetRow>(
         r#"
         SELECT id, asset_code, name, purchase_minor, useful_life_months, acquired_at, status
-        FROM mod_assets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_assets.mod_assets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -130,7 +132,7 @@ pub async fn create_asset(
     let id = Uuid::now_v7();
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_assets
+        INSERT INTO m_assets.mod_assets
             (id, scope_type, scope_id, asset_code, name, purchase_minor, useful_life_months, acquired_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, asset_code) DO NOTHING
@@ -163,6 +165,8 @@ pub async fn depreciation(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead, Permission::AssetManage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let asset = fetch_asset(&state, id, scope_type.as_str(), scope_id).await?;
     let elapsed = months_since(asset.acquired_at);
@@ -189,7 +193,7 @@ pub async fn create_ticket(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     fetch_asset(&state, id, scope_type.as_str(), scope_id).await?;
     let ticket_id = Uuid::now_v7();
-    sqlx::query("INSERT INTO mod_asset_tickets (id, asset_id, note) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO m_assets.mod_asset_tickets (id, asset_id, note) VALUES ($1, $2, $3)")
         .bind(ticket_id)
         .bind(id)
         .bind(req.note.trim())
@@ -225,7 +229,7 @@ pub async fn create_loan(
     }
     let loan_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO mod_asset_loans (id, asset_id, borrower, due_at) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO m_assets.mod_asset_loans (id, asset_id, borrower, due_at) VALUES ($1, $2, $3, $4)",
     )
     .bind(loan_id)
     .bind(id)
@@ -247,10 +251,10 @@ pub async fn return_loan(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
         r#"
-        UPDATE mod_asset_loans l SET returned_at = CURRENT_DATE
+        UPDATE m_assets.mod_asset_loans l SET returned_at = CURRENT_DATE
         WHERE l.id = $1 AND l.returned_at IS NULL
           AND EXISTS (
-              SELECT 1 FROM mod_assets a
+              SELECT 1 FROM m_assets.mod_assets a
               WHERE a.id = l.asset_id AND a.scope_type = $2 AND a.scope_id = $3
           )
         "#,

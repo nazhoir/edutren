@@ -4,7 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,32 @@ pub fn router() -> Router<AppState> {
         )
         .route("/journals/{id}/validate", post(validate_journal))
         .route("/bkk-jobs", get(list_jobs).post(create_job))
+}
+
+/// Rute portal siswa: penempatan PKL milik sendiri (identitas dari token).
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/placements", get(portal_placements))
+}
+
+pub async fn portal_placements(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        r#"
+        SELECT to_jsonb(p) AS row
+        FROM m_industry.ind_pkl_placements p
+        WHERE p.scope_type = $1 AND p.scope_id = $2
+          AND (p.person_id = $3 OR p.person_id IN (
+              SELECT student_person_id FROM core_guardianships
+              WHERE guardian_person_id = $3))
+        ORDER BY p.starts_on DESC LIMIT 50
+        "#,
+    )
+    .await
 }
 
 fn clean_text(value: &str, max: usize) -> Option<String> {
@@ -102,11 +128,13 @@ pub async fn list_partners(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PartnerRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, PartnerRow>(
         r#"
         SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
-        FROM ind_partners_dudi
+        FROM m_industry.ind_partners_dudi
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 300
         "#,
@@ -144,7 +172,7 @@ pub async fn create_partner(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO ind_partners_dudi
+        INSERT INTO m_industry.ind_partners_dudi
             (id, scope_type, scope_id, name, sector, mou_number, mou_signed_on, mou_document_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, name) DO NOTHING
@@ -185,7 +213,7 @@ pub async fn create_partner(
     let row = sqlx::query_as::<_, PartnerRow>(
         r#"
         SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
-        FROM ind_partners_dudi WHERE id = $1
+        FROM m_industry.ind_partners_dudi WHERE id = $1
         "#,
     )
     .bind(id)
@@ -219,11 +247,13 @@ pub async fn list_placements(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PlacementRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, PlacementRow>(
         r#"
         SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
-        FROM ind_pkl_placements
+        FROM m_industry.ind_pkl_placements
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY starts_on DESC LIMIT 300
         "#,
@@ -258,23 +288,44 @@ pub async fn create_placement(
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    for (table, id, code) in [
-        ("ind_partners_dudi", req.partner_id, "IND_PARTNER_NOT_FOUND"),
-        ("mod_students", req.student_id, "IND_STUDENT_NOT_FOUND"),
-    ] {
-        if !in_scope(&state, table, id, scope_type.as_str(), scope_id).await? {
-            return Err(AppError::not_found(
-                code,
-                "Data tidak ditemukan pada ruang kerja ini.",
-            ));
-        }
+    if !in_scope(
+        &state,
+        "m_industry.ind_partners_dudi",
+        req.partner_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "IND_PARTNER_NOT_FOUND",
+            "Data tidak ditemukan pada ruang kerja ini.",
+        ));
     }
+    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    let person_id =
+        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+            .await?
+            .ok_or_else(|| {
+                AppError::not_found(
+                    "IND_STUDENT_NOT_FOUND",
+                    "Siswa tidak ditemukan pada ruang kerja ini.",
+                )
+            })?;
+    postren_core::people::assert_role(
+        &state.pool,
+        person_id,
+        postren_core::people::PersonRole::Student,
+        scope_type,
+        scope_id,
+    )
+    .await?;
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO ind_pkl_placements
-            (id, scope_type, scope_id, partner_id, student_id, starts_on, ends_on, mentor_name)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO m_industry.ind_pkl_placements
+            (id, scope_type, scope_id, partner_id, student_id, person_id, starts_on, ends_on, mentor_name)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (student_id, starts_on) DO NOTHING
         "#,
     )
@@ -283,6 +334,7 @@ pub async fn create_placement(
     .bind(scope_id)
     .bind(req.partner_id)
     .bind(req.student_id)
+    .bind(person_id)
     .bind(starts_on)
     .bind(ends_on)
     .bind(&mentor_name)
@@ -298,7 +350,7 @@ pub async fn create_placement(
     let row = sqlx::query_as::<_, PlacementRow>(
         r#"
         SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
-        FROM ind_pkl_placements WHERE id = $1
+        FROM m_industry.ind_pkl_placements WHERE id = $1
         "#,
     )
     .bind(id)
@@ -339,9 +391,11 @@ pub async fn list_journals(
     auth: AuthContext,
     Path(placement_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<JournalRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals
+        "SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals
          WHERE placement_id = $1 AND scope_type = $2 AND scope_id = $3
          ORDER BY journal_date DESC LIMIT 200"
     );
@@ -374,7 +428,7 @@ pub async fn create_journal(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "ind_pkl_placements",
+        "m_industry.ind_pkl_placements",
         placement_id,
         scope_type.as_str(),
         scope_id,
@@ -389,7 +443,7 @@ pub async fn create_journal(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO ind_pkl_daily_journals
+        INSERT INTO m_industry.ind_pkl_daily_journals
             (id, scope_type, scope_id, placement_id, journal_date, activity,
              photo_key, latitude, longitude, validation_token)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9::numeric, $10)
@@ -420,7 +474,8 @@ pub async fn create_journal(
             "Jurnal untuk tanggal itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals WHERE id = $1");
+    let sql =
+        format!("SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1");
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -450,7 +505,7 @@ pub async fn validate_journal(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         r#"
-        UPDATE ind_pkl_daily_journals
+        UPDATE m_industry.ind_pkl_daily_journals
         SET validated_at = NOW()
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
           AND validation_token = $4 AND validated_at IS NULL
@@ -469,7 +524,8 @@ pub async fn validate_journal(
             "Token salah, jurnal tidak ditemukan, atau sudah divalidasi.",
         ));
     }
-    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM ind_pkl_daily_journals WHERE id = $1");
+    let sql =
+        format!("SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1");
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -500,11 +556,13 @@ pub async fn list_jobs(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<JobRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, JobRow>(
         r#"
         SELECT id, title, company, description, closes_on, status, created_at
-        FROM ind_bkk_jobs
+        FROM m_industry.ind_bkk_jobs
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 200
         "#,
@@ -549,7 +607,7 @@ pub async fn create_job(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO ind_bkk_jobs
+        INSERT INTO m_industry.ind_bkk_jobs
             (id, scope_type, scope_id, title, company, description, closes_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
@@ -571,7 +629,7 @@ pub async fn create_job(
     let row = sqlx::query_as::<_, JobRow>(
         r#"
         SELECT id, title, company, description, closes_on, status, created_at
-        FROM ind_bkk_jobs WHERE id = $1
+        FROM m_industry.ind_bkk_jobs WHERE id = $1
         "#,
     )
     .bind(id)

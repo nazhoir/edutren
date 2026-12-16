@@ -1,0 +1,96 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "pddikti_connector",
+  "name": {
+    "id": "Konektor Neo Feeder"
+  },
+  "summary": {
+    "id": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+  },
+  "version": "0.1.0",
+  "kind": "connector",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "pddikti",
+    "service": "mod-pddikti",
+    "routes": [
+      {
+        "prefix": "pddikti",
+        "guard": "pddikti_connector"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_pddikti_connector",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "pddikti_entity_mappings",
+        "pii": "none"
+      },
+      {
+        "name": "pddikti_sync_configs",
+        "pii": "none"
+      },
+      {
+        "name": "pddikti_sync_jobs",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "pddikti_"
+  },
+  "contracts": {
+    "api": "api/pddikti_connector.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "pddikti_connector.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

@@ -25,6 +25,9 @@ def owner(t):
         "ind_": "industry", "lib_": "library", "pt_": "higher_ed", "pddikti_": "pddikti",
         "repo_": "repository", "jrn_": "journal", "qa_": "quality_assurance", "lppm_": "lppm",
         "cms_blog": "blog", "cms_": "website",
+        "ppdb_": "students", "stu_": "students",
+        "hr_": "employees", "ltr_": "letters", "crs_": "courses",
+        "pos_": "pos", "pst_": "boarding", "fed_": "federation",
     }
     for k in sorted(m, key=len, reverse=True):
         if t.startswith(k):
@@ -33,9 +36,15 @@ def owner(t):
 
 
 def scan():
-    """Kembalikan (tables, fks): tables = {nama: pemilik}, fks = [(tabel, kolom, tabel_ref, berkas)]."""
+    """Kembalikan (tables, fks): tables = {nama: pemilik}, fks = [(tabel, kolom, tabel_ref, berkas)].
+
+    `ALTER TABLE ... DROP CONSTRAINT` pada migrasi baru menghapus FK yang
+    ditambahkan migrasi lama; nama constraint bawaan PostgreSQL
+    (`<tabel>_<kolom>_fkey`) dipakai untuk mencocokkan kolomnya.
+    """
     tables = {}
     fks = []
+    dropped = set()
     for f in sorted(glob.glob(MIG + "*.sql")):
         s = open(f, encoding="utf-8").read()
         for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
@@ -45,6 +54,13 @@ def scan():
                 fks.append((t, r.group(1), r.group(2), f.split("/")[-1]))
         for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) UUID[^;,]*REFERENCES ([a-z_0-9]+)\s*\(", s):
             fks.append((m.group(1), m.group(2), m.group(3), f.split("/")[-1]))
+        for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+DROP CONSTRAINT(?: IF EXISTS)? ([a-z_0-9]+)", s, re.I):
+            dropped.add((m.group(1), m.group(2)))
+    if dropped:
+        fks = [
+            fk for fk in fks
+            if (fk[0], f"{fk[0]}_{fk[1]}_fkey") not in dropped
+        ]
     return tables, fks
 
 

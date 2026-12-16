@@ -91,6 +91,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-trait"
+version = "0.1.92"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "atoi"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -363,6 +374,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cron"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5dcd6f69605c2956916ce24e8af637b754964c9a83f4662d3a2361654cdba09"
+dependencies = [
+ "chrono",
+ "once_cell",
+ "phf",
+ "winnow",
+]
+
+[[package]]
 name = "crossbeam-channel"
 version = "0.5.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -471,6 +494,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "email-encoding"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a39e1f97267413d1585683852a5abb1dd99046e53ad175512f193565a1edc2b"
+dependencies = [
+ "base64 0.23.1",
+ "memchr",
+]
+
+[[package]]
+name = "email_address"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -520,6 +559,12 @@ dependencies = [
 [[package]]
 name = "face-recognition"
 version = "0.1.0"
+
+[[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "find-msvc-tools"
@@ -755,6 +800,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hostname"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "617aaa3557aef3810a6369d0a99fac8a080891b68bd9f9812a1eeda0c0730cbd"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "windows-link",
 ]
 
 [[package]]
@@ -1059,6 +1115,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "lettre"
+version = "0.11.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35263186e88019728d6587ceb8f70b0ce8fd1b9eb53de5b0707fbf9aecff237e"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "email-encoding",
+ "email_address",
+ "fastrand",
+ "futures-io",
+ "futures-util",
+ "hostname",
+ "httpdate",
+ "idna",
+ "mime",
+ "nom",
+ "percent-encoding",
+ "quoted_printable",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-rustls",
+ "url",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1201,6 +1285,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-higher-ed",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1299,6 +1384,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-academic",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1309,6 +1395,21 @@ dependencies = [
 
 [[package]]
 name = "mod-counseling"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "mod-academic",
+ "postren-core",
+ "postren-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-courses"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -1327,6 +1428,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-academic",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1356,10 +1458,26 @@ name = "mod-expenses"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "mod-approvals",
  "postren-core",
  "postren-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-federation"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "postren-core",
+ "postren-shared",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",
@@ -1428,9 +1546,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "hex",
  "mod-approvals",
  "postren-core",
  "postren-shared",
+ "ring",
  "serde",
  "serde_json",
  "sqlx",
@@ -1486,6 +1606,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-academic",
+ "mod-attendance",
+ "mod-employees",
+ "mod-expenses",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1518,6 +1642,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-approvals",
  "mod-inventory",
  "mod-wallet",
  "postren-core",
@@ -1563,6 +1688,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-higher-ed",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1619,6 +1745,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "mod-academic",
+ "mod-elearning",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1634,6 +1762,7 @@ dependencies = [
  "axum",
  "chrono",
  "mod-approvals",
+ "mod-attendance",
  "postren-core",
  "postren-shared",
  "serde",
@@ -1649,6 +1778,7 @@ dependencies = [
  "argon2",
  "axum",
  "chrono",
+ "mod-id-cards",
  "mod-invoicing",
  "pos-hardware-bridge",
  "postren-core",
@@ -1710,6 +1840,15 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+]
+
+[[package]]
+name = "nom"
+version = "8.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -1860,6 +1999,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "phf"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fd6780a80ae0c52cc120a26a1a42c1ae51b247a253e4e06113d23d2c2edd078"
+dependencies = [
+ "phf_macros",
+ "phf_shared",
+]
+
+[[package]]
+name = "phf_generator"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c80231409c20246a13fddb31776fb942c38553c51e871f8cbd687a4cfb5843d"
+dependencies = [
+ "phf_shared",
+ "rand 0.8.8",
+]
+
+[[package]]
+name = "phf_macros"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f84ac04429c13a7ff43785d75ad27569f2951ce0ffd30a3321230db2fc727216"
+dependencies = [
+ "phf_generator",
+ "phf_shared",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67eabc2ef2a60eb7faa00097bd1ffdb5bd28e62bf39990626a582201b7a754e5"
+dependencies = [
+ "siphasher",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1925,6 +2106,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "postren-agent"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "libc",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "postren-authz-tests"
 version = "0.1.0"
 dependencies = [
@@ -1944,7 +2141,9 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "base64 0.22.1",
  "chrono",
+ "cron",
  "dotenvy",
  "hex",
  "jsonwebtoken",
@@ -1962,6 +2161,7 @@ dependencies = [
  "tracing",
  "utoipa",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -1979,9 +2179,11 @@ dependencies = [
  "mod-boarding",
  "mod-cbt",
  "mod-counseling",
+ "mod-courses",
  "mod-elearning",
  "mod-employees",
  "mod-expenses",
+ "mod-federation",
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
@@ -2016,6 +2218,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "lettre",
  "mimalloc",
  "mod-academic",
  "mod-accounting",
@@ -2026,9 +2229,11 @@ dependencies = [
  "mod-boarding",
  "mod-cbt",
  "mod-counseling",
+ "mod-courses",
  "mod-elearning",
  "mod-employees",
  "mod-expenses",
+ "mod-federation",
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
@@ -2053,6 +2258,8 @@ dependencies = [
  "postren-core",
  "postren-shared",
  "rand 0.8.8",
+ "reqwest",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",
@@ -2061,6 +2268,7 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "utoipa-swagger-ui",
+ "uuid",
 ]
 
 [[package]]
@@ -2085,19 +2293,39 @@ name = "postren-tenant-tests"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "chrono",
  "dotenvy",
+ "hex",
+ "jsonwebtoken",
+ "mod-academic",
  "mod-approvals",
+ "mod-cbt",
+ "mod-counseling",
+ "mod-elearning",
+ "mod-employees",
  "mod-expenses",
+ "mod-federation",
  "mod-inventory",
  "mod-invoicing",
+ "mod-library",
  "mod-payroll",
+ "mod-pos",
+ "mod-student-affairs",
+ "mod-students",
+ "mod-time-off",
  "mod-wallet",
  "postren-core",
  "postren-shared",
+ "reqwest",
+ "ring",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
+ "tower",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -2203,6 +2431,12 @@ checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
+
+[[package]]
+name = "quoted_printable"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "478e0585659a122aa407eb7e3c0e1fa51b1d8a870038bd29f0cf4a8551eea972"
 
 [[package]]
 name = "r-efi"
@@ -2400,6 +2634,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -2587,6 +2822,12 @@ dependencies = [
  "thiserror",
  "time",
 ]
+
+[[package]]
+name = "siphasher"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "slab"
@@ -3673,6 +3914,15 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "winnow"
+version = "0.7.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "writeable"

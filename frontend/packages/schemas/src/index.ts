@@ -7,6 +7,7 @@ export const loginSchema = z.object({
 
 export const setupSchema = z.object({
 	full_name: z.string().min(2, "Nama lengkap minimal 2 karakter."),
+	nik: z.string().regex(/^\d{16}$/, "NIK harus 16 digit angka."),
 	email: z.string().email("Format email tidak valid."),
 	password: z.string().min(8, "Kata sandi minimal 8 karakter."),
 });
@@ -23,6 +24,7 @@ export const activationSchema = z
 
 export const inviteUserSchema = z.object({
 	full_name: z.string().min(2, "Nama lengkap minimal 2 karakter."),
+	nik: z.string().regex(/^\d{16}$/, "NIK harus 16 digit angka."),
 	email: z.string().email("Format email tidak valid."),
 	role_code: z.string().min(1, "Pilih peran."),
 });
@@ -43,12 +45,20 @@ export const createInstitutionSchema = z.object({
 		.min(2, "Kode Lembaga minimal 2 karakter.")
 		.max(32, "Kode Lembaga maksimal 32 karakter."),
 	name: z.string().min(3, "Nama Lembaga minimal 3 karakter."),
-	category: z.enum(["FORMAL", "PESANTREN", "NON_FORMAL", "HIGHER_ED"]),
+	category: z.enum(["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"]),
 	sub_type: z.string().optional(),
 	reg_number: z.string().optional(),
+	npsn: z.string().regex(/^[A-Z0-9]{6,20}$/, "NPSN 6-20 karakter huruf besar/angka.").optional(),
+	nsm: z.string().regex(/^[A-Z0-9]{6,20}$/, "NSM 6-20 karakter huruf besar/angka.").optional(),
+	nspp: z.string().regex(/^[A-Z0-9]{6,20}$/, "NSPP 6-20 karakter huruf besar/angka.").optional(),
+	nsmd: z.string().regex(/^[A-Z0-9]{6,20}$/, "NSMD 6-20 karakter huruf besar/angka.").optional(),
+	diniyah_type: z.enum(["PDF", "MDT", "SPM"]).optional(),
+	parent_institution_id: z.string().uuid("Pilih pondok pesantren induk.").optional(),
+	calendar: z.enum(["MASEHI", "HIJRI"]).optional(),
 	governance_mode: z.enum(["MANAGED", "AFFILIATED"]).optional(),
 	postren_token: z.string().optional(),
 	yayasan_token: z.string().optional(),
+	capabilities: z.array(z.string()).optional(),
 });
 
 export const updateDomainSchema = z.object({
@@ -62,6 +72,20 @@ export const updateDomainSchema = z.object({
 		.array(
 			z.object({
 				module_code: z.string().min(1),
+				subdomain: z
+					.string()
+					.trim()
+					.regex(
+						/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i,
+						"Subdomain hanya huruf, angka, dan tanda hubung.",
+					),
+			}),
+		)
+		.optional(),
+	groups: z
+		.array(
+			z.object({
+				group_code: z.string().min(1),
 				subdomain: z
 					.string()
 					.trim()

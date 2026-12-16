@@ -80,10 +80,38 @@ Pendaftaran mandiri **tidak** disediakan. Alurnya:
 4. **Aktivasi.** Pemilik akun membuka `/activate`, menetapkan kata sandi (`POST /api/v1/auth/activate`), lalu langsung masuk. Akun nonaktif tidak bisa login (`ACCOUNT_DISABLED`).
 5. **PPDB/PSB.** Bila modul `students` aktif pada sebuah lembaga, `POST /api/v1/auth/ppdb-register` membuka pendaftaran mandiri untuk calon peserta didik. Akun tersebut selalu berperan `PPDB_APPLICANT`, ditolak `MODULE_ACCESS_RESTRICTED` di semua endpoint modul, dan baru memperoleh akses ERP setelah admin menaikkan perannya di `/pengguna` (`PATCH /api/v1/auth/memberships/{id}`). Tanpa modul `students`, endpoint menjawab `PPDB_NOT_OPEN`.
 6. **Pemilihan modul.** Setelah ruang kerja dibuat, `/onboarding` mengalihkan ke `/apps?setup=1` sebagai langkah pemilihan modul. `GET /api/v1/apps` memfilter katalog menurut ruang kerja aktif: **Yayasan** hanya melihat modul lintas unit (modul operasional unit seperti Academic, Teaching Modules, Counseling, Student Affairs, Industry, Boarding, E-Learning, CBT, e-Perpus, dan modul perguruan tinggi disembunyikan), sedangkan **lembaga** melihat semua modul kecuali kategori `higher_education` bila rumpunnya bukan `HIGHER_ED`. Modul yang sudah terpasang selalu tampil agar tetap bisa dinonaktifkan. Modul yang prasyaratnya belum aktif tidak bisa dipasang; kartunya menampilkan "X memerlukan Y aktif lebih dahulu" sampai prasyarat itu dipasang.
-7. **Domain aplikasi.** Setelah memilih modul, `/domain?setup=1` meminta alamat aplikasi (`PUT /api/v1/domains`, tersimpan di `core_workspace_domains`). Dua pola:
+7. **Domain aplikasi.** Setelah memilih modul, `/domain?setup=1` meminta alamat aplikasi (`PUT /api/v1/domains`, tersimpan di `core_domain_bindings`; `core_workspace_domains` tinggal arsip historis yang dimigrasikan `20261210000063_domain_bindings.sql`). Dua pola:
    - **Satu domain** — satu host untuk semua modul (`erp.sekolah.sch.id`): satu record DNS dan satu sertifikat TLS.
-   - **Subdomain per modul** — domain dasar (`sekolah.sch.id`) plus label per modul (`akademik.sekolah.sch.id`): butuh record wildcard `*.sekolah.sch.id` dan sertifikat wildcard (DNS-01) atau on-demand TLS. Modul tanpa label memakai domain dasar. Halaman `/domain` menampilkan panduan DNS/TLS untuk pola yang dipilih.
+   - **Subdomain per modul** — domain dasar (`sekolah.sch.id`) plus label per modul/grup (`akademik.sekolah.sch.id`): butuh record wildcard `*.sekolah.sch.id` dan sertifikat wildcard (DNS-01) atau on-demand TLS. Modul tanpa label memakai domain dasar. Halaman `/domain` menampilkan panduan DNS/TLS untuk pola yang dipilih.
+   - **Domain kustom + verifikasi DNS (T-232).** `POST /api/v1/domains/bindings` menambah hostname milik sendiri untuk satu target (`WORKSPACE`/`GROUP`/`MODULE`); binding dimulai `PENDING`. Buat record `_postren-verify.<hostname>` TXT berisi `verification_token` dari respons (atau CNAME `_postren-verify.<hostname>` → `<token>.verify.<domain>`), lalu `POST /api/v1/domains/bindings/{id}/verify`. Hanya hostname `VERIFIED` yang dilayani resolver.
    - **Sesi lintas subdomain.** Token akses/refresh disimpan sebagai cookie berdomain `.domain-dasar` (bukan lagi localStorage), sehingga satu kali login berlaku di semua subdomain ruang kerja. Halaman login memanggil `GET /api/v1/public/domain-cookie?host=...` untuk mengetahui cakupan cookie; endpoint menjawab `.domain-dasar` hanya bila ruang kerja memakai mode subdomain. Cookie memakai `SameSite=Lax`, `Secure` di HTTPS, dan token tetap dikirim sebagai Bearer (bukan cookie otomatis), jadi tidak menambah permukaan CSRF.
+
+   Reverse proxy wajib menanyakan `GET /api/v1/internal/domain-ask?domain=<host>` sebelum menerbitkan sertifikat (Caddy `on_demand_tls.ask`); jawaban 200 hanya untuk hostname terverifikasi. Konfigurasi Caddy:
+
+   ```caddyfile
+   {
+       on_demand_tls {
+           ask http://127.0.0.1:3000/api/v1/internal/domain-ask
+       }
+   }
+   https:// {
+       tls { on_demand }
+       reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+   Verifikasi DNS memakai DNS-over-HTTPS (`POSTREN_DOH_RESOLVER`, bawaan Cloudflare) agar berjalan di belakang NAT.
+
+   Setelah proxy menerbitkan sertifikat, laporkan statusnya agar UI tidak terus menampilkan `PENDING`:
+
+   ```bash
+   curl -fsS -X POST http://127.0.0.1:3000/api/v1/internal/domain-tls \
+     -H 'content-type: application/json' \
+     -H "x-postren-proxy-secret: $POSTREN_PROXY_SECRET" \
+     -d '{"domain":"erp.sekolahku.com","status":"ACTIVE"}'
+   ```
+
+   Jawaban 200 hanya untuk hostname `VERIFIED`; `status` menerima `ACTIVE` atau `FAILED`. Kunci kosong mematikan callback (403), dan kunci salah ditolak 401. Panggil dari hook penerbitan sertifikat (mis. `caddy` `events`/skrip deploy) atau penyapu sertifikat.
 
 Migrasi `20261209000210_instance_admin_and_activation.sql` menambah `core_users.is_superadmin` dan tabel `core_activation_tokens` (hanya hash token yang disimpan); `20261209000220_workspace_tokens.sql` menambah kolom token lisensi/integrasi. Instalasi yang sudah punya admin aktif tidak menampilkan `/setup`; admin global baru hanya dibuat pada instalasi yang belum punya admin.
 
@@ -105,15 +133,18 @@ sudo ./postren-server install
 
 **Mode modul.** Pemasang menulis `POSTREN_MODULES` sesuai binary yang dipasang: build `--no-default-features` → `sidecar`, build bawaan → `embedded`. Mode `sidecar` menjalankan tiap modul sebagai proses terpisah di `127.0.0.1:8100-8132` (`POSTREN_MODULE_PORT_BASE`); inti hanya mem-proxy rute dan tetap menjalankan `module_guard`. Binary inti untuk mode ini dibangun dengan `--no-default-features` agar kode modul tidak ikut tertaut. `POSTREN_MODULES=embedded` (bawaan build Compose) tetap didukung untuk bundel lama. Berkas modul dibaca dari `POSTREN_MODULES_DIR` (bawaan `/var/lib/postren/modules`).
 
-**Unduh binary modul.** Binary modul tidak dibundel ke inti. Publikasikan artefak rilis dengan nama `postren-<layanan>-<arsitektur>-linux` (mis. `postren-mod-academic-x86_64-linux`) beserta berkas `.sha256` di satu URL dasar, lalu isi di env:
+**Unduh binary modul.** Binary modul tidak dibundel ke inti. Publikasikan artefak rilis dengan nama `postren-<layanan>-<arsitektur>-linux` (mis. `postren-mod-academic-x86_64-linux`) di satu URL dasar, dengan `index.json` bertanda tangan Ed25519 (T-125: checksum tanpa tanda tangan publisher ditolak), lalu isi di env:
 
 ```bash
 POSTREN_MODULE_ARTIFACT_BASE=https://artifacts.contoh.id/postren/v0.1.0
+POSTREN_MODULE_ARTIFACT_PUBLIC_KEY=<hex kunci publik publisher>
 ```
 
-Berkas artefak dibuat oleh `infra/scripts/build-module-artifacts.sh [versi]` (menjalankan `cargo build -p postren-module-host --bins`, menyalin ke `dist/modules/<versi>/` dengan nama `postren-mod-<layanan>-<arsitektur>-linux`, plus `.sha256`).
+Berkas artefak dibuat oleh `infra/scripts/build-module-artifacts.sh [versi]` (menjalankan `cargo build -p postren-module-host --bins`, menyalin ke `dist/modules/<versi>/` dengan nama `postren-mod-<layanan>-<arsitektur>-linux`).
 
-Saat modul dipasang dari `/apps`, inti mengunduh artefak, memeriksa SHA-256, menulisnya ke `/var/lib/postren/modules`, dan menjawab `restart_required: true`. Sumber artefak wajib menyediakan pasangan `<berkas>.sha256`. Mengganti versi modul berarti `uninstall` lalu `install` (unduhan dilewati bila berkas sudah ada). Modul baru berjalan setelah layanan di-restart:
+Saat modul dipasang dari `/apps`, inti mengunduh artefak, memeriksa checksum dari `index.json` bertanda tangan, menulisnya ke `/var/lib/postren/modules`, dan menjawab `restart_required: true`. Mengganti versi modul berarti `uninstall` lalu `install` (unduhan dilewati bila berkas sudah ada). Modul baru berjalan setelah layanan di-restart:
+
+**Migrasi modul.** Migrasi modul dibaca dari `POSTREN_MODULES_DIR/migrations/<module_id>/*.sql` saat start (mis. `/var/lib/postren/modules/migrations/academic/0001_....sql`) dan dicatat di `core_module_migrations` dengan checksum SHA-256, kunci advisory per modul, dan satu transaksi per berkas. Checksum yang berubah untuk versi yang sudah diterapkan ditolak (`MODULE_MIGRATION_CHECKSUM`): buat versi baru, jangan ubah berkas lama. Migrasi inti tetap dijalankan `postren-server` saat start dan dicatat sebagai `legacy` pada modul pemilik tabelnya.
 
 ```bash
 sudo systemctl restart postren     # sidecar ikut berhenti dan dinyalakan ulang
@@ -170,10 +201,15 @@ Ketika sebuah Yayasan atau Lembaga memesan paket tambahan **Custom Branding Mobi
    cd frontend/apps/mobile
    eas update --channel brand-yayasan-al-hikmah --message "perbaikan tampilan"
    ```
+   Kontrol rollout bertahap, rollback, penandatanganan kode, kapabilitas native,
+   dan kebijakan fitur superadmin: [mobile-ota-pipeline.md](./mobile-ota-pipeline.md).
 
 ---
 
 ## 5. Pencadangan (Backup) & Pemulihan (Restore)
+
+Prosedur lengkap (dump harian, uji pulih bulanan, ganti peran DB, rotasi
+rahasia): [backup-restore-runbook.md](./backup-restore-runbook.md). Ringkas:
 
 - **Database PostgreSQL:** Dicadangkan harian dengan `pg_dump -Fc` terenkripsi (mencakup data seluruh modul yang terpasang).
 - **Bucket `postren-private`:** Wajib dicerminkan (*mirror*) ke lokasi cadangan terpisah karena memuat berkas hukum bersegel SHA-256 dari modul `Sign`, SK `Employees`, dan bukti pajak/nota `Expenses`.

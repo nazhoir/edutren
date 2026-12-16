@@ -3,12 +3,64 @@ use axum::{
     extract::{Query, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+/// Port baca (T-222c): sudah ada presensi orang itu pada rentang tanggal.
+pub async fn has_attendance_between<'e, E>(
+    executor: E,
+    scope_id: Uuid,
+    person_id: Uuid,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<bool, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT id FROM m_attendance.mod_attendance
+         WHERE scope_id = $1 AND person_id = $2 AND attendance_date BETWEEN $3 AND $4
+         LIMIT 1",
+    )
+    .bind(scope_id)
+    .bind(person_id)
+    .bind(start)
+    .bind(end)
+    .fetch_optional(executor)
+    .await?
+    .is_some())
+}
+
+/// Port tulis (T-222c): catat presensi `LEAVE` untuk setiap hari pada rentang
+/// (BR-HR-04), melewati hari yang sudah punya presensi.
+pub async fn record_leave_days(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    person_id: Uuid,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO m_attendance.mod_attendance
+            (id, scope_type, scope_id, person_id, person_type, attendance_date, method, check_in)
+         SELECT gen_random_uuid(), $1, $2, $3, 'GTK', d::date, 'LEAVE', NOW()
+         FROM generate_series($4::date, $5::date, '1 day') d
+         ON CONFLICT (scope_id, person_id, attendance_date) DO NOTHING",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(person_id)
+    .bind(start)
+    .bind(end)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateRequest {
@@ -45,10 +97,79 @@ pub struct AttendanceRow {
     pub longitude: Option<f64>,
 }
 
+/// Rekap presensi GTK pada rentang tanggal; hari `LEAVE` tidak dihitung alpa (BR-HR-04).
+#[derive(Debug, Default, Serialize, sqlx::FromRow)]
+pub struct AttendanceSummary {
+    pub present_days: i32,
+    pub leave_days: i32,
+    pub alpha_days: i32,
+}
+
+pub async fn attendance_summary(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    person_id: Uuid,
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
+) -> Result<AttendanceSummary, AppError> {
+    Ok(sqlx::query_as::<_, AttendanceSummary>(
+        r#"
+        SELECT
+            COUNT(*) FILTER (WHERE method <> 'LEAVE' AND status = 'PRESENT')::int AS present_days,
+            COUNT(*) FILTER (WHERE method = 'LEAVE' OR status = 'CUTI_RESMI')::int AS leave_days,
+            COUNT(*) FILTER (WHERE method <> 'LEAVE' AND status = 'ALPA')::int AS alpha_days
+        FROM m_attendance.mod_attendance
+        WHERE scope_type = $1 AND scope_id = $2 AND person_type = 'GTK'
+          AND person_id = $3 AND attendance_date BETWEEN $4::date AND $5::date
+        "#,
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(person_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
         .route("/fingerprint", post(fingerprint))
+}
+
+/// Rute portal: presensi sendiri (guru) atau anak (wali), dikenali dari token.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/", get(portal_attendance))
+}
+
+pub async fn portal_attendance(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    // `mod_attendance.person_id` memuat id siswa untuk baris STUDENT, jadi daftar
+    // siswa milik pelaku diambil dari port kernel (tanpa join `mod_students`).
+    let student_ids = postren_core::portal_self::owned_student_ids(&state, &actor).await?;
+    let rows = sqlx::query(
+        r#"
+        SELECT to_jsonb(a) AS row
+        FROM m_attendance.mod_attendance a
+        WHERE a.scope_type = $1 AND a.scope_id = $2
+          AND a.person_type = 'STUDENT' AND a.person_id = ANY($3)
+        ORDER BY a.attendance_date DESC LIMIT 500
+        "#,
+    )
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .bind(&student_ids)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
+    .collect();
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 fn valid_method(method: &str) -> bool {
@@ -73,6 +194,8 @@ pub async fn list(
     auth: AuthContext,
     Query(query): Query<DateQuery>,
 ) -> Result<Json<ApiResponse<Vec<AttendanceRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead, Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let date = query
         .date
@@ -80,7 +203,7 @@ pub async fn list(
     let rows = sqlx::query_as::<_, AttendanceRow>(
         r#"
         SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
-        FROM mod_attendance
+        FROM m_attendance.mod_attendance
         WHERE scope_type = $1 AND scope_id = $2 AND attendance_date = $3::date
         ORDER BY check_in DESC LIMIT 500
         "#,
@@ -154,7 +277,7 @@ pub async fn create(
     let id = Uuid::now_v7();
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_attendance
+        INSERT INTO m_attendance.mod_attendance
             (id, scope_type, scope_id, person_id, person_type, attendance_date, method, latitude, longitude)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (scope_id, person_id, attendance_date) DO NOTHING
@@ -182,7 +305,7 @@ pub async fn create(
     let row = sqlx::query_as::<_, AttendanceRow>(
         r#"
         SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
-        FROM mod_attendance WHERE id = $1
+        FROM m_attendance.mod_attendance WHERE id = $1
         "#,
     )
     .bind(id)

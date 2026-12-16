@@ -28,8 +28,13 @@
 				<a href="/onboarding" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 					Ruang Kerja
 				</a>
+				{#if session.authenticated && session.enabledModules.includes("academic")}
+					<a href="/reports" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Rapor
+					</a>
+				{/if}
 				{#if session.authenticated && session.enabledModules.some((code) => ["payroll", "accounting", "pddikti_connector"].includes(code))}
-					<a href="/operasional" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+					<a href="/operations" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Operasional
 					</a>
 				{/if}
@@ -42,8 +47,34 @@
 					<a href="/domain" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Domain
 					</a>
-					<a href="/pengguna" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+					<a href="/users" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
 						Pengguna
+					</a>
+					<a href="/roles" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Peran
+					</a>
+					<a href="/numbering" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Penomoran
+					</a>
+					<a href="/audit" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Audit
+					</a>
+					<a href="/settings" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Setelan
+					</a>
+				{/if}
+				{#if session.authenticated}
+					<a href="/teacher" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Guru
+					</a>
+					<a href="/student" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Siswa
+					</a>
+					<a href="/guardian" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Wali
+					</a>
+					<a href="/notifications" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">
+						Notifikasi
 					</a>
 				{/if}
 			</nav>

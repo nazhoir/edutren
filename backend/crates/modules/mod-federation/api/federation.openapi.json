@@ -1,0 +1,294 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Federasi Lintas Instance API",
+    "version": "0.1.0",
+    "description": "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "federation",
+      "description": "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses"
+    }
+  ],
+  "paths": {
+    "/api/v1/federation/grants": {
+      "get": {
+        "operationId": "get_federation_list_grants",
+        "summary": "list grants",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_federation_upsert_grant",
+        "summary": "upsert grant",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/grants/{id}/revoke": {
+      "post": {
+        "operationId": "post_federation_revoke_grant",
+        "summary": "revoke grant",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/peers": {
+      "get": {
+        "operationId": "get_federation_list_peers",
+        "summary": "list peers",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_federation_register_peer",
+        "summary": "register peer",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/peers/{id}/revoke": {
+      "post": {
+        "operationId": "post_federation_revoke_peer",
+        "summary": "revoke peer",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/peers/{id}/rotate": {
+      "post": {
+        "operationId": "post_federation_rotate_peer_key",
+        "summary": "rotate peer key",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/pull": {
+      "post": {
+        "operationId": "post_federation_pull",
+        "summary": "pull",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "federation.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/public/federation/{dataset}": {
+      "post": {
+        "operationId": "post_federation_read_for_peer",
+        "summary": "read for peer",
+        "tags": [
+          "federation"
+        ],
+        "x-postren-module": "federation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "federation",
+    "version": "0.1.0"
+  }
+}

@@ -1,12 +1,14 @@
 // Mode SIAKAD Perguruan Tinggi (FR-EDU-01 PT): fakultas/prodi/peminatan, KRS,
 // BAP, konversi MBKM/RPL, tugas akhir, yudisium, dan KKN.
+pub mod siakad;
+
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -14,9 +16,87 @@ use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
+/// Port baca (T-222c): baris semester mahasiswa/orang pada ruang kerja itu, agar
+/// `mod-academic` tidak membaca `pt_student_semesters` langsung.
+pub async fn portal_semester_rows<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<Value>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT to_jsonb(t) AS row
+         FROM m_academic.pt_student_semesters t
+         WHERE t.scope_type = $1 AND t.scope_id = $2
+           AND (t.person_id = $3
+                OR t.person_id IN (
+                    SELECT student_person_id FROM core_guardianships
+                    WHERE guardian_person_id = $3))
+         ORDER BY t.semester_no DESC LIMIT 200",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(person_id)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Port baca (T-222c): baris KRS milik daftar siswa pada ruang kerja itu, agar
+/// `mod-academic` tidak membaca `pt_krs_entries` langsung.
+pub async fn portal_krs_rows<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<Vec<Value>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT to_jsonb(k) AS row
+         FROM m_academic.pt_krs_entries k
+         WHERE k.scope_type = $1 AND k.scope_id = $2
+           AND k.student_id = ANY($3)
+         ORDER BY k.semester DESC LIMIT 100",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(student_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Port baca (T-222c): judul dan pemilik (student_id) tugas akhir pada ruang
+/// kerja itu; `None` bila tidak ada. Modul lain tidak membaca `pt_theses`.
+pub async fn thesis_source<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    thesis_id: Uuid,
+) -> Result<Option<(String, Uuid)>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT title, student_id FROM m_academic.pt_theses
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(thesis_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(siakad::router())
         .route("/faculties", get(list_faculties).post(create_faculty))
+        .route("/student-semesters", get(list_student_semesters))
+        .route("/grades", get(list_grades))
         .route("/study-programs", get(list_programs).post(create_program))
         .route(
             "/concentrations",
@@ -134,11 +214,13 @@ pub async fn list_faculties(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<FacultyRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, FacultyRow>(
         r#"
         SELECT id, name, code, dean_employee_id, created_at
-        FROM pt_faculties
+        FROM m_academic.pt_faculties
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY name LIMIT 100
         "#,
@@ -178,7 +260,7 @@ pub async fn create_faculty(
     if let Some(dean) = req.dean_employee_id {
         require(
             &state,
-            "mod_employees",
+            "m_employees.mod_employees",
             dean,
             scope_type.as_str(),
             scope_id,
@@ -190,7 +272,7 @@ pub async fn create_faculty(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_faculties (id, scope_type, scope_id, name, code, dean_employee_id)
+        INSERT INTO m_academic.pt_faculties (id, scope_type, scope_id, name, code, dean_employee_id)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, code) DO NOTHING
         "#,
@@ -211,7 +293,7 @@ pub async fn create_faculty(
         ));
     }
     let row = sqlx::query_as::<_, FacultyRow>(
-        "SELECT id, name, code, dean_employee_id, created_at FROM pt_faculties WHERE id = $1",
+        "SELECT id, name, code, dean_employee_id, created_at FROM m_academic.pt_faculties WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -251,11 +333,13 @@ pub async fn list_programs(
     auth: AuthContext,
     Query(query): Query<FacultyQuery>,
 ) -> Result<Json<ApiResponse<Vec<ProgramRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ProgramRow>(
         r#"
         SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
-        FROM pt_study_programs
+        FROM m_academic.pt_study_programs
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR faculty_id = $3)
         ORDER BY name LIMIT 200
@@ -301,7 +385,7 @@ pub async fn create_program(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "pt_faculties",
+        "m_academic.pt_faculties",
         req.faculty_id,
         scope_type.as_str(),
         scope_id,
@@ -312,7 +396,7 @@ pub async fn create_program(
     if let Some(head) = req.head_employee_id {
         require(
             &state,
-            "mod_employees",
+            "m_employees.mod_employees",
             head,
             scope_type.as_str(),
             scope_id,
@@ -324,7 +408,7 @@ pub async fn create_program(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_study_programs
+        INSERT INTO m_academic.pt_study_programs
             (id, scope_type, scope_id, faculty_id, name, code, level, accreditation, head_employee_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (scope_id, code) DO NOTHING
@@ -351,7 +435,7 @@ pub async fn create_program(
     let row = sqlx::query_as::<_, ProgramRow>(
         r#"
         SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
-        FROM pt_study_programs WHERE id = $1
+        FROM m_academic.pt_study_programs WHERE id = $1
         "#,
     )
     .bind(id)
@@ -384,11 +468,13 @@ pub async fn list_concentrations(
     auth: AuthContext,
     Query(query): Query<ProgramQuery>,
 ) -> Result<Json<ApiResponse<Vec<ConcentrationRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ConcentrationRow>(
         r#"
         SELECT id, study_program_id, name, created_at
-        FROM pt_concentrations
+        FROM m_academic.pt_concentrations
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR study_program_id = $3)
         ORDER BY name LIMIT 200
@@ -419,7 +505,7 @@ pub async fn create_concentration(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "pt_study_programs",
+        "m_academic.pt_study_programs",
         req.study_program_id,
         scope_type.as_str(),
         scope_id,
@@ -430,7 +516,7 @@ pub async fn create_concentration(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_concentrations (id, scope_type, scope_id, study_program_id, name)
+        INSERT INTO m_academic.pt_concentrations (id, scope_type, scope_id, study_program_id, name)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (study_program_id, name) DO NOTHING
         "#,
@@ -450,7 +536,7 @@ pub async fn create_concentration(
         ));
     }
     let row = sqlx::query_as::<_, ConcentrationRow>(
-        "SELECT id, study_program_id, name, created_at FROM pt_concentrations WHERE id = $1",
+        "SELECT id, study_program_id, name, created_at FROM m_academic.pt_concentrations WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -482,6 +568,79 @@ pub struct KrsRow {
 const KRS_COLUMNS: &str =
     "id, student_id, study_program_id, period_id, semester, total_sks, status, created_at";
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct StudentSemesterRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub period_id: Uuid,
+    pub semester_no: i16,
+    pub ips: f64,
+    pub ipk: f64,
+    pub credits_taken: i16,
+    pub credits_total: i16,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// KHS & status semester mahasiswa pada ruang kerja aktif.
+pub async fn list_student_semesters(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<StudentSemesterRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, StudentSemesterRow>(
+        r#"
+        SELECT id, student_id, period_id, semester_no, ips::float8 AS ips, ipk::float8 AS ipk,
+               credits_taken, credits_total, status, created_at
+        FROM m_academic.pt_student_semesters
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY semester_no DESC LIMIT 500
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct GradeRow {
+    pub id: Uuid,
+    pub krs_item_id: Uuid,
+    pub student_id: Uuid,
+    pub course_id: Uuid,
+    pub numeric_score: Option<f64>,
+    pub letter_grade: Option<String>,
+    pub grade_point: Option<f64>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Nilai mata kuliah pada ruang kerja aktif.
+pub async fn list_grades(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<GradeRow>>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, GradeRow>(
+        r#"
+        SELECT id, krs_item_id, student_id, course_id, numeric_score::float8 AS numeric_score,
+               letter_grade, grade_point::float8 AS grade_point, status, created_at
+        FROM m_academic.pt_grades
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY created_at DESC LIMIT 1000
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct KrsQuery {
     pub student_id: Option<Uuid>,
@@ -493,9 +652,11 @@ pub async fn list_krs(
     auth: AuthContext,
     Query(query): Query<KrsQuery>,
 ) -> Result<Json<ApiResponse<Vec<KrsRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {KRS_COLUMNS} FROM pt_krs_entries
+        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
            AND ($4::uuid IS NULL OR period_id = $4)
@@ -528,7 +689,7 @@ pub async fn create_krs(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "mod_students",
+        "m_students.mod_students",
         req.student_id,
         scope_type.as_str(),
         scope_id,
@@ -538,13 +699,13 @@ pub async fn create_krs(
     .await?;
     for (table, id, code, message) in [
         (
-            "pt_study_programs",
+            "m_academic.pt_study_programs",
             req.study_program_id,
             "PT_PROGRAM_NOT_FOUND",
             "Prodi tidak ditemukan pada ruang kerja ini.",
         ),
         (
-            "edu_academic_periods",
+            "m_academic.edu_academic_periods",
             req.period_id,
             "PT_PERIOD_NOT_FOUND",
             "Periode akademik tidak ditemukan pada ruang kerja ini.",
@@ -564,7 +725,7 @@ pub async fn create_krs(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_krs_entries
+        INSERT INTO m_academic.pt_krs_entries
             (id, scope_type, scope_id, student_id, study_program_id, period_id, semester, total_sks)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (student_id, period_id) DO NOTHING
@@ -587,7 +748,7 @@ pub async fn create_krs(
             "KRS mahasiswa untuk periode itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {KRS_COLUMNS} FROM pt_krs_entries WHERE id = $1");
+    let sql = format!("SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1");
     let row = sqlx::query_as::<_, KrsRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -614,7 +775,7 @@ pub async fn set_krs_status(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE pt_krs_entries SET status = $1
+        "UPDATE m_academic.pt_krs_entries SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -629,7 +790,7 @@ pub async fn set_krs_status(
             "KRS tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {KRS_COLUMNS} FROM pt_krs_entries WHERE id = $1");
+    let sql = format!("SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1");
     let row = sqlx::query_as::<_, KrsRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -667,11 +828,13 @@ pub async fn list_bap(
     auth: AuthContext,
     Query(query): Query<ScheduleQuery>,
 ) -> Result<Json<ApiResponse<Vec<BapRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BapRow>(
         r#"
         SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
-        FROM pt_bap_logs
+        FROM m_academic.pt_bap_logs
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR schedule_id = $3)
         ORDER BY held_on DESC LIMIT 300
@@ -703,7 +866,7 @@ pub async fn create_bap(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "edu_schedules",
+        "m_academic.edu_schedules",
         req.schedule_id,
         scope_type.as_str(),
         scope_id,
@@ -714,7 +877,7 @@ pub async fn create_bap(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_bap_logs
+        INSERT INTO m_academic.pt_bap_logs
             (id, scope_type, scope_id, schedule_id, held_on, topic,
              attendance_summary, signed_document_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -744,7 +907,7 @@ pub async fn create_bap(
     let row = sqlx::query_as::<_, BapRow>(
         r#"
         SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
-        FROM pt_bap_logs WHERE id = $1
+        FROM m_academic.pt_bap_logs WHERE id = $1
         "#,
     )
     .bind(id)
@@ -784,9 +947,11 @@ pub async fn list_mbkm(
     auth: AuthContext,
     Query(query): Query<StudentQuery>,
 ) -> Result<Json<ApiResponse<Vec<MbkmRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions
+        "SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
          ORDER BY created_at DESC LIMIT 200"
@@ -825,7 +990,7 @@ pub async fn create_mbkm(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "mod_students",
+        "m_students.mod_students",
         req.student_id,
         scope_type.as_str(),
         scope_id,
@@ -836,7 +1001,7 @@ pub async fn create_mbkm(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO pt_mbkm_rpl_conversions
+        INSERT INTO m_academic.pt_mbkm_rpl_conversions
             (id, scope_type, scope_id, student_id, activity, sks, evidence_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
@@ -850,7 +1015,8 @@ pub async fn create_mbkm(
     .bind(optional_text(req.evidence_key.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions WHERE id = $1");
+    let sql =
+        format!("SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1");
     let row = sqlx::query_as::<_, MbkmRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -869,7 +1035,7 @@ pub async fn set_mbkm_status(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "APPROVED" {
         let evidence: Option<String> = sqlx::query_scalar(
-            "SELECT evidence_key FROM pt_mbkm_rpl_conversions
+            "SELECT evidence_key FROM m_academic.pt_mbkm_rpl_conversions
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(id)
@@ -887,7 +1053,7 @@ pub async fn set_mbkm_status(
         }
     }
     let updated = sqlx::query(
-        "UPDATE pt_mbkm_rpl_conversions SET status = $1
+        "UPDATE m_academic.pt_mbkm_rpl_conversions SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -902,7 +1068,8 @@ pub async fn set_mbkm_status(
             "Konversi MBKM tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {MBKM_COLUMNS} FROM pt_mbkm_rpl_conversions WHERE id = $1");
+    let sql =
+        format!("SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1");
     let row = sqlx::query_as::<_, MbkmRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -937,9 +1104,11 @@ pub async fn list_theses(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ThesisRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {THESIS_COLUMNS} FROM pt_theses
+        "SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY created_at DESC LIMIT 200"
     );
@@ -968,7 +1137,7 @@ pub async fn create_thesis(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "mod_students",
+        "m_students.mod_students",
         req.student_id,
         scope_type.as_str(),
         scope_id,
@@ -978,7 +1147,7 @@ pub async fn create_thesis(
     .await?;
     require(
         &state,
-        "pt_study_programs",
+        "m_academic.pt_study_programs",
         req.study_program_id,
         scope_type.as_str(),
         scope_id,
@@ -989,7 +1158,7 @@ pub async fn create_thesis(
     if let Some(advisor) = req.advisor_employee_id {
         require(
             &state,
-            "mod_employees",
+            "m_employees.mod_employees",
             advisor,
             scope_type.as_str(),
             scope_id,
@@ -1001,7 +1170,7 @@ pub async fn create_thesis(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_theses
+        INSERT INTO m_academic.pt_theses
             (id, scope_type, scope_id, student_id, study_program_id, title, advisor_employee_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (student_id) DO NOTHING
@@ -1023,7 +1192,7 @@ pub async fn create_thesis(
             "Mahasiswa itu sudah punya tugas akhir.",
         ));
     }
-    let sql = format!("SELECT {THESIS_COLUMNS} FROM pt_theses WHERE id = $1");
+    let sql = format!("SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1");
     let row = sqlx::query_as::<_, ThesisRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1046,7 +1215,7 @@ pub async fn set_thesis_stage(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let decided_on = (stage == "GRADUATED").then(|| Utc::now().date_naive());
     let updated = sqlx::query(
-        "UPDATE pt_theses SET stage = $1, decided_on = COALESCE($2, decided_on)
+        "UPDATE m_academic.pt_theses SET stage = $1, decided_on = COALESCE($2, decided_on)
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
     )
     .bind(stage)
@@ -1062,7 +1231,7 @@ pub async fn set_thesis_stage(
             "Tugas akhir tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {THESIS_COLUMNS} FROM pt_theses WHERE id = $1");
+    let sql = format!("SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1");
     let row = sqlx::query_as::<_, ThesisRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1097,9 +1266,11 @@ pub async fn list_yudisium(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<YudisiumRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {YUDISIUM_COLUMNS} FROM pt_yudisium_graduations
+        "SELECT {YUDISIUM_COLUMNS} FROM m_academic.pt_yudisium_graduations
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY graduated_on DESC LIMIT 300"
     );
@@ -1129,7 +1300,7 @@ pub async fn create_yudisium(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "mod_students",
+        "m_students.mod_students",
         req.student_id,
         scope_type.as_str(),
         scope_id,
@@ -1138,7 +1309,7 @@ pub async fn create_yudisium(
     )
     .await?;
     let thesis: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, stage FROM pt_theses
+        "SELECT id, stage FROM m_academic.pt_theses
          WHERE student_id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(req.student_id)
@@ -1164,7 +1335,7 @@ pub async fn create_yudisium(
     let skpi = serde_json::json!({ "gpa": req.gpa, "graduated_on": graduated_on.to_string() });
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_yudisium_graduations
+        INSERT INTO m_academic.pt_yudisium_graduations
             (id, scope_type, scope_id, student_id, thesis_id, gpa, graduated_on, ijazah_no, skpi)
         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
         ON CONFLICT (student_id) DO NOTHING
@@ -1188,7 +1359,8 @@ pub async fn create_yudisium(
             "Mahasiswa itu sudah diyudisium.",
         ));
     }
-    let sql = format!("SELECT {YUDISIUM_COLUMNS} FROM pt_yudisium_graduations WHERE id = $1");
+    let sql =
+        format!("SELECT {YUDISIUM_COLUMNS} FROM m_academic.pt_yudisium_graduations WHERE id = $1");
     let row = sqlx::query_as::<_, YudisiumRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1216,11 +1388,13 @@ pub async fn list_batches(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BatchRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BatchRow>(
         r#"
         SELECT id, name, starts_on, ends_on, created_at
-        FROM pt_kkn_batches
+        FROM m_academic.pt_kkn_batches
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY starts_on DESC LIMIT 100
         "#,
@@ -1260,7 +1434,7 @@ pub async fn create_batch(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO pt_kkn_batches (id, scope_type, scope_id, name, starts_on, ends_on)
+        INSERT INTO m_academic.pt_kkn_batches (id, scope_type, scope_id, name, starts_on, ends_on)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -1273,7 +1447,7 @@ pub async fn create_batch(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, BatchRow>(
-        "SELECT id, name, starts_on, ends_on, created_at FROM pt_kkn_batches WHERE id = $1",
+        "SELECT id, name, starts_on, ends_on, created_at FROM m_academic.pt_kkn_batches WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -1307,11 +1481,13 @@ pub async fn list_groups(
     auth: AuthContext,
     Query(query): Query<BatchQuery>,
 ) -> Result<Json<ApiResponse<Vec<GroupRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, GroupRow>(
         r#"
         SELECT id, batch_id, village, dpl_employee_id, created_at
-        FROM pt_kkn_groups
+        FROM m_academic.pt_kkn_groups
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR batch_id = $3)
         ORDER BY village LIMIT 200
@@ -1342,7 +1518,7 @@ pub async fn create_group(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "pt_kkn_batches",
+        "m_academic.pt_kkn_batches",
         req.batch_id,
         scope_type.as_str(),
         scope_id,
@@ -1353,7 +1529,7 @@ pub async fn create_group(
     if let Some(dpl) = req.dpl_employee_id {
         require(
             &state,
-            "mod_employees",
+            "m_employees.mod_employees",
             dpl,
             scope_type.as_str(),
             scope_id,
@@ -1365,7 +1541,7 @@ pub async fn create_group(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_kkn_groups (id, scope_type, scope_id, batch_id, village, dpl_employee_id)
+        INSERT INTO m_academic.pt_kkn_groups (id, scope_type, scope_id, batch_id, village, dpl_employee_id)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (batch_id, village) DO NOTHING
         "#,
@@ -1386,7 +1562,7 @@ pub async fn create_group(
         ));
     }
     let row = sqlx::query_as::<_, GroupRow>(
-        "SELECT id, batch_id, village, dpl_employee_id, created_at FROM pt_kkn_groups WHERE id = $1",
+        "SELECT id, batch_id, village, dpl_employee_id, created_at FROM m_academic.pt_kkn_groups WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -1445,9 +1621,11 @@ pub async fn list_kkn_logs(
     auth: AuthContext,
     Query(query): Query<GroupQuery>,
 ) -> Result<Json<ApiResponse<Vec<KknLogRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {KKN_COLUMNS} FROM pt_kkn_daily_logs
+        "SELECT {KKN_COLUMNS} FROM m_academic.pt_kkn_daily_logs
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR group_id = $3)
          ORDER BY log_date DESC LIMIT 300"
@@ -1481,7 +1659,7 @@ pub async fn create_kkn_log(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
-        "pt_kkn_groups",
+        "m_academic.pt_kkn_groups",
         req.group_id,
         scope_type.as_str(),
         scope_id,
@@ -1492,7 +1670,7 @@ pub async fn create_kkn_log(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pt_kkn_daily_logs
+        INSERT INTO m_academic.pt_kkn_daily_logs
             (id, scope_type, scope_id, group_id, log_date, activity, photo_key, latitude, longitude)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9::numeric)
         ON CONFLICT (group_id, log_date) DO NOTHING
@@ -1516,7 +1694,7 @@ pub async fn create_kkn_log(
             "Log posko untuk tanggal itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {KKN_COLUMNS} FROM pt_kkn_daily_logs WHERE id = $1");
+    let sql = format!("SELECT {KKN_COLUMNS} FROM m_academic.pt_kkn_daily_logs WHERE id = $1");
     let row = sqlx::query_as::<_, KknLogRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)

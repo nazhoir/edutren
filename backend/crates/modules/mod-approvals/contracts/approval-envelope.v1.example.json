@@ -1,0 +1,10 @@
+{
+  "module": "expenses",
+  "entity_id": "018f2b7c-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
+  "requester_id": "018f2b7c-1a2b-7c3d-8e4f-5a6b7c8d9e10",
+  "stage": "APPROVED",
+  "decision": "APPROVED",
+  "note": "Nota transport lengkap.",
+  "foundation_id": null,
+  "institution_id": "018f2b7c-1a2b-7c3d-8e4f-5a6b7c8d9e11"
+}

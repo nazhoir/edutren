@@ -1,0 +1,141 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "cbt",
+  "name": {
+    "id": "CBT"
+  },
+  "summary": {
+    "id": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "web_learning",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      },
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "elearning"
+      },
+      {
+        "module": "sign"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "cbt",
+    "service": "mod-cbt",
+    "routes": [
+      {
+        "prefix": "cbt",
+        "guard": "cbt"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_cbt",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "cbt_anti_cheat_events",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_attempt_answers",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_exam_sessions",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_exams",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_proctor_reports",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_question_banks",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_questions",
+        "pii": "none"
+      },
+      {
+        "name": "cbt_student_attempts",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "cbt_"
+  },
+  "contracts": {
+    "api": "api/cbt.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "cbt.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "cbt.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "cbt.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "cbt.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

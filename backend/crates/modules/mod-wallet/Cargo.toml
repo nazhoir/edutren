@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "mod-wallet"
 version.workspace = true
 edition.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 argon2.workspace = true
 axum.workspace = true
 chrono.workspace = true
+mod-id-cards = { path = "../mod-id-cards" }
 mod-invoicing = { path = "../mod-invoicing" }
 pos-hardware-bridge = { path = "../../../services/pos-hardware-bridge" }
 postren-core.workspace = true

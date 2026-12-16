@@ -1,0 +1,161 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "boarding",
+  "name": {
+    "id": "Boarding & Pesantren"
+  },
+  "summary": {
+    "id": "Asrama putra/putri, Tahfidz, kitab, izin pulang QR, & Poskestren"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "recommended",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ],
+    "requires_capabilities": [
+      "boarding"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "wallet"
+      },
+      {
+        "module": "attendance"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "boarding",
+    "service": "mod-boarding",
+    "routes": [
+      {
+        "prefix": "boarding",
+        "guard": "boarding"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_boarding",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "edu_dorm_placements",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_dormitories",
+        "pii": "none"
+      },
+      {
+        "name": "edu_health_visits",
+        "pii": "sensitive"
+      },
+      {
+        "name": "edu_leave_permits",
+        "pii": "personal"
+      },
+      {
+        "name": "edu_tahfidz_logs",
+        "pii": "personal",
+        "exportable": false
+      },
+      {
+        "name": "pst_halaqah_members",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_halaqahs",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_kitab_progress",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_kitabs",
+        "pii": "none"
+      },
+      {
+        "name": "pst_prayer_attendance",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_room_inspections",
+        "pii": "none"
+      },
+      {
+        "name": "pst_tahfidz_exams",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_violations",
+        "pii": "personal"
+      },
+      {
+        "name": "pst_visits",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/boarding.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "boarding.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "boarding.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "boarding.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

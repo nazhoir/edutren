@@ -515,6 +515,21 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
         .execute(&pool)
         .await
         .expect("periode gaji");
+        sqlx::query(
+            "INSERT INTO mod_payroll_rate_configs
+                (id, scope_type, scope_id, effective_from, source,
+                 teaching_rate_minor, substitute_rate_minor,
+                 bpjs_kesehatan_employee_bp, bpjs_kesehatan_employer_bp, bpjs_kesehatan_cap_minor,
+                 bpjs_jht_employee_bp, bpjs_jht_employer_bp, bpjs_jp_employee_bp, bpjs_jp_employer_bp,
+                 bpjs_jp_cap_minor, bpjs_jkk_employer_bp, bpjs_jkm_employer_bp)
+             VALUES ($1, 'INSTITUTION', $2, '2026-01-01', 'uji',
+                 50000, 75000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .expect("tarif payroll uji");
         let employee = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO mod_employees (id, scope_type, scope_id, nik, full_name, birth_date)
@@ -567,8 +582,6 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
                 base_minor: 1_000_000,
                 teaching_hours: 0,
                 substitute_hours: 0,
-                employer_bpjs_minor: 0,
-                pph21_minor: 0,
             }),
         ),
     )
@@ -613,6 +626,11 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
             .ok();
         sqlx::query("DELETE FROM mod_approval_requests WHERE id = $1")
             .bind(approval)
+            .execute(&pool)
+            .await
+            .ok();
+        sqlx::query("DELETE FROM mod_payroll_rate_configs WHERE scope_id = $1")
+            .bind(scope)
             .execute(&pool)
             .await
             .ok();

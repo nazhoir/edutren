@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Modul Ajar & AI API",
+    "version": "0.1.0",
+    "description": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "teaching_modules",
+      "description": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+    }
+  ],
+  "paths": {
+    "/api/v1/teaching_modules": {
+      "get": {
+        "operationId": "get_teaching_modules_list",
+        "summary": "list",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-postren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "teaching_modules.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_teaching_modules_create",
+        "summary": "create",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-postren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "teaching_modules.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teaching_modules/{id}/approve": {
+      "post": {
+        "operationId": "post_teaching_modules_approve",
+        "summary": "approve",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-postren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "teaching_modules.approve",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teaching_modules/{id}/publish": {
+      "post": {
+        "operationId": "post_teaching_modules_publish",
+        "summary": "publish",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-postren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "teaching_modules.publish",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teaching_modules/{id}/submit": {
+      "post": {
+        "operationId": "post_teaching_modules_submit",
+        "summary": "submit",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-postren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "teaching_modules.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "teaching_modules",
+    "version": "0.1.0"
+  }
+}

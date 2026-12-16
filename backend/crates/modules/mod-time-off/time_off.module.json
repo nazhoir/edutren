@@ -1,0 +1,139 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "time_off",
+  "name": {
+    "id": "Time Off"
+  },
+  "summary": {
+    "id": "Alokasi cuti tahunan (PTO) & izin yang terhubung ke Guru Pengganti"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "human_resources",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "attendance"
+      },
+      {
+        "module": "payroll"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "time_off",
+    "service": "mod-time-off",
+    "routes": [
+      {
+        "prefix": "time_off",
+        "guard": "time_off"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_time_off",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_leave_requests",
+        "pii": "personal"
+      },
+      {
+        "name": "mod_substitute_triggers",
+        "pii": "personal"
+      },
+      {
+        "name": "mod_time_off_balances",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/time_off.openapi.json",
+    "events_consumed": [
+      {
+        "name": "approvals.request.submitted.v1",
+        "from_module": "approvals",
+        "optional": true
+      },
+      {
+        "name": "approvals.request.decided.v1",
+        "from_module": "approvals",
+        "optional": true
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "time_off.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "time_off.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "time_off.read",
+      "description": "Membaca data SDM modul."
+    },
+    {
+      "key": "time_off.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "time_off.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "time_off.write",
+      "description": "Menulis data SDM modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

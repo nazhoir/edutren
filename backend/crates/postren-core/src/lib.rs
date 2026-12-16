@@ -1,20 +1,45 @@
+pub mod agent;
 pub mod apps;
+pub mod archive;
 pub mod auth;
 pub mod binding;
 pub mod config;
 pub mod db;
+pub mod documents;
 pub mod domains;
+pub mod export;
+pub mod generic_crud;
 pub mod idempotency;
+pub mod lifecycle;
+pub mod mfa;
 pub mod middleware;
+pub mod migrate;
+pub mod mobile;
 pub mod module_artifacts;
+pub mod module_catalog;
 pub mod module_host;
+pub mod module_openapi;
 pub mod module_placement;
+pub mod module_trust;
+pub mod notifications;
+pub mod numbering;
 pub mod org;
 pub mod outbox;
+pub mod people;
 pub mod permissions;
+pub mod portal_self;
+pub mod rbac;
+pub mod refs;
 pub mod registry;
+pub mod runner;
+pub mod scheduler;
+pub mod service_accounts;
+pub mod sharing;
+pub mod sso;
 pub mod state;
 pub mod tenant;
+pub mod writable_columns;
+pub mod write_audit;
 
 use axum::Router;
 use state::AppState;
@@ -69,18 +94,76 @@ impl Modify for BearerSecurityAddon {
         org::list_foundation_institutions,
         org::invite_link,
         org::respond_link,
+        org::reconcile::preflight,
+        org::reconcile::reconcile,
         org::lookup_nik,
         apps::list_apps,
         apps::install_app,
         apps::disable_app,
+        apps::archive_app,
+        apps::purge_app,
+        apps::import_app,
+        apps::get_bundle,
+        apps::install_bundle,
+        lifecycle::list_operations,
+        lifecycle::preview_operation,
+        lifecycle::list_groups,
+        lifecycle::install_group,
+        lifecycle::disable_group,
         domains::get_domain_settings,
         domains::update_domain_settings,
+        domains::list_bindings,
+        domains::create_binding,
+        domains::verify_binding,
+        domains::domain_ask,
+        domains::report_tls_status,
         domains::public_cookie_domain,
+        domains::host_context,
+        mobile::bootstrap,
+        mobile::list_policies,
+        mobile::put_policy,
+        mobile::remove_policy,
+        mobile::list_channels,
+        mobile::put_channel,
+        mobile::remove_channel,
+        sso::list_clients,
+        sso::create_client,
+        sso::authorize,
+        sso::logout,
+        sso::discovery,
+        sso::jwks,
+        sso::token,
+        sso::userinfo,
+        sso::exchange_session,
+        sso::list_upstream_policies,
+        sso::upsert_upstream_policy,
+        sso::upstream_providers,
+        sso::upstream_start,
+        sso::upstream_callback,
+        sso::redeem_login_ticket,
+        service_accounts::list,
+        service_accounts::create,
+        service_accounts::rotate,
+        service_accounts::revoke,
+        sharing::list_datasets,
+        sharing::list_policies,
+        sharing::create_policy,
+        sharing::approve_policy,
+        sharing::revoke_policy,
+        sharing::read_dataset,
+        mfa::status,
+        mfa::enroll,
+        mfa::verify,
+        mfa::disable,
+        mfa::get_policy,
+        mfa::update_policy,
         apps::public_mobile_brand,
         apps::update_mobile_branding,
         module_artifacts::list_module_binaries,
         module_artifacts::install_module_binary,
         module_artifacts::remove_module_binary,
+        module_artifacts::install_module_package,
+        module_artifacts::uninstall_module_package,
         module_artifacts::restart_server,
         module_placement::list_placements,
         module_placement::update_placements,
@@ -91,9 +174,27 @@ pub struct CoreApiDoc;
 pub fn api_v1_router() -> Router<AppState> {
     Router::new()
         .nest("/auth", auth::router())
+        .nest(
+            "/roles",
+            auth::roles_router().merge(rbac::roles_ext_router()),
+        )
+        .nest("/approval-policies", rbac::approval_policies_router())
+        .nest("/number-formats", numbering::router())
+        .nest("/persons", documents::router())
+        .nest("/notifications", notifications::notifications_router())
+        .nest("/announcements", notifications::announcements_router())
+        .nest("/settings", notifications::settings_router())
         .nest("/setup", auth::setup_router())
-        .nest("/apps", apps::router())
+        .nest("/apps", apps::router().merge(lifecycle::router()))
+        .nest("/audit-logs", write_audit::router())
+        .nest("/rows", generic_crud::router())
+        .nest("/refs", refs::router())
         .merge(domains::router())
+        .nest("/mobile", mobile::router())
+        .merge(service_accounts::router())
+        .nest("/sharing", sharing::router())
+        .nest("/shared", sharing::gateway_router())
+        .nest("/sso", sso::router())
         .merge(apps::branding_router())
         .nest(
             "/system",

@@ -1,0 +1,416 @@
+# E-Learning (LMS) — `elearning`
+
+> Spesifikasi fungsional dan UI modul. Versi 1 (2026-12-11).
+> Bagian 1–14 adalah **ketentuan** dengan kolom Status terhadap kode (Ada/Sebagian/Belum/Tidak boleh).
+> Lampiran A dibangkitkan dari kode. Standar umum: [00-standar-ui-crud.md](./00-standar-ui-crud.md).
+
+## 1. Identitas
+
+| Atribut | Nilai |
+|---|---|
+| Kode modul | `elearning` |
+| Nama tampil | E-Learning |
+| Tier / kategori | Plugin / Web & Pembelajaran |
+| Prefix API | `/api/v1/elearning` |
+| Crate | `mod-elearning` |
+| Rute web | `/modules/elearning` (kelas, target); portal siswa `/portal/elearning` (target) |
+| Menu | Plugin › Web & Pembelajaran › E-Learning |
+| Prasyarat (informasi) | `academic`, `students` |
+| Status implementasi | Backend: kelas per rombel+mapel, pendaftaran (swalayan siswa), pengumuman, materi, tugas, kuis (metadata). UI web: **belum ada**. |
+
+## 2. Tujuan dan Ruang Lingkup
+
+**Tujuan.** Kelas daring per rombel dan mapel: materi (terhubung modul ajar), pengumuman, tugas
+dengan pengumpulan dan penilaian, kuis/remedial yang nilainya mengalir ke buku nilai.
+
+**Termasuk.** Kelas, peserta, pengumuman, materi, tugas + pengumpulan + nilai, kuis/remedial, diskusi.
+
+**Tidak termasuk.** Ujian berpengawas (`cbt`), pembuatan modul ajar (`teaching_modules`).
+
+## 3. Fitur
+
+| ID | Fitur | Ketentuan | Status | Rujukan |
+|---|---|---|---|---|
+| F-01 | Kelas | Satu kelas per rombel per mapel; judul, deskripsi; DRAFT/ACTIVE/ARCHIVED. | Ada (status tanpa endpoint) | FR-EDU-07 |
+| F-02 | Pendaftaran | Siswa mendaftar sendiri (identitas token); unik per kelas. | Sebagian (rute di router staf, lihat G-02) | FR-EDU-07 |
+| F-03 | Pengumuman | Judul + isi (≤ 4000). | Ada | — |
+| F-04 | Materi | Judul, konten JSON, urutan, tautan modul ajar (`teaching_module_id`). | Ada | — |
+| F-05 | Tugas | Judul, instruksi, tenggat, nilai maksimum (1–1000). | Ada | — |
+| F-06 | Pengumpulan tugas | Siswa mengunggah jawaban; guru menilai & memberi umpan balik. | Belum (tidak ada tabel/endpoint) | — |
+| F-07 | Kuis & remedial | Tipe QUIZ/REMEDIAL, KKTP, jumlah soal. | Sebagian (metadata; soal & pengerjaan Belum) | 00 REFERENCE/03 |
+| F-08 | Nilai ke buku nilai | Nilai tugas yang dinilai dinormalkan ke 0–100 menjadi komponen nilai `academic` (kuis menunggu G-04). | Ada (sebagian) | T-053 |
+| F-09 | Peserta otomatis | Anggota rombel otomatis menjadi peserta kelas. | Belum | — |
+| F-10 | Ruang siswa | Daftar kelas saya, materi, tugas, nilai. | Belum | T-112 |
+
+## 4. Entitas dan Relasi
+
+| Entitas | Tabel | Kunci/unik | Siklus |
+|---|---|---|---|
+| Kelas | `lms_courses` | unik `(scope_id, study_group_id, subject)` | `DRAFT`, `ACTIVE`, `ARCHIVED` |
+| Peserta | `lms_enrollments` | unik `(course_id, student_id)` | — |
+| Pengumuman | `lms_class_announcements` | — | — |
+| Pengumpulan tugas | `lms_submissions` | unik `(assignment_id, student_id)` | `ASSIGNED → SUBMITTED`/`LATE → GRADED` |
+| Materi | `lms_lessons` | urut `position` | `published_at` |
+| Tugas | `lms_assignments` | — | — |
+| Kuis | `lms_quizzes` | — | — |
+
+Relasi: kelas → `edu_study_groups` (`academic`); peserta → `mod_students`; materi → modul ajar
+(`teaching_module_id`, tanpa FK); anak kelas → `lms_courses`.
+
+```mermaid
+erDiagram
+    edu_study_groups ||--o{ lms_courses : rombel
+    lms_courses ||--o{ lms_enrollments : peserta
+    mod_students ||--o{ lms_enrollments : siswa
+    lms_courses ||--o{ lms_lessons : materi
+    lms_courses ||--o{ lms_assignments : tugas
+    lms_courses ||--o{ lms_quizzes : kuis
+    lms_courses ||--o{ lms_class_announcements : pengumuman
+```
+
+## 5. Halaman dan UI
+
+Semua **Belum**.
+
+| ID | Rute web | Jenis | Izin lihat |
+|---|---|---|---|
+| H-01 | `/modules/elearning` | list kelas (filter rombel, mapel, guru) | `AcademicRead` |
+| H-02 | `/modules/elearning/{id}` | detail kelas bertab: Pengumuman, Materi, Tugas, Kuis, Peserta, Nilai | `AcademicRead` |
+| H-03 | `/modules/elearning/{id}/materi/{lesson}` | form/editor materi | `AcademicWrite` |
+| H-04 | `/modules/elearning/{id}/tugas/{assignment}` | detail tugas + daftar pengumpulan + penilaian | `AcademicWrite` |
+| H-05 | `/portal/elearning` | list + detail (kelas saya, kerjakan tugas/kuis) | `SelfService` (siswa) |
+
+**H-02:** header kelas (rombel, mapel, guru, status); tab Materi berupa daftar berurutan (seret untuk urut);
+tab Tugas: judul, tenggat, terkumpul/total, aksi Nilai; tab Peserta: daftar siswa + tombol **Sinkron dari rombel**.
+
+## 6. Form dan Input
+
+| Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
+|---|---|---|---|---|
+| FM-01 Kelas | `POST /elearning/courses` | Rombel (picker; ya), Mapel (ya, ≤80), Judul (ya, ≤120), Deskripsi | `LMS_SUBJECT_INVALID`, `LMS_TITLE_INVALID`, `LMS_GROUP_NOT_FOUND`, `LMS_COURSE_DUPLICATE` (FR-EDU-07) | Ada (API) |
+| FM-02 Daftar kelas | `POST /elearning/courses/{id}/enroll` | Siswa (`student_id` = milik akun) | identitas siswa; `LMS_ENROLLMENT_DUPLICATE` | Ada (API, rute staf) |
+| FM-03 Pengumuman | `POST /elearning/courses/{id}/announcements` | Judul (ya), Isi (ya, ≤4000) | `LMS_TITLE_INVALID`, `LMS_BODY_INVALID`, `LMS_COURSE_NOT_FOUND` | Ada (API) |
+| FM-04 Materi | `POST /elearning/courses/{id}/lessons` | Judul (ya), Konten (editor blok), Posisi, Modul ajar (picker, target) | `LMS_TITLE_INVALID` | Ada (API) |
+| FM-05 Tugas | `POST /elearning/courses/{id}/assignments` | Judul (ya), Instruksi, Tenggat (waktu RFC 3339), Nilai maks (1–1000) | `LMS_MAX_SCORE_INVALID`, `LMS_DUE_AT_INVALID` | Ada (API) |
+| FM-06 Kuis | `POST /elearning/courses/{id}/quizzes` | Judul (ya), Tipe (QUIZ/REMEDIAL), KKTP (0–100), Jumlah soal | `LMS_QUIZ_TYPE_INVALID`, `LMS_KKTP_INVALID`, `LMS_QUESTION_COUNT_INVALID` | Ada (API) |
+
+## 7. Tombol dan Aksi
+
+| ID | Tombol | Izin | Endpoint | Status |
+|---|---|---|---|---|
+| A-01 | Lihat/buat kelas | login / `AcademicWrite` | `GET /elearning/courses`, `POST /elearning/courses` | Ada (API) |
+| A-02 | Ikuti kelas | `SelfService` (siswa) | `POST /elearning/courses/{id}/enroll` | Sebagian (rute staf) |
+| A-03 | Pengumuman | login / `AcademicWrite` | `GET /elearning/courses/{id}/announcements`, `POST /elearning/courses/{id}/announcements` | Ada (API) |
+| A-04 | Materi | login / `AcademicWrite` | `GET /elearning/courses/{id}/lessons`, `POST /elearning/courses/{id}/lessons` | Ada (API) |
+| A-05 | Tugas | login / `AcademicWrite` | `GET /elearning/courses/{id}/assignments`, `POST /elearning/courses/{id}/assignments` | Ada (API) |
+| A-06 | Kuis | login / `AcademicWrite` | `GET /elearning/courses/{id}/quizzes`, `POST /elearning/courses/{id}/quizzes` | Ada (API) |
+| A-07 | Kumpulkan tugas | `SelfService` | target `POST /portal/elearning/assignments/{id}/submissions` | Belum |
+| A-08 | Nilai pengumpulan | `AcademicWrite` | target `POST /elearning/submissions/{id}/grade` | Belum |
+| A-09 | Ubah/arsip kelas, materi, tugas | `AcademicWrite` | target `PATCH …/{id}` | Belum |
+| A-10 | Portal siswa: kelas saya | `PortalSelf` | `GET /portal/elearning/courses` | API Ada |
+
+## 8. Operasi Massal
+
+| ID | Operasi | Ketentuan | Status |
+|---|---|---|---|
+| B-01 | Sinkron peserta dari rombel | Semua anggota rombel menjadi peserta. | Belum |
+| B-02 | Buat kelas massal | Satu kelas per mapel jadwal untuk rombel terpilih. | Belum |
+| B-03 | Nilai massal & ekspor | Lembar nilai tugas; ekspor ke buku nilai. | Belum |
+
+## 9. Matriks CRUD
+
+| Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip |
+|---|---|---|---|---|---|
+| Kelas | Ada | Ada | Belum | Belum | arsip Belum |
+| Peserta | Ada (enroll) | Belum | — | — | Belum (keluarkan) |
+| Pengumuman, materi, tugas, kuis | Ada | Ada | Belum | Belum | Belum |
+| Pengumpulan tugas | Belum | Belum | Belum | Belum | Tidak boleh setelah dinilai |
+
+## 10. Alur Status
+
+Kelas: `DRAFT → ACTIVE → ARCHIVED` (endpoint Belum; kode membuat `ACTIVE`). Pengumpulan (target):
+`SUBMITTED → GRADED`, terlambat bila melewati tenggat.
+
+## 11. Aturan Bisnis dan Validasi
+
+| ID | Aturan | Penegakan | Status |
+|---|---|---|---|
+| R-01 | Satu kelas per rombel per mapel. | `LMS_COURSE_DUPLICATE` (FR-EDU-07) | Ada |
+| R-02 | Siswa mendaftar hanya untuk dirinya; sekali per kelas. | `require_self_student`, `LMS_ENROLLMENT_DUPLICATE` | Ada |
+| R-03 | Batas panjang judul/isi; nilai maks 1–1000; KKTP 0–100. | kode `LMS_*` | Ada |
+| R-04 | Hanya peserta yang melihat isi kelas. | target | Belum |
+
+## 12. Hak Akses
+
+Guru: `AcademicWrite` (target: hanya kelasnya). Siswa: `SelfService` lewat portal (target). Baca: kode hanya login.
+
+## 13. Integrasi, Audit, dan Notifikasi
+
+`academic` (rombel, buku nilai T-053), `teaching_modules` (materi dari modul ajar), `students`. Audit gateway.
+Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan baru.
+
+## 14. Gap dan Prioritas
+
+| ID | Gap | Dampak | Prioritas | Tugas terkait |
+|---|---|---|---|---|
+| G-01 | UI guru & siswa belum ada. | LMS tidak dapat dipakai. | P1 | T-111 (urutan kedua WP-8.3) |
+| G-02 | `enroll` mewajibkan identitas siswa tetapi berada di router staf (`RouteAudience::Staff`); token konteks siswa ditolak `module_guard`. | Siswa tidak dapat mendaftar. | P1 | pola `/portal/*` (WP-2.3) |
+| G-03 | Pengumpulan & penilaian tugas belum ada. | Tugas tidak dapat dikumpulkan. | P1 | — |
+| G-04 | Kuis tanpa soal/pengerjaan; nilai kuis belum mengalir ke buku nilai (nilai tugas sudah, T-053). | — | P2 | T-053 |
+| G-05 | Isi kelas terbaca semua pengguna login. | — | P2 | §10 standar |
+
+## Lampiran A — Kondisi Kode (otomatis)
+
+<!-- AUTO:BEGIN -->
+
+> Dibangkitkan oleh `tools/analysis/gen_module_specs.py` dari kode. Jangan diedit manual;
+> jalankan `python tools/analysis/gen_module_specs.py` setelah kode berubah.
+
+### A.1 Ringkasan kode
+
+| Atribut | Nilai |
+|---|---|
+| Kode | `elearning` |
+| Nama manifest | LMS / E-Learning |
+| Tier | Plugin |
+| Kategori | Web & Pembelajaran (`WebAndLearning`) |
+| Crate | `mod-elearning` |
+| Prefix API | `/api/v1/elearning`, `/api/v1/portal/elearning` |
+| Prasyarat (informasi, tidak ditegakkan) | `academic`, `students` |
+| Peran terkait | — |
+| UI web generik `/modules/elearning` | ya |
+| Halaman/layar lain yang memanggil API | — |
+| Jumlah endpoint / tabel | 12 / 7 |
+
+### A.2 Endpoint
+
+| Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
+|---|---|---|---|---|---|---|---|---|
+| GET | `/elearning/courses` | `list_courses` | staff | AcademicRead | — | daftar `CourseRow` | — | — |
+| POST | `/elearning/courses` | `create_course` | staff | AcademicWrite | CreateCourseRequest | `CourseRow` | gateway | — |
+| POST | `/elearning/courses/{id}/enroll` | `enroll` | staff | SelfService; identitas: require_self_student | EnrollRequest | `Value` | gateway | — |
+| GET | `/elearning/courses/{id}/announcements` | `list_announcements` | staff | AcademicRead | path:Uuid | daftar `AnnouncementRow` | — | — |
+| POST | `/elearning/courses/{id}/announcements` | `create_announcement` | staff | AcademicWrite | CreateAnnouncementRequest | `AnnouncementRow` | gateway | — |
+| GET | `/elearning/courses/{id}/lessons` | `list_lessons` | staff | AcademicRead | path:Uuid | daftar `LessonRow` | — | — |
+| POST | `/elearning/courses/{id}/lessons` | `create_lesson` | staff | AcademicWrite | CreateLessonRequest | `LessonRow` | gateway | — |
+| GET | `/elearning/courses/{id}/assignments` | `list_assignments` | staff | AcademicRead | path:Uuid | daftar `AssignmentRow` | — | — |
+| POST | `/elearning/courses/{id}/assignments` | `create_assignment` | staff | AcademicWrite | CreateAssignmentRequest | `AssignmentRow` | gateway | — |
+| GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | path:Uuid | daftar `QuizRow` | — | — |
+| POST | `/elearning/courses/{id}/quizzes` | `create_quiz` | staff | AcademicWrite | CreateQuizRequest | `QuizRow` | gateway | — |
+| GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+
+### A.3 DTO request
+
+**`CreateCourseRequest`** — dipakai `POST /elearning/courses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `study_group_id` | `Uuid` | ya | — |
+| `subject` | `String` | ya | — |
+| `title` | `String` | ya | — |
+| `description` | `Option<String>` | tidak | — |
+
+**`EnrollRequest`** — dipakai `POST /elearning/courses/{id}/enroll`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+
+**`CreateAnnouncementRequest`** — dipakai `POST /elearning/courses/{id}/announcements`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `String` | ya | — |
+| `body` | `String` | ya | — |
+
+**`CreateLessonRequest`** — dipakai `POST /elearning/courses/{id}/lessons`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `String` | ya | — |
+| `content` | `Option<Value>` | tidak | — |
+| `position` | `Option<i16>` | tidak | — |
+
+**`CreateAssignmentRequest`** — dipakai `POST /elearning/courses/{id}/assignments`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `String` | ya | — |
+| `instructions` | `Option<String>` | tidak | — |
+| `due_at` | `Option<String>` | tidak | — |
+| `max_score` | `Option<i16>` | tidak | — |
+
+**`CreateQuizRequest`** — dipakai `POST /elearning/courses/{id}/quizzes`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `String` | ya | — |
+| `quiz_type` | `Option<String>` | tidak | — |
+| `kktp` | `Option<i16>` | tidak | — |
+| `question_count` | `Option<i16>` | tidak | — |
+
+### A.4 DTO response
+
+- **`CourseRow`**: `id`, `study_group_id`, `subject`, `title`, `description`?, `status`, `created_at`
+- **`AnnouncementRow`**: `id`, `course_id`, `title`, `body`, `created_at`
+- **`LessonRow`**: `id`, `course_id`, `teaching_module_id`?, `title`, `content`, `position`, `published_at`, `created_at`
+- **`AssignmentRow`**: `id`, `course_id`, `title`, `instructions`?, `due_at`?, `max_score`, `created_at`
+- **`QuizRow`**: `id`, `course_id`, `title`, `quiz_type`, `kktp`, `question_count`, `created_at`
+
+### A.5 Tabel dan kolom
+
+**`lms_assignments`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `course_id` | `UUID` | ya | — | — | `lms_courses` |
+| `title` | `VARCHAR(120)` | ya | — | — | — |
+| `instructions` | `TEXT` | tidak | — | — | — |
+| `due_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `max_score` | `SMALLINT` | ya | 100 | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+**`lms_class_announcements`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `course_id` | `UUID` | ya | — | — | `lms_courses` |
+| `title` | `VARCHAR(120)` | ya | — | — | — |
+| `body` | `TEXT` | ya | — | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+**`lms_courses`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `study_group_id` | `UUID` | ya | — | — | `edu_study_groups` |
+| `subject` | `VARCHAR(80)` | ya | — | — | — |
+| `title` | `VARCHAR(120)` | ya | — | — | — |
+| `description` | `TEXT` | tidak | — | — | — |
+| `status` | `VARCHAR(20)` | ya | 'ACTIVE' | `DRAFT`, `ACTIVE`, `ARCHIVED` | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (scope_id, study_group_id, subject)`
+
+**`lms_enrollments`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `course_id` | `UUID` | ya | — | — | `lms_courses` |
+| `student_id` | `UUID` | ya | — | — | `mod_students` |
+| `enrolled_on` | `DATE` | ya | CURRENT_DATE | — | — |
+| `person_id` | `UUID` | tidak | — | — | `core_persons` |
+
+Unik: `UNIQUE (course_id, student_id)`
+
+**`lms_lessons`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `course_id` | `UUID` | ya | — | — | `lms_courses` |
+| `teaching_module_id` | `UUID` | tidak | — | — | — |
+| `title` | `VARCHAR(120)` | ya | — | — | — |
+| `content` | `JSONB` | ya | '{}' | — | — |
+| `position` | `SMALLINT` | ya | 0 | — | — |
+| `published_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+**`lms_quizzes`** — migrasi `20261209000040_fase4_elearning.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `course_id` | `UUID` | ya | — | — | `lms_courses` |
+| `title` | `VARCHAR(120)` | ya | — | — | — |
+| `quiz_type` | `VARCHAR(20)` | ya | 'QUIZ' | `QUIZ`, `REMEDIAL` | — |
+| `kktp` | `SMALLINT` | ya | 75 | — | — |
+| `question_count` | `SMALLINT` | ya | 0 | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+**`lms_submissions`** — migrasi `20261210000041_lms_submissions_and_status_cols.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `assignment_id` | `UUID` | ya | — | — | `lms_assignments` |
+| `student_id` | `UUID` | ya | — | — | `mod_students` |
+| `submitted_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `answer_text` | `TEXT` | tidak | — | — | — |
+| `file_key` | `TEXT` | tidak | — | — | — |
+| `score` | `NUMERIC(6, 2)` | tidak | — | — | — |
+| `feedback` | `TEXT` | tidak | — | — | — |
+| `status` | `VARCHAR(16)` | ya | 'ASSIGNED' | `ASSIGNED`, `SUBMITTED`, `LATE`, `GRADED` | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `person_id` | `UUID` | tidak | — | — | `core_persons` |
+
+Unik: `UNIQUE (assignment_id, student_id)`
+
+### A.6 Relasi
+
+| Dari | Ke | Modul tujuan | Lintas modul |
+|---|---|---|---|
+| `lms_assignments.course_id` | `lms_courses` | `elearning` | tidak |
+| `lms_class_announcements.course_id` | `lms_courses` | `elearning` | tidak |
+| `lms_courses.study_group_id` | `edu_study_groups` | `academic` | ya |
+| `lms_enrollments.course_id` | `lms_courses` | `elearning` | tidak |
+| `lms_enrollments.student_id` | `mod_students` | `students` | ya |
+| `lms_enrollments.person_id` | `core_persons` | `core` | tidak |
+| `lms_lessons.course_id` | `lms_courses` | `elearning` | tidak |
+| `lms_quizzes.course_id` | `lms_courses` | `elearning` | tidak |
+| `lms_submissions.assignment_id` | `lms_assignments` | `elearning` | tidak |
+| `lms_submissions.student_id` | `mod_students` | `students` | ya |
+| `lms_submissions.person_id` | `core_persons` | `core` | tidak |
+
+### A.7 Kode galat
+
+| Kode | Aturan | Pesan | Endpoint |
+|---|---|---|---|
+| `LMS_BODY_INVALID` | — | Isi pengumuman wajib diisi, maksimal 4000 karakter. | POST /elearning/courses/{id}/announcements |
+| `LMS_COURSE_DUPLICATE` | FR-EDU-07 | Course untuk rombel dan mapel itu sudah ada. | POST /elearning/courses |
+| `LMS_COURSE_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/enroll; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
+| `LMS_DUE_AT_INVALID` | — | due_at harus RFC 3339, mis. 2026-07-10T17:00:00+07:00. | POST /elearning/courses/{id}/assignments |
+| `LMS_ENROLLMENT_DUPLICATE` | FR-EDU-07 | Siswa sudah terdaftar pada course ini. | POST /elearning/courses/{id}/enroll |
+| `LMS_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /elearning/courses |
+| `LMS_KKTP_INVALID` | — | kktp harus 0-100. | POST /elearning/courses/{id}/quizzes |
+| `LMS_MAX_SCORE_INVALID` | — | max_score harus 1-1000. | POST /elearning/courses/{id}/assignments |
+| `LMS_QUESTION_COUNT_INVALID` | — | question_count tidak boleh negatif. | POST /elearning/courses/{id}/quizzes |
+| `LMS_QUIZ_TYPE_INVALID` | — | quiz_type harus QUIZ atau REMEDIAL. | POST /elearning/courses/{id}/quizzes |
+| `LMS_STUDENT_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/enroll |
+| `LMS_SUBJECT_INVALID` | — | Mapel wajib diisi, maksimal 80 karakter. | POST /elearning/courses |
+| `LMS_TITLE_INVALID` | — | Judul wajib diisi, maksimal 120 karakter. | POST /elearning/courses; POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
+
+### A.8 Konfigurasi UI web generik
+
+Judul: **E-Learning** — layar `/elearning/<key>` dirender `DynamicModuleView`.
+
+| Key | Layar | Tabel | Tampil di menu |
+|---|---|---|---|
+| `kelas` | Kelas daring | `lms_courses` | ya |
+| `materi` | Materi | `lms_lessons` | tidak (tab anak/tautan) |
+| `tugas` | Tugas | `lms_assignments` | ya |
+| `pengumpulan` | Pengumpulan tugas | `lms_submissions` | ya |
+| `kuis` | Kuis | `lms_quizzes` | tidak (tab anak/tautan) |
+| `pengumuman` | Pengumuman kelas | `lms_class_announcements` | tidak (tab anak/tautan) |
+| `peserta` | Peserta kelas | `lms_enrollments` | tidak (tab anak/tautan) |
+
+<!-- AUTO:END -->

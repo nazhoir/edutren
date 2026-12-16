@@ -14,6 +14,7 @@ mod-approvals = { path = "../modules/mod-approvals" }
 mod-assets = { path = "../modules/mod-assets" }
 mod-attendance = { path = "../modules/mod-attendance" }
 mod-boarding = { path = "../modules/mod-boarding" }
+mod-courses = { path = "../modules/mod-courses" }
 mod-cbt = { path = "../modules/mod-cbt" }
 mod-counseling = { path = "../modules/mod-counseling" }
 mod-elearning = { path = "../modules/mod-elearning" }
@@ -39,6 +40,7 @@ mod-students = { path = "../modules/mod-students" }
 mod-teaching-modules = { path = "../modules/mod-teaching-modules" }
 mod-time-off = { path = "../modules/mod-time-off" }
 mod-wallet = { path = "../modules/mod-wallet" }
+mod-federation = { path = "../modules/mod-federation" }
 mod-website = { path = "../modules/mod-website" }
 postren-core.workspace = true
 postren-shared.workspace = true

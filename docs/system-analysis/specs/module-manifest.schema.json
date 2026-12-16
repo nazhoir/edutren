@@ -40,7 +40,7 @@
         },
         "categories": {
           "type": "array", "minItems": 1, "uniqueItems": true,
-          "items": { "enum": ["*", "FORMAL", "PESANTREN", "NON_FORMAL", "HIGHER_ED"] }
+          "items": { "enum": ["*", "FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"] }
         },
         "institution_types": {
           "type": "object", "additionalProperties": false,
@@ -55,7 +55,7 @@
           "type": "object",
           "description": "Tingkat kecocokan per kategori untuk tampilan katalog dan rekomendasi paket.",
           "additionalProperties": false,
-          "propertyNames": { "enum": ["FORMAL", "PESANTREN", "NON_FORMAL", "HIGHER_ED"] },
+          "propertyNames": { "enum": ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"] },
           "patternProperties": { "^[A-Z_]+$": { "enum": ["required", "recommended", "optional", "hidden"] } }
         },
         "platforms": {
@@ -107,6 +107,30 @@
         "model": { "enum": ["embedded", "sidecar"] },
         "min_core": { "type": "string", "description": "Rentang semver versi inti, mis. >=0.3.0" },
         "api_prefix": { "$ref": "#/$defs/module_id" },
+        "service": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,39}$",
+          "description": "Nama layanan sidecar pemilik modul, mis. mod-academic."
+        },
+        "routes": {
+          "type": "array",
+          "description": "Prefix API yang dilayani modul ini; sumber tabel rute gerbang.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["prefix"],
+            "properties": {
+              "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$" },
+              "guard": { "$ref": "#/$defs/module_id" },
+              "public": { "type": "boolean", "default": false },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{1,39}$"
+              },
+              "idempotent": { "type": "boolean", "default": false }
+            }
+          }
+        },
         "health": { "type": "string", "pattern": "^/" },
         "idempotent_paths": { "type": "array", "items": { "type": "string" } },
         "unit": {
@@ -178,7 +202,8 @@
         "tenant_column": { "enum": ["scope", "none"], "description": "scope = kolom scope_type + scope_id dan kebijakan RLS standar." },
         "migrations_dir": { "type": "string" },
         "tables": {
-          "type": "array", "minItems": 1,
+          "type": "array", "minItems": 0,
+          "description": "Tabel milik modul; modul platform (kind: platform) boleh tanpa tabel.",
           "items": {
             "type": "object", "additionalProperties": false, "required": ["name", "pii"],
             "properties": {

@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Attendance API",
+    "version": "0.1.0",
+    "description": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "attendance",
+      "description": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+    }
+  ],
+  "paths": {
+    "/api/v1/attendance": {
+      "get": {
+        "operationId": "get_attendance_list",
+        "summary": "list",
+        "tags": [
+          "attendance"
+        ],
+        "x-postren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "attendance.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_attendance_create",
+        "summary": "create",
+        "tags": [
+          "attendance"
+        ],
+        "x-postren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "attendance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/attendance/fingerprint": {
+      "post": {
+        "operationId": "post_attendance_fingerprint",
+        "summary": "fingerprint",
+        "tags": [
+          "attendance"
+        ],
+        "x-postren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "attendance.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/attendance": {
+      "get": {
+        "operationId": "get_attendance_portal_attendance",
+        "summary": "portal attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-postren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "attendance.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "attendance",
+    "version": "0.1.0"
+  }
+}

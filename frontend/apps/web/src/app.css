@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@postren/ui/tokens.css";
 
 @layer base {
 	html {
@@ -9,7 +10,19 @@
 		@apply bg-slate-50 text-slate-900 antialiased;
 	}
 
-	:where(a, button, input, select, textarea, summary):not(:disabled) {
+	:where(
+			a[href],
+			button,
+			select,
+			summary,
+			label[for],
+			input[type="checkbox"],
+			input[type="radio"],
+			input[type="button"],
+			input[type="submit"],
+			[role="button"],
+			[role="tab"]
+		):not(:disabled) {
 		cursor: pointer;
 	}
 
@@ -19,8 +32,18 @@
 	}
 
 	:where(a, button, input, select, textarea, summary):focus-visible {
-		outline: 2px solid #0f766e;
-		outline-offset: 2px;
+		outline: var(--focus-ring-width) solid var(--color-accent);
+		outline-offset: var(--focus-ring-offset);
+	}
+
+	/* Grid tanpa kolom eksplisit (mis. `grid sm:grid-cols-2` di ponsel) memakai kolom implisit
+	   yang melebar mengikuti isi terpanjang; jadikan boleh menyusut agar halaman tidak bergeser horizontal. */
+	.grid {
+		grid-auto-columns: minmax(0, 1fr);
+	}
+
+	dd {
+		overflow-wrap: anywhere;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

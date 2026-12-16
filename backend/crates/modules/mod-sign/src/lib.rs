@@ -6,6 +6,7 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
+use postren_core::permissions::{Permission, require_read_permission};
 use postren_core::{
     db::begin_tenant_tx,
     middleware::{ADMIN_ROLES, AuthContext, HR_ROLES, require_roles},
@@ -96,7 +97,7 @@ pub async fn issue_document(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
-        INSERT INTO mod_sign_documents
+        INSERT INTO m_sign.mod_sign_documents
             (id, scope_type, scope_id, title, sha256_hex, pdf_sha256, verification_url, pdf_bytes,
              signed_by, ip_address, user_agent)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -138,11 +139,13 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<DocumentRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, DocumentRow>(
         r#"
         SELECT id, title, sha256_hex, verification_url, status, signed_at
-        FROM mod_sign_documents
+        FROM m_sign.mod_sign_documents
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY signed_at DESC LIMIT 200
         "#,
@@ -164,7 +167,7 @@ pub async fn create(
     let row = sqlx::query_as::<_, DocumentRow>(
         r#"
         SELECT id, title, sha256_hex, verification_url, status, signed_at
-        FROM mod_sign_documents WHERE id = $1
+        FROM m_sign.mod_sign_documents WHERE id = $1
         "#,
     )
     .bind(id)
@@ -178,9 +181,11 @@ pub async fn pdf(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let bytes: Vec<u8> = sqlx::query_scalar(
-        "SELECT pdf_bytes FROM mod_sign_documents WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT pdf_bytes FROM m_sign.mod_sign_documents WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -215,7 +220,7 @@ pub async fn revoke(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
-        UPDATE mod_sign_documents
+        UPDATE m_sign.mod_sign_documents
         SET status = 'REVOKED', revoked_at = NOW(), revoked_by = $1, revocation_note = $2
         WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND status = 'SEALED'
         "#,
@@ -277,7 +282,7 @@ async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppEr
     sqlx::query_as::<_, PublicDocument>(
         r#"
         SELECT id, title, sha256_hex, pdf_sha256, status, signed_at, ip_address, revoked_at
-        FROM mod_sign_documents WHERE id = $1
+        FROM m_sign.mod_sign_documents WHERE id = $1
         "#,
     )
     .bind(id)

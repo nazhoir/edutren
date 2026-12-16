@@ -1,0 +1,117 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "students",
+  "name": {
+    "id": "Students & PPDB"
+  },
+  "summary": {
+    "id": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "required",
+      "PESANTREN": "required",
+      "DINIYAH": "required",
+      "NON_FORMAL": "required",
+      "HIGHER_ED": "required"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "students",
+    "service": "mod-students",
+    "routes": [
+      {
+        "prefix": "students",
+        "guard": "students"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_students",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_students",
+        "pii": "sensitive"
+      },
+      {
+        "name": "ppdb_applications",
+        "pii": "sensitive"
+      },
+      {
+        "name": "ppdb_waves",
+        "pii": "none"
+      },
+      {
+        "name": "stu_transfers",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [
+      "mod_students"
+    ],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "sharing": {
+    "datasets": [
+      {
+        "id": "students.directory",
+        "classification": "personal",
+        "modes": [
+          "AGGREGATE",
+          "READ"
+        ],
+        "default_mode": "OFF"
+      }
+    ]
+  },
+  "contracts": {
+    "api": "api/students.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "students.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "students.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

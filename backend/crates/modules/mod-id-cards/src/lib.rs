@@ -3,12 +3,12 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::FromRow;
+use sqlx::{FromRow, Row};
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -41,23 +41,80 @@ pub struct CardRow {
     pub issued_at: chrono::DateTime<chrono::Utc>,
 }
 
+/// Port baca (T-222c): kartu ber-UID itu tidak aktif lagi pada ruang kerja itu.
+/// `card_uid` sudah dinormalisasi pemanggil.
+pub async fn card_is_revoked<'e, E>(
+    executor: E,
+    scope_id: Uuid,
+    card_uid: &str,
+) -> Result<bool, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(
+            SELECT 1 FROM m_id_cards.mod_id_cards
+            WHERE scope_id = $1 AND card_uid = $2 AND status <> 'ACTIVE'
+        )",
+    )
+    .bind(scope_id)
+    .bind(card_uid)
+    .fetch_one(executor)
+    .await?)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(issue))
-        .route("/templates", post(create_template))
+        .route("/templates", get(list_templates).post(create_template))
         .route("/{id}/revoke", post(revoke))
+}
+
+/// Rute portal: kartu identitas milik sendiri atau anak (identitas dari token).
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/", get(portal_cards))
+}
+
+pub async fn portal_cards(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let rows = sqlx::query(
+        r#"
+        SELECT to_jsonb(c) AS row
+        FROM m_id_cards.mod_id_cards c
+        WHERE c.scope_type = $1 AND c.scope_id = $2
+          AND (c.person_id = $3
+               OR c.person_id IN (
+                   SELECT student_person_id FROM core_guardianships
+                   WHERE guardian_person_id = $3))
+        ORDER BY c.issued_at DESC LIMIT 20
+        "#,
+    )
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .bind(actor.person_id)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|row| sqlx::Row::get::<Value, _>(&row, "row"))
+    .collect();
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CardRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CardRow>(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
                status, issued_at
-        FROM mod_id_cards WHERE scope_type = $1 AND scope_id = $2
+        FROM m_id_cards.mod_id_cards WHERE scope_type = $1 AND scope_id = $2
         ORDER BY issued_at DESC LIMIT 200
         "#,
     )
@@ -65,6 +122,28 @@ pub async fn list(
     .bind(scope_id)
     .fetch_all(&state.pool)
     .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// Template kartu satu ruang kerja — dipakai layar "Template kartu".
+pub async fn list_templates(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    require_permission(&auth, Permission::HrRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query(
+        "SELECT to_jsonb(t) AS row FROM m_id_cards.mod_id_card_templates t
+         WHERE t.scope_type = $1 AND t.scope_id = $2
+         ORDER BY t.name LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|row| row.get::<Value, _>("row"))
+    .collect();
     Ok(Json(ApiResponse::new(rows)))
 }
 
@@ -84,7 +163,7 @@ pub async fn create_template(
     let id = Uuid::now_v7();
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_id_card_templates (id, scope_type, scope_id, name, front_json, back_json)
+        INSERT INTO m_id_cards.mod_id_card_templates (id, scope_type, scope_id, name, front_json, back_json)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (scope_id, name) DO NOTHING
         "#,
@@ -144,14 +223,14 @@ pub async fn issue(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // BR-CARD-01: cetak ulang membatalkan token QR dan UID kartu versi sebelumnya.
     sqlx::query(
-        "UPDATE mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",
+        "UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",
     )
     .bind(scope_id)
     .bind(req.person_id)
     .execute(&mut *tx)
     .await?;
     let card_version: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(card_version), 0) + 1 FROM mod_id_cards WHERE scope_id = $1 AND person_id = $2",
+        "SELECT COALESCE(MAX(card_version), 0) + 1 FROM m_id_cards.mod_id_cards WHERE scope_id = $1 AND person_id = $2",
     )
     .bind(scope_id)
     .bind(req.person_id)
@@ -159,7 +238,7 @@ pub async fn issue(
     .await?;
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_id_cards
+        INSERT INTO m_id_cards.mod_id_cards
             (id, scope_type, scope_id, template_id, person_id, holder_name, card_uid, qr_payload,
              qr_token, card_version, valid_until)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -190,7 +269,7 @@ pub async fn issue(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
                status, issued_at
-        FROM mod_id_cards WHERE id = $1
+        FROM m_id_cards.mod_id_cards WHERE id = $1
         "#,
     )
     .bind(id)
@@ -209,7 +288,7 @@ pub async fn revoke(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
         r#"
-        UPDATE mod_id_cards SET status = 'REVOKED'
+        UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED'
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )

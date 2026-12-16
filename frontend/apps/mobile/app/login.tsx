@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ApiError, post, setToken } from "../lib/api";
+import { loginWithSso, ssoConfigured } from "../lib/sso";
 
 interface LoginResponse {
   access_token: string;
+  refresh_token: string;
 }
 
 export default function LoginScreen() {
@@ -24,11 +26,25 @@ export default function LoginScreen() {
         identifier: identifier.trim(),
         password,
       });
-      await setToken(result.access_token);
+      await setToken(result.access_token, result.refresh_token);
       router.replace("/");
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Gagal terhubung ke server.";
       Alert.alert("Login gagal", message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // T-243: login lewat browser sistem (bukan WebView) dengan PKCE S256.
+  async function handleSso() {
+    setBusy(true);
+    try {
+      await loginWithSso();
+      router.replace("/");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Gagal terhubung ke server.";
+      Alert.alert("Login SSO gagal", message);
     } finally {
       setBusy(false);
     }
@@ -54,6 +70,15 @@ export default function LoginScreen() {
       <TouchableOpacity style={styles.button} onPress={() => void handleLogin()} disabled={busy}>
         <Text style={styles.buttonText}>{busy ? "Memproses" : "Masuk"}</Text>
       </TouchableOpacity>
+      {ssoConfigured() ? (
+        <TouchableOpacity
+          style={styles.secondary}
+          onPress={() => void handleSso()}
+          disabled={busy}
+        >
+          <Text style={styles.secondaryText}>Masuk dengan SSO</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -78,4 +103,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   buttonText: { color: "#ffffff", fontWeight: "600" },
+  secondary: {
+    borderWidth: 1,
+    borderColor: "#0f766e",
+    borderRadius: 8,
+    padding: 14,
+    alignItems: "center",
+    minHeight: 48,
+  },
+  secondaryText: { color: "#0f766e", fontWeight: "600" },
 });

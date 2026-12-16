@@ -10,7 +10,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_shared::{ApiResponse, AppError, ModuleCode, all_manifests};
+use postren_shared::{ApiResponse, AppError, FieldError, ModuleCode, all_manifests};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -36,6 +36,8 @@ pub struct SetupStatusResponse {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SetupRequest {
     pub full_name: String,
+    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    pub nik: String,
     pub email: String,
     pub password: String,
 }
@@ -81,6 +83,13 @@ pub struct AuthTokenResponse {
     pub expires_in_secs: i64,
     pub active_context: Option<ContextMembershipDto>,
     pub available_contexts: Vec<ContextMembershipDto>,
+    /// T-246: terisi bila login masih butuh langkah MFA; tukar lewat
+    /// `/auth/mfa/verify`. `access_token` kosong selama tantangan berlangsung.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mfa_challenge: Option<String>,
+    /// T-246: pengguna diwajibkan MFA oleh kebijakan peran tetapi belum mendaftar.
+    #[serde(skip_serializing_if = "crate::mfa::is_false")]
+    pub mfa_enrollment_required: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -95,6 +104,56 @@ pub struct MeResponse {
     pub mobile_app_enabled: bool,
     pub is_superadmin: bool,
     pub terminology: serde_json::Value,
+    /// Izin efektif peran pada ruang kerja aktif; dipakai UI untuk menyembunyikan aksi
+    /// yang pasti ditolak server (`ROLE_GRANTS` adalah sumber kebenaran yang sama).
+    pub permissions: Vec<String>,
+}
+
+/// Peran yang bisa diberikan di ruang kerja aktif: hanya yang modulnya aktif.
+pub fn roles_router() -> Router<AppState> {
+    Router::new().route("/", get(list_roles))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/roles",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Vec<postren_shared::roles::RoleSpec>>))
+)]
+pub async fn list_roles(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<postren_shared::roles::RoleSpec>>>, AppError> {
+    require_roles(&auth, ADMIN_ROLES)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let active = state
+        .modules
+        .get_enabled_modules(scope_type, scope_id)
+        .await?;
+    Ok(Json(ApiResponse::new(
+        postren_shared::roles::available_roles(&active),
+    )))
+}
+
+/// Validasi peran undangan/perubahan peran: harus ada di katalog dan modulnya aktif.
+async fn ensure_role_available(
+    state: &AppState,
+    auth: &AuthContext,
+    role_code: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let active = state
+        .modules
+        .get_enabled_modules(scope_type, scope_id)
+        .await?;
+    if postren_shared::roles::role_is_available(role_code, &active) {
+        return Ok(());
+    }
+    Err(AppError::bad_request(
+        "ROLE_UNAVAILABLE",
+        format!("Peran {role_code} tidak tersedia; aktifkan modulnya terlebih dahulu."),
+    ))
 }
 
 pub fn router() -> Router<AppState> {
@@ -112,10 +171,28 @@ pub fn router() -> Router<AppState> {
             axum::routing::patch(update_membership_role),
         )
         .route("/me", get(me))
+        .merge(crate::mfa::router())
 }
 
 pub fn setup_router() -> Router<AppState> {
     Router::new().route("/", get(setup_status).post(setup))
+}
+
+/// NIK wajib 16 digit angka dan menjadi kunci orang lintas modul.
+fn validate_nik(nik: &str) -> Result<(), AppError> {
+    let nik = nik.trim();
+    if nik.len() == 16 && nik.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(());
+    }
+    Err(AppError::validation(
+        "INVALID_NIK",
+        None,
+        "NIK harus 16 digit angka.",
+        vec![FieldError {
+            field: "nik".to_string(),
+            issue: "Gunakan 16 digit angka sesuai NIK KTP.".to_string(),
+        }],
+    ))
 }
 
 /// Instalasi belum disiapkan selama belum ada admin aktif di mana pun.
@@ -176,6 +253,7 @@ pub async fn setup(
             "Nama lengkap minimal 2 karakter.",
         ));
     }
+    validate_nik(&req.nik)?;
     if req.password.len() < 8 {
         return Err(AppError::bad_request(
             "PASSWORD_TOO_SHORT",
@@ -205,12 +283,13 @@ pub async fn setup(
 
     sqlx::query(
         r#"
-        INSERT INTO core_users (id, email, full_name, password_hash, is_superadmin)
-        VALUES ($1, $2, $3, $4, TRUE)
+        INSERT INTO core_users (id, email, nik, full_name, password_hash, is_superadmin)
+        VALUES ($1, $2, $3, $4, $5, TRUE)
         "#,
     )
     .bind(user_id)
     .bind(&email)
+    .bind(req.nik.trim())
     .bind(req.full_name.trim())
     .bind(&password_hash)
     .execute(&mut *tx)
@@ -219,7 +298,11 @@ pub async fn setup(
         if let sqlx::Error::Database(ref db_err) = err
             && db_err.is_unique_violation()
         {
-            return AppError::conflict("ACCOUNT_ALREADY_EXISTS", None, "Email sudah terdaftar.");
+            return AppError::conflict(
+                "ACCOUNT_ALREADY_EXISTS",
+                None,
+                "Email atau NIK sudah terdaftar.",
+            );
         }
         AppError::Database(err)
     })?;
@@ -250,6 +333,8 @@ pub async fn setup(
             expires_in_secs: state.config.jwt_access_ttl_secs,
             active_context: None,
             available_contexts: Vec::new(),
+            mfa_challenge: None,
+            mfa_enrollment_required: false,
         })),
     ))
 }
@@ -353,12 +438,16 @@ pub async fn activate(
         expires_in_secs: state.config.jwt_access_ttl_secs,
         active_context: active,
         available_contexts: contexts,
+        mfa_challenge: None,
+        mfa_enrollment_required: false,
     })))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct InviteUserRequest {
     pub full_name: String,
+    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    pub nik: String,
     pub email: String,
     /// INSTITUTION_ADMIN, FOUNDATION_ADMIN, STAFF, TEACHER, FINANCE, PPDB_APPLICANT, ...
     pub role_code: String,
@@ -377,6 +466,7 @@ pub struct ManagedUserDto {
     pub user_id: Uuid,
     pub membership_id: Uuid,
     pub full_name: String,
+    pub nik: Option<String>,
     pub email: Option<String>,
     pub role_code: String,
     pub is_active: bool,
@@ -391,6 +481,8 @@ pub struct UpdateRoleRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PpdbRegisterRequest {
     pub full_name: String,
+    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    pub nik: String,
     pub email: String,
     pub password: String,
     pub institution_id: Uuid,
@@ -481,6 +573,7 @@ pub async fn invite_user(
             "Nama lengkap minimal 2 karakter.",
         ));
     }
+    validate_nik(&req.nik)?;
     let role_code = req.role_code.trim().to_ascii_uppercase();
     let role_ok = !role_code.is_empty()
         && role_code.len() <= 50
@@ -493,6 +586,7 @@ pub async fn invite_user(
             "Kode peran tidak valid (huruf kapital, angka, garis bawah).",
         ));
     }
+    ensure_role_available(&state, &auth, &role_code).await?;
 
     let user_id = Uuid::now_v7();
     let membership_id = Uuid::now_v7();
@@ -502,12 +596,13 @@ pub async fn invite_user(
     let mut tx = begin_system_tx(&state.pool).await?;
     sqlx::query(
         r#"
-        INSERT INTO core_users (id, email, full_name, password_hash, is_active)
-        VALUES ($1, $2, $3, $4, FALSE)
+        INSERT INTO core_users (id, email, nik, full_name, password_hash, is_active)
+        VALUES ($1, $2, $3, $4, $5, FALSE)
         "#,
     )
     .bind(user_id)
     .bind(&email)
+    .bind(req.nik.trim())
     .bind(req.full_name.trim())
     .bind(&placeholder)
     .execute(&mut *tx)
@@ -516,7 +611,11 @@ pub async fn invite_user(
         if let sqlx::Error::Database(ref db_err) = err
             && db_err.is_unique_violation()
         {
-            return AppError::conflict("ACCOUNT_ALREADY_EXISTS", None, "Email sudah terdaftar.");
+            return AppError::conflict(
+                "ACCOUNT_ALREADY_EXISTS",
+                None,
+                "Email atau NIK sudah terdaftar.",
+            );
         }
         AppError::Database(err)
     })?;
@@ -569,7 +668,7 @@ pub async fn list_users(
     let rows = sqlx::query(
         r#"
         SELECT
-            u.id AS user_id, m.id AS membership_id, u.full_name, u.email,
+            u.id AS user_id, m.id AS membership_id, u.full_name, u.nik, u.email,
             m.role_code, u.is_active,
             EXISTS (
                 SELECT 1 FROM core_activation_tokens t
@@ -596,6 +695,7 @@ pub async fn list_users(
             user_id: r.get("user_id"),
             membership_id: r.get("membership_id"),
             full_name: r.get("full_name"),
+            nik: r.get("nik"),
             email: r.get("email"),
             role_code: r.get("role_code"),
             is_active: r.get("is_active"),
@@ -629,6 +729,7 @@ pub async fn update_membership_role(
             "Kode peran tidak valid.",
         ));
     }
+    ensure_role_available(&state, &auth, &role_code).await?;
 
     let row = sqlx::query(
         r#"
@@ -655,7 +756,7 @@ pub async fn update_membership_role(
     })?;
 
     let user_id: Uuid = row.get("user_id");
-    let user = sqlx::query("SELECT full_name, email, is_active FROM core_users WHERE id = $1")
+    let user = sqlx::query("SELECT full_name, nik, email, is_active FROM core_users WHERE id = $1")
         .bind(user_id)
         .fetch_one(&state.pool)
         .await?;
@@ -664,6 +765,7 @@ pub async fn update_membership_role(
         user_id,
         membership_id: row.get("membership_id"),
         full_name: user.get("full_name"),
+        nik: user.get("nik"),
         email: user.get("email"),
         role_code: row.get("role_code"),
         is_active: user.get("is_active"),
@@ -763,6 +865,7 @@ pub async fn ppdb_register(
             "Nama lengkap minimal 2 karakter.",
         ));
     }
+    validate_nik(&req.nik)?;
 
     let institution = sqlx::query("SELECT name FROM core_institutions WHERE id = $1")
         .bind(req.institution_id)
@@ -789,12 +892,13 @@ pub async fn ppdb_register(
     let mut tx = begin_system_tx(&state.pool).await?;
     sqlx::query(
         r#"
-        INSERT INTO core_users (id, email, full_name, password_hash)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO core_users (id, email, nik, full_name, password_hash)
+        VALUES ($1, $2, $3, $4, $5)
         "#,
     )
     .bind(user_id)
     .bind(&email)
+    .bind(req.nik.trim())
     .bind(req.full_name.trim())
     .bind(&password_hash)
     .execute(&mut *tx)
@@ -803,7 +907,11 @@ pub async fn ppdb_register(
         if let sqlx::Error::Database(ref db_err) = err
             && db_err.is_unique_violation()
         {
-            return AppError::conflict("ACCOUNT_ALREADY_EXISTS", None, "Email sudah terdaftar.");
+            return AppError::conflict(
+                "ACCOUNT_ALREADY_EXISTS",
+                None,
+                "Email atau NIK sudah terdaftar.",
+            );
         }
         AppError::Database(err)
     })?;
@@ -857,6 +965,8 @@ pub async fn ppdb_register(
             expires_in_secs: state.config.jwt_access_ttl_secs,
             active_context: Some(context.clone()),
             available_contexts: vec![context],
+            mfa_challenge: None,
+            mfa_enrollment_required: false,
         })),
     ))
 }
@@ -921,12 +1031,52 @@ pub async fn login(
     clear_login_failures(&state, &identifier).await;
 
     let user_id: Uuid = row.get("id");
+    // T-246: kata sandi benar, tetapi MFA masih harus diselesaikan.
+    if let Some(challenge) = crate::mfa::challenge_if_required(&state, user_id).await? {
+        let enrollment_required = crate::mfa::enrollment_pending(&state, user_id).await?;
+        return Ok(Json(ApiResponse::new(AuthTokenResponse {
+            access_token: String::new(),
+            refresh_token: String::new(),
+            expires_in_secs: 0,
+            active_context: None,
+            available_contexts: Vec::new(),
+            mfa_challenge: Some(challenge),
+            mfa_enrollment_required: enrollment_required,
+        })));
+    }
+    let token = issue_session(&state, &headers, user_id).await?;
+    Ok(Json(ApiResponse::new(token)))
+}
+
+/// Terbitkan sesi platform (access + refresh) untuk pengguna yang sudah
+/// terautentikasi: pemilihan ruang kerja mobile ber-merek (BR-MOD-04/05),
+/// refresh token 30 hari, dan token akses 15 menit. Dipakai login password
+/// maupun penukaran kode SSO (T-243).
+pub async fn issue_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    user_id: Uuid,
+) -> Result<AuthTokenResponse, AppError> {
+    let row =
+        sqlx::query("SELECT is_active, is_superadmin, token_version FROM core_users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or_else(|| AppError::unauthorized("USER_NOT_FOUND", "Pengguna tidak ditemukan."))?;
+    let is_active: bool = row.get("is_active");
+    if !is_active {
+        return Err(AppError::forbidden(
+            "ACCOUNT_DISABLED",
+            None,
+            "Akun Anda sedang dinonaktifkan.",
+        ));
+    }
     let is_superadmin: bool = row.get("is_superadmin");
     let token_version: i64 = row.get("token_version");
-    let contexts = fetch_user_contexts(&state, user_id).await?;
+    let contexts = fetch_user_contexts(state, user_id).await?;
     let mut active = contexts.first().cloned();
 
-    if ClientPlatform::from_headers(&headers).is_mobile() {
+    if ClientPlatform::from_headers(headers).is_mobile() {
         let requested_brand = headers
             .get("x-tenant-brand-id")
             .or_else(|| headers.get("x-brand-app-id"))
@@ -939,7 +1089,7 @@ pub async fn login(
             let Some((scope_type, scope_id)) = default_scope_from_ctx(ctx) else {
                 continue;
             };
-            let entitlement = load_entitlement(&state, scope_type, scope_id).await?;
+            let entitlement = load_entitlement(state, scope_type, scope_id).await?;
             if !entitlement.mobile_app_enabled {
                 continue;
             }
@@ -989,19 +1139,21 @@ pub async fn login(
         .await?;
 
     let access_token = sign_access_token(
-        &state,
+        state,
         user_id,
         active.as_ref(),
         is_superadmin,
         token_version,
     )?;
-    Ok(Json(ApiResponse::new(AuthTokenResponse {
+    Ok(AuthTokenResponse {
         access_token,
         refresh_token: refresh_raw,
         expires_in_secs: state.config.jwt_access_ttl_secs,
         active_context: active,
         available_contexts: contexts,
-    })))
+        mfa_challenge: None,
+        mfa_enrollment_required: false,
+    })
 }
 
 #[utoipa::path(
@@ -1088,6 +1240,8 @@ pub async fn refresh_token(
         expires_in_secs: state.config.jwt_access_ttl_secs,
         active_context: active,
         available_contexts: contexts,
+        mfa_challenge: None,
+        mfa_enrollment_required: false,
     })))
 }
 
@@ -1161,6 +1315,8 @@ pub async fn switch_context(
         expires_in_secs: state.config.jwt_access_ttl_secs,
         active_context: Some(target),
         available_contexts: contexts,
+        mfa_challenge: None,
+        mfa_enrollment_required: false,
     })))
 }
 
@@ -1238,6 +1394,14 @@ pub async fn me(
         mobile_app_enabled,
         is_superadmin: auth.is_superadmin,
         terminology,
+        permissions: crate::permissions::Permission::ALL
+            .iter()
+            .filter(|permission| {
+                auth.is_superadmin
+                    || crate::permissions::role_grants(auth.role_code.as_deref(), **permission)
+            })
+            .map(|permission| permission.as_str().to_string())
+            .collect(),
     })))
 }
 
@@ -1483,12 +1647,24 @@ pub fn sign_access_token(
     .map_err(|e| AppError::Internal(format!("JWT encode failed: {e}")))
 }
 
-fn hash_password(plain: &str) -> Result<String, AppError> {
+pub fn hash_password(plain: &str) -> Result<String, AppError> {
     let salt = SaltString::generate(&mut OsRng);
     Ok(Argon2::default()
         .hash_password(plain.as_bytes(), &salt)
         .map_err(|e| AppError::Internal(format!("Argon2 hash failed: {e}")))?
         .to_string())
+}
+
+/// Verifikasi kata sandi/rahasia terhadap hash Argon2id tersimpan. Hash rusak
+/// diperlakukan sebagai tidak cocok (bukan galat internal).
+pub fn verify_password(plain: &str, stored_hash: &str) -> bool {
+    PasswordHash::new(stored_hash)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(plain.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
 }
 
 fn generate_refresh_token() -> (String, String) {
@@ -1525,5 +1701,14 @@ mod tests {
         let legacy = r#"{"sub":"01a25872-2a79-735e-a579-bda63f72a714","ctx_type":null,"ctx_id":null,"foundation_id":null,"institution_id":null,"role_code":null,"exp":1,"iat":0}"#;
         let claims: JwtClaims = serde_json::from_str(legacy).expect("legacy claims");
         assert!(!claims.is_superadmin);
+    }
+
+    #[test]
+    fn nik_must_be_exactly_16_digits() {
+        assert!(validate_nik("3174012308900001").is_ok());
+        assert!(validate_nik(" 3174012308900001 ").is_ok());
+        assert!(validate_nik("317401230890000").is_err());
+        assert!(validate_nik("317401230890000a").is_err());
+        assert!(validate_nik("").is_err());
     }
 }

@@ -1,10 +1,12 @@
+pub mod submissions;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -12,8 +14,59 @@ use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
+/// Port baca (T-222c): mapel kursus LMS pada ruang kerja itu; `None` bila tidak ada.
+pub async fn course_subject<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    course_id: Uuid,
+) -> Result<Option<String>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT subject FROM m_elearning.lms_courses
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(course_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Port tulis (T-222c): modul ajar lain menerbitkan pelajaran LMS lewat pemilik
+/// tabel. Mengembalikan `lms_lessons.id` yang baru.
+pub async fn publish_lesson(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    course_id: Uuid,
+    teaching_module_id: Uuid,
+    title: &str,
+    content: &Value,
+) -> Result<Uuid, AppError> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO m_elearning.lms_lessons
+            (id, scope_type, scope_id, course_id, teaching_module_id, title, content)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(course_id)
+    .bind(teaching_module_id)
+    .bind(title)
+    .bind(content)
+    .execute(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(submissions::router())
         .route("/courses", get(list_courses).post(create_course))
         .route("/courses/{id}/enroll", post(enroll))
         .route(
@@ -29,6 +82,35 @@ pub fn router() -> Router<AppState> {
             get(list_assignments).post(create_assignment),
         )
         .route("/courses/{id}/quizzes", get(list_quizzes).post(create_quiz))
+}
+
+/// Rute portal siswa/wali: kelas e-learning yang diikuti siswa/anak.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/courses", get(portal_courses))
+}
+
+pub async fn portal_courses(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT DISTINCT ON (c.id) to_jsonb(c) AS row
+            FROM m_elearning.lms_courses c
+            JOIN m_elearning.lms_enrollments e ON e.course_id = c.id
+            WHERE c.scope_type = $1 AND c.scope_id = $2
+              AND e.scope_type = $1 AND e.scope_id = $2
+              AND {}
+            ORDER BY c.id LIMIT 100
+            "#,
+            postren_core::portal_self::owned_person("e")
+        ),
+    )
+    .await
 }
 
 fn clean_text(value: &str, max: usize) -> Option<String> {
@@ -105,11 +187,13 @@ pub async fn list_courses(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CourseRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CourseRow>(
         r#"
         SELECT id, study_group_id, subject, title, description, status, created_at
-        FROM lms_courses
+        FROM m_elearning.lms_courses
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 300
         "#,
@@ -153,7 +237,7 @@ pub async fn create_course(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "edu_study_groups",
+        "m_academic.edu_study_groups",
         req.study_group_id,
         scope_type.as_str(),
         scope_id,
@@ -169,7 +253,7 @@ pub async fn create_course(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO lms_courses (id, scope_type, scope_id, study_group_id, subject, title, description)
+        INSERT INTO m_elearning.lms_courses (id, scope_type, scope_id, study_group_id, subject, title, description)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (scope_id, study_group_id, subject) DO NOTHING
         "#,
@@ -194,7 +278,7 @@ pub async fn create_course(
     let row = sqlx::query_as::<_, CourseRow>(
         r#"
         SELECT id, study_group_id, subject, title, description, status, created_at
-        FROM lms_courses WHERE id = $1
+        FROM m_elearning.lms_courses WHERE id = $1
         "#,
     )
     .bind(id)
@@ -218,21 +302,32 @@ pub async fn enroll(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     auth.require_self_student(&state.pool, req.student_id)
         .await?;
-    for (table, id, code) in [
-        ("lms_courses", course_id, "LMS_COURSE_NOT_FOUND"),
-        ("mod_students", req.student_id, "LMS_STUDENT_NOT_FOUND"),
-    ] {
-        if !in_scope(&state, table, id, scope_type.as_str(), scope_id).await? {
-            return Err(AppError::not_found(
-                code,
-                "Data tidak ditemukan pada ruang kerja ini.",
-            ));
-        }
+    if !in_scope(
+        &state,
+        "m_elearning.lms_courses",
+        course_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_COURSE_NOT_FOUND",
+            "Data tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    if !postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, req.student_id)
+        .await?
+    {
+        return Err(AppError::not_found(
+            "LMS_STUDENT_NOT_FOUND",
+            "Data tidak ditemukan pada ruang kerja ini.",
+        ));
     }
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO lms_enrollments (id, scope_type, scope_id, course_id, student_id)
+        INSERT INTO m_elearning.lms_enrollments (id, scope_type, scope_id, course_id, student_id)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (course_id, student_id) DO NOTHING
         "#,
@@ -276,11 +371,13 @@ pub async fn list_announcements(
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<AnnouncementRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, AnnouncementRow>(
         r#"
         SELECT id, course_id, title, body, created_at
-        FROM lms_class_announcements
+        FROM m_elearning.lms_class_announcements
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY created_at DESC LIMIT 100
         "#,
@@ -319,7 +416,7 @@ pub async fn create_announcement(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "lms_courses",
+        "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
         scope_id,
@@ -334,7 +431,7 @@ pub async fn create_announcement(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lms_class_announcements (id, scope_type, scope_id, course_id, title, body)
+        INSERT INTO m_elearning.lms_class_announcements (id, scope_type, scope_id, course_id, title, body)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -347,7 +444,7 @@ pub async fn create_announcement(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, AnnouncementRow>(
-        "SELECT id, course_id, title, body, created_at FROM lms_class_announcements WHERE id = $1",
+        "SELECT id, course_id, title, body, created_at FROM m_elearning.lms_class_announcements WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -380,11 +477,13 @@ pub async fn list_lessons(
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<LessonRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, LessonRow>(
         r#"
         SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
-        FROM lms_lessons
+        FROM m_elearning.lms_lessons
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY position, created_at LIMIT 300
         "#,
@@ -416,7 +515,7 @@ pub async fn create_lesson(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "lms_courses",
+        "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
         scope_id,
@@ -431,7 +530,7 @@ pub async fn create_lesson(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lms_lessons (id, scope_type, scope_id, course_id, title, content, position)
+        INSERT INTO m_elearning.lms_lessons (id, scope_type, scope_id, course_id, title, content, position)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
@@ -447,7 +546,7 @@ pub async fn create_lesson(
     let row = sqlx::query_as::<_, LessonRow>(
         r#"
         SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
-        FROM lms_lessons WHERE id = $1
+        FROM m_elearning.lms_lessons WHERE id = $1
         "#,
     )
     .bind(id)
@@ -480,11 +579,13 @@ pub async fn list_assignments(
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<AssignmentRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, AssignmentRow>(
         r#"
         SELECT id, course_id, title, instructions, due_at, max_score, created_at
-        FROM lms_assignments
+        FROM m_elearning.lms_assignments
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY created_at DESC LIMIT 200
         "#,
@@ -550,7 +651,7 @@ pub async fn create_assignment(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "lms_courses",
+        "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
         scope_id,
@@ -565,7 +666,7 @@ pub async fn create_assignment(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lms_assignments
+        INSERT INTO m_elearning.lms_assignments
             (id, scope_type, scope_id, course_id, title, instructions, due_at, max_score)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -583,7 +684,7 @@ pub async fn create_assignment(
     let row = sqlx::query_as::<_, AssignmentRow>(
         r#"
         SELECT id, course_id, title, instructions, due_at, max_score, created_at
-        FROM lms_assignments WHERE id = $1
+        FROM m_elearning.lms_assignments WHERE id = $1
         "#,
     )
     .bind(id)
@@ -616,11 +717,13 @@ pub async fn list_quizzes(
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<QuizRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, QuizRow>(
         r#"
         SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
-        FROM lms_quizzes
+        FROM m_elearning.lms_quizzes
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY created_at DESC LIMIT 200
         "#,
@@ -682,7 +785,7 @@ pub async fn create_quiz(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "lms_courses",
+        "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
         scope_id,
@@ -697,7 +800,7 @@ pub async fn create_quiz(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lms_quizzes
+        INSERT INTO m_elearning.lms_quizzes
             (id, scope_type, scope_id, course_id, title, quiz_type, kktp, question_count)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -715,7 +818,7 @@ pub async fn create_quiz(
     let row = sqlx::query_as::<_, QuizRow>(
         r#"
         SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
-        FROM lms_quizzes WHERE id = $1
+        FROM m_elearning.lms_quizzes WHERE id = $1
         "#,
     )
     .bind(id)

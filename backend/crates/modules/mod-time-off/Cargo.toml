@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "mod-time-off"
 version.workspace = true
 edition.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 axum.workspace = true
 chrono.workspace = true
 mod-approvals = { path = "../mod-approvals" }
+mod-attendance = { path = "../mod-attendance" }
 postren-core.workspace = true
 postren-shared.workspace = true
 serde.workspace = true

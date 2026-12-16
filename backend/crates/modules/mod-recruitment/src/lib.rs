@@ -4,7 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Datelike;
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
@@ -114,11 +114,13 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ApplicantRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, ApplicantRow>(
         r#"
         SELECT id, full_name, email, phone, position, stage, source, converted_employee_id, created_at
-        FROM mod_applicants WHERE scope_type = $1 AND scope_id = $2
+        FROM m_recruitment.mod_applicants WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 200
         "#,
     )
@@ -138,7 +140,7 @@ async fn fetch_applicant(
     sqlx::query_as::<_, ApplicantRow>(
         r#"
         SELECT id, full_name, email, phone, position, stage, source, converted_employee_id, created_at
-        FROM mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_recruitment.mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -170,7 +172,7 @@ pub async fn create(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO mod_applicants
+        INSERT INTO m_recruitment.mod_applicants
             (id, scope_type, scope_id, full_name, email, phone, position, nik, birth_date, source,
              birth_place, gender, marital_status, spouse_name, highest_education,
              diploma_number, diploma_key, sd_diploma_key)
@@ -266,7 +268,7 @@ pub async fn create(
                 .bind(req.gender.as_deref().unwrap_or(""))
                 .fetch_one(&state.pool)
                 .await?;
-        sqlx::query("UPDATE mod_applicants SET person_id = $1 WHERE id = $2")
+        sqlx::query("UPDATE m_recruitment.mod_applicants SET person_id = $1 WHERE id = $2")
             .bind(person_id)
             .bind(id)
             .execute(&state.pool)
@@ -293,7 +295,7 @@ pub async fn move_stage(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let result = sqlx::query(
-        "UPDATE mod_applicants SET stage = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE m_recruitment.mod_applicants SET stage = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(&stage)
     .bind(id)
@@ -332,7 +334,7 @@ pub async fn convert(
         r#"
         SELECT nik, birth_date, birth_place, gender, marital_status, spouse_name,
                highest_education, diploma_number, diploma_key, sd_diploma_key
-        FROM mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_recruitment.mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -435,7 +437,7 @@ pub async fn convert(
     .await?;
 
     sqlx::query(
-        "UPDATE mod_applicants SET stage = 'HIRED', converted_employee_id = $1
+        "UPDATE m_recruitment.mod_applicants SET stage = 'HIRED', converted_employee_id = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(employee.id)

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "courses",
+  "name": {
+    "id": "Kursus / LKP"
+  },
+  "summary": {
+    "id": "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "recommended",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "courses",
+    "service": "mod-courses",
+    "routes": [
+      {
+        "prefix": "courses",
+        "guard": "courses"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_courses",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "crs_assessments",
+        "pii": "none"
+      },
+      {
+        "name": "crs_batches",
+        "pii": "personal"
+      },
+      {
+        "name": "crs_certificates",
+        "pii": "none"
+      },
+      {
+        "name": "crs_competency_units",
+        "pii": "none"
+      },
+      {
+        "name": "crs_enrollments",
+        "pii": "personal"
+      },
+      {
+        "name": "crs_placements",
+        "pii": "personal"
+      },
+      {
+        "name": "crs_programs",
+        "pii": "none"
+      },
+      {
+        "name": "crs_ratings",
+        "pii": "personal"
+      },
+      {
+        "name": "crs_session_attendance",
+        "pii": "personal"
+      },
+      {
+        "name": "crs_sessions",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "crs_"
+  },
+  "contracts": {
+    "api": "api/courses.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "courses.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "courses.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "courses.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "courses.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

@@ -36,7 +36,7 @@ backend/                         Cargo workspace (edition 2024, resolver 2)
   crates/postren-shared/         AppError, ApiResponse, ModuleCode/ModuleManifest, MODULE_ROUTES,
                                  sequence, pdf_qr, tabular, approval (ApprovalBridge), audit, money
   crates/module-host/            biner sidecar per layanan (src/bin/postren-mod-*.rs, 33 biner)
-  crates/modules/mod-*/          33 crate modul (34 ModuleCode; blog berbagi mod-website, lppm berbagi mod-qa)
+  crates/modules/mod-*/          35 crate modul (36 ModuleCode; blog berbagi mod-website, lppm berbagi mod-qa)
   services/                      4 sidecar perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
                                  neofeeder-bridge (kerangka, ±508 baris total)
   migrations/                    36 file SQL bernomor (terakhir: 20261209000240_module_placements.sql)
@@ -114,7 +114,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 2. Handler baru atau yang diubah **wajib** dianotasi utoipa dan didaftarkan ke OpenAPI. Kondisi aktual: hanya 34 handler inti terdokumentasi, **0 handler modul** (§15).
 3. Galat memakai amplop `AppError` (kode mesin `UPPER_SNAKE`, `rule_ref`, pesan berbahasa Indonesia yang dapat ditampilkan). Jangan mengembalikan teks SQL/internal.
 4. `Idempotency-Key` diwajibkan middleware untuk `POST` dengan akhiran `pay`, `topup`, `debit`, `auto-debit`, `save`, `withdraw`, `internal-transfer`, dan untuk `/expenses`, `/attendance`, `/pos` (`idempotency.rs: key_required`), hanya pada router `attendance`, `invoicing`, `wallet`, `pos`, `expenses`. Middleware tidak dipasang global.
-5. Endpoint publik (tanpa token) harus eksplisit, minimal, terdaftar di dokumentasi dan dijaga test. Saat ini (terverifikasi di router): `/setup` (GET/POST), `/auth/login`, `/auth/refresh`, `/auth/activate`, `/auth/ppdb-register`, `/public/foundation-integration/verify`, `/public/domain-cookie`, `/public/websites/*`, `/public/repository/oai`, `/public/sign/verify/*`, plus `public_mobile_brand`.
+5. Endpoint publik (tanpa token) harus eksplisit, minimal, terdaftar di dokumentasi dan dijaga test. Saat ini (terverifikasi di router): `/setup` (GET/POST), `/auth/login`, `/auth/refresh`, `/auth/activate`, `/auth/ppdb-register`, `/public/foundation-integration/verify`, `/public/domain-cookie`, `/public/websites/*`, `/public/repository/oai`, `/public/federation/{dataset}` (peer diautentikasi header `x-federation-peer`+`x-federation-key`), plus `public_mobile_brand`. `mod_sign::public_router()` (`/verify/{id}`, `/verify/{id}/check-file`) **belum dipasang** di gateway maupun sidecar, sehingga verifikasi dokumen bertanda tangan belum dapat diakses (lihat `docs/modules/sign.md` G-01).
 6. Di middleware pada router yang di-`nest`, baca `axum::extract::OriginalUri` untuk aturan berbasis path.
 
 ## 8. Keamanan
@@ -168,7 +168,7 @@ Backend (sesuai `.github/workflows/ci.yml`):
 - `cargo test --workspace`
 - `APP_MODE=migrate cargo run --quiet --bin postren-server`
 
-Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run build`; `cd apps/fumadocs && bunx tsc --noEmit`; mobile §11.6.
+Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run test` (uji konformansi UI, T-264); `bun run build`; `cd apps/fumadocs && bunx tsc --noEmit`; mobile §11.6.
 
 Audit ulang (wajib bila menyentuh endpoint/skema): `python tools/analysis/inventory.py`, `python tools/analysis/gen_inventory_md.py`, `python tools/analysis/check_endpoint_guards.py`, `python tools/analysis/fkscan.py`, `python tools/analysis/db_lint.py`; manifest: `python docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`).
 

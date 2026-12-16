@@ -1,14 +1,60 @@
-use axum::{
+﻿use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+/// Port baca (T-222c): klaim disetujui milik pegawai pada bulan itu, terkunci
+/// (`FOR UPDATE`) agar slip gaji paralel tidak memakai klaim yang sama.
+pub async fn claims_for_payroll(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    employee_id: Uuid,
+    period: &str,
+    cutoff_date: Option<chrono::NaiveDate>,
+) -> Result<Vec<(Uuid, i64)>, AppError> {
+    Ok(sqlx::query_as(
+        r#"
+        SELECT id, amount_minor FROM m_expenses.mod_expense_claims
+        WHERE employee_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'APPROVED'
+          AND TO_CHAR(created_at, 'YYYY-MM') = $4
+          AND ($5::date IS NULL OR created_at::date <= $5::date)
+        ORDER BY id
+        FOR UPDATE
+        "#,
+    )
+    .bind(employee_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(period)
+    .bind(cutoff_date)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Port tulis (T-222c): klaim yang sudah masuk slip gaji ditandai terbayar.
+pub async fn mark_claims_reimbursed(
+    conn: &mut sqlx::PgConnection,
+    claim_ids: &[Uuid],
+) -> Result<(), AppError> {
+    if claim_ids.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE m_expenses.mod_expense_claims SET status = 'REIMBURSED_IN_PAYROLL' WHERE id = ANY($1)",
+    )
+    .bind(claim_ids)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateRequest {
@@ -16,6 +62,10 @@ pub struct CreateRequest {
     pub amount_minor: i64,
     pub receipt_key: String,
     pub note: Option<String>,
+    /// Nomor nota tercetak (opsional), dibandingkan dengan klaim lain (BR-FIN-04).
+    pub receipt_number: Option<String>,
+    /// Isi berkas nota (base64); SHA-256 dihitung di server, tidak dipercaya dari klien.
+    pub receipt_base64: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -27,7 +77,31 @@ pub struct ClaimRow {
     pub note: Option<String>,
     pub status: String,
     pub approval_id: Option<Uuid>,
+    pub receipt_sha256: Option<String>,
+    pub receipt_number: Option<String>,
+    /// T-105: klaim lain di bulan yang sama dengan hash atau nomor nota sama.
+    /// Peringatan untuk pemeriksa, bukan penolakan (BR-FIN-04).
+    pub duplicate_of_claim_id: Option<Uuid>,
     pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+const CLAIM_COLUMNS: &str = "id, employee_id, amount_minor, receipt_key, note, status, approval_id,      receipt_sha256, receipt_number, duplicate_of_claim_id, created_at";
+
+/// Berkas nota base64 → SHA-256 hex. Batas 2 MiB setelah decode.
+pub fn receipt_digest(encoded: &str) -> Result<String, AppError> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded.trim())
+        .map_err(|_| {
+            AppError::bad_request("RECEIPT_INVALID", "Berkas nota harus base64 yang valid.")
+        })?;
+    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+        return Err(AppError::bad_request(
+            "RECEIPT_INVALID",
+            "Berkas nota kosong atau melebihi 2 MiB.",
+        ));
+    }
+    Ok(postren_shared::DocumentPdfQrEngine::sha256_hex(&bytes))
 }
 
 pub fn valid_claim_amount(amount_minor: i64) -> bool {
@@ -40,22 +114,49 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/pay", post(pay))
 }
 
+/// Rute portal pegawai: klaim pengeluaran milik pemanggil.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/", get(portal_claims))
+}
+
+pub async fn portal_claims(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(c) AS row
+            FROM m_expenses.mod_expense_claims c
+            WHERE c.scope_type = $1 AND c.scope_id = $2 AND {}
+            ORDER BY c.created_at DESC LIMIT 200
+            "#,
+            postren_core::portal_self::owned_employee_person("c")
+        ),
+    )
+    .await
+}
+
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ClaimRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let rows = sqlx::query_as::<_, ClaimRow>(
-        r#"
-        SELECT id, employee_id, amount_minor, receipt_key, note, status, approval_id, created_at
-        FROM mod_expense_claims WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
-        "#,
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_all(&state.pool)
-    .await?;
+    let sql = format!(
+        "SELECT {CLAIM_COLUMNS} FROM m_expenses.mod_expense_claims
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY created_at DESC LIMIT 200"
+    );
+    let rows = sqlx::query_as::<_, ClaimRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&state.pool)
+        .await?;
     Ok(Json(ApiResponse::new(rows)))
 }
 
@@ -72,15 +173,9 @@ pub async fn create_claim(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let employee: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(req.employee_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
-    if employee.is_none() {
+    if !postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
+        .await?
+    {
         return Err(AppError::not_found(
             "EMPLOYEE_NOT_FOUND",
             "Pegawai tidak ditemukan.",
@@ -97,7 +192,7 @@ pub async fn create_claim(
     let receipt_key = req.receipt_key.trim();
     let duplicate: Option<Uuid> = sqlx::query_scalar(
         r#"
-        SELECT id FROM mod_expense_claims
+        SELECT id FROM m_expenses.mod_expense_claims
         WHERE scope_type = $1 AND scope_id = $2 AND receipt_key = $3 AND status <> 'REJECTED'
         LIMIT 1
         "#,
@@ -115,13 +210,52 @@ pub async fn create_claim(
         ));
     }
 
+    let receipt_sha256 = match req
+        .receipt_base64
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(encoded) => Some(receipt_digest(encoded)?),
+        None => None,
+    };
+    let receipt_number = req
+        .receipt_number
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(80).collect::<String>());
+    // T-105 (BR-FIN-04): nota yang sama (hash atau nomor) pada bulan berjalan
+    // ditandai duplikat untuk pemeriksa, tidak ditolak.
+    let duplicate_of: Option<Uuid> = if receipt_sha256.is_some() || receipt_number.is_some() {
+        sqlx::query_scalar(
+            r#"
+            SELECT id FROM m_expenses.mod_expense_claims
+            WHERE scope_type = $1 AND scope_id = $2 AND status <> 'REJECTED'
+              AND created_at >= date_trunc('month', NOW())
+              AND ((receipt_sha256 IS NOT NULL AND receipt_sha256 = $3)
+                OR (receipt_number IS NOT NULL AND receipt_number = $4))
+            ORDER BY id
+            LIMIT 1
+            "#,
+        )
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(receipt_sha256.as_deref())
+        .bind(receipt_number.as_deref())
+        .fetch_optional(&state.pool)
+        .await?
+    } else {
+        None
+    };
+
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
-        INSERT INTO mod_expense_claims
-            (id, scope_type, scope_id, employee_id, amount_minor, receipt_key, note)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO m_expenses.mod_expense_claims
+            (id, scope_type, scope_id, employee_id, amount_minor, receipt_key, note,
+             receipt_sha256, receipt_number, duplicate_of_claim_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         "#,
     )
     .bind(id)
@@ -131,10 +265,13 @@ pub async fn create_claim(
     .bind(req.amount_minor)
     .bind(req.receipt_key.trim())
     .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(receipt_sha256.as_deref())
+    .bind(receipt_number.as_deref())
+    .bind(duplicate_of)
     .execute(&mut *tx)
     .await?;
     let approval_id = mod_approvals::issue_request(&state, &auth, "expenses", id, "REVIEW").await?;
-    sqlx::query("UPDATE mod_expense_claims SET approval_id = $1 WHERE id = $2")
+    sqlx::query("UPDATE m_expenses.mod_expense_claims SET approval_id = $1 WHERE id = $2")
         .bind(approval_id)
         .bind(id)
         .execute(&mut *tx)
@@ -154,13 +291,12 @@ pub async fn pay(
     require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let claim = fetch_claim(&state, id, scope_type.as_str(), scope_id).await?;
-    let approval_status: Option<String> = sqlx::query_scalar(
-        "SELECT status FROM mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    let approval_status = mod_approvals::request_status(
+        &state.pool,
+        claim.approval_id.unwrap_or_default(),
+        scope_type.as_str(),
+        scope_id,
     )
-    .bind(claim.approval_id.unwrap_or_default())
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
     .await?;
     if approval_status.as_deref() != Some("APPROVED") {
         return Err(AppError::forbidden(
@@ -186,13 +322,35 @@ pub async fn pay(
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
-        "UPDATE mod_expense_claims SET status = 'PAID'
+        "UPDATE m_expenses.mod_expense_claims SET status = 'PAID'
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
+    .await?;
+    // T-092: pembayaran klaim biaya dibebankan ke akun beban dan mengurangi kas.
+    postren_shared::journal::post_journal_in_tx(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        "expense_claim",
+        id,
+        &format!("Pembayaran klaim biaya {id}"),
+        &[
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: "EXPENSE",
+                debit_minor: claim.amount_minor,
+                credit_minor: 0,
+            },
+            postren_shared::journal::JournalEntryLine {
+                mapping_key: "CASH",
+                debit_minor: 0,
+                credit_minor: claim.amount_minor,
+            },
+        ],
+    )
     .await?;
     AuditRecorder::record(
         &mut tx,
@@ -229,7 +387,7 @@ pub async fn apply_approval_decision(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let updated = sqlx::query(
-        "UPDATE mod_expense_claims SET status = $1
+        "UPDATE m_expenses.mod_expense_claims SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'PENDING'",
     )
     .bind(decision)
@@ -266,24 +424,34 @@ async fn fetch_claim(
     scope_type: &str,
     scope_id: Uuid,
 ) -> Result<ClaimRow, AppError> {
-    let row = sqlx::query_as::<_, ClaimRow>(
-        r#"
-        SELECT id, employee_id, amount_minor, receipt_key, note, status, approval_id, created_at
-        FROM mod_expense_claims WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type)
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| AppError::not_found("CLAIM_NOT_FOUND", "Klaim tidak ditemukan."))?;
+    let sql = format!(
+        "SELECT {CLAIM_COLUMNS} FROM m_expenses.mod_expense_claims
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
+    let row = sqlx::query_as::<_, ClaimRow>(&sql)
+        .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("CLAIM_NOT_FOUND", "Klaim tidak ditemukan."))?;
     Ok(row)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receipt_digest_is_server_side_sha256() {
+        // "nota" → base64 "bm90YQ=="
+        assert_eq!(
+            receipt_digest("bm90YQ==").unwrap(),
+            postren_shared::DocumentPdfQrEngine::sha256_hex(b"nota")
+        );
+        assert!(receipt_digest("%%%").is_err());
+        assert!(receipt_digest("").is_err());
+    }
 
     #[test]
     fn claim_amount_must_be_positive() {

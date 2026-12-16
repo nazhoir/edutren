@@ -14,8 +14,8 @@ Metode: membaca handler, migrasi, dan pencarian kata kunci. Tidak ada test dijal
 
 | Status | Jumlah | Aturan |
 |---|---:|---|
-| Terpenuhi | 15 | ORG-01, ORG-02, ORG-03, MOD-01, MOD-02, MOD-03, MOD-04, MOD-05, IDN-02, HR-01, CUR-01, SCH-01, FIN-05, OPS-01, CARD-01 |
-| Sebagian | 20 | ORG-04, ORG-05, IDN-01, HR-02, HR-03, HR-04, GOV-01, GOV-02, CUR-02, GRD-01, RPT-01, SCH-02, VOTE-01, PT-01, PT-02, PT-03, PT-04, FIN-01, FIN-03, FIN-04 |
+| Terpenuhi | 16 | ORG-01, ORG-02, ORG-03, MOD-01, MOD-02, MOD-03, MOD-04, MOD-05, IDN-02, HR-01, CUR-01, SCH-01, FIN-05, OPS-01, CARD-01, GRD-01 |
+| Sebagian | 19 | ORG-04, ORG-05, IDN-01, HR-02, HR-03, HR-04, GOV-01, GOV-02, CUR-02, RPT-01, SCH-02, VOTE-01, PT-01, PT-02, PT-03, PT-04, FIN-01, FIN-03, FIN-04 |
 | Belum | 10 | PPDB-01, PPDB-02, GRD-02, BK-01, CBT-01, ATT-FACE-01, BOS-01, LIB-01, FIN-02, CARD-02 |
 | **Total** | **45** | |
 
@@ -69,7 +69,7 @@ Pola umum: **aturan yang dapat dinyatakan sebagai constraint atau trigger databa
 | PPDB-02 Aktivasi siswa | Belum | tidak ada alur daftar ulang → siswa aktif | idem |
 | CUR-01 Multi-rombel, satu rombel induk | Terpenuhi | `uq_edu_study_group_primary` (partial unique index) | — |
 | CUR-02 Asrama dan SKS | Sebagian | asrama bertipe `PUTRA`/`PUTRI`; KRS dibatasi 1–30 SKS | Tidak ada batas SKS berdasarkan IPS atau persetujuan Dosen PA |
-| GRD-01 Remedial | Sebagian | `grd_components.remedial_policy` dengan CHECK `HIGHEST/CAPPED_KKM/AVERAGE` (divalidasi saat komponen dibuat, `mod-academic:1503-1507`); `grd_remedial_logs`; `lms_quizzes.quiz_type = 'REMEDIAL'` | Kebijakan hanya disimpan; tidak ditemukan perhitungan nilai akhir yang memakainya dan sinkron remedial LMS → rapor (T-053); skor akademik `f64` |
+| GRD-01 Remedial | Terpenuhi | `final_score` menghitung nilai akhir per `remedial_policy` (`HIGHEST`/`CAPPED_KKM`/`AVERAGE`, alias nama panjang diterima); setiap nilai asli tercatat di `grd_remedial_logs.raw_score` (`grd_scores.score` = nilai akhir); hasil CBT (`mod_cbt::submit_attempt`) dan nilai tugas LMS (`mod_elearning::grade_submission`) mengalir lewat `mod_academic::sync_external_score_tx` (T-053, migrasi `000078`) | Kuis LMS belum punya pengerjaan (G-04 `elearning`); skor akademik `f64` di API; penugasan remedial otomatis ke siswa belum ada |
 | GRD-02 Sertifikat | Belum | tidak ditemukan | — |
 | BK-01 Visibilitas BK | Belum | tidak ada guard peran, tidak ada filter `share_with_guardian` pada pembacaan (`mod-counseling` `list_cases` memilih semua baris scope) | **High** (H-10, T-052) |
 | RPT-01 Multi-rapor dan dispensasi | Sebagian | `rpt_templates`, `rpt_cards`, `rpt_dispensations`, `grant_dispensation` | Gerbang akses portal wali tidak ada (portal belum ada) |

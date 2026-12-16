@@ -1,0 +1,108 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "lppm_activities",
+  "name": {
+    "id": "LPPM & Kegiatan"
+  },
+  "summary": {
+    "id": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "quality_assurance"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "lppm",
+    "service": "mod-qa",
+    "routes": [
+      {
+        "prefix": "lppm",
+        "guard": "lppm_activities"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_lppm_activities",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "lppm_bkd_summaries",
+        "pii": "personal"
+      },
+      {
+        "name": "lppm_campus_activities",
+        "pii": "none"
+      },
+      {
+        "name": "lppm_grants",
+        "pii": "none"
+      },
+      {
+        "name": "lppm_outputs_hki",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "lppm_"
+  },
+  "contracts": {
+    "api": "api/lppm_activities.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "lppm_activities.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "lppm_activities.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

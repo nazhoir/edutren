@@ -242,6 +242,11 @@ async fn role_aplikasi_tanpa_konteks_melihat_nol_baris() {
     let _ = dotenvy::from_filename("../../.env");
     let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
     let mut conn = PgConnection::connect(&url).await.expect("koneksi role uji");
+    sqlx::query("SELECT set_config('search_path', $1, false)")
+        .bind(postren_core::db::MODULE_SCHEMAS)
+        .execute(&mut conn)
+        .await
+        .expect("search_path skema modul");
     sqlx::query("SET ROLE postren_app")
         .execute(&mut conn)
         .await

@@ -1,0 +1,163 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "counseling",
+  "name": {
+    "id": "Bimbingan Konseling"
+  },
+  "summary": {
+    "id": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "recommended",
+      "PESANTREN": "recommended",
+      "DINIYAH": "recommended",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      },
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "student_affairs"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "counseling",
+    "service": "mod-counseling",
+    "routes": [
+      {
+        "prefix": "counseling",
+        "guard": "counseling"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_counseling",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "bk_anecdotal_notes",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_behavior_contracts",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_case_access",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_cases",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_classical_services",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_home_visits",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_interest_assessments",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_parent_summons",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_programs",
+        "pii": "none"
+      },
+      {
+        "name": "bk_referrals",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_requests",
+        "pii": "personal"
+      },
+      {
+        "name": "bk_sessions",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "bk_"
+  },
+  "contracts": {
+    "api": "api/counseling.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "counseling.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "counseling.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    },
+    {
+      "key": "counseling.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "counseling.read",
+      "description": "Membaca data bimbingan konseling modul."
+    },
+    {
+      "key": "counseling.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "counseling.write",
+      "description": "Menulis data bimbingan konseling modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

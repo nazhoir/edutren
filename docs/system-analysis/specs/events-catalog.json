@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "events": {
+    "approvals.request.decided.v1": {
+      "publisher": "approvals",
+      "schema": "contracts/approval-envelope.v1.schema.json",
+      "consumers": [
+        {
+          "module": "employees",
+          "optional": true
+        },
+        {
+          "module": "expenses",
+          "optional": false
+        },
+        {
+          "module": "invoicing",
+          "optional": true
+        },
+        {
+          "module": "time_off",
+          "optional": true
+        }
+      ]
+    },
+    "approvals.request.submitted.v1": {
+      "publisher": "approvals",
+      "schema": "contracts/approval-envelope.v1.schema.json",
+      "consumers": [
+        {
+          "module": "employees",
+          "optional": true
+        },
+        {
+          "module": "expenses",
+          "optional": false
+        },
+        {
+          "module": "invoicing",
+          "optional": true
+        },
+        {
+          "module": "time_off",
+          "optional": true
+        }
+      ]
+    }
+  }
+}

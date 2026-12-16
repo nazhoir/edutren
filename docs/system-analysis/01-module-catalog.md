@@ -1,5 +1,10 @@
 # 01 — Module Catalog
 
+> **Digantikan sebagian (2026-12-11).** Ketentuan per modul (fitur, halaman, form, tombol, operasi massal, CRUD,
+> status, aturan, hak akses) kini ada di [`docs/modules/`](../modules/README.md), satu berkas per modul, dengan
+> lampiran yang dibangkitkan dari kode dan diperiksa CI (`python tools/analysis/gen_module_specs.py --check`).
+> Bagian A–E di bawah adalah potret audit 2026-12-09 dan tidak lagi diperbarui; bila berbeda, ikuti `docs/modules/`.
+
 Katalog ini memetakan **34 `ModuleCode`** (`backend/crates/postren-shared/src/modules.rs`) ke crate, route, tabel, dan UI. Untuk setiap modul: **A** overview, **B** menu & navigasi, **C** halaman & UI, **D** form, **E** aksi.
 
 Legenda:

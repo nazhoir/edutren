@@ -6,7 +6,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -123,9 +123,14 @@ pub async fn list_journals(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<JournalRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {JOURNAL_COLUMNS} FROM jrn_journals
+        "SELECT {JOURNAL_COLUMNS} FROM m_journal.jrn_journals
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY name"
     );
     let rows = sqlx::query_as::<_, JournalRow>(&sql)
@@ -164,7 +169,7 @@ pub async fn create_journal(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO jrn_journals
+        INSERT INTO m_journal.jrn_journals
             (id, scope_type, scope_id, name, issn, eissn, doi_prefix, ojs_url)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, name) DO NOTHING
@@ -187,7 +192,7 @@ pub async fn create_journal(
             "Nama jurnal sudah ada pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM jrn_journals WHERE id = $1");
+    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM m_journal.jrn_journals WHERE id = $1");
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -226,11 +231,16 @@ pub async fn list_issues(
     auth: AuthContext,
     Path(journal_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<IssueRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, IssueRow>(
         r#"
         SELECT id, journal_id, volume, number, year, published_on, created_at
-        FROM jrn_issues
+        FROM m_journal.jrn_issues
         WHERE journal_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY year DESC, volume DESC, number DESC LIMIT 100
         "#,
@@ -265,7 +275,7 @@ pub async fn create_issue(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "jrn_journals",
+        "m_journal.jrn_journals",
         journal_id,
         scope_type.as_str(),
         scope_id,
@@ -280,7 +290,7 @@ pub async fn create_issue(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO jrn_issues
+        INSERT INTO m_journal.jrn_issues
             (id, scope_type, scope_id, journal_id, volume, number, year, published_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (journal_id, volume, number, year) DO NOTHING
@@ -306,7 +316,7 @@ pub async fn create_issue(
     let row = sqlx::query_as::<_, IssueRow>(
         r#"
         SELECT id, journal_id, volume, number, year, published_on, created_at
-        FROM jrn_issues WHERE id = $1
+        FROM m_journal.jrn_issues WHERE id = $1
         "#,
     )
     .bind(id)
@@ -353,6 +363,11 @@ pub async fn list_submissions(
     auth: AuthContext,
     Query(query): Query<SubmissionQuery>,
 ) -> Result<Json<ApiResponse<Vec<SubmissionRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let status = match query.status.as_deref() {
         Some(value) => Some(allowed(
             value,
@@ -369,7 +384,7 @@ pub async fn list_submissions(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {SUBMISSION_COLUMNS} FROM jrn_submissions
+        "SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR journal_id = $3)
            AND ($4::text IS NULL OR status = $4)
@@ -434,7 +449,7 @@ pub async fn create_submission(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "jrn_journals",
+        "m_journal.jrn_journals",
         req.journal_id,
         scope_type.as_str(),
         scope_id,
@@ -449,7 +464,7 @@ pub async fn create_submission(
     if let Some(issue_id) = req.issue_id
         && !in_scope(
             &state,
-            "jrn_issues",
+            "m_journal.jrn_issues",
             issue_id,
             scope_type.as_str(),
             scope_id,
@@ -464,7 +479,7 @@ pub async fn create_submission(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO jrn_submissions
+        INSERT INTO m_journal.jrn_submissions
             (id, scope_type, scope_id, journal_id, issue_id, title, abstract,
              author_name, author_email, double_blind)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -482,7 +497,7 @@ pub async fn create_submission(
     .bind(req.double_blind.unwrap_or(true))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM jrn_submissions WHERE id = $1");
+    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1");
     let row = sqlx::query_as::<_, SubmissionRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -516,7 +531,7 @@ pub async fn set_submission_status(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "PUBLISHED" {
         let issue: Option<Uuid> = sqlx::query_scalar(
-            "SELECT issue_id FROM jrn_submissions
+            "SELECT issue_id FROM m_journal.jrn_submissions
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(id)
@@ -534,7 +549,7 @@ pub async fn set_submission_status(
         }
     }
     let updated = sqlx::query(
-        "UPDATE jrn_submissions SET status = $1
+        "UPDATE m_journal.jrn_submissions SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -549,7 +564,7 @@ pub async fn set_submission_status(
             "Naskah tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM jrn_submissions WHERE id = $1");
+    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1");
     let row = sqlx::query_as::<_, SubmissionRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -570,9 +585,14 @@ pub async fn review_package(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<ReviewPackage>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let row: Option<(String, String, String, bool)> = sqlx::query_as(
-        "SELECT title, abstract, author_name, double_blind FROM jrn_submissions
+        "SELECT title, abstract, author_name, double_blind FROM m_journal.jrn_submissions
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
@@ -620,9 +640,14 @@ pub async fn list_reviews(
     auth: AuthContext,
     Path(submission_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ReviewRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {REVIEW_COLUMNS} FROM jrn_peer_reviews
+        "SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews
          WHERE submission_id = $1 AND scope_type = $2 AND scope_id = $3
          ORDER BY created_at LIMIT 50"
     );
@@ -657,7 +682,7 @@ pub async fn create_review(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "jrn_submissions",
+        "m_journal.jrn_submissions",
         submission_id,
         scope_type.as_str(),
         scope_id,
@@ -672,7 +697,7 @@ pub async fn create_review(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO jrn_peer_reviews
+        INSERT INTO m_journal.jrn_peer_reviews
             (id, scope_type, scope_id, submission_id, reviewer_ref, due_on)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (submission_id, reviewer_ref) DO NOTHING
@@ -693,7 +718,7 @@ pub async fn create_review(
             "Reviewer itu sudah ditugaskan pada naskah ini.",
         ));
     }
-    let sql = format!("SELECT {REVIEW_COLUMNS} FROM jrn_peer_reviews WHERE id = $1");
+    let sql = format!("SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1");
     let row = sqlx::query_as::<_, ReviewRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -721,7 +746,7 @@ pub async fn complete_review(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE jrn_peer_reviews
+        "UPDATE m_journal.jrn_peer_reviews
          SET recommendation = $1, comments = $2, completed_at = NOW()
          WHERE id = $3 AND submission_id = $4 AND scope_type = $5 AND scope_id = $6
            AND completed_at IS NULL",
@@ -741,7 +766,7 @@ pub async fn complete_review(
             "Review tidak ditemukan atau sudah selesai.",
         ));
     }
-    let sql = format!("SELECT {REVIEW_COLUMNS} FROM jrn_peer_reviews WHERE id = $1");
+    let sql = format!("SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1");
     let row = sqlx::query_as::<_, ReviewRow>(&sql)
         .bind(review_id)
         .fetch_one(&state.pool)

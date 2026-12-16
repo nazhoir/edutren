@@ -52,6 +52,11 @@ on:
         required: true
         default: false
         type: boolean
+      capabilities:
+        description: "Kapabilitas native dipisah koma (mis. camera,location,nfc)"
+        required: false
+        default: "camera,location"
+        type: string
 
 concurrency:
   group: whitelabel-${{ inputs.brand_slug }}
@@ -70,6 +75,8 @@ jobs:
       BRAND_IOS_BUNDLE_IDENTIFIER: ${{ inputs.ios_bundle }}
       BRAND_PRIMARY_COLOR: ${{ inputs.primary_color }}
       BRAND_UPDATE_CHANNEL: ${{ inputs.update_channel || format('brand-{0}', inputs.brand_slug) }}
+      EXPO_PUBLIC_MOBILE_CAPABILITIES: ${{ inputs.capabilities }}
+      UPDATES_SIGNING_CERTIFICATE_BASE64: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE_BASE64 }}
       EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
@@ -93,13 +100,18 @@ jobs:
           curl -fsSL "${{ inputs.splash_url }}" -o assets/brand/splash.png
           file assets/brand/splash.png
           echo "BRAND_SPLASH_PATH=./assets/brand/splash.png" >> "$GITHUB_ENV"
+      - name: Resolve OTA code signing certificate
+        if: env.UPDATES_SIGNING_CERTIFICATE_BASE64 != ''
+        run: |
+          printf '%s' "$UPDATES_SIGNING_CERTIFICATE_BASE64" | base64 -d > assets/updates-certificate.pem
+          echo "EXPO_UPDATES_CODE_SIGNING_CERTIFICATE=./assets/updates-certificate.pem" >> "$GITHUB_ENV"
       - name: Set per-brand update channel
         run: |
           node -e "const fs=require('node:fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));for(const p of ['whitelabel','production'])j.build[p].channel=process.env.BRAND_UPDATE_CHANNEL;fs.writeFileSync('eas.json',JSON.stringify(j,null,2)+'\n')"
       - name: Verify resolved Expo config
         run: |
           bunx expo config --type public --json > "$RUNNER_TEMP/app-config.json"
-          node -e "const c=require(process.env.RUNNER_TEMP+'/app-config.json');if(c.runtimeVersion?.policy!=='appVersion')process.exit(1);if(c.plugins?.includes?.('expo-updates')!==true)process.exit(1)"
+          node -e "const c=require(process.env.RUNNER_TEMP+'/app-config.json');if(c.runtimeVersion?.policy!=='appVersion')process.exit(1);if(c.plugins?.includes?.('expo-updates')!==true)process.exit(1);if(!Array.isArray(c.extra?.mobileCapabilities))process.exit(1);if(process.env.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE&&!c.updates?.codeSigningCertificate)process.exit(1)"
       - name: Build Android + iOS
         run: bunx eas-cli@16 build --platform all --profile "${{ inputs.profile }}" --non-interactive --wait
       - name: Publish OTA update

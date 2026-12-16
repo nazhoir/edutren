@@ -1,0 +1,200 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sign (E-Signature) API",
+    "version": "0.1.0",
+    "description": "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "sign",
+      "description": "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi"
+    }
+  ],
+  "paths": {
+    "/api/v1/public/sign/verify/{id}": {
+      "get": {
+        "operationId": "get_sign_public_verify",
+        "summary": "public verify",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    },
+    "/api/v1/public/sign/verify/{id}/check-file": {
+      "post": {
+        "operationId": "post_sign_public_check_file",
+        "summary": "public check file",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    },
+    "/api/v1/sign": {
+      "get": {
+        "operationId": "get_sign_list",
+        "summary": "list",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "sign.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_sign_create",
+        "summary": "create",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "sign.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sign/{id}/pdf": {
+      "get": {
+        "operationId": "get_sign_pdf",
+        "summary": "pdf",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "sign.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sign/{id}/revoke": {
+      "post": {
+        "operationId": "post_sign_revoke",
+        "summary": "revoke",
+        "tags": [
+          "sign"
+        ],
+        "x-postren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "sign.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "sign",
+    "version": "0.1.0"
+  }
+}

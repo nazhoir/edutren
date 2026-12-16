@@ -1,0 +1,132 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "employees",
+  "name": {
+    "id": "Employees (GTK)"
+  },
+  "summary": {
+    "id": "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "human_resources",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "required",
+      "PESANTREN": "required",
+      "DINIYAH": "required",
+      "NON_FORMAL": "required",
+      "HIGHER_ED": "required"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "employees",
+    "service": "mod-employees",
+    "routes": [
+      {
+        "prefix": "employees",
+        "guard": "employees"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_employees",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "hr_position_assignments",
+        "pii": "personal"
+      },
+      {
+        "name": "hr_positions",
+        "pii": "none"
+      },
+      {
+        "name": "hr_transfers",
+        "pii": "personal"
+      },
+      {
+        "name": "mod_employee_educations",
+        "pii": "personal"
+      },
+      {
+        "name": "mod_employees",
+        "pii": "sensitive"
+      }
+    ],
+    "public_tables": [
+      "mod_employees"
+    ],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "sharing": {
+    "datasets": [
+      {
+        "id": "employees.directory",
+        "classification": "personal",
+        "modes": [
+          "AGGREGATE",
+          "READ"
+        ],
+        "default_mode": "OFF"
+      }
+    ]
+  },
+  "contracts": {
+    "api": "api/employees.openapi.json",
+    "events_consumed": [
+      {
+        "name": "approvals.request.submitted.v1",
+        "from_module": "approvals",
+        "optional": true
+      },
+      {
+        "name": "approvals.request.decided.v1",
+        "from_module": "approvals",
+        "optional": true
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "employees.read",
+      "description": "Membaca data SDM modul."
+    },
+    {
+      "key": "employees.write",
+      "description": "Menulis data SDM modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

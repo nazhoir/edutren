@@ -1,0 +1,103 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "attendance",
+  "name": {
+    "id": "Attendance"
+  },
+  "summary": {
+    "id": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "recommended",
+      "PESANTREN": "recommended",
+      "DINIYAH": "recommended",
+      "NON_FORMAL": "recommended",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "students"
+      },
+      {
+        "module": "employees"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "attendance",
+    "service": "mod-attendance",
+    "routes": [
+      {
+        "prefix": "attendance",
+        "guard": "attendance",
+        "idempotent": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": [
+      "/attendance"
+    ]
+  },
+  "data": {
+    "schema": "m_attendance",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_attendance",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/attendance.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "attendance.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "attendance.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "attendance.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

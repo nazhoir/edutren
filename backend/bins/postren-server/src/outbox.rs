@@ -29,6 +29,9 @@ pub fn spawn(state: AppState) {
 }
 
 async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
+    if job.target == "notifications" {
+        return crate::notifications::deliver(state, job.payload).await;
+    }
     if job.target != "approvals" {
         tracing::warn!(target = %job.target, "outbox: target tanpa handler");
         return Ok(());
@@ -69,6 +72,9 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
                     &decision,
                 )
                 .await
+            }
+            "pos" => {
+                mod_pos::apply_void_decision(state, &auth, envelope.entity_id, &decision).await
             }
             other => {
                 tracing::warn!(module = other, "outbox: modul tanpa handler keputusan");

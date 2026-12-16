@@ -36,6 +36,24 @@ Ukuran mengikuti skala kecil: 14px untuk isi formulir dan kartu, 20px untuk judu
 - Target sentuh minimal 44px, termasuk di layar sempit.
 - Tampilan data punya state kosong, memuat, dan gagal, masing-masing menyebut alasan dan tindakan lanjutan.
 
+## Sistem Desain v1
+
+Token dan komponen baku tinggal di `frontend/packages/ui` (`src/tokens.css` + `src/*.svelte`),
+bukan di setiap layar. Alasan: satu nilai warna atau ukuran fokus yang ditulis ulang di
+banyak berkas akan menyimpang tanpa ada yang menyadarinya.
+
+| Lapisan | Isi | Dijaga oleh |
+|---|---|---|
+| Token | Warna, tipografi, radius, fokus, target sentuh sebagai CSS custom property | Uji kontras WCAG AA di `apps/web/src/lib/app/ui-conformance.test.ts` |
+| Komponen status | `EmptyState`, `LoadingState`, `ErrorState`, `ContextSwitcher` | Uji nama yang dapat diakses + elemen semantik |
+| Tampilan data | `DynamicModuleView` (daftar, form bertipe, detail, aksi) | Uji tiga state + larangan input UUID manual |
+
+Konformansi per modul (T-264) diperiksa `bun run test`: kelengkapan identitas dan tabel
+tampilan, izin baca/tulis yang dikenal, larangan input UUID manual, tiga state tampilan data,
+dan nama tombol. Modul yang tidak lulus tidak dapat diterbitkan.
+
+Pemakaian dan kontrak komponen: [`frontend/packages/ui/README.md`](./frontend/packages/ui/README.md).
+
 ## Aset
 
 Belum ada logo resmi. Wordmark "Postren" berupa teks dipakai sebagai penanda sementara dan tidak disamarkan sebagai logo final. Favicon yang ada dipakai apa adanya sampai ada aset resmi.

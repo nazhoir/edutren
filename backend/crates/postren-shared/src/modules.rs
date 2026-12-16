@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -15,7 +13,41 @@ pub enum ModuleCategory {
     HigherEducation,
 }
 
-/// All 34 independent Postren modules that can be installed or disabled per workspace.
+impl ModuleCategory {
+    /// Urutan tampil katalog: keuangan → operasional → SDM → tata kelola →
+    /// web & pembelajaran → pendidikan → perguruan tinggi.
+    pub const fn rank(self) -> u8 {
+        match self {
+            Self::Finance => 0,
+            Self::Operations => 1,
+            Self::HumanResources => 2,
+            Self::Governance => 3,
+            Self::WebAndLearning => 4,
+            Self::Education => 5,
+            Self::HigherEducation => 6,
+        }
+    }
+}
+
+/// Katalog dibagi dua: modul inti (data pokok yang dirujuk modul lain) dan
+/// plugin (tambahan di atasnya).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ModuleTier {
+    Core,
+    Plugin,
+}
+
+impl ModuleTier {
+    pub const fn rank(self) -> u8 {
+        match self {
+            Self::Core => 0,
+            Self::Plugin => 1,
+        }
+    }
+}
+
+/// All 35 independent Postren modules that can be installed or disabled per workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleCode {
@@ -48,11 +80,13 @@ pub enum ModuleCode {
     StudentAffairs,
     Industry,
     Boarding,
+    Courses,
     PddiktiConnector,
     Repository,
     Journal,
     QualityAssurance,
     LppmActivities,
+    Federation,
 }
 
 impl ModuleCode {
@@ -87,11 +121,13 @@ impl ModuleCode {
             Self::StudentAffairs => "student_affairs",
             Self::Industry => "industry",
             Self::Boarding => "boarding",
+            Self::Courses => "courses",
             Self::PddiktiConnector => "pddikti_connector",
             Self::Repository => "repository",
             Self::Journal => "journal",
             Self::QualityAssurance => "quality_assurance",
             Self::LppmActivities => "lppm_activities",
+            Self::Federation => "federation",
         }
     }
 
@@ -120,6 +156,7 @@ impl ModuleCode {
             Self::StudentAffairs => &[Self::Students, Self::Employees],
             Self::Industry => &[Self::Students],
             Self::Boarding => &[Self::Students],
+            Self::Courses => &[Self::Students],
             Self::PddiktiConnector => &[Self::Academic],
             // Tagihan menyimpan student_id dengan foreign key ke mod_students.
             Self::Invoicing => &[Self::Students],
@@ -135,24 +172,15 @@ impl ModuleCode {
         }
     }
 
-    /// Modul operasional satu unit pendidikan disembunyikan di ruang kerja Yayasan.
-    pub const fn audience(self) -> ModuleAudience {
+    /// Modul inti adalah data pokok yang dirujuk modul lain. Sisanya plugin.
+    pub const fn tier(self) -> ModuleTier {
         match self {
-            Self::Academic
-            | Self::TeachingModules
-            | Self::Counseling
-            | Self::StudentAffairs
-            | Self::Industry
-            | Self::Boarding
-            | Self::Elearning
-            | Self::Cbt
-            | Self::Library
-            | Self::PddiktiConnector
-            | Self::Repository
-            | Self::Journal
-            | Self::QualityAssurance
-            | Self::LppmActivities => ModuleAudience::Unit,
-            _ => ModuleAudience::Both,
+            Self::Students
+            | Self::Employees
+            | Self::Academic
+            | Self::Invoicing
+            | Self::Approvals => ModuleTier::Core,
+            _ => ModuleTier::Plugin,
         }
     }
 
@@ -328,6 +356,16 @@ impl ModuleCode {
                 "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI",
                 ModuleCategory::HigherEducation,
             ),
+            Self::Courses => (
+                "Kursus / LKP",
+                "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran",
+                ModuleCategory::Education,
+            ),
+            Self::Federation => (
+                "Federasi Lintas Instance",
+                "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses",
+                ModuleCategory::Governance,
+            ),
         };
 
         ModuleManifest {
@@ -335,19 +373,10 @@ impl ModuleCode {
             name,
             summary,
             category,
+            tier: self.tier(),
             depends_on: self.depends_on(),
         }
     }
-}
-
-/// Ruang kerja tempat sebuah modul masuk akal dipasang.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ModuleAudience {
-    /// Relevan untuk Yayasan (lintas unit) maupun lembaga pendidikan.
-    Both,
-    /// Operasional satu unit pendidikan (akademik, siswa, asrama, kampus).
-    Unit,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -356,10 +385,11 @@ pub struct ModuleManifest {
     pub name: &'static str,
     pub summary: &'static str,
     pub category: ModuleCategory,
+    pub tier: ModuleTier,
     pub depends_on: &'static [ModuleCode],
 }
 
-pub const ALL_MODULES: [ModuleCode; 34] = [
+pub const ALL_MODULES: [ModuleCode; 36] = [
     ModuleCode::Invoicing,
     ModuleCode::Accounting,
     ModuleCode::Expenses,
@@ -389,131 +419,37 @@ pub const ALL_MODULES: [ModuleCode; 34] = [
     ModuleCode::StudentAffairs,
     ModuleCode::Industry,
     ModuleCode::Boarding,
+    ModuleCode::Courses,
     ModuleCode::PddiktiConnector,
     ModuleCode::Repository,
     ModuleCode::Journal,
     ModuleCode::QualityAssurance,
     ModuleCode::LppmActivities,
+    ModuleCode::Federation,
 ];
 
 pub fn all_manifests() -> Vec<ModuleManifest> {
     ALL_MODULES.iter().map(|m| m.manifest()).collect()
 }
 
-/// Resolves transitive dependencies in topological order so prerequisites install first (BR-MOD-01).
-pub fn resolve_install_order(target: ModuleCode) -> Vec<ModuleCode> {
-    fn visit(node: ModuleCode, visited: &mut HashSet<ModuleCode>, out: &mut Vec<ModuleCode>) {
-        if visited.contains(&node) {
-            return;
-        }
-        visited.insert(node);
-        for &dep in node.depends_on() {
-            visit(dep, visited, out);
-        }
-        out.push(node);
-    }
-
-    let mut visited = HashSet::new();
-    let mut order = Vec::new();
-    visit(target, &mut visited, &mut order);
-    order
-}
-
-/// Finds currently enabled modules that depend on `target`, blocking unsafe disablement (BR-MOD-02).
-pub fn find_active_dependents(
-    target: ModuleCode,
-    active_modules: &HashSet<ModuleCode>,
-) -> Vec<ModuleCode> {
-    active_modules
-        .iter()
-        .copied()
-        .filter(|&m| m != target && m.depends_on().contains(&target))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // Prasyarat hanya metadata: tidak ada modul yang dikunci dari pemasangan.
     #[test]
-    fn resolves_payroll_dependencies_in_order() {
-        let order = resolve_install_order(ModuleCode::Payroll);
-        assert!(order.contains(&ModuleCode::Employees));
-        assert!(order.contains(&ModuleCode::Attendance));
-        assert!(order.contains(&ModuleCode::TimeOff));
-        assert!(order.contains(&ModuleCode::Expenses));
-        assert_eq!(order.last(), Some(&ModuleCode::Payroll));
-    }
-
-    #[test]
-    fn invoicing_installs_students_first() {
-        let order = resolve_install_order(ModuleCode::Invoicing);
-        let position = |module: ModuleCode| {
-            order
-                .iter()
-                .position(|&m| m == module)
-                .expect("modul ada di urutan pemasangan")
-        };
-        assert!(position(ModuleCode::Students) < position(ModuleCode::Invoicing));
-    }
-
-    // Setiap prasyarat harus terpasang sebelum modul yang membutuhkannya (BR-MOD-01).
-    #[test]
-    fn every_dependency_precedes_its_dependent() {
+    fn every_module_declares_valid_dependency_codes() {
         for module in ALL_MODULES {
-            let order = resolve_install_order(module);
-            let position = |target: ModuleCode| {
-                order
-                    .iter()
-                    .position(|&m| m == target)
-                    .expect("modul ada di urutan pemasangan")
-            };
-            for &dependency in module.depends_on() {
-                assert!(
-                    position(dependency) < position(module),
-                    "{} harus terpasang sebelum {}",
-                    dependency.as_str(),
-                    module.as_str()
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn blocks_disabling_employees_when_payroll_active() {
-        let active = HashSet::from([
-            ModuleCode::Employees,
-            ModuleCode::Attendance,
-            ModuleCode::TimeOff,
-            ModuleCode::Payroll,
-        ]);
-        let dependents = find_active_dependents(ModuleCode::Employees, &active);
-        assert!(dependents.contains(&ModuleCode::Payroll));
-        assert!(dependents.contains(&ModuleCode::TimeOff));
-    }
-
-    // Modul Yayasan tidak boleh menarik modul unit lewat prasyarat otomatis.
-    #[test]
-    fn foundation_modules_never_pull_unit_modules() {
-        for module in ALL_MODULES {
-            if module.audience() == ModuleAudience::Unit {
-                continue;
-            }
-            for dependency in resolve_install_order(module) {
-                assert_eq!(
-                    dependency.audience(),
-                    ModuleAudience::Both,
-                    "{} menarik modul unit {}",
-                    module.as_str(),
-                    dependency.as_str()
-                );
+            for dependency in module.depends_on() {
+                assert!(ALL_MODULES.contains(dependency));
+                assert_ne!(dependency, &module);
             }
         }
     }
 
     #[test]
     fn parses_all_34_module_codes() {
-        assert_eq!(ALL_MODULES.len(), 34);
+        assert_eq!(ALL_MODULES.len(), 36);
         for m in ALL_MODULES {
             assert_eq!(ModuleCode::parse(m.as_str()), Some(m));
         }

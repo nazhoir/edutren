@@ -1,0 +1,512 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Wallet & Tabungan API",
+    "version": "0.1.0",
+    "description": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "wallet",
+      "description": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
+    }
+  ],
+  "paths": {
+    "/api/v1/portal/wallet": {
+      "get": {
+        "operationId": "get_wallet_portal_wallets",
+        "summary": "portal wallets",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet": {
+      "get": {
+        "operationId": "get_wallet_list",
+        "summary": "list",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_wallet_create",
+        "summary": "create",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/export": {
+      "get": {
+        "operationId": "get_wallet_export_wallets",
+        "summary": "export wallets",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/auto-debit": {
+      "post": {
+        "operationId": "post_wallet_auto_debit",
+        "summary": "auto debit",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/debit": {
+      "post": {
+        "operationId": "post_wallet_debit",
+        "summary": "debit",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/internal-transfer": {
+      "post": {
+        "operationId": "post_wallet_internal_transfer",
+        "summary": "internal transfer",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/limit": {
+      "patch": {
+        "operationId": "patch_wallet_set_limit",
+        "summary": "set limit",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/mandates": {
+      "post": {
+        "operationId": "post_wallet_create_mandate",
+        "summary": "create mandate",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/mandates/{mandate_id}/revoke": {
+      "post": {
+        "operationId": "post_wallet_revoke_mandate",
+        "summary": "revoke mandate",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/pin": {
+      "post": {
+        "operationId": "post_wallet_enroll_pin",
+        "summary": "enroll pin",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/savings": {
+      "post": {
+        "operationId": "post_wallet_create_savings",
+        "summary": "create savings",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/savings/withdrawals": {
+      "get": {
+        "operationId": "get_wallet_list_withdrawals",
+        "summary": "list withdrawals",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/savings/{savings_id}/save": {
+      "post": {
+        "operationId": "post_wallet_save",
+        "summary": "save",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/savings/{savings_id}/withdraw": {
+      "post": {
+        "operationId": "post_wallet_withdraw_savings",
+        "summary": "withdraw savings",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/topup": {
+      "post": {
+        "operationId": "post_wallet_topup",
+        "summary": "topup",
+        "tags": [
+          "wallet"
+        ],
+        "x-postren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "wallet",
+    "version": "0.1.0"
+  }
+}

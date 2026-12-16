@@ -129,8 +129,8 @@ mod unix_install {
     fn ensure_postgres() -> anyhow::Result<()> {
         if Command::new("psql").arg("--version").output().is_err() {
             println!("Memasang PostgreSQL...");
-            run("apt-get", &["update"])?;
-            run(
+            run_cmd("apt-get", &["update"])?;
+            run_cmd(
                 "apt-get",
                 &[
                     "install",
@@ -141,7 +141,7 @@ mod unix_install {
                 ],
             )?;
         }
-        run("systemctl", &["enable", "--now", "postgresql"])?;
+        run_cmd("systemctl", &["enable", "--now", "postgresql"])?;
         Ok(())
     }
 
@@ -174,6 +174,15 @@ POSTREN_MODULE_SOCKET_DIR=/run/postren
 LOCAL_STORAGE_DIR=/var/lib/postren/storage
 # Isi dengan folder rilis artefak, mis. https://artifacts.contoh.id/postren/v0.1.0
 POSTREN_MODULE_ARTIFACT_BASE=
+# Wajib untuk memasang modul: kunci publik Ed25519 publisher (hex). Tanpa ini
+# checksum tanpa tanda tangan ditolak (T-125).
+POSTREN_MODULE_ARTIFACT_PUBLIC_KEY=
+# Versi paket di repositori offline agen (opsional; bawaan: segmen terakhir
+# POSTREN_MODULE_ARTIFACT_BASE).
+POSTREN_MODULE_PACKAGE_VERSION=
+# Kosong = gateway menjalankan modul sendiri; isi untuk menyerahkan unit ke
+# systemd lewat postren-agent (T-304).
+POSTREN_AGENT_SOCKET=
 # Cadangan bootstrap penempatan modul; utamakan halaman Server di dashboard.
 POSTREN_MODULE_NODES=
 ",
@@ -350,10 +359,10 @@ WantedBy=multi-user.target
     }
 
     fn systemctl(args: &[&str]) -> anyhow::Result<()> {
-        run("systemctl", args)
+        run_cmd("systemctl", args)
     }
 
-    fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
+    fn run_cmd(program: &str, args: &[&str]) -> anyhow::Result<()> {
         let status = Command::new(program).args(args).status()?;
         if !status.success() {
             anyhow::bail!("{program} {} gagal ({status})", args.join(" "));

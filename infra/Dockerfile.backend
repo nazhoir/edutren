@@ -11,6 +11,8 @@ COPY backend/crates crates
 COPY backend/bins bins
 COPY backend/services services
 COPY backend/migrations migrations
+# Anggota workspace (tests/authz, tests/tenant) wajib ada agar manifest workspace valid.
+COPY backend/tests tests
 
 RUN cargo build --release --bin postren-server
 

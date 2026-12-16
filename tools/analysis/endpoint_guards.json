@@ -1,103 +1,151 @@
 {
+  "DELETE /academic/report-periods/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /api/v1/rows/{module}/{table}/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /students/{id}/guardians": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /academic/report-periods/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /api/v1/rows/{module}/{table}/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /inventory/items/{id}/price": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /payroll/payslips/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /wallet/{id}/limit": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/curricula": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/grade-components": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/grade-components/{id}/scores": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/grade-levels": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/periods": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/periods/{id}/activate": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/report-cards": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/report-cards/{id}/dispensations": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /academic/report-periods": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /academic/report-templates": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/schedules": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/schedules/{id}/substitutions": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/specializations": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/study-groups": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /academic/study-groups/{id}/members": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /academic/teaching-assignments": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /accounting/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /accounting/accounts": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /accounting/budgets": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /accounting/journals": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /accounting/journals/{id}/reverse": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /accounting/mappings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /api/v1/rows/{module}/{table}": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /appraisals/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /appraisals/cycles": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /appraisals/records": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /approvals/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /approvals/categories": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /approvals/{id}/cancel": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /approvals/{id}/decide": {
     "role": "STEP",
@@ -109,471 +157,563 @@
   },
   "POST /assets/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /assets/loans/{id}/return": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /assets/{id}/loans": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /assets/{id}/tickets": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /attendance/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /attendance/fingerprint": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /blog/categories": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /blog/posts": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /blog/posts/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/dormitories": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/health-visits": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/leave-permits": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/leave-permits/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/placements": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/placements/{id}/checkout": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /boarding/tahfidz": {
     "role": "ROLE",
-    "audit": false
-  },
-  "POST /cbt/attempts/{id}/anti-cheat": {
-    "role": "ROLE",
-    "audit": false
-  },
-  "POST /cbt/attempts/{id}/submit": {
-    "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/banks": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/banks/{id}/questions": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/exams": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/exams/{id}/sessions": {
     "role": "ROLE",
-    "audit": false
-  },
-  "POST /cbt/sessions/{id}/attempts": {
-    "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/sessions/{id}/proctor-report": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /cbt/sessions/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /counseling/cases": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /counseling/cases/{id}/access": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /counseling/home-visits": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /counseling/interests": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /counseling/sessions": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /counseling/sessions/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /counseling/summons": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /courses/assessments": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/batches": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/certificates": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/enrollments": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/programs": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /elearning/courses": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /elearning/courses/{id}/announcements": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /elearning/courses/{id}/assignments": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /elearning/courses/{id}/enroll": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /elearning/courses/{id}/lessons": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /elearning/courses/{id}/quizzes": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /employees/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /employees/{id}/sk": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /expenses/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /expenses/{id}/pay": {
     "role": "ROLE",
     "audit": true
   },
+  "POST /federation/grants": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /federation/grants/{id}/revoke": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /federation/peers": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /federation/peers/{id}/revoke": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /federation/peers/{id}/rotate": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /federation/pull": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /higher_ed/bap": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/concentrations": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/faculties": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/kkn/batches": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/kkn/groups": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/kkn/logs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/krs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/krs/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/mbkm": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/mbkm/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/study-programs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/theses": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/theses/{id}/stage": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /higher_ed/yudisium": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /id_cards/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /id_cards/templates": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /id_cards/{id}/revoke": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /industry/bkk-jobs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /industry/journals/{id}/validate": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /industry/partners": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /industry/placements": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /industry/placements/{id}/journals": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /inventory/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /inventory/items": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /inventory/items/{id}/adjust": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /inventory/warehouses": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /invoicing/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /invoicing/parent-invoices": {
+    "role": "-",
+    "audit": true
+  },
+  "POST /invoicing/parent-invoices/{id}/pay": {
+    "role": "-",
+    "audit": true
+  },
+  "POST /invoicing/{id}/credit-notes": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/{id}/gateway-charge": {
+    "role": "-",
+    "audit": true
   },
   "POST /invoicing/{id}/pay": {
     "role": "ROLE",
     "audit": true
   },
+  "POST /invoicing/{id}/void": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /journal/journals": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /journal/journals/{id}/issues": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /journal/submissions": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /journal/submissions/{id}/reviews": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /journal/submissions/{id}/reviews/{review_id}/complete": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /journal/submissions/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /letters/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /letters/{id}/sign": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/books": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/books/{id}/copies": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/circulations": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/circulations/{id}/return": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/ebooks": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /library/ebooks/{id}/read": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/activities": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/activities/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/bkd": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/grants": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/grants/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /lppm/outputs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /payroll/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /payroll/rates": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /payroll/runs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /payroll/runs/{id}/calculate": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /payroll/runs/{id}/payslips": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /payroll/runs/{id}/post": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /pddikti/configs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /pddikti/jobs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /pddikti/jobs/csv": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /pddikti/jobs/{id}/dispatch": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /pddikti/mappings": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /portal/cbt/attempts/{id}/anti-cheat": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/cbt/attempts/{id}/submit": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/cbt/sessions/{id}/attempts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/counseling/requests": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/student_affairs/evote/elections/{id}/ballots": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /pos/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
-  "POST /public/sign/verify/{id}/check-file": {
+  "POST /pos/{id}/void": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /public/federation/{dataset}": {
     "role": "-",
-    "audit": false
+    "audit": true
   },
   "POST /qa/accreditations": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/accreditations/{id}/lkps/{table_code}/generate": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/accreditations/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/cycles": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/cycles/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/findings": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/findings/{id}/ptk": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/findings/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/ptk/{id}/verify": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/rtm": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /qa/standards": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /recruitment/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /recruitment/{id}/convert": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /recruitment/{id}/stage": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /repository/items": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /repository/items/from-thesis/{thesis_id}": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /repository/items/{id}/files": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /repository/items/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /sign/": {
     "role": "ROLE",
@@ -585,134 +725,146 @@
   },
   "POST /student_affairs/discipline-points": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/evote/elections": {
     "role": "ROLE",
-    "audit": false
-  },
-  "POST /student_affairs/evote/elections/{id}/ballots": {
-    "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/evote/elections/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/evote/elections/{id}/voters": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/extracurriculars": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/orgs": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /student_affairs/warning-letters": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /students/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /students/import": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /students/{id}/guardians": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /teaching_modules/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /teaching_modules/{id}/approve": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /teaching_modules/{id}/publish": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /teaching_modules/{id}/submit": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /time_off/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /time_off/balances": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /time_off/requests": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /time_off/requests/{id}/decide": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/auto-debit": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/debit": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/internal-transfer": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "POST /wallet/{id}/mandates": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /wallet/{id}/mandates/{mandate_id}/revoke": {
+    "role": "ROLE",
+    "audit": true
   },
   "POST /wallet/{id}/pin": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/savings": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/savings/{savings_id}/save": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/savings/{savings_id}/withdraw": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /wallet/{id}/topup": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/pages/{id}/blocks": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/pages/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/websites": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/websites/{id}/domain": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/websites/{id}/pages": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
   },
   "POST /website/websites/{id}/status": {
     "role": "ROLE",
-    "audit": false
+    "audit": true
+  },
+  "PUT /academic/teaching-assignments/{id}/members": {
+    "role": "ROLE",
+    "audit": true
   }
 }

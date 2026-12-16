@@ -1,5 +1,5 @@
 use axum::{
-    extract::{FromRequestParts, Request, State},
+    extract::{FromRequestParts, OptionalFromRequestParts, Request, State},
     http::{HeaderMap, request::Parts},
     middleware::Next,
     response::Response,
@@ -220,7 +220,6 @@ fn decode_access_claims(config: &crate::config::AppConfig, token: &str) -> Optio
 
 impl FromRequestParts<AppState> for AuthContext {
     type Rejection = AppError;
-
     async fn from_request_parts(
         parts: &mut Parts,
         state: &AppState,
@@ -236,6 +235,45 @@ impl FromRequestParts<AppState> for AuthContext {
         let token = auth_header.strip_prefix("Bearer ").ok_or_else(|| {
             AppError::unauthorized("INVALID_AUTH_SCHEME", "Format Authorization harus Bearer.")
         })?;
+
+        // T-244: kunci API akun layanan (`pk_...`) diautentikasi lewat hash di
+        // database, bukan JWT. Izin mengikuti peran akun (tanpa hak admin).
+        if token.starts_with("pk_") {
+            let identity = crate::service_accounts::authenticate(&state.pool, token)
+                .await
+                .ok_or_else(|| {
+                    AppError::unauthorized(
+                        "API_KEY_INVALID",
+                        "Kunci API tidak valid, sudah dicabut, atau kedaluwarsa.",
+                    )
+                })?;
+            let (ctx_type, foundation_id, institution_id) = match identity.scope_type {
+                ContextScopeType::Foundation => (
+                    Some(ContextScopeType::Foundation),
+                    Some(identity.scope_id),
+                    None,
+                ),
+                _ => (
+                    Some(ContextScopeType::Institution),
+                    None,
+                    Some(identity.scope_id),
+                ),
+            };
+            return Ok(Self {
+                user_id: identity.account_id,
+                ctx_type,
+                ctx_id: Some(identity.scope_id),
+                foundation_id,
+                institution_id,
+                role_code: Some(identity.role_code),
+                is_superadmin: false,
+                token_version: 0,
+                client_platform: ClientPlatform::from_headers(&parts.headers),
+                brand_app_id: None,
+                client_ip: None,
+                user_agent: None,
+            });
+        }
 
         let claims = decode_access_claims(&state.config, token).ok_or_else(|| {
             AppError::unauthorized(
@@ -333,7 +371,40 @@ impl FromRequestParts<AppState> for AuthContext {
             }
         }
 
+        // T-231: token hanya sah pada domain milik ruang kerjanya. Host tak
+        // dikenal (IP, localhost, domain API) tidak mengikat konteks.
+        if let Some(host) = parts
+            .headers
+            .get(axum::http::header::HOST)
+            .and_then(|v| v.to_str().ok())
+            && let Some(binding) = crate::domains::resolve(state, host, parts.uri.path()).await?
+            && !binding.permits(ctx.foundation_id, ctx.institution_id, ctx.is_superadmin)
+        {
+            return Err(AppError::forbidden(
+                "HOST_CONTEXT_MISMATCH",
+                Some("NFR-SEC-02"),
+                "Token ini tidak berlaku pada domain ruang kerja tersebut.",
+            ));
+        }
+
         Ok(ctx)
+    }
+}
+
+/// T-246: sebagian handler MFA menerima sesi aktif *atau* tantangan login, jadi
+/// autentikasi opsional diperlukan tanpa menggandakan pemeriksaan token.
+impl OptionalFromRequestParts<AppState> for AuthContext {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        Ok(
+            <Self as FromRequestParts<AppState>>::from_request_parts(parts, state)
+                .await
+                .ok(),
+        )
     }
 }
 
@@ -513,6 +584,45 @@ pub async fn load_entitlement(
     Ok(ent)
 }
 
+/// Pemeriksaan akses modul berdasarkan kode mentah (T-217: modul dinamis dari
+/// paket tidak punya varian `ModuleCode`). Dipakai guard statis dan dispatcher
+/// rute dinamis.
+pub async fn authorize_module(
+    state: &AppState,
+    auth: &AuthContext,
+    audience: RouteAudience,
+    module: &str,
+) -> Result<(), AppError> {
+    if !audience.admits(auth) {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Konteks wali atau siswa tidak dapat mengakses rute staf.",
+        ));
+    }
+
+    if has_restricted_role(auth) {
+        return Err(AppError::forbidden(
+            "MODULE_ACCESS_RESTRICTED",
+            Some("FR-CORE-01"),
+            "Akun pendaftaran hanya dapat mengakses layanan PPDB/PSB. Minta admin menaikkan peran Anda.",
+        ));
+    }
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
+    if !enabled.contains(module) {
+        return Err(AppError::forbidden(
+            "MODULE_NOT_ENABLED",
+            Some("NFR-SEC-02"),
+            format!(
+                "Modul '{module}' belum diaktifkan pada ruang kerja ini. Aktifkan melalui menu Apps."
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Middleware helper that protects any module's routes by checking L1 Moka cache (NFR-SEC-02).
 pub async fn module_guard(
     State(state): State<AppState>,
@@ -522,61 +632,11 @@ pub async fn module_guard(
     req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    if !audience.admits(&auth) {
-        return Err(AppError::forbidden(
-            "ROLE_NOT_ALLOWED",
-            Some("FR-CORE-01"),
-            "Konteks wali atau siswa tidak dapat mengakses rute staf.",
-        ));
-    }
-
-    if has_restricted_role(&auth) {
-        return Err(AppError::forbidden(
-            "MODULE_ACCESS_RESTRICTED",
-            Some("FR-CORE-01"),
-            "Akun pendaftaran hanya dapat mengakses layanan PPDB/PSB. Minta admin menaikkan peran Anda.",
-        ));
-    }
-
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let enabled = state
-        .modules
-        .get_enabled_modules(scope_type, scope_id)
-        .await?;
-
-    if !enabled.contains(&module) {
-        return Err(AppError::forbidden(
-            "MODULE_NOT_ENABLED",
-            Some("NFR-SEC-02"),
-            format!(
-                "Modul '{}' belum diaktifkan pada ruang kerja ini. Aktifkan melalui menu Apps.",
-                module.as_str()
-            ),
-        ));
-    }
-
-    // Ruang kerja lama bisa punya modul aktif tanpa prasyarat (data pra-BR-MOD-01).
-    // Jangan menulis saat GET: laporkan prasyarat yang kurang agar admin memperbaiki.
-    let missing: Vec<&str> = module
-        .depends_on()
-        .iter()
-        .filter(|dependency| !enabled.contains(dependency))
-        .map(|dependency| dependency.as_str())
-        .collect();
-    if !missing.is_empty() {
-        return Err(AppError::bad_request(
-            "MODULE_DEPENDENCY_MISSING",
-            format!(
-                "Modul '{}' membutuhkan modul: {}. Aktifkan prasyaratnya terlebih dahulu.",
-                module.as_str(),
-                missing.join(", ")
-            ),
-        ));
-    }
-
+    authorize_module(&state, &auth, audience, module.as_str()).await?;
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
-    Ok(next.run(req).await)
+    // T-070: setiap endpoint tulis modul tercatat di `core_audit_logs`.
+    Ok(crate::write_audit::audit_write(&state, &auth, module.as_str(), req, next).await)
 }
 
 #[cfg(test)]

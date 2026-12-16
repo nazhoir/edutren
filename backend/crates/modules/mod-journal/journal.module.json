@@ -1,0 +1,115 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "journal",
+  "name": {
+    "id": "Portal Jurnal Ilmiah"
+  },
+  "summary": {
+    "id": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "repository"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "journal",
+    "service": "mod-journal",
+    "routes": [
+      {
+        "prefix": "journal",
+        "guard": "journal"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_journal",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "jrn_issues",
+        "pii": "none"
+      },
+      {
+        "name": "jrn_journals",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "jrn_peer_reviews",
+        "pii": "none"
+      },
+      {
+        "name": "jrn_submissions",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "jrn_journals"
+      ]
+    },
+    "legacy_prefix": "jrn_"
+  },
+  "contracts": {
+    "api": "api/journal.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "journal.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "journal.publish",
+      "description": "Menerbitkan konten publik modul."
+    },
+    {
+      "key": "journal.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "journal.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

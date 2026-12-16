@@ -64,3 +64,84 @@ impl<T: Serialize> PaginatedResponse<T> {
         }
     }
 }
+
+/// Standar query daftar lintas modul untuk UI berbasis skema (ACT-02).
+#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+pub struct ListQuery {
+    pub q: Option<String>,
+    pub sort: Option<String>,
+    pub dir: Option<String>,
+    pub archived: Option<bool>,
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+}
+
+impl ListQuery {
+    pub fn clamped_limit(&self) -> i64 {
+        self.limit.unwrap_or(50).clamp(1, 200)
+    }
+
+    pub fn is_desc(&self) -> bool {
+        self.dir
+            .as_deref()
+            .is_some_and(|d| d.eq_ignore_ascii_case("desc"))
+    }
+}
+
+/// Pembungkus hasil tulis: langsung diterapkan (`200`/`201`) atau tertahan
+/// kebijakan persetujuan CRUD berjenjang (`202 Accepted`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PendingChangeDto {
+    pub pending: bool,
+    pub request_id: Uuid,
+    pub message: String,
+    pub required_steps: usize,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BulkResultDto {
+    pub succeeded: usize,
+    pub failed: usize,
+    pub queued: usize,
+    pub errors: Vec<BulkRowErrorDto>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BulkRowErrorDto {
+    pub row: usize,
+    pub message: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_query_defaults_and_clamps() {
+        let q = ListQuery::default();
+        assert_eq!(q.clamped_limit(), 50);
+        assert!(!q.is_desc());
+
+        let q2 = ListQuery {
+            limit: Some(999),
+            dir: Some("DESC".into()),
+            ..Default::default()
+        };
+        assert_eq!(q2.clamped_limit(), 200);
+        assert!(q2.is_desc());
+    }
+
+    #[test]
+    fn pending_change_serializes_expected_shape() {
+        let id = Uuid::now_v7();
+        let dto = PendingChangeDto {
+            pending: true,
+            request_id: id,
+            message: "Menunggu 2 langkah persetujuan".into(),
+            required_steps: 2,
+        };
+        let v = serde_json::to_value(dto).expect("serialize");
+        assert_eq!(v["pending"], true);
+        assert_eq!(v["required_steps"], 2);
+    }
+}

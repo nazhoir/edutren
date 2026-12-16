@@ -5,7 +5,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -128,11 +128,13 @@ pub async fn list_standards(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<StandardRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, StandardRow>(
         r#"
         SELECT id, doc_type, title, version, file_key, approved_on, created_at
-        FROM qa_spmi_standards
+        FROM m_quality_assurance.qa_spmi_standards
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY doc_type, title LIMIT 200
         "#,
@@ -179,7 +181,7 @@ pub async fn create_standard(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO qa_spmi_standards
+        INSERT INTO m_quality_assurance.qa_spmi_standards
             (id, scope_type, scope_id, doc_type, title, version, file_key, approved_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, doc_type, title, version) DO NOTHING
@@ -205,7 +207,7 @@ pub async fn create_standard(
     let row = sqlx::query_as::<_, StandardRow>(
         r#"
         SELECT id, doc_type, title, version, file_key, approved_on, created_at
-        FROM qa_spmi_standards WHERE id = $1
+        FROM m_quality_assurance.qa_spmi_standards WHERE id = $1
         "#,
     )
     .bind(id)
@@ -242,11 +244,13 @@ pub async fn list_cycles(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CycleRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
-        FROM qa_ami_cycles
+        FROM m_quality_assurance.qa_ami_cycles
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY starts_on DESC LIMIT 100
         "#,
@@ -286,7 +290,7 @@ pub async fn create_cycle(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO qa_ami_cycles (id, scope_type, scope_id, name, starts_on, ends_on)
+        INSERT INTO m_quality_assurance.qa_ami_cycles (id, scope_type, scope_id, name, starts_on, ends_on)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -301,7 +305,7 @@ pub async fn create_cycle(
     let row = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
-        FROM qa_ami_cycles WHERE id = $1
+        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1
         "#,
     )
     .bind(id)
@@ -325,7 +329,7 @@ pub async fn set_cycle_status(
     let status = allowed(&req.status, &["PLANNED", "RUNNING", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE qa_ami_cycles SET status = $1
+        "UPDATE m_quality_assurance.qa_ami_cycles SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -340,7 +344,7 @@ pub async fn set_cycle_status(
     let row = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
-        FROM qa_ami_cycles WHERE id = $1
+        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1
         "#,
     )
     .bind(id)
@@ -390,9 +394,11 @@ pub async fn list_findings(
     auth: AuthContext,
     Query(query): Query<CycleQuery>,
 ) -> Result<Json<ApiResponse<Vec<FindingRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {FINDING_COLUMNS} FROM qa_ami_findings
+        "SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR cycle_id = $3)
          ORDER BY created_at DESC LIMIT 300"
@@ -424,7 +430,7 @@ pub async fn create_finding(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "qa_ami_cycles",
+        "m_quality_assurance.qa_ami_cycles",
         req.cycle_id,
         scope_type.as_str(),
         scope_id,
@@ -436,7 +442,7 @@ pub async fn create_finding(
     if let Some(standard_id) = req.standard_id
         && !in_scope(
             &state,
-            "qa_spmi_standards",
+            "m_quality_assurance.qa_spmi_standards",
             standard_id,
             scope_type.as_str(),
             scope_id,
@@ -451,7 +457,7 @@ pub async fn create_finding(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO qa_ami_findings
+        INSERT INTO m_quality_assurance.qa_ami_findings
             (id, scope_type, scope_id, cycle_id, standard_id, finding_type, description, root_cause)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -466,7 +472,8 @@ pub async fn create_finding(
     .bind(optional_text(req.root_cause.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {FINDING_COLUMNS} FROM qa_ami_findings WHERE id = $1");
+    let sql =
+        format!("SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1");
     let row = sqlx::query_as::<_, FindingRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -484,7 +491,7 @@ pub async fn set_finding_status(
     let status = allowed(&req.status, &["OPEN", "IN_PROGRESS", "CLOSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE qa_ami_findings SET status = $1
+        "UPDATE m_quality_assurance.qa_ami_findings SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -496,7 +503,8 @@ pub async fn set_finding_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_finding());
     }
-    let sql = format!("SELECT {FINDING_COLUMNS} FROM qa_ami_findings WHERE id = $1");
+    let sql =
+        format!("SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1");
     let row = sqlx::query_as::<_, FindingRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -536,9 +544,11 @@ pub async fn list_ptk(
     auth: AuthContext,
     Path(finding_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<PtkRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {PTK_COLUMNS} FROM qa_ptk_actions
+        "SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions
          WHERE finding_id = $1 AND scope_type = $2 AND scope_id = $3
          ORDER BY created_at LIMIT 100"
     );
@@ -569,7 +579,7 @@ pub async fn create_ptk(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "qa_ami_findings",
+        "m_quality_assurance.qa_ami_findings",
         finding_id,
         scope_type.as_str(),
         scope_id,
@@ -581,7 +591,7 @@ pub async fn create_ptk(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO qa_ptk_actions (id, scope_type, scope_id, finding_id, action, evidence_key)
+        INSERT INTO m_quality_assurance.qa_ptk_actions (id, scope_type, scope_id, finding_id, action, evidence_key)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -593,7 +603,7 @@ pub async fn create_ptk(
     .bind(optional_text(req.evidence_key.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {PTK_COLUMNS} FROM qa_ptk_actions WHERE id = $1");
+    let sql = format!("SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1");
     let row = sqlx::query_as::<_, PtkRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -623,7 +633,7 @@ pub async fn verify_ptk(
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE qa_ptk_actions
+        "UPDATE m_quality_assurance.qa_ptk_actions
          SET verified_at = NOW(), verified_by = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND verified_at IS NULL",
     )
@@ -640,7 +650,7 @@ pub async fn verify_ptk(
             "Tindakan tidak ditemukan atau sudah diverifikasi.",
         ));
     }
-    let sql = format!("SELECT {PTK_COLUMNS} FROM qa_ptk_actions WHERE id = $1");
+    let sql = format!("SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1");
     let row = sqlx::query_as::<_, PtkRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -670,11 +680,13 @@ pub async fn list_rtm(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<RtmRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, RtmRow>(
         r#"
         SELECT id, cycle_id, held_on, minutes, attendees, created_at
-        FROM qa_rtm_minutes
+        FROM m_quality_assurance.qa_rtm_minutes
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY held_on DESC LIMIT 100
         "#,
@@ -705,7 +717,7 @@ pub async fn create_rtm(
     if let Some(cycle_id) = req.cycle_id
         && !in_scope(
             &state,
-            "qa_ami_cycles",
+            "m_quality_assurance.qa_ami_cycles",
             cycle_id,
             scope_type.as_str(),
             scope_id,
@@ -717,7 +729,7 @@ pub async fn create_rtm(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO qa_rtm_minutes (id, scope_type, scope_id, cycle_id, held_on, minutes, attendees)
+        INSERT INTO m_quality_assurance.qa_rtm_minutes (id, scope_type, scope_id, cycle_id, held_on, minutes, attendees)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         "#,
     )
@@ -733,7 +745,7 @@ pub async fn create_rtm(
     let row = sqlx::query_as::<_, RtmRow>(
         r#"
         SELECT id, cycle_id, held_on, minutes, attendees, created_at
-        FROM qa_rtm_minutes WHERE id = $1
+        FROM m_quality_assurance.qa_rtm_minutes WHERE id = $1
         "#,
     )
     .bind(id)
@@ -764,9 +776,11 @@ pub async fn list_accreditations(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AccreditationRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {ACCREDITATION_COLUMNS} FROM qa_spme_accreditations
+        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC LIMIT 50"
     );
     let rows = sqlx::query_as::<_, AccreditationRow>(&sql)
@@ -792,7 +806,7 @@ pub async fn create_accreditation(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO qa_spme_accreditations (id, scope_type, scope_id, instrument)
+        INSERT INTO m_quality_assurance.qa_spme_accreditations (id, scope_type, scope_id, instrument)
         VALUES ($1, $2, $3, $4)
         "#,
     )
@@ -802,7 +816,9 @@ pub async fn create_accreditation(
     .bind(instrument)
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {ACCREDITATION_COLUMNS} FROM qa_spme_accreditations WHERE id = $1");
+    let sql = format!(
+        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1"
+    );
     let row = sqlx::query_as::<_, AccreditationRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -820,7 +836,7 @@ pub async fn set_accreditation_status(
     let status = allowed(&req.status, &["DRAFT", "SUBMITTED", "ASSESSED"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE qa_spme_accreditations SET status = $1
+        "UPDATE m_quality_assurance.qa_spme_accreditations SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -832,7 +848,9 @@ pub async fn set_accreditation_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_accreditation());
     }
-    let sql = format!("SELECT {ACCREDITATION_COLUMNS} FROM qa_spme_accreditations WHERE id = $1");
+    let sql = format!(
+        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1"
+    );
     let row = sqlx::query_as::<_, AccreditationRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -880,17 +898,17 @@ pub async fn generate_lkps(
         "table_code",
     )?;
     let (table, source) = match code {
-        "STUDENTS" => ("mod_students", "students"),
-        "EMPLOYEES" => ("mod_employees", "employees"),
-        "GRANTS" => ("lppm_grants", "lppm_activities"),
-        "THESES" => ("pt_theses", "academic"),
-        "PUBLICATIONS" => ("lppm_outputs_hki", "lppm_activities"),
-        _ => ("lms_courses", "elearning"),
+        "STUDENTS" => ("m_students.mod_students", "students"),
+        "EMPLOYEES" => ("m_employees.mod_employees", "employees"),
+        "GRANTS" => ("m_lppm_activities.lppm_grants", "lppm_activities"),
+        "THESES" => ("m_academic.pt_theses", "academic"),
+        "PUBLICATIONS" => ("m_lppm_activities.lppm_outputs_hki", "lppm_activities"),
+        _ => ("m_elearning.lms_courses", "elearning"),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "qa_spme_accreditations",
+        "m_quality_assurance.qa_spme_accreditations",
         id,
         scope_type.as_str(),
         scope_id,
@@ -911,7 +929,7 @@ pub async fn generate_lkps(
     let sources = json!([source]);
     let row = sqlx::query_as::<_, LkpsRow>(&format!(
         r#"
-        INSERT INTO qa_lkps_snapshots
+        INSERT INTO m_quality_assurance.qa_lkps_snapshots
             (id, scope_type, scope_id, accreditation_id, table_code, payload, source_modules)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (accreditation_id, table_code) DO UPDATE
@@ -965,9 +983,11 @@ pub async fn list_grants(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<GrantRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {GRANT_COLUMNS} FROM lppm_grants
+        "SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY created_at DESC LIMIT 200"
     );
@@ -1006,7 +1026,7 @@ pub async fn create_grant(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "mod_employees",
+        "m_employees.mod_employees",
         req.leader_employee_id,
         scope_type.as_str(),
         scope_id,
@@ -1039,7 +1059,7 @@ pub async fn create_grant(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lppm_grants
+        INSERT INTO m_lppm_activities.lppm_grants
             (id, scope_type, scope_id, title, scheme, leader_employee_id, members,
              budget, starts_on, ends_on)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10)
@@ -1057,7 +1077,7 @@ pub async fn create_grant(
     .bind(ends_on)
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {GRANT_COLUMNS} FROM lppm_grants WHERE id = $1");
+    let sql = format!("SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1");
     let row = sqlx::query_as::<_, GrantRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1093,7 +1113,7 @@ pub async fn set_grant_status(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE lppm_grants
+        "UPDATE m_lppm_activities.lppm_grants
          SET status = $1, review_note = COALESCE($2, review_note)
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
     )
@@ -1107,7 +1127,7 @@ pub async fn set_grant_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_grant());
     }
-    let sql = format!("SELECT {GRANT_COLUMNS} FROM lppm_grants WHERE id = $1");
+    let sql = format!("SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1");
     let row = sqlx::query_as::<_, GrantRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1148,11 +1168,13 @@ pub async fn list_outputs(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<OutputRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, OutputRow>(
         r#"
         SELECT id, grant_id, output_type, title, identifier, published_on, evidence_key, created_at
-        FROM lppm_outputs_hki
+        FROM m_lppm_activities.lppm_outputs_hki
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 300
         "#,
@@ -1187,7 +1209,7 @@ pub async fn create_output(
     if let Some(grant_id) = req.grant_id
         && !in_scope(
             &state,
-            "lppm_grants",
+            "m_lppm_activities.lppm_grants",
             grant_id,
             scope_type.as_str(),
             scope_id,
@@ -1203,7 +1225,7 @@ pub async fn create_output(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lppm_outputs_hki
+        INSERT INTO m_lppm_activities.lppm_outputs_hki
             (id, scope_type, scope_id, grant_id, output_type, title, identifier, published_on, evidence_key)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
@@ -1222,7 +1244,7 @@ pub async fn create_output(
     let row = sqlx::query_as::<_, OutputRow>(
         r#"
         SELECT id, grant_id, output_type, title, identifier, published_on, evidence_key, created_at
-        FROM lppm_outputs_hki WHERE id = $1
+        FROM m_lppm_activities.lppm_outputs_hki WHERE id = $1
         "#,
     )
     .bind(id)
@@ -1272,9 +1294,11 @@ pub async fn list_bkd(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BkdRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {BKD_COLUMNS} FROM lppm_bkd_summaries
+        "SELECT {BKD_COLUMNS} FROM m_lppm_activities.lppm_bkd_summaries
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY period_label DESC, employee_id LIMIT 200"
     );
@@ -1307,7 +1331,7 @@ pub async fn upsert_bkd(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state,
-        "mod_employees",
+        "m_employees.mod_employees",
         req.employee_id,
         scope_type.as_str(),
         scope_id,
@@ -1329,7 +1353,7 @@ pub async fn upsert_bkd(
     });
     let row = sqlx::query_as::<_, BkdRow>(&format!(
         r#"
-        INSERT INTO lppm_bkd_summaries
+        INSERT INTO m_lppm_activities.lppm_bkd_summaries
             (id, scope_type, scope_id, employee_id, period_label,
              pendidikan_sks, penelitian_sks, pengabdian_sks, penunjang_sks, sister_payload)
         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8::numeric, $9::numeric, $10)
@@ -1385,9 +1409,11 @@ pub async fn list_activities(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ActivityRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {ACTIVITY_COLUMNS} FROM lppm_campus_activities
+        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY activity_date DESC LIMIT 200"
     );
@@ -1427,7 +1453,7 @@ pub async fn create_activity(
     if let Some(standard_id) = req.evidence_standard_id
         && !in_scope(
             &state,
-            "qa_spmi_standards",
+            "m_quality_assurance.qa_spmi_standards",
             standard_id,
             scope_type.as_str(),
             scope_id,
@@ -1442,7 +1468,7 @@ pub async fn create_activity(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO lppm_campus_activities
+        INSERT INTO m_lppm_activities.lppm_campus_activities
             (id, scope_type, scope_id, title, activity_date, budget, photo_key, evidence_standard_id)
         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8)
         "#,
@@ -1457,7 +1483,9 @@ pub async fn create_activity(
     .bind(req.evidence_standard_id)
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {ACTIVITY_COLUMNS} FROM lppm_campus_activities WHERE id = $1");
+    let sql = format!(
+        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1"
+    );
     let row = sqlx::query_as::<_, ActivityRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -1475,7 +1503,7 @@ pub async fn set_activity_status(
     let status = allowed(&req.status, &["PROPOSED", "APPROVED", "DONE"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE lppm_campus_activities SET status = $1
+        "UPDATE m_lppm_activities.lppm_campus_activities SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -1490,7 +1518,9 @@ pub async fn set_activity_status(
             "Kegiatan tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {ACTIVITY_COLUMNS} FROM lppm_campus_activities WHERE id = $1");
+    let sql = format!(
+        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1"
+    );
     let row = sqlx::query_as::<_, ActivityRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)

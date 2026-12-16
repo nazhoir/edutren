@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://postren.id/schemas/events/approvals/approval-envelope/1.json",
+  "title": "ApprovalEnvelope v1",
+  "description": "Amplop event keputusan approval di core_integration_outbox (T-203). Nama event: approvals.request.submitted.v1 dan approvals.request.decided.v1.",
+  "type": "object",
+  "required": ["module", "entity_id", "requester_id", "stage"],
+  "additionalProperties": true,
+  "properties": {
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,39}$",
+      "description": "Kode modul sumber permintaan, mis. expenses."
+    },
+    "entity_id": { "type": "string", "format": "uuid" },
+    "requester_id": { "type": "string", "format": "uuid" },
+    "stage": {
+      "type": "string",
+      "description": "Tahap keputusan terakhir, mis. REVIEW, APPROVED, REJECTED."
+    },
+    "decision": { "type": ["string", "null"] },
+    "note": { "type": ["string", "null"] },
+    "foundation_id": { "type": ["string", "null"], "format": "uuid" },
+    "institution_id": { "type": ["string", "null"], "format": "uuid" }
+  }
+}

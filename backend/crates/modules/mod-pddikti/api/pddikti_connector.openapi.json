@@ -1,0 +1,298 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Konektor Neo Feeder API",
+    "version": "0.1.0",
+    "description": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "pddikti_connector",
+      "description": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+    }
+  ],
+  "paths": {
+    "/api/v1/pddikti/configs": {
+      "get": {
+        "operationId": "get_pddikti_connector_list_configs",
+        "summary": "list configs",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_pddikti_connector_create_config",
+        "summary": "create config",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pddikti/jobs": {
+      "get": {
+        "operationId": "get_pddikti_connector_list_jobs",
+        "summary": "list jobs",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_pddikti_connector_create_job",
+        "summary": "create job",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pddikti/jobs/csv": {
+      "post": {
+        "operationId": "post_pddikti_connector_create_job_csv",
+        "summary": "create job csv",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pddikti/jobs/{id}": {
+      "get": {
+        "operationId": "get_pddikti_connector_get_job",
+        "summary": "get job",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pddikti/jobs/{id}/dispatch": {
+      "post": {
+        "operationId": "post_pddikti_connector_dispatch_job",
+        "summary": "dispatch job",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pddikti/mappings": {
+      "get": {
+        "operationId": "get_pddikti_connector_list_mappings",
+        "summary": "list mappings",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_pddikti_connector_create_mapping",
+        "summary": "create mapping",
+        "tags": [
+          "pddikti_connector"
+        ],
+        "x-postren-module": "pddikti_connector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-postren-permission": "pddikti_connector.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-postren-manifest": {
+    "id": "pddikti_connector",
+    "version": "0.1.0"
+  }
+}

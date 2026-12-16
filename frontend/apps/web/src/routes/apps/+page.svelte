@@ -1,47 +1,86 @@
 <script lang="ts">
+	// Katalog modul aplikasi nyata — selaras penuh dengan `/demo/admin/catalog` (`lib/demo/pages/admin/ModuleCatalog.svelte`).
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { type AppCatalogItem, PostrenApiError } from "@postren/api-client";
-	import { EmptyState, ErrorState, LoadingState } from "@postren/ui";
+	import {
+		type AppCatalogItem,
+		type ModuleBundle,
+		type ModuleGroup,
+		type ModuleOperation,
+		type ModuleOperationPreview,
+		PostrenApiError,
+	} from "@postren/api-client";
+	import { moduleAllowedInContext } from "../../lib/app/liveNav";
+	import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
+	import { dependents, MODULES, moduleByCode, prerequisites, type RegisteredModule } from "../../lib/demo/modules/registry";
+	import Banner from "../../lib/demo/ui/Banner.svelte";
+	import Button from "../../lib/demo/ui/Button.svelte";
+	import Dialog from "../../lib/demo/ui/Dialog.svelte";
+	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
+	import Icon from "../../lib/demo/ui/Icon.svelte";
+	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
+	import StatusBadge from "../../lib/demo/ui/StatusBadge.svelte";
+	import Tabs from "../../lib/demo/ui/Tabs.svelte";
 	import { session } from "#lib";
 
-	let apps = $state<AppCatalogItem[]>([]);
+	let catalog = $state<AppCatalogItem[]>([]);
 	let loading = $state(true);
 	let errorMessage = $state<string | null>(null);
 	let actionNotice = $state<string | null>(null);
+	let tab = $state("all");
+	let q = $state("");
 	let busyCode = $state<string | null>(null);
-	let search = $state("");
+	let confirmItem = $state<{ mod: RegisteredModule; enable: boolean; extra: string[] } | null>(null);
 	let restartNeeded = $state(false);
 	let restartBusy = $state(false);
 	let binaryErrors = $state<string[]>([]);
+	let bundle = $state<ModuleBundle | null>(null);
+	let bundleBusy = $state(false);
+	let capabilities = $state<string[]>([]);
+	let capabilitiesBusy = $state(false);
+	// T-216/T-213: grup modul, pratinjau, dan riwayat operasi.
+	let groups = $state<ModuleGroup[]>([]);
+	let operations = $state<ModuleOperation[]>([]);
+	let groupBusy = $state<string | null>(null);
+	let preview = $state<ModuleOperationPreview | null>(null);
+	let previewBusy = $state(false);
 
-	// Langkah pilih modul setelah onboarding selesai.
 	const setupMode = $derived(page.url.searchParams.get("setup") === "1");
-
-	const filteredApps = $derived(
-		apps.filter((app) => {
-			const q = search.trim().toLowerCase();
-			if (!q) {
-				return true;
-			}
-			return (
-				app.name.toLowerCase().includes(q) ||
-				app.code.toLowerCase().includes(q) ||
-				app.summary.toLowerCase().includes(q)
-			);
-		}),
+	const institutionId = $derived(session.activeContext?.institution_id ?? null);
+	const canEditCapabilities = $derived(
+		session.activeContext?.scope_type === "INSTITUTION" &&
+			(session.isSuperadmin || Boolean(session.activeContext?.role_code?.includes("ADMIN"))),
 	);
+	const enabledSet = $derived(new Set(catalog.length ? catalog.filter((c) => c.is_enabled).map((c) => c.code) : session.enabledModules));
+	const catalogByCode = $derived(new Map(catalog.map((item) => [item.code, item])));
 
-	function moduleName(code: string) {
-		return apps.find((item) => item.code === code)?.name ?? code;
-	}
+	const visibleModules = $derived.by(() => {
+		const term = q.trim().toLowerCase();
+		return MODULES.filter((m) => {
+			// T-281: katalog server sudah menyaring modul yang tidak berlaku untuk
+			// kategori/jenis/kapabilitas lembaga ini.
+			if (catalog.length && !catalogByCode.has(m.code)) return false;
+			const on = enabledSet.has(m.code);
+			if (tab === "on" && !on) return false;
+			if (tab === "off" && on) return false;
+			if (!term) return true;
+			return `${m.label} ${m.description} ${m.code} ${m.categoryLabel}`.toLowerCase().includes(term);
+		});
+	});
 
-	// Modul dengan prasyarat belum aktif tidak bisa dipasang dari katalog.
-	function missingDependencies(item: AppCatalogItem) {
-		return item.depends_on.filter(
-			(code) => !apps.find((candidate) => candidate.code === code)?.is_enabled,
-		);
+	function grouped(list: RegisteredModule[]) {
+		const out: { title: string; items: RegisteredModule[] }[] = [];
+		for (const m of list) {
+			const title = `${m.meta.tier === "core" ? "Modul inti" : "Plugin"} · ${m.categoryLabel}`;
+			let g = out.find((x) => x.title === title);
+			if (!g) {
+				g = { title, items: [] };
+				out.push(g);
+			}
+			g.items.push(m);
+		}
+		return out;
 	}
 
 	async function loadCatalog() {
@@ -52,53 +91,147 @@
 		loading = true;
 		errorMessage = null;
 		try {
-			apps = await session.client.listApps();
+			[catalog, bundle] = await Promise.all([
+				session.client.listApps(),
+				session.client.getModuleBundle().catch(() => null),
+			]);
+			[groups, operations] = await Promise.all([
+				session.client.listModuleGroups().catch(() => []),
+				session.client.listModuleOperations().catch(() => []),
+			]);
+			if (institutionId) {
+				capabilities = await session.client
+					.getInstitutionCapabilities(institutionId)
+					.then((res) => res.capabilities)
+					.catch(() => []);
+			}
 		} catch (err) {
-			errorMessage =
-				err instanceof PostrenApiError
-					? err.message
-					: "Gagal memuat daftar modul.";
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memuat katalog modul.";
 		} finally {
 			loading = false;
 		}
 	}
 
-	async function toggleModule(item: AppCatalogItem) {
-		busyCode = item.code;
+	function askToggle(m: RegisteredModule) {
+		const enable = !enabledSet.has(m.code);
+		const extra = enable
+			? prerequisites(m.code).filter((d) => !enabledSet.has(d))
+			: dependents(m.code).filter((d) => enabledSet.has(d));
+		confirmItem = { mod: m, enable, extra };
+	}
+
+	async function applyToggle() {
+		if (!confirmItem) return;
+		const { mod, enable } = confirmItem;
+		busyCode = mod.code;
 		errorMessage = null;
 		actionNotice = null;
 		try {
-			if (item.is_enabled) {
-				await session.client.disableApp(item.code);
-				actionNotice = `Modul ${item.name} dinonaktifkan.`;
-			} else {
-				const res = await session.client.installApp(item.code);
-				actionNotice = `Modul aktif: ${res.installed_modules.join(", ")}.`;
+			if (enable) {
+				const res = await session.client.installApp(mod.code);
+				actionNotice = `${mod.label} dipasang (${res.installed_modules.join(", ")}).`;
 				binaryErrors = res.binary_errors ?? [];
 				restartNeeded = res.restart_required;
+			} else {
+				await session.client.disableApp(mod.code);
+				actionNotice = `${mod.label} dinonaktifkan; data tetap tersimpan.`;
 			}
+			confirmItem = null;
 			await loadCatalog();
 			await session.hydrate();
 		} catch (err) {
-			errorMessage =
-				err instanceof PostrenApiError
-					? err.message
-					: "Gagal memperbarui status modul.";
+			confirmItem = null;
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memperbarui status modul.";
 		} finally {
 			busyCode = null;
 		}
 	}
 
-	async function restartService() {
-		restartBusy = true;
+	// T-280: kapabilitas lembaga menentukan modul yang ditawarkan.
+	async function saveCapabilities() {
+		if (!institutionId) return;
+		capabilitiesBusy = true;
+		errorMessage = null;
+		actionNotice = null;
+		try {
+			const res = await session.client.updateInstitutionCapabilities(institutionId, capabilities);
+			capabilities = res.capabilities;
+			actionNotice = "Kapabilitas lembaga diperbarui; katalog disaring ulang.";
+			await loadCatalog();
+		} catch (err) {
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal menyimpan kapabilitas lembaga.";
+		} finally {
+			capabilitiesBusy = false;
+		}
+	}
+
+	// T-282: pasang seluruh paket kategori lembaga sekaligus.
+	async function installSuggestedBundle() {
+		bundleBusy = true;
+		errorMessage = null;
+		actionNotice = null;
+		try {
+			const res = await session.client.installModuleBundle();
+			actionNotice = `Paket ${bundle?.label ?? res.bundle}: ${res.installed_modules.length} modul terpasang${
+				res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
+			}.`;
+			await loadCatalog();
+			await session.hydrate();
+		} catch (err) {
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memasang paket modul.";
+		} finally {
+			bundleBusy = false;
+		}
+	}
+
+	// T-213: pratinjau (dry-run) sebelum memasang/mencopot grup.
+	async function previewGroup(group: ModuleGroup, install: boolean) {
+		previewBusy = true;
+		errorMessage = null;
+		try {
+			preview = await session.client.previewModuleOperation({
+				action: install ? "INSTALL" : "DISABLE",
+				group: group.code,
+			});
+		} catch (err) {
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal menyiapkan pratinjau.";
+		} finally {
+			previewBusy = false;
+		}
+	}
+
+	// T-216: pasang/copot seluruh anggota grup dalam satu operasi.
+	async function applyGroup(group: ModuleGroup, install: boolean) {
+		groupBusy = group.code;
+		errorMessage = null;
+		actionNotice = null;
+		try {
+			const res = install
+				? await session.client.installModuleGroup(group.code)
+				: await session.client.disableModuleGroup(group.code);
+			actionNotice = install
+				? `Grup ${group.label}: ${res.installed_modules.length} modul terpasang.`
+				: `Grup ${group.label}: ${res.disabled_modules.length} modul dicopot${
+						res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
+					}.`;
+			preview = null;
+			await loadCatalog();
+			await session.hydrate();
+		} catch (err) {
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memproses grup modul.";
+		} finally {
+			groupBusy = null;
+		}
+	}
+
+	async function restartService() {		restartBusy = true;
 		errorMessage = null;
 		try {
 			await session.client.restartServer();
-			actionNotice = "Layanan sedang di-restart. Tunggu sekitar 5 detik lalu muat ulang halaman ini.";
+			actionNotice = "Layanan sedang dimulai ulang. Tunggu sekitar 5 detik lalu muat ulang halaman.";
 			restartNeeded = false;
 		} catch (err) {
-			errorMessage =
-				err instanceof PostrenApiError ? err.message : "Gagal me-restart layanan.";
+			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memulai ulang layanan.";
 		} finally {
 			restartBusy = false;
 		}
@@ -110,159 +243,331 @@
 </script>
 
 <svelte:head>
-	<title>Katalog Modul | Postren</title>
+	<title>Katalog modul · Postren</title>
 </svelte:head>
 
-<div class="space-y-6">
-	<div class="flex flex-wrap items-end justify-between gap-4">
-		<div>
-			<h1 class="text-2xl font-bold text-slate-900">Katalog Modul Postren (Apps)</h1>
-			<p class="mt-1 text-sm text-slate-600">
-				Pilih dan aktifkan modul sesuai kebutuhan lembaga Anda. Prasyarat modul terpasang otomatis.
-			</p>
-		</div>
+<PageHeader
+	title="Katalog modul"
+	description="{enabledSet.size} dari {catalog.length || MODULES.length} modul aktif. Modul nonaktif tidak tampil di menu dan perannya tidak dapat diberikan."
+	icon="box"
+	crumbs={[{ label: "Admin", href: "/" }, { label: "Katalog modul" }]}
+/>
 
-		<div class="w-full sm:w-72">
-			<label for="app-search" class="sr-only">Cari modul</label>
+{#if setupMode}
+	<div class="mb-4">
+		<Banner tone="info" title="Ruang kerja siap. Pilih modul yang ingin diaktifkan.">
+			<p>Mulai dari modul inti (peserta didik, pegawai, akademik, tagihan, persetujuan) lalu tambahkan plugin sesuai kebutuhan lembaga.</p>
+			<div class="mt-2">
+				<Button size="sm" variant="primary" iconRight="arrow-right" href="/domain?setup=1">
+					Lanjut: Atur domain aplikasi
+				</Button>
+			</div>
+		</Banner>
+	</div>
+{/if}
+
+{#if actionNotice}
+	<div class="mb-4"><Banner tone="success">{actionNotice}</Banner></div>
+{/if}
+
+{#if restartNeeded}
+	<div class="mb-4">
+		<Banner tone="warning" title="Perubahan berlaku setelah restart layanan (mode sidecar)">
+			<p>Binary modul sudah disiapkan. Mulai ulang layanan dari tombol di bawah atau jalankan <code>systemctl restart postren</code> di server.</p>
+			{#if binaryErrors.length > 0}
+				<ul class="mt-1 list-disc pl-5 text-xs">
+					{#each binaryErrors as bErr (bErr)}
+						<li>{bErr}</li>
+					{/each}
+				</ul>
+			{/if}
+			<div class="mt-2">
+				<Button size="sm" variant="primary" loading={restartBusy} onclick={() => void restartService()}>
+					Restart sekarang
+				</Button>
+			</div>
+		</Banner>
+	</div>
+{/if}
+
+{#if errorMessage}
+	<div class="mb-4"><Banner tone="danger" title="Terjadi kendala">{errorMessage}</Banner></div>
+{/if}
+
+{#if !session.activeContext && !loading}
+	<EmptyState
+		icon="building"
+		title="Belum ada ruang kerja aktif"
+		description="Buat atau pilih Yayasan/Lembaga terlebih dahulu sebelum memasang modul."
+	>
+		{#snippet children()}
+			<Button variant="primary" href="/onboarding">Buka ruang kerja</Button>
+		{/snippet}
+	</EmptyState>
+{:else}
+	<div class="mb-3 flex flex-wrap items-center gap-2">
+		<div class="relative min-w-60 flex-1">
+			<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
 			<input
-				id="app-search"
 				type="search"
-				placeholder="Cari modul (misal: payroll, cbt, wallet)..."
-				bind:value={search}
-				class="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700"
+				bind:value={q}
+				placeholder="Cari nama, kode, atau fungsi modul…"
+				aria-label="Cari modul"
+				class="min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm"
 			/>
 		</div>
 	</div>
 
-	{#if setupMode}
-		<div
-			class="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900"
-		>
-			<p class="font-semibold">Ruang kerja siap. Pilih modul yang ingin dipakai.</p>
-			<p class="mt-1 text-teal-800">
-				Modul yang tampil sudah disesuaikan dengan jenis ruang kerja Anda. Modul yang
-				prasyaratnya belum aktif akan menunggu sampai prasyarat itu dipasang. Setelah selesai,
-				lanjutkan ke pengaturan domain.
-			</p>
-			<button
-				type="button"
-				onclick={() => void goto("/domain?setup=1")}
-				class="mt-3 min-h-11 cursor-pointer rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+	{#if bundle && bundle.modules.length}
+		<div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-teal-200 bg-teal-50/60 p-3">
+			<div class="min-w-0 flex-1">
+				<p class="text-sm font-semibold text-slate-900">Paket disarankan: {bundle.label}</p>
+				<p class="text-xs text-slate-600">
+					{bundle.modules.filter((code) => !enabledSet.has(code)).length} dari {bundle.modules.length} modul paket belum dipasang.
+				</p>
+			</div>
+			<Button
+				variant="secondary"
+				size="sm"
+				disabled={bundleBusy}
+				onclick={() => void installSuggestedBundle()}
 			>
-				Lanjut: Atur Domain Aplikasi
-			</button>
+				{bundleBusy ? "Memasang…" : "Pasang paket"}
+			</Button>
 		</div>
 	{/if}
 
-	{#if actionNotice}
-		<div class="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900">
-			{actionNotice}
+	{#if canEditCapabilities}
+		<div class="mb-3 rounded-lg border border-slate-200 bg-white p-3">
+			<p class="text-sm font-semibold text-slate-900">Kapabilitas lembaga</p>
+			<p class="mb-2 text-xs text-slate-600">Menentukan modul yang ditawarkan, mis. asrama dan PKL. Perubahan langsung menyaring katalog.</p>
+			<div class="grid gap-2 sm:grid-cols-2">
+				{#each CAPABILITY_OPTIONS as c (c.value)}
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" value={c.value} bind:group={capabilities} class="size-4 accent-teal-700" />
+						{c.label}
+					</label>
+				{/each}
+			</div>
+			<div class="mt-2">
+				<Button variant="secondary" size="sm" disabled={capabilitiesBusy} onclick={() => void saveCapabilities()}>
+					{capabilitiesBusy ? "Menyimpan…" : "Simpan kapabilitas"}
+				</Button>
+			</div>
 		</div>
 	{/if}
 
-	{#if restartNeeded}
-		<div class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-			<p class="font-semibold">Binary modul sudah disiapkan di server.</p>
-			<p class="mt-1">
-				Proses modul baru berjalan setelah layanan inti di-restart. Hanya admin global yang
-				dapat melakukan restart dari sini; jika tombol ditolak, jalankan
-				<code>systemctl restart postren</code> di server.
+	{#if groups.length}
+		<div class="mb-3 rounded-lg border border-slate-200 bg-white p-3">
+			<p class="text-sm font-semibold text-slate-900">Grup modul</p>
+			<p class="mb-2 text-xs text-slate-600">
+				Pasang atau copot beberapa modul sekaligus; seluruh anggota wajib dipasang dalam satu operasi.
 			</p>
-			{#if binaryErrors.length > 0}
-				<ul class="mt-2 list-disc pl-5 text-xs text-amber-900">
-					{#each binaryErrors as binaryError (binaryError)}
-						<li>{binaryError}</li>
-					{/each}
-				</ul>
-			{/if}
-			<button
-				type="button"
-				disabled={restartBusy}
-				onclick={() => void restartService()}
-				class="mt-3 min-h-11 cursor-pointer rounded-md bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-60"
-			>
-				{restartBusy ? "Me-restart..." : "Restart Layanan"}
-			</button>
+			<ul class="grid gap-2 sm:grid-cols-2">
+				{#each groups as group (group.code)}
+					{@const pending = group.members.filter((m) => !enabledSet.has(m.module_id)).length}
+					<li class="rounded-md border border-slate-200 p-2">
+						<div class="flex items-start justify-between gap-2">
+							<div class="min-w-0">
+								<p class="text-sm font-medium text-slate-900">{group.label}</p>
+								<p class="text-xs text-slate-500">
+									{group.kind === "SUITE" ? "Kelompok menu" : "Paket"} · {group.members.length} modul · {pending} belum
+									dipasang
+								</p>
+							</div>
+							<StatusBadge value={group.installed ? "INSTALLED" : "NOT_INSTALLED"} />
+						</div>
+						<div class="mt-2 flex flex-wrap gap-2">
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={previewBusy}
+								onclick={() => void previewGroup(group, !group.installed)}
+							>
+								Pratinjau
+							</Button>
+							<Button
+								size="sm"
+								variant={group.installed ? "danger" : "primary"}
+								loading={groupBusy === group.code}
+								onclick={() => void applyGroup(group, !group.installed)}
+							>
+								{group.installed ? "Copot grup" : "Pasang grup"}
+							</Button>
+						</div>
+					</li>
+				{/each}
+			</ul>
 		</div>
 	{/if}
 
-	{#if errorMessage}
-		<ErrorState message={errorMessage} onRetry={loadCatalog} />
+	{#if operations.length}
+		<details class="mb-3 rounded-lg border border-slate-200 bg-white p-3">
+			<summary class="cursor-pointer text-sm font-semibold text-slate-900">
+				Riwayat operasi modul ({operations.length})
+			</summary>
+			<ul class="mt-2 space-y-1 text-xs text-slate-600">
+				{#each operations.slice(0, 10) as operation (operation.id)}
+					<li>
+						<span class="font-mono">{operation.action}</span> · {operation.status}
+						{#if operation.module_id}· {operation.module_id}{/if}
+						· {new Date(operation.started_at).toLocaleString("id-ID")}
+						{#if operation.skipped.length}· dilewati: {operation.skipped.length}{/if}
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{/if}
+
+	<Tabs
+		tabs={[
+			{ key: "all", label: "Semua", count: catalog.length || MODULES.length },
+			{ key: "on", label: "Terpasang", count: enabledSet.size },
+			{ key: "off", label: "Belum dipasang", count: Math.max((catalog.length || MODULES.length) - enabledSet.size, 0) },
+		]}
+		active={tab}
+		onChange={(k) => (tab = k)}
+	/>
 
 	{#if loading}
-		<LoadingState label="Memuat katalog modul..." />
-	{:else if !session.activeContext}
-		<EmptyState
-			title="Belum Ada Ruang Kerja Aktif"
-			description="Buat Yayasan atau Lembaga Pendidikan terlebih dahulu untuk mulai mengaktifkan modul."
-			actionLabel="Buat Ruang Kerja"
-			onAction={() => void goto("/onboarding")}
-		/>
-	{:else if filteredApps.length === 0}
-		<EmptyState
-			title="Modul Tidak Ditemukan"
-			description="Tidak ada modul yang cocok dengan kata kunci pencarian Anda."
-		/>
+		<p class="py-12 text-center text-sm text-slate-500">Memuat katalog modul…</p>
+	{:else if visibleModules.length === 0}
+		<EmptyState icon="box" title="Modul tidak ditemukan" description="Tidak ada modul yang cocok dengan kata kunci atau tab saat ini." />
 	{:else}
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each filteredApps as item (item.code)}
-				{@const missing = missingDependencies(item)}
-				<article class="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
-					<div>
-						<div class="flex items-start justify-between gap-2">
-							<h2 class="text-base font-semibold text-slate-900">{item.name}</h2>
-							<span
-								class="rounded px-2 py-0.5 text-xs font-medium {item.is_enabled
-									? 'bg-teal-100 text-teal-900'
-									: 'bg-slate-100 text-slate-700'}"
-							>
-								{item.is_enabled ? "Aktif" : "Nonaktif"}
+		{#each grouped(visibleModules) as g (g.title)}
+			<h2 class="mt-5 mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase first:mt-0">{g.title}</h2>
+			<ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+				{#each g.items as m (m.code)}
+					{@const on = enabledSet.has(m.code)}
+					{@const deps = prerequisites(m.code)}
+					{@const here = moduleAllowedInContext(m, session.activeContext?.institution_category, session.activeContext?.scope_type)}
+					{@const fit = catalogByCode.get(m.code)?.fit}
+					<li class="flex flex-col rounded-lg border bg-white p-4 {on ? 'border-slate-200' : 'border-dashed border-slate-300'}">
+						<div class="flex items-start gap-3">
+							<span class="grid size-10 shrink-0 place-items-center rounded-lg {on ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-500'}">
+								<Icon name={m.icon} size={19} />
 							</span>
+							<div class="min-w-0 flex-1">
+								<p class="font-semibold text-slate-900">{m.label}</p>
+								<p class="text-xs text-slate-500">
+									{m.meta.tier === "core" ? "Inti" : "Plugin"} · {m.views.filter((v) => !v.hidden).length} layar · {m.meta.routeCount} endpoint
+								</p>
+							</div>
+							<div class="flex flex-col items-end gap-1">
+								<StatusBadge value={on ? "INSTALLED" : "NOT_INSTALLED"} />
+								{#if fit === "required"}
+									<StatusBadge value="REQUIRED" tone="info" label="Wajib" />
+								{:else if fit === "recommended"}
+									<StatusBadge value="RECOMMENDED" tone="warning" label="Disarankan" />
+								{/if}
+							</div>
 						</div>
-						<p class="mt-2 text-sm text-slate-600">{item.summary}</p>
-						{#if item.depends_on.length > 0}
-							<p class="mt-3 text-xs text-slate-500">
-								Prasyarat: {item.depends_on.map(moduleName).join(", ")}
-							</p>
-						{/if}
-						{#if !item.is_enabled && missing.length > 0}
-							<p class="mt-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
-								{item.name} memerlukan {missing.map(moduleName).join(", ")} aktif lebih dahulu.
-							</p>
-						{/if}
-					</div>
 
-					<div class="mt-4 space-y-2 border-t border-slate-100 pt-3">
-						{#if item.is_enabled}
-							<a
-								href={`/modules/${item.code}`}
-								class="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50"
-							>
-								Buka Modul
-							</a>
+						<p class="mt-2 flex-1 text-sm text-slate-600">{m.description}</p>
+
+						{#if deps.length}
+							<p class="mt-2 text-xs text-slate-500">
+								Prasyarat: {deps.map((d) => `${moduleByCode(d)?.label ?? d}${enabledSet.has(d) ? " ✓" : ""}`).join(", ")}
+							</p>
 						{/if}
-						<button
-							type="button"
-							disabled={busyCode === item.code || (!item.is_enabled && missing.length > 0)}
-							onclick={() => void toggleModule(item)}
-							class="min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-sm font-semibold {item.is_enabled
-								? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-								: 'bg-teal-700 text-white hover:bg-teal-800'} disabled:cursor-not-allowed disabled:opacity-60"
-						>
-							{#if busyCode === item.code}
-								Memproses...
-							{:else if item.is_enabled}
-								Nonaktifkan
-							{:else if missing.length > 0}
-								Menunggu Prasyarat
-							{:else}
-								Pasang Modul
+						{#if m.meta.roles.length}
+							<p class="mt-1 text-xs text-slate-500">
+								Peran: {m.meta.roles.map((r) => r.label).join(", ")}
+							</p>
+						{/if}
+						{#if !here}
+							<p class="mt-1 text-xs text-amber-800">
+								Khusus rumpun {m.units?.join(", ")}.
+							</p>
+						{/if}
+
+						<div class="mt-3 flex flex-wrap gap-2">
+							{#if on && here}
+								<Button size="sm" href="/modules/{m.code}">Buka</Button>
 							{/if}
-						</button>
-					</div>
-				</article>
-			{/each}
-		</div>
+							<Button
+								size="sm"
+								variant={on ? "danger" : "primary"}
+								loading={busyCode === m.code}
+								onclick={() => askToggle(m)}
+							>
+								{on ? "Nonaktifkan" : "Pasang"}
+							</Button>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/each}
 	{/if}
-</div>
+{/if}
+
+<Dialog
+	open={!!confirmItem}
+	title={confirmItem ? `${confirmItem.enable ? "Pasang" : "Nonaktifkan"} ${confirmItem.mod.label}?` : ""}
+	size="sm"
+	onClose={() => (confirmItem = null)}
+>
+	{#if confirmItem}
+		{#if confirmItem.enable}
+			<p class="text-sm text-slate-700">Menu, layar, dan peran milik modul ini akan langsung tersedia pada ruang kerja aktif.</p>
+			{#if confirmItem.extra.length}
+				<div class="mt-3">
+					<Banner tone="info" title="Prasyarat ikut dipasang">
+						{confirmItem.extra.map((d) => moduleByCode(d)?.label ?? d).join(", ")}
+					</Banner>
+				</div>
+			{/if}
+		{:else if confirmItem.extra.length}
+			<Banner tone="danger" title="Tidak dapat dinonaktifkan">
+				Masih dibutuhkan oleh modul aktif: {confirmItem.extra.map((d) => moduleByCode(d)?.label ?? d).join(", ")}.
+			</Banner>
+		{:else}
+			<p class="text-sm text-slate-700">
+				Menu dan peran modul disembunyikan dari ruang kerja ini. Seluruh data tetap tersimpan aman dan kembali saat dipasang ulang.
+			</p>
+		{/if}
+	{/if}
+	{#snippet footer()}
+		<Button onclick={() => (confirmItem = null)}>Batal</Button>
+		<Button
+			variant={confirmItem?.enable ? "primary" : "danger"}
+			reason={confirmItem && !confirmItem.enable && confirmItem.extra.length ? "Nonaktifkan modul yang bergantung terlebih dahulu." : null}
+			loading={!!busyCode}
+			onclick={() => void applyToggle()}
+		>
+			{confirmItem?.enable ? "Pasang" : "Nonaktifkan"}
+		</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	open={!!preview}
+	title={preview ? `Pratinjau ${preview.action === "INSTALL" ? "pasang" : "copot"}` : ""}
+	size="sm"
+	onClose={() => (preview = null)}
+>
+	{#if preview}
+		<p class="text-sm text-slate-700">
+			{preview.steps.length} modul: {preview.steps.join(", ") || "—"}
+		</p>
+		{#if preview.recommended.length}
+			<p class="mt-2 text-xs text-slate-500">Disarankan: {preview.recommended.join(", ")}</p>
+		{/if}
+		{#if preview.provides_capabilities.length}
+			<p class="mt-1 text-xs text-slate-500">Kapabilitas: {preview.provides_capabilities.join(", ")}</p>
+		{/if}
+		{#if preview.data_schemas.length}
+			<p class="mt-1 text-xs text-slate-500">Skema data: {preview.data_schemas.join(", ")}</p>
+		{/if}
+		{#if preview.blocked.length}
+			<div class="mt-2">
+				<Banner tone="warning" title="Sebagian tidak dapat dijalankan">
+					{preview.blocked.join("; ")}
+				</Banner>
+			</div>
+		{/if}
+	{/if}
+	{#snippet footer()}
+		<Button onclick={() => (preview = null)}>Tutup</Button>
+	{/snippet}
+</Dialog>

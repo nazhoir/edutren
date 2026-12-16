@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,7 @@ async fn fetch_item(
     scope_id: Uuid,
 ) -> Result<ItemRow, AppError> {
     let sql = format!(
-        "SELECT {ITEM_COLUMNS} FROM repo_items WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+        "SELECT {ITEM_COLUMNS} FROM m_repository.repo_items WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     sqlx::query_as::<_, ItemRow>(&sql)
         .bind(id)
@@ -146,6 +146,11 @@ pub async fn list_items(
     auth: AuthContext,
     Query(query): Query<ItemQuery>,
 ) -> Result<Json<ApiResponse<Vec<ItemRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let item_type = match query.item_type.as_deref() {
         Some(value) => Some(allowed(
             value,
@@ -164,7 +169,7 @@ pub async fn list_items(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {ITEM_COLUMNS} FROM repo_items
+        "SELECT {ITEM_COLUMNS} FROM m_repository.repo_items
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::text IS NULL OR item_type = $3)
            AND ($4::text IS NULL OR status = $4)
@@ -185,6 +190,11 @@ pub async fn get_item(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<ItemRow>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     Ok(Json(ApiResponse::new(
         fetch_item(&state, id, scope_type.as_str(), scope_id).await?,
@@ -223,23 +233,16 @@ pub async fn create_item(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let thesis_id = match req.thesis_id {
         Some(thesis_id) => {
-            let found: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM pt_theses
-                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-            )
-            .bind(thesis_id)
-            .bind(scope_type.as_str())
-            .bind(scope_id)
-            .fetch_optional(&state.pool)
-            .await?;
-            found
-                .ok_or_else(|| {
-                    AppError::not_found(
-                        "REPO_THESIS_NOT_FOUND",
-                        "Tugas akhir tidak ditemukan pada ruang kerja ini.",
-                    )
-                })?
-                .into()
+            if mod_higher_ed::thesis_source(&state.pool, scope_type.as_str(), scope_id, thesis_id)
+                .await?
+                .is_none()
+            {
+                return Err(AppError::not_found(
+                    "REPO_THESIS_NOT_FOUND",
+                    "Tugas akhir tidak ditemukan pada ruang kerja ini.",
+                ));
+            }
+            Some(thesis_id)
         }
         None => None,
     };
@@ -252,7 +255,7 @@ pub async fn create_item(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO repo_items
+        INSERT INTO m_repository.repo_items
             (id, scope_type, scope_id, item_type, title, authors, abstract, keywords, dc_metadata, thesis_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         ON CONFLICT (thesis_id) WHERE thesis_id IS NOT NULL DO NOTHING
@@ -297,7 +300,7 @@ pub async fn set_item_status(
     let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "WITHDRAWN"], "status")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
-        "UPDATE repo_items SET status = $1
+        "UPDATE m_repository.repo_items SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(status)
@@ -319,12 +322,6 @@ pub struct IngestRequest {
     pub item_type: Option<String>,
 }
 
-#[derive(FromRow)]
-struct ThesisSource {
-    title: String,
-    student_id: Uuid,
-}
-
 pub async fn ingest_thesis(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -341,36 +338,24 @@ pub async fn ingest_thesis(
         None => "SKRIPSI",
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let thesis: ThesisSource = sqlx::query_as(
-        "SELECT title, student_id FROM pt_theses
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(thesis_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| {
-        AppError::not_found(
-            "REPO_THESIS_NOT_FOUND",
-            "Tugas akhir tidak ditemukan pada ruang kerja ini.",
-        )
-    })?;
-    let authors: Option<String> = sqlx::query_scalar(
-        "SELECT full_name FROM mod_students
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(thesis.student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
+    let (thesis_title, thesis_student) =
+        mod_higher_ed::thesis_source(&state.pool, scope_type.as_str(), scope_id, thesis_id)
+            .await?
+            .ok_or_else(|| {
+                AppError::not_found(
+                    "REPO_THESIS_NOT_FOUND",
+                    "Tugas akhir tidak ditemukan pada ruang kerja ini.",
+                )
+            })?;
+    let authors =
+        postren_core::people::student_name(&state.pool, scope_type, scope_id, thesis_student)
+            .await?;
     let authors = authors.unwrap_or_else(|| "Tanpa Nama".to_string());
     let id = Uuid::now_v7();
-    let dc = dc_metadata(&thesis.title, &authors, None, None);
+    let dc = dc_metadata(&thesis_title, &authors, None, None);
     let inserted = sqlx::query(
         r#"
-        INSERT INTO repo_items
+        INSERT INTO m_repository.repo_items
             (id, scope_type, scope_id, item_type, title, authors, dc_metadata, thesis_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (thesis_id) WHERE thesis_id IS NOT NULL DO NOTHING
@@ -380,7 +365,7 @@ pub async fn ingest_thesis(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(item_type)
-    .bind(&thesis.title)
+    .bind(&thesis_title)
     .bind(&authors)
     .bind(dc)
     .bind(thesis_id)
@@ -422,11 +407,16 @@ pub async fn list_files(
     auth: AuthContext,
     Path(item_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<FileRow>>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[Permission::AcademicRead, Permission::ContentPublish],
+    )?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, FileRow>(
         r#"
         SELECT id, item_id, chapter, file_key, access_level, embargo_until, created_at
-        FROM repo_item_files
+        FROM m_repository.repo_item_files
         WHERE item_id = $1 AND scope_type = $2 AND scope_id = $3
         ORDER BY chapter LIMIT 100
         "#,
@@ -502,7 +492,7 @@ pub async fn create_file(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO repo_item_files
+        INSERT INTO m_repository.repo_item_files
             (id, scope_type, scope_id, item_id, chapter, file_key, access_level, embargo_until)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -520,7 +510,7 @@ pub async fn create_file(
     let row = sqlx::query_as::<_, FileRow>(
         r#"
         SELECT id, item_id, chapter, file_key, access_level, embargo_until, created_at
-        FROM repo_item_files WHERE id = $1
+        FROM m_repository.repo_item_files WHERE id = $1
         "#,
     )
     .bind(id)
@@ -568,7 +558,7 @@ pub async fn oai(
                 ));
             }
             let rows = sqlx::query_as::<_, ItemRow>(&format!(
-                "SELECT {ITEM_COLUMNS} FROM repo_items
+                "SELECT {ITEM_COLUMNS} FROM m_repository.repo_items
                  WHERE status = 'PUBLISHED' ORDER BY created_at DESC LIMIT 100"
             ))
             .fetch_all(&state.pool)

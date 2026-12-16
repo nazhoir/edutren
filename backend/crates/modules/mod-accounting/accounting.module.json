@@ -1,0 +1,130 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "accounting",
+  "name": {
+    "id": "Accounting"
+  },
+  "summary": {
+    "id": "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "invoicing"
+      },
+      {
+        "module": "expenses"
+      },
+      {
+        "module": "payroll"
+      },
+      {
+        "module": "pos"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "accounting",
+    "service": "mod-accounting",
+    "routes": [
+      {
+        "prefix": "accounting",
+        "guard": "accounting"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_accounting",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_accounts",
+        "pii": "none"
+      },
+      {
+        "name": "mod_budgets",
+        "pii": "none"
+      },
+      {
+        "name": "mod_journal_account_mappings",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_journal_lines",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_journal_sources",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_journals",
+        "pii": "none",
+        "ledger": true
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "mod_journal_account_mappings",
+        "mod_journal_lines",
+        "mod_journal_sources",
+        "mod_journals"
+      ]
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/accounting.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "accounting.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "accounting.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

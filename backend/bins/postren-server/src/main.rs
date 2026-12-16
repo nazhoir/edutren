@@ -15,7 +15,7 @@ use postren_core::idempotency::idempotency_guard;
 #[cfg(feature = "embedded")]
 use postren_core::middleware::{AuthContext, RouteAudience, module_guard};
 use postren_core::{
-    CoreApiDoc, api_v1_router,
+    api_v1_router,
     config::{AppConfig, AppMode, ModulesMode},
     db::create_pg_pool,
     state::AppState,
@@ -24,12 +24,15 @@ use postren_core::{
 use postren_shared::ModuleCode;
 use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
-use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
+mod dashboard;
 mod installer;
 #[cfg(feature = "embedded")]
+mod notifications;
+#[cfg(feature = "embedded")]
 mod outbox;
+mod seed;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
@@ -101,15 +104,25 @@ async fn main() -> anyhow::Result<()> {
     let migration_pool = create_pg_pool(migration_url, 1).await?;
     // Migrasi berjalan sebagai pemilik skema yang tetap tunduk FORCE RLS, jadi
     // migrasi data butuh bypass eksplisit (sama seperti `begin_system_tx`).
+    let core_migrations = sqlx::migrate!("../../migrations");
     postren_core::tenant::scope(
         postren_core::tenant::TenantContext {
             bypass: true,
             ..postren_core::tenant::TenantContext::default()
         },
-        sqlx::migrate!("../../migrations").run(&migration_pool),
+        core_migrations.run(&migration_pool),
     )
     .await?;
-    tracing::info!("PostgreSQL migrations verified");
+    // T-221: migrasi lama dicatat `legacy` pada modul pemilik tabelnya, lalu
+    // migrasi modul yang ikut terpasang diterapkan dari
+    // `<modules_dir>/migrations/<module_id>/`.
+    let legacy = postren_core::migrate::backfill_legacy(&migration_pool, &core_migrations).await?;
+    let installed = postren_core::migrate::apply_installed(
+        &migration_pool,
+        &config.modules_dir.join("migrations"),
+    )
+    .await?;
+    tracing::info!(legacy, installed, "PostgreSQL migrations verified");
     migration_pool.close().await;
 
     if config.mode == AppMode::Migrate {
@@ -117,8 +130,34 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    if config.mode == AppMode::Seed || std::env::args().nth(1).as_deref() == Some("seed") {
+        let seed_pool = create_pg_pool(migration_url, 2).await?;
+        postren_core::tenant::scope(
+            postren_core::tenant::TenantContext {
+                bypass: true,
+                ..postren_core::tenant::TenantContext::default()
+            },
+            seed::run(&seed_pool),
+        )
+        .await?;
+        seed_pool.close().await;
+        tracing::info!("Database seeding completed; exiting.");
+        return Ok(());
+    }
+
     let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
     let state = AppState::new(pool, config.clone());
+    // T-210: katalog/versi/instance modul diturunkan dari manifest tiap start.
+    if let Err(err) = state.modules.sync_catalog().await {
+        tracing::warn!(error = %err, "sinkronisasi katalog modul gagal; memakai manifest tertanam");
+    }
+    // T-121: perubahan registri di instance lain membuang cache lokal ≤ 5 detik.
+    state.modules.spawn_invalidation_listener().await;
+    postren_core::write_audit::spawn_partition_maintenance(state.pool.clone());
+
+    // T-080: runner job terjadwal; klaim ber-kunci DB sehingga aman di banyak
+    // instance (profil SaaS).
+    postren_core::scheduler::spawn(state.clone());
 
     // T-030: konsumen outbox berjalan di gateway (bukan di proses modul).
     #[cfg(feature = "embedded")]
@@ -131,13 +170,13 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    // Penempatan modul (lokal atau node lain) dibaca dari tabel yang diubah
-    // admin global di dashboard; perubahan berlaku setelah restart layanan.
-    let targets = postren_core::module_host::ModuleTargets::load(&config, &state.pool).await;
+    // T-217: tabel rute/layanan/port runtime dari manifest di registri.
+    // Perubahan katalog/penempatan berlaku tanpa restart gerbang.
+    let runtime = state.runtime().await?;
 
     // Sidecar lama tetap hidup sampai proses inti berhenti; restart layanan
     // memuat binary modul yang baru diunduh.
-    let sidecars = postren_core::module_host::start_sidecars(&config, &targets).await;
+    let sidecars = postren_core::module_host::start_sidecars(&state, &runtime).await;
     if !sidecars.is_empty() {
         tracing::info!(count = sidecars.len(), "Modul sidecar aktif");
     }
@@ -168,33 +207,46 @@ async fn main() -> anyhow::Result<()> {
             axum::http::HeaderName::from_static("idempotency-key"),
         ]);
 
-    let openapi = CoreApiDoc::openapi();
+    // T-202: dokumen gabungan hanya memuat modul yang dilayani build ini.
+    #[cfg(feature = "embedded")]
+    let openapi: utoipa::openapi::OpenApi = serde_json::from_value(
+        postren_core::module_openapi::merged(&postren_shared::ALL_MODULES),
+    )
+    .expect("OpenAPI gabungan harus sesuai tipe utoipa");
+    #[cfg(not(feature = "embedded"))]
+    let openapi = <postren_core::CoreApiDoc as utoipa::OpenApi>::openapi();
 
     #[allow(unused_mut)]
-    let mut public =
-        postren_core::org::public_router().merge(postren_core::domains::public_router());
+    let mut public = postren_core::org::public_router()
+        .merge(postren_core::domains::public_router())
+        .nest("/sso", postren_core::sso::public_router());
     // Penempatan modul hanya ditentukan di `targets` (lihat di atas).
     #[cfg(feature = "embedded")]
     if config.modules_mode == ModulesMode::Embedded {
         public = public
             .merge(mod_website::public_router())
-            .merge(mod_repository::public_router());
+            .merge(mod_repository::public_router())
+            .merge(mod_federation::public_router())
+            .merge(mod_invoicing::public_router());
     }
     if config.modules_mode == ModulesMode::Sidecar {
-        public = public.merge(postren_core::module_host::public_proxy_routes(&targets));
+        public = public.fallback(postren_core::module_host::public_fallback);
     }
     // Rute publik membaca data lintas tenant dengan bypass RLS yang disengaja.
     let public = public.layer(from_fn(postren_core::middleware::public_scope));
 
     #[allow(unused_mut)]
-    let mut api = api_v1_router().nest("/public", public);
+    // Ringkasan beranda: satu permintaan agregasi menggantikan ~9 panggilan daftar penuh.
+    let mut api = api_v1_router()
+        .nest("/public", public)
+        .merge(dashboard::router());
 
     #[cfg(feature = "embedded")]
     if config.modules_mode == ModulesMode::Embedded {
         api = embedded_module_routes(&state, api);
     }
     if config.modules_mode == ModulesMode::Sidecar {
-        api = api.merge(postren_core::module_host::proxy_routes(&state, &targets));
+        api = api.fallback(postren_core::module_host::staff_fallback);
     }
 
     #[allow(unused_mut)]
@@ -353,6 +405,118 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             .layer(from_fn_with_state(state.clone(), idempotency_guard)),
     )
     .nest(
+        "/portal/cbt",
+        mod_cbt::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Cbt,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/student_affairs",
+        mod_student_affairs::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::StudentAffairs,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/counseling",
+        mod_counseling::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Counseling,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/academic",
+        mod_academic::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Academic,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/boarding",
+        mod_boarding::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Boarding,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/payroll",
+        mod_payroll::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Payroll,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/courses",
+        mod_courses::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Courses,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/portal/invoicing",
         mod_invoicing::portal_router().layer(from_fn_with_state(
             state.clone(),
@@ -362,6 +526,166 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     auth,
                     RouteAudience::Portal,
                     ModuleCode::Invoicing,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/attendance",
+        mod_attendance::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Attendance,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/time_off",
+        mod_time_off::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::TimeOff,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/expenses",
+        mod_expenses::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Expenses,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/appraisals",
+        mod_appraisals::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Appraisals,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/letters",
+        mod_letters::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Letters,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/id_cards",
+        mod_id_cards::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::IdCards,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/wallet",
+        mod_wallet::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Wallet,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/elearning",
+        mod_elearning::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Elearning,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/industry",
+        mod_industry::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Industry,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/library",
+        mod_library::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Library,
                     req,
                     next,
                 )
@@ -695,6 +1019,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
+        "/courses",
+        mod_courses::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Courses,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/website",
         module_route(state, ModuleCode::Website, mod_website::router()),
     )
@@ -725,6 +1065,10 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
     .nest(
         "/higher_ed",
         module_route(state, ModuleCode::Academic, mod_higher_ed::router()),
+    )
+    .nest(
+        "/federation",
+        module_route(state, ModuleCode::Federation, mod_federation::router()),
     )
 }
 

@@ -1,0 +1,522 @@
+//! WP-10.3 (T-053, BR-GRD-01): kebijakan remedial (HIGHEST/CAPPED_KKM/AVERAGE),
+//! jejak nilai asli di `grd_remedial_logs`, dan sinkron nilai CBT/LMS ke buku nilai.
+//!
+//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use mod_academic::{CreateComponentRequest, ScoreRequest};
+use mod_elearning::submissions::{GradeSubmissionRequest, grade_submission};
+use postren_core::config::AppConfig;
+use postren_core::db::create_pg_pool;
+use postren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
+use postren_core::state::AppState;
+use postren_core::tenant::{self, TenantContext};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+fn auth(scope_id: Uuid, user_id: Uuid, role: &str, ctx: Option<ContextScopeType>) -> AuthContext {
+    AuthContext {
+        user_id,
+        ctx_type: ctx,
+        ctx_id: None,
+        foundation_id: None,
+        institution_id: Some(scope_id),
+        role_code: Some(role.to_string()),
+        is_superadmin: false,
+        token_version: 0,
+        client_platform: ClientPlatform::Web,
+        brand_app_id: None,
+        client_ip: None,
+        user_agent: None,
+    }
+}
+
+fn tenant_for(scope_id: Uuid) -> TenantContext {
+    TenantContext {
+        foundation_id: None,
+        institution_id: Some(scope_id),
+        bypass: false,
+    }
+}
+
+fn bypass() -> TenantContext {
+    TenantContext {
+        bypass: true,
+        ..TenantContext::default()
+    }
+}
+
+async fn setup() -> Option<(AppState, PgPool)> {
+    let _ = dotenvy::from_filename("../../.env");
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        eprintln!("uji WP-10.3 dilewati: DATABASE_URL tidak di-set");
+        return None;
+    };
+    let pool = create_pg_pool(&url, 10)
+        .await
+        .expect("koneksi database uji");
+    sqlx::migrate!("../../migrations")
+        .run(&pool)
+        .await
+        .expect("migrasi database uji");
+    let state = AppState::new(
+        pool.clone(),
+        AppConfig::from_env().expect("konfigurasi uji"),
+    );
+    Some((state, pool))
+}
+
+async fn exec(pool: &PgPool, sql: &str, binds: &[Uuid]) {
+    let mut q = sqlx::query(sql);
+    for b in binds {
+        q = q.bind(*b);
+    }
+    q.execute(pool)
+        .await
+        .unwrap_or_else(|e| panic!("{sql}: {e}"));
+}
+
+async fn person(pool: &PgPool) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO core_persons (id, nik, full_name, birth_date)
+         VALUES ($1, $2, 'Orang Uji', '2010-01-01')",
+    )
+    .bind(id)
+    .bind(format!("P{}", &id.simple().to_string()[16..]))
+    .execute(pool)
+    .await
+    .expect("orang uji");
+    id
+}
+
+async fn user(pool: &PgPool, person_id: Option<Uuid>) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO core_users (id, email, full_name, password_hash, person_id)
+         VALUES ($1, $2, 'Penguji', 'x', $3)",
+    )
+    .bind(id)
+    .bind(format!("wp103-{}@example.test", id.simple()))
+    .bind(person_id)
+    .execute(pool)
+    .await
+    .expect("pengguna uji");
+    id
+}
+
+async fn student(pool: &PgPool, scope: Uuid, person_id: Uuid) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO mod_students (id, scope_type, scope_id, nik, full_name, birth_date, person_id)
+         VALUES ($1, 'INSTITUTION', $2, $3, 'Siswa Uji', '2010-01-01', $4)",
+    )
+    .bind(id)
+    .bind(scope)
+    .bind(format!("N{}", &id.simple().to_string()[14..]))
+    .bind(person_id)
+    .execute(pool)
+    .await
+    .expect("siswa uji");
+    id
+}
+
+struct World {
+    scope: Uuid,
+    group: Uuid,
+    student: Uuid,
+    student_user: Uuid,
+    admin: Uuid,
+}
+
+async fn world(pool: &PgPool) -> World {
+    tenant::scope(bypass(), async {
+        let scope = Uuid::now_v7();
+        let person_a = person(pool).await;
+        let student_id = student(pool, scope, person_a).await;
+        let student_user = user(pool, Some(person_a)).await;
+        let admin = user(pool, None).await;
+        let period = Uuid::now_v7();
+        let grade = Uuid::now_v7();
+        let group = Uuid::now_v7();
+        exec(
+            pool,
+            "INSERT INTO edu_academic_periods (id, scope_type, scope_id, name, starts_on, ends_on)
+             VALUES ($1, 'INSTITUTION', $2, 'Uji', '2026-07-01', '2027-06-30')",
+            &[period, scope],
+        )
+        .await;
+        exec(
+            pool,
+            "INSERT INTO edu_grade_levels (id, scope_type, scope_id, name) VALUES ($1, 'INSTITUTION', $2, 'X')",
+            &[grade, scope],
+        )
+        .await;
+        exec(
+            pool,
+            "INSERT INTO edu_study_groups
+                (id, scope_type, scope_id, period_id, grade_level_id, name, group_type)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, 'X-1', 'PRIMARY_HOMEROOM')",
+            &[group, scope, period, grade],
+        )
+        .await;
+        exec(
+            pool,
+            "INSERT INTO edu_study_group_memberships
+                (id, scope_type, scope_id, study_group_id, student_id, primary_period_id)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5)",
+            &[Uuid::now_v7(), scope, group, student_id, period],
+        )
+        .await;
+        World {
+            scope,
+            group,
+            student: student_id,
+            student_user,
+            admin,
+        }
+    })
+    .await
+}
+
+async fn create_component(
+    state: &AppState,
+    w: &World,
+    subject: &str,
+    policy: &str,
+    kktp: i16,
+) -> Uuid {
+    let admin = auth(w.scope, w.admin, "INSTITUTION_ADMIN", None);
+    let response = tenant::scope(
+        tenant_for(w.scope),
+        mod_academic::create_component(
+            State(state.clone()),
+            admin,
+            Json(CreateComponentRequest {
+                study_group_id: w.group,
+                subject: subject.to_string(),
+                name: "UH".to_string(),
+                weight_pct: None,
+                kktp: Some(kktp),
+                remedial_policy: Some(policy.to_string()),
+            }),
+        ),
+    )
+    .await
+    .expect("komponen nilai");
+    response.0.data.id
+}
+
+async fn upsert_score(state: &AppState, w: &World, component: Uuid, score: f64) -> f64 {
+    let admin = auth(w.scope, w.admin, "INSTITUTION_ADMIN", None);
+    let response = tenant::scope(
+        tenant_for(w.scope),
+        mod_academic::upsert_score(
+            State(state.clone()),
+            admin,
+            Path(component),
+            Json(ScoreRequest {
+                student_id: w.student,
+                score,
+                letter: None,
+                narrative: None,
+                status: None,
+            }),
+        ),
+    )
+    .await
+    .expect("upsert nilai");
+    response.0.data.score
+}
+
+type LogRow = (f64, f64, f64, String, Option<Uuid>);
+
+async fn score_logs(pool: &PgPool, score_id: Uuid) -> Vec<LogRow> {
+    tenant::scope(bypass(), async {
+        sqlx::query_as(
+            "SELECT raw_score::float8, previous_score::float8, new_score::float8,
+                    source_type, source_id
+             FROM grd_remedial_logs
+             WHERE score_id = $1
+             ORDER BY created_at, id",
+        )
+        .bind(score_id)
+        .fetch_all(pool)
+        .await
+    })
+    .await
+    .expect("log remedial")
+}
+
+async fn score_id_for(pool: &PgPool, component: Uuid, student_id: Uuid) -> Uuid {
+    tenant::scope(bypass(), async {
+        sqlx::query_scalar("SELECT id FROM grd_scores WHERE component_id = $1 AND student_id = $2")
+            .bind(component)
+            .bind(student_id)
+            .fetch_one(pool)
+            .await
+    })
+    .await
+    .expect("baris nilai")
+}
+
+async fn component_policy(pool: &PgPool, component: Uuid) -> String {
+    tenant::scope(bypass(), async {
+        sqlx::query_scalar("SELECT remedial_policy FROM grd_components WHERE id = $1")
+            .bind(component)
+            .fetch_one(pool)
+            .await
+    })
+    .await
+    .expect("kebijakan komponen")
+}
+
+async fn stored_score(pool: &PgPool, score_id: Uuid) -> f64 {
+    tenant::scope(bypass(), async {
+        sqlx::query_scalar("SELECT score::float8 FROM grd_scores WHERE id = $1")
+            .bind(score_id)
+            .fetch_one(pool)
+            .await
+    })
+    .await
+    .expect("nilai tersimpan")
+}
+
+/// Tiga kebijakan remedial menghasilkan nilai akhir yang benar dan nilai asli
+/// seluruh percobaan tetap tersimpan di `grd_remedial_logs`.
+#[tokio::test]
+async fn kebijakan_remedial_dan_jejak_nilai_asli() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let w = world(&pool).await;
+
+    let highest = create_component(&state, &w, "MTK", "HIGHEST_SCORE", 75).await;
+    assert_eq!(upsert_score(&state, &w, highest, 60.0).await, 60.0);
+    assert_eq!(upsert_score(&state, &w, highest, 80.0).await, 80.0);
+    assert_eq!(upsert_score(&state, &w, highest, 70.0).await, 80.0);
+    // Kirim ulang nilai yang sama bukan percobaan baru.
+    assert_eq!(upsert_score(&state, &w, highest, 70.0).await, 80.0);
+    let stored_policy = component_policy(&pool, highest).await;
+    assert_eq!(stored_policy, "HIGHEST");
+    let logs = score_logs(&pool, score_id_for(&pool, highest, w.student).await).await;
+    let raw: Vec<f64> = logs.iter().map(|row| row.0).collect();
+    assert_eq!(raw, vec![60.0, 80.0, 70.0]);
+    assert!(logs.iter().all(|row| row.3 == "MANUAL"));
+
+    let capped = create_component(&state, &w, "IPA", "CAPPED_AT_KKM", 75).await;
+    assert_eq!(upsert_score(&state, &w, capped, 60.0).await, 60.0);
+    assert_eq!(upsert_score(&state, &w, capped, 90.0).await, 75.0);
+    assert_eq!(upsert_score(&state, &w, capped, 70.0).await, 75.0);
+    let stored_policy = component_policy(&pool, capped).await;
+    assert_eq!(stored_policy, "CAPPED_KKM");
+    let logs = score_logs(&pool, score_id_for(&pool, capped, w.student).await).await;
+    let raw: Vec<f64> = logs.iter().map(|row| row.0).collect();
+    assert_eq!(raw, vec![60.0, 90.0, 70.0]);
+    assert_eq!(logs.last().unwrap().2, 75.0);
+
+    let average = create_component(&state, &w, "BING", "AVERAGE", 75).await;
+    assert_eq!(upsert_score(&state, &w, average, 60.0).await, 60.0);
+    assert_eq!(upsert_score(&state, &w, average, 80.0).await, 70.0);
+    assert_eq!(upsert_score(&state, &w, average, 70.0).await, 70.0);
+    let logs = score_logs(&pool, score_id_for(&pool, average, w.student).await).await;
+    let raw: Vec<f64> = logs.iter().map(|row| row.0).collect();
+    assert_eq!(raw, vec![60.0, 80.0, 70.0]);
+}
+
+/// Hasil CBT yang sudah dinilai otomatis mengalir ke buku nilai mapel+rombel;
+/// remedial manual berikutnya tetap dihitung dengan kebijakan komponen.
+#[tokio::test]
+async fn nilai_cbt_mengalir_ke_buku_nilai() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let w = world(&pool).await;
+    let component = create_component(&state, &w, "FISIKA", "CAPPED_AT_KKM", 75).await;
+
+    let bank = Uuid::now_v7();
+    let q1 = Uuid::now_v7();
+    let q2 = Uuid::now_v7();
+    let exam = Uuid::now_v7();
+    let session = Uuid::now_v7();
+    tenant::scope(bypass(), async {
+        exec(
+            &pool,
+            "INSERT INTO cbt_question_banks (id, scope_type, scope_id, name, subject)
+             VALUES ($1, 'INSTITUTION', $2, 'Bank Fisika', 'FISIKA')",
+            &[bank, w.scope],
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO cbt_questions (id, scope_type, scope_id, bank_id, question_type, prompt, options, answer_key)
+             VALUES ($1, 'INSTITUTION', $3, $4, 'SINGLE_CHOICE', 'Satu?', '[\"A\",\"B\"]', '{\"correct\":\"B\"}'),
+                    ($2, 'INSTITUTION', $3, $4, 'MULTIPLE_CHOICE', 'Banyak?', '[\"A\",\"B\",\"C\"]', '{\"correct\":[\"A\",\"C\"]}')",
+        )
+        .bind(q1)
+        .bind(q2)
+        .bind(w.scope)
+        .bind(bank)
+        .execute(&pool)
+        .await
+        .expect("soal uji");
+        exec(
+            &pool,
+            "INSERT INTO cbt_exams (id, scope_type, scope_id, bank_id, title, starts_at, ends_at, duration_minutes, token)
+             VALUES ($1, 'INSTITUTION', $2, $3, 'Ujian Fisika', NOW(), NOW() + interval '2 hour', 60, 'TKN')",
+            &[exam, w.scope, bank],
+        )
+        .await;
+        exec(
+            &pool,
+            "INSERT INTO cbt_exam_sessions (id, scope_type, scope_id, exam_id, study_group_id, status)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, 'OPEN')",
+            &[session, w.scope, exam, w.group],
+        )
+        .await;
+    })
+    .await;
+
+    let student = auth(
+        w.scope,
+        w.student_user,
+        "STUDENT",
+        Some(ContextScopeType::Student),
+    );
+    let started = tenant::scope(
+        tenant_for(w.scope),
+        mod_cbt::start_attempt(State(state.clone()), student.clone(), Path(session)),
+    )
+    .await
+    .expect("mulai CBT");
+    let attempt = started.0.data.id;
+    let submitted = tenant::scope(
+        tenant_for(w.scope),
+        mod_cbt::submit_attempt(
+            State(state.clone()),
+            student,
+            Path(attempt),
+            Json(
+                serde_json::from_value(json!({
+                    "answers": [
+                        { "question_id": q1, "answer": "B" },
+                        { "question_id": q2, "answer": ["A"] }
+                    ]
+                }))
+                .unwrap(),
+            ),
+        ),
+    )
+    .await
+    .expect("kirim CBT");
+    assert_eq!(submitted.0.data.score, Some(50.0));
+
+    let score_id = score_id_for(&pool, component, w.student).await;
+    let stored = stored_score(&pool, score_id).await;
+    assert_eq!(stored, 50.0);
+    let logs = score_logs(&pool, score_id).await;
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].0, 50.0);
+    assert_eq!(logs[0].3, "CBT");
+    assert_eq!(logs[0].4, Some(attempt));
+
+    // Remedial manual 90 dengan kebijakan CAPPED_AT_KKM berakhir di 75.
+    assert_eq!(upsert_score(&state, &w, component, 90.0).await, 75.0);
+    let logs = score_logs(&pool, score_id).await;
+    let raw: Vec<f64> = logs.iter().map(|row| row.0).collect();
+    assert_eq!(raw, vec![50.0, 90.0]);
+    assert_eq!(logs[1].3, "MANUAL");
+}
+
+/// Nilai tugas LMS dinormalkan ke 0-100 dan mengalir ke komponen nilai;
+/// penilaian ulang sumber yang sama tidak menggandakan percobaan.
+#[tokio::test]
+async fn nilai_lms_mengalir_ke_buku_nilai() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let w = world(&pool).await;
+    let component = create_component(&state, &w, "SEJARAH", "AVERAGE", 75).await;
+
+    let course = Uuid::now_v7();
+    let assignment = Uuid::now_v7();
+    let submission = Uuid::now_v7();
+    tenant::scope(bypass(), async {
+        exec(
+            &pool,
+            "INSERT INTO lms_courses (id, scope_type, scope_id, study_group_id, subject, title)
+             VALUES ($1, 'INSTITUTION', $2, $3, 'SEJARAH', 'Sejarah')",
+            &[course, w.scope, w.group],
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO lms_assignments (id, scope_type, scope_id, course_id, title, max_score)
+             VALUES ($1, 'INSTITUTION', $2, $3, 'Tugas 1', 50)",
+        )
+        .bind(assignment)
+        .bind(w.scope)
+        .bind(course)
+        .execute(&pool)
+        .await
+        .expect("tugas uji");
+        sqlx::query(
+            "INSERT INTO lms_submissions
+                (id, scope_type, scope_id, assignment_id, student_id, status, submitted_at)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, 'SUBMITTED', NOW())",
+        )
+        .bind(submission)
+        .bind(w.scope)
+        .bind(assignment)
+        .bind(w.student)
+        .execute(&pool)
+        .await
+        .expect("pengumpulan uji");
+    })
+    .await;
+
+    let admin = auth(w.scope, w.admin, "INSTITUTION_ADMIN", None);
+    let graded = tenant::scope(
+        tenant_for(w.scope),
+        grade_submission(
+            State(state.clone()),
+            admin.clone(),
+            Path(submission),
+            Json(GradeSubmissionRequest {
+                score: 40.0,
+                feedback: Some("Bagus".to_string()),
+            }),
+        ),
+    )
+    .await
+    .expect("nilai tugas LMS");
+    assert_eq!(graded.0.data.score, Some(40.0));
+
+    let score_id = score_id_for(&pool, component, w.student).await;
+    let stored = stored_score(&pool, score_id).await;
+    assert_eq!(stored, 80.0);
+    let logs = score_logs(&pool, score_id).await;
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].0, 80.0);
+    assert_eq!(logs[0].3, "LMS");
+    assert_eq!(logs[0].4, Some(submission));
+
+    // Penilaian ulang dengan nilai sama idempoten.
+    let _ = tenant::scope(
+        tenant_for(w.scope),
+        grade_submission(
+            State(state.clone()),
+            admin,
+            Path(submission),
+            Json(GradeSubmissionRequest {
+                score: 40.0,
+                feedback: Some("Bagus".to_string()),
+            }),
+        ),
+    )
+    .await
+    .expect("nilai ulang tugas LMS");
+    assert_eq!(score_logs(&pool, score_id).await.len(), 1);
+}

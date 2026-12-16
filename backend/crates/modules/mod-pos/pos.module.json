@@ -1,0 +1,154 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "pos",
+  "name": {
+    "id": "Point of Sale"
+  },
+  "summary": {
+    "id": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "operations",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [
+      {
+        "module": "inventory"
+      },
+      {
+        "module": "wallet"
+      },
+      {
+        "module": "invoicing"
+      },
+      {
+        "module": "accounting"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "pos",
+    "service": "mod-pos",
+    "routes": [
+      {
+        "prefix": "pos",
+        "guard": "pos",
+        "idempotent": true
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": [
+      "/pos"
+    ]
+  },
+  "data": {
+    "schema": "m_pos",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_pos_sale_items",
+        "pii": "none"
+      },
+      {
+        "name": "mod_pos_sales",
+        "pii": "none"
+      },
+      {
+        "name": "mod_pos_void_requests",
+        "pii": "none"
+      },
+      {
+        "name": "pos_categories",
+        "pii": "none"
+      },
+      {
+        "name": "pos_outlets",
+        "pii": "personal"
+      },
+      {
+        "name": "pos_products",
+        "pii": "none"
+      },
+      {
+        "name": "pos_purchase_items",
+        "pii": "none"
+      },
+      {
+        "name": "pos_purchases",
+        "pii": "none"
+      },
+      {
+        "name": "pos_shifts",
+        "pii": "none"
+      },
+      {
+        "name": "pos_stock_moves",
+        "pii": "none"
+      },
+      {
+        "name": "pos_suppliers",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person",
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/pos.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "pos.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "pos.sell",
+      "description": "Transaksi kasir toko."
+    },
+    {
+      "key": "pos.store_manage",
+      "description": "Mengelola produk dan stok toko."
+    },
+    {
+      "key": "pos.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

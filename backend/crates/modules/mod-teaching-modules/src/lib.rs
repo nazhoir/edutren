@@ -4,7 +4,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -68,12 +68,14 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<TeachingModuleRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, TeachingModuleRow>(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
                published_lesson_id, created_at, updated_at
-        FROM cur_teaching_modules
+        FROM m_teaching_modules.cur_teaching_modules
         WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 300
         "#,
@@ -116,30 +118,24 @@ pub async fn create(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let group: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM edu_study_groups WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    let group = mod_academic::study_group_in_scope(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        req.study_group_id,
     )
-    .bind(req.study_group_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
     .await?;
-    if group.is_none() {
+    if !group {
         return Err(AppError::not_found(
             "TEACHING_MODULE_GROUP_NOT_FOUND",
             "Rombel tidak ditemukan pada ruang kerja ini.",
         ));
     }
     if let Some(schedule_id) = req.schedule_id {
-        let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM edu_schedules WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        )
-        .bind(schedule_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if found.is_none() {
+        let found =
+            mod_academic::schedule_in_scope(&mut tx, scope_type.as_str(), scope_id, schedule_id)
+                .await?;
+        if !found {
             return Err(AppError::not_found(
                 "TEACHING_MODULE_SCHEDULE_NOT_FOUND",
                 "Jadwal tidak ditemukan pada ruang kerja ini.",
@@ -150,7 +146,7 @@ pub async fn create(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO cur_teaching_modules
+        INSERT INTO m_teaching_modules.cur_teaching_modules
             (id, scope_type, scope_id, schedule_id, study_group_id, subject, title, content)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -181,7 +177,7 @@ async fn fetch(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
                published_lesson_id, created_at, updated_at
-        FROM cur_teaching_modules WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_teaching_modules.cur_teaching_modules WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -220,7 +216,7 @@ async fn transition(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let updated = sqlx::query(
         r#"
-        UPDATE cur_teaching_modules
+        UPDATE m_teaching_modules.cur_teaching_modules
         SET status = $1, updated_at = NOW()
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = $5
         "#,
@@ -260,7 +256,7 @@ pub async fn publish(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let module: Option<(String, String, Value)> = sqlx::query_as(
         r#"
-        SELECT title, subject, content FROM cur_teaching_modules
+        SELECT title, subject, content FROM m_teaching_modules.cur_teaching_modules
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'APPROVED'
         FOR UPDATE
         "#,
@@ -277,20 +273,15 @@ pub async fn publish(
             "Modul ajar harus berstatus APPROVED sebelum diterbitkan.",
         ));
     };
-    let course: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, subject FROM lms_courses WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(req.course_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some((course_id, course_subject)) = course else {
-        return Err(AppError::not_found(
-            "TEACHING_MODULE_COURSE_NOT_FOUND",
-            "Course LMS tidak ditemukan pada ruang kerja ini.",
-        ));
-    };
+    let course_subject =
+        mod_elearning::course_subject(&mut *tx, scope_type.as_str(), scope_id, req.course_id)
+            .await?
+            .ok_or_else(|| {
+                AppError::not_found(
+                    "TEACHING_MODULE_COURSE_NOT_FOUND",
+                    "Course LMS tidak ditemukan pada ruang kerja ini.",
+                )
+            })?;
     if !course_subject.eq_ignore_ascii_case(&subject) {
         return Err(AppError::validation(
             "TEACHING_MODULE_SUBJECT_MISMATCH",
@@ -303,26 +294,19 @@ pub async fn publish(
         ));
     }
 
-    let lesson_id = Uuid::now_v7();
-    sqlx::query(
-        r#"
-        INSERT INTO lms_lessons
-            (id, scope_type, scope_id, course_id, teaching_module_id, title, content)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        "#,
+    let lesson_id = mod_elearning::publish_lesson(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        req.course_id,
+        id,
+        &title,
+        &content,
     )
-    .bind(lesson_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(course_id)
-    .bind(id)
-    .bind(&title)
-    .bind(&content)
-    .execute(&mut *tx)
     .await?;
     sqlx::query(
         r#"
-        UPDATE cur_teaching_modules
+        UPDATE m_teaching_modules.cur_teaching_modules
         SET status = 'PUBLISHED', published_lesson_id = $1, updated_at = NOW()
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4
         "#,

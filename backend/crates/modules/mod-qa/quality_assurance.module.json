@@ -1,0 +1,122 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "quality_assurance",
+  "name": {
+    "id": "SPMI & SPME"
+  },
+  "summary": {
+    "id": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "lppm_activities"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "qa",
+    "service": "mod-qa",
+    "routes": [
+      {
+        "prefix": "qa",
+        "guard": "quality_assurance"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_quality_assurance",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "qa_ami_cycles",
+        "pii": "none"
+      },
+      {
+        "name": "qa_ami_findings",
+        "pii": "none"
+      },
+      {
+        "name": "qa_lkps_snapshots",
+        "pii": "none"
+      },
+      {
+        "name": "qa_ptk_actions",
+        "pii": "none"
+      },
+      {
+        "name": "qa_rtm_minutes",
+        "pii": "none"
+      },
+      {
+        "name": "qa_spme_accreditations",
+        "pii": "none"
+      },
+      {
+        "name": "qa_spmi_standards",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [
+      "qa_spmi_standards"
+    ],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "qa_"
+  },
+  "contracts": {
+    "api": "api/quality_assurance.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "quality_assurance.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "quality_assurance.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

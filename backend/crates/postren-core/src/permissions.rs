@@ -32,6 +32,16 @@ pub enum Permission {
     /// Aksi swalayan staf maupun portal: mengajukan cuti/klaim, mengikuti ujian,
     /// memilih, mencatat bacaan. Identitas pelaku tetap dari token (T-016).
     SelfService,
+    /// Memproses persuratan (templat, ajuan, surat masuk/keluar, disposisi).
+    LetterProcess,
+    /// Transaksi kasir toko/koperasi (terpisah dari keuangan sekolah).
+    StoreSell,
+    /// Pengelolaan produk, harga, stok, pemasok, dan pembelian toko/koperasi.
+    StoreManage,
+    /// Pengelolaan aset, tiket perbaikan, peminjaman, dan stok gudang sarpras.
+    AssetManage,
+    /// Memposting (mengunci) periode gaji.
+    PayrollPost,
 }
 
 impl Permission {
@@ -49,6 +59,11 @@ impl Permission {
         Self::ContentPublish,
         Self::PortalSelf,
         Self::SelfService,
+        Self::LetterProcess,
+        Self::StoreSell,
+        Self::StoreManage,
+        Self::AssetManage,
+        Self::PayrollPost,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -66,6 +81,11 @@ impl Permission {
             Self::ContentPublish => "CONTENT_PUBLISH",
             Self::PortalSelf => "PORTAL_SELF",
             Self::SelfService => "SELF_SERVICE",
+            Self::LetterProcess => "LETTER_PROCESS",
+            Self::StoreSell => "STORE_SELL",
+            Self::StoreManage => "STORE_MANAGE",
+            Self::AssetManage => "ASSET_MANAGE",
+            Self::PayrollPost => "PAYROLL_POST",
         }
     }
 }
@@ -101,6 +121,11 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::CounselingWrite,
             Permission::ContentPublish,
             Permission::SelfService,
+            Permission::LetterProcess,
+            Permission::StoreSell,
+            Permission::StoreManage,
+            Permission::AssetManage,
+            Permission::PayrollPost,
         ],
     ),
     (
@@ -108,6 +133,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::FinanceRead,
             Permission::FinanceWrite,
+            Permission::PayrollPost,
             Permission::SelfService,
         ],
     ),
@@ -116,6 +142,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::FinanceRead,
             Permission::FinanceWrite,
+            Permission::PayrollPost,
             Permission::SelfService,
         ],
     ),
@@ -124,22 +151,17 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::FinanceRead,
             Permission::FinanceWrite,
+            Permission::PayrollPost,
             Permission::SelfService,
         ],
     ),
+    ("CASHIER", &[Permission::StoreSell, Permission::SelfService]),
+    ("KASIR", &[Permission::StoreSell, Permission::SelfService]),
     (
-        "CASHIER",
+        "STORE_MANAGER",
         &[
-            Permission::FinanceRead,
-            Permission::FinanceWrite,
-            Permission::SelfService,
-        ],
-    ),
-    (
-        "KASIR",
-        &[
-            Permission::FinanceRead,
-            Permission::FinanceWrite,
+            Permission::StoreSell,
+            Permission::StoreManage,
             Permission::SelfService,
         ],
     ),
@@ -148,6 +170,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::HrRead,
             Permission::HrWrite,
+            Permission::LetterProcess,
             Permission::SelfService,
         ],
     ),
@@ -156,6 +179,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::HrRead,
             Permission::HrWrite,
+            Permission::LetterProcess,
             Permission::SelfService,
         ],
     ),
@@ -167,6 +191,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::LetterProcess,
             Permission::SelfService,
         ],
     ),
@@ -178,6 +203,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::LetterProcess,
             Permission::SelfService,
         ],
     ),
@@ -189,6 +215,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
             Permission::HrRead,
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::LetterProcess,
             Permission::SelfService,
         ],
     ),
@@ -231,6 +258,44 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
         &[
             Permission::AcademicRead,
             Permission::AcademicWrite,
+            Permission::LetterProcess,
+            Permission::SelfService,
+        ],
+    ),
+    (
+        "OPERATOR",
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::HrRead,
+            Permission::SelfService,
+        ],
+    ),
+    (
+        "LIBRARIAN",
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
+    ),
+    (
+        "FACILITY",
+        &[Permission::AssetManage, Permission::SelfService],
+    ),
+    (
+        "MUSYRIF",
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
+            Permission::SelfService,
+        ],
+    ),
+    (
+        "HEALTH_OFFICER",
+        &[
+            Permission::AcademicRead,
+            Permission::AcademicWrite,
             Permission::SelfService,
         ],
     ),
@@ -265,6 +330,45 @@ pub fn role_grants(role_code: Option<&str>, permission: Permission) -> bool {
         .iter()
         .filter(|(token, _)| role.contains(token))
         .any(|(_, grants)| grants.contains(&permission))
+}
+
+/// Gerbang baca daftar/detail: cukup salah satu izin pada `permissions`.
+///
+/// Padanan `require_any_permission` untuk GET, dengan dua beda yang disengaja:
+/// konteks portal (wali/siswa) tetap ditolak karena data mereka dibaca lewat
+/// `/portal/*` dengan penyaringan identitas, dan pesan galatnya menyebut izin baca.
+pub fn require_read_permission(
+    auth: &AuthContext,
+    permissions: &[Permission],
+) -> Result<(), AppError> {
+    if auth.is_superadmin {
+        return Ok(());
+    }
+    if is_portal_context(auth) {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Konteks wali atau siswa hanya dapat mengakses data miliknya sendiri lewat portal.",
+        ));
+    }
+    if permissions
+        .iter()
+        .any(|permission| role_grants(auth.role_code.as_deref(), *permission))
+    {
+        return Ok(());
+    }
+    let labels: Vec<&str> = permissions
+        .iter()
+        .map(|permission| permission.as_str())
+        .collect();
+    Err(AppError::forbidden(
+        "PERMISSION_DENIED",
+        Some("FR-CORE-01"),
+        format!(
+            "Peran Anda tidak memiliki izin baca {}.",
+            labels.join(" atau ")
+        ),
+    ))
 }
 
 /// Konteks wali/siswa hanya boleh `PortalSelf`/`SelfService`; izin staf ditolak lebih dulu.

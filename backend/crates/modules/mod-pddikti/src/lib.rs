@@ -10,7 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
@@ -206,7 +206,7 @@ async fn config_in_scope(
     scope_id: Uuid,
 ) -> Result<bool, AppError> {
     let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM pddikti_sync_configs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT 1 FROM m_pddikti_connector.pddikti_sync_configs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type)
@@ -240,9 +240,11 @@ pub async fn list_configs(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ConfigRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::Manage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {CONFIG_COLUMNS} FROM pddikti_sync_configs
+        "SELECT {CONFIG_COLUMNS} FROM m_pddikti_connector.pddikti_sync_configs
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY entity"
     );
     let rows = sqlx::query_as::<_, ConfigRow>(&sql)
@@ -293,7 +295,7 @@ pub async fn create_config(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pddikti_sync_configs
+        INSERT INTO m_pddikti_connector.pddikti_sync_configs
             (id, scope_type, scope_id, entity, endpoint_url, bridge_token_ciphertext, feeder_mode)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (scope_id, entity) DO NOTHING
@@ -315,7 +317,9 @@ pub async fn create_config(
             "Konfigurasi untuk entitas itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {CONFIG_COLUMNS} FROM pddikti_sync_configs WHERE id = $1");
+    let sql = format!(
+        "SELECT {CONFIG_COLUMNS} FROM m_pddikti_connector.pddikti_sync_configs WHERE id = $1"
+    );
     let row = sqlx::query_as::<_, ConfigRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)
@@ -349,6 +353,8 @@ pub async fn list_mappings(
     auth: AuthContext,
     Query(query): Query<EntityQuery>,
 ) -> Result<Json<ApiResponse<Vec<MappingRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::Manage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let entity = match query.entity.as_deref() {
         Some(value) => Some(allowed(value, ENTITIES, "entity")?),
@@ -357,7 +363,7 @@ pub async fn list_mappings(
     let rows = sqlx::query_as::<_, MappingRow>(
         r#"
         SELECT id, entity, local_uuid, pddikti_uuid, created_at
-        FROM pddikti_entity_mappings
+        FROM m_pddikti_connector.pddikti_entity_mappings
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::text IS NULL OR entity = $3)
         ORDER BY created_at DESC LIMIT 1000
@@ -390,7 +396,7 @@ pub async fn create_mapping(
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
-        INSERT INTO pddikti_entity_mappings
+        INSERT INTO m_pddikti_connector.pddikti_entity_mappings
             (id, scope_type, scope_id, entity, local_uuid, pddikti_uuid)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT DO NOTHING
@@ -414,7 +420,7 @@ pub async fn create_mapping(
     let row = sqlx::query_as::<_, MappingRow>(
         r#"
         SELECT id, entity, local_uuid, pddikti_uuid, created_at
-        FROM pddikti_entity_mappings WHERE id = $1
+        FROM m_pddikti_connector.pddikti_entity_mappings WHERE id = $1
         "#,
     )
     .bind(id)
@@ -458,9 +464,11 @@ pub async fn list_jobs(
     auth: AuthContext,
     Query(query): Query<JobQuery>,
 ) -> Result<Json<ApiResponse<Vec<JobRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::Manage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs
+        "SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR config_id = $3)
          ORDER BY created_at DESC LIMIT 200"
@@ -479,9 +487,11 @@ pub async fn get_job(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::Manage])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let sql = format!(
-        "SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs
+        "SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, JobRow>(&sql)
@@ -538,7 +548,7 @@ pub async fn dispatch_job(
     require_permission(&auth, Permission::Manage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let job: Option<(Uuid, String, bool, Value)> = sqlx::query_as(
-        "SELECT config_id, direction, preflight_passed, payload FROM pddikti_sync_jobs
+        "SELECT config_id, direction, preflight_passed, payload FROM m_pddikti_connector.pddikti_sync_jobs
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
@@ -573,7 +583,7 @@ pub async fn dispatch_job(
 
     let config: Option<(String, String, String, bool)> = sqlx::query_as(
         "SELECT entity, endpoint_url, bridge_token_ciphertext, is_active
-         FROM pddikti_sync_configs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+         FROM m_pddikti_connector.pddikti_sync_configs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(config_id)
     .bind(scope_type.as_str())
@@ -598,7 +608,7 @@ pub async fn dispatch_job(
     let (attempts, error) = push_rows(&endpoint_url, &token, &body).await;
     let transport_status = if error.is_none() { "SENT" } else { "FAILED" };
     sqlx::query(
-        "UPDATE pddikti_sync_jobs
+        "UPDATE m_pddikti_connector.pddikti_sync_jobs
          SET transport_status = $1, transport_attempts = $2, last_error = $3
          WHERE id = $4 AND scope_type = $5 AND scope_id = $6",
     )
@@ -612,7 +622,7 @@ pub async fn dispatch_job(
     .await?;
 
     let sql = format!(
-        "SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs
+        "SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, JobRow>(&sql)
@@ -640,7 +650,7 @@ async fn insert_job(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO pddikti_sync_jobs
+        INSERT INTO m_pddikti_connector.pddikti_sync_jobs
             (id, scope_type, scope_id, config_id, direction, status,
              preflight_passed, total_rows, error_rows, errors, payload, started_at, finished_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
@@ -659,7 +669,8 @@ async fn insert_job(
     .bind(Value::Array(rows))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {JOB_COLUMNS} FROM pddikti_sync_jobs WHERE id = $1");
+    let sql =
+        format!("SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs WHERE id = $1");
     Ok(sqlx::query_as::<_, JobRow>(&sql)
         .bind(id)
         .fetch_one(&state.pool)

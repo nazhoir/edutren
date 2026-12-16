@@ -1,0 +1,118 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "approvals",
+  "name": {
+    "id": "Approvals"
+  },
+  "summary": {
+    "id": "Mesin alur persetujuan dinamis berjenjang lintas unit"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "governance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "required",
+      "PESANTREN": "required",
+      "DINIYAH": "required",
+      "NON_FORMAL": "required",
+      "HIGHER_ED": "required"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "approvals",
+    "service": "mod-approvals",
+    "routes": [
+      {
+        "prefix": "approvals",
+        "guard": "approvals"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_approvals",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_approval_categories",
+        "pii": "none"
+      },
+      {
+        "name": "mod_approval_policies",
+        "pii": "none"
+      },
+      {
+        "name": "mod_approval_requests",
+        "pii": "none"
+      },
+      {
+        "name": "mod_approval_steps",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [
+      "mod_approval_requests"
+    ],
+    "core_references": [
+      "user"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "mod_approval_"
+  },
+  "contracts": {
+    "api": "api/approvals.openapi.json",
+    "events_published": [
+      {
+        "name": "approvals.request.submitted.v1",
+        "schema": "contracts/approval-envelope.v1.schema.json"
+      },
+      {
+        "name": "approvals.request.decided.v1",
+        "schema": "contracts/approval-envelope.v1.schema.json"
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "approvals.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    },
+    {
+      "key": "approvals.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "approvals.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

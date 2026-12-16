@@ -7,16 +7,36 @@ publish = false
 
 [dev-dependencies]
 axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
 dotenvy.workspace = true
+hex.workspace = true
+jsonwebtoken.workspace = true
+mod-academic = { path = "../../crates/modules/mod-academic" }
 mod-approvals = { path = "../../crates/modules/mod-approvals" }
+mod-cbt = { path = "../../crates/modules/mod-cbt" }
+mod-elearning = { path = "../../crates/modules/mod-elearning" }
+mod-counseling = { path = "../../crates/modules/mod-counseling" }
+mod-employees = { path = "../../crates/modules/mod-employees" }
 mod-expenses = { path = "../../crates/modules/mod-expenses" }
+mod-federation = { path = "../../crates/modules/mod-federation" }
 mod-inventory = { path = "../../crates/modules/mod-inventory" }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" }
+mod-library = { path = "../../crates/modules/mod-library" }
 mod-payroll = { path = "../../crates/modules/mod-payroll" }
+mod-pos = { path = "../../crates/modules/mod-pos" }
+mod-student-affairs = { path = "../../crates/modules/mod-student-affairs" }
+mod-students = { path = "../../crates/modules/mod-students" }
+mod-time-off = { path = "../../crates/modules/mod-time-off" }
 mod-wallet = { path = "../../crates/modules/mod-wallet" }
 postren-core.workspace = true
 postren-shared.workspace = true
+reqwest.workspace = true
+ring.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+tower.workspace = true
 uuid.workspace = true
+zip.workspace = true

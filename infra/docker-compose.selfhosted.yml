@@ -55,7 +55,11 @@ services:
     environment:
       PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
       PUBLIC_API_BASE_URL: http://localhost:${APP_PORT:-8080}/api/v1
-      ORIGIN: http://localhost:${WEB_PORT:-3000}
+      # Origin publik (dipakai adapter-node untuk cek CSRF form action).
+      ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      # Di belakang Cloudflare Tunnel: pakai header proxy, bukan host internal.
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
     depends_on:
       api:
         condition: service_started

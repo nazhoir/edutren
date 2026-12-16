@@ -1,0 +1,58 @@
+# T-291/T-304: satu instance per layanan modul (`postren-module@mod-academic`).
+# Systemd yang mengawasi restart, cgroup, dan log — bukan proses gateway.
+# Berkas drop-in per modul (batas memori/CPU dari manifest) ditulis agen ke
+# /etc/systemd/system/postren-module@mod-<modul>.service.d/.
+[Unit]
+Description=Postren module %i
+After=network.target postgresql.service postren.service
+PartOf=postren.service
+# Modul butuh basis data; jangan menyerah saat PostgreSQL belum siap.
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=postren
+Group=postren
+# Kredensial DB per modul dari agen (0640, milik root:postren).
+EnvironmentFile=-/etc/postren/credentials/%i.env
+EnvironmentFile=-/etc/postren/modules.env
+Environment=APP_HOST=127.0.0.1
+Environment=POSTREN_NO_DOTENV=1
+Environment=POSTREN_MODULE_SOCKET=/run/postren/%i.sock
+Environment=POSTREN_ALLOWED_PEER_UID=%U
+RuntimeDirectory=postren
+RuntimeDirectoryMode=0750
+ExecStart=/usr/lib/postren/modules/postren-%i
+Restart=on-failure
+RestartSec=2s
+# Backoff eksponensial sampai 1 menit; systemd berhenti mencoba setelah 5 kali.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+# Modul tidak boleh hidup lebih lama dari gateway yang memakainya.
+KillMode=control-group
+
+# Pengerasan: modul adalah proses tak tepercaya yang hanya bicara lewat soket
+# Unix dan PostgreSQL.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

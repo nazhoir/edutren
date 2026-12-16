@@ -2,17 +2,25 @@ import {
 	type ContextMembership,
 	PostrenClient,
 } from "@postren/api-client";
-import { getTerminology } from "@postren/i18n-terms";
+import { getTerminology, type TerminologyDictionary } from "@postren/i18n-terms";
 
 // Token disimpan di cookie HttpOnly oleh proksi SvelteKit; JavaScript tidak
 // pernah membaca atau menulisnya. Semua panggilan API cukup mengandalkan cookie.
 class SessionStore {
 	authenticated = $state(false);
+	userId = $state<string | null>(null);
 	userName = $state<string | null>(null);
+	userEmail = $state<string | null>(null);
+	userPhone = $state<string | null>(null);
 	activeContext = $state<ContextMembership | null>(null);
 	availableContexts = $state<ContextMembership[]>([]);
 	enabledModules = $state<string[]>([]);
+	// Izin efektif peran aktif dari `/auth/me`; kosong berarti belum dimuat (UI optimistis).
+	permissions = $state<string[]>([]);
 	isSuperadmin = $state(false);
+	// Istilah dari `/auth/me`: preset per jenis lembaga sudah ditimpa `terminology_overrides`
+	// lembaga di server (T-263), jadi UI tidak perlu menyusun ulang.
+	terminology = $state<Partial<TerminologyDictionary> | null>(null);
 	isLoading = $state(false);
 	// true setelah percobaan pemulihan sesi pertama selesai (berhasil atau tidak).
 	hydrated = $state(false);
@@ -20,7 +28,10 @@ class SessionStore {
 	readonly client: PostrenClient;
 
 	readonly terms = $derived(
-		getTerminology(this.activeContext?.institution_category),
+		getTerminology(
+			this.activeContext?.institution_category,
+			this.terminology ?? undefined,
+		),
 	);
 
 	constructor() {
@@ -65,10 +76,15 @@ class SessionStore {
 		this.isLoading = true;
 		try {
 			const me = await this.client.me();
+			this.userId = me.user_id;
 			this.userName = me.full_name;
+			this.userEmail = me.email ?? null;
+			this.userPhone = me.phone ?? null;
 			this.activeContext = me.active_context ?? null;
 			this.availableContexts = me.available_contexts;
 			this.enabledModules = me.enabled_modules;
+			this.permissions = me.permissions ?? [];
+			this.terminology = (me.terminology as Partial<TerminologyDictionary> | undefined) ?? null;
 			this.isSuperadmin = me.is_superadmin;
 			this.authenticated = true;
 		} catch {
@@ -97,10 +113,14 @@ class SessionStore {
 		// memang ada sesi; mencegah panggilan berulang saat sesi sudah mati.
 		const hadSession = this.authenticated;
 		this.authenticated = false;
+		this.userId = null;
 		this.userName = null;
+		this.userEmail = null;
+		this.userPhone = null;
 		this.activeContext = null;
 		this.availableContexts = [];
 		this.enabledModules = [];
+		this.terminology = null;
 		this.isSuperadmin = false;
 		if (hadSession) {
 			void this.client.logout().catch(() => undefined);

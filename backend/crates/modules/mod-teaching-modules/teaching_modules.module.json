@@ -1,0 +1,109 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "teaching_modules",
+  "name": {
+    "id": "Modul Ajar & AI"
+  },
+  "summary": {
+    "id": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "PESANTREN",
+      "NON_FORMAL"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "hidden"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "elearning"
+      },
+      {
+        "module": "cbt"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "teaching_modules",
+    "service": "mod-teaching-modules",
+    "routes": [
+      {
+        "prefix": "teaching_modules",
+        "guard": "teaching_modules"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_teaching_modules",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "cur_teaching_modules",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "cur_teaching_"
+  },
+  "contracts": {
+    "api": "api/teaching_modules.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "teaching_modules.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
+      "key": "teaching_modules.publish",
+      "description": "Menerbitkan konten publik modul."
+    },
+    {
+      "key": "teaching_modules.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "teaching_modules.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

@@ -4,7 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, NaiveDate};
-use postren_core::permissions::{Permission, require_any_permission, require_permission};
+use postren_core::permissions::{
+    Permission, require_any_permission, require_permission, require_read_permission,
+};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
@@ -63,6 +65,32 @@ pub fn router() -> Router<AppState> {
         .route("/requests/{id}/decide", post(decide))
 }
 
+/// Rute portal pegawai: permohonan cuti milik pemanggil (identitas dari token).
+pub fn portal_router() -> Router<AppState> {
+    Router::new().route("/requests", get(portal_requests))
+}
+
+pub async fn portal_requests(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    postren_core::portal_self::rows(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(l) AS row
+            FROM m_time_off.mod_leave_requests l
+            WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
+            ORDER BY l.created_at DESC LIMIT 200
+            "#,
+            postren_core::portal_self::owned_employee_person("l")
+        ),
+    )
+    .await
+}
+
 pub fn requested_days(start: NaiveDate, end: NaiveDate) -> i32 {
     if end < start {
         return 0;
@@ -74,11 +102,13 @@ pub async fn list_balances(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BalanceRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BalanceRow>(
         r#"
         SELECT id, employee_id, leave_type, period, quota_days, used_days
-        FROM mod_time_off_balances WHERE scope_type = $1 AND scope_id = $2
+        FROM m_time_off.mod_time_off_balances WHERE scope_type = $1 AND scope_id = $2
         ORDER BY period DESC LIMIT 200
         "#,
     )
@@ -105,7 +135,7 @@ pub async fn create_balance(
     let id = Uuid::now_v7();
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_time_off_balances
+        INSERT INTO m_time_off.mod_time_off_balances
             (id, scope_type, scope_id, employee_id, leave_type, period, quota_days)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (scope_id, employee_id, leave_type, period) DO NOTHING
@@ -128,7 +158,7 @@ pub async fn create_balance(
         ));
     }
     let row = sqlx::query_as::<_, BalanceRow>(
-        "SELECT id, employee_id, leave_type, period, quota_days, used_days FROM mod_time_off_balances WHERE id = $1",
+        "SELECT id, employee_id, leave_type, period, quota_days, used_days FROM m_time_off.mod_time_off_balances WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -140,11 +170,13 @@ pub async fn list_requests(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<LeaveRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests WHERE scope_type = $1 AND scope_id = $2
+        FROM m_time_off.mod_leave_requests WHERE scope_type = $1 AND scope_id = $2
         ORDER BY created_at DESC LIMIT 200
         "#,
     )
@@ -181,20 +213,10 @@ pub async fn create_request(
             "Cuti hanya dapat diajukan untuk pegawai milik akun ini.",
         ));
     }
-    let overlapping: Option<Uuid> = sqlx::query_scalar(
-        r#"
-        SELECT id FROM mod_attendance
-        WHERE scope_id = $1 AND person_id = $2 AND attendance_date BETWEEN $3 AND $4
-        LIMIT 1
-        "#,
-    )
-    .bind(scope_id)
-    .bind(req.employee_id)
-    .bind(start)
-    .bind(end)
-    .fetch_optional(&state.pool)
-    .await?;
-    if overlapping.is_some() {
+    let overlapping =
+        mod_attendance::has_attendance_between(&state.pool, scope_id, req.employee_id, start, end)
+            .await?;
+    if overlapping {
         return Err(AppError::conflict(
             "ATTENDANCE_EXISTS",
             None,
@@ -206,7 +228,7 @@ pub async fn create_request(
     let period = start.format("%Y").to_string();
     let balance: Option<(i32, i32)> = sqlx::query_as(
         r#"
-        SELECT quota_days, used_days FROM mod_time_off_balances
+        SELECT quota_days, used_days FROM m_time_off.mod_time_off_balances
         WHERE scope_type = $1 AND scope_id = $2 AND employee_id = $3
           AND leave_type = $4 AND period = $5
         LIMIT 1
@@ -232,7 +254,7 @@ pub async fn create_request(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO mod_leave_requests
+        INSERT INTO m_time_off.mod_leave_requests
             (id, scope_type, scope_id, employee_id, leave_type, start_date, end_date, reason)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
@@ -259,19 +281,26 @@ pub async fn create_request(
         &state, &auth, "time_off", id, "LEAVE", None, None,
     )
     .await?;
-    sqlx::query("UPDATE mod_leave_requests SET approval_id = $1 WHERE id = $2")
-        .bind(approval_id)
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "UPDATE m_time_off.mod_leave_requests SET approval_id = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(approval_id)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
 
     let row = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests WHERE id = $1
+        FROM m_time_off.mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -295,7 +324,7 @@ pub async fn decide(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let found: Option<(String, Uuid, Option<Uuid>)> = sqlx::query_as(
         r#"
-        SELECT status, employee_id, approval_id FROM mod_leave_requests
+        SELECT status, employee_id, approval_id FROM m_time_off.mod_leave_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -340,7 +369,7 @@ pub async fn decide(
     let row = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_time_off.mod_leave_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -368,7 +397,7 @@ pub async fn apply_decision(
     let leave: Option<LeaveRow> = sqlx::query_as(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
-        FROM mod_leave_requests
+        FROM m_time_off.mod_leave_requests
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING'
         FOR UPDATE
         "#,
@@ -389,7 +418,7 @@ pub async fn apply_decision(
         // (izin/potong gaji) tidak memotong saldo.
         let balance: Option<i32> = sqlx::query_scalar(
             r#"
-            SELECT used_days FROM mod_time_off_balances
+            SELECT used_days FROM m_time_off.mod_time_off_balances
             WHERE scope_id = $1 AND employee_id = $2 AND leave_type = $3 AND period = $4
             FOR UPDATE
             "#,
@@ -403,7 +432,7 @@ pub async fn apply_decision(
         if balance.is_some() {
             let updated = sqlx::query(
                 r#"
-                UPDATE mod_time_off_balances
+                UPDATE m_time_off.mod_time_off_balances
                 SET used_days = used_days + $1
                 WHERE scope_id = $2 AND employee_id = $3 AND leave_type = $4 AND period = $5
                   AND used_days + $1 <= quota_days
@@ -426,7 +455,7 @@ pub async fn apply_decision(
         }
         sqlx::query(
             r#"
-            INSERT INTO mod_substitute_triggers
+            INSERT INTO m_time_off.mod_substitute_triggers
                 (id, scope_type, scope_id, leave_request_id, employee_id, start_date, end_date)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
             "#,
@@ -441,27 +470,26 @@ pub async fn apply_decision(
         .execute(&mut *tx)
         .await?;
         // BR-HR-04: cuti disetujui menjadi presensi LEAVE agar rekap tidak alpa.
-        sqlx::query(
-            r#"
-            INSERT INTO mod_attendance
-                (id, scope_type, scope_id, person_id, person_type, attendance_date, method, check_in)
-            SELECT gen_random_uuid(), $1, $2, COALESCE(e.person_id, e.id), 'GTK', d::date, 'LEAVE', NOW()
-            FROM generate_series($3::date, $4::date, '1 day') d
-            JOIN mod_employees e ON e.id = $5
-            ON CONFLICT (scope_id, person_id, attendance_date) DO NOTHING
-            "#,
-        )
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(leave.start_date)
-        .bind(leave.end_date)
-        .bind(leave.employee_id)
-        .execute(&mut *tx)
-        .await?;
+        // Identitas orang lewat port kernel; tanpa tautan kernel, presensi tidak
+        // dibuat (sama seperti perilaku join sebelumnya).
+        if let Some(person) =
+            postren_core::people::employee_person(&mut *tx, scope_type, scope_id, leave.employee_id)
+                .await?
+        {
+            mod_attendance::record_leave_days(
+                &mut tx,
+                scope_type.as_str(),
+                scope_id,
+                person,
+                leave.start_date,
+                leave.end_date,
+            )
+            .await?;
+        }
     }
 
     let updated = sqlx::query(
-        "UPDATE mod_leave_requests SET status = $1, decided_by = $2
+        "UPDATE m_time_off.mod_leave_requests SET status = $1, decided_by = $2
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND status = 'PENDING'",
     )
     .bind(decision)

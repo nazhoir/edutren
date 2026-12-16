@@ -47,7 +47,7 @@ def findings(tables: set[str]) -> list[dict]:
                 continue
             if not re.search(r"\bid\s*=\s*\$", sql, re.I):
                 continue
-            used = set(re.findall(r"\b(?:FROM|UPDATE|JOIN|INTO)\s+(\w+)", sql, re.I))
+            used = set(re.findall(r"\b(?:FROM|UPDATE|JOIN|INTO)\s+(?:\w+\.)?(\w+)", sql, re.I))
             if not (used & tables):
                 continue
             if "scope_type" in sql or "scope_id" in sql:

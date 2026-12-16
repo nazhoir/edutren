@@ -3,7 +3,7 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
@@ -65,18 +65,110 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_accounts).post(create_account))
         .route("/accounts", get(list_accounts).post(create_account))
+        .route("/mappings", get(list_mappings).post(upsert_mapping))
         .route("/journals", get(list_journals).post(create_journal))
         .route("/journals/{id}/reverse", post(reverse_journal))
         .route("/budgets", get(list_budgets).post(create_budget))
+}
+
+pub const MAPPING_KEYS: &[&str] = &[
+    "CASH",
+    "WALLET_LIABILITY",
+    "REVENUE",
+    "EXPENSE",
+    "SALARY_EXPENSE",
+    "SALARY_PAYABLE",
+    "TAX_PAYABLE",
+];
+
+#[derive(Debug, Deserialize)]
+pub struct MappingRequest {
+    pub mapping_key: String,
+    pub account_id: Uuid,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct MappingRow {
+    pub mapping_key: String,
+    pub account_id: Uuid,
+}
+
+pub async fn list_mappings(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<MappingRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as::<_, MappingRow>(
+        "SELECT mapping_key, account_id FROM m_accounting.mod_journal_account_mappings
+         WHERE scope_type = $1 AND scope_id = $2 ORDER BY mapping_key",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+/// T-092: memetakan kunci akun (mis. `CASH`) ke akun buku besar ruang kerja.
+pub async fn upsert_mapping(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<MappingRequest>,
+) -> Result<Json<ApiResponse<MappingRow>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    let key = req.mapping_key.trim().to_uppercase();
+    if !MAPPING_KEYS.contains(&key.as_str()) {
+        return Err(AppError::bad_request(
+            "INVALID_MAPPING_KEY",
+            "Kunci pemetaan akun tidak dikenal.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let account: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_accounting.mod_accounts WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.account_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if account.is_none() {
+        return Err(AppError::not_found(
+            "ACCOUNT_NOT_FOUND",
+            "Akun tidak ditemukan.",
+        ));
+    }
+    sqlx::query(
+        r#"
+        INSERT INTO m_accounting.mod_journal_account_mappings (id, scope_type, scope_id, mapping_key, account_id)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (scope_id, mapping_key)
+        DO UPDATE SET account_id = EXCLUDED.account_id, updated_at = NOW()
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&key)
+    .bind(req.account_id)
+    .execute(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(MappingRow {
+        mapping_key: key,
+        account_id: req.account_id,
+    })))
 }
 
 pub async fn list_accounts(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AccountRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, AccountRow>(
-        "SELECT id, code, name, category FROM mod_accounts WHERE scope_type = $1 AND scope_id = $2 ORDER BY code",
+        "SELECT id, code, name, category FROM m_accounting.mod_accounts WHERE scope_type = $1 AND scope_id = $2 ORDER BY code",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -104,7 +196,7 @@ pub async fn create_account(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let result = sqlx::query(
-        "INSERT INTO mod_accounts (id, scope_type, scope_id, code, name, category) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (scope_id, code) DO NOTHING",
+        "INSERT INTO m_accounting.mod_accounts (id, scope_type, scope_id, code, name, category) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (scope_id, code) DO NOTHING",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -122,7 +214,7 @@ pub async fn create_account(
         ));
     }
     let row = sqlx::query_as::<_, AccountRow>(
-        "SELECT id, code, name, category FROM mod_accounts WHERE id = $1",
+        "SELECT id, code, name, category FROM m_accounting.mod_accounts WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -143,19 +235,32 @@ pub fn balanced(lines: &[JournalLine]) -> bool {
             .all(|line| line.debit_minor >= 0 && line.credit_minor >= 0)
 }
 
+/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list_journals(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<JournalRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
+) -> Result<Json<postren_shared::PaginatedResponse<JournalRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
+    let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM mod_journals WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC LIMIT 200",
+        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR id < $3)
+        ORDER BY id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 pub async fn create_journal(
@@ -173,7 +278,7 @@ pub async fn create_journal(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     for line in &req.lines {
         let exists: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM mod_accounts WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_accounting.mod_accounts WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(line.account_id)
         .bind(scope_type.as_str())
@@ -192,7 +297,7 @@ pub async fn create_journal(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let number = SequenceNumberEngine::next_formatted(&mut tx, scope_id, "journal", "JRN").await?;
     sqlx::query(
-        "INSERT INTO mod_journals (id, scope_type, scope_id, journal_number, description) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO m_accounting.mod_journals (id, scope_type, scope_id, journal_number, description) VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -203,7 +308,7 @@ pub async fn create_journal(
     .await?;
     for line in &req.lines {
         sqlx::query(
-            "INSERT INTO mod_journal_lines (id, journal_id, account_id, debit_minor, credit_minor) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO m_accounting.mod_journal_lines (id, journal_id, account_id, debit_minor, credit_minor) VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(Uuid::now_v7())
         .bind(id)
@@ -216,7 +321,7 @@ pub async fn create_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM mod_journals WHERE id = $1",
+        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -232,7 +337,7 @@ pub async fn reverse_journal(
     require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let original: Option<(String, String)> = sqlx::query_as(
-        "SELECT journal_number, status FROM mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT journal_number, status FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -255,7 +360,7 @@ pub async fn reverse_journal(
         SequenceNumberEngine::next_formatted(&mut tx, scope_id, "journal", "JRN").await?;
     sqlx::query(
         r#"
-        INSERT INTO mod_journals (id, scope_type, scope_id, journal_number, description, reverses_journal_id)
+        INSERT INTO m_accounting.mod_journals (id, scope_type, scope_id, journal_number, description, reverses_journal_id)
         VALUES ($1, $2, $3, $4, $5, $6)
         "#,
     )
@@ -270,9 +375,9 @@ pub async fn reverse_journal(
     // BR-FIN-01: koreksi jurnal terposting hanya lewat jurnal balik dengan debit/kredit tertukar.
     sqlx::query(
         r#"
-        INSERT INTO mod_journal_lines (id, journal_id, account_id, debit_minor, credit_minor)
+        INSERT INTO m_accounting.mod_journal_lines (id, journal_id, account_id, debit_minor, credit_minor)
         SELECT gen_random_uuid(), $1, account_id, credit_minor, debit_minor
-        FROM mod_journal_lines WHERE journal_id = $2
+        FROM m_accounting.mod_journal_lines WHERE journal_id = $2
         "#,
     )
     .bind(reversal_id)
@@ -280,7 +385,7 @@ pub async fn reverse_journal(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "UPDATE mod_journals SET status = 'REVERSED', reversed_by_journal_id = $1
+        "UPDATE m_accounting.mod_journals SET status = 'REVERSED', reversed_by_journal_id = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
     .bind(reversal_id)
@@ -292,7 +397,7 @@ pub async fn reverse_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM mod_journals WHERE id = $1",
+        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1",
     )
     .bind(reversal_id)
     .fetch_one(&state.pool)
@@ -304,9 +409,11 @@ pub async fn list_budgets(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<BudgetRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, BudgetRow>(
-        "SELECT id, name, period, amount_minor FROM mod_budgets WHERE scope_type = $1 AND scope_id = $2 ORDER BY period DESC",
+        "SELECT id, name, period, amount_minor FROM m_accounting.mod_budgets WHERE scope_type = $1 AND scope_id = $2 ORDER BY period DESC",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -330,7 +437,7 @@ pub async fn create_budget(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let result = sqlx::query(
-        "INSERT INTO mod_budgets (id, scope_type, scope_id, name, period, amount_minor) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (scope_id, name, period) DO NOTHING",
+        "INSERT INTO m_accounting.mod_budgets (id, scope_type, scope_id, name, period, amount_minor) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (scope_id, name, period) DO NOTHING",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -348,7 +455,7 @@ pub async fn create_budget(
         ));
     }
     let row = sqlx::query_as::<_, BudgetRow>(
-        "SELECT id, name, period, amount_minor FROM mod_budgets WHERE id = $1",
+        "SELECT id, name, period, amount_minor FROM m_accounting.mod_budgets WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)

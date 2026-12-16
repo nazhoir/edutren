@@ -1,0 +1,117 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "industry",
+  "name": {
+    "id": "Industri / DU-DI"
+  },
+  "summary": {
+    "id": "Mitra DU/DI, PKL/Magang, Jurnal Harian foto+GPS, & BKK"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ],
+    "requires_capabilities": [
+      "vocational"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "industry",
+    "service": "mod-industry",
+    "routes": [
+      {
+        "prefix": "industry",
+        "guard": "industry"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_industry",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "ind_bkk_jobs",
+        "pii": "none"
+      },
+      {
+        "name": "ind_partners_dudi",
+        "pii": "none"
+      },
+      {
+        "name": "ind_pkl_daily_journals",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "ind_pkl_placements",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "ind_pkl_daily_journals"
+      ]
+    },
+    "legacy_prefix": "ind_"
+  },
+  "contracts": {
+    "api": "api/industry.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "industry.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "industry.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "industry.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

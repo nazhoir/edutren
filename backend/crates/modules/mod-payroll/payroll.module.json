@@ -1,0 +1,143 @@
+{
+  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "payroll",
+  "name": {
+    "id": "Payroll"
+  },
+  "summary": {
+    "id": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "postren",
+  "trust_tier": 0,
+  "category": "human_resources",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "employees"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "attendance"
+      },
+      {
+        "module": "time_off"
+      },
+      {
+        "module": "expenses"
+      },
+      {
+        "module": "accounting"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "payroll",
+    "service": "mod-payroll",
+    "routes": [
+      {
+        "prefix": "payroll",
+        "guard": "payroll"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_payroll",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "mod_payroll_rate_configs",
+        "pii": "sensitive"
+      },
+      {
+        "name": "mod_payroll_runs",
+        "pii": "sensitive"
+      },
+      {
+        "name": "mod_payroll_ter_brackets",
+        "pii": "sensitive"
+      },
+      {
+        "name": "mod_payslips",
+        "pii": "sensitive",
+        "ledger": true
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "mod_payslips"
+      ]
+    },
+    "legacy_prefix": "mod_"
+  },
+  "contracts": {
+    "api": "api/payroll.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "payroll.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    },
+    {
+      "key": "payroll.payroll_post",
+      "description": "Memposting periode gaji."
+    },
+    {
+      "key": "payroll.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "payroll.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "payroll.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "payroll.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "payroll.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "license": {
+    "plan": "free"
+  }
+}

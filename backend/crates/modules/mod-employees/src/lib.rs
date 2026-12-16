@@ -1,18 +1,22 @@
+pub mod positions;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission};
+use postren_core::permissions::{Permission, require_permission, require_read_permission};
 use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct CreateRequest {
     pub nik: String,
+    /// Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun.
+    #[serde(default)]
     pub full_name: String,
     pub birth_date: String,
     pub education: Option<String>,
@@ -57,11 +61,57 @@ pub struct EducationRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
+/// Port baca (T-222c): kategori TER PPh 21 pegawai pada ruang kerja itu.
+/// `None` bila pegawai tidak ada; `Some(None)` bila kolomnya kosong.
+pub async fn ter_category<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    employee_id: Uuid,
+) -> Result<Option<Option<String>>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT ter_category FROM m_employees.mod_employees
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(employee_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Port baca (T-222c): dasar hitung gaji seluruh pegawai aktif satu ruang kerja
+/// untuk periode gaji: `(employee_id, person_id, base_salary_minor, ter_category)`.
+pub async fn active_payroll_baselines<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<Vec<(Uuid, Uuid, i64, Option<String>)>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, COALESCE(person_id, id), base_salary_minor, ter_category
+         FROM m_employees.mod_employees
+         WHERE scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE'
+         ORDER BY id",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_all(executor)
+    .await?)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
+        .route("/export", get(export_employees))
         .route("/{id}/educations", get(list_educations))
         .route("/{id}/sk", post(create_sk))
+        .merge(positions::router())
 }
 
 pub fn valid_nik(nik: &str) -> bool {
@@ -235,24 +285,62 @@ async fn active_governance_mode(
     .await?)
 }
 
+/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<EmployeeRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
+) -> Result<Json<postren_shared::PaginatedResponse<EmployeeRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
+    let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, EmployeeRow>(
         r#"
         SELECT id, nik, full_name, birth_date, education, position, status, created_at
-        FROM mod_employees
+        FROM m_employees.mod_employees
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR id < $3)
+        ORDER BY id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
+}
+
+/// Ekspor daftar pegawai sebagai CSV; NIK dimasker, kolom lain mengikuti daftar baca.
+pub async fn export_employees(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<axum::response::Response, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+    postren_core::export::export_csv(
+        &state,
+        &auth,
+        "pegawai.csv",
+        &["nik_masked", "nama", "pendidikan", "jabatan", "status"],
+        r#"
+        SELECT '****' || right(nik, 4) AS nik_masked,
+               full_name,
+               education,
+               position,
+               status
+        FROM m_employees.mod_employees
+        WHERE scope_type = $1 AND scope_id = $2
+        ORDER BY full_name LIMIT 10000
+        "#,
+    )
+    .await
 }
 
 pub async fn list_educations(
@@ -260,12 +348,14 @@ pub async fn list_educations(
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Vec<EducationRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, EducationRow>(
         r#"
         SELECT e.id, e.employee_id, e.level, e.year_in, e.year_out, e.diploma_number, e.diploma_key, e.created_at
-        FROM mod_employee_educations e
-        JOIN mod_employees m ON m.id = e.employee_id
+        FROM m_employees.mod_employee_educations e
+        JOIN m_employees.mod_employees m ON m.id = e.employee_id
         WHERE e.employee_id = $1 AND m.scope_type = $2 AND m.scope_id = $3
         ORDER BY e.year_out DESC, e.created_at DESC
         "#,
@@ -295,11 +385,31 @@ pub async fn issue_employee(
             }],
         ));
     }
+    // NIK adalah kunci orang: nama tidak perlu diketik ulang bila akunnya sudah ada.
+    let mut req = req.clone();
+    if req.full_name.trim().is_empty() {
+        req.full_name = sqlx::query_scalar::<_, Option<String>>("SELECT postren_person_name($1)")
+            .bind(req.nik.trim())
+            .fetch_one(&state.pool)
+            .await?
+            .unwrap_or_default();
+    }
+    if req.full_name.trim().is_empty() {
+        return Err(AppError::validation(
+            "NAME_REQUIRED",
+            Some("BR-EMP-01"),
+            "Nama wajib diisi bila NIK belum terdaftar sebagai pengguna.",
+            vec![FieldError {
+                field: "full_name".to_string(),
+                issue: "Isi nama lengkap atau daftarkan pengguna dengan NIK ini.".to_string(),
+            }],
+        ));
+    }
     let birth_date =
         chrono::NaiveDate::parse_from_str(req.birth_date.trim(), "%Y-%m-%d").map_err(|_| {
             AppError::bad_request("INVALID_BIRTH_DATE", "Tanggal lahir harus YYYY-MM-DD.")
         })?;
-    validate_hr_profile(req)?;
+    validate_hr_profile(&req)?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
@@ -314,7 +424,7 @@ pub async fn issue_employee(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
-        INSERT INTO mod_employees
+        INSERT INTO m_employees.mod_employees
             (id, scope_type, scope_id, nik, full_name, birth_date, education, position,
              birth_place, gender, marital_status, spouse_name, status)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -367,7 +477,7 @@ pub async fn issue_employee(
             .bind(req.gender.trim().to_uppercase())
             .fetch_one(&mut *tx)
             .await?;
-    sqlx::query("UPDATE mod_employees SET person_id = $1 WHERE id = $2")
+    sqlx::query("UPDATE m_employees.mod_employees SET person_id = $1 WHERE id = $2")
         .bind(person_id)
         .bind(id)
         .execute(&mut *tx)
@@ -376,7 +486,7 @@ pub async fn issue_employee(
     for education in &req.educations {
         sqlx::query(
             r#"
-            INSERT INTO mod_employee_educations
+            INSERT INTO m_employees.mod_employee_educations
                 (id, scope_type, scope_id, employee_id, level, year_in, year_out,
                  diploma_number, diploma_key)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -398,7 +508,7 @@ pub async fn issue_employee(
     let row = sqlx::query_as::<_, EmployeeRow>(
         r#"
         SELECT id, nik, full_name, birth_date, education, position, status, created_at
-        FROM mod_employees WHERE id = $1
+        FROM m_employees.mod_employees WHERE id = $1
         "#,
     )
     .bind(id)
@@ -428,7 +538,7 @@ pub async fn create_sk(
     let employee: EmployeeRow = sqlx::query_as(
         r#"
         SELECT id, nik, full_name, birth_date, education, position, status, created_at
-        FROM mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
@@ -479,7 +589,7 @@ pub async fn apply_sk_decision(
     let employee: Option<EmployeeRow> = sqlx::query_as(
         r#"
         SELECT id, nik, full_name, birth_date, education, position, status, created_at
-        FROM mod_employees
+        FROM m_employees.mod_employees
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING_SK'
         "#,
     )
@@ -493,7 +603,7 @@ pub async fn apply_sk_decision(
     };
     if decision == "REJECTED" {
         sqlx::query(
-            "UPDATE mod_employees SET status = 'REJECTED_SK'
+            "UPDATE m_employees.mod_employees SET status = 'REJECTED_SK'
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(employee_id)
@@ -514,7 +624,7 @@ pub async fn apply_sk_decision(
     let letter_id = mod_letters::issue_letter(state, auth, &title, &body).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
-        "UPDATE mod_employees SET status = 'ACTIVE', sk_letter_id = $1, sk_issued_at = NOW()
+        "UPDATE m_employees.mod_employees SET status = 'ACTIVE', sk_letter_id = $1, sk_issued_at = NOW()
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'PENDING_SK'",
     )
     .bind(letter_id)

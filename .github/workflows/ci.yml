@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install validator dependency
-        run: pip install jsonschema
+        run: pip install jsonschema cryptography
       - name: Endpoint inventory and authorization baseline
         run: |
           python tools/analysis/inventory.py
@@ -48,6 +48,36 @@ jobs:
         run: python tools/analysis/check_plan.py
       - name: Manifest examples
         run: python docs/system-analysis/specs/validate_manifests.py
+      - name: Module manifests match code (T-215)
+        run: |
+          python tools/analysis/gen_module_manifests.py --check
+          python docs/system-analysis/specs/validate_manifests.py backend/crates/modules
+      - name: Module OpenAPI matches code (T-202)
+        run: python tools/analysis/gen_module_openapi.py --check
+      - name: Event catalog and contracts (T-203)
+        run: |
+          python tools/analysis/gen_event_catalog.py --check
+          python tools/analysis/check_event_contracts.py
+      - name: Module conformance report (T-205)
+        run: python tools/analysis/check_module_conformance.py
+      - name: Module tooling self-tests (T-201, T-204)
+        run: |
+          python tools/modules/postren_pack.py self-test
+          python tools/modules/gen_module_migration.py --self-test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Module specifications (docs/modules)
+        run: python tools/analysis/gen_module_specs.py --check
+      - name: Generated UI artifacts are up to date
+        run: |
+          python tools/analysis/gen_ui_capabilities.py
+          python tools/analysis/gen_writable_columns.py
+          # Generator menulis bentuk mentah; rustfmt yang menyeragamkan (seperti di repo).
+          cargo fmt --manifest-path backend/Cargo.toml --all
+          git diff --exit-code -- \
+            frontend/apps/web/src/lib/app/capabilities.ts \
+            backend/crates/postren-core/src/writable_columns.rs
 
   backend:
     runs-on: ubuntu-latest
@@ -114,6 +144,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Type check
         run: bun run check-types
+      - name: UI conformance (T-264)
+        run: bun run test
       - name: Build
         run: bun run build
       - name: Smoke test web

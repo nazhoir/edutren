@@ -1,14 +1,9 @@
-use std::collections::HashSet;
-
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::{get, post, put},
 };
-use postren_shared::{
-    ApiResponse, AppError, ModuleAudience, ModuleCategory, ModuleCode, all_manifests,
-    resolve_install_order,
-};
+use postren_shared::{ApiResponse, AppError, ModuleCode, ModuleTier};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -16,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{
     config::ModulesMode,
-    middleware::{AuthContext, load_entitlement},
+    middleware::AuthContext,
     module_artifacts::{ensure_binary, services_for_module},
     registry::ScopeType,
     state::AppState,
@@ -24,40 +19,67 @@ use crate::{
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AppCatalogItemDto {
-    pub code: ModuleCode,
+    pub code: String,
+    /// `domain`, `platform`, atau `connector` (dari manifest).
+    pub kind: String,
     pub name: String,
     pub summary: String,
-    pub category: ModuleCategory,
-    pub depends_on: Vec<ModuleCode>,
+    pub category: String,
+    /// `core` = data pokok, `plugin` = tambahan.
+    pub tier: ModuleTier,
+    pub depends_on: Vec<String>,
     pub is_enabled: bool,
+    /// T-211/T-281: `required`, `recommended`, `optional`, atau `hidden`.
+    pub fit: String,
+    /// Kebutuhan kapabilitas lembaga yang belum dipenuhi (modul tidak dapat dipasang).
+    pub unavailable_reason: Option<String>,
+    /// T-282: paket yang disarankan untuk kategori lembaga ini.
+    #[serde(default)]
+    pub in_bundle: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct InstallModuleResponse {
-    pub installed_modules: Vec<ModuleCode>,
+    pub installed_modules: Vec<String>,
     /// Mode sidecar: binary modul diunduh sekarang dan baru aktif setelah restart.
     pub restart_required: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub binary_errors: Vec<String>,
 }
 
-fn root_modules(active: &HashSet<ModuleCode>) -> HashSet<ModuleCode> {
-    active
-        .iter()
-        .copied()
-        .filter(|module| {
-            !active
-                .iter()
-                .any(|other| other != module && other.depends_on().contains(module))
-        })
-        .collect()
+/// Urutan tampilan katalog: modul wajib dulu, lalu disarankan.
+fn fit_rank(fit: &str) -> u8 {
+    match fit {
+        "required" => 0,
+        "recommended" => 1,
+        "optional" => 2,
+        _ => 3,
+    }
+}
+
+fn category_rank(category: &str) -> u8 {
+    match category {
+        "finance" => 0,
+        "operations" => 1,
+        "human_resources" => 2,
+        "governance" => 3,
+        "web_learning" => 4,
+        "education" => 5,
+        "higher_education" => 6,
+        _ => 7,
+    }
 }
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_apps))
+        .route("/bundle", get(get_bundle))
+        .route("/bundle/install", post(install_bundle))
         .route("/{code}/install", post(install_app))
         .route("/{code}/disable", post(disable_app))
+        .route("/{code}/archive", post(archive_app))
+        .route("/{code}/purge", post(purge_app))
+        .route("/{code}/import", post(import_app))
 }
 
 /// FR-MOD-04: tenant brand profile read by the white-label app login screen and
@@ -83,43 +105,57 @@ pub async fn list_apps(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AppCatalogItemDto>>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let active = state
+    let active = state.modules.enabled_ids(scope_type, scope_id).await?;
+
+    // T-210: katalog dibaca dari tabel registri (diisi dari manifest) sehingga
+    // modul baru muncul tanpa kompilasi ulang; manifest tertanam jadi fallback.
+    // T-211/T-281: modul yang tidak berlaku untuk kategori/jenis/kapabilitas
+    // lembaga tidak ditampilkan; sisanya diberi label `fit`.
+    let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
+    let bundle = facts
+        .category
+        .as_deref()
+        .and_then(postren_shared::bundle_for);
+    let mut items: Vec<AppCatalogItemDto> = state
         .modules
-        .get_enabled_modules(scope_type, scope_id)
-        .await?;
-
-    // Katalog mengikuti ruang kerja: Yayasan hanya melihat modul lintas unit,
-    // lembaga non-PT tidak melihat modul khusus perguruan tinggi.
-    let institution_category = if scope_type == ScopeType::Institution {
-        sqlx::query_scalar::<_, String>(
-            "SELECT category FROM core_institutions WHERE id = $1 AND deleted_at IS NULL",
-        )
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
+        .catalog()
         .await?
-    } else {
-        None
-    };
-
-    let items = all_manifests()
         .into_iter()
-        .filter(|m| {
-            // Modul yang sudah terpasang tetap tampil agar bisa dinonaktifkan.
-            let audience_ok =
-                scope_type == ScopeType::Institution || m.code.audience() == ModuleAudience::Both;
-            let category_ok = m.category != ModuleCategory::HigherEducation
-                || institution_category.as_deref() == Some("HIGHER_ED");
-            active.contains(&m.code) || (audience_ok && category_ok)
-        })
-        .map(|m| AppCatalogItemDto {
-            code: m.code,
-            name: m.name.to_string(),
-            summary: m.summary.to_string(),
-            category: m.category,
-            depends_on: m.depends_on.to_vec(),
-            is_enabled: active.contains(&m.code),
+        .filter_map(|manifest| {
+            let verdict = manifest.applies_to.verdict(&facts);
+            if !verdict.installable {
+                return None;
+            }
+            Some(AppCatalogItemDto {
+                tier: ModuleCode::parse(&manifest.id)
+                    .map(ModuleCode::tier)
+                    .unwrap_or(ModuleTier::Plugin),
+                depends_on: manifest
+                    .dependencies
+                    .requires
+                    .iter()
+                    .map(|dependency| dependency.module.clone())
+                    .collect(),
+                is_enabled: active.contains(&manifest.id),
+                in_bundle: bundle
+                    .is_some_and(|bundle| bundle.modules.contains(&manifest.id.as_str())),
+                fit: verdict.fit,
+                unavailable_reason: verdict.reason,
+                code: manifest.id,
+                kind: manifest.kind,
+                name: manifest.name.id,
+                summary: manifest.summary.id,
+                category: manifest.category,
+            })
         })
         .collect();
+    items.sort_by(|a, b| {
+        fit_rank(&a.fit)
+            .cmp(&fit_rank(&b.fit))
+            .then(a.tier.rank().cmp(&b.tier.rank()))
+            .then(category_rank(&a.category).cmp(&category_rank(&b.category)))
+            .then(a.name.cmp(&b.name))
+    });
 
     Ok(Json(ApiResponse::new(items)))
 }
@@ -134,14 +170,8 @@ pub async fn list_apps(
 pub async fn install_app(
     State(state): State<AppState>,
     auth: AuthContext,
-    Path(code_str): Path<String>,
+    Path(code): Path<String>,
 ) -> Result<Json<ApiResponse<InstallModuleResponse>>, AppError> {
-    let module = ModuleCode::parse(&code_str).ok_or_else(|| {
-        AppError::not_found(
-            "MODULE_NOT_FOUND",
-            format!("Modul '{code_str}' tidak dikenali."),
-        )
-    })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !auth
         .role_code
@@ -154,36 +184,18 @@ pub async fn install_app(
             "Hanya Admin Yayasan atau Admin Lembaga yang dapat mengelola modul.",
         ));
     }
-    let entitlement = load_entitlement(&state, scope_type, scope_id).await?;
-    let active = state
-        .modules
-        .get_enabled_modules(scope_type, scope_id)
-        .await?;
-    let mut prospective = active.clone();
-    for code in resolve_install_order(module) {
-        prospective.insert(code);
-    }
-    let roots = root_modules(&prospective).len();
-    let limit = match entitlement.plan_type.as_str() {
-        "ONE_APP_FREE" => 1,
-        // Self-hosted and enterprise deployments are not metered (BR-MOD-03).
-        "SELF_HOSTED_CE" | "ENTERPRISE" => 0,
-        _ => entitlement.max_paid_modules.max(0) as usize,
-    };
-    if limit > 0 && roots > limit {
-        return Err(AppError::payment_required(
-            "MODULE_QUOTA_EXCEEDED",
-            Some("BR-MOD-03"),
-            format!(
-                "Paket {} mengizinkan {limit} aplikasi utama. Aktifkan Cloud Modular untuk menambah modul.",
-                entitlement.plan_type
-            ),
-        ));
-    }
+    let active = state.modules.enabled_ids(scope_type, scope_id).await?;
+    let already_enabled = active.contains(&code);
 
+    // BR-MOD-01: prasyarat keras dipasang otomatis oleh resolver. Lembaga dapat
+    // memakai prasyarat yang dipasang yayasan bila dependensinya `inheritable`.
+    let foundation = (scope_type == ScopeType::Institution)
+        .then_some(auth.foundation_id)
+        .flatten()
+        .map(|foundation_id| (ScopeType::Foundation, foundation_id));
     let installed = state
         .modules
-        .install_module(scope_type, scope_id, module, auth.user_id)
+        .install_module(scope_type, scope_id, &code, auth.user_id, foundation)
         .await?;
 
     // Mode sidecar: unduh binary modul yang baru diaktifkan supaya restart
@@ -191,18 +203,15 @@ pub async fn install_app(
     // aktivasi; admin melihat pesan dan bisa mencoba lagi.
     let sidecar = state.config.modules_mode == ModulesMode::Sidecar;
     let mut binary_errors = Vec::new();
-    if sidecar {
-        let mut services: Vec<&'static str> = Vec::new();
-        for code in prospective.difference(&active) {
-            for service in services_for_module(*code) {
-                if !services.contains(&service) {
-                    services.push(service);
+    if sidecar && !already_enabled {
+        for module in &installed {
+            let Some(module) = ModuleCode::parse(module) else {
+                continue;
+            };
+            for service in services_for_module(module) {
+                if let Err(err) = ensure_binary(&state, service).await {
+                    binary_errors.push(format!("{service}: {err}"));
                 }
-            }
-        }
-        for service in services {
-            if let Err(err) = ensure_binary(&state, service).await {
-                binary_errors.push(format!("{service}: {err}"));
             }
         }
     }
@@ -224,14 +233,8 @@ pub async fn install_app(
 pub async fn disable_app(
     State(state): State<AppState>,
     auth: AuthContext,
-    Path(code_str): Path<String>,
+    Path(code): Path<String>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    let module = ModuleCode::parse(&code_str).ok_or_else(|| {
-        AppError::not_found(
-            "MODULE_NOT_FOUND",
-            format!("Modul '{code_str}' tidak dikenali."),
-        )
-    })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !auth
         .role_code
@@ -245,14 +248,347 @@ pub async fn disable_app(
         ));
     }
 
+    // BR-MOD-02: modul yang masih dibutuhkan dependen aktif tidak dapat dicopot.
     state
         .modules
-        .disable_module(scope_type, scope_id, module)
+        .disable_module(scope_type, scope_id, &code)
         .await?;
 
     Ok(Json(ApiResponse::new(serde_json::json!({
-        "disabled": module.as_str()
+        "disabled": code
     }))))
+}
+
+/// Hanya Admin Yayasan/Lembaga yang boleh mengelola siklus hidup modul.
+fn require_module_admin(auth: &AuthContext, action: &str) -> Result<(), AppError> {
+    if auth
+        .role_code
+        .as_deref()
+        .is_some_and(|role| role.contains("ADMIN"))
+    {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "ROLE_NOT_ALLOWED",
+        Some("FR-CORE-01"),
+        format!("Hanya Admin yang dapat {action} modul."),
+    ))
+}
+
+/// Catat aksi siklus hidup modul di `core_audit_logs` (AGENDA §5.2).
+async fn record_lifecycle(
+    state: &AppState,
+    auth: &AuthContext,
+    action: &str,
+    module: &str,
+    archive_id: Uuid,
+    after: serde_json::Value,
+) -> Result<(), AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    sqlx::query(
+        "INSERT INTO core_audit_logs
+             (id, actor_user_id, foundation_id, institution_id, entity_table, entity_id,
+              action, after_state, ip_address)
+         VALUES ($1, $2, $3, $4, 'core_tenant_archives', $5, $6, $7, $8)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(auth.user_id)
+    .bind(auth.foundation_id)
+    .bind(auth.institution_id)
+    .bind(archive_id)
+    .bind(format!("{action}:{module}"))
+    .bind(after)
+    .bind(auth.client_ip.as_deref())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ArchiveResponse {
+    pub archive_id: Uuid,
+    pub rows_total: i64,
+    pub checksum: String,
+    pub tables: Vec<crate::archive::TableDigest>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PurgeResponse {
+    pub module: String,
+    pub deleted: Vec<(String, i64)>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ImportRequest {
+    pub archive_id: Uuid,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportResponse {
+    pub module: String,
+    pub imported: Vec<(String, i64)>,
+}
+
+/// T-225/T-214: arsipkan seluruh data modul pada ruang kerja aktif (NDJSON
+/// berversi + checksum). Data tidak dihapus; arsip dipakai sebelum purge dan
+/// untuk memasang ulang.
+#[utoipa::path(
+    post,
+    path = "/api/v1/apps/{code}/archive",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<ArchiveResponse>))
+)]
+pub async fn archive_app(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(code): Path<String>,
+) -> Result<Json<ApiResponse<ArchiveResponse>>, AppError> {
+    require_module_admin(&auth, "mengarsipkan")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let export = crate::archive::export(&state.pool, scope_type, scope_id, &code).await?;
+    let rows_total: i64 = export.manifest.tables.iter().map(|table| table.rows).sum();
+    let archive_id = Uuid::now_v7();
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        "INSERT INTO core_tenant_archives
+             (id, scope_type, scope_id, module_code, format, checksum, rows_total, content, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(archive_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&code)
+    .bind(&export.manifest.format)
+    .bind(&export.checksum)
+    .bind(rows_total)
+    .bind(&export.ndjson)
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    record_lifecycle(
+        &state,
+        &auth,
+        "ARCHIVE",
+        &code,
+        archive_id,
+        serde_json::json!({ "rows_total": rows_total, "checksum": export.checksum }),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(ArchiveResponse {
+        archive_id,
+        rows_total,
+        checksum: export.checksum,
+        tables: export.manifest.tables,
+    })))
+}
+
+/// T-214: hapus permanen data modul. Wajib ada arsip lebih dulu, dan hanya
+/// boleh dijalankan dari konteks yayasan/superadmin (persetujuan admin yayasan).
+#[utoipa::path(
+    post,
+    path = "/api/v1/apps/{code}/purge",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<PurgeResponse>))
+)]
+pub async fn purge_app(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(code): Path<String>,
+) -> Result<Json<ApiResponse<PurgeResponse>>, AppError> {
+    require_module_admin(&auth, "menghapus permanen")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if scope_type == ScopeType::Institution && !auth.is_superadmin {
+        return Err(AppError::forbidden(
+            "FOUNDATION_APPROVAL_REQUIRED",
+            Some("FR-CORE-01"),
+            "Hapus permanen data modul hanya dapat dijalankan admin yayasan.",
+        ));
+    }
+    let archive_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM core_tenant_archives
+         WHERE scope_type = $1 AND scope_id = $2 AND module_code = $3
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&code)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(archive_id) = archive_id else {
+        return Err(AppError::conflict(
+            "ARCHIVE_REQUIRED",
+            None,
+            "Buat arsip modul sebelum menghapus permanen.",
+        ));
+    };
+    let deleted = crate::archive::purge(&state.pool, scope_type, scope_id, &code).await?;
+    record_lifecycle(
+        &state,
+        &auth,
+        "PURGE",
+        &code,
+        archive_id,
+        serde_json::json!({ "deleted": deleted }),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(PurgeResponse {
+        module: code,
+        deleted,
+    })))
+}
+
+/// T-225: pulihkan data modul dari arsip (aman diulang, `ON CONFLICT DO NOTHING`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/apps/{code}/import",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<ImportResponse>))
+)]
+pub async fn import_app(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(code): Path<String>,
+    Json(req): Json<ImportRequest>,
+) -> Result<Json<ApiResponse<ImportResponse>>, AppError> {
+    require_module_admin(&auth, "memulihkan")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let content: Option<String> = sqlx::query_scalar(
+        "SELECT content FROM core_tenant_archives
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND module_code = $4",
+    )
+    .bind(req.archive_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&code)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(content) = content else {
+        return Err(AppError::not_found(
+            "ARCHIVE_NOT_FOUND",
+            "Arsip tidak ditemukan pada ruang kerja ini.",
+        ));
+    };
+    let imported = crate::archive::import(&state.pool, &content).await?;
+    record_lifecycle(
+        &state,
+        &auth,
+        "IMPORT",
+        &code,
+        req.archive_id,
+        serde_json::json!({ "imported": imported }),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(ImportResponse {
+        module: code,
+        imported,
+    })))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BundleDto {
+    pub id: String,
+    pub label: String,
+    pub modules: Vec<String>,
+}
+
+/// T-282: saran paket untuk kategori lembaga ruang kerja aktif.
+#[utoipa::path(
+    get,
+    path = "/api/v1/apps/bundle",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Option<BundleDto>>))
+)]
+pub async fn get_bundle(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Option<BundleDto>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
+    let bundle = facts
+        .category
+        .as_deref()
+        .and_then(postren_shared::bundle_for)
+        .map(|bundle| BundleDto {
+            id: bundle.id.to_string(),
+            label: bundle.label.to_string(),
+            modules: bundle.modules.iter().map(|m| m.to_string()).collect(),
+        });
+    Ok(Json(ApiResponse::new(bundle)))
+}
+
+/// T-282: pasang paket yang disetujui admin dalam satu operasi. Modul yang
+/// tidak berlaku untuk lembaga dilewati beserta alasannya.
+#[utoipa::path(
+    post,
+    path = "/api/v1/apps/bundle/install",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<InstallBundleResponse>))
+)]
+pub async fn install_bundle(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<InstallBundleResponse>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !auth
+        .role_code
+        .as_deref()
+        .is_some_and(|role| role.contains("ADMIN"))
+    {
+        return Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            Some("FR-CORE-01"),
+            "Hanya Admin Yayasan atau Admin Lembaga yang dapat mengelola modul.",
+        ));
+    }
+    let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
+    let Some(bundle) = facts
+        .category
+        .as_deref()
+        .and_then(postren_shared::bundle_for)
+    else {
+        return Err(AppError::bad_request(
+            "BUNDLE_NOT_FOUND",
+            "Kategori lembaga ini belum punya paket modul yang disarankan.",
+        ));
+    };
+    let foundation = (scope_type == ScopeType::Institution)
+        .then_some(auth.foundation_id)
+        .flatten()
+        .map(|foundation_id| (ScopeType::Foundation, foundation_id));
+    let mut installed = Vec::new();
+    let mut skipped = Vec::new();
+    for module in bundle.modules {
+        match state
+            .modules
+            .install_module(scope_type, scope_id, module, auth.user_id, foundation)
+            .await
+        {
+            Ok(steps) => installed.extend(steps),
+            Err(err) => skipped.push(format!("{module}: {err}")),
+        }
+    }
+    installed.sort();
+    installed.dedup();
+    Ok(Json(ApiResponse::new(InstallBundleResponse {
+        bundle: bundle.id.to_string(),
+        installed_modules: installed,
+        skipped,
+    })))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct InstallBundleResponse {
+    pub bundle: String,
+    pub installed_modules: Vec<String>,
+    pub skipped: Vec<String>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]

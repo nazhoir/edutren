@@ -96,4 +96,21 @@ mod tests {
         assert_eq!(value["module"], "expenses");
         assert_eq!(value["stage"], "REVIEW");
     }
+
+    /// Kontrak event T-203: contoh payload di paket modul harus dapat dibaca
+    /// struct ini, dan field baru pada versi berikutnya tidak boleh ditolak.
+    #[test]
+    fn contract_example_matches_struct_and_tolerates_new_fields() {
+        let example =
+            include_str!("../../modules/mod-approvals/contracts/approval-envelope.v1.example.json");
+        let parsed: ApprovalEnvelope = serde_json::from_str(example).expect("contoh payload");
+        assert_eq!(parsed.module, "expenses");
+        assert_eq!(parsed.decision.as_deref(), Some("APPROVED"));
+
+        let mut extended: serde_json::Value = serde_json::from_str(example).expect("objek JSON");
+        extended["new_optional_field"] = serde_json::json!("v2");
+        let tolerant: ApprovalEnvelope =
+            serde_json::from_value(extended).expect("konsumen toleran versi tambahan");
+        assert_eq!(tolerant.idempotency_key(), parsed.idempotency_key());
+    }
 }

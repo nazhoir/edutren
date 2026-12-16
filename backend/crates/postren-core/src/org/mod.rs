@@ -11,6 +11,8 @@ use sqlx::Row;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+pub mod reconcile;
+
 use crate::{
     db::{begin_system_tx, begin_tenant_tx},
     middleware::{ADMIN_ROLES, AuthContext, require_roles},
@@ -40,16 +42,26 @@ pub struct FoundationDto {
 pub struct CreateInstitutionRequest {
     pub code: String,
     pub name: String,
-    /// FORMAL | PESANTREN | NON_FORMAL | HIGHER_ED
+    /// FORMAL | PESANTREN | DINIYAH | NON_FORMAL | HIGHER_ED
     pub category: String,
     pub sub_type: Option<String>,
     pub reg_number: Option<String>,
+    pub npsn: Option<String>,
+    pub nsm: Option<String>,
+    pub nspp: Option<String>,
+    pub nsmd: Option<String>,
+    pub diniyah_type: Option<String>,
+    pub parent_institution_id: Option<Uuid>,
+    pub calendar: Option<String>,
     /// Optional: if created under an active Foundation, specify MANAGED or AFFILIATED
     pub governance_mode: Option<String>,
     pub timezone: Option<String>,
     /// Lembaga mandiri: isi salah satu dari token Postren atau token integrasi Yayasan.
     pub postren_token: Option<String>,
     pub yayasan_token: Option<String>,
+    /// T-280: kapabilitas operasional awal (`boarding`, `vocational`, ...).
+    #[serde(default)]
+    pub capabilities: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -59,6 +71,13 @@ pub struct InstitutionDto {
     pub governance_mode: String,
     pub category: String,
     pub sub_type: Option<String>,
+    pub npsn: Option<String>,
+    pub nsm: Option<String>,
+    pub nspp: Option<String>,
+    pub nsmd: Option<String>,
+    pub diniyah_type: Option<String>,
+    pub parent_institution_id: Option<Uuid>,
+    pub calendar: String,
     pub code: String,
     pub name: String,
     pub timezone: String,
@@ -247,8 +266,156 @@ async fn verify_yayasan_token(raw: &str) -> Result<YayasanLink, AppError> {
     }
 }
 
+/// Kunci advisory yang menyerialkan pembuatan ruang kerja tingkat instalasi.
+const WORKSPACE_CREATION_LOCK: i64 = 901_240_002;
+
+/// Satu instalasi hanya berbentuk salah satu:
+/// - **Yayasan**: tepat satu yayasan; lembaga di bawahnya tanpa batas (aturan 4).
+/// - **Lembaga mandiri**: tepat satu lembaga tanpa yayasan (aturan 3).
+///
+/// Begitu salah satu bentuk ada, bentuk lainnya tidak boleh dibuat (aturan 1 dan 2).
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct WorkspaceOptionsDto {
+    pub can_create_foundation: bool,
+    pub can_create_standalone_institution: bool,
+    /// Lembaga di bawah Yayasan selalu boleh selama yayasan ada dan konteks Yayasan aktif.
+    pub can_create_institution_under_foundation: bool,
+    pub foundation_exists: bool,
+    pub standalone_institutions: i64,
+}
+
+async fn workspace_counts<'e, E>(exec: E) -> Result<(i64, i64), AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let row = sqlx::query(
+        "SELECT (SELECT count(*) FROM core_foundations) AS foundations,
+                (SELECT count(*) FROM core_institutions WHERE foundation_id IS NULL) AS standalone",
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok((row.get("foundations"), row.get("standalone")))
+}
+
+fn foundation_creation_error(foundations: i64, standalone: i64) -> Option<AppError> {
+    if foundations > 0 {
+        return Some(AppError::conflict(
+            "FOUNDATION_ALREADY_EXISTS",
+            None,
+            "Yayasan sudah dibuat. Satu instalasi hanya boleh memiliki satu Yayasan.",
+        ));
+    }
+    if standalone > 0 {
+        return Some(AppError::conflict(
+            "FOUNDATION_NOT_ALLOWED",
+            None,
+            "Instalasi ini sudah berbentuk Lembaga mandiri; Yayasan tidak dapat dibuat.",
+        ));
+    }
+    None
+}
+
+fn standalone_institution_error(foundations: i64, standalone: i64) -> Option<AppError> {
+    if foundations > 0 {
+        return Some(AppError::conflict(
+            "STANDALONE_NOT_ALLOWED",
+            None,
+            "Instalasi ini sudah berbentuk Yayasan; lembaga dibuat di bawah Yayasan.",
+        ));
+    }
+    if standalone > 0 {
+        return Some(AppError::conflict(
+            "STANDALONE_INSTITUTION_EXISTS",
+            None,
+            "Lembaga mandiri hanya boleh satu per instalasi.",
+        ));
+    }
+    None
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace-options",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<WorkspaceOptionsDto>))
+)]
+pub async fn workspace_options(
+    State(state): State<AppState>,
+    _auth: AuthContext,
+) -> Result<Json<ApiResponse<WorkspaceOptionsDto>>, AppError> {
+    let (foundations, standalone) = workspace_counts(&state.pool).await?;
+    Ok(Json(ApiResponse::new(WorkspaceOptionsDto {
+        can_create_foundation: foundation_creation_error(foundations, standalone).is_none(),
+        can_create_standalone_institution: standalone_institution_error(foundations, standalone)
+            .is_none(),
+        can_create_institution_under_foundation: foundations > 0,
+        foundation_exists: foundations > 0,
+        standalone_institutions: standalone,
+    })))
+}
+
+/// T-280: kapabilitas operasional sah mengikuti pola kolom `capability` di DB.
+fn valid_capability(value: &str) -> bool {
+    let mut chars = value.chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_lowercase())
+        && (2..=40).contains(&value.len())
+        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
+}
+
+fn normalize_capabilities(values: &[String]) -> Result<Vec<String>, AppError> {
+    let mut capabilities: Vec<String> = values
+        .iter()
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
+        .collect();
+    capabilities.sort();
+    capabilities.dedup();
+    if let Some(invalid) = capabilities.iter().find(|value| !valid_capability(value)) {
+        return Err(AppError::bad_request(
+            "INVALID_CAPABILITY",
+            format!("Kapabilitas lembaga tidak valid: {invalid}."),
+        ));
+    }
+    Ok(capabilities)
+}
+
+/// Admin lembaga itu sendiri, admin yayasan pemiliknya, atau superadmin.
+pub(super) async fn ensure_institution_admin(
+    state: &AppState,
+    auth: &AuthContext,
+    institution_id: Uuid,
+) -> Result<(), AppError> {
+    require_roles(auth, ADMIN_ROLES)?;
+    if auth.is_superadmin || auth.institution_id == Some(institution_id) {
+        return Ok(());
+    }
+    let owned: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM core_institutions
+         WHERE id = $1 AND foundation_id = $2 AND deleted_at IS NULL)",
+    )
+    .bind(institution_id)
+    .bind(auth.foundation_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if owned {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "INSTITUTION_ACCESS_DENIED",
+        None,
+        "Hanya admin lembaga ini atau admin yayasan pemiliknya yang dapat mengubah kapabilitas.",
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/workspace-options", get(workspace_options))
+        .route("/institution-types", get(list_institution_types))
+        .route(
+            "/institutions/{institution_id}/capabilities",
+            get(get_institution_capabilities).put(update_institution_capabilities),
+        )
         .route("/foundations", post(create_foundation))
         .route(
             "/foundations/{foundation_id}/institutions",
@@ -261,6 +428,14 @@ pub fn router() -> Router<AppState> {
         .route("/institutions", post(create_institution))
         .route("/organization-links/invite", post(invite_link))
         .route("/organization-links/{link_id}/respond", post(respond_link))
+        .route(
+            "/organization-links/{link_id}/preflight",
+            get(reconcile::preflight),
+        )
+        .route(
+            "/organization-links/{link_id}/reconcile",
+            post(reconcile::reconcile),
+        )
         .route(
             "/organization-links/{link_id}/policy",
             axum::routing::patch(update_policy),
@@ -396,6 +571,14 @@ pub async fn create_foundation(
     }
 
     let mut tx = begin_system_tx(&state.pool).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(WORKSPACE_CREATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    let (foundations, standalone) = workspace_counts(&mut *tx).await?;
+    if let Some(err) = foundation_creation_error(foundations, standalone) {
+        return Err(err);
+    }
     sqlx::query(
         r#"
         INSERT INTO core_foundations (
@@ -494,12 +677,79 @@ pub async fn create_institution(
     let category = req.category.trim().to_uppercase();
     if !matches!(
         category.as_str(),
-        "FORMAL" | "PESANTREN" | "NON_FORMAL" | "HIGHER_ED"
+        "FORMAL" | "PESANTREN" | "DINIYAH" | "NON_FORMAL" | "HIGHER_ED"
     ) {
         return Err(AppError::bad_request(
             "INVALID_INSTITUTION_CATEGORY",
-            "Kategori lembaga harus salah satu: FORMAL, PESANTREN, NON_FORMAL, HIGHER_ED.",
+            "Kategori lembaga harus salah satu: FORMAL, PESANTREN, DINIYAH, NON_FORMAL, HIGHER_ED.",
         ));
+    }
+
+    // T-280: jenis lembaga terkontrol, harus milik kategori yang dipilih.
+    let sub_type = req
+        .sub_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_uppercase);
+    if let Some(value) = sub_type.as_deref() {
+        let known_category: Option<String> =
+            sqlx::query_scalar("SELECT category FROM core_institution_types WHERE code = $1")
+                .bind(value)
+                .fetch_optional(&state.pool)
+                .await?;
+        if known_category.as_deref() != Some(category.as_str()) {
+            return Err(AppError::bad_request(
+                "INVALID_INSTITUTION_TYPE",
+                "Jenis lembaga tidak dikenal untuk kategori yang dipilih.",
+            ));
+        }
+    }
+
+    // T-280: kapabilitas operasional (penanda fitur, bukan jenis lembaga).
+    let capabilities = normalize_capabilities(&req.capabilities)?;
+
+    let diniyah_type = if category == "DINIYAH" {
+        let dt = req
+            .diniyah_type
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_uppercase();
+        if !matches!(dt.as_str(), "PDF" | "MDT" | "SPM") {
+            return Err(AppError::bad_request(
+                "INVALID_DINIYAH_TYPE",
+                "Jenis diniyah wajib dipilih: PDF, MDT, atau SPM.",
+            ));
+        }
+        Some(dt)
+    } else {
+        None
+    };
+
+    let calendar = req
+        .calendar
+        .as_deref()
+        .map(|c| c.trim().to_uppercase())
+        .unwrap_or_else(|| {
+            if matches!(category.as_str(), "PESANTREN" | "DINIYAH") {
+                "HIJRI".to_string()
+            } else {
+                "MASEHI".to_string()
+            }
+        });
+    if !matches!(calendar.as_str(), "MASEHI" | "HIJRI") {
+        return Err(AppError::bad_request(
+            "INVALID_CALENDAR",
+            "Kalender lembaga harus MASEHI atau HIJRI.",
+        ));
+    }
+
+    if auth.foundation_id.is_none() {
+        let (foundations, standalone) = workspace_counts(&state.pool).await?;
+        if let Some(err) = standalone_institution_error(foundations, standalone) {
+            return Err(err);
+        }
     }
 
     let (foundation_id, governance_mode) = match auth.foundation_id {
@@ -562,21 +812,71 @@ pub async fn create_institution(
     let timezone = req.timezone.unwrap_or_else(|| "Asia/Jakarta".to_string());
 
     let mut tx = begin_system_tx(&state.pool).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(WORKSPACE_CREATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    if standalone {
+        let (foundations, standalone_count) = workspace_counts(&mut *tx).await?;
+        if let Some(err) = standalone_institution_error(foundations, standalone_count) {
+            return Err(err);
+        }
+    }
+    let parent_institution_id = if category == "DINIYAH" {
+        if matches!(diniyah_type.as_deref(), Some("PDF" | "SPM")) {
+            let pid = req.parent_institution_id.ok_or_else(|| {
+                AppError::bad_request(
+                    "PESANTREN_PARENT_REQUIRED",
+                    "PDF dan SPM wajib berada di bawah pondok pesantren.",
+                )
+            })?;
+            let is_pesantren: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM core_institutions WHERE id = $1 AND category = 'PESANTREN' AND deleted_at IS NULL)",
+            )
+            .bind(pid)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !is_pesantren {
+                return Err(AppError::bad_request(
+                    "PESANTREN_PARENT_REQUIRED",
+                    "Lembaga induk PDF/SPM harus berkategori PESANTREN.",
+                ));
+            }
+            Some(pid)
+        } else {
+            req.parent_institution_id
+        }
+    } else {
+        None
+    };
+
+    let clean_ident = |val: &Option<String>| {
+        val.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_uppercase)
+    };
+    let npsn = clean_ident(&req.npsn);
+    let nsm = clean_ident(&req.nsm);
+    let nspp = clean_ident(&req.nspp);
+    let nsmd = clean_ident(&req.nsmd);
+
     sqlx::query(
         r#"
         INSERT INTO core_institutions (
             id, foundation_id, governance_mode, category, sub_type, reg_number, code, name,
             timezone, postren_license_token, linked_foundation_code, linked_foundation_name,
-            linked_foundation_url, linked_foundation_verified_at
+            linked_foundation_url, linked_foundation_verified_at,
+            npsn, nsm, nspp, nsmd, diniyah_type, parent_institution_id, calendar
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
         "#,
     )
     .bind(institution_id)
     .bind(foundation_id)
     .bind(&governance_mode)
     .bind(&category)
-    .bind(&req.sub_type)
+    .bind(&sub_type)
     .bind(&req.reg_number)
     .bind(&code)
     .bind(req.name.trim())
@@ -586,6 +886,13 @@ pub async fn create_institution(
     .bind(yayasan_link.as_ref().map(|link| link.name.as_str()))
     .bind(yayasan_link.as_ref().map(|link| link.base_url.as_str()))
     .bind(yayasan_link.as_ref().map(|_| chrono::Utc::now()))
+    .bind(&npsn)
+    .bind(&nsm)
+    .bind(&nspp)
+    .bind(&nsmd)
+    .bind(&diniyah_type)
+    .bind(parent_institution_id)
+    .bind(&calendar)
     .execute(&mut *tx)
     .await
     .map_err(|err| {
@@ -627,6 +934,18 @@ pub async fn create_institution(
     .execute(&mut *tx)
     .await?;
 
+    for capability in &capabilities {
+        sqlx::query(
+            "INSERT INTO core_institution_capabilities (id, scope_type, scope_id, capability)
+             VALUES ($1, 'INSTITUTION', $2, $3)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(institution_id)
+        .bind(capability)
+        .execute(&mut *tx)
+        .await?;
+    }
+
     tx.commit().await?;
 
     Ok((
@@ -636,7 +955,14 @@ pub async fn create_institution(
             foundation_id,
             governance_mode,
             category,
-            sub_type: req.sub_type,
+            sub_type,
+            npsn,
+            nsm,
+            nspp,
+            nsmd,
+            diniyah_type,
+            parent_institution_id,
+            calendar,
             code,
             name: req.name.trim().to_string(),
             timezone,
@@ -666,7 +992,9 @@ pub async fn list_foundation_institutions(
 
     let rows = sqlx::query(
         r#"
-        SELECT id, foundation_id, governance_mode, category, sub_type, code, name, timezone
+        SELECT id, foundation_id, governance_mode, category, sub_type,
+               npsn, nsm, nspp, nsmd, diniyah_type, parent_institution_id, calendar,
+               code, name, timezone
         FROM core_institutions
         WHERE foundation_id = $1 AND deleted_at IS NULL
         ORDER BY id ASC
@@ -684,6 +1012,13 @@ pub async fn list_foundation_institutions(
             governance_mode: r.get("governance_mode"),
             category: r.get("category"),
             sub_type: r.get("sub_type"),
+            npsn: r.get("npsn"),
+            nsm: r.get("nsm"),
+            nspp: r.get("nspp"),
+            nsmd: r.get("nsmd"),
+            diniyah_type: r.get("diniyah_type"),
+            parent_institution_id: r.get("parent_institution_id"),
+            calendar: r.get("calendar"),
             code: r.get("code"),
             name: r.get("name"),
             timezone: r.get("timezone"),
@@ -1005,6 +1340,24 @@ pub async fn detach_link(
     .bind(institution_id)
     .execute(&mut *tx)
     .await?;
+    // BR-ORG-05: setelah lepas, akses yayasan berakhir. Data tetap milik
+    // lembaga karena setiap baris ber-scope institusi; hanya kebijakan berbagi
+    // yang dicabut — seketika, di kedua arah.
+    let revoked = sqlx::query(
+        "UPDATE core_sharing_policies
+            SET revoked_at = NOW(), revoked_by = $1, updated_at = NOW()
+          WHERE revoked_at IS NULL
+            AND ((owner_scope_type = 'INSTITUTION' AND owner_scope_id = $2
+                  AND grantee_scope_type = 'FOUNDATION' AND grantee_scope_id = $3)
+              OR (owner_scope_type = 'FOUNDATION' AND owner_scope_id = $3
+                  AND grantee_scope_type = 'INSTITUTION' AND grantee_scope_id = $2))",
+    )
+    .bind(auth.user_id)
+    .bind(institution_id)
+    .bind(foundation_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -1015,7 +1368,7 @@ pub async fn detach_link(
             entity_id: link_id,
             action: "DETACHED",
             before_state: None,
-            after_state: None,
+            after_state: Some(serde_json::json!({ "policies_revoked": revoked })),
             ip_address: None,
         },
     )
@@ -1067,4 +1420,149 @@ pub async fn lookup_nik(
     });
 
     Ok(Json(ApiResponse::new(result)))
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+pub struct InstitutionTypeDto {
+    /// Kode terkontrol (`SD`, `SMA`, `PONDOK_MODERN`, `UNIVERSITAS`, ...).
+    pub code: String,
+    pub category: String,
+    pub label: String,
+}
+
+/// T-280: kosakata jenis lembaga untuk onboarding (bukan kode keras di UI).
+#[utoipa::path(
+    get,
+    path = "/api/v1/institution-types",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Vec<InstitutionTypeDto>>))
+)]
+pub async fn list_institution_types(
+    State(state): State<AppState>,
+    _auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<InstitutionTypeDto>>>, AppError> {
+    let rows = sqlx::query_as::<_, InstitutionTypeDto>(
+        "SELECT code, category, label FROM core_institution_types ORDER BY sort, code",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct InstitutionCapabilitiesDto {
+    /// Jenis lembaga terkontrol (`core_institutions.sub_type`).
+    pub institution_type: Option<String>,
+    pub capabilities: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateCapabilitiesRequest {
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/institutions/{institution_id}/capabilities",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<InstitutionCapabilitiesDto>))
+)]
+pub async fn get_institution_capabilities(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(institution_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<InstitutionCapabilitiesDto>>, AppError> {
+    require_roles(&auth, ADMIN_ROLES)?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, Some(institution_id)).await?;
+    let institution_type: Option<String> = sqlx::query_scalar(
+        "SELECT sub_type FROM core_institutions WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(institution_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    let capabilities: Vec<String> = sqlx::query_scalar(
+        "SELECT capability FROM core_institution_capabilities
+         WHERE scope_type = 'INSTITUTION' AND scope_id = $1
+         ORDER BY capability",
+    )
+    .bind(institution_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(InstitutionCapabilitiesDto {
+        institution_type,
+        capabilities,
+    })))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/institutions/{institution_id}/capabilities",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    request_body = UpdateCapabilitiesRequest,
+    responses((status = 200, body = ApiResponse<InstitutionCapabilitiesDto>))
+)]
+pub async fn update_institution_capabilities(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(institution_id): Path<Uuid>,
+    Json(req): Json<UpdateCapabilitiesRequest>,
+) -> Result<Json<ApiResponse<InstitutionCapabilitiesDto>>, AppError> {
+    ensure_institution_admin(&state, &auth, institution_id).await?;
+    let capabilities = normalize_capabilities(&req.capabilities)?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, Some(institution_id)).await?;
+
+    sqlx::query(
+        "DELETE FROM core_institution_capabilities
+         WHERE scope_type = 'INSTITUTION' AND scope_id = $1",
+    )
+    .bind(institution_id)
+    .execute(&mut *tx)
+    .await?;
+    for capability in &capabilities {
+        sqlx::query(
+            "INSERT INTO core_institution_capabilities (id, scope_type, scope_id, capability)
+             VALUES ($1, 'INSTITUTION', $2, $3)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(institution_id)
+        .bind(capability)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: Some(institution_id),
+            entity_table: "core_institution_capabilities",
+            entity_id: institution_id,
+            action: "CAPABILITIES_UPDATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "capabilities": capabilities })),
+            ip_address: None,
+        },
+    )
+    .await?;
+
+    let institution_type: Option<String> = sqlx::query_scalar(
+        "SELECT sub_type FROM core_institutions WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(institution_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(InstitutionCapabilitiesDto {
+        institution_type,
+        capabilities,
+    })))
 }

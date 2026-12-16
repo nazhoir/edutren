@@ -12,6 +12,9 @@ target/
 node_modules/
 .turbo/
 .svelte-kit/
+.expo/
+__pycache__/
+*.pyc
 build/
 
 # Perkakas agent lokal (bukan sumber proyek)

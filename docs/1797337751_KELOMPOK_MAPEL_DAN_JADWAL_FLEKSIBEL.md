@@ -20,7 +20,7 @@
   - Ganti constraint `ex_edu_schedule_teacher` / `ex_edu_schedule_group` dengan fungsi & trigger PostgreSQL (`edu_schedule_matches_date`, `edu_schedule_periods_overlap`, `edu_schedule_students_overlap`, `edu_enforce_schedule_no_conflict`, `edu_enforce_group_member_disjoint`) menggunakan `pg_advisory_xact_lock` dan `SQLSTATE '23P01'`.
 - **Backend:**
   - [mod-academic/src/lib.rs](backend/crates/modules/mod-academic/src/lib.rs): perbarui `list_schedules` (`?date=&employee_id=`), `create_schedule` (`starts_at`/`starts_minute`, mode & siklus, `assignment_id`), `portal_schedules` (filter anggota kelompok & `?date=`), serta tambah `POST /academic/teaching-assignments`, `GET /academic/teaching-assignments/{id}/members`, `PUT /academic/teaching-assignments/{id}/members`.
-  - [generic_crud.rs](backend/crates/postren-core/src/generic_crud.rs), [writable_columns.rs](backend/crates/postren-core/src/writable_columns.rs), [refs.rs](backend/crates/postren-core/src/refs.rs): izinkan CRUD & rujukan `/api/v1/refs/teaching-assignments`, tangani `23P01` sebagai `409 Conflict`.
+  - [generic_crud.rs](backend/crates/edutren-core/src/generic_crud.rs), [writable_columns.rs](backend/crates/edutren-core/src/writable_columns.rs), [refs.rs](backend/crates/edutren-core/src/refs.rs): izinkan CRUD & rujukan `/api/v1/refs/teaching-assignments`, tangani `23P01` sebagai `409 Conflict`.
 - **Frontend (aplikasi nyata + `/demo`):**
   - [schedule.ts](frontend/apps/web/src/lib/demo/core/schedule.ts), [labels.ts](frontend/apps/web/src/lib/demo/core/labels.ts), [titles.ts](frontend/apps/web/src/lib/demo/data/titles.ts), [education.ts](frontend/apps/web/src/lib/demo/modules/education.ts), [adapter.ts](frontend/apps/web/src/lib/app/adapter.ts), [form.ts](frontend/apps/web/src/lib/app/form.ts), [capabilities.ts](frontend/apps/web/src/lib/app/capabilities.ts), [schema.generated.ts](frontend/apps/web/src/lib/demo/data/schema.generated.ts).
   - [TimetableGrid.svelte](frontend/apps/web/src/lib/demo/widgets/TimetableGrid.svelte), [TakeAttendance.svelte](frontend/apps/web/src/lib/demo/pages/guru/TakeAttendance.svelte), [ctx.ts](frontend/apps/web/src/lib/demo/pages/guru/ctx.ts), [MerdekaGradebook.svelte](frontend/apps/web/src/lib/demo/widgets/MerdekaGradebook.svelte), [GradebookGrid.svelte](frontend/apps/web/src/lib/demo/widgets/GradebookGrid.svelte), [foundation.ts](frontend/apps/web/src/lib/demo/data/seed/foundation.ts) (contoh `Kelompok A`/`Kelompok B` di SMA X-1 dan jadwal bergantian `Translation`/`Tarjamah` di Madin).
@@ -40,5 +40,5 @@
 - `bun run build` (`frontend/`): `2 successful, 2 total`, exit 0.
 - `cargo fmt --all -- --check` (`backend/`): exit 0.
 - `cargo clippy --workspace --all-targets -- -D warnings` (`backend/`): exit 0.
-- `cargo test -p postren-tenant-tests --test split_groups_and_schedules`: `2 passed; 0 failed` (pada `postren-db` port 5434).
+- `cargo test -p edutren-tenant-tests --test split_groups_and_schedules`: `2 passed; 0 failed` (pada `edutren-db` port 5434).
 - `cargo test --workspace` (`backend/`): `134` suite test `ok`, `0` gagal, exit 0.

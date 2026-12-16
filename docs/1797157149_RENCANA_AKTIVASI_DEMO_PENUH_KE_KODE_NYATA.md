@@ -15,7 +15,7 @@
 
 Saat ini `/demo` (`frontend/apps/web/src/lib/demo/`) sudah mewujudkan seluruh kebutuhan pemilik dari hulu ke hilir (8 lembaga contoh lintas 5 kategori termasuk Diniyah PDF/SPM/MDT, kalender Hijriah, RBAC peran kustom, akses fitur per layar, persetujuan CRUD berjenjang, berkas pribadi, penomoran NIY & nomor induk lembaga, 35 modul, 38 tampilan khusus, serta 4 area peran + situs publik), tetapi berjalan di atas penyimpanan memori peramban (`db.svelte.ts` + `localStorage`).
 
-Audit langsung terhadap kode (`schema.ts`, `backend/migrations/*`, `postren-core`, `module_routes.rs`, dan `apps/web/src/routes/*`) menunjukkan selisih tepat yang harus ditutup agar seluruh fitur `/demo` aktif penuh di aplikasi nyata:
+Audit langsung terhadap kode (`schema.ts`, `backend/migrations/*`, `edutren-core`, `module_routes.rs`, dan `apps/web/src/routes/*`) menunjukkan selisih tepat yang harus ditutup agar seluruh fitur `/demo` aktif penuh di aplikasi nyata:
 
 | Lapisan | Kondisi Kode Nyata Saat Ini | Target Penuh Setara `/demo` | Selisih Terukur |
 |---|---|---|---|
@@ -30,14 +30,14 @@ Audit langsung terhadap kode (`schema.ts`, `backend/migrations/*`, `postren-core
 ### Prinsip Kunci Agar Tidak Menulis Ulang UI (Zero-Rewrite Cutover)
 UI di `frontend/apps/web/src/lib/demo/` **sudah dirancang sejak awal** dengan satu batas sambungan (*adapter seam*) di `lib/demo/data/api.ts` (`listRows`, `getRow`, `createRow`, `updateRow`, `deleteRow`, `archiveRow`, `runAction`, `bulkAction`, `importRows`) dan `state/query.svelte.ts` (`createQuery` sudah menerima nilai sinkron **maupun `Promise`**). Komponen UI tersebut sudah lulus uji SSR 3.589 halaman dan responsif 360/390/768 px.
 
-Karena itu, aktivasi ke kode nyata **dilarang menduplikasi atau menulis ulang komponen Svelte dari nol**. Komponen bersama diekstrak/dipakai langsung oleh rute nyata dengan mengganti implementasi adapter data dari `MemoryDemoAdapter` (tetap dipakai `/demo`) ke `HttpApiAdapter` (memanggil `/api/v1/*` melalui `PostrenClient`).
+Karena itu, aktivasi ke kode nyata **dilarang menduplikasi atau menulis ulang komponen Svelte dari nol**. Komponen bersama diekstrak/dipakai langsung oleh rute nyata dengan mengganti implementasi adapter data dari `MemoryDemoAdapter` (tetap dipakai `/demo`) ke `HttpApiAdapter` (memanggil `/api/v1/*` melalui `EdutrenClient`).
 
 ---
 
 ## 2. Aturan Keras Eksekusi (Berlaku untuk Seluruh Task `ACT-01`..`ACT-32`)
 
 1. **Migrasi Expand-Only**: Jangan pernah mengedit migrasi `<= 20261210000024_report_periods.sql`. Semua migrasi baru dimulai dari `20261210000025_...`.
-2. **Isolasi Tenant & FORCE RLS**: Setiap tabel baru yang memiliki `scope_type` & `scope_id` wajib mengaktifkan `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, policy `postren_scope_allowed(scope_type, scope_id)`, serta `GRANT SELECT, INSERT, UPDATE, DELETE ON ... TO postren_app`. Tabel anak tanpa kolom `scope_id` wajib memiliki policy RLS berbasis `EXISTS` ke tabel induknya atau menyertakan `scope_type`/`scope_id` terdenormalisasi.
+2. **Isolasi Tenant & FORCE RLS**: Setiap tabel baru yang memiliki `scope_type` & `scope_id` wajib mengaktifkan `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, policy `edutren_scope_allowed(scope_type, scope_id)`, serta `GRANT SELECT, INSERT, UPDATE, DELETE ON ... TO edutren_app`. Tabel anak tanpa kolom `scope_id` wajib memiliki policy RLS berbasis `EXISTS` ke tabel induknya atau menyertakan `scope_type`/`scope_id` terdenormalisasi.
 3. **Keamanan Endpoint Tulis (GUIDELINE Â§5)**:
    - Wajib memiliki `require_permission` **dan** pemeriksaan izin fitur (`require_feature_action(auth, "modul/tampilan", Action)`).
    - Scope selalu diambil dari token (`auth.active_module_scope()`), **tidak pernah** dari body atau query `?lembaga=`.
@@ -45,7 +45,7 @@ Karena itu, aktivasi ke kode nyata **dilarang menduplikasi atau menulis ulang ko
    - Selalu dijalankan dalam transaksi tenant (`begin_tenant_tx`) dan tercatat audit melalui `module_guard` (`python tools/analysis/check_endpoint_guards.py` wajib lulus 100%).
 4. **Uang & Angka**: Seluruh nilai uang memakai `BIGINT` satuan terkecil (`*_minor`), tanpa `FLOAT`/`f64`.
 5. **Gate Verifikasi Wajib per Fase**:
-   - Backend: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `APP_MODE=migrate cargo run --quiet --bin postren-server`.
+   - Backend: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `APP_MODE=migrate cargo run --quiet --bin edutren-server`.
    - Analisis: `python tools/analysis/inventory.py`, `python tools/analysis/fkscan.py`, `python tools/analysis/check_plan.py`.
    - Frontend: `bun run check-types && bun run build` (jangan menjalankan `bun run check`).
 
@@ -113,16 +113,16 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
     3. Buat `HttpApiAdapter` yang memetakan `ViewConfig.table` / `ViewConfig.module` ke endpoint REST `/api/v1/...`, menerjemahkan `ApiError` (`403`, `404`, `409`, `422` `fieldErrors`, `429`), dan mengenali respons `202 Accepted` sebagai `PendingChange`.
   - **Kriteria selesai**: `/demo` berjalan identik di atas `MemoryDemoAdapter`; `bun run check-types` hijau.
 
-- [ ] **`ACT-02` â€” Helper Kontrak List, Aksi, Bulk, & Impor Dry-Run di `postren-shared` / `postren-core`**
-  - **Lokasi**: `backend/crates/postren-shared/src/`, `backend/crates/postren-core/src/`.
+- [ ] **`ACT-02` â€” Helper Kontrak List, Aksi, Bulk, & Impor Dry-Run di `edutren-shared` / `edutren-core`**
+  - **Lokasi**: `backend/crates/edutren-shared/src/`, `backend/crates/edutren-core/src/`.
   - **Detail kerja**:
     1. Sediakan extractor query standar `ListQuery` (`q`, `filters`, `sort`, `limit`, `cursor`, `archived`) dan pembungkus respons `ListResponse<T> { items, total, next_cursor, counts }` (hitungan per status untuk tab UI).
     2. Sediakan tipe respons tulis `WriteOutcome<T>`: `200/201` data langsung atau `202 Accepted` `{ pending: true, request, message }` ketika tertahan kebijakan persetujuan CRUD.
     3. Sediakan kerangka standar `POST .../bulk` (`BulkResult { succeeded, failed, errors }`) dan `POST .../import` (`dry_run: bool`, validasi baris demi baris + dukungan antrean approval `queued`).
-  - **Kriteria selesai**: Unit test serialisasi & parser query lulus di `postren-shared`.
+  - **Kriteria selesai**: Unit test serialisasi & parser query lulus di `edutren-shared`.
 
 - [ ] **`ACT-03` â€” Konteks Sesi Nyata & Switch Lembaga (`HttpOnly` Cookie)**
-  - **Lokasi**: `backend/crates/postren-core/src/auth/mod.rs`, `frontend/apps/web/src/lib/stores/session.svelte.ts`, `routes/api/[...path]/+server.ts`.
+  - **Lokasi**: `backend/crates/edutren-core/src/auth/mod.rs`, `frontend/apps/web/src/lib/stores/session.svelte.ts`, `routes/api/[...path]/+server.ts`.
   - **Detail kerja**:
     1. Perluas `GET /api/v1/auth/me` agar mengembalikan profil akun, daftar penugasan lembaga aktif dari `core_context_memberships`, lembaga aktif saat ini, izin efektif (termasuk peran kustom & override fitur), serta daftar kode modul aktif pada lembaga tersebut.
     2. Buat `POST /api/v1/auth/switch-context` (`{ scope_type: "INSTITUTION" | "FOUNDATION", scope_id }`): verifikasi keanggotaan aktif pengguna di `core_context_memberships` (hanya `FOUNDATION_ADMIN` boleh memilih `FOUNDATION`), terbitkan JWT baru ke cookie `HttpOnly`, dan catat audit `CONTEXT_SWITCHED`.
@@ -134,7 +134,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-04` â€” Migrasi & API Identitas Lembaga (`DINIYAH` PDF/MDT/SPM, NSM/NSPP/NSMD, Kalender Hijriah)**
   - **Migrasi**: `20261210000025_core_units_diniyah_hijri.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/org/mod.rs`, `packages/i18n-terms`.
+  - **Lokasi**: `backend/crates/edutren-core/src/org/mod.rs`, `packages/i18n-terms`.
   - **Detail kerja**:
     1. Tambah kolom `nsm`, `nspp`, `nsmd`, `diniyah_type`, `parent_unit_id`, `calendar`, `short_name` pada `core_units`; perbarui `CHECK (category IN ('FORMAL','PESANTREN','DINIYAH','NON_FORMAL','HIGHER_ED'))`.
     2. Tambah validasi domain di `POST/PATCH /api/v1/units` (dan `/workspace-options`): NPSN opsional; format identitas 6â€“20 karakter `[A-Z0-9]`; `diniyah_type IN ('PDF','SPM')` **wajib** memiliki `parent_unit_id` yang merujuk ke `core_units` berkategori `PESANTREN` di yayasan yang sama; `MDT` boleh mandiri.
@@ -143,7 +143,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-05` â€” Penugasan Akun Lintas Lembaga (`core_context_memberships`)**
   - **Migrasi**: `20261210000026_context_membership_details.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/binding.rs`, `org/mod.rs`.
+  - **Lokasi**: `backend/crates/edutren-core/src/binding.rs`, `org/mod.rs`.
   - **Detail kerja**:
     1. Tambah kolom `member_number`, `position_label`, `starts_on`, `ends_on`, `is_primary` pada `core_context_memberships`.
     2. Buat endpoint admin `GET/POST/PATCH/DELETE /api/v1/users/{id}/memberships` (izin `MANAGE`) untuk menugaskan satu akun GTK/wali/siswa ke beberapa lembaga tanpa duplikasi akun atau `core_persons`.
@@ -151,7 +151,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-06` â€” Mesin Format Penomoran & Penerbitan NIY / Nomor Induk Lembaga**
   - **Migrasi**: `20261210000027_core_number_formats.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/numbering.rs` (modul inti baru).
+  - **Lokasi**: `backend/crates/edutren-core/src/numbering.rs` (modul inti baru).
   - **Detail kerja**:
     1. Buat tabel `core_number_formats` ber-RLS (`subject`, `pattern`, `reset_period`, `padding`, `next_value`, `description`, `UNIQUE (scope_id, subject)`).
     2. Implementasikan renderer token `{SEQ:n}`, `{SEQ}`, `{TAHUN}`, `{TAHUN_MASUK}`, `{YY}`, `{TAHUN_HIJRIAH}`, `{BULAN_ROMAWI}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}` dengan pengambilan nomor atomik (`UPDATE ... RETURNING` / `FOR UPDATE`) agar bebas bentrok konkuren.
@@ -160,7 +160,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-07` â€” Berkas Pribadi (`PHOTO`, `KTP`, `KK`, `AKTA_LAHIR`, `IJAZAH`) & Object Storage**
   - **Migrasi**: `20261210000028_core_person_documents.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/documents.rs` (baru), adapter storage lokal/S3-compatible.
+  - **Lokasi**: `backend/crates/edutren-core/src/documents.rs` (baru), adapter storage lokal/S3-compatible.
   - **Detail kerja**:
     1. Buat tabel `core_person_documents` (`person_id`, `kind` CHECK 5 jenis, `file_key`, `file_name`, `mime_type`, `size_bytes`, `status` `PENDING|VERIFIED|REJECTED`, `verified_by`, `verified_at`, `note`, `UNIQUE (person_id, kind)`).
     2. Sediakan layanan penyimpanan berkas di luar kolom DB (direktori terisolasi di dev/self-hosted atau S3/MinIO via env, nama berkas acak UUID, verifikasi magic bytes MIME: foto `image/jpeg|png|webp` â‰¤ 2 MiB, dokumen `application/pdf|image/*` â‰¤ 5 MiB).
@@ -170,7 +170,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-08` â€” Notifikasi per Peran, Pengumuman Lembaga, & Setelan (`core_notifications`, `core_announcements`, `core_settings`)**
   - **Migrasi**: `20261210000029_notifications_announcements_settings.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/notifications.rs` (terhubung juga dengan `WP-3.5`).
+  - **Lokasi**: `backend/crates/edutren-core/src/notifications.rs` (terhubung juga dengan `WP-3.5`).
   - **Detail kerja**:
     1. Buat `core_notifications` (mendukung target `user_id` spesifik **atau** kombinasi `scope_id` + `audience` + `role_code`), `core_announcements` (ber-RLS per `scope_id`), dan `core_settings` (JSONB tervalidasi per lembaga: kop surat, jam operasional, preferensi tampilan).
     2. Endpoint: `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`; `GET/POST/PATCH/DELETE /api/v1/announcements` (+ `GET /api/v1/portal/announcements` disaring otomatis ke lembaga siswa/anak wali); `GET/PUT /api/v1/settings`.
@@ -181,7 +181,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 ### Fase 2 â€” RBAC Dinamis, Akses Fitur per Layar, & Persetujuan CRUD Berjenjang
 
 - [ ] **`ACT-09` â€” Perluasan `Permission` & Pemisahan Peran Staf / Kasir Toko**
-  - **Lokasi**: `backend/crates/postren-core/src/permissions.rs`, `backend/crates/postren-shared/src/roles.rs`, `docs/system-analysis/04-roles-permissions-api.md`.
+  - **Lokasi**: `backend/crates/edutren-core/src/permissions.rs`, `backend/crates/edutren-shared/src/roles.rs`, `docs/system-analysis/04-roles-permissions-api.md`.
   - **Detail kerja**:
     1. Tambahkan 4 varian `Permission`: `LetterProcess` (`LETTER_PROCESS`), `StoreSell` (`STORE_SELL`), `StoreManage` (`STORE_MANAGE`), `AssetManage` (`ASSET_MANAGE`).
     2. Tambahkan 6 peran bawaan baru di `ROLE_SPECS` & `ROLE_GRANTS`: `STORE_MANAGER`, `OPERATOR`, `LIBRARIAN`, `FACILITY`, `MUSYRIF`, `HEALTH_OFFICER`.
@@ -191,7 +191,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-10` â€” Peran Kustom & Matriks Akses Fitur (`view / create / edit / delete`)**
   - **Migrasi**: `20261210000030_custom_roles_and_feature_grants.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/permissions.rs`, `middleware.rs`, endpoint `/api/v1/roles`.
+  - **Lokasi**: `backend/crates/edutren-core/src/permissions.rs`, `middleware.rs`, endpoint `/api/v1/roles`.
   - **Detail kerja**:
     1. Buat tabel `core_custom_roles` (`id`, `scope_type`, `scope_id`, `code`, `label`, `description`, `is_active`, `UNIQUE (scope_id, code)`), `core_custom_role_permissions` (`role_id`, `permission`), dan `core_role_feature_grants` (`scope_type`, `scope_id`, `role_code`, `feature_key`, `can_view`, `can_create`, `can_edit`, `can_delete`, `UNIQUE (scope_id, role_code, feature_key)`).
     2. Resolusi izin di `AuthContext` menggabungkan peran bawaan/kustom + cache per tenant (diinvalidasi saat peran/akses diubah).
@@ -201,7 +201,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-11` â€” Mesin Kebijakan Persetujuan CRUD Berjenjang & Handler Outbox Generik**
   - **Migrasi**: `20261210000031_crud_approval_policies.sql`.
-  - **Lokasi**: `backend/crates/postren-core/src/outbox.rs`, `backend/crates/modules/mod-approvals/src/lib.rs`.
+  - **Lokasi**: `backend/crates/edutren-core/src/outbox.rs`, `backend/crates/modules/mod-approvals/src/lib.rs`.
   - **Detail kerja**:
     1. Buat tabel `mod_approval_policies` (`scope_type`, `scope_id`, `feature_key` [`*` atau `modul/tampilan`], `actions` `TEXT[]`, `approver_roles` `TEXT[]`, `is_active`, `UNIQUE (scope_id, feature_key)`) dan tambah kolom `feature_key`, `action`, `payload` (`JSONB`), `title` pada `mod_approval_requests`.
     2. Buat endpoint `GET/POST/PATCH/DELETE /api/v1/approvals/policies` (izin `MANAGE`).
@@ -323,9 +323,9 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
 
 - [ ] **`ACT-23` â€” Crate Modul Baru `mod-courses` (LKP / Pendidikan Non-Formal)**
   - **Migrasi**: `20261210000043_mod_courses.sql`.
-  - **Lokasi**: `backend/crates/modules/mod-courses/` (crate baru), `postren-shared/src/modules.rs`, `postren-shared/src/module_routes.rs`, `crates/module-host`, `bins/postren-server`.
+  - **Lokasi**: `backend/crates/modules/mod-courses/` (crate baru), `edutren-shared/src/modules.rs`, `edutren-shared/src/module_routes.rs`, `crates/module-host`, `bins/edutren-server`.
   - **Detail kerja**:
-    1. Tambahkan `ModuleCode::Courses` (`"courses"`) ke `postren-shared`, daftarkan di `MODULE_SERVICES` & `MODULE_ROUTES` (`/api/v1/courses/*` dan `/api/v1/portal/courses/*`), serta sertakan di workspace `backend/Cargo.toml`.
+    1. Tambahkan `ModuleCode::Courses` (`"courses"`) ke `edutren-shared`, daftarkan di `MODULE_SERVICES` & `MODULE_ROUTES` (`/api/v1/courses/*` dan `/api/v1/portal/courses/*`), serta sertakan di workspace `backend/Cargo.toml`.
     2. Buat 10 tabel `crs_*` (`crs_programs`, `crs_competency_units`, `crs_batches`, `crs_enrollments`, `crs_sessions`, `crs_session_attendance`, `crs_assessments`, `crs_certificates`, `crs_placements`, `crs_ratings`) lengkap dengan `FORCE RLS`.
     3. Implementasikan endpoint CRUD program/unit kompetensi/angkatan/peserta/sesi, input presensi sesi & asesmen Kompeten/Belum Kompeten (`K`/`BK`) oleh instruktur, matriks rekap kelulusan seluruh unit kompetensi â†’ penerbitan sertifikat ber-nomor otomatis (`CERTIFICATE`) & verifikasi QR publik, pencatatan penyaluran kerja alumni, serta rating instruktur dari portal peserta.
   - **Kriteria selesai**: `cargo test -p mod-courses`, `check_endpoint_guards.py`, dan uji lintas tenant `mod-courses` lulus 100%.
@@ -403,7 +403,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
   - **Lokasi**: `backend/tests/authz/`, `backend/tests/tenant/`, skrip uji E2E web.
   - **Detail kerja**:
     1. Tambahkan matriks uji `authz` untuk 20 peran Ã— 17 `Permission` + peran kustom + override `core_role_feature_grants`.
-    2. Tambahkan uji `tenant` untuk seluruh tabel baru (memastikan `postren_app` dengan `FORCE RLS` mengembalikan `0` baris lintas tenant dan menolak tulis langsung dari konteks token `FOUNDATION`).
+    2. Tambahkan uji `tenant` untuk seluruh tabel baru (memastikan `edutren_app` dengan `FORCE RLS` mengembalikan `0` baris lintas tenant dan menolak tulis langsung dari konteks token `FOUNDATION`).
     3. Jalankan uji E2E peramban di aplikasi nyata: login â†’ switch lembaga â†’ tambah data oleh `STAFF` â†’ tertahan approval 2 langkah â†’ disetujui `PRINCIPAL` lalu `FOUNDATION_ADMIN` â†’ tampil di ruang guru, portal siswa, portal wali, dan verifikasi publik; serta pastikan lebar 390 px tetap `0` geser horizontal.
   - **Kriteria selesai**: Seluruh gate Rust (`fmt`, `clippy -D warnings`, `cargo test --workspace`), Python (`inventory`, `fkscan`, `db_lint`, `scope_lint`, `check_endpoint_guards`, `check_plan`), dan Web (`check-types`, `build`, E2E) lulus `0` galat.
 
@@ -411,7 +411,7 @@ Tujuan: menyiapkan jalur sambungan tunggal agar seluruh halaman UI dapat beralih
   - **Lokasi**: `infra/Dockerfile.*`, `infra/docker-compose*.yml`, dokumentasi `PROGRESS.md` & `DECISIONS.md`.
   - **Detail kerja**:
     1. Pastikan `/demo` tetap dapat diakses sebagai sandbox pelatihan/pameran di memori (dengan banner penanda "Mode Demo â€” Data Contoh di Memori") atau dapat dimatikan lewat env `PUBLIC_ENABLE_DEMO=false` di instansi produksi tertutup.
-    2. Bangun ulang image `postren-server` & `postren-web`, jalankan migrasi `APP_MODE=migrate`, ganti container dengan tag rollback `:prev`, dan verifikasi seluruh rute utama melalui domain publik Cloudflare Tunnel (`https://postren.raporta.web.id`).
+    2. Bangun ulang image `edutren-server` & `edutren-web`, jalankan migrasi `APP_MODE=migrate`, ganti container dengan tag rollback `:prev`, dan verifikasi seluruh rute utama melalui domain publik Cloudflare Tunnel (`https://edutren.raporta.web.id`).
   - **Kriteria selesai**: Container `healthy`, seluruh rute nyata & `/demo` merespons `200`, dokumentasi akhir tercatat di `PROGRESS.md`.
 
 ---
@@ -438,11 +438,11 @@ Fase 0 (ACT-01..03: Adapter & Sesi)
 ## Progress
 ### Sudah Dikerjakan
 - Audit menyeluruh seluruh selisih antara `/demo` dan kode nyata (`SCHEMA` 207 tabel vs 154 tabel migrasi, 35 modul vs 33 crate, 103 pola rute demo vs rute nyata).
-- **Fase 0 (`ACT-01`, `ACT-02`)**: kontrak `DataAdapter` (`MemoryDemoAdapter` + `HttpApiAdapter`) di `frontend/apps/web/src/lib/app/adapter.ts`; DTO `ListQuery`, `PendingChangeDto`, `BulkResultDto` di `backend/crates/postren-shared/src/response.rs`.
-- **Seluruh 21 migrasi database (`20261210000025`â€“`20261210000045`)**: 72 tabel baru ber-`ENABLE/FORCE ROW LEVEL SECURITY` (`postren_scope_allowed`) + 83 kolom target pada tabel eksisting (`core_institutions` Diniyah PDF/MDT/SPM + NSM/NSPP/NSMD + Hijriah, `core_persons.foundation_number`, `core_context_memberships`, `core_number_formats`, `core_person_documents`, `core_notifications`, `core_announcements`, `core_settings`, `core_custom_roles`, `core_custom_role_permissions`, `core_role_feature_grants`, `mod_approval_policies`, `ppdb_*`, `stu_transfers`, `hr_*`, `ltr_*`, `edu_*`, `grd_*`, `rpt_*`, `pst_*`, `bk_*`, `lms_submissions`, `pt_*`, `crs_*`, `pos_*`). Terpasang & terverifikasi di `postren-db`.
-- **Core API Rust baru (`postren-core`)**: `numbering.rs` (`/api/v1/number-formats`), `documents.rs` (`/api/v1/persons/{id}/documents`), `notifications.rs` (`/api/v1/notifications`, `/announcements`, `/settings`), `rbac.rs` (`/api/v1/roles/custom`, `/roles/{code}/features`, `/approval-policies`).
+- **Fase 0 (`ACT-01`, `ACT-02`)**: kontrak `DataAdapter` (`MemoryDemoAdapter` + `HttpApiAdapter`) di `frontend/apps/web/src/lib/app/adapter.ts`; DTO `ListQuery`, `PendingChangeDto`, `BulkResultDto` di `backend/crates/edutren-shared/src/response.rs`.
+- **Seluruh 21 migrasi database (`20261210000025`â€“`20261210000045`)**: 72 tabel baru ber-`ENABLE/FORCE ROW LEVEL SECURITY` (`edutren_scope_allowed`) + 83 kolom target pada tabel eksisting (`core_institutions` Diniyah PDF/MDT/SPM + NSM/NSPP/NSMD + Hijriah, `core_persons.foundation_number`, `core_context_memberships`, `core_number_formats`, `core_person_documents`, `core_notifications`, `core_announcements`, `core_settings`, `core_custom_roles`, `core_custom_role_permissions`, `core_role_feature_grants`, `mod_approval_policies`, `ppdb_*`, `stu_transfers`, `hr_*`, `ltr_*`, `edu_*`, `grd_*`, `rpt_*`, `pst_*`, `bk_*`, `lms_submissions`, `pt_*`, `crs_*`, `pos_*`). Terpasang & terverifikasi di `edutren-db`.
+- **Core API Rust baru (`edutren-core`)**: `numbering.rs` (`/api/v1/number-formats`), `documents.rs` (`/api/v1/persons/{id}/documents`), `notifications.rs` (`/api/v1/notifications`, `/announcements`, `/settings`), `rbac.rs` (`/api/v1/roles/custom`, `/roles/{code}/features`, `/approval-policies`).
 - **RBAC (`ACT-09`)**: +4 `Permission` (`LetterProcess`, `StoreSell`, `StoreManage`, `AssetManage`), +6 peran baru (`STORE_MANAGER`, `OPERATOR`, `LIBRARIAN`, `FACILITY`, `MUSYRIF`, `HEALTH_OFFICER`), pengetatan `CASHIER`/`KASIR`, tabel kanonik `docs/system-analysis/04-roles-permissions-api.md` Â§4.0 sinkron (`role_grants_match_document` lulus).
-- **Crate modul baru `mod-courses` (`ACT-23`)**: didaftarkan di workspace, `modules.rs` (35 modul), `module_routes.rs`, `module-host`, dan `postren-server`.
+- **Crate modul baru `mod-courses` (`ACT-23`)**: didaftarkan di workspace, `modules.rs` (35 modul), `module_routes.rs`, `module-host`, dan `edutren-server`.
 - **Rute web nyata admin baru (`ACT-26` sebagian)**: `/peran`, `/penomoran`, `/audit`, `/notifikasi`, `/pengaturan` terdaftar di `PROTECTED` (`+layout.svelte`) dan `Header.svelte`.
 - **Submodule backend lintas modul (gelombang 2, 10 crate)**:
   - `mod-courses` (`programs`, `batches`, `enrollments`, `assessments`, `certificates`)
@@ -456,7 +456,7 @@ Fase 0 (ACT-01..03: Adapter & Sesi)
   - `mod-elearning/submissions.rs` (`submissions`, `submissions/{id}/grade`, `assignments/{id}/submit`)
   - `mod-higher-ed/siakad.rs` (`courses`, `class-offerings`, `ceremonies`)
 - **Gelombang 3 â€” RBAC helper & aktivasi seluruh 35 modul + portal nyata**:
-  - `postren-core/src/rbac.rs`: `FeatureAction`, `check_feature_override`, `matching_approval_policy` (+ unit test).
+  - `edutren-core/src/rbac.rs`: `FeatureAction`, `check_feature_override`, `matching_approval_policy` (+ unit test).
   - `frontend/apps/web/src/lib/app/DynamicModuleView.svelte` dipasang di `routes/modules/[code]/+page.svelte` sehingga seluruh **35 modul** aktif di web nyata lewat `httpApiAdapter` (menggantikan placeholder "Modul belum punya layar").
   - Rute portal nyata baru: `/guru`, `/siswa`, `/wali`, dan `/publik` (terhubung ke `/api/v1/*`, terdaftar di `PROTECTED` & `Header.svelte`).
 
@@ -466,12 +466,12 @@ Fase 0 (ACT-01..03: Adapter & Sesi)
 
 ## Riwayat Pengerjaan
 - 2026-12-13T17:19:09+07:00 â€” Audit selisih `/demo` terhadap backend Rust & frontend; penyusunan rencana task detail `ACT-01`..`ACT-32`.
-- 2026-12-13T17:40:42+07:00 â€” Gelombang 1: fondasi `DataAdapter`, 21 migrasi `000025`â€“`000045` (`postren-db` OK), core API (`numbering`, `documents`, `notifications`, `rbac`), `Permission`/peran baru, crate `mod-courses`, dan 5 halaman admin nyata. Bukti: `cargo test -p postren-shared -p postren-core -p mod-courses --lib` â†’ 49 lulus, `cargo check --workspace --all-targets` â†’ OK (44 crate), `check-types` 5/5, `build` 2/2, `check_plan.py` â†’ OK.
+- 2026-12-13T17:40:42+07:00 â€” Gelombang 1: fondasi `DataAdapter`, 21 migrasi `000025`â€“`000045` (`edutren-db` OK), core API (`numbering`, `documents`, `notifications`, `rbac`), `Permission`/peran baru, crate `mod-courses`, dan 5 halaman admin nyata. Bukti: `cargo test -p edutren-shared -p edutren-core -p mod-courses --lib` â†’ 49 lulus, `cargo check --workspace --all-targets` â†’ OK (44 crate), `check-types` 5/5, `build` 2/2, `check_plan.py` â†’ OK.
 - 2026-12-13T17:44:42+07:00 â€” Gelombang 2: 9 submodule bisnis nyata (`ppdb`, `positions`, `workflows`, `setup`, `pesantren`, `extended`, `store`, `submissions`, `siakad`). Bukti: `cargo test -p mod-students -p mod-employees -p mod-letters --lib` â†’ 13 lulus; `cargo check` seluruh 9 crate â†’ OK (0 galat).
-- 2026-12-13T17:48:52+07:00 â€” Gelombang 3: helper `check_feature_override`/`matching_approval_policy`, `DynamicModuleView.svelte` untuk seluruh 35 modul, serta rute portal nyata `/guru`, `/siswa`, `/wali`, `/publik`. Bukti: `cargo test -p postren-core --lib` â†’ 27 lulus, `check_endpoint_guards.py` â†’ 187/187 OK, `check_plan.py` â†’ OK, `bun run check-types` â†’ 5/5 (0 galat, 0 peringatan), `bun run build` â†’ 2/2 exit 0.
+- 2026-12-13T17:48:52+07:00 â€” Gelombang 3: helper `check_feature_override`/`matching_approval_policy`, `DynamicModuleView.svelte` untuk seluruh 35 modul, serta rute portal nyata `/guru`, `/siswa`, `/wali`, `/publik`. Bukti: `cargo test -p edutren-core --lib` â†’ 27 lulus, `check_endpoint_guards.py` â†’ 187/187 OK, `check_plan.py` â†’ OK, `bun run check-types` â†’ 5/5 (0 galat, 0 peringatan), `bun run build` â†’ 2/2 exit 0.
 - 2026-12-13T20:50:00+07:00 â€” Penyelarasan UI nyataâ†”demo lanjutan: `/modules/[code]/[view]` + `viewKey`, kerangka portal `LivePortalShell` untuk `/student`/`/guardian` dan `LiveShell`+`buildTeacherNav` untuk `/teacher`, `PortalScreen`+`portalRoutes` (43 tampilan read-only), placeholder untuk 38 tampilan khusus, teks `DynamicModuleView` Bahasa Indonesia, `TABLE_ENDPOINT` adapter diperbaiki (37 pemetaan salah), judul portal; uji peramban 4 akun + 27 endpoint portal 200/27, `bun run check-types` 5/5 exit 0, `bun run build` 2/2 exit 0, image web `ed4356e6b971` terpasang. Sisa: halaman portal tanpa endpoint (slip gaji, nilai, KHS, ujian, kompetensi, ibadah) dan 38 layar khusus modul (ACT-27..ACT-29).
 - 2026-12-13T21:30:00+07:00 â€” Pembersihan kesan demo pada UI nyata: DynamicModuleView.svelte ditulis ulang (remah Admin > Modul > Tampilan, PageHeader berikon, deskripsi tampilan aktif, pencarian + badge jumlah + muat ulang, tabel status berwarna, form tambah/ubah/hapus; bilah chip ~40 tampilan dan tautan Preview (/demo) dihapus); beranda modul baru lib/app/ModuleHome.svelte (kartu per tampilan dikelompokkan per submenu, dipakai 
 outes/modules/[code]) menggantikan registri demo mentah; 
-outes/modules/+page.ts mengalihkan /modules ke /apps (sebelumnya 404); halaman /modules/[code] lama (18 modul) memakai PageHeader; tautan Pratinjau demo/Buka sandbox pratinjau penuh di gerbang / dan kartu Jelajahi Sandbox Demo di /public dihapus, judul kartu Akun & Simulasi menjadi Akun & Akses, deskripsi EmptyState portal elum punya padanan di aplikasi nyata menjadi elum memiliki tampilan di aplikasi. Bukti: 253 rute (18 rute inti + 235 rute /modules/*) diuji lewat curl ke 127.0.0.1:3096 menghasilkan 252 x 200 + /modules 308; seluruh 253 halaman itu dipindai teksnya (HTML tanpa skrip), 0 kemunculan demo/sandbox/pratinjau/simulasi; un run check-types 5/5 exit 0 (0 galat/0 peringatan), un run build 2/2 exit 0; image web dibangun ulang dan container postren-web dijalankan ulang. Sisa jujur: 38 tampilan custom menampilkan placeholder jujur (bukan layar khusus), 9 menu portal tanpa endpoint backend (ACT-27..ACT-29), dan 18 modul di 
-- 2026-12-13T21:30:00+07:00 — Pembersihan kesan "demo" pada UI nyata: `DynamicModuleView.svelte` ditulis ulang (remah `Admin > Modul > Tampilan`, `PageHeader` berikon, deskripsi tampilan aktif, pencarian + badge jumlah + muat ulang, tabel status berwarna, form tambah/ubah/hapus; bilah chip ~40 tampilan dan tautan "Preview (/demo)" dihapus); beranda modul baru `lib/app/ModuleHome.svelte` (kartu per tampilan dikelompokkan per submenu, dipakai `routes/modules/[code]`) menggantikan registri demo mentah; `routes/modules/+page.ts` mengalihkan `/modules` ke `/apps` (sebelumnya 404); halaman `/modules/[code]` lama (18 modul) memakai `PageHeader`; tautan "Pratinjau demo"/"Buka sandbox pratinjau penuh" di gerbang `/` dan kartu "Jelajahi Sandbox Demo" di `/public` dihapus, judul kartu "Akun & Simulasi" menjadi "Akun & Akses", deskripsi EmptyState portal "belum punya padanan di aplikasi nyata" menjadi "belum memiliki tampilan di aplikasi". Bukti: 253 rute (18 rute inti + 235 rute `/modules/*`) diuji lewat `curl` ke `127.0.0.1:3096` menghasilkan 252 x `200` + `/modules` `308`; seluruh 253 halaman itu dipindai teksnya (HTML tanpa skrip), 0 kemunculan "demo/sandbox/pratinjau/simulasi"; `bun run check-types` 5/5 exit 0 (0 galat/0 peringatan), `bun run build` 2/2 exit 0; image web dibangun ulang dan container `postren-web` dijalankan ulang. Sisa jujur: 38 tampilan `custom` menampilkan placeholder jujur (bukan layar khusus), 9 menu portal tanpa endpoint backend (ACT-27..ACT-29), dan 18 modul di `routes/modules/[code]/+page.svelte` masih memakai form lama `listModule` (belum dipecah per tampilan).
-- 2026-12-14T00:15:00+07:00 — Sisa pekerjaan akt-27..act-32 tuntas. **Backend**: 7 handler GET daftar hanya-baca (`GET /api/v1/academic/scores`, `/academic/teaching-assignments`, `/payroll/payslips`, `/cbt/attempts`, `/boarding/prayer`, `/higher_ed/student-semesters`, `/higher_ed/grades`) dengan `require_permission` + `begin_tenant_tx`; router portal baru (dipasang di `bins/postren-server/src/main.rs`) `/portal/academic/{grades,semesters}`, `/portal/boarding/prayer`, `/portal/payroll/payslips`, `/portal/cbt/attempts`, `/portal/courses/assessments` yang memfilter lewat `current_person`/`core_guardianships` sehingga identitas datang dari token, bukan parameter. **Frontend**: 38 tampilan `custom` tidak lagi berupa placeholder, tetapi daftar CRUD generik memakai `view.table` tampilan itu sendiri (penanda hanya-baca untuk `READ_ONLY_TABLES`), `lib/app/PortalList.svelte` mengisi 9 menu portal yang sebelumnya kosong (`/teacher/slip-gaji`, `/teacher/nilai`, `/student/{nilai,ibadah,khs,ujian,kompetensi}`, `/guardian/{nilai,ibadah}`), `lib/app/ModuleHome.svelte` menjadi beranda modul menggantikan config ±500 baris di `routes/modules/[code]/+page.svelte`, dan `/modules` dialihkan ke `/apps`. **Perbaikan uji**: harapan peran `KASIR` di `backend/tests/authz/tests/matrix.rs` diselaraskan dengan `docs/system-analysis/04-roles-permissions-api.md` §4.0 (`STORE_SELL`, `SELF_SERVICE`) setelah pengetatan ACT-09. **Gate**: `cargo test --workspace` 130 target uji lulus (exit 0, sebelumnya gagal pada ekspektasi `KASIR`), `cargo clippy --workspace --all-targets -- -D warnings` exit 0, `cargo fmt --all -- --check` exit 0, `python tools/analysis/check_endpoint_guards.py` 192/192 OK, `bun run check-types` 5/5 exit 0, `bun run build` 2/2 exit 0. **Deploy & bukti**: image `localhost/postren-selfhosted-api:latest` dibangun ulang dan container `postren-selfhosted-api-1` dijalankan ulang (`/health/ready` 200); build web disalin ke container `postren-web`; 12 endpoint baru diuji dengan token akun seed = 200; sapuan 345 rute nyata (267 `/modules/*`, 62 halaman portal `/teacher|student|guardian/*`, rute inti) ke `127.0.0.1:3096` = 345 x 200 dan 0 kemunculan "demo/sandbox/pratinjau/simulasi". Sisa jujur: tampilan `custom` berupa daftar generik hanya-baca (bukan layar khusus seperti di `/demo`), kolom khas demo yang tidak ada di skema nyata tidak ditampilkan, dan DB self-hosted hampir kosong sehingga daftar tampil kosong.
+outes/modules/+page.ts mengalihkan /modules ke /apps (sebelumnya 404); halaman /modules/[code] lama (18 modul) memakai PageHeader; tautan Pratinjau demo/Buka sandbox pratinjau penuh di gerbang / dan kartu Jelajahi Sandbox Demo di /public dihapus, judul kartu Akun & Simulasi menjadi Akun & Akses, deskripsi EmptyState portal elum punya padanan di aplikasi nyata menjadi elum memiliki tampilan di aplikasi. Bukti: 253 rute (18 rute inti + 235 rute /modules/*) diuji lewat curl ke 127.0.0.1:3096 menghasilkan 252 x 200 + /modules 308; seluruh 253 halaman itu dipindai teksnya (HTML tanpa skrip), 0 kemunculan demo/sandbox/pratinjau/simulasi; un run check-types 5/5 exit 0 (0 galat/0 peringatan), un run build 2/2 exit 0; image web dibangun ulang dan container edutren-web dijalankan ulang. Sisa jujur: 38 tampilan custom menampilkan placeholder jujur (bukan layar khusus), 9 menu portal tanpa endpoint backend (ACT-27..ACT-29), dan 18 modul di 
+- 2026-12-13T21:30:00+07:00 — Pembersihan kesan "demo" pada UI nyata: `DynamicModuleView.svelte` ditulis ulang (remah `Admin > Modul > Tampilan`, `PageHeader` berikon, deskripsi tampilan aktif, pencarian + badge jumlah + muat ulang, tabel status berwarna, form tambah/ubah/hapus; bilah chip ~40 tampilan dan tautan "Preview (/demo)" dihapus); beranda modul baru `lib/app/ModuleHome.svelte` (kartu per tampilan dikelompokkan per submenu, dipakai `routes/modules/[code]`) menggantikan registri demo mentah; `routes/modules/+page.ts` mengalihkan `/modules` ke `/apps` (sebelumnya 404); halaman `/modules/[code]` lama (18 modul) memakai `PageHeader`; tautan "Pratinjau demo"/"Buka sandbox pratinjau penuh" di gerbang `/` dan kartu "Jelajahi Sandbox Demo" di `/public` dihapus, judul kartu "Akun & Simulasi" menjadi "Akun & Akses", deskripsi EmptyState portal "belum punya padanan di aplikasi nyata" menjadi "belum memiliki tampilan di aplikasi". Bukti: 253 rute (18 rute inti + 235 rute `/modules/*`) diuji lewat `curl` ke `127.0.0.1:3096` menghasilkan 252 x `200` + `/modules` `308`; seluruh 253 halaman itu dipindai teksnya (HTML tanpa skrip), 0 kemunculan "demo/sandbox/pratinjau/simulasi"; `bun run check-types` 5/5 exit 0 (0 galat/0 peringatan), `bun run build` 2/2 exit 0; image web dibangun ulang dan container `edutren-web` dijalankan ulang. Sisa jujur: 38 tampilan `custom` menampilkan placeholder jujur (bukan layar khusus), 9 menu portal tanpa endpoint backend (ACT-27..ACT-29), dan 18 modul di `routes/modules/[code]/+page.svelte` masih memakai form lama `listModule` (belum dipecah per tampilan).
+- 2026-12-14T00:15:00+07:00 — Sisa pekerjaan akt-27..act-32 tuntas. **Backend**: 7 handler GET daftar hanya-baca (`GET /api/v1/academic/scores`, `/academic/teaching-assignments`, `/payroll/payslips`, `/cbt/attempts`, `/boarding/prayer`, `/higher_ed/student-semesters`, `/higher_ed/grades`) dengan `require_permission` + `begin_tenant_tx`; router portal baru (dipasang di `bins/edutren-server/src/main.rs`) `/portal/academic/{grades,semesters}`, `/portal/boarding/prayer`, `/portal/payroll/payslips`, `/portal/cbt/attempts`, `/portal/courses/assessments` yang memfilter lewat `current_person`/`core_guardianships` sehingga identitas datang dari token, bukan parameter. **Frontend**: 38 tampilan `custom` tidak lagi berupa placeholder, tetapi daftar CRUD generik memakai `view.table` tampilan itu sendiri (penanda hanya-baca untuk `READ_ONLY_TABLES`), `lib/app/PortalList.svelte` mengisi 9 menu portal yang sebelumnya kosong (`/teacher/slip-gaji`, `/teacher/nilai`, `/student/{nilai,ibadah,khs,ujian,kompetensi}`, `/guardian/{nilai,ibadah}`), `lib/app/ModuleHome.svelte` menjadi beranda modul menggantikan config ±500 baris di `routes/modules/[code]/+page.svelte`, dan `/modules` dialihkan ke `/apps`. **Perbaikan uji**: harapan peran `KASIR` di `backend/tests/authz/tests/matrix.rs` diselaraskan dengan `docs/system-analysis/04-roles-permissions-api.md` §4.0 (`STORE_SELL`, `SELF_SERVICE`) setelah pengetatan ACT-09. **Gate**: `cargo test --workspace` 130 target uji lulus (exit 0, sebelumnya gagal pada ekspektasi `KASIR`), `cargo clippy --workspace --all-targets -- -D warnings` exit 0, `cargo fmt --all -- --check` exit 0, `python tools/analysis/check_endpoint_guards.py` 192/192 OK, `bun run check-types` 5/5 exit 0, `bun run build` 2/2 exit 0. **Deploy & bukti**: image `localhost/edutren-selfhosted-api:latest` dibangun ulang dan container `edutren-selfhosted-api-1` dijalankan ulang (`/health/ready` 200); build web disalin ke container `edutren-web`; 12 endpoint baru diuji dengan token akun seed = 200; sapuan 345 rute nyata (267 `/modules/*`, 62 halaman portal `/teacher|student|guardian/*`, rute inti) ke `127.0.0.1:3096` = 345 x 200 dan 0 kemunculan "demo/sandbox/pratinjau/simulasi". Sisa jujur: tampilan `custom` berupa daftar generik hanya-baca (bukan layar khusus seperti di `/demo`), kolom khas demo yang tidak ada di skema nyata tidak ditampilkan, dan DB self-hosted hampir kosong sehingga daftar tampil kosong.

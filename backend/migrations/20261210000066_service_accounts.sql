@@ -41,7 +41,7 @@ CREATE INDEX idx_api_keys_account ON core_api_keys (service_account_id);
 ALTER TABLE core_service_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_service_accounts FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_service_accounts ON core_service_accounts
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 -- Kunci dibaca lewat subquery ke akunnya agar isolasi tenant tetap berlaku.
 ALTER TABLE core_api_keys ENABLE ROW LEVEL SECURITY;
@@ -50,5 +50,5 @@ CREATE POLICY tenant_isolation_api_keys ON core_api_keys
     USING (EXISTS (
         SELECT 1 FROM core_service_accounts a
          WHERE a.id = core_api_keys.service_account_id
-           AND postren_scope_allowed(a.scope_type, a.scope_id)
+           AND edutren_scope_allowed(a.scope_type, a.scope_id)
     ));

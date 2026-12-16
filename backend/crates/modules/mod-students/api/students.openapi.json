@@ -33,7 +33,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.read",
+        "x-edutren-permission": "students.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.write",
+        "x-edutren-permission": "students.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.read",
+        "x-edutren-permission": "students.read",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.write",
+        "x-edutren-permission": "students.write",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.read",
+        "x-edutren-permission": "students.read",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.write",
+        "x-edutren-permission": "students.write",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "students"
         ],
-        "x-postren-module": "students",
+        "x-edutren-module": "students",
         "responses": {
           "204": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "students.write",
+        "x-edutren-permission": "students.write",
         "security": [
           {
             "bearer_auth": []
@@ -231,7 +231,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "students",
     "version": "0.1.0"
   }

@@ -50,7 +50,7 @@
 </script>
 
 <svelte:head>
-	<title>Profil saya · Postren</title>
+	<title>Profil saya · Edutren</title>
 </svelte:head>
 
 <PageHeader title="Profil saya" crumbs={[{ label: "Beranda", href: "/" }, { label: "Profil" }]} icon="user" />

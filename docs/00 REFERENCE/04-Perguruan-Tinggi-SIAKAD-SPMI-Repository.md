@@ -1,6 +1,6 @@
 # Referensi Domain Perguruan Tinggi: SIAKAD, Konektor Neo Feeder, Repository/Jurnal, SPMI/SPME, KKN, & LPPM
 
-Dokumen ini menjadi cetak biru fungsional bagi rumpun **Perguruan Tinggi & Ma'had Aly** (Universitas, Institut, Sekolah Tinggi, Politeknik, Akademi, dan Ma'had Aly) di Postren, yang seluruh fiturnya dikemas sebagai modul pasang-lepas bergaya Odoo sehingga hanya aktif pada lembaga pendidikan tinggi.
+Dokumen ini menjadi cetak biru fungsional bagi rumpun **Perguruan Tinggi & Ma'had Aly** (Universitas, Institut, Sekolah Tinggi, Politeknik, Akademi, dan Ma'had Aly) di Edutren, yang seluruh fiturnya dikemas sebagai modul pasang-lepas bergaya Odoo sehingga hanya aktif pada lembaga pendidikan tinggi.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    SIAKAD["Postren SIAKAD\n(Mahasiswa, Kurikulum, Kelas, KRS, Nilai, AKM, Lulusan, Dosen)"] --> Pre["1. Pre-Flight Validator\n(Cek NIK, NIDN, Prodi, SKS, Kelengkapan Wajib PDDIKTI)"]
+    SIAKAD["Edutren SIAKAD\n(Mahasiswa, Kurikulum, Kelas, KRS, Nilai, AKM, Lulusan, Dosen)"] --> Pre["1. Pre-Flight Validator\n(Cek NIK, NIDN, Prodi, SKS, Kelengkapan Wajib PDDIKTI)"]
     Pre -- "Valid" --> Mode{"Jalur Sinkronisasi"}
     Mode -- "API WebService Langsung\n(atau via Local Bridge LAN/VPN)" --> NF["Neo Feeder PDDIKTI / EMIS Pendis\n(Pull & Push Dua Arah + Log Per Baris)"]
     Mode -- "Fallback File" --> XLS["2. Ekspor / Impor Excel & CSV\n(Templat Resmi Siap Unggah)"]
@@ -51,7 +51,7 @@ flowchart LR
 
 - **Sinkronisasi Dua Arah (*Pull & Push*):** Menarik tabel referensi nasional (Wilayah, Agama, PT Asal, Prodi) dan menyinkronkan Mahasiswa Baru, Kurikulum, Kelas Kuliah, Pengajar, KRS, Nilai Perkuliahan, Aktivitas Kuliah Mahasiswa (AKM), Kelulusan/Drop Out, hingga Penugasan Dosen.
 - **Pre-Flight Validator:** Sebelum antrean pekerja mengirim data ke API JSON Neo Feeder, sistem memvalidasi aturan ketat PDDIKTI terlebih dahulu dan menyajikan daftar baris bermasalah yang mudah diperbaiki operator PDDikti kampus.
-- **Dukungan *Local Bridge Agent* & Fallback File:** Jika server Neo Feeder kampus hanya berjalan di jaringan lokal/VPN kampus, disediakan agen jembatan ringan (*Local Bridge*) untuk komunikasi terenkripsi dengan Postren Cloud, ditambah opsi **Ekspor/Impor Excel/CSV** sebagai jalur cadangan penuh.
+- **Dukungan *Local Bridge Agent* & Fallback File:** Jika server Neo Feeder kampus hanya berjalan di jaringan lokal/VPN kampus, disediakan agen jembatan ringan (*Local Bridge*) untuk komunikasi terenkripsi dengan Edutren Cloud, ditambah opsi **Ekspor/Impor Excel/CSV** sebagai jalur cadangan penuh.
 
 ---
 
@@ -78,7 +78,7 @@ flowchart LR
 
 ### 5.2 SPME (Sistem Penjaminan Mutu Eksternal / Akreditasi BAN-PT & LAM)
 - Mendukung templat instrumen **LED (Laporan Evaluasi Diri)** dan **LKPS (Laporan Kinerja Program Studi / Institusi)** untuk BAN-PT maupun berbagai LAM (LAMDIK, LAMEMBA, LAM-INFOKOM, LAM-PTKes, dll.).
-- **Auto-Populasi Data LKPS Real-Time:** Menarik angka statistik langsung dari database terpadu Postren tanpa rekap manual ulang:
+- **Auto-Populasi Data LKPS Real-Time:** Menarik angka statistik langsung dari database terpadu Edutren tanpa rekap manual ulang:
   - Dari `SIAKAD`: jumlah pendaftar/mahasiswa baru, mahasiswa aktif, IPK lulusan, ketepatan masa studi, rasio dosen-mahasiswa.
   - Dari `Employees`: kualifikasi pendidikan (S2/S3), NIDN/NIDK/NUPTK, jabatan fungsional (Asisten Ahli s/d Guru Besar), sertifikasi dosen.
   - Dari `Repository` & `LPPM`: jumlah publikasi ilmiah, penelitian, PkM, dan HKI/Paten.

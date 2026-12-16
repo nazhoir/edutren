@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Notifikasi · Postren</title>
+	<title>Notifikasi · Edutren</title>
 </svelte:head>
 
 <LiveNotifications home="/" />

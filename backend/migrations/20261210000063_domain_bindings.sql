@@ -56,4 +56,4 @@ FROM core_workspace_domains;
 ALTER TABLE core_domain_bindings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_domain_bindings FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_domain_bindings ON core_domain_bindings
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

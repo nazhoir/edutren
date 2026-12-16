@@ -7,7 +7,7 @@ Tugas: T-030, T-031, T-032, T-034, T-035
 
 | Tugas | Hasil |
 |---|---|
-| T-030 | Migrasi antrean (`attempts`, `next_attempt_at`, `last_error`, `locked_at`); `postren-core/src/outbox.rs` dengan klaim `FOR UPDATE SKIP LOCKED`, backoff eksponensial, dead-letter 5 percobaan; worker `tokio` di gateway |
+| T-030 | Migrasi antrean (`attempts`, `next_attempt_at`, `last_error`, `locked_at`); `edutren-core/src/outbox.rs` dengan klaim `FOR UPDATE SKIP LOCKED`, backoff eksponensial, dead-letter 5 percobaan; worker `tokio` di gateway |
 | T-031 | Dispatcher worker: `expenses` → status klaim, `employees` → terbit SK + status pegawai, `time_off` → saldo/presensi; handler idempoten |
 | T-032 | Kategori default per modul dibuat otomatis saat request tanpa kategori (`SK_REVIEW`, `EXPENSE_CLAIM`, `LEAVE`, satu langkah `INSTITUTION_ADMIN`); self-approval sudah ditolak `SELF_APPROVAL_FORBIDDEN` |
 | T-034 | `POST /approvals/{id}/cancel` oleh pemohon saat `PENDING`/`REVISION_REQUESTED`; `CANCELLED` masuk CHECK; audit `CANCEL` |
@@ -38,7 +38,7 @@ lama tanpa kedua kunci tetap dapat dideserialisasi.
   tersimpan beserta `last_error`).
 - `complete`: `PROCESSED`, `processed_at`, `locked_at`/`last_error` dibersihkan.
 - `queue_depth`: metrik `count(*) WHERE status = 'PENDING'`.
-- Worker `bins/postren-server/src/outbox.rs`: polling 5 detik, satu event per
+- Worker `bins/edutren-server/src/outbox.rs`: polling 5 detik, satu event per
   siklus, log error tanpa menghentikan loop.
 
 ### T-031 — efek keputusan
@@ -90,11 +90,11 @@ menerima `PENDING`, jadi request yang dibatalkan tidak dapat diputuskan.
 cargo fmt --all -- --check                            → 0
 cargo clippy --workspace --all-targets -- -D warnings → 0
 cargo test --workspace -j 1                           → 156 passed, 0 failed (121 suite)
-cargo test -p postren-tenant-tests --test outbox      → 3 passed (klaim eksklusif, jadwal, dead-letter)
-APP_MODE=migrate cargo run --quiet --bin postren-server → 40 migrasi
+cargo test -p edutren-tenant-tests --test outbox      → 3 passed (klaim eksklusif, jadwal, dead-letter)
+APP_MODE=migrate cargo run --quiet --bin edutren-server → 40 migrasi
 ```
 
-Verifikasi `postren_dev`:
+Verifikasi `edutren_dev`:
 
 ```
 kolom attempts/next_attempt_at/last_error/locked_at pada core_integration_outbox → 4

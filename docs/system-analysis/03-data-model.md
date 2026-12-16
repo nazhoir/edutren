@@ -8,7 +8,7 @@ Sumber: 36 file migrasi di `backend/migrations/` (urut `20261202000001` → `202
 
 | Kelompok | Prefiks | Pemilik | Tabel utama [AKTUAL] |
 |---|---|---|---|
-| Core identitas & org | `core_` | postren-core | `core_foundations`, `core_institutions`, `core_foundation_institution_links`, `core_persons`, `core_users`, `core_context_memberships`, `core_refresh_tokens`, `core_activation_tokens`, `core_workspace_modules`, `core_workspace_entitlements`, `core_workspace_domains`, `core_module_placements`, `core_mobile_brand_configs`, `core_sequences`, `core_idempotency_keys`, `core_integration_outbox`, `core_audit_logs` (+ `_default`) |
+| Core identitas & org | `core_` | edutren-core | `core_foundations`, `core_institutions`, `core_foundation_institution_links`, `core_persons`, `core_users`, `core_context_memberships`, `core_refresh_tokens`, `core_activation_tokens`, `core_workspace_modules`, `core_workspace_entitlements`, `core_workspace_domains`, `core_module_placements`, `core_mobile_brand_configs`, `core_sequences`, `core_idempotency_keys`, `core_integration_outbox`, `core_audit_logs` (+ `_default`) |
 | Modul umum | `mod_` | mod-* | Lihat §2 |
 | Pendidikan | `edu_` | mod-academic, mod-boarding | `edu_academic_periods`, `edu_grade_levels`, `edu_specializations`, `edu_study_groups`, `edu_study_group_memberships`, `edu_schedules`, `edu_schedule_substitutions`, `edu_dormitories`, `edu_dorm_placements`, `edu_tahfidz_logs`, `edu_leave_permits`, `edu_health_visits` |
 | Kurikulum & penilaian | `cur_`, `grd_`, `rpt_` | mod-academic, mod-teaching-modules | `cur_curricula`, `cur_teaching_modules`, `grd_components`, `grd_scores`, `grd_remedial_logs`, `rpt_templates`, `rpt_cards`, `rpt_dispensations` |
@@ -65,16 +65,16 @@ Tabel `mod_*` memakai pola yang sama: `id` (UUID, UUIDv7 menurut GUIDELINE §3.5
 | Foreign key | Tidak diverifikasi satu per satu. Lintas modul sebaiknya memakai UUID tanpa FK keras, sesuai batas modul (GUIDELINE §3.1) [R] |
 | Partial unique index | `uq_edu_study_group_primary` (satu rombel induk per siswa per periode) [AKTUAL: GLOSARIUM] |
 | Invarian periode aktif | Satu `is_active` per workspace untuk `edu_academic_periods` [AKTUAL: GLOSARIUM]; mekanisme dua langkah (GUIDELINE §4.6) |
-| Sequence dokumen | `core_sequences` dipakai `SequenceNumberEngine` (nomor surat, faktur) [AKTUAL: `postren-shared/src/sequence.rs`] |
+| Sequence dokumen | `core_sequences` dipakai `SequenceNumberEngine` (nomor surat, faktur) [AKTUAL: `edutren-shared/src/sequence.rs`] |
 
 ---
 
 ## 4. Tenancy & RLS
 
 - Setiap tabel modul memiliki `scope_type` ∈ {`FOUNDATION`, `INSTITUTION`} dan `scope_id`.
-- Kebijakan RLS pada tabel modul: `USING (postren_scope_allowed(scope_type, scope_id))` [AKTUAL: `20261206000040_rls_modules.sql:45`]. Migrasi itu memakai `EXECUTE format(...)` dalam loop untuk seluruh tabel modul.
-- `begin_tenant_tx` (`postren-core/src/db.rs`) menyetel konteks sesi sebelum query [AKTUAL: dipanggil di `mod-accounting`].
-- Pertanyaan terbuka: apakah `postren_scope_allowed` menerima hanya scope aktif, atau seluruh scope yang dimiliki pengguna? **Perlu Klarifikasi** (fungsi tidak dibaca pada analisis ini).
+- Kebijakan RLS pada tabel modul: `USING (edutren_scope_allowed(scope_type, scope_id))` [AKTUAL: `20261206000040_rls_modules.sql:45`]. Migrasi itu memakai `EXECUTE format(...)` dalam loop untuk seluruh tabel modul.
+- `begin_tenant_tx` (`edutren-core/src/db.rs`) menyetel konteks sesi sebelum query [AKTUAL: dipanggil di `mod-accounting`].
+- Pertanyaan terbuka: apakah `edutren_scope_allowed` menerima hanya scope aktif, atau seluruh scope yang dimiliki pengguna? **Perlu Klarifikasi** (fungsi tidak dibaca pada analisis ini).
 - Batas per unit kerja (misalnya guru hanya melihat rombelnya sendiri): **Missing**. Tenancy hanya sampai level scope lembaga.
 
 ---
@@ -139,7 +139,7 @@ Status modul akademik/PT (dari CHECK constraint): sesi CBT `SCHEDULED/OPEN/CLOSE
 
 | ID | Temuan | Dampak | Rekomendasi |
 |---|---|---|---|
-| DM-01 (diturunkan) | Identitas orang: `core_persons` sudah terhubung lewat kolom `person_id` pada `mod_employees`, `mod_students`, `mod_applicants` dan fungsi `postren_ensure_person()` (migrasi `20261207000010`, `20261209000190`). Yang tersisa: salinan nik/nama/tgl lahir di tiap `mod_*`, `person_id` masih nullable, dan pencarian berdasarkan scope aktif (institusi) sehingga NIK yang sama pada dua institusi satu yayasan dapat menjadi dua profil | Perbedaan data antar-modul; NIK bisa tidak konsisten; wali/siswa/GTK ganda | Satu sumber identitas di `core_persons` dengan referensi `person_id`; modul hanya menyimpan atribut modul-spesifik |
+| DM-01 (diturunkan) | Identitas orang: `core_persons` sudah terhubung lewat kolom `person_id` pada `mod_employees`, `mod_students`, `mod_applicants` dan fungsi `edutren_ensure_person()` (migrasi `20261207000010`, `20261209000190`). Yang tersisa: salinan nik/nama/tgl lahir di tiap `mod_*`, `person_id` masih nullable, dan pencarian berdasarkan scope aktif (institusi) sehingga NIK yang sama pada dua institusi satu yayasan dapat menjadi dua profil | Perbedaan data antar-modul; NIK bisa tidak konsisten; wali/siswa/GTK ganda | Satu sumber identitas di `core_persons` dengan referensi `person_id`; modul hanya menyimpan atribut modul-spesifik |
 | DM-02 | Kelas siswa disimpan sebagai teks bebas (`mod_students.grade` diisi dari input teks) sementara ada `edu_grade_levels` dan `edu_study_groups` | Penulisan "VII-A" vs "7A" tidak seragam; laporan dan rapor tidak akurat | Ganti dengan FK ke `edu_study_groups`/`edu_grade_levels` |
 | DM-03 | Status approval dan status sumber (`mod_expense_claims.status`, `approval_id`, `mod_leave_requests.status`) disimpan terpisah | Dua status bisa tidak sinkron (klaim APPROVED tetapi request masih PENDING) | Status sumber diturunkan dari approval atau diperbarui di transaksi yang sama, dengan invarian yang diuji |
 | DM-04 | Dua tabel jurnal: `mod_journals` (accounting) dan `jrn_journals` (jurnal ilmiah PT) | Nama mirip, rawan salah pakai dan salah query | Ganti nama fisik (misal `acc_journals`) atau dokumentasikan secara eksplisit |

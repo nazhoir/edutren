@@ -17,7 +17,7 @@ tidak sama dengan peran bawaan.
 
 ## Solusi & Rencana
 - Sumber data peran kustom: `frontend/apps/web/src/lib/demo/core/customRoles.svelte.ts` (Svelte
-  runes, disimpan di `localStorage` `postren-demo-custom-roles`, dua contoh awal: WAKA_KURIKULUM
+  runes, disimpan di `localStorage` `edutren-demo-custom-roles`, dua contoh awal: WAKA_KURIKULUM
   di SMA dan BENDAHARA_PONDOK di Pondok).
 - `core/permissions.ts`: peran kustom diperlakukan seperti peran inti (`roleByCode`), muncul di
   `allRoles()`, dan `availableRoles(active, unit)` menyaring peran kustom yang bukan milik lembaga
@@ -58,7 +58,7 @@ tidak sama dengan peran bawaan.
 | `bun run check-types` (dari `frontend/`) | 5/5 paket, svelte-check 0 galat 0 peringatan |
 | `bun run build` (dari `frontend/`) | 2/2 tugas, `apps/web/build` dihasilkan (exit 0) |
 | Uji peramban (container `:demo` di `127.0.0.1:3096`) | Tab "Peran kustom 2"; nama "Wakil Kepala Kesiswaan" → kode otomatis `WAKIL_KEPALA_KESISWAAN`; centang 2 izin akademik; simpan → kartu muncul, localStorage tersimpan, tab jadi 3; muat ulang → tetap 3; peran muncul di dropdown *Undang pengguna* (23 opsi); "Lihat sebagai" → halaman jadi "Peran saya" dengan menu terbatas izin; hapus → tab kembali 2 dan localStorage bersih |
-| Deploy | Image `:demo` `fc8400d226a7` (rollback `:demo-prev` `689905770e9c`); container `postren-selfhosted-web-1` healthy; `/demo/admin/peran`, `/demo/guru`, `/demo/siswa`, `/login` → 200 lewat `https://desktop-8ipfilb.tailc45f49.ts.net`; HTML berisi tab "Peran kustom" |
+| Deploy | Image `:demo` `fc8400d226a7` (rollback `:demo-prev` `689905770e9c`); container `edutren-selfhosted-web-1` healthy; `/demo/admin/peran`, `/demo/guru`, `/demo/siswa`, `/login` → 200 lewat `https://desktop-8ipfilb.tailc45f49.ts.net`; HTML berisi tab "Peran kustom" |
 
 ## Catatan
 - Data peran kustom hanya di peramban; tidak ada panggilan server (sama seperti seluruh `/demo`).

@@ -8,13 +8,13 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
-use postren_core::{
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row};
 use uuid::Uuid;
@@ -165,7 +165,7 @@ async fn portal_assessments(
          WHERE a.scope_type = $1 AND a.scope_id = $2
            AND {}
          ORDER BY a.assessed_on DESC NULLS LAST LIMIT 200",
-        postren_core::portal_self::owned_person("e")
+        edutren_core::portal_self::owned_person("e")
     );
     let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
         .bind(scope_type.as_str())

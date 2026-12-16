@@ -1,6 +1,6 @@
-﻿# Panduan Deployment & Rilis Aplikasi Mobile (Deployment Guide) - Postren
+﻿# Panduan Deployment & Rilis Aplikasi Mobile (Deployment Guide) - Edutren
 
-Dokumen ini menjelaskan prosedur deployment server Postren (Cloud & Self-Hosted Docker Compose), pengelolaan lisensi modul/mobile, serta prosedur rilis aplikasi **Android & iOS** (termasuk **Custom Branding Mobile App**).
+Dokumen ini menjelaskan prosedur deployment server Edutren (Cloud & Self-Hosted Docker Compose), pengelolaan lisensi modul/mobile, serta prosedur rilis aplikasi **Android & iOS** (termasuk **Custom Branding Mobile App**).
 
 ---
 
@@ -16,8 +16,8 @@ JWT_ACCESS_SECRET=<secret_64_karakter>
 JWT_REFRESH_SECRET=<secret_64_karakter>
 
 # Opsional (default di compose).
-POSTGRES_USER=postren
-POSTGRES_DB=postren
+POSTGRES_USER=edutren
+POSTGRES_DB=edutren
 APP_PORT=8080
 WEB_PORT=3000
 POSTGRES_PORT=5432
@@ -41,11 +41,11 @@ Operator non-IT memakai dua skrip:
 
 ```powershell
 # Sekali di mesin build: hasilkan bundel berisi image API+web, Compose, dan pemasang.
-.\infra\scripts\make-installer.ps1      # -> dist\postren-installer.zip (160,1 MB)
+.\infra\scripts\make-installer.ps1      # -> dist\edutren-installer.zip (160,1 MB)
 
 # Di mesin operator: ekstrak zip, klik kanan install.ps1 -> Run with PowerShell.
 ```
-`install.ps1` memeriksa Podman, mengunduh provider Compose bila perlu, membuat `.env` berisi rahasia acak (port API 8080, web 3000, Postgres 5434), memuat image dari `postren-image.tar`, menjalankan Compose tanpa build, lalu menunggu API dan web siap. Tanpa `postren-image.tar`, skrip yang sama membangun dari sumber. Pemutakhiran = ganti tar, jalankan skrip lagi.
+`install.ps1` memeriksa Podman, mengunduh provider Compose bila perlu, membuat `.env` berisi rahasia acak (port API 8080, web 3000, Postgres 5434), memuat image dari `edutren-image.tar`, menjalankan Compose tanpa build, lalu menunggu API dan web siap. Tanpa `edutren-image.tar`, skrip yang sama membangun dari sumber. Pemutakhiran = ganti tar, jalankan skrip lagi.
 
 Verifikasi setelah pemasangan: `GET /health/ready` = 200, `/login` = 200, dan `podman compose ... ps` menunjukkan `db`, `api`, `web` sehat.
 
@@ -72,8 +72,8 @@ Pendaftaran mandiri **tidak** disediakan. Alurnya:
 
 1. **Penyiapan awal.** Selama instalasi belum punya admin aktif, `/login` mengalihkan ke `/setup`. Form itu memanggil `GET /api/v1/setup` (`needs_setup`) lalu `POST /api/v1/setup` untuk membuat satu akun admin global (`is_superadmin = TRUE`). Endpoint menolak permintaan kedua dengan `INSTANCE_ALREADY_SETUP`, jadi tidak ada dua admin global.
 2. **Ruang kerja + token.** Admin global membuat Yayasan/Lembaga lewat `/onboarding`; ia otomatis menjadi `FOUNDATION_ADMIN`/`INSTITUTION_ADMIN` pada konteks tersebut. Form ini kini meminta token:
-   - **Yayasan** wajib mengisi **token dari Postren** (disimpan di `core_foundations.postren_license_token`; verifikasi keaslian ke server Postren menyusul, saat ini hanya dicatat).
-   - **Lembaga mandiri (non-yayasan)** wajib mengisi **salah satu**: token dari Postren, atau token integrasi dari Yayasan berformat `pyr_<alamat-instance-yayasan>|<rahasia>`. Token Yayasan diverifikasi online: instance lembaga memanggil `POST <alamat>/api/v1/public/foundation-integration/verify`, lalu menyimpan kode/nama/alamat Yayasan dan waktu verifikasi di `core_institutions.linked_foundation_*`. Token yang salah atau Yayasan tak terjangkau menggagalkan pembuatan lembaga (`YAYASAN_TOKEN_INVALID`/`YAYASAN_UNREACHABLE`).
+   - **Yayasan** wajib mengisi **token dari Edutren** (disimpan di `core_foundations.edutren_license_token`; verifikasi keaslian ke server Edutren menyusul, saat ini hanya dicatat).
+   - **Lembaga mandiri (non-yayasan)** wajib mengisi **salah satu**: token dari Edutren, atau token integrasi dari Yayasan berformat `pyr_<alamat-instance-yayasan>|<rahasia>`. Token Yayasan diverifikasi online: instance lembaga memanggil `POST <alamat>/api/v1/public/foundation-integration/verify`, lalu menyimpan kode/nama/alamat Yayasan dan waktu verifikasi di `core_institutions.linked_foundation_*`. Token yang salah atau Yayasan tak terjangkau menggagalkan pembuatan lembaga (`YAYASAN_TOKEN_INVALID`/`YAYASAN_UNREACHABLE`).
    - **Lembaga di bawah konteks Yayasan aktif** tidak perlu token karena mewarisi token Yayasannya.
    - Admin Yayasan membuat atau mengganti token integrasi di `/pengguna` (`POST /api/v1/foundations/{id}/integration-token`, body `public_url` = origin instance). Hanya hash rahasianya yang disimpan, jadi mengganti token langsung membatalkan token lama.
 3. **Undangan staf.** Admin membuka `/pengguna` (`POST /api/v1/auth/users`) untuk membuat akun nonaktif + token aktivasi 7 hari. Tautan `https://<host>/activate?token=...` dikirim manual (belum ada SMTP); API mengembalikan token sekali saja. Tautan lama hangus saat diterbitkan ulang (`POST /api/v1/auth/users/{id}/activation`).
@@ -83,7 +83,7 @@ Pendaftaran mandiri **tidak** disediakan. Alurnya:
 7. **Domain aplikasi.** Setelah memilih modul, `/domain?setup=1` meminta alamat aplikasi (`PUT /api/v1/domains`, tersimpan di `core_domain_bindings`; `core_workspace_domains` tinggal arsip historis yang dimigrasikan `20261210000063_domain_bindings.sql`). Dua pola:
    - **Satu domain** — satu host untuk semua modul (`erp.sekolah.sch.id`): satu record DNS dan satu sertifikat TLS.
    - **Subdomain per modul** — domain dasar (`sekolah.sch.id`) plus label per modul/grup (`akademik.sekolah.sch.id`): butuh record wildcard `*.sekolah.sch.id` dan sertifikat wildcard (DNS-01) atau on-demand TLS. Modul tanpa label memakai domain dasar. Halaman `/domain` menampilkan panduan DNS/TLS untuk pola yang dipilih.
-   - **Domain kustom + verifikasi DNS (T-232).** `POST /api/v1/domains/bindings` menambah hostname milik sendiri untuk satu target (`WORKSPACE`/`GROUP`/`MODULE`); binding dimulai `PENDING`. Buat record `_postren-verify.<hostname>` TXT berisi `verification_token` dari respons (atau CNAME `_postren-verify.<hostname>` → `<token>.verify.<domain>`), lalu `POST /api/v1/domains/bindings/{id}/verify`. Hanya hostname `VERIFIED` yang dilayani resolver.
+   - **Domain kustom + verifikasi DNS (T-232).** `POST /api/v1/domains/bindings` menambah hostname milik sendiri untuk satu target (`WORKSPACE`/`GROUP`/`MODULE`); binding dimulai `PENDING`. Buat record `_edutren-verify.<hostname>` TXT berisi `verification_token` dari respons (atau CNAME `_edutren-verify.<hostname>` → `<token>.verify.<domain>`), lalu `POST /api/v1/domains/bindings/{id}/verify`. Hanya hostname `VERIFIED` yang dilayani resolver.
    - **Sesi lintas subdomain.** Token akses/refresh disimpan sebagai cookie berdomain `.domain-dasar` (bukan lagi localStorage), sehingga satu kali login berlaku di semua subdomain ruang kerja. Halaman login memanggil `GET /api/v1/public/domain-cookie?host=...` untuk mengetahui cakupan cookie; endpoint menjawab `.domain-dasar` hanya bila ruang kerja memakai mode subdomain. Cookie memakai `SameSite=Lax`, `Secure` di HTTPS, dan token tetap dikirim sebagai Bearer (bukan cookie otomatis), jadi tidak menambah permukaan CSRF.
 
    Reverse proxy wajib menanyakan `GET /api/v1/internal/domain-ask?domain=<host>` sebelum menerbitkan sertifikat (Caddy `on_demand_tls.ask`); jawaban 200 hanya untuk hostname terverifikasi. Konfigurasi Caddy:
@@ -100,14 +100,14 @@ Pendaftaran mandiri **tidak** disediakan. Alurnya:
    }
    ```
 
-   Verifikasi DNS memakai DNS-over-HTTPS (`POSTREN_DOH_RESOLVER`, bawaan Cloudflare) agar berjalan di belakang NAT.
+   Verifikasi DNS memakai DNS-over-HTTPS (`EDUTREN_DOH_RESOLVER`, bawaan Cloudflare) agar berjalan di belakang NAT.
 
    Setelah proxy menerbitkan sertifikat, laporkan statusnya agar UI tidak terus menampilkan `PENDING`:
 
    ```bash
    curl -fsS -X POST http://127.0.0.1:3000/api/v1/internal/domain-tls \
      -H 'content-type: application/json' \
-     -H "x-postren-proxy-secret: $POSTREN_PROXY_SECRET" \
+     -H "x-edutren-proxy-secret: $EDUTREN_PROXY_SECRET" \
      -d '{"domain":"erp.sekolahku.com","status":"ACTIVE"}'
    ```
 
@@ -122,44 +122,44 @@ Server produksi Linux tidak memakai Podman. Binary inti sekaligus menjadi pemasa
 ```bash
 # Di mesin build (Linux x86_64/aarch64):
 cd backend
-cargo build --release -p postren-server --no-default-features   # inti tanpa kode modul
-cargo build --release -p postren-module-host --bins             # 33 binary modul
+cargo build --release -p edutren-server --no-default-features   # inti tanpa kode modul
+cargo build --release -p edutren-module-host --bins             # 33 binary modul
 
 # Di server (root):
-sudo ./postren-server install
+sudo ./edutren-server install
 ```
 
-`postren-server install` melakukan: menyalin binary ke `/usr/local/bin`, membuat pengguna sistem `postren`, memasang PostgreSQL lewat `apt-get` bila belum ada, membuat role/database `postren`, menulis `/etc/postren/postren.env` berisi rahasia acak (`0600`), memasang `postren.service` (systemd, `KillMode=control-group`), memberi izin sudo sempit untuk `systemctl restart postren` (tombol restart di panel), lalu mengaktifkan layanan. Bila `/opt/postren/web/build/index.js` sudah ada dan Node 20+ terpasang, `postren-web.service` juga dibuat dan dijalankan di `127.0.0.1:3000`; API tetap di `127.0.0.1:8080`. Langkah berikutnya: buka `/setup` untuk admin global pertama, pilih modul, atur domain, lalu pasang reverse proxy TLS (Caddy/Nginx) di depannya.
+`edutren-server install` melakukan: menyalin binary ke `/usr/local/bin`, membuat pengguna sistem `edutren`, memasang PostgreSQL lewat `apt-get` bila belum ada, membuat role/database `edutren`, menulis `/etc/edutren/edutren.env` berisi rahasia acak (`0600`), memasang `edutren.service` (systemd, `KillMode=control-group`), memberi izin sudo sempit untuk `systemctl restart edutren` (tombol restart di panel), lalu mengaktifkan layanan. Bila `/opt/edutren/web/build/index.js` sudah ada dan Node 20+ terpasang, `edutren-web.service` juga dibuat dan dijalankan di `127.0.0.1:3000`; API tetap di `127.0.0.1:8080`. Langkah berikutnya: buka `/setup` untuk admin global pertama, pilih modul, atur domain, lalu pasang reverse proxy TLS (Caddy/Nginx) di depannya.
 
-**Mode modul.** Pemasang menulis `POSTREN_MODULES` sesuai binary yang dipasang: build `--no-default-features` → `sidecar`, build bawaan → `embedded`. Mode `sidecar` menjalankan tiap modul sebagai proses terpisah di `127.0.0.1:8100-8132` (`POSTREN_MODULE_PORT_BASE`); inti hanya mem-proxy rute dan tetap menjalankan `module_guard`. Binary inti untuk mode ini dibangun dengan `--no-default-features` agar kode modul tidak ikut tertaut. `POSTREN_MODULES=embedded` (bawaan build Compose) tetap didukung untuk bundel lama. Berkas modul dibaca dari `POSTREN_MODULES_DIR` (bawaan `/var/lib/postren/modules`).
+**Mode modul.** Pemasang menulis `EDUTREN_MODULES` sesuai binary yang dipasang: build `--no-default-features` → `sidecar`, build bawaan → `embedded`. Mode `sidecar` menjalankan tiap modul sebagai proses terpisah di `127.0.0.1:8100-8132` (`EDUTREN_MODULE_PORT_BASE`); inti hanya mem-proxy rute dan tetap menjalankan `module_guard`. Binary inti untuk mode ini dibangun dengan `--no-default-features` agar kode modul tidak ikut tertaut. `EDUTREN_MODULES=embedded` (bawaan build Compose) tetap didukung untuk bundel lama. Berkas modul dibaca dari `EDUTREN_MODULES_DIR` (bawaan `/var/lib/edutren/modules`).
 
-**Unduh binary modul.** Binary modul tidak dibundel ke inti. Publikasikan artefak rilis dengan nama `postren-<layanan>-<arsitektur>-linux` (mis. `postren-mod-academic-x86_64-linux`) di satu URL dasar, dengan `index.json` bertanda tangan Ed25519 (T-125: checksum tanpa tanda tangan publisher ditolak), lalu isi di env:
+**Unduh binary modul.** Binary modul tidak dibundel ke inti. Publikasikan artefak rilis dengan nama `edutren-<layanan>-<arsitektur>-linux` (mis. `edutren-mod-academic-x86_64-linux`) di satu URL dasar, dengan `index.json` bertanda tangan Ed25519 (T-125: checksum tanpa tanda tangan publisher ditolak), lalu isi di env:
 
 ```bash
-POSTREN_MODULE_ARTIFACT_BASE=https://artifacts.contoh.id/postren/v0.1.0
-POSTREN_MODULE_ARTIFACT_PUBLIC_KEY=<hex kunci publik publisher>
+EDUTREN_MODULE_ARTIFACT_BASE=https://artifacts.contoh.id/edutren/v0.1.0
+EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=<hex kunci publik publisher>
 ```
 
-Berkas artefak dibuat oleh `infra/scripts/build-module-artifacts.sh [versi]` (menjalankan `cargo build -p postren-module-host --bins`, menyalin ke `dist/modules/<versi>/` dengan nama `postren-mod-<layanan>-<arsitektur>-linux`).
+Berkas artefak dibuat oleh `infra/scripts/build-module-artifacts.sh [versi]` (menjalankan `cargo build -p edutren-module-host --bins`, menyalin ke `dist/modules/<versi>/` dengan nama `edutren-mod-<layanan>-<arsitektur>-linux`).
 
-Saat modul dipasang dari `/apps`, inti mengunduh artefak, memeriksa checksum dari `index.json` bertanda tangan, menulisnya ke `/var/lib/postren/modules`, dan menjawab `restart_required: true`. Mengganti versi modul berarti `uninstall` lalu `install` (unduhan dilewati bila berkas sudah ada). Modul baru berjalan setelah layanan di-restart:
+Saat modul dipasang dari `/apps`, inti mengunduh artefak, memeriksa checksum dari `index.json` bertanda tangan, menulisnya ke `/var/lib/edutren/modules`, dan menjawab `restart_required: true`. Mengganti versi modul berarti `uninstall` lalu `install` (unduhan dilewati bila berkas sudah ada). Modul baru berjalan setelah layanan di-restart:
 
-**Migrasi modul.** Migrasi modul dibaca dari `POSTREN_MODULES_DIR/migrations/<module_id>/*.sql` saat start (mis. `/var/lib/postren/modules/migrations/academic/0001_....sql`) dan dicatat di `core_module_migrations` dengan checksum SHA-256, kunci advisory per modul, dan satu transaksi per berkas. Checksum yang berubah untuk versi yang sudah diterapkan ditolak (`MODULE_MIGRATION_CHECKSUM`): buat versi baru, jangan ubah berkas lama. Migrasi inti tetap dijalankan `postren-server` saat start dan dicatat sebagai `legacy` pada modul pemilik tabelnya.
+**Migrasi modul.** Migrasi modul dibaca dari `EDUTREN_MODULES_DIR/migrations/<module_id>/*.sql` saat start (mis. `/var/lib/edutren/modules/migrations/academic/0001_....sql`) dan dicatat di `core_module_migrations` dengan checksum SHA-256, kunci advisory per modul, dan satu transaksi per berkas. Checksum yang berubah untuk versi yang sudah diterapkan ditolak (`MODULE_MIGRATION_CHECKSUM`): buat versi baru, jangan ubah berkas lama. Migrasi inti tetap dijalankan `edutren-server` saat start dan dicatat sebagai `legacy` pada modul pemilik tabelnya.
 
 ```bash
-sudo systemctl restart postren     # sidecar ikut berhenti dan dinyalakan ulang
+sudo systemctl restart edutren     # sidecar ikut berhenti dan dinyalakan ulang
 ```
 
 Admin global juga bisa memicu restart dari banner di `/apps` (`POST /api/v1/system/restart`, hanya pada pemasangan systemd). Endpoint pendukung: `GET /api/v1/system/modules` (terpasang/berjalan/port, hanya node lokal), `POST /api/v1/system/modules/{layanan}/install`, dan `/uninstall` — semuanya hanya untuk `is_superadmin`. Sidecar hanya listen di loopback dan tetap memvalidasi JWT, tetapi guard hak akses modul dijalankan di inti; jangan mengekspos port 8100+ ke jaringan.
 
-**Persiapan modul lintas server (bridge).** Penempatan modul sudah lewat satu titik: `ModuleTargets` (`postren-core/src/module_host.rs`). Semua rute modul — ber-guard maupun publik — memakai basis URL dari peta itu, dan binary inti tidak pernah mengasumsikan modul ada di mesinnya; inti hanya menjalankan sidecar untuk layanan yang basisnya lokal. Peta diisi dari tabel `core_module_placements` yang diubah admin global di halaman **Server** (`/server`, `GET`/`PUT /api/v1/system/placements`), dengan `POSTREN_MODULE_NODES` (`layanan=base_url`) sebagai cadangan bootstrap. Satu domain tetap hanya menunjuk hostname reverse proxy, jadi modul yang berada di server berbeda tetap bisa dilayani di bawah domain yang sama lewat proxy inti. Perubahan penempatan berlaku setelah `systemctl restart postren` (sama seperti aktivasi modul); layanan yang bukan lokal dilewati unduhan binary-nya oleh inti. Nanti modul bridge yang menyiapkan node lewat SSH key cukup mengisi tabel/peta yang sama (ditambah registry node dan unggah binary), tanpa mengubah proxy, guard, path `/api/v1/...`, atau domain per modul. Saat ini belum ada SSH key, health-check node, maupun unggah binary otomatis: node harus sudah menjalankan binary modul yang sama dan dijangkau via HTTPS.
+**Persiapan modul lintas server (bridge).** Penempatan modul sudah lewat satu titik: `ModuleTargets` (`edutren-core/src/module_host.rs`). Semua rute modul — ber-guard maupun publik — memakai basis URL dari peta itu, dan binary inti tidak pernah mengasumsikan modul ada di mesinnya; inti hanya menjalankan sidecar untuk layanan yang basisnya lokal. Peta diisi dari tabel `core_module_placements` yang diubah admin global di halaman **Server** (`/server`, `GET`/`PUT /api/v1/system/placements`), dengan `EDUTREN_MODULE_NODES` (`layanan=base_url`) sebagai cadangan bootstrap. Satu domain tetap hanya menunjuk hostname reverse proxy, jadi modul yang berada di server berbeda tetap bisa dilayani di bawah domain yang sama lewat proxy inti. Perubahan penempatan berlaku setelah `systemctl restart edutren` (sama seperti aktivasi modul); layanan yang bukan lokal dilewati unduhan binary-nya oleh inti. Nanti modul bridge yang menyiapkan node lewat SSH key cukup mengisi tabel/peta yang sama (ditambah registry node dan unggah binary), tanpa mengubah proxy, guard, path `/api/v1/...`, atau domain per modul. Saat ini belum ada SSH key, health-check node, maupun unggah binary otomatis: node harus sudah menjalankan binary modul yang sama dan dijangkau via HTTPS.
 
 ---
 
 ## 2. Pengelolaan Domain Kustom Modul *Website*
 
 Apabila suatu Yayasan atau unit Lembaga mengaktifkan modul `Website` dengan domain publik tersendiri (misal `www.smp-alhikmah.sch.id` sementara sistem ERP berjalan di `erp.alhikmah.or.id`):
-1. Arahkan *CNAME / A Record* domain publik tersebut ke alamat server reverse proxy Caddy Postren.
+1. Arahkan *CNAME / A Record* domain publik tersebut ke alamat server reverse proxy Caddy Edutren.
 2. Daftarkan domain pada menu **Website > Pengaturan Domain**.
 3. Fitur *On-Demand TLS* pada Caddy memanggil endpoint internal `/api/v1/internal/verify-domain?domain=...` untuk memastikan domain terdaftar sah sebelum menerbitkan sertifikat SSL Let's Encrypt otomatis.
 4. Sajikan halaman publik dari `frontend/apps/web` (SSR SvelteKit, adapter-node). Halaman `/situs/{slug}` dan `/situs/{slug}/{post}` membaca `/api/v1/public/*` dari sisi server:
@@ -172,7 +172,7 @@ Jalankan proses ini di belakang reverse proxy yang sama; tanpa `PUBLIC_API_BASE_
 
 ---
 
-## 3. Rilis Aplikasi Mobile Resmi (*Postren Mobile* - Android & iOS)
+## 3. Rilis Aplikasi Mobile Resmi (*Edutren Mobile* - Android & iOS)
 
 Aplikasi resmi multi-tenant dikompilasi dari `frontend/apps/mobile` menggunakan **Expo Application Services (EAS)**:
 ```bash
@@ -195,7 +195,7 @@ Ketika sebuah Yayasan atau Lembaga memesan paket tambahan **Custom Branding Mobi
    ```bash
    BRAND_TENANT_SLUG=yayasan-al-hikmah eas build --platform all --profile whitelabel --non-interactive
    ```
-   Skrip `app.config.ts` otomatis menyuntikkan `android.package` (contoh: `id.postren.yayasanalhikmah.mobile`), `ios.bundleIdentifier`, nama tampilan, ikon, splash (`BRAND_SPLASH_PATH`), dan warna primer merek, serta mengunci `LOCKED_BRAND_SLUG="yayasan-al-hikmah"`.
+   Skrip `app.config.ts` otomatis menyuntikkan `android.package` (contoh: `id.edutren.yayasanalhikmah.mobile`), `ios.bundleIdentifier`, nama tampilan, ikon, splash (`BRAND_SPLASH_PATH`), dan warna primer merek, serta mengunci `LOCKED_BRAND_SLUG="yayasan-al-hikmah"`.
 3. **Pembaruan Ringan (*OTA Updates*):** Isi `EAS_PROJECT_ID` sebagai repository variable agar `updates.url` masuk ke build (`https://u.expo.dev/<id>`). Setiap merek memakai channel `brand-<slug>` (workflow menulisnya ke `eas.json`), sehingga perbaikan tampilan dapat didorong tanpa menunggu peninjauan ulang toko:
    ```bash
    cd frontend/apps/mobile
@@ -212,4 +212,4 @@ Prosedur lengkap (dump harian, uji pulih bulanan, ganti peran DB, rotasi
 rahasia): [backup-restore-runbook.md](./backup-restore-runbook.md). Ringkas:
 
 - **Database PostgreSQL:** Dicadangkan harian dengan `pg_dump -Fc` terenkripsi (mencakup data seluruh modul yang terpasang).
-- **Bucket `postren-private`:** Wajib dicerminkan (*mirror*) ke lokasi cadangan terpisah karena memuat berkas hukum bersegel SHA-256 dari modul `Sign`, SK `Employees`, dan bukti pajak/nota `Expenses`.
+- **Bucket `edutren-private`:** Wajib dicerminkan (*mirror*) ke lokasi cadangan terpisah karena memuat berkas hukum bersegel SHA-256 dari modul `Sign`, SK `Employees`, dan bukti pajak/nota `Expenses`.

@@ -44,7 +44,7 @@ CREATE INDEX idx_fed_grants_owner ON fed_dataset_grants (owner_scope_type, owner
 ALTER TABLE fed_dataset_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fed_dataset_grants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_fed_grants ON fed_dataset_grants
-    USING (postren_scope_allowed(owner_scope_type, owner_scope_id));
+    USING (edutren_scope_allowed(owner_scope_type, owner_scope_id));
 
 -- Log baca lintas instance. Ditulis hanya lewat transaksi sistem (bypass RLS),
 -- sehingga kebijakan di bawah menutup jalur baca biasa: log tidak dapat diubah
@@ -69,4 +69,4 @@ CREATE INDEX idx_fed_access_log_dataset ON fed_access_log (dataset_id, created_a
 ALTER TABLE fed_access_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fed_access_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_fed_access_log ON fed_access_log
-    USING (postren_scope_allowed(owner_scope_type, owner_scope_id));
+    USING (edutren_scope_allowed(owner_scope_type, owner_scope_id));

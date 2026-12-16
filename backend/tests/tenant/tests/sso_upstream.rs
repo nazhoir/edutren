@@ -1,5 +1,5 @@
 //! T-242: IdP eksternal (Google Workspace / Microsoft Entra) diuji terhadap
-//! server IdP palsu di localhost (`POSTREN_SSO_UPSTREAM_BASE_URL`), sehingga
+//! server IdP palsu di localhost (`EDUTREN_SSO_UPSTREAM_BASE_URL`), sehingga
 //! alur start → callback → tukar tiket berjalan tanpa internet. Dilewati bila
 //! `DATABASE_URL` tidak ada.
 use std::collections::HashMap;
@@ -15,13 +15,13 @@ use axum::{
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::JwtClaims;
+use edutren_core::sso;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::JwtClaims;
-use postren_core::sso;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -625,7 +625,7 @@ async fn domain_email_dan_akun_tak_dikenal_ditolak() {
     );
     assert_eq!(denied["error"]["code"], "SSO_UPSTREAM_EMAIL_UNVERIFIED");
 
-    // Email terverifikasi tapi bukan pengguna Postren dan auto-provision mati.
+    // Email terverifikasi tapi bukan pengguna Edutren dan auto-provision mati.
     if let Ok(mut identity) = fx.idp.identity.lock() {
         identity.email_verified = true;
         identity.email = format!("asing-{}@uji.local", suffix());

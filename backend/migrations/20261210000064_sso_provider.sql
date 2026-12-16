@@ -86,7 +86,7 @@ FROM (
            b.hostname,
            b.target_type,
            b.target_code,
-           'postren-' || lower(b.target_type) || '-' || replace(b.id::text, '-', '')
+           'edutren-' || lower(b.target_type) || '-' || replace(b.id::text, '-', '')
                AS client_id,
            ARRAY['https://' || b.hostname || '/auth/callback'] AS redirect_uris
     FROM core_domain_bindings b
@@ -99,14 +99,14 @@ ON CONFLICT (client_id) DO NOTHING;
 ALTER TABLE core_sso_clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_sso_clients FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_sso_clients ON core_sso_clients
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE core_sso_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_sso_sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_sso_sessions ON core_sso_sessions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE core_sso_auth_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_sso_auth_codes FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_sso_auth_codes ON core_sso_auth_codes
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

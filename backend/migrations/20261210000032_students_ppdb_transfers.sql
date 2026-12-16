@@ -35,7 +35,7 @@ CREATE TABLE ppdb_waves (
 ALTER TABLE ppdb_waves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ppdb_waves FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ppdb_waves ON ppdb_waves
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE ppdb_applications (
     id UUID PRIMARY KEY,
@@ -64,7 +64,7 @@ CREATE TABLE ppdb_applications (
 ALTER TABLE ppdb_applications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ppdb_applications FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ppdb_applications ON ppdb_applications
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE stu_transfers (
     id UUID PRIMARY KEY,
@@ -91,4 +91,4 @@ CREATE TABLE stu_transfers (
 ALTER TABLE stu_transfers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stu_transfers FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_stu_transfers ON stu_transfers
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

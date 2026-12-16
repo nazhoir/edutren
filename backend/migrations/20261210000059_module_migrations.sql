@@ -1,7 +1,7 @@
 -- T-221: catatan migrasi per modul. Migrasi inti tetap memakai
 -- `_sqlx_migrations`; tabel ini mencatat migrasi milik modul (dari folder
 -- `migrations/<modul>/` saat runtime) dan memetakan migrasi lama sebagai
--- `legacy` (diisi runner saat start, lihat `postren-core::migrate`).
+-- `legacy` (diisi runner saat start, lihat `edutren-core::migrate`).
 --
 -- Tanpa kolom scope: baris metadata platform, tidak ada data tenant di sini.
 

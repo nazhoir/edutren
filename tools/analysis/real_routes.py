@@ -12,7 +12,7 @@ import os
 import re
 
 ROOT = 'backend/crates'
-MAIN = 'backend/bins/postren-server/src/main.rs'
+MAIN = 'backend/bins/edutren-server/src/main.rs'
 OUT = 'tools/analysis/out/real_routes.json'
 
 ROUTER_RE = re.compile(r'pub fn (\w+)\(\)\s*->\s*Router<AppState>\s*\{')
@@ -133,7 +133,7 @@ def main():
         all_routes |= routes
     module_count = len(all_routes)
 
-    core_root = os.path.join(ROOT, 'postren-core', 'src')
+    core_root = os.path.join(ROOT, 'edutren-core', 'src')
     core_files = glob.glob(os.path.join(core_root, '**', '*.rs'), recursive=True)
     core_fns = {}
     for p in core_files:
@@ -160,7 +160,7 @@ def main():
     print(f'rute modul: {module_count} | rute inti: {len(core_routes)} | total: {len(all_routes)}')
     for prefix, crate, fn in mounts:
         print(f'  {prefix:24} {crate:22} {fn:16} {len(per_prefix[prefix])} rute')
-    print(f'  {"(core)":24} {"postren-core":22} {"api_v1_router":16} {len(core_routes)} rute')
+    print(f'  {"(core)":24} {"edutren-core":22} {"api_v1_router":16} {len(core_routes)} rute')
 
 
 if __name__ == '__main__':

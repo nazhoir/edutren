@@ -1,4 +1,4 @@
-# Rencana Implementasi Postren
+# Rencana Implementasi Edutren
 
 Rencana perbaikan dan penyesuaian kode berdasarkan audit `docs/system-analysis/` (2026-12-09).
 

@@ -1,6 +1,6 @@
 //! Proses sidecar satu modul: memasang router milik satu layanan saja.
 //!
-//! Inti tidak memegang logika modul saat `POSTREN_MODULES=sidecar`; binary ini
+//! Inti tidak memegang logika modul saat `EDUTREN_MODULES=sidecar`; binary ini
 //! yang diunduh lewat panel modul lalu dijalankan ulang bersama server.
 
 use std::net::SocketAddr;
@@ -10,8 +10,8 @@ use axum::{
     middleware::{from_fn, from_fn_with_state},
     routing::get,
 };
-use postren_core::{config::AppConfig, db::create_pg_pool, state::AppState};
-use postren_shared::MODULE_ROUTES;
+use edutren_core::{config::AppConfig, db::create_pg_pool, state::AppState};
+use edutren_shared::MODULE_ROUTES;
 
 /// Jalankan layanan modul. Tidak pernah kembali: keluar dengan kode 1 saat gagal.
 pub fn run(service: &'static str) {
@@ -24,13 +24,13 @@ pub fn run(service: &'static str) {
 /// bersama, karenanya role DB unit gabungan harus mencakup skema anggotanya.
 pub fn run_services(services: &[&'static str]) {
     if services.is_empty() {
-        eprintln!("postren-module-unit: daftar layanan kosong");
+        eprintln!("edutren-module-unit: daftar layanan kosong");
         std::process::exit(1);
     }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "postren_module_host=info,postren_core=info".into()),
+                .unwrap_or_else(|_| "edutren_module_host=info,edutren_core=info".into()),
         )
         .init();
 
@@ -52,7 +52,7 @@ pub fn run_services(services: &[&'static str]) {
     }
 }
 
-/// Layanan yang digabung ke satu proses, dari `POSTREN_MODULE_SERVICES`
+/// Layanan yang digabung ke satu proses, dari `EDUTREN_MODULE_SERVICES`
 /// (dipisah koma). Nama harus ada di `MODULE_ROUTES`.
 pub fn parse_services(raw: &str) -> anyhow::Result<Vec<&'static str>> {
     let mut services: Vec<&'static str> = Vec::new();
@@ -71,18 +71,18 @@ pub fn parse_services(raw: &str) -> anyhow::Result<Vec<&'static str>> {
         }
     }
     if services.is_empty() {
-        anyhow::bail!("POSTREN_MODULE_SERVICES tidak berisi layanan dikenal");
+        anyhow::bail!("EDUTREN_MODULE_SERVICES tidak berisi layanan dikenal");
     }
     Ok(services)
 }
 
-/// Titik masuk bin `postren-module-unit`: baca layanan dari environment.
+/// Titik masuk bin `edutren-module-unit`: baca layanan dari environment.
 pub fn run_from_env() {
-    let raw = std::env::var("POSTREN_MODULE_SERVICES").unwrap_or_default();
+    let raw = std::env::var("EDUTREN_MODULE_SERVICES").unwrap_or_default();
     match parse_services(&raw) {
         Ok(services) => run_services(&services),
         Err(error) => {
-            eprintln!("postren-module-unit: {error:#}");
+            eprintln!("edutren-module-unit: {error:#}");
             std::process::exit(1);
         }
     }
@@ -106,7 +106,7 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
             None => "/api/v1/public".to_string(),
         };
         let router = if route.guard.is_none() {
-            router.layer(from_fn(postren_core::middleware::public_scope))
+            router.layer(from_fn(edutren_core::middleware::public_scope))
         } else {
             router
         };
@@ -119,19 +119,19 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
         .route("/health/live", get(|| async { "ok" }))
         .layer(from_fn_with_state(
             state.clone(),
-            postren_core::middleware::tenant_scope,
+            edutren_core::middleware::tenant_scope,
         ))
         .with_state(state);
 
     #[cfg(unix)]
-    if let Some(path) = std::env::var("POSTREN_MODULE_SOCKET")
+    if let Some(path) = std::env::var("EDUTREN_MODULE_SOCKET")
         .ok()
         .filter(|path| !path.trim().is_empty())
     {
-        let allowed_uid: u32 = std::env::var("POSTREN_ALLOWED_PEER_UID")
+        let allowed_uid: u32 = std::env::var("EDUTREN_ALLOWED_PEER_UID")
             .ok()
             .and_then(|value| value.parse().ok())
-            .ok_or_else(|| anyhow::anyhow!("POSTREN_ALLOWED_PEER_UID tidak valid"))?;
+            .ok_or_else(|| anyhow::anyhow!("EDUTREN_ALLOWED_PEER_UID tidak valid"))?;
         let _ = std::fs::remove_file(&path);
         let listener = tokio::net::UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
@@ -246,7 +246,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::parse_services;
-    use postren_shared::MODULE_ROUTES;
+    use edutren_shared::MODULE_ROUTES;
 
     #[test]
     fn layanan_gabungan_dibaca_dan_diduplikasi_dibuang() {
@@ -271,15 +271,15 @@ mod tests {
     /// tidak akan pernah menyala untuk anggota tersebut.
     #[test]
     fn semua_layanan_resmi_bisa_digabung() {
-        let joined = postren_shared::MODULE_SERVICES.join(",");
+        let joined = edutren_shared::MODULE_SERVICES.join(",");
         assert_eq!(
             parse_services(&joined).unwrap(),
-            postren_shared::MODULE_SERVICES.to_vec()
+            edutren_shared::MODULE_SERVICES.to_vec()
         );
         assert!(
             MODULE_ROUTES
                 .iter()
-                .all(|route| postren_shared::MODULE_SERVICES.contains(&route.service))
+                .all(|route| edutren_shared::MODULE_SERVICES.contains(&route.service))
         );
     }
 }

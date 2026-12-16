@@ -1,6 +1,6 @@
-# Desain API (API Design) - Postren
+# Desain API (API Design) - Edutren
 
-Dokumen ini menetapkan kontrak komunikasi RESTful JSON API (`/api/v1`) antara **Desktop Web Browser (`apps/web`)**, **Aplikasi Mobile Android & iOS (`apps/mobile`)**, dan **Postren API Server (`Rust Axum + Utoipa OpenAPI 3.1`)**.
+Dokumen ini menetapkan kontrak komunikasi RESTful JSON API (`/api/v1`) antara **Desktop Web Browser (`apps/web`)**, **Aplikasi Mobile Android & iOS (`apps/mobile`)**, dan **Edutren API Server (`Rust Axum + Utoipa OpenAPI 3.1`)**.
 
 > **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kontrak aktual terverifikasi ada di [`docs/system-analysis/07-endpoint-inventory.md`](../system-analysis/07-endpoint-inventory.md) dan [`04-roles-permissions-api.md`](../system-analysis/04-roles-permissions-api.md): 303 endpoint-method pada 34 kode modul. Header `X-Client-Platform`/`X-Brand-App-Id` belum dipakai sebagai gerbang berbayar; entitlement modul diperiksa `module_guard`. Bila bertentangan, ikuti kode.
 

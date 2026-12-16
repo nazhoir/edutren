@@ -38,9 +38,9 @@ export interface ApprovalPolicy {
 	steps: string[];
 }
 
-const STORAGE_KEY = "postren-demo-custom-roles";
-const ACCESS_KEY = "postren-demo-role-access";
-const POLICY_KEY = "postren-demo-approval-policies";
+const STORAGE_KEY = "edutren-demo-custom-roles";
+const ACCESS_KEY = "edutren-demo-role-access";
+const POLICY_KEY = "edutren-demo-approval-policies";
 
 const SEED: CustomRole[] = [
 	{ code: "WAKA_KURIKULUM", label: "Wakil Kepala Kurikulum", description: "Menyusun kurikulum, pembagian tugas mengajar, dan jadwal ujian lembaga.", grants: ["ACADEMIC_READ", "ACADEMIC_WRITE", "SELF_SERVICE"], unit_id: "unit-sma" },

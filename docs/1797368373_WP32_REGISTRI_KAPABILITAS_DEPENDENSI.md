@@ -19,17 +19,17 @@ dan perubahan status modul di satu instance terlihat di instance lain ≤ 5 deti
   `core_instance_modules` (versi terpasang, state, runtime, skema); perluasan
   `core_workspace_modules` (`installed_version`, `state`, `data_policy`, `settings`).
   `is_enabled` tetap menjadi sumber perilaku; `state` metadata transisi sampai T-213.
-- `postren-core/src/module_catalog.rs`: katalog bawaan dari `module_manifests.json`
+- `edutren-core/src/module_catalog.rs`: katalog bawaan dari `module_manifests.json`
   (dibangkitkan `gen_module_manifests.py` dari 35 manifest crate + 4 manifest platform),
   pemetaan ke `ModuleSpec`, dan `has_capability(enabled, capability)`.
-- `registry.rs`: `sync_catalog()` idempoten saat start (dipanggil `postren-server`),
+- `registry.rs`: `sync_catalog()` idempoten saat start (dipanggil `edutren-server`),
   `catalog()` membaca `core_module_versions` (rilis terbaru non-YANKED) dengan
   fallback konstanta bila tabel kosong.
 - `apps/mod.rs`: `list_apps` dari katalog tabel; pasang/copot memakai id string,
   jadi modul baru muncul tanpa kompilasi ulang. `kind` ikut dikirim ke UI.
 
 ### T-212 — Resolver dependensi
-- `postren-shared/src/module_resolver.rs` (fungsi murni, tanpa DB): `requires`
+- `edutren-shared/src/module_resolver.rs` (fungsi murni, tanpa DB): `requires`
   (rentang versi `*`, `=`, `^`, `~`, `>=`, `>`, `<=`, `<`), `recommends`, `conflicts`,
   kapabilitas `provides`/`requires` (wajib/opsional), prasyarat `inheritable` yang
   boleh dipenuhi instalasi yayasan, deteksi siklus, rencana pasang berurutan
@@ -41,7 +41,7 @@ dan perubahan status modul di satu instance terlihat di instance lain ≤ 5 deti
   Kapabilitas opsional tanpa penyedia hanya dilaporkan (`recommended`/tersembunyi), bukan galat.
 
 ### T-245 — Registri kapabilitas dan modul platform
-- Empat manifest `kind: platform` di `postren-core/platform-modules/`:
+- Empat manifest `kind: platform` di `edutren-core/platform-modules/`:
   `files` (`files.storage`), `notifications` (`notifications.send`),
   `payments_gateway` (`payments.gateway`), `webhooks` (`integration.webhooks`).
   Skema manifest dilonggarkan: `data.tables` boleh kosong untuk `kind: platform`.
@@ -51,7 +51,7 @@ dan perubahan status modul di satu instance terlihat di instance lain ≤ 5 deti
   (bukan galat). UI Apps memfilter pilihan kanal pada aksi "Catat pembayaran".
 
 ### T-121 — Invalidasi cache lintas instance
-- `pg_notify('postren_module_registry', '<scope>:<id>')` setelah pasang/copot;
+- `pg_notify('edutren_module_registry', '<scope>:<id>')` setelah pasang/copot;
   listener `LISTEN` di tiap instance membuang cache. `spawn_invalidation_listener`
   kini `async` dan menyelesaikan `LISTEN` sebelum start selesai (tidak ada jendela
   perubahan yang terlewat saat boot), lalu menyambung ulang di latar bila koneksi putus.
@@ -71,8 +71,8 @@ dan perubahan status modul di satu instance terlihat di instance lain ≤ 5 deti
 |---|---|
 | `cargo fmt --all -- --check` | 0 |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
-| `cargo test --workspace --lib -j 1` | ok (postren-shared 32, postren-core 49, modul-modul ok) |
-| `cargo test -p postren-tenant-tests -- --test-threads=1` | 14 berkas uji ok (termasuk `module_registry` 3/3) |
+| `cargo test --workspace --lib -j 1` | ok (edutren-shared 32, edutren-core 49, modul-modul ok) |
+| `cargo test -p edutren-tenant-tests -- --test-threads=1` | 14 berkas uji ok (termasuk `module_registry` 3/3) |
 | `check_endpoint_guards.py` | 200/200 tulis, 176/176 baca ber-guard |
 | `db_lint.py` / `scope_lint.py` | OK / 121 temuan (baseline 122) |
 | `check_plan.py` | 129/129 tugas, 46 WP |
@@ -81,7 +81,7 @@ dan perubahan status modul di satu instance terlihat di instance lain ≤ 5 deti
 | `gen_module_openapi.py --check` | 0 basi (257 path) |
 | `gen_event_catalog.py --check` / `check_event_contracts.py` | mutakhir / 0 masalah |
 | `check_module_conformance.py` | 35/35 |
-| `postren_pack.py self-test` / `gen_module_migration.py --self-test` | OK |
+| `edutren_pack.py self-test` / `gen_module_migration.py --self-test` | OK |
 | `bun run check-types` | 5 paket ok, 0 error |
 
 ## Catatan dan batasan

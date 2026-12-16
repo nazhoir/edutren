@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/postren-shared",
-    "crates/postren-core",
+    "crates/edutren-shared",
+    "crates/edutren-core",
     "crates/module-host",
     "crates/modules/mod-approvals",
     "crates/modules/mod-sign",
@@ -43,8 +43,8 @@ members = [
     "services/cbt-lan-node",
     "services/face-recognition",
     "services/neofeeder-bridge",
-    "bins/postren-server",
-    "bins/postren-agent",
+    "bins/edutren-server",
+    "bins/edutren-agent",
     "tests/authz",
     "tests/tenant",
 ]
@@ -93,5 +93,5 @@ utoipa-swagger-ui = { version = "10.0.2", features = ["axum"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
-postren-shared = { path = "crates/postren-shared" }
-postren-core = { path = "crates/postren-core" }
+edutren-shared = { path = "crates/edutren-shared" }
+edutren-core = { path = "crates/edutren-core" }

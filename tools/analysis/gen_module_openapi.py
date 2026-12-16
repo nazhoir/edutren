@@ -2,11 +2,11 @@
 """OpenAPI per modul + gabungan untuk gateway (T-202).
 
 Kontrak dari kode (bukan anotasi `utoipa`): setiap rute modul di
-`module_facts.json` menjadi operasi dengan `x-postren-module` dan
-`x-postren-permission` (kunci izin manifest). Hasilnya dipakai tiga hal:
+`module_facts.json` menjadi operasi dengan `x-edutren-module` dan
+`x-edutren-permission` (kunci izin manifest). Hasilnya dipakai tiga hal:
 
   * `backend/crates/modules/<crate>/api/<id>.openapi.json` — kontrak di paket;
-  * `backend/crates/postren-core/src/module_openapi_paths.json` — bahan
+  * `backend/crates/edutren-core/src/module_openapi_paths.json` — bahan
     penggabungan runtime `/api/docs/openapi.json` (hanya modul terpasang);
   * uji konformansi: setiap operasi wajib memakai izin yang dideklarasikan.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-MERGED = REPO / "backend" / "crates" / "postren-core" / "src" / "module_openapi_paths.json"
+MERGED = REPO / "backend" / "crates" / "edutren-core" / "src" / "module_openapi_paths.json"
 
 sys.path.insert(0, str(HERE))
 import gen_module_manifests as gen  # noqa: E402
@@ -47,7 +47,7 @@ def operation(module: str, route: dict) -> dict:
         "operationId": f"{route['method'].lower()}_{module}_{route['handler']}",
         "summary": route["handler"].replace("_", " "),
         "tags": [module],
-        "x-postren-module": module,
+        "x-edutren-module": module,
         "responses": {
             status: {"description": "OK"},
             "400": {"description": "Permintaan tidak sah (MODUL_ALASAN)."},
@@ -56,7 +56,7 @@ def operation(module: str, route: dict) -> dict:
         },
     }
     if permission:
-        operation["x-postren-permission"] = permission
+        operation["x-edutren-permission"] = permission
     if not route["path"].startswith("/public/"):
         operation["security"] = [{"bearer_auth": []}]
     return operation
@@ -87,7 +87,7 @@ def spec(module: str) -> dict:
         },
         "tags": [{"name": module, "description": FACTS[module]["summary"]}],
         "paths": module_paths(module),
-        "x-postren-manifest": {"id": module, "version": "0.1.0"},
+        "x-edutren-manifest": {"id": module, "version": "0.1.0"},
     }
 
 

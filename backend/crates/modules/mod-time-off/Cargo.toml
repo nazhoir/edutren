@@ -9,8 +9,8 @@ axum.workspace = true
 chrono.workspace = true
 mod-approvals = { path = "../mod-approvals" }
 mod-attendance = { path = "../mod-attendance" }
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

@@ -1,4 +1,4 @@
-name: postren-saas
+name: edutren-saas
 
 # Bundel SaaS: dua instance API di belakang load balancer eksternal.
 # Compose ini tidak menyediakan TLS/domain; taruh reverse proxy (Caddy/Nginx/ALB)
@@ -10,16 +10,16 @@ services:
   db:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postren}
+      POSTGRES_USER: ${POSTGRES_USER:-edutren}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-      POSTGRES_DB: ${POSTGRES_DB:-postren}
-      POSTREN_APP_PASSWORD: ${POSTREN_APP_PASSWORD:?POSTREN_APP_PASSWORD wajib diisi}
-      POSTREN_MIGRATOR_PASSWORD: ${POSTREN_MIGRATOR_PASSWORD:?POSTREN_MIGRATOR_PASSWORD wajib diisi}
+      POSTGRES_DB: ${POSTGRES_DB:-edutren}
+      EDUTREN_APP_PASSWORD: ${EDUTREN_APP_PASSWORD:?EDUTREN_APP_PASSWORD wajib diisi}
+      EDUTREN_MIGRATOR_PASSWORD: ${EDUTREN_MIGRATOR_PASSWORD:?EDUTREN_MIGRATOR_PASSWORD wajib diisi}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init-rls-roles.sh:/docker-entrypoint-initdb.d/10-rls-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postren} -d ${POSTGRES_DB:-postren}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edutren} -d ${POSTGRES_DB:-edutren}"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -34,8 +34,8 @@ services:
       APP_MODE: all
       APP_PROFILE: scale
       APP_PORT: "8080"
-      DATABASE_URL: postgres://postren_app:${POSTREN_APP_PASSWORD}@db:5432/${POSTGRES_DB:-postren}
-      MIGRATION_DATABASE_URL: postgres://postren_migrator:${POSTREN_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB:-postren}
+      DATABASE_URL: postgres://edutren_app:${EDUTREN_APP_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
+      MIGRATION_DATABASE_URL: postgres://edutren_migrator:${EDUTREN_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-50}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi}

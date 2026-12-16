@@ -6,12 +6,12 @@ use axum::{
     routing::{get, patch, post},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use postren_core::permissions::{
+use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, require_read_permission,
 };
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::audit::{AuditEntry, AuditRecorder};
-use postren_shared::{ApiResponse, AppError};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::audit::{AuditEntry, AuditRecorder};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -600,26 +600,26 @@ pub async fn post_run(
         let tax = (gross - net).max(0);
         if gross > 0 {
             let payable = gross - tax;
-            let mut lines = vec![postren_shared::journal::JournalEntryLine {
+            let mut lines = vec![edutren_shared::journal::JournalEntryLine {
                 mapping_key: "SALARY_EXPENSE",
                 debit_minor: gross,
                 credit_minor: 0,
             }];
             if payable > 0 {
-                lines.push(postren_shared::journal::JournalEntryLine {
+                lines.push(edutren_shared::journal::JournalEntryLine {
                     mapping_key: "SALARY_PAYABLE",
                     debit_minor: 0,
                     credit_minor: payable,
                 });
             }
             if tax > 0 {
-                lines.push(postren_shared::journal::JournalEntryLine {
+                lines.push(edutren_shared::journal::JournalEntryLine {
                     mapping_key: "TAX_PAYABLE",
                     debit_minor: 0,
                     credit_minor: tax,
                 });
             }
-            postren_shared::journal::post_journal_in_tx(
+            edutren_shared::journal::post_journal_in_tx(
                 &mut tx,
                 scope_type.as_str(),
                 scope_id,
@@ -778,7 +778,7 @@ pub async fn create_payslip(
     let effective_to = cutoff_date.map(|c| c.min(end)).unwrap_or(end);
 
     let person_id =
-        postren_core::people::employee_person(&mut *tx, scope_type, scope_id, req.employee_id)
+        edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, req.employee_id)
             .await?;
     let person_id = person_id
         .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
@@ -869,7 +869,7 @@ pub async fn update_payslip(
     let (_, end) = parse_period(&period)?;
     let effective_to = cutoff_date.map(|c| c.min(end)).unwrap_or(end);
     let person_id =
-        postren_core::people::employee_person(&mut *tx, scope_type, scope_id, employee_id)
+        edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, employee_id)
             .await?
             .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
     let ter_category =

@@ -7,12 +7,12 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::lifecycle;
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::lifecycle;
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -244,7 +244,7 @@ async fn group_seed_covers_bundle_recommendations() {
     let Some((_state, pool)) = setup().await else {
         return;
     };
-    for bundle in postren_shared::BUNDLES {
+    for bundle in edutren_shared::BUNDLES {
         for module in bundle.modules {
             let exists: bool = sqlx::query_scalar(
                 "SELECT EXISTS (

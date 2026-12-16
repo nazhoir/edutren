@@ -2,10 +2,10 @@
 //! ruang kerja. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
 //! tidak tersedia.
 
-use postren_core::archive;
-use postren_core::db::create_pg_pool;
-use postren_core::registry::ScopeType;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::archive;
+use edutren_core::db::create_pg_pool;
+use edutren_core::registry::ScopeType;
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -102,7 +102,7 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
     assert!(
         export
             .ndjson
-            .starts_with("{\"format\":\"postren-archive/1\"")
+            .starts_with("{\"format\":\"edutren-archive/1\"")
     );
 
     let deleted = archive::purge(&pool, ScopeType::Institution, scope, "students")
@@ -182,7 +182,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .await
         .expect_err("ruang kerja lain harus ditolak");
     assert!(
-        matches!(error, postren_shared::AppError::BadRequest { code, .. }
+        matches!(error, edutren_shared::AppError::BadRequest { code, .. }
             if code == "ARCHIVE_SCOPE_MISMATCH"),
         "galat ruang kerja: {error}"
     );
@@ -197,7 +197,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .await
         .expect_err("checksum berubah harus ditolak");
     assert!(
-        matches!(error, postren_shared::AppError::Conflict { code, .. }
+        matches!(error, edutren_shared::AppError::Conflict { code, .. }
             if code == "ARCHIVE_CHECKSUM"),
         "galat checksum: {error}"
     );
@@ -208,12 +208,12 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .lines()
         .next()
         .expect("manifest")
-        .replace("postren-archive/1", "postren-archive/2");
+        .replace("edutren-archive/1", "edutren-archive/2");
     let error = archive::import(&pool, &format!("{manifest}\n"))
         .await
         .expect_err("format asing ditolak");
     assert!(
-        matches!(error, postren_shared::AppError::BadRequest { code, .. }
+        matches!(error, edutren_shared::AppError::BadRequest { code, .. }
         if code == "ARCHIVE_FORMAT_UNSUPPORTED"),
         "galat format: {error}"
     );
@@ -223,7 +223,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .await
         .expect_err("modul asing ditolak");
     assert!(
-        matches!(error, postren_shared::AppError::NotFound { code, .. }
+        matches!(error, edutren_shared::AppError::NotFound { code, .. }
         if code == "MODULE_UNKNOWN")
     );
     assert_eq!(student_count(&pool, scope).await, 1);

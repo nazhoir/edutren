@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
-	import { PostrenApiError } from "@postren/api-client";
-	import { ErrorState, LoadingState } from "@postren/ui";
+	import { EdutrenApiError } from "@edutren/api-client";
+	import { ErrorState, LoadingState } from "@edutren/ui";
 	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
 	import { session } from "#lib";
 
@@ -33,10 +33,10 @@
 			}));
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError
+				err instanceof EdutrenApiError
 					? err.message
 					: "Gagal memuat penempatan modul.";
-			if (err instanceof PostrenApiError && err.status === 403) {
+			if (err instanceof EdutrenApiError && err.status === 403) {
 				await goto("/apps");
 			}
 		} finally {
@@ -60,7 +60,7 @@
 			notice = "Penempatan modul tersimpan.";
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError
+				err instanceof EdutrenApiError
 					? err.message
 					: "Gagal menyimpan penempatan modul.";
 		} finally {
@@ -77,7 +77,7 @@
 			notice = "Layanan sedang di-restart. Muat ulang halaman ini beberapa detik lagi.";
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError ? err.message : "Gagal me-restart layanan.";
+				err instanceof EdutrenApiError ? err.message : "Gagal me-restart layanan.";
 		} finally {
 			restartBusy = false;
 		}
@@ -89,7 +89,7 @@
 </script>
 
 <svelte:head>
-	<title>Server Modul | Postren</title>
+	<title>Server Modul | Edutren</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -116,7 +116,7 @@
 		<div class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
 			<p class="font-semibold">Penempatan baru berlaku setelah layanan di-restart.</p>
 			<p class="mt-1">
-				Jika tombol ditolak, jalankan <code>systemctl restart postren</code> di server.
+				Jika tombol ditolak, jalankan <code>systemctl restart edutren</code> di server.
 			</p>
 			<button
 				type="button"

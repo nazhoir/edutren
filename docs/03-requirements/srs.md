@@ -1,4 +1,4 @@
-# Software Requirements Specification (SRS) - Postren
+# Software Requirements Specification (SRS) - Edutren
 
 **Versi:** 2.0  
 **Rujukan Dokumen:** [brd.md](../01-business/brd.md), [business-rules.md](../01-business/business-rules.md), [prd.md](../02-product/prd.md), [functional-requirements.md](./functional-requirements.md), [non-functional-requirements.md](./non-functional-requirements.md)  
@@ -7,13 +7,13 @@
 
 ## 1. Gambaran Konteks Ekosistem Sistem
 
-Postren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin API modular: **Desktop Web Browser (Gratis)** berbasis SvelteKit dan **Aplikasi Mobile Native Android/iOS (Berbayar & Custom Branding)** berbasis React Native / Expo.
+Edutren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin API modular: **Desktop Web Browser (Gratis)** berbasis SvelteKit dan **Aplikasi Mobile Native Android/iOS (Berbayar & Custom Branding)** berbasis React Native / Expo.
 
 ```mermaid
 flowchart TB
     subgraph Clients["Saluran Antarmuka Pengguna"]
         WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 34 kode modul + SSR Website/Blog"]
-        MobStd["Postren Mobile App: Android & iOS (BERBAYAR)\nReact Native / Expo Resmi"]
+        MobStd["Edutren Mobile App: Android & iOS (BERBAYAR)\nReact Native / Expo Resmi"]
         MobWL["Custom Branding Mobile App (BIAYA TAMBAHAN)\nExpo White-Label per Yayasan/Lembaga"]
     end
 
@@ -23,8 +23,8 @@ flowchart TB
         Print["Printer Struk Termal Kasir"]
     end
 
-    subgraph Core["Postren Modular Platform"]
-        API["Postren Rust API & Worker (Axum)\nModule Guard + Mobile Entitlement Guard"]
+    subgraph Core["Edutren Modular Platform"]
+        API["Edutren Rust API & Worker (Axum)\nModule Guard + Mobile Entitlement Guard"]
         DB[("PostgreSQL 17 (RLS)")]
         Redis[("Redis (Queue & Session)")]
         S3[("S3 / MinIO Storage")]
@@ -59,7 +59,7 @@ flowchart TB
    - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 34 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
 2. **Aplikasi Mobile (`frontend/apps/mobile` - React Native / Expo):**
    - Fokus pada mobilitas harian: *Push Notification* instan, presensi kamera GPS Geofencing, pemindaian struk kamera untuk `Expenses`, pengajuan `Time Off`, ketuk setuju `Approvals`, goresan tanda tangan `Sign`, pencatatan Tahfidz/asrama, serta Portal Wali/Siswa/Mahasiswa.
-   - Mendukung kompilasi ganda: satu rilis aplikasi resmi multi-tenant (*Postren Mobile*) dan pipeline rilis *Custom Branding* khusus institusi.
+   - Mendukung kompilasi ganda: satu rilis aplikasi resmi multi-tenant (*Edutren Mobile*) dan pipeline rilis *Custom Branding* khusus institusi.
 
 ### 2.2 Antarmuka Perangkat Keras & Layanan Pihak Ketiga
 - **RFID Reader & Barcode Scanner:** Terhubung melalui *HID Keyboard Emulation* pada kasir `POS`, `Inventory` (stok opname), dan terminal `Attendance`.

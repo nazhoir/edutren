@@ -2,7 +2,7 @@
 
 Pelengkap rinci [`GUIDELINE.md`](../../GUIDELINE.md). GUIDELINE memuat aturan singkat dan daftar pelanggaran aktual; dokumen ini memuat **cara menulisnya** (templat yang mengikuti API nyata di repo). Templat yang memakai API yang **belum ada** ditandai `[setelah WP-x.y]` beserta pengganti sementaranya.
 
-API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`postren-core/src/middleware.rs`), `auth.active_module_scope()`, `begin_tenant_tx` (`postren-core/src/db.rs`), `AppError::{bad_request, not_found, forbidden, conflict, validation}` (`postren-shared/src/error.rs`), `ApiResponse::new`, `AuditRecorder::record` + `AuditEntry` (`postren-shared/src/audit.rs`), `SequenceNumberEngine::next_formatted(conn, scope_id, key, prefix)` (`postren-shared/src/sequence.rs`).
+API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`edutren-core/src/middleware.rs`), `auth.active_module_scope()`, `begin_tenant_tx` (`edutren-core/src/db.rs`), `AppError::{bad_request, not_found, forbidden, conflict, validation}` (`edutren-shared/src/error.rs`), `ApiResponse::new`, `AuditRecorder::record` + `AuditEntry` (`edutren-shared/src/audit.rs`), `SequenceNumberEngine::next_formatted(conn, scope_id, key, prefix)` (`edutren-shared/src/sequence.rs`).
 
 ---
 
@@ -29,7 +29,7 @@ API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`postr
 
 ```
 crates/modules/mod-<id>/
-├── Cargo.toml          dependensi hanya ke postren-core, postren-shared (dan modul dependensi keras)
+├── Cargo.toml          dependensi hanya ke edutren-core, edutren-shared (dan modul dependensi keras)
 ├── module.json         manifest (WP-3.1; skema: docs/system-analysis/specs/module-manifest.schema.json)
 ├── migrations/         migrasi milik modul (setelah WP-5.2; sebelumnya tetap di backend/migrations/)
 └── src/
@@ -142,7 +142,7 @@ pub async fn list(
     Ok(Json(ApiResponse::new(Page::from_rows(rows, limit))))
 }
 ```
-`KeysetQuery`/`Page` belum ada: dibuat di `postren-shared` pada WP-2.4 (T-103). UUIDv7 membuat urutan `id` sama dengan urutan waktu.
+`KeysetQuery`/`Page` belum ada: dibuat di `edutren-shared` pada WP-2.4 (T-103). UUIDv7 membuat urutan `id` sama dengan urutan waktu.
 
 ## 5. SQL
 
@@ -180,7 +180,7 @@ CREATE INDEX IF NOT EXISTS idx_invoice_payments_scope ON mod_invoice_payments (s
 ALTER TABLE mod_invoice_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_invoice_payments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_invoice_payments ON mod_invoice_payments
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 ```
 
 Aturan: satu tujuan per migrasi; header menyebut WP/T dan tahap (EXPAND/MIGRATE/CONTRACT); `IF NOT EXISTS` bila aman; tidak ada `DROP` tanpa tugas CONTRACT yang disetujui; tidak mengedit migrasi lama.
@@ -219,15 +219,15 @@ Aturan:
 
 Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Aturan pelaksanaan:
 1. `module.json` di akar crate modul; divalidasi CI (`validate_manifests.py`).
-2. Manifest adalah satu-satunya sumber metadata modul (nama, dependensi, izin, menu, kapabilitas); konstanta `ModuleCode`/`MODULE_ROUTES` di `postren-shared` dipertahankan sebagai **fallback** sampai WP-3.2 selesai, lalu dibangkitkan dari manifest atau dihapus.
+2. Manifest adalah satu-satunya sumber metadata modul (nama, dependensi, izin, menu, kapabilitas); konstanta `ModuleCode`/`MODULE_ROUTES` di `edutren-shared` dipertahankan sebagai **fallback** sampai WP-3.2 selesai, lalu dibangkitkan dari manifest atau dihapus.
 3. Perubahan dependensi di manifest = perubahan `Cargo.toml` yang sama (GUIDELINE §5.4).
 
 ## 10. Frontend Web (SvelteKit)
 
 ```svelte
 <script lang="ts">
-	import { EmptyState, ErrorState, LoadingState } from "@postren/ui";
-	import { api, type InvoiceRow, PostrenApiError } from "@postren/api-client";
+	import { EmptyState, ErrorState, LoadingState } from "@edutren/ui";
+	import { api, type InvoiceRow, EdutrenApiError } from "@edutren/api-client";
 
 	let rows = $state<InvoiceRow[]>([]);
 	let loading = $state(true);
@@ -239,7 +239,7 @@ Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Atur
 		try {
 			rows = await api.invoicing.list();
 		} catch (e) {
-			error = e instanceof PostrenApiError ? e.message : "Data tidak dapat dimuat. Coba lagi.";
+			error = e instanceof EdutrenApiError ? e.message : "Data tidak dapat dimuat. Coba lagi.";
 		} finally {
 			loading = false;
 		}
@@ -252,7 +252,7 @@ Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Atur
 {:else if rows.length === 0}<EmptyState title="Belum ada tagihan" />
 {:else}<!-- tabel -->{/if}
 ```
-Nama fungsi klien (`api.invoicing.list`) ilustratif; ikuti ekspor nyata `@postren/api-client`. Aturan: tiga state wajib; tidak ada input UUID manual; tombol aksi disembunyikan bila tidak berizin **dan** server tetap menolak; teks tidak ditulis ulang di banyak tempat (gunakan `@postren/i18n-terms` untuk istilah per jenis lembaga).
+Nama fungsi klien (`api.invoicing.list`) ilustratif; ikuti ekspor nyata `@edutren/api-client`. Aturan: tiga state wajib; tidak ada input UUID manual; tombol aksi disembunyikan bila tidak berizin **dan** server tetap menolak; teks tidak ditulis ulang di banyak tempat (gunakan `@edutren/i18n-terms` untuk istilah per jenis lembaga).
 
 ## 11. Mobile (Expo)
 Mengikuti GUIDELINE §11. Tambahan: layar baru berbentuk daftar/form/persetujuan dibuat sebagai **layar server-driven** setelah WP-9.2; sebelum itu, layar statis baru harus memakai `lib/api.ts` dan tidak menyimpan token selain di `expo-secure-store`.

@@ -18,7 +18,7 @@ CREATE TABLE crs_programs (
 ALTER TABLE crs_programs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_programs FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_programs ON crs_programs
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_competency_units (
     id UUID PRIMARY KEY,
@@ -35,7 +35,7 @@ CREATE TABLE crs_competency_units (
 ALTER TABLE crs_competency_units ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_competency_units FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_competency_units ON crs_competency_units
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_batches (
     id UUID PRIMARY KEY,
@@ -55,7 +55,7 @@ CREATE TABLE crs_batches (
 ALTER TABLE crs_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_batches FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_batches ON crs_batches
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_enrollments (
     id UUID PRIMARY KEY,
@@ -73,7 +73,7 @@ CREATE TABLE crs_enrollments (
 ALTER TABLE crs_enrollments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_enrollments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_enrollments ON crs_enrollments
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_sessions (
     id UUID PRIMARY KEY,
@@ -90,7 +90,7 @@ CREATE TABLE crs_sessions (
 ALTER TABLE crs_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_sessions ON crs_sessions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_session_attendance (
     id UUID PRIMARY KEY,
@@ -106,7 +106,7 @@ CREATE TABLE crs_session_attendance (
 ALTER TABLE crs_session_attendance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_session_attendance FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_session_attendance ON crs_session_attendance
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_assessments (
     id UUID PRIMARY KEY,
@@ -125,7 +125,7 @@ CREATE TABLE crs_assessments (
 ALTER TABLE crs_assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_assessments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_assessments ON crs_assessments
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_certificates (
     id UUID PRIMARY KEY,
@@ -143,7 +143,7 @@ CREATE TABLE crs_certificates (
 ALTER TABLE crs_certificates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_certificates FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_certificates ON crs_certificates
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_placements (
     id UUID PRIMARY KEY,
@@ -161,7 +161,7 @@ CREATE TABLE crs_placements (
 ALTER TABLE crs_placements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_placements FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_placements ON crs_placements
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE crs_ratings (
     id UUID PRIMARY KEY,
@@ -178,4 +178,4 @@ CREATE TABLE crs_ratings (
 ALTER TABLE crs_ratings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crs_ratings FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_crs_ratings ON crs_ratings
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

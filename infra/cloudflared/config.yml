@@ -1,10 +1,10 @@
-# Tunnel Cloudflare khusus Postren (self-hosted). Jalankan dari akar repo:
-#   cloudflared tunnel --config infra/cloudflared/config.yml run postren
+# Tunnel Cloudflare khusus Edutren (self-hosted). Jalankan dari akar repo:
+#   cloudflared tunnel --config infra/cloudflared/config.yml run edutren
 # Web memproksi /api/v1 ke API internal, jadi cukup satu hostname.
 tunnel: 1c752b06-4f66-44cc-bd25-35f5eb3f92bd
 credentials-file: C:\Users\njs\.cloudflared\1c752b06-4f66-44cc-bd25-35f5eb3f92bd.json
 
 ingress:
-  - hostname: postren.raporta.web.id
+  - hostname: edutren.raporta.web.id
     service: http://localhost:3096
   - service: http_status:404

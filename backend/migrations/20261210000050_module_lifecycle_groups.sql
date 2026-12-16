@@ -32,8 +32,8 @@ BEGIN
     ) THEN
         CREATE POLICY tenant_isolation_core_module_operations
             ON core_module_operations
-            USING (postren_scope_allowed(scope_type, scope_id))
-            WITH CHECK (postren_scope_allowed(scope_type, scope_id));
+            USING (edutren_scope_allowed(scope_type, scope_id))
+            WITH CHECK (edutren_scope_allowed(scope_type, scope_id));
     END IF;
 END $$;
 
@@ -115,7 +115,7 @@ BEGIN
     ) THEN
         CREATE POLICY tenant_isolation_core_workspace_groups
             ON core_workspace_groups
-            USING (postren_scope_allowed(scope_type, scope_id))
-            WITH CHECK (postren_scope_allowed(scope_type, scope_id));
+            USING (edutren_scope_allowed(scope_type, scope_id))
+            WITH CHECK (edutren_scope_allowed(scope_type, scope_id));
     END IF;
 END $$;

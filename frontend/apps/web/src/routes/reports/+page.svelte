@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
-	import { PostrenApiError } from "@postren/api-client";
-	import { EmptyState, ErrorState, LoadingState } from "@postren/ui";
+	import { EdutrenApiError } from "@edutren/api-client";
+	import { EmptyState, ErrorState, LoadingState } from "@edutren/ui";
 	import { session } from "#lib";
 
 	type Status = "DRAFT" | "ACTIVE" | "COMPLETED";
@@ -94,7 +94,7 @@
 	}
 
 	function explain(error: unknown, fallback: string) {
-		return error instanceof PostrenApiError ? error.message : fallback;
+		return error instanceof EdutrenApiError ? error.message : fallback;
 	}
 
 	const summary = $derived({
@@ -254,7 +254,7 @@
 </script>
 
 <svelte:head>
-	<title>Rapor | Postren</title>
+	<title>Rapor | Edutren</title>
 </svelte:head>
 
 <div class="space-y-6">

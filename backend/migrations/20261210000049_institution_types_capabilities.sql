@@ -59,8 +59,8 @@ BEGIN
     ) THEN
         CREATE POLICY tenant_isolation_core_institution_capabilities
             ON core_institution_capabilities
-            USING (postren_scope_allowed(scope_type, scope_id))
-            WITH CHECK (postren_scope_allowed(scope_type, scope_id));
+            USING (edutren_scope_allowed(scope_type, scope_id))
+            WITH CHECK (edutren_scope_allowed(scope_type, scope_id));
     END IF;
 END $$;
 

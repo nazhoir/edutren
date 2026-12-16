@@ -8,9 +8,9 @@ use axum::{
     http::HeaderMap,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -141,7 +141,7 @@ pub async fn payment_channels_handler(
     require_read_permission(&auth, &[Permission::FinanceRead])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
-    let has_gateway = postren_core::module_catalog::has_capability(&enabled, "payments.gateway");
+    let has_gateway = edutren_core::module_catalog::has_capability(&enabled, "payments.gateway");
     Ok(Json(ApiResponse::new(payment_channels(has_gateway))))
 }
 
@@ -155,8 +155,8 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
-) -> Result<Json<postren_shared::PaginatedResponse<InvoiceRow>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<InvoiceRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
@@ -176,7 +176,7 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
         rows,
         limit,
         |row| row.id,
@@ -251,7 +251,7 @@ pub async fn export_invoices(
     auth: AuthContext,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    postren_core::export::export_csv(
+    edutren_core::export::export_csv(
         &state,
         &auth,
         "tagihan.csv",
@@ -297,13 +297,13 @@ pub async fn create(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
-        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
             .ok_or_else(|| AppError::not_found("STUDENT_NOT_FOUND", "Siswa tidak ditemukan."))?;
-    postren_core::people::assert_role(
+    edutren_core::people::assert_role(
         &state.pool,
         person_id,
-        postren_core::people::PersonRole::Student,
+        edutren_core::people::PersonRole::Student,
         scope_type,
         scope_id,
     )
@@ -537,7 +537,7 @@ pub async fn record_payment_in_tx(
     } else {
         "CASH"
     };
-    postren_shared::journal::post_journal_in_tx(
+    edutren_shared::journal::post_journal_in_tx(
         tx,
         scope_type.as_str(),
         scope_id,
@@ -545,12 +545,12 @@ pub async fn record_payment_in_tx(
         payment_id,
         &format!("Pembayaran tagihan {}", invoice.invoice_number),
         &[
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: debit_account,
                 debit_minor: amount_minor,
                 credit_minor: 0,
             },
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "REVENUE",
                 debit_minor: 0,
                 credit_minor: amount_minor,
@@ -889,7 +889,7 @@ pub async fn apply_adjustment_decision(
                 .await?;
             }
             // T-092: credit note membalik pendapatan ke kas atau dompet.
-            postren_shared::journal::post_journal_in_tx(
+            edutren_shared::journal::post_journal_in_tx(
                 &mut tx,
                 scope_type.as_str(),
                 scope_id,
@@ -897,12 +897,12 @@ pub async fn apply_adjustment_decision(
                 adjustment_id,
                 &format!("Credit note tagihan {invoice_id}"),
                 &[
-                    postren_shared::journal::JournalEntryLine {
+                    edutren_shared::journal::JournalEntryLine {
                         mapping_key: "REVENUE",
                         debit_minor: amount,
                         credit_minor: 0,
                     },
-                    postren_shared::journal::JournalEntryLine {
+                    edutren_shared::journal::JournalEntryLine {
                         mapping_key: if refund_wallet_id.is_some() {
                             "WALLET_LIABILITY"
                         } else {

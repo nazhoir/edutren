@@ -1,6 +1,6 @@
 # Referensi Domain Mendalam: Kurikulum Adaptif, Penilaian, BK, Rapor, & Akademik Pelengkap
 
-Dokumen ini menjadi cetak biru fungsional bagi mesin akademik Postren agar mampu melayani berbagai jenis lembaga pendidikan dan kurikulum secara bersamaan (termasuk multi-kurikulum di dalam satu lembaga), terhubung dengan **E-Learning**, **Bimbingan Konseling (BK)**, **Mesin Rapor Multi-Format**, serta layanan akademik pelengkap.
+Dokumen ini menjadi cetak biru fungsional bagi mesin akademik Edutren agar mampu melayani berbagai jenis lembaga pendidikan dan kurikulum secara bersamaan (termasuk multi-kurikulum di dalam satu lembaga), terhubung dengan **E-Learning**, **Bimbingan Konseling (BK)**, **Mesin Rapor Multi-Format**, serta layanan akademik pelengkap.
 
 ---
 
@@ -15,7 +15,7 @@ Setiap lembaga dapat menyusun struktur pengelompokan belajar secara bertingkat s
    - Satu peserta didik terdaftar pada tepat 1 **Rombel Induk** sekaligus dapat bergabung di beberapa **Kelas Lintas Rombel (*Moving Class*)** untuk mata pelajaran pilihan (Fase F Kurikulum Merdeka) atau kelas takhasus/bahasa berbeda tanpa bentrok jadwal.
 
 ### 1.2 Mesin Kurikulum Adaptif & Multi-Kurikulum
-Satu lembaga sering menjalankan lebih dari satu kurikulum secara bersamaan (misalnya masa transisi Kelas 7-8 memakai Kurikulum Merdeka sementara Kelas 9 masih K13, atau SMA yang memiliki Kelas Reguler Merdeka sekaligus Kelas Khusus Tahfidz/Cambridge). Karena itu, kurikulum di Postren diikat pada tingkat **Kelompok Belajar / Program (`study_groups`)**, bukan dipaksakan tunggal di tingkat Lembaga.
+Satu lembaga sering menjalankan lebih dari satu kurikulum secara bersamaan (misalnya masa transisi Kelas 7-8 memakai Kurikulum Merdeka sementara Kelas 9 masih K13, atau SMA yang memiliki Kelas Reguler Merdeka sekaligus Kelas Khusus Tahfidz/Cambridge). Karena itu, kurikulum di Edutren diikat pada tingkat **Kelompok Belajar / Program (`study_groups`)**, bukan dipaksakan tunggal di tingkat Lembaga.
 
 ### 1.3 Struktur Pohon Kompetensi Universal (*Adaptive Competency Tree*)
 Seluruh kerangka kurikulum dipetakan ke satu model hierarki node fleksibel (`cur_competency_nodes`) dengan preset resmi siap pakai serta *Custom Curriculum Builder*:

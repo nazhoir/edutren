@@ -40,7 +40,7 @@ Data lintas modul tidak dapat disatukan per orang, laporan presensi/payroll tida
 Menutup kelima gap dengan perubahan sekecil mungkin pada handler yang sudah ada, tanpa tabel atau endpoint baru selain satu endpoint jurnal balik.
 
 ### Fitur yang Akan Dibuat atau Diperbaiki
-- Fungsi `postren_ensure_person` (migrasi `20261209000190_gap_person_profile.sql`) dan pemanggilannya di employees, students (termasuk impor), dan recruitment.
+- Fungsi `edutren_ensure_person` (migrasi `20261209000190_gap_person_profile.sql`) dan pemanggilannya di employees, students (termasuk impor), dan recruitment.
 - Penulisan presensi `LEAVE` saat cuti disetujui.
 - `cutoff_date` opsional pada pembuatan payroll run dan penyaringan klaim biaya.
 - Versi kartu otomatis, pencabutan kartu lama, `qr_token` 64 heksadesimal, dan `valid_until` pada ID card.
@@ -72,10 +72,10 @@ Tidak termasuk: build EAS/native dan registrasi DOI (butuh kredensial pihak keti
 ## 4. Solusi
 
 ### Pendekatan
-Logika lintas modul ditaruh di satu fungsi SQL `postren_ensure_person` agar tiga modul tidak menyalin aturan pencarian/penyisipan. Fitur lain memakai kolom yang sudah ada dan satu endpoint baru untuk jurnal balik.
+Logika lintas modul ditaruh di satu fungsi SQL `edutren_ensure_person` agar tiga modul tidak menyalin aturan pencarian/penyisipan. Fitur lain memakai kolom yang sudah ada dan satu endpoint baru untuk jurnal balik.
 
 ### Keputusan Teknis
-- `postren_ensure_person` mencari berdasarkan NIK + foundation (bila ada) atau NIK + institution, lalu menyisipkan bila belum ada; pemanggil meng-update baris modulnya sendiri.
+- `edutren_ensure_person` mencari berdasarkan NIK + foundation (bila ada) atau NIK + institution, lalu menyisipkan bila belum ada; pemanggil meng-update baris modulnya sendiri.
 - Metode presensi memakai `LEAVE` (bukan `CUTI_RESMI`) karena constraint `mod_attendance.method` di migrasi `20261207000010` hanya mengizinkan `LEAVE`.
 - `cutoff_date` disimpan sebagai `DATE`; penyaringan memakai `($4::date IS NULL OR created_at::date <= $4::date)` sehingga run tanpa cutoff tetap berperilaku seperti sebelumnya.
 - ID card memakai transaksi: cabut kartu `ACTIVE` milik orang yang sama, hitung `MAX(card_version)+1`, lalu sisipkan. Token dibuat dari dua UUIDv7 tanpa tanda hubung (64 karakter) dan dimasukkan ke `qr_payload` agar QR yang tercetak memuat token versi tersebut.
@@ -87,12 +87,12 @@ Logika lintas modul ditaruh di satu fungsi SQL `postren_ensure_person` agar tiga
 - Menghapus/mengubah jurnal asal: ditolak; melanggar BR-FIN-01 dan trigger audit.
 
 ### Dampak Implementasi
-Pembuatan pegawai/siswa/pelamar kini memakai transaksi (dua modul sebelumnya memakai pool langsung). Bila fungsi `postren_ensure_person` gagal, seluruh pembuatan dibatalkan; ini disengaja agar tidak ada orang tanpa profil.
+Pembuatan pegawai/siswa/pelamar kini memakai transaksi (dua modul sebelumnya memakai pool langsung). Bila fungsi `edutren_ensure_person` gagal, seluruh pembuatan dibatalkan; ini disengaja agar tidak ada orang tanpa profil.
 
 ## 5. Progress
 
 ### Sudah Selesai
-- Migrasi `20261209000190_gap_person_profile.sql` diterapkan (`proname = postren_ensure_person`).
+- Migrasi `20261209000190_gap_person_profile.sql` diterapkan (`proname = edutren_ensure_person`).
 - `mod-employees`, `mod-students` (create + import), `mod-recruitment` mengisi `person_id`.
 - Cuti disetujui menulis presensi `LEAVE` per hari dalam rentang.
 - Payroll run menerima/menyimpan `cutoff_date`; klaim biaya difilter cutoff.
@@ -106,7 +106,7 @@ Pembuatan pegawai/siswa/pelamar kini memakai transaksi (dua modul sebelumnya mem
 - Pelamar hanya mendapat `person_id` bila NIK dan tanggal lahir diisi; selain itu tetap NULL.
 
 ### Risiko dan Catatan
-- `postren_ensure_person` memakai NIK tanpa validasi checksum; validasi tetap di modul pemanggil.
+- `edutren_ensure_person` memakai NIK tanpa validasi checksum; validasi tetap di modul pemanggil.
 - Pencabutan kartu lama berdasarkan `person_id`; bila satu orang punya beberapa kartu untuk unit berbeda, semua kartu aktif di scope itu dicabut.
 - Jurnal balik tidak memeriksa periode tutup buku karena modul accounting belum punya fitur tutup buku.
 

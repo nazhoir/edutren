@@ -8,15 +8,15 @@
 //! dilewati dengan pesan jelas, bukan diam-diam dianggap lulus.
 
 use axum::{Json, extract::State};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::org::{
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::org::{
     CreateFoundationRequest, CreateInstitutionRequest, create_foundation, create_institution,
     workspace_options,
 };
-use postren_core::state::AppState;
-use postren_shared::AppError;
+use edutren_core::state::AppState;
+use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -75,7 +75,7 @@ fn foundation_req(code: &str) -> CreateFoundationRequest {
     serde_json::from_value(serde_json::json!({
         "code": code,
         "name": format!("Yayasan {code}"),
-        "postren_token": "tokenuji-1234",
+        "edutren_token": "tokenuji-1234",
     }))
     .unwrap()
 }
@@ -85,7 +85,7 @@ fn institution_req(code: &str) -> CreateInstitutionRequest {
         "code": code,
         "name": format!("Lembaga {code}"),
         "category": "FORMAL",
-        "postren_token": "tokenuji-1234",
+        "edutren_token": "tokenuji-1234",
     }))
     .unwrap()
 }

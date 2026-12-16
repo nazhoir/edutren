@@ -29,7 +29,7 @@ dipakai; belum ada relasi wali → siswa.
 1. Migrasi `backend/migrations/20261210000010_user_person_binding.sql`: tabel
    `core_guardianships` (PK gabungan, FK ke `core_persons`, `ON DELETE CASCADE`, cek
    wali ≠ siswa, indeks per siswa).
-2. `postren-core/src/binding.rs` (modul baru, `pub mod binding`):
+2. `edutren-core/src/binding.rs` (modul baru, `pub mod binding`):
    - `same_person(actor, target)` — `None` tidak pernah cocok, termasuk `None == None`.
    - `linked_person` privat membaca `core_users.person_id`.
    - `current_person` → 403 `PERSON_NOT_LINKED` bila belum diikat.
@@ -47,7 +47,7 @@ dipakai; belum ada relasi wali → siswa.
 
 ## Progress
 ### Sudah Dikerjakan
-- Migrasi dibuat dan diterapkan ke `postren_dev` (`_sqlx_migrations` versi `20261210000010`);
+- Migrasi dibuat dan diterapkan ke `edutren_dev` (`_sqlx_migrations` versi `20261210000010`);
   `\d core_guardianships` menunjukkan PK, dua FK, cek, dan indeks.
 - Enam endpoint swalayan memakai identitas dari token.
 - Unit test `binding::tests::unlinked_user_never_matches` lulus.
@@ -67,11 +67,11 @@ dipakai; belum ada relasi wali → siswa.
 - `cargo fmt --all -- --check` → exit 0 (setelah `cargo fmt --all`).
 - `cargo check --workspace --all-targets` → exit 0.
 - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0.
-- `cargo test -p postren-core -j 1` → 17 lulus (termasuk binding), 0 gagal.
+- `cargo test -p edutren-core -j 1` → 17 lulus (termasuk binding), 0 gagal.
 - `cargo test --workspace -j 1` → **146 lulus / 0 gagal / 117 suite** (WP-1.2: 145), exit 0.
-- `APP_MODE=migrate cargo run --quiet --bin postren-server` → "PostgreSQL migrations
+- `APP_MODE=migrate cargo run --quiet --bin edutren-server` → "PostgreSQL migrations
   verified", exit 0.
-- `\d core_guardianships` pada `postren_dev` → tabel, PK, 2 FK, cek distinct, indeks siswa.
+- `\d core_guardianships` pada `edutren_dev` → tabel, PK, 2 FK, cek distinct, indeks siswa.
 - `python tools/analysis/db_lint.py` → OK; `check_plan.py` → 129 tugas/46 WP, OK.
 
 ## Riwayat Pengerjaan

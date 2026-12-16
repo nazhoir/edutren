@@ -1,6 +1,6 @@
-# Proses Bisnis Utama (Business Process) - Postren
+# Proses Bisnis Utama (Business Process) - Edutren
 
-Dokumen ini memetakan alur proses bisnis lintas modul pada platform Postren, menunjukkan bagaimana modul-modul bergaya Odoo bekerja saling menyambung dengan modul pendidikan dan kepesantrenan pada konteks Yayasan maupun Lembaga.
+Dokumen ini memetakan alur proses bisnis lintas modul pada platform Edutren, menunjukkan bagaimana modul-modul bergaya Odoo bekerja saling menyambung dengan modul pendidikan dan kepesantrenan pada konteks Yayasan maupun Lembaga.
 
 ---
 

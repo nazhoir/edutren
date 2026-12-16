@@ -1,4 +1,4 @@
-# Alur Kerja Git & Konvensi Rilis (Git Workflow) - Postren
+# Alur Kerja Git & Konvensi Rilis (Git Workflow) - Edutren
 
 Dokumen ini mengatur strategi percabangan, format pesan komit di seluruh modul, aturan migrasi database, serta alur rilis Web dan Mobile (termasuk *Custom Branding*).
 
@@ -6,7 +6,7 @@ Dokumen ini mengatur strategi percabangan, format pesan komit di seluruh modul, 
 
 ## 1. Strategi Percabangan
 
-Postren menerapkan alur **Trunk-Based Terkendali** dengan `main` sebagai cabang utama yang selalu siap rilis, didampingi cabang fitur pendek:
+Edutren menerapkan alur **Trunk-Based Terkendali** dengan `main` sebagai cabang utama yang selalu siap rilis, didampingi cabang fitur pendek:
 - `feat/<cakupan>-<ringkasan>` (contoh: `feat/sign-pdf-sealing`, `feat/pos-inventory-hook`, `feat/mobile-expenses-camera`)
 - `fix/<cakupan>-<ringkasan>` (contoh: `fix/time-off-quota-leap-year`)
 - `refactor/<cakupan>-<ringkasan>`
@@ -36,8 +36,8 @@ Format wajib: `<tipe>(<cakupan>): <deskripsi singkat imperatif>`
 
 ## 4. Manajemen Rilis Web, Mobile Resmi, & *Custom Branding*
 
-1. **Backend & Desktop Web (`vX.Y.Z`):** Mengikuti *Semantic Versioning* melalui Git Tag yang memicu build Docker image `postren-api` dan `postren-web`.
+1. **Backend & Desktop Web (`vX.Y.Z`):** Mengikuti *Semantic Versioning* melalui Git Tag yang memicu build Docker image `edutren-api` dan `edutren-web`.
 2. **Aplikasi Mobile Android & iOS (`apps/mobile`):**
-   - **Perubahan JavaScript/UI Murni (Tanpa Perubahan Modul Native):** Dapat dikirimkan dengan cepat melalui **EAS Update (OTA)** sesuai saluran versi runtime (`runtimeVersion`) yang kompatibel, baik untuk aplikasi resmi *Postren Mobile* maupun seluruh aplikasi *Custom Branding* klien aktif.
+   - **Perubahan JavaScript/UI Murni (Tanpa Perubahan Modul Native):** Dapat dikirimkan dengan cepat melalui **EAS Update (OTA)** sesuai saluran versi runtime (`runtimeVersion`) yang kompatibel, baik untuk aplikasi resmi *Edutren Mobile* maupun seluruh aplikasi *Custom Branding* klien aktif.
    - **Perubahan SDK Expo / Kode Native Baru:** Memicu pipeline kompilasi binary baru (`.aab` untuk Google Play dan `.ipa` untuk App Store Connect) secara terjadwal.
 3. **Kontrak Kompatibilitas Mundur API untuk Mobile:** Karena pengguna ponsel tidak selalu memperbarui aplikasi di Play Store/App Store pada hari yang sama, perubahan pada `/api/v1` wajib menjaga kompatibilitas mundur minimal selama **2 versi minor mobile sebelumnya**.

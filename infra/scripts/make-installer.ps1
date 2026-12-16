@@ -3,8 +3,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $infra = Join-Path $root 'infra'
-$stage = Join-Path $root 'dist\postren-installer'
-$zip = Join-Path $root 'dist\postren-installer.zip'
+$stage = Join-Path $root 'dist\edutren-installer'
+$zip = Join-Path $root 'dist\edutren-installer.zip'
 
 function Ensure-Image([string]$tag, [string]$dockerfile) {
     & podman image exists $tag
@@ -13,18 +13,18 @@ function Ensure-Image([string]$tag, [string]$dockerfile) {
     if ($LASTEXITCODE -ne 0) { throw "Build $tag gagal." }
 }
 
-Ensure-Image 'postren-selfhosted-api:latest' 'Dockerfile.backend'
-Ensure-Image 'postren-selfhosted-web:latest' 'Dockerfile.web'
+Ensure-Image 'edutren-selfhosted-api:latest' 'Dockerfile.backend'
+Ensure-Image 'edutren-selfhosted-web:latest' 'Dockerfile.web'
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
-podman save -o (Join-Path $stage 'postren-image.tar') postren-selfhosted-api:latest postren-selfhosted-web:latest
+podman save -o (Join-Path $stage 'edutren-image.tar') edutren-selfhosted-api:latest edutren-selfhosted-web:latest
 if ($LASTEXITCODE -ne 0) { throw 'podman save gagal.' }
 
 Copy-Item "$infra\install.ps1" $stage
 Copy-Item "$infra\docker-compose.selfhosted.yml" $stage
 @'
-POSTREN - PEMASANG OFFLINE
+EDUTREN - PEMASANG OFFLINE
 1. Pasang Podman Desktop: https://podman-desktop.io/
 2. Ekstrak zip ini ke folder mana pun.
 3. Klik kanan install.ps1 -> Run with PowerShell.

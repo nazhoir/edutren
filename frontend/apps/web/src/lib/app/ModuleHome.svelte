@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-	<title>{mod?.label ?? "Modul"} · Postren</title>
+	<title>{mod?.label ?? "Modul"} · Edutren</title>
 </svelte:head>
 
 {#if !mod}

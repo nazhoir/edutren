@@ -16,8 +16,8 @@ Dua migrasi menambahkan tautan kernel, backfill, indeks, dan trigger pengisi:
 
 Fungsi trigger:
 
-- `postren_fill_person_from_student()` — membaca `student_id`, mengisi `NEW.person_id` dari `mod_students` pada ruang kerja yang sama. Dihitung ulang saat `student_id` berubah; nilai eksplisit hanya dipertahankan bila siswa belum punya profil orang.
-- `postren_fill_person_from_employee()` — nama kolom pegawai berbeda per tabel (`employee_id`, `teacher_employee_id`, `counselor_employee_id`, …), jadi dibaca lewat `TG_ARGV[0]`. Ruang kerja dibandingkan lewat `to_jsonb(NEW)` karena `mod_payslips`/`mod_appraisals` tidak punya kolom `scope_*`.
+- `edutren_fill_person_from_student()` — membaca `student_id`, mengisi `NEW.person_id` dari `mod_students` pada ruang kerja yang sama. Dihitung ulang saat `student_id` berubah; nilai eksplisit hanya dipertahankan bila siswa belum punya profil orang.
+- `edutren_fill_person_from_employee()` — nama kolom pegawai berbeda per tabel (`employee_id`, `teacher_employee_id`, `counselor_employee_id`, …), jadi dibaca lewat `TG_ARGV[0]`. Ruang kerja dibandingkan lewat `to_jsonb(NEW)` karena `mod_payslips`/`mod_appraisals` tidak punya kolom `scope_*`.
 
 Trigger dipasang `BEFORE INSERT OR UPDATE OF <kolom orang>`, jadi jalur generik `/rows` dan impor pun mendapat tautan tanpa perubahan kode modul. Pada tabel yang memuat siswa sekaligus pegawai (`pst_tahfidz_exams`, `bk_sessions`, `bk_anecdotal_notes`), `person_id` mengikuti **siswa** (pokok data); peran pegawai tetap di kolomnya dan ditautkan pada tahap contract per pasangan modul.
 
@@ -43,11 +43,11 @@ Tiga FK lintas modul dilepas (validasi pindah ke lapisan aplikasi/port, riwayat 
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-tenant-tests --test person_links -- --test-threads=1` | **3 lulus** (baru) |
+| `cargo test -p edutren-tenant-tests --test person_links -- --test-threads=1` | **3 lulus** (baru) |
 | `cargo test … --test billing` | 6 lulus |
 | `cargo test … --test people_kernel` | 5 lulus |
 | `cargo test … --test cross_tenant --test crud_export --test module_migrations --test module_registry --test split_groups_and_schedules --test time_off_scope --test wp23_integrity --test wp24_data` | 3+2+5+4+2+1+3+3 lulus |
-| `cargo clippy -p postren-core -p mod-invoicing -p mod-library -p mod-industry --all-targets -j 1 -- -D warnings` | 0 |
+| `cargo clippy -p edutren-core -p mod-invoicing -p mod-library -p mod-industry --all-targets -j 1 -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | 0 |
 | `python tools/analysis/db_lint.py` | OK (hutang FK 85, hutang SQL 32 → 3 setelah §6) |
 | `python tools/analysis/check_endpoint_guards.py` | 200/200 tulis, 177/177 baca |
@@ -89,17 +89,17 @@ Port baru:
 
 | Port | Pemilik | Dipakai |
 |---|---|---|
-| `people::employee_in_scope` | `postren-core` | academic (guru wali kelas), counseling (guru BK) |
-| `people::student_name` | `postren-core` | repository (penulis metadata) |
+| `people::employee_in_scope` | `edutren-core` | academic (guru wali kelas), counseling (guru BK) |
+| `people::student_name` | `edutren-core` | repository (penulis metadata) |
 | `mod_academic::study_group_in_scope` | mod-academic | teaching-modules |
 | `mod_academic::schedule_in_scope` | mod-academic | teaching-modules |
 | `mod_academic::is_group_member` | mod-academic | cbt (anggota rombel sesi) |
 | `mod_approvals::request_status` | mod-approvals | expenses (status persetujuan klaim) |
-| `people::student_in_scope` | `postren-core` | academic, boarding, counseling, elearning, student-affairs |
-| `people::employee_person` | `postren-core` | payroll (person id pegawai), time_off (presensi cuti) |
-| `people::student_labels` | `postren-core` | academic (nama/NIS anggota rombel & kelompok mapel) |
-| `people::student_homeroom_is` | `postren-core` | academic (rombel induk lama `mod_students.study_group_id`) |
-| `portal_self::owned_person` / `owned_employee_person` | `postren-core` | portal courses, elearning, cbt, letters, id_cards, wallet, boarding, counseling, student-affairs, appraisals, expenses, time_off, academic |
+| `people::student_in_scope` | `edutren-core` | academic, boarding, counseling, elearning, student-affairs |
+| `people::employee_person` | `edutren-core` | payroll (person id pegawai), time_off (presensi cuti) |
+| `people::student_labels` | `edutren-core` | academic (nama/NIS anggota rombel & kelompok mapel) |
+| `people::student_homeroom_is` | `edutren-core` | academic (rombel induk lama `mod_students.study_group_id`) |
+| `portal_self::owned_person` / `owned_employee_person` | `edutren-core` | portal courses, elearning, cbt, letters, id_cards, wallet, boarding, counseling, student-affairs, appraisals, expenses, time_off, academic |
 | `mod_employees::ter_category` / `active_payroll_baselines` | mod-employees | payroll |
 | `mod_expenses::claims_for_payroll` / `mark_claims_reimbursed` | mod-expenses | payroll |
 | `mod_attendance::has_attendance_between` / `record_leave_days` | mod-attendance | time_off |
@@ -113,9 +113,9 @@ Uji dan gerbang:
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-tenant-tests --test wp53_ports` | **1 lulus** (baru: enam port, positif + negatif lintas ruang kerja + id salah) |
+| `cargo test -p edutren-tenant-tests --test wp53_ports` | **1 lulus** (baru: enam port, positif + negatif lintas ruang kerja + id salah) |
 | `cargo test . --test billing --test split_groups_and_schedules --test payroll --test wp103_grades --test wp24_data --test people_kernel` | 6+2+1+3+3+5 lulus |
-| `cargo clippy -p postren-core -p mod-academic -p mod-teaching-modules -p mod-counseling -p mod-repository -p mod-approvals -p mod-expenses --all-targets -- -D warnings` | 0 |
+| `cargo clippy -p edutren-core -p mod-academic -p mod-teaching-modules -p mod-counseling -p mod-repository -p mod-approvals -p mod-expenses --all-targets -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | 0 |
 | `python tools/analysis/db_lint.py` | OK (cross_sql 32 → 3, tidak ada entri baru) |
 
@@ -123,21 +123,21 @@ Inkremen kedua (2026-12-16):
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-tenant-tests --test wp53_ports` | 1 lulus (tambah `student_in_scope`, `employee_person`, `student_labels` positif + negatif ruang kerja lain) |
-| `cargo test -p postren-tenant-tests --test billing` | 6 lulus |
-| `cargo test -p postren-tenant-tests --test payroll` | 1 lulus |
-| `cargo test -p postren-tenant-tests --test time_off_scope` | 1 lulus |
-| `cargo test -p postren-tenant-tests --test wp102_finance` | 5 lulus |
-| `cargo test -p postren-tenant-tests --test wp103_grades` | 3 lulus |
-| `cargo test -p postren-tenant-tests --test wp23_integrity` | 3 lulus |
-| `cargo test -p postren-tenant-tests --test wp24_data --test wp24_audit` | 3 + 1 lulus |
-| `cargo test -p postren-tenant-tests --test people_kernel --test split_groups_and_schedules` | 5 + 2 lulus |
-| `cargo test -p postren-core --lib` | 110 lulus |
-| `cargo clippy -p postren-server --all-targets -- -D warnings` | 0 (seluruh workspace) |
+| `cargo test -p edutren-tenant-tests --test wp53_ports` | 1 lulus (tambah `student_in_scope`, `employee_person`, `student_labels` positif + negatif ruang kerja lain) |
+| `cargo test -p edutren-tenant-tests --test billing` | 6 lulus |
+| `cargo test -p edutren-tenant-tests --test payroll` | 1 lulus |
+| `cargo test -p edutren-tenant-tests --test time_off_scope` | 1 lulus |
+| `cargo test -p edutren-tenant-tests --test wp102_finance` | 5 lulus |
+| `cargo test -p edutren-tenant-tests --test wp103_grades` | 3 lulus |
+| `cargo test -p edutren-tenant-tests --test wp23_integrity` | 3 lulus |
+| `cargo test -p edutren-tenant-tests --test wp24_data --test wp24_audit` | 3 + 1 lulus |
+| `cargo test -p edutren-tenant-tests --test people_kernel --test split_groups_and_schedules` | 5 + 2 lulus |
+| `cargo test -p edutren-core --lib` | 110 lulus |
+| `cargo clippy -p edutren-server --all-targets -- -D warnings` | 0 (seluruh workspace) |
 | `python tools/analysis/check_plan.py` / `check_endpoint_guards.py` / `scope_lint.py` / `fkscan.py` | OK (129 tugas, 217 tulis/181 baca, 119 = baseline, FK 85) |
 | `python tools/analysis/check_module_conformance.py` / `gen_module_specs.py --check` | 36/36 lulus, 0 masalah |
 
-Catatan: `is_group_member` hanya bergantung pada RLS (tanpa predikat scope eksplisit, sama seperti kueri lamanya). Uji tenant memakai koneksi `postren` yang superuser sehingga melewati RLS; isolasi lintas ruang kerja tetap dijaga `cross_tenant.rs` (role non-pemilik), bukan uji port ini.
+Catatan: `is_group_member` hanya bergantung pada RLS (tanpa predikat scope eksplisit, sama seperti kueri lamanya). Uji tenant memakai koneksi `edutren` yang superuser sehingga melewati RLS; isolasi lintas ruang kerja tetap dijaga `cross_tenant.rs` (role non-pemilik), bukan uji port ini.
 
 Sisa 3 pasangan (`cross_sql`) beserta penghalangnya:
 
@@ -153,15 +153,15 @@ CREATE SCHEMA IF NOT EXISTS m_attendance;
 ALTER TABLE public.mod_attendance SET SCHEMA m_attendance;
 ```
 
-Migrasi juga memberi `GRANT USAGE` pada skema baru untuk `postren_app` dan `postren_migrator`; ACL tabel dan policy RLS (`FORCE`) ikut berpindah bersama tabel (diverifikasi lewat katalog: `relrowsecurity` dan `relforcerowsecurity` benar, `has_table_privilege('postren_app', ...)` SELECT/INSERT benar).
+Migrasi juga memberi `GRANT USAGE` pada skema baru untuk `edutren_app` dan `edutren_migrator`; ACL tabel dan policy RLS (`FORCE`) ikut berpindah bersama tabel (diverifikasi lewat katalog: `relrowsecurity` dan `relforcerowsecurity` benar, `has_table_privilege('edutren_app', ...)` SELECT/INSERT benar).
 
 Titik baca disesuaikan:
 
 | Berkas | Perubahan |
 |---|---|
-| `backend/crates/postren-core/src/db.rs` | `pub const MODULE_SCHEMAS: &str = "public, m_attendance"`; `before_acquire` mengisi `set_config('search_path', ...)` sehingga kueri modul tetap tanpa kualifikasi (butir (e) belum perlu) |
-| `backend/crates/postren-core/src/generic_crud.rs` | 5 kueri katalog memakai `table_schema = ANY(current_schemas(false))` |
-| `backend/crates/postren-core/src/archive.rs` | 1 kueri katalog memakai `current_schemas(false)` |
+| `backend/crates/edutren-core/src/db.rs` | `pub const MODULE_SCHEMAS: &str = "public, m_attendance"`; `before_acquire` mengisi `set_config('search_path', ...)` sehingga kueri modul tetap tanpa kualifikasi (butir (e) belum perlu) |
+| `backend/crates/edutren-core/src/generic_crud.rs` | 5 kueri katalog memakai `table_schema = ANY(current_schemas(false))` |
+| `backend/crates/edutren-core/src/archive.rs` | 1 kueri katalog memakai `current_schemas(false)` |
 | `backend/tests/tenant/tests/person_links.rs` | 5 kueri pemindaian trigger memakai `current_schemas(false)` |
 
 Uji dan gerbang:
@@ -176,8 +176,8 @@ Uji dan gerbang:
 | `cargo test --test people_kernel` / `split_groups_and_schedules` / `wp23_integrity` | 5 / 2 / 3 lulus |
 | `cargo test --test wp24_data` / `wp24_audit` / `crud_approval` / `crud_approval_http` / `cross_tenant` | 3 / 1 / 5 / 2 / 3 lulus |
 | `cargo test --test crud_export` / `archive_workspace` | 2 / 2 lulus |
-| `cargo test -p postren-core --lib` | 110 lulus |
-| `cargo clippy -p postren-core -p postren-tenant-tests --all-targets -- -D warnings` | 0 |
+| `cargo test -p edutren-core --lib` | 110 lulus |
+| `cargo clippy -p edutren-core -p edutren-tenant-tests --all-targets -- -D warnings` | 0 |
 | `python tools/analysis/db_lint.py` | OK (`cross_sql` 3, `cross_fks` 85) |
 | `python tools/analysis/scope_lint.py` | 119 = baseline |
 | `python tools/analysis/check_plan.py` / `check_endpoint_guards.py` / `fkscan.py` | 129 tugas OK / 217 tulis (216 ber-guard) + 181 baca OK / FK 85 OK |
@@ -199,15 +199,15 @@ tabel termapping ganda). `public` kini hanya berisi tabel inti `core_*` dan `_sq
 
 Isi migrasi: `CREATE SCHEMA IF NOT EXISTS m_<modul>` + `ALTER TABLE public.<tabel> SET SCHEMA
 m_<modul>` untuk tiap tabel, lalu `GRANT USAGE` + `ALTER DEFAULT PRIVILEGES ... GRANT
-SELECT, INSERT, UPDATE, DELETE ON TABLES` / `USAGE, SELECT ON SEQUENCES` ke `postren_app` dan
-`GRANT USAGE` ke `postren_migrator` untuk semua 36 skema (termasuk `m_attendance` milik migrasi
+SELECT, INSERT, UPDATE, DELETE ON TABLES` / `USAGE, SELECT ON SEQUENCES` ke `edutren_app` dan
+`GRANT USAGE` ke `edutren_migrator` untuk semua 36 skema (termasuk `m_attendance` milik migrasi
 `000079`). ACL dan policy RLS ikut berpindah bersama tabel.
 
 | Berkas | Perubahan |
 |---|---|
 | `backend/migrations/20261210000080_module_schemas_all.sql` | 36 skema, 209 `ALTER TABLE ... SET SCHEMA`, GRANT + default privileges |
-| `backend/crates/postren-core/src/db.rs` | `MODULE_SCHEMAS` memuat 37 skema; `apply_connection_gucs` (GUC tenant + `search_path`) dipanggil di **`after_connect` dan `before_acquire`** |
-| `backend/tests/tenant/tests/cross_tenant.rs` | koneksi `PgConnection::connect` langsung mengisi `search_path` (`MODULE_SCHEMAS`) sebelum `SET ROLE postren_app` |
+| `backend/crates/edutren-core/src/db.rs` | `MODULE_SCHEMAS` memuat 37 skema; `apply_connection_gucs` (GUC tenant + `search_path`) dipanggil di **`after_connect` dan `before_acquire`** |
+| `backend/tests/tenant/tests/cross_tenant.rs` | koneksi `PgConnection::connect` langsung mengisi `search_path` (`MODULE_SCHEMAS`) sebelum `SET ROLE edutren_app` |
 
 Temuan penting: sqlx 0.9 hanya memanggil `before_acquire` untuk koneksi idle yang dipakai ulang,
 bukan koneksi baru. Koneksi baru pool sempat ber-`search_path = "$user", public` sehingga uji
@@ -223,7 +223,7 @@ skema m_*        = 36
 tabel modul di public (non core_* / _sqlx_migrations) = 0
 tabel di m_*     = 210
 RLS + FORCE      = 209  (m_federation.fed_peers tanpa FORCE - hutang lama, dicatat)
-postren_app: USAGE m_academic, SELECT+INSERT m_academic.grd_scores = t/t/t
+edutren_app: USAGE m_academic, SELECT+INSERT m_academic.grd_scores = t/t/t
 ```
 
 Uji dan gerbang:
@@ -239,8 +239,8 @@ Uji dan gerbang:
 | `cargo test --test lifecycle` / `workspace_rules` / `org_reconcile` / `report_periods` | 2 / 2 / 3 / 2 lulus |
 | `cargo test --test federation` / `domain_bindings` / `mfa_totp` / `mobile_bootstrap` | 3 / 6 / 2 / 3 lulus |
 | `cargo test --test service_accounts` / `sharing_gateway` / `sso_provider` / `sso_upstream` | 3 / 3 / 5 / 4 lulus |
-| `cargo test -p postren-core --lib` | 110 lulus |
-| `cargo clippy -p postren-core -p postren-tenant-tests --all-targets -- -D warnings` | 0 |
+| `cargo test -p edutren-core --lib` | 110 lulus |
+| `cargo clippy -p edutren-core -p edutren-tenant-tests --all-targets -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | bersih |
 | `python tools/analysis/db_lint.py` / `scope_lint.py` / `check_plan.py` | OK (`cross_sql` 3, `cross_fks` 85) / 119 = baseline / 129 tugas OK |
 | `check_endpoint_guards.py` / `fkscan.py` / `check_module_conformance.py` / `gen_module_specs.py --check` | 217 tulis (216 ber-guard) + 181 baca OK / OK / 36/36 / 0 masalah |
@@ -257,10 +257,10 @@ dinamis yang tersisa dan koneksi mentah.
 | Cakupan | Perubahan |
 |---|---|
 | `backend/crates/modules/mod-*/src/*.rs` | ~904 referensi tabel modul dari migrasi `000079`/`000080` dikualifikasi (`FROM`/`JOIN`/`INTO`/`UPDATE`/`DELETE FROM`); argumen literal `in_scope`/`scoped_exists`/`require` (58) dan array/match tabel di academic, higher-ed, library, qa ikut dikualifikasi |
-| `backend/crates/postren-core/src/{binding,generic_crud,people,portal_self,rbac,scheduler/jobs,sharing}.rs`, `postren-shared/src/journal.rs`, `bins/postren-server/src/{dashboard,seed}.rs` | 67 referensi tabel modul dikualifikasi; `sharing::DATASETS.table` kini `m_<modul>.<tabel>` |
-| `backend/crates/postren-core/src/refs.rs` | seluruh `REFERENCES` memakai nama tabel berkualifikasi |
-| `backend/crates/postren-core/src/archive.rs` | ekspor/impor/purge membentuk `m_<modul>.<tabel>`; impor menolak modul yang tidak ada di katalog |
-| `backend/crates/postren-core/src/generic_crud.rs` | helper `qualified_table(module, table)`; seluruh SQL daftar/baca/tambah/ubah/hapus memakai nama berkualifikasi. 126 pasangan allowlist `(module, table)` diverifikasi cocok `m_<module> == schema(tabel)` (0 salah) |
+| `backend/crates/edutren-core/src/{binding,generic_crud,people,portal_self,rbac,scheduler/jobs,sharing}.rs`, `edutren-shared/src/journal.rs`, `bins/edutren-server/src/{dashboard,seed}.rs` | 67 referensi tabel modul dikualifikasi; `sharing::DATASETS.table` kini `m_<modul>.<tabel>` |
+| `backend/crates/edutren-core/src/refs.rs` | seluruh `REFERENCES` memakai nama tabel berkualifikasi |
+| `backend/crates/edutren-core/src/archive.rs` | ekspor/impor/purge membentuk `m_<modul>.<tabel>`; impor menolak modul yang tidak ada di katalog |
+| `backend/crates/edutren-core/src/generic_crud.rs` | helper `qualified_table(module, table)`; seluruh SQL daftar/baca/tambah/ubah/hapus memakai nama berkualifikasi. 126 pasangan allowlist `(module, table)` diverifikasi cocok `m_<module> == schema(tabel)` (0 salah) |
 | `tools/analysis/{db_lint,module_facts,scope_lint}.py` | regex pembaca tabel menerima kualifikasi `m_<modul>.`; hutang beku tidak berubah |
 
 Kualifikasi diverifikasi: 988 pasangan `m_<skema>.<tabel>` di kode cocok dengan peta migrasi, 0
@@ -271,8 +271,8 @@ Uji dan gerbang (tanpa build sesuai arahan pengguna):
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-core --lib` | 110 lulus |
-| `RUST_TEST_THREADS=1 cargo test -p postren-tenant-tests -j 1` | 34 binary tenant, 104 uji lulus (archive_workspace 2, billing 6, cross_tenant 3, crud_approval 5, crud_approval_http 2, crud_export 2, domain_bindings 6, federation 3, lifecycle 2, mfa_totp 2, mobile_bootstrap 3, module_migrations 5, module_packages 1, module_registry 4, org_reconcile 3, outbox 3, payroll 1, people_kernel 5, person_links 3, report_periods 2, scheduler 5, service_accounts 3, sharing_gateway 3, split_groups_and_schedules 2, sso_provider 5, sso_upstream 4, time_off_scope 1, workspace_rules 2, wp102_finance 5, wp103_grades 3, wp23_integrity 3, wp24_audit 1, wp24_data 3, wp53_ports 1) |
+| `cargo test -p edutren-core --lib` | 110 lulus |
+| `RUST_TEST_THREADS=1 cargo test -p edutren-tenant-tests -j 1` | 34 binary tenant, 104 uji lulus (archive_workspace 2, billing 6, cross_tenant 3, crud_approval 5, crud_approval_http 2, crud_export 2, domain_bindings 6, federation 3, lifecycle 2, mfa_totp 2, mobile_bootstrap 3, module_migrations 5, module_packages 1, module_registry 4, org_reconcile 3, outbox 3, payroll 1, people_kernel 5, person_links 3, report_periods 2, scheduler 5, service_accounts 3, sharing_gateway 3, split_groups_and_schedules 2, sso_provider 5, sso_upstream 4, time_off_scope 1, workspace_rules 2, wp102_finance 5, wp103_grades 3, wp23_integrity 3, wp24_audit 1, wp24_data 3, wp53_ports 1) |
 | `cargo clippy -j 1 --workspace --all-targets -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | bersih |
 | `python tools/analysis/db_lint.py` / `scope_lint.py` / `check_plan.py` | OK (`cross_sql` 2 = beku siklus invoicing/wallet, `cross_fks` 85) / 119 = baseline / 129 tugas + 46 WP OK |

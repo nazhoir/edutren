@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# T-294 (WP-4.1): benchmark runtime Postren.
+# T-294 (WP-4.1): benchmark runtime Edutren.
 # Mengukur RSS, koneksi DB, waktu mulai, dan latensi untuk satu varian runtime.
 # Jalankan di host Linux target (Ubuntu 24.04 / Debian 13) sebagai root:
 #   infra/loadtest/bench-runtime.sh embedded
 #   infra/loadtest/bench-runtime.sh units
-#   infra/loadtest/bench-runtime.sh unit-group UNIT=postren-module@keuangan.service
-#   infra/loadtest/bench-runtime.sh container CONTAINER=postren
+#   infra/loadtest/bench-runtime.sh unit-group UNIT=edutren-module@keuangan.service
+#   infra/loadtest/bench-runtime.sh container CONTAINER=edutren
 # Hasil: infra/loadtest/bench-<varian>.json (+ .k6.json bila k6 terpasang).
 set -euo pipefail
 
 VARIANT=${1:-embedded}
 shift || true
 BASE_URL=${BASE_URL:-http://127.0.0.1:8080}
-UNIT=${UNIT:-postren-module@keuangan.service}
-CONTAINER=${CONTAINER:-postren}
+UNIT=${UNIT:-edutren-module@keuangan.service}
+CONTAINER=${CONTAINER:-edutren}
 READY_TIMEOUT_S=${READY_TIMEOUT_S:-120}
 OUT=${OUT:-infra/loadtest/bench-${VARIANT}.json}
-GATEWAY_UNIT=${GATEWAY_UNIT:-postren.service}
+GATEWAY_UNIT=${GATEWAY_UNIT:-edutren.service}
 
 for kv in "$@"; do
   case "$kv" in
@@ -50,7 +50,7 @@ case "$VARIANT" in
     TARGETS=("unit:$GATEWAY_UNIT")
     ;;
   units)
-    mapfile -t module_units < <(systemctl list-units --type=service --state=running 'postren-module@*.service' --no-legend | awk '{print $1}')
+    mapfile -t module_units < <(systemctl list-units --type=service --state=running 'edutren-module@*.service' --no-legend | awk '{print $1}')
     TARGETS=("unit:$GATEWAY_UNIT" "${module_units[@]/#/unit:}")
     ;;
   unit-group)
@@ -101,7 +101,7 @@ for t in "${TARGETS[@]}"; do
 done
 
 db_conns=$(psql "$DATABASE_URL" -tAc \
-  "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename LIKE 'postren%'")
+  "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename LIKE 'edutren%'")
 
 k6_out=""
 p95="null"

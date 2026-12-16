@@ -16,7 +16,7 @@ Aplikasi memanggil `GET /api/v1/mobile/bootstrap` dengan `app_version`,
 `install_id`, dan merek terkunci. Respons berisi fitur/layar yang berlaku,
 alasan penyembunyian (`MODULE_NOT_INSTALLED`, `CAPABILITY_MISSING`,
 `FEATURE_DISABLED`, `MIN_APP_VERSION`, `ROLLOUT`), tema, terminologi, manifest
-layar bertanda tangan JWS EdDSA (`POSTREN_SSO_SIGNING_KEY`), serta kebijakan
+layar bertanda tangan JWS EdDSA (`EDUTREN_SSO_SIGNING_KEY`), serta kebijakan
 pembaruan.
 
 Superadmin/Admin mengatur di **Admin → Aplikasi mobile** (`/mobile`) atau
@@ -41,7 +41,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
 ## 2. Layar server-driven, manifest, dan cache offline (T-271, T-274, T-275)
 
 - **Manifest layar**: definisi layar ada di
-  `backend/crates/postren-core/src/mobile_manifest.json` (dikompilasi ke inti)
+  `backend/crates/edutren-core/src/mobile_manifest.json` (dikompilasi ke inti)
   dan dikirim di `manifest.payload`; `screens` pada manifest hanya memuat fitur
   yang lolos kebijakan/rollout/kapabilitas. Menambah layar baru (mis.
   `my_invoices` daftar tagihan anak) cukup menambah entri di berkas itu —
@@ -54,7 +54,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
   `renderer_version=1`; server menolak versi lain (`RENDERER_UNSUPPORTED`) dan
   klien menolak manifest dengan `renderer_version` yang tidak dikenal.
 - **Tanda tangan JWS**: manifest ditandatangani EdDSA dengan kunci SSO
-  (`POSTREN_SSO_SIGNING_KEY`/`POSTREN_SSO_KEY_ID`). Klien mengambil JWKS dari
+  (`EDUTREN_SSO_SIGNING_KEY`/`EDUTREN_SSO_KEY_ID`). Klien mengambil JWKS dari
   `GET /api/v1/public/sso/jwks`, memverifikasi tanda tangan + `kid` + payload
   yang sama dengan `manifest.payload`, dan menolak manifest bertanda tangan
   salah atau tanpa tanda tangan saat `kid` ada. Tanpa kunci, manifest dev tidak
@@ -65,7 +65,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
   dan audit tetap ditegakkan server. Validasi form memakai `schema` di manifest.
 - **Cache berversi + ETag + TTL**: bootstrap dibalas `ETag` dan
   `Cache-Control: private, max-age=300`; klien menyimpan amplop berversi
-  (`postren_bootstrap_v2`) berisi bootstrap + manifest terverifikasi + ETag +
+  (`edutren_bootstrap_v2`) berisi bootstrap + manifest terverifikasi + ETag +
   kedaluwarsa, mengirim `If-None-Match` (server membalas `304` bila sama), dan
   memakai cache segar sampai TTL habis. Saat offline, bootstrap/manifest
   terakhir tetap dipakai dan layar terakhir tampil dengan penanda mode offline;

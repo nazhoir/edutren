@@ -15,7 +15,7 @@ klaim, serta tarif berlaku-tanggal yang dapat diatur admin.
 
 | Berkas | Perubahan |
 |---|---|
-| `backend/crates/postren-core/src/permissions.rs` | Izin `PayrollPost` (`PAYROLL_POST`) untuk ADMIN dan keluarga keuangan (`TREASURER`, `BENDAHARA`, `FINANCE`); tabel §4.0 dokumen peran disinkronkan |
+| `backend/crates/edutren-core/src/permissions.rs` | Izin `PayrollPost` (`PAYROLL_POST`) untuk ADMIN dan keluarga keuangan (`TREASURER`, `BENDAHARA`, `FINANCE`); tabel §4.0 dokumen peran disinkronkan |
 | `backend/migrations/20261210000073_payroll_rates_and_hours.sql` | Tabel `mod_payroll_rate_configs` dan `mod_payroll_ter_brackets` (RLS + FORCE + policy, tarif BPJS basis poin, batas upah, sumber regulasi); kolom `mod_payslips.employee_bpjs_minor`, `alpha_days`, `rate_snapshot`; kolom `mod_employees.base_salary_minor`, `ter_category` |
 | `backend/crates/modules/mod-payroll/src/lib.rs` | `POST /payroll/runs/{id}/post` (transisi `DRAFT → POSTED`, tolak posting ganda `RUN_ALREADY_POSTED`, catat `cutoff_date` akhir bulan bila kosong, audit domain sebelum/sesudah); tolak tambah/ubah slip pada periode POSTED (`RUN_POSTED`); `PATCH /payroll/payslips/{id}` hitung ulang saat DRAFT; `GET/POST /payroll/rates` (konfigurasi + bracket TER dalam satu transaksi, `RATE_EXISTS`); `POST /payroll/runs/{id}/calculate` hitung massal pegawai aktif (lewati slip yang sudah ada); perhitungan server BPJS Kesehatan/JHT/JP/JKK/JKM, PPh 21 TER, batas upah, pembulatan half-up, neto tidak negatif, snapshot tarif di slip; `PayslipRequest` tidak lagi menerima BPJS/PPh 21 dari klien |
 | `backend/crates/modules/mod-academic/src/lib.rs` | Port `teaching_hours_for_period`: hitung sesi cocok `edu_schedule_matches_date`, tanggal yang digantikan dialihkan ke guru pengganti (BR-SCH-02) |
@@ -39,11 +39,11 @@ klaim, serta tarif berlaku-tanggal yang dapat diatur admin.
 ## Gate
 
 - `cargo test -p mod-payroll --lib` — 4 lulus (formula BPJS/TER acuan, batas upah, neto ≥ 0, parsing periode).
-- `cargo test -p postren-tenant-tests --test payroll` — 1 lulus.
-- `cargo test -p postren-tenant-tests --test billing klaim_masuk_slip` — 1 lulus.
-- `cargo test -p postren-core --lib permissions` — 7 lulus.
+- `cargo test -p edutren-tenant-tests --test payroll` — 1 lulus.
+- `cargo test -p edutren-tenant-tests --test billing klaim_masuk_slip` — 1 lulus.
+- `cargo test -p edutren-core --lib permissions` — 7 lulus.
 - `cargo fmt --all -- --check` — 0.
-- `cargo clippy -p mod-payroll -p mod-academic -p mod-attendance -p postren-core -p postren-tenant-tests --all-targets -- -D warnings` — 0.
+- `cargo clippy -p mod-payroll -p mod-academic -p mod-attendance -p edutren-core -p edutren-tenant-tests --all-targets -- -D warnings` — 0.
 - `check_endpoint_guards.py` — 211 endpoint tulis (210 ber-guard + jalur generik), 180 baca ber-guard, OK.
 - `db_lint.py` — OK; `scope_lint.py` — OK (temuan turun 122 → 120, baseline diperbarui); `fkscan.py` — OK.
 - `check_plan.py` — 129/129 tugas, 46 WP, OK.

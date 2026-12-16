@@ -6,7 +6,7 @@
   "summary": { "id": "OpenID Connect provider, login terpusat lintas domain, federasi IdP eksternal, dan MFA", "en": "OpenID Connect provider, central cross-domain login, external IdP federation and MFA" },
   "version": "1.0.0",
   "kind": "platform",
-  "publisher": "postren",
+  "publisher": "edutren",
   "trust_tier": 0,
   "category": "identity",
   "applies_to": {

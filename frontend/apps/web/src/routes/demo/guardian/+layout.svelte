@@ -56,7 +56,7 @@
 	);
 </script>
 
-<svelte:head><title>Portal wali · Postren (demo)</title></svelte:head>
+<svelte:head><title>Portal wali · Edutren (demo)</title></svelte:head>
 
 <PortalShell areaLabel="Portal wali" {primary} {more} user={{ name: String(guardian?.full_name ?? "Wali"), sub: `Wali dari ${people} anak · ${kids.length} pendaftaran` }} profileHref="/demo/guardian/profil" notificationsHref="/demo/guardian/notifikasi" notificationCount={unread}>
 	{#snippet topExtra()}

@@ -33,7 +33,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -57,7 +57,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -81,7 +81,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -105,7 +105,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -120,7 +120,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -133,7 +133,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -148,7 +148,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -163,7 +163,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -178,7 +178,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -193,7 +193,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -208,7 +208,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -221,7 +221,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -236,7 +236,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -251,7 +251,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -266,7 +266,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -281,7 +281,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -296,7 +296,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -309,7 +309,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -324,7 +324,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -339,7 +339,7 @@
         "tags": [
           "website"
         ],
-        "x-postren-module": "website",
+        "x-edutren-module": "website",
         "responses": {
           "200": {
             "description": "OK"
@@ -354,7 +354,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "website.publish",
+        "x-edutren-permission": "website.publish",
         "security": [
           {
             "bearer_auth": []
@@ -363,7 +363,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "website",
     "version": "0.1.0"
   }

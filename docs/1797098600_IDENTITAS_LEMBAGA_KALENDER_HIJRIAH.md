@@ -51,7 +51,7 @@ NSM didukung di form dan helper, tetapi belum ada lembaga madrasah formal di dat
 | `bun run check-types` | 5/5 paket, 0 galat 0 peringatan |
 | `bun run build` | 2/2, exit 0 |
 | Uji peramban | Kalender madin/pondok menampilkan bulan/tahun Hijriah + tanggal Hijriah per sel; SMA tetap Masehi. Ruang kerja menampilkan NPSN/NSPP/NSMD sesuai lembaga; form tambah lembaga menerima NSM dan mengisi kalender Hijriah otomatis untuk pesantren/diniyah; validasi identitas menolak nilai tidak sah. Pengaturan, kop editor surat, dan pratinjau surat mengikuti identitas + kalender lembaga. |
-| Deploy | Image `:demo` `f95bc9cc58c7` (rollback `:demo-prev` `697260d6`); container `postren-selfhosted-web-1` healthy; ruang kerja, pengaturan pondok, kalender madin, editor surat pondok → 200 via Tailscale |
+| Deploy | Image `:demo` `f95bc9cc58c7` (rollback `:demo-prev` `697260d6`); container `edutren-selfhosted-web-1` healthy; ruang kerja, pengaturan pondok, kalender madin, editor surat pondok → 200 via Tailscale |
 
 ## Catatan
 

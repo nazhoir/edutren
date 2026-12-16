@@ -1,7 +1,7 @@
-# UI demo Postren (`/demo`)
+# UI demo Edutren (`/demo`)
 
 UI lengkap semua modul dan persona, berjalan di peramban dengan **data contoh di memori** — tidak ada
-panggilan ke server. Nama tabel, kolom, dan nilai status sama dengan database Postren sehingga layar
+panggilan ke server. Nama tabel, kolom, dan nilai status sama dengan database Edutren sehingga layar
 ini dapat dihubungkan ke API tanpa mengubah tampilan. Spesifikasi yang diwujudkan: `docs/modules/`.
 
 ## Yayasan, lembaga, dan persona
@@ -128,7 +128,7 @@ untuk melihatnya di form/detail. Daftar lengkap tabel, izin, dan peran target ad
 ## Menghubungkan ke API nyata
 
 1. Ganti isi fungsi di `data/api.ts` (`listRows`, `getRow`, `createRow`, `updateRow`, `deleteRow`,
-   `archiveRow`, `runAction`, `bulkAction`, `importRows`) dengan panggilan `PostrenClient` ke
+   `archiveRow`, `runAction`, `bulkAction`, `importRows`) dengan panggilan `EdutrenClient` ke
    `/api/v1/...`; bentuk masukan/keluaran sudah mengikuti endpoint target di `docs/modules/<kode>.md`.
 2. `createQuery` menerima fetcher yang mengembalikan nilai atau `Promise`, jadi halaman tidak perlu diubah.
 3. Validasi di `api.validate` sengaja sama dengan aturan server (pesan + kode galat); pertahankan

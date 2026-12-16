@@ -33,7 +33,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.asset_manage",
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.write",
+        "x-edutren-permission": "assets.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.write",
+        "x-edutren-permission": "assets.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.asset_manage",
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.write",
+        "x-edutren-permission": "assets.write",
         "security": [
           {
             "bearer_auth": []
@@ -181,7 +181,7 @@
         "tags": [
           "assets"
         ],
-        "x-postren-module": "assets",
+        "x-edutren-module": "assets",
         "responses": {
           "200": {
             "description": "OK"
@@ -196,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "assets.write",
+        "x-edutren-permission": "assets.write",
         "security": [
           {
             "bearer_auth": []
@@ -205,7 +205,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "assets",
     "version": "0.1.0"
   }

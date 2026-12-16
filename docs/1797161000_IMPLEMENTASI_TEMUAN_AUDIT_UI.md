@@ -12,7 +12,7 @@ lapisan rute backend sampai komponen input, tanpa mengubah perilaku demo.
 
 ### 1.1 Jalur tulis generik (menutup 138 tombol tanpa endpoint)
 
-`backend/crates/postren-core/src/generic_crud.rs`, dipasang di
+`backend/crates/edutren-core/src/generic_crud.rs`, dipasang di
 `/api/v1/rows/{module}/{table}`:
 
 | Metode | Perilaku |
@@ -53,7 +53,7 @@ aksi kontekstual. Tautan baris di daftar kini menuju halaman ini (portal tetap p
 
 ### 1.4 Portal `/portal/*` (menutup 403 untuk siswa/wali/guru)
 
-`backend/crates/postren-core/src/portal_self.rs` menyatukan pola: izin `PortalSelf`, scope dari
+`backend/crates/edutren-core/src/portal_self.rs` menyatukan pola: izin `PortalSelf`, scope dari
 token, identitas dari `core_users.person_id`, predikat `OWNED_STUDENT` / `OWNED_EMPLOYEE`.
 Endpoint baru (semua membaca identitas dari token, bukan parameter):
 
@@ -104,7 +104,7 @@ terverifikasi dibuang.
 - `GET /api/v1/cbt/sessions` (semua sesi ujian satu ruang kerja, `?exam_id=`),
 - `GET /api/v1/id_cards/templates`,
 - `GET/POST/DELETE /api/v1/students/{id}/guardians` (wali: relasi `core_guardianships` +
-  pembuatan person lewat `postren_ensure_person`).
+  pembuatan person lewat `edutren_ensure_person`).
 
 Hasil ukur: **197 dari 197 tabel tampilan punya jalur baca** (sebelumnya 130).
 
@@ -155,8 +155,8 @@ kurasi. Setelah ditambal: **35/35 modul, 0 masalah**. Penyebab utamanya:
 |---|---|
 | `cargo fmt --all -- --check` | exit 0 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
-| `cargo test --workspace --exclude postren-tenant-tests -j 2` | exit 0 (119 suite `ok`; `postren-core` 36 lulus) |
-| `cargo test --workspace` | **tidak lulus** — `postren-tenant-tests` `PoolTimedOut`; Podman `postren-db` tidak berjalan di mesin ini (`podman ps` gagal konek). Bukan regresi kode. |
+| `cargo test --workspace --exclude edutren-tenant-tests -j 2` | exit 0 (119 suite `ok`; `edutren-core` 36 lulus) |
+| `cargo test --workspace` | **tidak lulus** — `edutren-tenant-tests` `PoolTimedOut`; Podman `edutren-db` tidak berjalan di mesin ini (`podman ps` gagal konek). Bukan regresi kode. |
 | `python tools/analysis/inventory.py` + `check_endpoint_guards.py` | 198/198 endpoint tulis ber-guard & teraudit, OK |
 | `python tools/analysis/gen_module_specs.py --check` | 35/35 modul, 0 masalah |
 | `db_lint.py`, `fkscan.py`, `scope_lint.py`, `check_plan.py`, `validate_manifests.py` | exit 0 (daftar beku `db_debt.json` disegarkan: 88 FK, 34 SQL lintas modul) |
@@ -179,7 +179,7 @@ Semua temuan §3 sebelumnya sudah dikerjakan pada putaran lanjutan — lihat
    impor tetap hanya peserta didik.
 4. **Optimasi** — beranda memakai satu endpoint agregasi; seed demo keluar dari bundel nyata.
 5. **`/teacher/*`** — memakai endpoint modul ber-`*Read`, bukan jalur generik `Manage`.
-6. **Uji DB tenant** — dijalankan dengan `postren-db` hidup; seluruh suite lulus.
+6. **Uji DB tenant** — dijalankan dengan `edutren-db` hidup; seluruh suite lulus.
 
 Catatan ukur (bukan cacat): dari 197 tabel tampilan, 20 punya tombol tambah tetapi tidak
 punya ubah, dan 50 tidak punya tombol tulis sama sekali. Keduanya memang mesin status

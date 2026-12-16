@@ -12,9 +12,9 @@ import os
 import re
 
 ROOT = 'backend/crates'
-MAIN = 'backend/bins/postren-server/src/main.rs'
+MAIN = 'backend/bins/edutren-server/src/main.rs'
 OUT = 'frontend/apps/web/src/lib/app/capabilities.ts'
-CORE = os.path.join(ROOT, 'postren-core', 'src')
+CORE = os.path.join(ROOT, 'edutren-core', 'src')
 
 # `Router<AppState>` boleh ditulis dengan jalur penuh (`axum::Router<AppState>`).
 ROUTER_RE = re.compile(r'pub fn (\w+)\(\)\s*->\s*(?:\w+::)*Router<AppState>\s*\{')
@@ -165,7 +165,7 @@ def main():
 
     # Tabel yang bisa dibaca lewat `/api/v1/rows`; ubah/hapus hanya bila terdaftar di
     # `UPDATABLE_TABLES` (baris anak/transaksi di `READ_ONLY_TABLES` hanya baca).
-    generic_src = read(os.path.join(ROOT, 'postren-core', 'src', 'generic_crud.rs'))
+    generic_src = read(os.path.join(ROOT, 'edutren-core', 'src', 'generic_crud.rs'))
     generic = sorted(set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', generic_src)))
     # `UPDATABLE_TABLES` berada di antara `const UPDATABLE_TABLES` dan `const READ_ONLY_TABLES`;
     # memotong sejak awal berkas ikut menangkap daftar di doc-comment.

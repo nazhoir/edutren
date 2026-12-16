@@ -33,7 +33,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.approve",
+        "x-edutren-permission": "counseling.approve",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -181,7 +181,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -196,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -211,7 +211,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -226,7 +226,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -239,7 +239,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +254,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.write",
+        "x-edutren-permission": "counseling.write",
         "security": [
           {
             "bearer_auth": []
@@ -269,7 +269,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -284,7 +284,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -297,7 +297,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -312,7 +312,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.write",
+        "x-edutren-permission": "counseling.write",
         "security": [
           {
             "bearer_auth": []
@@ -327,7 +327,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -342,7 +342,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -355,7 +355,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -370,7 +370,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.write",
+        "x-edutren-permission": "counseling.write",
         "security": [
           {
             "bearer_auth": []
@@ -385,7 +385,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -400,7 +400,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.write",
+        "x-edutren-permission": "counseling.write",
         "security": [
           {
             "bearer_auth": []
@@ -415,7 +415,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -430,7 +430,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.read",
+        "x-edutren-permission": "counseling.read",
         "security": [
           {
             "bearer_auth": []
@@ -443,7 +443,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -458,7 +458,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.write",
+        "x-edutren-permission": "counseling.write",
         "security": [
           {
             "bearer_auth": []
@@ -473,7 +473,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -488,7 +488,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.portal",
+        "x-edutren-permission": "counseling.portal",
         "security": [
           {
             "bearer_auth": []
@@ -503,7 +503,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -518,7 +518,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.portal",
+        "x-edutren-permission": "counseling.portal",
         "security": [
           {
             "bearer_auth": []
@@ -531,7 +531,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -546,7 +546,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.portal",
+        "x-edutren-permission": "counseling.portal",
         "security": [
           {
             "bearer_auth": []
@@ -561,7 +561,7 @@
         "tags": [
           "counseling"
         ],
-        "x-postren-module": "counseling",
+        "x-edutren-module": "counseling",
         "responses": {
           "200": {
             "description": "OK"
@@ -576,7 +576,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "counseling.portal",
+        "x-edutren-permission": "counseling.portal",
         "security": [
           {
             "bearer_auth": []
@@ -585,7 +585,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "counseling",
     "version": "0.1.0"
   }

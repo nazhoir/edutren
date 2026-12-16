@@ -1,4 +1,4 @@
-# User Stories & Kriteria Penerimaan - Postren
+# User Stories & Kriteria Penerimaan - Edutren
 
 Dokumen ini menjabarkan *User Stories* beserta *Acceptance Criteria* terukur untuk arsitektur modular bergaya Odoo, seluruh rumpun aplikasi ERP + Pendidikan, serta kebijakan antarmuka Desktop Web dan Mobile Native.
 
@@ -9,12 +9,12 @@ Dokumen ini menjabarkan *User Stories* beserta *Acceptance Criteria* terukur unt
 ### US-101: Memilih & Mengaktifkan Modul Sesuai Kebutuhan (*Apps Manager*)
 - **Sebagai** Admin Yayasan atau Admin Lembaga, **saya ingin** memilih dan memasang hanya modul yang dibutuhkan organisasi saya dari katalog aplikasi, **sehingga** antarmuka tetap ringkas dan sesuai alur kerja kami.
 - **Kriteria Penerimaan:**
-  1. Halaman **Apps** menampilkan seluruh modul Postren beserta status (`Terpasang` / `Tersedia`) dan daftar dependensinya.
+  1. Halaman **Apps** menampilkan seluruh modul Edutren beserta status (`Terpasang` / `Tersedia`) dan daftar dependensinya.
   2. Saat admin mengklik `Pasang` pada modul `Payroll`, sistem memberi tahu dan mengaktifkan otomatis modul prasyaratnya (`Employees`, `Attendance`, `Time Off`).
   3. Menu navigasi dan *App Switcher* hanya menampilkan modul yang berstatus aktif pada ruang kerja tersebut.
 
 ### US-102: Akses Gratis Desktop Web Browser & Validasi Langganan Mobile App
-- **Sebagai** pemilik Lembaga baru, **saya ingin** menggunakan Postren secara gratis melalui Desktop Web Browser pada paket *One-App-Free*, dan membuka akses aplikasi Android/iOS ketika berlangganan add-on Mobile, **sehingga** saya dapat memulai tanpa hambatan biaya awal.
+- **Sebagai** pemilik Lembaga baru, **saya ingin** menggunakan Edutren secara gratis melalui Desktop Web Browser pada paket *One-App-Free*, dan membuka akses aplikasi Android/iOS ketika berlangganan add-on Mobile, **sehingga** saya dapat memulai tanpa hambatan biaya awal.
 - **Kriteria Penerimaan:**
   1. Pengguna dapat mendaftar dan mengoperasikan antarmuka Desktop Web Browser tanpa biaya lisensi UI pada skema *One-App-Free* (maupun di Community Self-Hosted).
   2. Saat pengguna mencoba login melalui aplikasi native Android/iOS pada organisasi yang belum mengaktifkan add-on Mobile, aplikasi menampilkan informasi bahwa ruang kerja belum memiliki lisensi Mobile dan mengarahkan akses ke versi Desktop Web Browser.

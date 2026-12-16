@@ -7,7 +7,7 @@ import { ApiError, exchangeSsoCode, setToken } from "./api";
 // aplikasi; kode ditukar dengan PKCE S256 sehingga tidak ada token di URL.
 const webOrigin = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "");
 const clientId = process.env.EXPO_PUBLIC_SSO_CLIENT_ID ?? "";
-const redirectUri = process.env.EXPO_PUBLIC_SSO_REDIRECT_URI ?? "postren://auth/callback";
+const redirectUri = process.env.EXPO_PUBLIC_SSO_REDIRECT_URI ?? "edutren://auth/callback";
 
 export function ssoConfigured(): boolean {
   return clientId.trim().length > 0;

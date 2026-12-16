@@ -1,22 +1,22 @@
 # Runbook — pencadangan, pemulihan, dan rotasi rahasia (T-126)
 
 Berlaku untuk pemasangan Linux (systemd) dengan PostgreSQL 17 native. Semua
-perintah dijalankan di server; jalur contoh memakai `/var/backups/postren`.
+perintah dijalankan di server; jalur contoh memakai `/var/backups/edutren`.
 
 ## 1. Pencadangan harian
 
 ```bash
 # 1. Dump logis seluruh database (format custom, bisa dipulihkan selektif).
-sudo -u postgres pg_dump -Fc -d postren_dev -f /var/backups/postren/$(date +%F).dump
+sudo -u postgres pg_dump -Fc -d edutren_dev -f /var/backups/edutren/$(date +%F).dump
 
 # 2. Enkripsi sebelum keluar dari server (jangan simpan dump polos di bucket).
-age -r <kunci-publik-operasi> /var/backups/postren/$(date +%F).dump \
-    > /var/backups/postren/$(date +%F).dump.age && rm /var/backups/postren/$(date +%F).dump
+age -r <kunci-publik-operasi> /var/backups/edutren/$(date +%F).dump \
+    > /var/backups/edutren/$(date +%F).dump.age && rm /var/backups/edutren/$(date +%F).dump
 
 # 3. Salin ke lokasi terpisah (bucket/S3 lain region) dan hapus lokal > 7 hari.
 ```
 
-- **Berkas pengguna** (`LOCAL_STORAGE_DIR`, mis. `/var/lib/postren/storage`) wajib dicerminkan ke lokasi terpisah: dump DB tidak memuat berkas hukum/nota.
+- **Berkas pengguna** (`LOCAL_STORAGE_DIR`, mis. `/var/lib/edutren/storage`) wajib dicerminkan ke lokasi terpisah: dump DB tidak memuat berkas hukum/nota.
 - Kunci enkripsi **tidak** disimpan di server yang sama dengan dump.
 - Simpan juga `SELECT version()` dan daftar migrasi (`SELECT version FROM _sqlx_migrations ORDER BY version`) bersama dump agar versi skema terbaca tanpa memulihkan.
 
@@ -31,36 +31,36 @@ archive_command = 'test ! -f /var/lib/postgresql/wal-arsip/%f && cp %p /var/lib/
 ## 2. Uji pemulihan (bulanan, wajib)
 
 Dipulihkan ke **database uji terpisah**, bukan menimpa produksi. Langkah ini
-diuji pada 2026-12-16 di cluster dev (PostgreSQL 17, container `postren-db`).
+diuji pada 2026-12-16 di cluster dev (PostgreSQL 17, container `edutren-db`).
 
 ```bash
 # 1. Dump sumber.
-pg_dump -U postren -d postren_dev -Fc -f /tmp/postren.dump
+pg_dump -U edutren -d edutren_dev -Fc -f /tmp/edutren.dump
 
 # 2. Siapkan database kosong.
-psql -U postren -d postgres -c "DROP DATABASE IF EXISTS postren_restore_test"
-psql -U postren -d postgres -c "CREATE DATABASE postren_restore_test"
+psql -U edutren -d postgres -c "DROP DATABASE IF EXISTS edutren_restore_test"
+psql -U edutren -d postgres -c "CREATE DATABASE edutren_restore_test"
 
-# 3. Pulihkan. `--no-owner --role=postren` menjaga kepemilikan objek konsisten
+# 3. Pulihkan. `--no-owner --role=edutren` menjaga kepemilikan objek konsisten
 #    walau nama role di cluster uji berbeda.
-pg_restore -U postren -d postren_restore_test --no-owner --role=postren /tmp/postren.dump
+pg_restore -U edutren -d edutren_restore_test --no-owner --role=edutren /tmp/edutren.dump
 
 # 4. Bandingkan dengan sumber.
-psql -U postren -d postren_restore_test -c "SELECT count(*) FROM _sqlx_migrations"
-psql -U postren -d postren_restore_test -c "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-psql -U postren -d postren_restore_test -c "SELECT count(*) FROM pg_policies WHERE schemaname NOT IN ('pg_catalog','information_schema')"
+psql -U edutren -d edutren_restore_test -c "SELECT count(*) FROM _sqlx_migrations"
+psql -U edutren -d edutren_restore_test -c "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')"
+psql -U edutren -d edutren_restore_test -c "SELECT count(*) FROM pg_policies WHERE schemaname NOT IN ('pg_catalog','information_schema')"
 
 # 5. Pastikan RLS tetap berlaku untuk peran aplikasi (bukan superuser).
 #    Sejak migrasi 000080 tabel modul berada di m_<modul>; psql tidak memakai
 #    search_path pool aplikasi, jadi kualifikasi skemanya eksplisit.
-psql -U postren_app -d postren_restore_test -c "SELECT count(*) FROM m_employees.mod_employees"   # 0 tanpa konteks tenant
+psql -U edutren_app -d edutren_restore_test -c "SELECT count(*) FROM m_employees.mod_employees"   # 0 tanpa konteks tenant
 
 # 6. Bersihkan.
-psql -U postren -d postgres -c "DROP DATABASE postren_restore_test"
-rm -f /tmp/postren.dump
+psql -U edutren -d postgres -c "DROP DATABASE edutren_restore_test"
+rm -f /tmp/edutren.dump
 ```
 
-Hasil uji 2026-12-16 (dump `postren_dev`, 1,0 MB):
+Hasil uji 2026-12-16 (dump `edutren_dev`, 1,0 MB):
 
 | Pemeriksaan | Sumber | Hasil pulih |
 |---|---|---|
@@ -69,12 +69,12 @@ Hasil uji 2026-12-16 (dump `postren_dev`, 1,0 MB):
 | Tabel ber-RLS | 214 | 214 |
 | Policy | 214 | 214 |
 | `core_users` / `core_audit_logs_202612` / `mod_employees` / `core_integration_outbox` | 191 / 334 / 947 / 56 | 191 / 334 / 947 / 56 |
-| `SELECT count(*) FROM mod_employees` sebagai `postren_app` (tanpa konteks) | — | 0 |
+| `SELECT count(*) FROM mod_employees` sebagai `edutren_app` (tanpa konteks) | — | 0 |
 > Sejak migrasi `20261210000079`/`20261210000080` seluruh tabel modul (210 tabel) berada di 36 skema `m_<modul>`; `public` hanya menyimpan tabel inti `core_*` + `_sqlx_migrations`. Hitung tabel/policy lintas skema seperti langkah 4; `pg_dump -d` tetap mencakup semua skema, dan `pg_dump -n m_<modul>` dapat dipakai untuk mencadangkan satu modul.
 
 Kriteria T-126 ("restore dari cadangan terbaru berhasil pada lingkungan uji dan
 terdokumentasi") terpenuhi oleh langkah 1–6 di atas. Setelah memulihkan ke
-produksi, jalankan `APP_MODE=migrate cargo run --bin postren-server` hanya bila
+produksi, jalankan `APP_MODE=migrate cargo run --bin edutren-server` hanya bila
 dump berasal dari versi skema yang lebih lama.
 
 ### 2a. Cadangan dan pemulihan satu modul (T-227)
@@ -86,35 +86,35 @@ menyentuh modul lain. Diuji 2026-12-16 pada cluster dev dengan modul `appraisals
 
 ```bash
 # Cadangkan satu modul (skema + tabel + data + policy + ACL tabel).
-pg_dump -U postren -d postren_dev -Fc -n m_<modul> -f /tmp/m_<modul>.dump
+pg_dump -U edutren -d edutren_dev -Fc -n m_<modul> -f /tmp/m_<modul>.dump
 
 # Pulihkan ke database yang sudah memiliki inti + migrasi skema (mis. hasil
 # langkah 1–6 atau instalasi baru yang menjalankan migrasi). Di database itu
 # skema m_<modul> dan hak USAGE sudah ada dari migrasi 000080; buang tabel modul
 # lalu pulihkan.
-psql -U postren -d postren_restore_test -c \
+psql -U edutren -d edutren_restore_test -c \
   "DROP TABLE IF EXISTS m_<modul>.tabel1, m_<modul>.tabel2 CASCADE"
-pg_restore -U postren -d postren_restore_test -n m_<modul> --exit-on-error /tmp/m_<modul>.dump
+pg_restore -U edutren -d edutren_restore_test -n m_<modul> --exit-on-error /tmp/m_<modul>.dump
 ```
 
 Catatan: `pg_dump -n` tidak menyertakan `CREATE SCHEMA`; bila skema belum ada di
 database tujuan, buat dulu `CREATE SCHEMA m_<modul>` dan beri
-`GRANT USAGE ON SCHEMA m_<modul> TO postren_app, postren_mod_<modul>` (setara
+`GRANT USAGE ON SCHEMA m_<modul> TO edutren_app, edutren_mod_<modul>` (setara
 migrasi 000080). Verifikasi setelah pulih: jumlah tabel/data sama dengan sumber,
 `relrowsecurity` dan `relforcerowsecurity` benar, policy `pg_policies` lengkap,
-serta hak `postren_app`/`postren_mod_<modul>` pada tabel benar.
+serta hak `edutren_app`/`edutren_mod_<modul>` pada tabel benar.
 
 Role sidecar per modul (T-227/T-290 B) dibuat idempoten oleh
 `infra/postgres/module-roles.sql` (jalankan sebagai superuser setelah migrasi):
 
 ```bash
-psql -U postren -d postren_dev -v ON_ERROR_STOP=1 -f infra/postgres/module-roles.sql
+psql -U edutren -d edutren_dev -v ON_ERROR_STOP=1 -f infra/postgres/module-roles.sql
 ```
 
-Skrip membuat `postren_mod_<modul>` (LOGIN, NOINHERIT, NOBYPASSRLS, tanpa kata
+Skrip membuat `edutren_mod_<modul>` (LOGIN, NOINHERIT, NOBYPASSRLS, tanpa kata
 sandi) dengan `USAGE` pada skema `m_<modul>` saja serta DML pada tabel/urutan
 skema itu (+ default privileges). Hak role lain/core tidak diberikan: uji
-`SET ROLE postren_mod_cbt` berhasil membaca `m_cbt.cbt_exams` (0 baris karena
+`SET ROLE edutren_mod_cbt` berhasil membaca `m_cbt.cbt_exams` (0 baris karena
 RLS tanpa konteks tenant) dan ditolak `permission denied for schema m_invoicing`
 serta `m_cbt` tidak punya hak pada `public.core_users`. Autentikasi `peer`
 (`pg_hba.conf`/`pg_ident.conf`, soket Unix) tetap menunggu host Linux (T-290 B);
@@ -122,25 +122,25 @@ di dev uji memakai `SET ROLE`.
 
 ## 3. Ganti peran DB tanpa downtime panjang (T-020)
 
-Skema memakai `postren_app` (non-owner, RLS `FORCE`) dan peran migrasi terpisah.
+Skema memakai `edutren_app` (non-owner, RLS `FORCE`) dan peran migrasi terpisah.
 Bila instalasi lama masih memakai satu peran owner untuk aplikasi:
 
 ```sql
 -- 1. Siapkan peran (sekali), kata sandi dari manajer rahasia.
-CREATE ROLE postren_app LOGIN PASSWORD '<rahasia>' NOSUPERUSER NOBYPASSRLS;
-CREATE ROLE postren_migrator LOGIN PASSWORD '<rahasia>' NOSUPERUSER;
-GRANT postren_app TO postren;              -- agar migrator bisa SET ROLE bila perlu
-GRANT USAGE ON SCHEMA public TO postren_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO postren_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO postren_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE postren IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO postren_app;
+CREATE ROLE edutren_app LOGIN PASSWORD '<rahasia>' NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE edutren_migrator LOGIN PASSWORD '<rahasia>' NOSUPERUSER;
+GRANT edutren_app TO edutren;              -- agar migrator bisa SET ROLE bila perlu
+GRANT USAGE ON SCHEMA public TO edutren_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO edutren_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO edutren_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE edutren IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO edutren_app;
 ```
 
 Langkah potong (detik, bukan jam):
 
-1. Ubah `DATABASE_URL` di `/etc/postren/postren.env` menjadi peran `postren_app`; `MIGRATION_DATABASE_URL` memakai `postren_migrator`.
-2. `systemctl restart postren`; periksa `GET /health/ready` dan satu halaman modul.
+1. Ubah `DATABASE_URL` di `/etc/edutren/edutren.env` menjadi peran `edutren_app`; `MIGRATION_DATABASE_URL` memakai `edutren_migrator`.
+2. `systemctl restart edutren`; periksa `GET /health/ready` dan satu halaman modul.
 3. Bila gagal: kembalikan `DATABASE_URL` ke peran lama, restart, catat galatnya. Peran lama **tidak** dicabut sampai uji otorisasi (`tests/authz`, `tests/tenant`) lulus di staging.
 4. Setelah stabil: `REVOKE` hak tulis peran lama, putar kata sandinya, dan perbarui manajer rahasia.
 
@@ -148,10 +148,10 @@ Langkah potong (detik, bukan jam):
 
 | Rahasia | Dampak | Prosedur |
 |---|---|---|
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | semua sesi keluar (pengguna login ulang) | ganti di berkas env → `systemctl restart postren`; lakukan di luar jam sibuk, umumkan sebelumnya |
-| Kata sandi `postren_app` | koneksi gagal sampai env diperbarui | `ALTER ROLE ... PASSWORD`, ubah env, restart; urutan ini menghindari jendela gagal |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | semua sesi keluar (pengguna login ulang) | ganti di berkas env → `systemctl restart edutren`; lakukan di luar jam sibuk, umumkan sebelumnya |
+| Kata sandi `edutren_app` | koneksi gagal sampai env diperbarui | `ALTER ROLE ... PASSWORD`, ubah env, restart; urutan ini menghindari jendela gagal |
 | `SMTP_PASSWORD`, `FCM_SERVER_KEY` | kanal notifikasi berhenti sesaat | ubah env → restart; outbox menahan pesan, jadi tidak ada yang hilang |
-| Kunci publisher artefak (`POSTREN_MODULE_ARTIFACT_PUBLIC_KEY`) | modul dari kunci lama ditolak | sebarkan kunci baru bersama rilis, tandatangani ulang `index.json`, baru cabut kunci lama |
+| Kunci publisher artefak (`EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`) | modul dari kunci lama ditolak | sebarkan kunci baru bersama rilis, tandatangani ulang `index.json`, baru cabut kunci lama |
 | Kunci enkripsi dump (`age`) | dump lama tak terbaca | simpan kunci lama minimal selama retensi dump terpanjang |
 
 Setelah setiap rotasi: catat tanggal, siapa, dan berkas env yang berubah (tanpa
@@ -160,7 +160,7 @@ pemasangan/penghapusan modul.
 
 ## 5. Daftar periksa insiden
 
-1. `systemctl status postren postren-agent` dan `journalctl -u postren -n 200`.
+1. `systemctl status edutren edutren-agent` dan `journalctl -u edutren -n 200`.
 2. `GET /health/ready` (DB + migrasi) dan `psql -c "SELECT count(*) FROM _sqlx_migrations"`.
-3. Bila data rusak: hentikan penulisan (`systemctl stop postren`), simpan dump keadaan sekarang untuk forensik, pulihkan dump terakhir yang lulus uji, lalu hitung selisih dari WAL/outbox.
+3. Bila data rusak: hentikan penulisan (`systemctl stop edutren`), simpan dump keadaan sekarang untuk forensik, pulihkan dump terakhir yang lulus uji, lalu hitung selisih dari WAL/outbox.
 4. Catat waktu, gejala, tindakan, dan hasil di `docs/implementation-plan/PROGRESS.md` (Log Sesi).

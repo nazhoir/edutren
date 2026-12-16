@@ -1,4 +1,4 @@
-# `@postren/ui` — komponen dan token baku
+# `@edutren/ui` — komponen dan token baku
 
 Paket ini memuat token desain dan komponen status yang dipakai bersama aplikasi web
 (admin dan portal). Arah visual, alasan, dan aturan aksesibilitas ada di
@@ -10,7 +10,7 @@ yang dijaga uji.
 ```css
 /* apps/web/src/app.css */
 @import "tailwindcss";
-@import "@postren/ui/tokens.css";
+@import "@edutren/ui/tokens.css";
 ```
 
 | Kelompok | Token | Nilai | Alasan |

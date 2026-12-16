@@ -21,7 +21,7 @@
 
 ## 2. Tujuan dan Ruang Lingkup
 
-**Tujuan.** Situs resmi lembaga/yayasan yang dikelola dari Postren (halaman profil, PPDB,
+**Tujuan.** Situs resmi lembaga/yayasan yang dikelola dari Edutren (halaman profil, PPDB,
 berita), dirender SSR untuk SEO dan dapat memakai domain sendiri.
 
 **Termasuk.** Website, halaman, blok konten (hero, teks, galeri, kontak, PPDB), SEO, tema, domain

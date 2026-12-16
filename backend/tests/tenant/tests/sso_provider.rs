@@ -6,13 +6,13 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::JwtClaims;
+use edutren_core::sso;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::JwtClaims;
-use postren_core::sso;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -585,7 +585,7 @@ async fn domain_baru_otomatis_menjadi_klien_oidc() {
     let Some(fx) = fixture().await else {
         return;
     };
-    let app = postren_core::domains::router().with_state(fx.state.clone());
+    let app = edutren_core::domains::router().with_state(fx.state.clone());
     let host = format!("otomatis-{}.test", suffix());
     let (status, created) = call(
         &app,
@@ -615,12 +615,12 @@ async fn domain_baru_otomatis_menjadi_klien_oidc() {
     let Some((client_id, redirect_uris, audience)) = row else {
         panic!("klien OIDC tidak dibuat untuk binding domain");
     };
-    assert!(client_id.starts_with("postren-workspace-"));
+    assert!(client_id.starts_with("edutren-workspace-"));
     assert_eq!(audience, client_id);
     assert_eq!(redirect_uris, vec![format!("https://{host}/auth/callback")]);
 }
 
-/// T-243: klien publik (aplikasi mobile) memakai `postren://` + PKCE S256,
+/// T-243: klien publik (aplikasi mobile) memakai `edutren://` + PKCE S256,
 /// authorize membalas 302 ke redirect terdaftar, dan token tanpa secret.
 #[tokio::test]
 async fn klien_publik_mobile_dengan_pkce_s256() {
@@ -628,7 +628,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
         return;
     };
     let app = api(&fx.state);
-    let redirect = "postren-sekolah-ku://auth/callback";
+    let redirect = "edutren-sekolah-ku://auth/callback";
     let (status, client) = call(
         &app,
         Some(&fx.token),
@@ -660,7 +660,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
         Some(json!({
             "name": "Web Salah",
             "target_type": "WORKSPACE",
-            "redirect_uris": ["postren://auth/callback"],
+            "redirect_uris": ["edutren://auth/callback"],
         })),
     )
     .await;
@@ -766,7 +766,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
     assert!(session["data"]["refresh_token"].as_str().is_some());
     assert!(session["data"]["expires_in_secs"].as_i64().unwrap_or(0) > 0);
     // Token platform dipakai untuk memanggil API biasa (middleware inti).
-    let claims = jsonwebtoken::decode::<postren_core::middleware::JwtClaims>(
+    let claims = jsonwebtoken::decode::<edutren_core::middleware::JwtClaims>(
         platform_token,
         &jsonwebtoken::DecodingKey::from_secret(fx.state.config.jwt_access_secret.as_bytes()),
         &jsonwebtoken::Validation::default(),

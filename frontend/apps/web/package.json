@@ -20,16 +20,16 @@
     "env:generate": "varlock codegen"
   },
   "dependencies": {
-    "@postren/api-client": "workspace:*",
-    "@postren/i18n-terms": "workspace:*",
-    "@postren/schemas": "workspace:*",
-    "@postren/ui": "workspace:*",
+    "@edutren/api-client": "workspace:*",
+    "@edutren/i18n-terms": "workspace:*",
+    "@edutren/schemas": "workspace:*",
+    "@edutren/ui": "workspace:*",
     "@varlock/vite-integration": "1.5.6",
     "varlock": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@postren/config": "workspace:*",
+    "@edutren/config": "workspace:*",
     "@sveltejs/adapter-auto": "^10.0.0",
     "@sveltejs/adapter-node": "^6.0.7",
     "@sveltejs/kit": "^3.5.2",

@@ -5,9 +5,9 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
 };
 use serde::{Deserialize, Serialize};
@@ -301,7 +301,7 @@ pub async fn create_sale(
     } else {
         "CASH"
     };
-    postren_shared::journal::post_journal_in_tx(
+    edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
         scope_id,
@@ -309,12 +309,12 @@ pub async fn create_sale(
         id,
         &format!("Penjualan POS {sale_number}"),
         &[
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: debit_account,
                 debit_minor: total,
                 credit_minor: 0,
             },
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "REVENUE",
                 debit_minor: 0,
                 credit_minor: total,
@@ -569,7 +569,7 @@ pub async fn apply_void_decision(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    postren_shared::journal::reverse_source_journal_in_tx(
+    edutren_shared::journal::reverse_source_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
         scope_id,

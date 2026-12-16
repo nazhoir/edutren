@@ -1,5 +1,5 @@
 [package]
-name = "postren-authz-tests"
+name = "edutren-authz-tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ publish = false
 [dev-dependencies]
 axum.workspace = true
 jsonwebtoken.workspace = true
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tower.workspace = true

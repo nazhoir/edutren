@@ -2,8 +2,8 @@
 	// Setup awal instans — selaras dengan `/demo/setup`.
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
-	import { PostrenApiError } from "@postren/api-client";
-	import { setupSchema } from "@postren/schemas";
+	import { EdutrenApiError } from "@edutren/api-client";
+	import { setupSchema } from "@edutren/schemas";
 	import Banner from "../../lib/demo/ui/Banner.svelte";
 	import Button from "../../lib/demo/ui/Button.svelte";
 	import Icon from "../../lib/demo/ui/Icon.svelte";
@@ -65,7 +65,7 @@
 			await session.hydrate();
 			await goto("/onboarding");
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal terhubung ke server.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
 		} finally {
 			submitting = false;
 		}
@@ -73,11 +73,11 @@
 </script>
 
 <svelte:head>
-	<title>Penyiapan awal · Postren</title>
+	<title>Penyiapan awal · Edutren</title>
 </svelte:head>
 
 <div class="mx-auto max-w-2xl px-4 py-10">
-	<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+	<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
 	<ol class="mt-6 grid grid-cols-4 gap-1.5 text-xs" aria-label="Langkah penyiapan">
 		{#each STEPS as s, i}
 			<li

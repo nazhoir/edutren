@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row};
 use uuid::Uuid;
@@ -31,7 +31,7 @@ pub async fn portal_catalog(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
     // Katalog bukan data pribadi, tetapi tetap hanya untuk konteks portal.
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(b) AS row
@@ -398,7 +398,7 @@ pub async fn borrow(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
-        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
             .ok_or_else(|| {
                 AppError::not_found(
@@ -406,10 +406,10 @@ pub async fn borrow(
                     "Siswa tidak ditemukan pada ruang kerja ini.",
                 )
             })?;
-    postren_core::people::assert_role(
+    edutren_core::people::assert_role(
         &state.pool,
         person_id,
-        postren_core::people::PersonRole::Student,
+        edutren_core::people::PersonRole::Student,
         scope_type,
         scope_id,
     )
@@ -667,7 +667,7 @@ pub async fn log_read(
         }
     }
     let person_id =
-        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
             .ok_or_else(|| {
                 AppError::not_found(

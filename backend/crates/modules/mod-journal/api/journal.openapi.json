@@ -33,7 +33,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.read",
+        "x-edutren-permission": "journal.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.write",
+        "x-edutren-permission": "journal.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.read",
+        "x-edutren-permission": "journal.read",
         "security": [
           {
             "bearer_auth": []
@@ -119,7 +119,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -134,7 +134,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.write",
+        "x-edutren-permission": "journal.write",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.read",
+        "x-edutren-permission": "journal.read",
         "security": [
           {
             "bearer_auth": []
@@ -177,7 +177,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -192,7 +192,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.write",
+        "x-edutren-permission": "journal.write",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.read",
+        "x-edutren-permission": "journal.read",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.read",
+        "x-edutren-permission": "journal.read",
         "security": [
           {
             "bearer_auth": []
@@ -265,7 +265,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -280,7 +280,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.write",
+        "x-edutren-permission": "journal.write",
         "security": [
           {
             "bearer_auth": []
@@ -295,7 +295,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -310,7 +310,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.write",
+        "x-edutren-permission": "journal.write",
         "security": [
           {
             "bearer_auth": []
@@ -325,7 +325,7 @@
         "tags": [
           "journal"
         ],
-        "x-postren-module": "journal",
+        "x-edutren-module": "journal",
         "responses": {
           "200": {
             "description": "OK"
@@ -340,7 +340,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "journal.approve",
+        "x-edutren-permission": "journal.approve",
         "security": [
           {
             "bearer_auth": []
@@ -349,7 +349,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "journal",
     "version": "0.1.0"
   }

@@ -2,7 +2,7 @@
 	// Halaman detail satu baris: seluruh kolom bertipe, tab anak (baris turunan yang
 	// menunjuk baris induk), serta aksi alur kerja yang endpoint-nya benar-benar ada.
 	import { page } from "$app/state";
-	import { ErrorState, LoadingState } from "@postren/ui";
+	import { ErrorState, LoadingState } from "@edutren/ui";
 	import { session } from "#lib";
 	import ActionDialog from "./ActionDialog.svelte";
 	import { actionsFor, actionsForRow, type RowAction } from "./actions";
@@ -248,7 +248,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · {mod?.label ?? "Modul"} · Postren</title>
+	<title>{title} · {mod?.label ?? "Modul"} · Edutren</title>
 </svelte:head>
 
 {#if !mod || !view}

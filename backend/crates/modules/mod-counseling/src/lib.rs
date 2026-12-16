@@ -6,14 +6,14 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{
+use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, role_grants,
 };
-use postren_core::{
+use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
-use postren_shared::audit::{AuditEntry, AuditRecorder};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::audit::{AuditEntry, AuditRecorder};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, Row as SqlxRow};
@@ -52,7 +52,7 @@ pub async fn create_my_request(
     Json(req): Json<MyRequestInput>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let student_id = auth.current_student(&state.pool).await?;
     let topic = req.topic.trim();
     if topic.is_empty() {
@@ -95,8 +95,8 @@ pub async fn portal_requests(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -106,7 +106,7 @@ pub async fn portal_requests(
             WHERE r.scope_type = $1 AND r.scope_id = $2 AND {}
             ORDER BY r.created_at DESC LIMIT 100
             "#,
-            postren_core::portal_self::owned_person("r")
+            edutren_core::portal_self::owned_person("r")
         ),
     )
     .await
@@ -163,7 +163,7 @@ async fn require_student(
     scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<(), AppError> {
-    if postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
+    if edutren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
     {
         return Ok(());
     }
@@ -268,7 +268,7 @@ pub async fn create_session(
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     if let Some(employee_id) = req.counselor_employee_id {
         let found =
-            postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, employee_id)
+            edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, employee_id)
                 .await?;
         if !found {
             return Err(AppError::not_found(

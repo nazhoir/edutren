@@ -4,14 +4,14 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::{AuthContext, ContextScopeType},
     registry::ScopeType,
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -47,8 +47,8 @@ pub async fn portal_points(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -58,7 +58,7 @@ pub async fn portal_points(
             WHERE p.scope_type = $1 AND p.scope_id = $2 AND {}
             ORDER BY p.recorded_on DESC LIMIT 200
             "#,
-            postren_core::portal_self::owned_person("p")
+            edutren_core::portal_self::owned_person("p")
         ),
     )
     .await
@@ -133,7 +133,7 @@ async fn require_student(
     scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<(), AppError> {
-    if postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
+    if edutren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
     {
         return Ok(());
     }
@@ -401,7 +401,7 @@ pub async fn create_extracurricular(
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(coach) = req.coach_employee_id
-        && !postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, coach)
+        && !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, coach)
             .await?
     {
         return Err(AppError::not_found(

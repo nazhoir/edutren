@@ -3,13 +3,13 @@
 Sumber: `CREATE TABLE` dan `ALTER TABLE ... ADD COLUMN` di migrasi (sumber kebenaran).
 `module_facts.json` tidak memuat semua tabel (mis. ppdb_*, pos_*), jadi tidak dipakai.
 
-Keluaran: backend/crates/postren-core/src/writable_columns.rs
+Keluaran: backend/crates/edutren-core/src/writable_columns.rs
 """
 import glob
 import re
 
 MIGRATIONS = sorted(glob.glob('backend/migrations/*.sql'))
-OUT = 'backend/crates/postren-core/src/writable_columns.rs'
+OUT = 'backend/crates/edutren-core/src/writable_columns.rs'
 
 SYSTEM = {'id', 'scope_type', 'scope_id', 'created_at', 'updated_at'}
 DENY_NAMES = {

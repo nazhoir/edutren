@@ -2,13 +2,13 @@
 //!
 //! Perubahan data master lewat `/api/v1/rows` dapat ditahan menjadi permintaan
 //! persetujuan (`mod_approval_policies`, balasan `202`). Saat permintaan itu disetujui,
-//! payload asli diterapkan lewat [`postren_core::generic_crud::apply_staged_change`] —
+//! payload asli diterapkan lewat [`edutren_core::generic_crud::apply_staged_change`] —
 //! logika allowlist dan audit tetap satu tempat di inti. Modul ini hanya menjadi
 //! penghubung supaya inti tidak bergantung pada `mod-approvals` (GUIDELINE §5.4).
-use postren_core::{
+use edutren_core::{
     generic_crud::apply_staged_change as apply_change, middleware::AuthContext, state::AppState,
 };
-use postren_shared::AppError;
+use edutren_shared::AppError;
 use uuid::Uuid;
 
 /// Terapkan perubahan yang ditahan: `action` = `create`/`edit`/`delete`.

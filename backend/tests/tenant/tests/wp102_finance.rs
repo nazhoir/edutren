@@ -9,13 +9,13 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, Request, StatusCode},
 };
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::scheduler::jobs;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::AppError;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::scheduler::jobs;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::AppError;
 use ring::hmac;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -226,12 +226,12 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
 
     let source_id = Uuid::now_v7();
     let lines = [
-        postren_shared::journal::JournalEntryLine {
+        edutren_shared::journal::JournalEntryLine {
             mapping_key: "CASH",
             debit_minor: 120_000,
             credit_minor: 0,
         },
-        postren_shared::journal::JournalEntryLine {
+        edutren_shared::journal::JournalEntryLine {
             mapping_key: "REVENUE",
             debit_minor: 0,
             credit_minor: 120_000,
@@ -239,11 +239,11 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
     ];
     let mut tx = tenant::scope(
         tenant_for(scope),
-        postren_core::db::begin_tenant_tx(&pool, None, Some(scope)),
+        edutren_core::db::begin_tenant_tx(&pool, None, Some(scope)),
     )
     .await
     .expect("transaksi");
-    let first = postren_shared::journal::post_journal_in_tx(
+    let first = edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         "INSTITUTION",
         scope,
@@ -255,7 +255,7 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
     .await
     .expect("jurnal pertama")
     .expect("jurnal terbentuk");
-    let again = postren_shared::journal::post_journal_in_tx(
+    let again = edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         "INSTITUTION",
         scope,
@@ -271,7 +271,7 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
         Some(first),
         "sumber sama harus mengembalikan jurnal yang sama"
     );
-    let missing = postren_shared::journal::post_journal_in_tx(
+    let missing = edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         "INSTITUTION",
         scope,
@@ -279,12 +279,12 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
         Uuid::now_v7(),
         "Tanpa pemetaan",
         &[
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "CASH",
                 debit_minor: 10_000,
                 credit_minor: 0,
             },
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "TAX_PAYABLE",
                 debit_minor: 0,
                 credit_minor: 10_000,
@@ -309,11 +309,11 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
 
     let mut tx = tenant::scope(
         tenant_for(scope),
-        postren_core::db::begin_tenant_tx(&pool, None, Some(scope)),
+        edutren_core::db::begin_tenant_tx(&pool, None, Some(scope)),
     )
     .await
     .expect("transaksi balik");
-    let reversal = postren_shared::journal::reverse_source_journal_in_tx(
+    let reversal = edutren_shared::journal::reverse_source_journal_in_tx(
         &mut tx,
         "INSTITUTION",
         scope,
@@ -324,7 +324,7 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
     .await
     .expect("jurnal balik")
     .expect("jurnal balik terbentuk");
-    let second = postren_shared::journal::reverse_source_journal_in_tx(
+    let second = edutren_shared::journal::reverse_source_journal_in_tx(
         &mut tx,
         "INSTITUTION",
         scope,
@@ -575,8 +575,8 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     let user = insert_user(&pool).await;
     let secret = b"rahasia-uji-wp102";
     unsafe {
-        std::env::set_var("POSTREN_PAYMENT_GATEWAY_SECRET", "rahasia-uji-wp102");
-        std::env::set_var("POSTREN_PAYMENT_GATEWAY_PROVIDER", "uji");
+        std::env::set_var("EDUTREN_PAYMENT_GATEWAY_SECRET", "rahasia-uji-wp102");
+        std::env::set_var("EDUTREN_PAYMENT_GATEWAY_PROVIDER", "uji");
     }
     let invoice = tenant::scope(bypass(), async {
         let student = insert_student(&pool, scope).await;
@@ -740,8 +740,8 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     assert_eq!(old_status, "EXPIRED");
     assert_eq!(fresh_status, "PENDING");
     unsafe {
-        std::env::remove_var("POSTREN_PAYMENT_GATEWAY_SECRET");
-        std::env::remove_var("POSTREN_PAYMENT_GATEWAY_PROVIDER");
+        std::env::remove_var("EDUTREN_PAYMENT_GATEWAY_SECRET");
+        std::env::remove_var("EDUTREN_PAYMENT_GATEWAY_PROVIDER");
     }
 }
 

@@ -15,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>Situs Publik · Postren</title>
+	<title>Situs Publik · Edutren</title>
 </svelte:head>
 
 <div class="flex min-h-svh flex-col bg-slate-50 text-slate-900">
@@ -24,7 +24,7 @@
 			<a href="/public" class="flex items-center gap-2.5">
 				<span class="grid size-9 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white">P</span>
 				<span class="leading-tight">
-					<span class="block font-semibold text-slate-900">Postren</span>
+					<span class="block font-semibold text-slate-900">Edutren</span>
 					<span class="block text-xs text-slate-500">Portal Publik Lembaga</span>
 				</span>
 			</a>
@@ -73,7 +73,7 @@
 	<footer class="border-t border-slate-200 bg-white">
 		<div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm text-slate-600 sm:grid-cols-3">
 			<div>
-				<p class="font-semibold text-slate-900">Postren</p>
+				<p class="font-semibold text-slate-900">Edutren</p>
 				<p class="mt-1">Platform ERP modular untuk yayasan dan lembaga pendidikan.</p>
 			</div>
 			<div>

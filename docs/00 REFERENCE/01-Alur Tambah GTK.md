@@ -1,6 +1,6 @@
 # Alur Penambahan dan Penugasan GTK (Guru, Dosen, Ustadz, Instruktur, & Tenaga Kependidikan)
 
-Dokumen ini menjadi acuan standar proses penambahan sumber daya manusia pendidik dan tenaga kependidikan (selanjutnya disebut GTK) pada platform Postren, baik untuk skenario Yayasan Terkelola, Yayasan Mode Afiliasi, maupun Lembaga Mandiri.
+Dokumen ini menjadi acuan standar proses penambahan sumber daya manusia pendidik dan tenaga kependidikan (selanjutnya disebut GTK) pada platform Edutren, baik untuk skenario Yayasan Terkelola, Yayasan Mode Afiliasi, maupun Lembaga Mandiri.
 
 ---
 

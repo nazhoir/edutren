@@ -17,10 +17,10 @@ Tugas: T-060, T-061, T-062, T-063
 ### T-060 — cookie sesi dari server
 
 - `frontend/apps/web/src/routes/api/[...path]/+server.ts`:
-  - Menyisipkan `Authorization: Bearer` dari cookie `postren_access_token`.
+  - Menyisipkan `Authorization: Bearer` dari cookie `edutren_access_token`.
   - Untuk `auth/login`, `auth/refresh`, `auth/switch-context`, `auth/activate`,
-    `auth/register`, dan `setup`: memasang `postren_access_token` (15 menit) dan
-    `postren_refresh_token` (30 hari) sebagai cookie `HttpOnly; SameSite=Lax;
+    `auth/register`, dan `setup`: memasang `edutren_access_token` (15 menit) dan
+    `edutren_refresh_token` (30 hari) sebagai cookie `HttpOnly; SameSite=Lax;
     Secure` (bila HTTPS), lalu mengosongkan token di body respons.
   - `auth/logout`: menghapus kedua cookie. `Domain` diambil dari
     `GET /api/v1/public/domain-cookie?host=…` sehingga mode subdomain tetap jalan.
@@ -76,10 +76,10 @@ cargo clippy --workspace --all-targets -- -D warnings → 0
 cargo test --workspace -j 1                         → 151 passed, 0 failed (120 suite)
 bun run check-types                                 → 0 error (5 paket)
 bun run build                                       → 0
-APP_MODE=migrate cargo run --quiet --bin postren-server → 39 migrasi
+APP_MODE=migrate cargo run --quiet --bin edutren-server → 39 migrasi
 ```
 
-Verifikasi database `postren_dev`:
+Verifikasi database `edutren_dev`:
 
 ```
 SELECT count(*) FROM _sqlx_migrations;                       → 39

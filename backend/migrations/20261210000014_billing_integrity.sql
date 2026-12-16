@@ -23,7 +23,7 @@ ALTER TABLE mod_invoice_payments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_invoice_payments ON mod_invoice_payments
     USING (EXISTS (SELECT 1 FROM mod_invoices p
                    WHERE p.id = mod_invoice_payments.invoice_id
-                     AND postren_scope_allowed(p.scope_type, p.scope_id)));
+                     AND edutren_scope_allowed(p.scope_type, p.scope_id)));
 
 -- T-043: pembatalan (VOID) dan credit note sebagai satu entitas penyesuaian yang
 -- menunggu approval sebelum berlaku.
@@ -61,7 +61,7 @@ ALTER TABLE mod_invoice_adjustments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_invoice_adjustments ON mod_invoice_adjustments
     USING (EXISTS (SELECT 1 FROM mod_invoices p
                    WHERE p.id = mod_invoice_adjustments.invoice_id
-                     AND postren_scope_allowed(p.scope_type, p.scope_id)));
+                     AND edutren_scope_allowed(p.scope_type, p.scope_id)));
 
 -- T-033: klaim yang sudah masuk slip gaji tidak boleh dibayar manual lagi.
 ALTER TABLE mod_expense_claims DROP CONSTRAINT IF EXISTS mod_expense_claims_status_check;
@@ -87,4 +87,4 @@ ALTER TABLE mod_wallet_mandates FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_wallet_mandates ON mod_wallet_mandates
     USING (EXISTS (SELECT 1 FROM mod_wallets p
                    WHERE p.id = mod_wallet_mandates.wallet_id
-                     AND postren_scope_allowed(p.scope_type, p.scope_id)));
+                     AND edutren_scope_allowed(p.scope_type, p.scope_id)));

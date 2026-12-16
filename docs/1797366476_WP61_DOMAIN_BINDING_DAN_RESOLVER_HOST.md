@@ -11,7 +11,7 @@ Migrasi `20261210000063_domain_bindings.sql`:
 
 | Kolom | Isi |
 |---|---|
-| `scope_type`, `scope_id` | ruang kerja pemilik binding (RLS + FORCE + `postren_scope_allowed`) |
+| `scope_type`, `scope_id` | ruang kerja pemilik binding (RLS + FORCE + `edutren_scope_allowed`) |
 | `target_type`, `target_code` | `WORKSPACE` (kode NULL) / `GROUP` / `MODULE` |
 | `hostname`, `path_prefix` | unik global per `(hostname, path_prefix)` |
 | `kind` | `PLATFORM_SUBDOMAIN` (dibuat dari pola `/domains`) atau `CUSTOM` (domain milik lembaga) |
@@ -36,7 +36,7 @@ Semua aksi tulis memakai `ensure_admin` (Admin ruang kerja/Superadmin), scope da
 
 ## 3. Resolver Host dan validasi token (T-231)
 
-`postren_core::domains::lookup(pool, host, path)`:
+`edutren_core::domains::lookup(pool, host, path)`:
 
 ```sql
 WHERE hostname = $1 AND verification_status = 'VERIFIED'
@@ -52,25 +52,25 @@ ORDER BY length(path_prefix) DESC,
 
 ## 4. Verifikasi domain dan TLS (T-232)
 
-- Token `postren-verify-<uuid>`; bukti kontrol lewat TXT `_postren-verify.<host>` = token, atau CNAME `_postren-verify.<host>` → `<token>.<tujuan>`.
-- Pemeriksaan DNS memakai DNS-over-HTTPS (`POSTREN_DOH_RESOLVER`, bawaan `https://cloudflare-dns.com/dns-query`, timeout 5 dtk) agar bekerja di belakang NAT/container. Fungsi pencocokan TXT/CNAME murni dan diuji unit.
-- `domain_ask` (tanpa sesi) memakai `tls_allowed`: `verification_status = 'VERIFIED'` dan `tls_status <> 'FAILED'`. Setelah proxy menerbitkan sertifikat, `POST /api/v1/internal/domain-tls` (`{"domain","status":"ACTIVE"|"FAILED"}`) menulis `tls_status` sehingga UI tidak tertinggal `PENDING`; dilindungi kunci bersama `POSTREN_PROXY_SECRET` (kosong = 403, salah = 401, perbandingan waktu tetap), hanya untuk hostname `VERIFIED`, dan dicatat di `core_audit_logs` sebagai `DOMAIN_TLS_STATUS_UPDATED` dengan `actor_user_id` NULL (aktor = proxy).
+- Token `edutren-verify-<uuid>`; bukti kontrol lewat TXT `_edutren-verify.<host>` = token, atau CNAME `_edutren-verify.<host>` → `<token>.<tujuan>`.
+- Pemeriksaan DNS memakai DNS-over-HTTPS (`EDUTREN_DOH_RESOLVER`, bawaan `https://cloudflare-dns.com/dns-query`, timeout 5 dtk) agar bekerja di belakang NAT/container. Fungsi pencocokan TXT/CNAME murni dan diuji unit.
+- `domain_ask` (tanpa sesi) memakai `tls_allowed`: `verification_status = 'VERIFIED'` dan `tls_status <> 'FAILED'`. Setelah proxy menerbitkan sertifikat, `POST /api/v1/internal/domain-tls` (`{"domain","status":"ACTIVE"|"FAILED"}`) menulis `tls_status` sehingga UI tidak tertinggal `PENDING`; dilindungi kunci bersama `EDUTREN_PROXY_SECRET` (kosong = 403, salah = 401, perbandingan waktu tetap), hanya untuk hostname `VERIFIED`, dan dicatat di `core_audit_logs` sebagai `DOMAIN_TLS_STATUS_UPDATED` dengan `actor_user_id` NULL (aktor = proxy).
 - Dokumentasi Caddy `on_demand_tls.ask` ditambahkan di `docs/07-deployment/deployment-guide.md` §1.5.
 
 ## 5. Uji dan gerbang
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-core --lib -j 1` | **81 lulus** (6 uji baru: path/domain/label, TXT/CNAME, permits, kunci proxy) |
-| `cargo test -p postren-tenant-tests --test domain_bindings -- --test-threads=1` | **5 lulus** (baru) |
-| `cargo clippy -p postren-core -p postren-server --all-targets -j 1 -- -D warnings` | 0 |
+| `cargo test -p edutren-core --lib -j 1` | **81 lulus** (6 uji baru: path/domain/label, TXT/CNAME, permits, kunci proxy) |
+| `cargo test -p edutren-tenant-tests --test domain_bindings -- --test-threads=1` | **5 lulus** (baru) |
+| `cargo clippy -p edutren-core -p edutren-server --all-targets -j 1 -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | 0 |
 | `python tools/analysis/db_lint.py` | OK |
 | `python tools/analysis/scope_lint.py` | OK |
 | `python tools/analysis/check_endpoint_guards.py` | 200/200 tulis, 177/177 baca |
 | `python tools/analysis/check_plan.py` | 129/129 tugas, 46 WP |
 | `bun run check-types` (frontend) | 5 paket lulus, 0 error/0 warning |
-| `cargo clippy -p postren-core -p postren-tenant-tests -p postren-server --all-targets -j 1 -- -D warnings` | 0 |
+| `cargo clippy -p edutren-core -p edutren-tenant-tests -p edutren-server --all-targets -j 1 -- -D warnings` | 0 |
 
 Uji DB `domain_bindings.rs`:
 

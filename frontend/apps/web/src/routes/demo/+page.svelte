@@ -18,13 +18,13 @@
 	]);
 </script>
 
-<svelte:head><title>Postren — UI demo</title></svelte:head>
+<svelte:head><title>Edutren — UI demo</title></svelte:head>
 
 <div class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-	<p class="text-sm font-semibold text-teal-800">Postren · UI lengkap (data contoh)</p>
+	<p class="text-sm font-semibold text-teal-800">Edutren · UI lengkap (data contoh)</p>
 	<h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Pilih sudut pandang</h1>
 	<p class="mt-3 max-w-3xl text-sm text-slate-600">
-		Seluruh layar berjalan di peramban dengan data contoh fiktif, tanpa panggilan ke server. Nama kolom dan status mengikuti database Postren
+		Seluruh layar berjalan di peramban dengan data contoh fiktif, tanpa panggilan ke server. Nama kolom dan status mengikuti database Edutren
 		sehingga layar ini bisa dihubungkan ke API tanpa mengubah tampilan. Gunakan tombol <strong>Demo</strong> di pojok kanan bawah untuk mengganti peran,
 		jenis lembaga, dan memaksa kondisi (memuat, kosong, galat, tanpa izin, luring, modul nonaktif).
 	</p>

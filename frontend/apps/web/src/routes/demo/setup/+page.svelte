@@ -36,7 +36,7 @@
 		if (step === 1 && !kind) e.kind = "Pilih bentuk ruang kerja.";
 		if (step === 2) {
 			if (!identity.name.trim()) e.iname = "Nama wajib diisi.";
-			if (identity.tokenState !== "valid") e.token = kind === "YAYASAN" ? "Token lisensi Postren wajib dan harus terverifikasi." : "Isi token Postren atau token integrasi Yayasan, lalu verifikasi.";
+			if (identity.tokenState !== "valid") e.token = kind === "YAYASAN" ? "Token lisensi Edutren wajib dan harus terverifikasi." : "Isi token Edutren atau token integrasi Yayasan, lalu verifikasi.";
 		}
 		if (step === 3 && modules.length === 0) e.modules = "Pilih minimal satu modul.";
 		errors = e;
@@ -57,10 +57,10 @@
 	}
 </script>
 
-<svelte:head><title>Setup · Postren (demo)</title></svelte:head>
+<svelte:head><title>Setup · Edutren (demo)</title></svelte:head>
 
 <div class="mx-auto max-w-3xl px-4 py-10">
-	<a href="/demo" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+	<a href="/demo" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
 	<ol class="mt-6 grid grid-cols-6 gap-1 text-[11px]" aria-label="Langkah setup">{#each STEPS as s, i}<li class="rounded px-1 py-2 text-center {step === i ? 'bg-teal-700 font-semibold text-white' : step > i ? 'bg-teal-50 text-teal-900' : 'bg-slate-100 text-slate-500'}" aria-current={step === i ? "step" : undefined}>{s}</li>{/each}</ol>
 	<section class="mt-5 rounded-xl border border-slate-200 bg-white p-6">
 		{#if step === 0}
@@ -85,7 +85,7 @@
 			<div class="mt-4 space-y-3">
 				<label class="block text-sm"><span class="mb-1 block font-medium">Nama</span><input bind:value={identity.name} class="min-h-11 w-full rounded-md border px-3 {errors.iname ? 'border-rose-400' : 'border-slate-300'}" />{#if errors.iname}<span class="text-xs text-rose-700">{errors.iname}</span>{/if}</label>
 				{#if kind === "LEMBAGA"}<label class="block text-sm"><span class="mb-1 block font-medium">Jenis lembaga</span><select bind:value={identity.category} class="min-h-11 w-full rounded-md border border-slate-300 px-3"><option value="FORMAL">Sekolah formal</option><option value="PESANTREN">Pesantren / diniyah</option><option value="NON_FORMAL">Kursus / non-formal</option><option value="HIGHER_ED">Perguruan tinggi</option></select></label>{/if}
-				<label class="block text-sm"><span class="mb-1 block font-medium">{kind === "YAYASAN" ? "Token lisensi Postren" : "Token Postren atau token integrasi Yayasan"}</span>
+				<label class="block text-sm"><span class="mb-1 block font-medium">{kind === "YAYASAN" ? "Token lisensi Edutren" : "Token Edutren atau token integrasi Yayasan"}</span>
 					<span class="flex gap-2"><input bind:value={identity.token} oninput={() => (identity = { ...identity, tokenState: "idle" })} placeholder={kind === "YAYASAN" ? "PSTR-XXXX-XXXX-XXXX" : "PSTR-… atau pyr_yayasan.or.id|…"} class="min-h-11 w-full rounded-md border px-3 font-mono {errors.token ? 'border-rose-400' : 'border-slate-300'}" /><Button loading={identity.tokenState === "checking"} onclick={checkToken}>Verifikasi</Button></span>
 				</label>
 				{#if identity.tokenState === "valid"}<Banner tone="success">Token valid{identity.token.startsWith("pyr_") ? " · terhubung ke Yayasan (afiliasi)" : ""}.</Banner>{:else if identity.tokenState === "invalid"}<Banner tone="danger">Token tidak dikenali (TOKEN_INVALID). Contoh valid: PSTR-1234-5678-9ABC atau pyr_alhikmah.or.id|rahasia.</Banner>{:else if errors.token}<p class="text-xs text-rose-700">{errors.token}</p>{/if}

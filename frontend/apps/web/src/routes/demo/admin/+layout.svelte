@@ -23,7 +23,7 @@
 	}
 </script>
 
-<svelte:head><title>Admin · Postren (demo)</title></svelte:head>
+<svelte:head><title>Admin · Edutren (demo)</title></svelte:head>
 
 <AppShell areaLabel="Admin" workspace={FOUNDATION.name} unit={demo.unitName} {nav} user={{ name: String(user?.display_name ?? "Admin"), role: demo.roleLabel }} profileHref="/demo/admin/profile" notificationsHref="/demo/admin/notifications" notificationCount={unread}>
 	{#snippet switcher()}

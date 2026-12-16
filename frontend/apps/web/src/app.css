@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@postren/ui/tokens.css";
+@import "@edutren/ui/tokens.css";
 
 @layer base {
 	html {

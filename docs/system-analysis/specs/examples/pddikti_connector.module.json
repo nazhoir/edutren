@@ -6,7 +6,7 @@
   "summary": { "id": "Sinkronisasi Neo Feeder PDDIKTI / EMIS Pendis", "en": "Neo Feeder / EMIS Pendis synchronization" },
   "version": "1.0.0",
   "kind": "connector",
-  "publisher": "postren",
+  "publisher": "edutren",
   "trust_tier": 0,
   "category": "higher_education",
   "applies_to": {
@@ -29,7 +29,7 @@
     "api_prefix": "pddikti",
     "health": "/health/ready",
     "binary": {
-      "name": "postren-mod-pddikti",
+      "name": "edutren-mod-pddikti",
       "targets": [ { "os": "linux", "arch": "x86_64", "libc": "gnu", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" } ]
     }
   },

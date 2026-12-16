@@ -31,7 +31,7 @@
 			for (const s of chosen) {
 				const old = cardOf(s);
 				if (old) db.update("mod_id_cards", old.id, { status: "REVOKED" });
-				db.insert("mod_id_cards", { template_id: old?.template_id ?? null, person_id: s.id, holder_name: s.full_name, card_uid: old?.card_uid ?? null, qr_payload: `POSTREN:STUDENT:${s.id.slice(0, 8)}`, status: "ACTIVE", issued_at: new Date().toISOString(), card_version: Number(old?.card_version ?? 0) + 1, valid_until: "2027-07-31" });
+				db.insert("mod_id_cards", { template_id: old?.template_id ?? null, person_id: s.id, holder_name: s.full_name, card_uid: old?.card_uid ?? null, qr_payload: `EDUTREN:STUDENT:${s.id.slice(0, 8)}`, status: "ACTIVE", issued_at: new Date().toISOString(), card_version: Number(old?.card_version ?? 0) + 1, valid_until: "2027-07-31" });
 			}
 			return chosen.length;
 		}, { success: (n) => `${n} kartu versi baru diterbitkan; versi lama dicabut.` });
@@ -63,7 +63,7 @@
 			<section class="rounded-lg border border-slate-200 bg-slate-100 p-4">
 				{#if chosen.length}
 					<div class="grid justify-items-center gap-4 sm:grid-cols-2">
-						{#each chosen.slice(0, 8) as s (s.id)}<IdCard name={String(s.full_name)} role={demo.terms.student} idNumber="NIS {s.nis} · NISN {s.nisn}" {side} validUntil="2027-07-31" qr="POSTREN:STUDENT:{s.id.slice(0, 8)}" scale={0.9} />{/each}
+						{#each chosen.slice(0, 8) as s (s.id)}<IdCard name={String(s.full_name)} role={demo.terms.student} idNumber="NIS {s.nis} · NISN {s.nisn}" {side} validUntil="2027-07-31" qr="EDUTREN:STUDENT:{s.id.slice(0, 8)}" scale={0.9} />{/each}
 					</div>
 					{#if chosen.length > 8}<p class="mt-3 text-center text-xs text-slate-600">Pratinjau halaman 1 dari {Math.ceil(chosen.length / 8)}.</p>{/if}
 				{:else}

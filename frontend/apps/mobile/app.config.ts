@@ -9,7 +9,7 @@ const DEFAULT_SPLASH = "./assets/splash.png";
 
 function packageId(slug: string, override: string | undefined): string {
   if (override && override.trim()) return override.trim();
-  return `id.postren.${slug.replace(/[^a-z0-9]/g, "")}.mobile`;
+  return `id.edutren.${slug.replace(/[^a-z0-9]/g, "")}.mobile`;
 }
 
 // Project ID EAS dipakai untuk URL OTA; tanpa itu expo-updates memakai bundel di perangkat.
@@ -112,7 +112,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   }
 
   const appName = (process.env.BRAND_APP_NAME?.trim() || base.expo.name).slice(0, 30);
-  const scheme = `postren-${slug}`;
+  const scheme = `edutren-${slug}`;
   const icon = process.env.BRAND_ICON_PATH?.trim();
   const splash = process.env.BRAND_SPLASH_PATH?.trim() || DEFAULT_SPLASH;
   const primaryColor = process.env.BRAND_PRIMARY_COLOR?.trim() || DEFAULT_PRIMARY_COLOR;
@@ -122,7 +122,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...base.expo,
       ...config,
       name: appName,
-      slug: `postren-${slug}`,
+      slug: `edutren-${slug}`,
       scheme,
       version: base.expo.version,
       icon: icon || undefined,

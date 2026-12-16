@@ -1,5 +1,5 @@
 {
-  "name": "postren",
+  "name": "edutren",
   "private": true,
   "workspaces": {
     "packages": [
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@postren/config": "workspace:*",
+    "@edutren/config": "workspace:*",
     "@types/node": "^26.6.11",
     "turbo": "^2.11.14",
     "typescript": "catalog:",

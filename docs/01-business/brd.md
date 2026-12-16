@@ -1,6 +1,6 @@
-# Business Requirements Document (BRD) - Postren
+# Business Requirements Document (BRD) - Edutren
 
-**Nama Produk:** Postren  
+**Nama Produk:** Edutren  
 **Versi Dokumen:** 2.0 (Arsitektur Modular ERP + Pendidikan)  
 **Tanggal Pembaruan:** 2 Desember 2026  
 **Status:** Disetujui untuk Perancangan Teknis  
@@ -22,16 +22,16 @@ Pengelolaan tersebut umumnya terhambat oleh lima masalah struktural:
 
 ## 2. Visi & Tujuan Bisnis
 
-Postren adalah **Platform ERP & Manajemen Pendidikan Modular (ala Odoo)** yang dirancang khusus untuk ekosistem **Yayasan** dan **Lembaga Pendidikan** (Formal, Kepesantrenan, Kursus/Non-Formal, dan Perguruan Tinggi/Ma'had Aly).
+Edutren adalah **Platform ERP & Manajemen Pendidikan Modular (ala Odoo)** yang dirancang khusus untuk ekosistem **Yayasan** dan **Lembaga Pendidikan** (Formal, Kepesantrenan, Kursus/Non-Formal, dan Perguruan Tinggi/Ma'had Aly).
 
-Sasaran utama bisnis Postren meliputi:
+Sasaran utama bisnis Edutren meliputi:
 1. **Arsitektur Pilih-Sesuai-Kebutuhan (*Modular Apps*):** Setiap Yayasan atau Lembaga dapat memulai dari 1-2 modul yang paling dibutuhkan hari ini, lalu mengaktifkan modul lainnya kapan saja seiring pertumbuhan organisasi, di mana setiap modul yang dipasang langsung saling terhubung tanpa integrasi manual.
 2. **Fleksibilitas Organisasi Yayasan & Lembaga:** Mendukung penuh Lembaga Mandiri (`STANDALONE`), Lembaga Terkelola Yayasan (`MANAGED`), serta Lembaga Otonom Berjejaring (`AFFILIATED`).
 3. **Model Monetisasi Berjenjang yang Rendah Hambatan Masuk:** Menggratiskan antarmuka **Desktop Web Browser** untuk skema *One-App-Free* / modul dasar guna mendorong adopsi masif, kemudian memonetisasi penambahan multi-modul ERP di Cloud, langganan **Aplikasi Mobile Native (Android & iOS)**, serta layanan **Custom Branding (White-Label) Mobile App** bagi Yayasan/Lembaga.
 
 ---
 
-## 3. Katalog Ekosistem Modul Postren (Modular App Suite)
+## 3. Katalog Ekosistem Modul Edutren (Modular App Suite)
 
 Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri; kode aktual memiliki 34 kode modul dalam 33 crate `mod-*` (lihat [`docs/system-analysis/01-module-catalog.md`](../system-analysis/01-module-catalog.md)).
 
@@ -83,7 +83,7 @@ Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun apl
 
 ## 4. Model Organisasi Yayasan-Lembaga & Empat Rumpun Pendidikan
 
-Postren mempertahankan pemisahan fleksibel antara **Yayasan (`Foundation`)** dan **Lembaga (`Institution`)**:
+Edutren mempertahankan pemisahan fleksibel antara **Yayasan (`Foundation`)** dan **Lembaga (`Institution`)**:
 - **Mandiri (`STANDALONE`):** Lembaga berdiri sendiri tanpa Yayasan; seluruh persetujuan (*Approvals*, SK *Employees*, dan *Accounting*) dikelola mandiri di dalam Lembaga.
 - **Terkelola (`MANAGED`):** Lembaga berada di bawah tata kelola Yayasan; pengangkatan GTK melalui persetujuan & SK Yayasan, mendukung *Single Invoice* lintas unit, pengajuan RAB, dan konsolidasi *Accounting* tingkat Yayasan.
 - **Afiliasi / Penghubung (`AFFILIATED`):** Lembaga otonom penuh secara keuangan dan kepegawaian, sementara Yayasan berfungsi sebagai penghubung jejaring antar-lembaga (rujukan profil induk NIK dan mutasi lanjut jenjang).
@@ -94,7 +94,7 @@ Setiap Lembaga juga memilih preset rumpun (**Formal**, **Kepesantrenan & Diniyah
 
 ## 5. Model Lisensi, Harga Modul, & Monetisasi Antarmuka (UI)
 
-Postren menerapkan struktur komersial **Mirip Odoo (Freemium Modular)** yang dipadukan dengan monetisasi platform antarmuka pengguna:
+Edutren menerapkan struktur komersial **Mirip Odoo (Freemium Modular)** yang dipadukan dengan monetisasi platform antarmuka pengguna:
 
 ```mermaid
 flowchart TB
@@ -104,7 +104,7 @@ flowchart TB
     end
 
     subgraph MobileUI["Antarmuka Mobile Native (Android & iOS): BERBAYAR"]
-        StdApp["Aplikasi Resmi Postren Mobile (Play Store & App Store)\nLangganan Akses Mobile untuk Guru/Staf, Siswa, & Wali"]
+        StdApp["Aplikasi Resmi Edutren Mobile (Play Store & App Store)\nLangganan Akses Mobile untuk Guru/Staf, Siswa, & Wali"]
         WhiteLabel["Add-on Custom Branding Mobile App (White-Label)\nBiaya Tambahan Setup + Pemeliharaan Aplikasi Beridentitas Yayasan/Lembaga"]
     end
 
@@ -118,7 +118,7 @@ flowchart TB
    - Mengikuti pola **One-App-Free / Freemium ala Odoo**: penggunaan 1 aplikasi mandiri di Cloud (misal hanya memakai *Invoicing* saja, *Website + Blog* saja, atau *E-Learning* saja) gratis selamanya dalam batas pemakaian wajar, begitu pula edisi komunitas *Self-Hosted*.
    - Apabila organisasi di Cloud mengaktifkan kombinasi banyak modul ERP sekaligus (misal *Employees + Payroll + Accounting + Inventory + POS + Academic*), dikenakan biaya langganan bulanan/tahunan proporsional terhadap modul yang dipilih.
 2. **Aplikasi Mobile Android & iOS (Berbayar):**
-   - Akses menggunakan aplikasi mobile native resmi Postren (dibangun dengan **React Native / Expo** untuk performa optimal kamera presensi GPS, notifikasi *push* instan, portal Wali Santri, pengajuan *Time Off*/*Expenses*, dan persetujuan *Approvals*/*Sign* di ponsel) merupakan fitur berbayar berlangganan.
+   - Akses menggunakan aplikasi mobile native resmi Edutren (dibangun dengan **React Native / Expo** untuk performa optimal kamera presensi GPS, notifikasi *push* instan, portal Wali Santri, pengajuan *Time Off*/*Expenses*, dan persetujuan *Approvals*/*Sign* di ponsel) merupakan fitur berbayar berlangganan.
    - Lembaga yang belum berlangganan paket Mobile tetap dapat mengoperasikan sistem secara penuh melalui Desktop Web Browser.
 3. **Custom Branding Mobile App (Biaya Tambahan / Add-on White-Label):**
    - Yayasan atau Pondok Pesantren/Kampus dapat memesan aplikasi Android & iOS dengan **nama aplikasi, logo, ikon, warna tema, dan akun toko aplikasi milik institusi sendiri** (misal *"Al-Hikmah Mobile"* di Google Play Store dan Apple App Store) dengan biaya tambahan pembuatan dan pemeliharaan rilis berkala.

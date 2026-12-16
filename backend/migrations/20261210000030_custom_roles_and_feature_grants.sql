@@ -16,7 +16,7 @@ CREATE TABLE core_custom_roles (
 ALTER TABLE core_custom_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_custom_roles FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_custom_roles ON core_custom_roles
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_custom_role_permissions (
     id UUID PRIMARY KEY,
@@ -31,7 +31,7 @@ CREATE TABLE core_custom_role_permissions (
 ALTER TABLE core_custom_role_permissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_custom_role_permissions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_custom_role_permissions ON core_custom_role_permissions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_role_feature_grants (
     id UUID PRIMARY KEY,
@@ -54,4 +54,4 @@ CREATE INDEX idx_role_feature_grants_lookup
 ALTER TABLE core_role_feature_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_role_feature_grants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_role_feature_grants ON core_role_feature_grants
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

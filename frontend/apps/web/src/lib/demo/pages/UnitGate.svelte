@@ -2,7 +2,7 @@
 	// Penjaga halaman modul: modul/layar yang tidak berlaku di jenis lembaga aktif menampilkan
 	// penjelasan + tombol pindah ke lembaga yang memakainya (bukan halaman kosong atau 404). Modul di luar
 	// daftar menu peran (mis. Kasir Toko membuka Tagihan lewat URL) ditolak dengan penjelasan tugas peran.
-	import type { InstitutionCategory } from "@postren/i18n-terms";
+	import type { InstitutionCategory } from "@edutren/i18n-terms";
 	import type { Snippet } from "svelte";
 	import { roleByCode } from "../core/permissions";
 	import { unitName } from "../data/units";

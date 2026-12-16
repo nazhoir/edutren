@@ -16,7 +16,7 @@
 ### Kondisi Saat Ini
 Sebelum perbaikan, beberapa kemampuan yang sudah dijanjikan dokumen (BR-GOV-01, BR-GOV-02, FR-MOD-04, NFR-INT-03) belum tersambung ke kode:
 
-1. `crates/postren-core/src/idempotency.rs` ada tetapi **tidak didaftarkan** di `lib.rs`, sehingga header `Idempotency-Key` tidak pernah diperiksa; retry klien pada transaksi keuangan/presensi berpotensi menggandakan efek.
+1. `crates/edutren-core/src/idempotency.rs` ada tetapi **tidak didaftarkan** di `lib.rs`, sehingga header `Idempotency-Key` tidak pernah diperiksa; retry klien pada transaksi keuangan/presensi berpotensi menggandakan efek.
 2. Alur approval memakai status `REVISE`, sedangkan skema dan dokumen memakai `REVISION_REQUESTED`; tidak ada jalur bagi pemohon untuk mengirim ulang setelah revisi.
 3. Tabel `core_mobile_brand_configs` sudah punya kolom `latest_android_version` / `latest_ios_version`, tetapi tidak ada endpoint untuk membaca branding publik maupun menyimpannya.
 4. Masking IP di `mod-sign` memotong bagian IPv6 secara salah (menyisakan titik dua ganda).
@@ -36,9 +36,9 @@ Kode ditulis terpisah-pisah per modul dan tidak pernah di-wire ke router utama; 
 ### Hasil Analisis
 Diverifikasi langsung di source code:
 
-- `idempotency::idempotency_guard` ada di `crates/postren-core/src/idempotency.rs:47` tetapi tidak direferensikan di router mana pun sebelum perbaikan.
+- `idempotency::idempotency_guard` ada di `crates/edutren-core/src/idempotency.rs:47` tetapi tidak direferensikan di router mana pun sebelum perbaikan.
 - `crates/modules/mod-approvals/src/lib.rs` memetakan keputusan `"REVISE"` dan tidak punya route resubmit.
-- `crates/postren-core/src/apps/mod.rs` belum punya handler branding.
+- `crates/edutren-core/src/apps/mod.rs` belum punya handler branding.
 - Middleware global tidak boleh dipakai untuk idempotensi karena `/auth` dan `POST /sign/verify/{id}/check-file` bersifat publik dan tidak mengirim header tersebut.
 
 ## 3. Fitur atau Target Pekerjaan
@@ -60,7 +60,7 @@ Mengaktifkan pengamanan idempotensi pada transaksi berisiko, menyelesaikan siklu
 - IP IPv6 dimasking tanpa menyisakan `::`.
 
 ### Scope Pekerjaan
-Termasuk: `backend/` (postren-core, mod-approvals, mod-sign, bin server, migrasi).
+Termasuk: `backend/` (edutren-core, mod-approvals, mod-sign, bin server, migrasi).
 Tidak termasuk: penautan `person_id` pada employees/students/applicants, penulisan cuti resmi ke presensi, `cutoff_date` payroll, pemakaian `card_version`/`qr_token`/`valid_until` pada ID card, dan endpoint jurnal reversal — skemanya sudah ada (migrasi `20261207000010_gap_fixes.sql`) tetapi implementasinya ditunda.
 
 ### Acceptance Criteria
@@ -87,11 +87,11 @@ Daftarkan modul idempotensi di `lib.rs`, lalu lapisi hanya router transaksi beri
 ### File atau Modul yang Terdampak
 | File | Perubahan |
 |---|---|
-| `backend/crates/postren-core/src/lib.rs` | `pub mod idempotency;`, ekspor handler branding, `merge(apps::branding_router())` |
-| `backend/crates/postren-core/src/idempotency.rs` | middleware `idempotency_guard` (kunci wajib, simpan respons, tolak kunci dipakai ulang) |
-| `backend/bins/postren-server/src/main.rs` | layer `idempotency_guard` pada `/attendance`, `/invoicing`, `/wallet`, `/pos`, `/expenses` |
+| `backend/crates/edutren-core/src/lib.rs` | `pub mod idempotency;`, ekspor handler branding, `merge(apps::branding_router())` |
+| `backend/crates/edutren-core/src/idempotency.rs` | middleware `idempotency_guard` (kunci wajib, simpan respons, tolak kunci dipakai ulang) |
+| `backend/bins/edutren-server/src/main.rs` | layer `idempotency_guard` pada `/attendance`, `/invoicing`, `/wallet`, `/pos`, `/expenses` |
 | `backend/crates/modules/mod-approvals/src/lib.rs` | `"REVISE"` → `REVISION_REQUESTED` + `current_step = 1`; route `/{id}/resubmit`; handler `resubmit` |
-| `backend/crates/postren-core/src/apps/mod.rs` | `MobileBrandDto`, `UpdateMobileBrandingRequest`, `branding_router()`, `public_mobile_brand`, `update_mobile_branding` |
+| `backend/crates/edutren-core/src/apps/mod.rs` | `MobileBrandDto`, `UpdateMobileBrandingRequest`, `branding_router()`, `public_mobile_brand`, `update_mobile_branding` |
 | `backend/crates/modules/mod-sign/src/lib.rs` | perbaikan `mask_ip` untuk IPv6 |
 | `backend/migrations/20261207000020_sign_brand_approvals.sql` | `pdf_sha256`, trigger dokumen tersegel, kolom versi brand, constraint `REVISION_REQUESTED` |
 
@@ -112,7 +112,7 @@ Daftarkan modul idempotensi di `lib.rs`, lalu lapisi hanya router transaksi beri
 ## 5. Progress Pengerjaan
 
 ### Sudah Dikerjakan
-- [x] `idempotency` didaftarkan di `postren-core/src/lib.rs` dan dipasang selektif di `main.rs` (attendance, invoicing, wallet, pos, expenses).
+- [x] `idempotency` didaftarkan di `edutren-core/src/lib.rs` dan dipasang selektif di `main.rs` (attendance, invoicing, wallet, pos, expenses).
 - [x] Alur revisi approval: status `REVISION_REQUESTED`, langkah kembali ke 1, route `POST /api/v1/approvals/{id}/resubmit` dengan pemeriksaan pemohon + audit `RESUBMIT`.
 - [x] Endpoint branding: `GET /api/v1/public/mobile-brand/{brand_slug}` (publik, pencocokan slug case-insensitive) dan `PUT /api/v1/settings/mobile-branding` (khusus peran admin, validasi slug/nama/warna, upsert dengan `COALESCE` untuk kolom versi).
 - [x] `mask_ip` diperbaiki untuk IPv4 dan IPv6.
@@ -133,7 +133,7 @@ Daftarkan modul idempotensi di `lib.rs`, lalu lapisi hanya router transaksi beri
 
 ### 2026-12-07 (jam tidak tercatat)
 - Aktivitas: Audit gap backend; verifikasi `idempotency.rs` belum terpakai, status revisi tidak konsisten, endpoint branding belum ada.
-- File atau Modul: `crates/postren-core/src/{lib.rs,idempotency.rs,apps/mod.rs}`, `crates/modules/mod-{approvals,sign}`.
+- File atau Modul: `crates/edutren-core/src/{lib.rs,idempotency.rs,apps/mod.rs}`, `crates/modules/mod-{approvals,sign}`.
 - Hasil: Daftar gap dan keputusan: idempotensi selektif (bukan global), status `REVISION_REQUESTED`, endpoint branding.
 - Status: IN_PROGRESS
 

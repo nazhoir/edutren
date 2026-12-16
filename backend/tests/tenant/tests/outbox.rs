@@ -2,8 +2,8 @@
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
 
-use postren_core::db::create_pg_pool;
-use postren_core::outbox::{MAX_ATTEMPTS, claim, fail};
+use edutren_core::db::create_pg_pool;
+use edutren_core::outbox::{MAX_ATTEMPTS, claim, fail};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;

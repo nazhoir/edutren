@@ -7,14 +7,14 @@ use axum::{
     extract::{Path, State},
     routing::{get, patch, post},
 };
-use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError};
+use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -139,7 +139,7 @@ pub async fn portal_wallets(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(w) AS row
@@ -190,7 +190,7 @@ pub async fn export_wallets(
     auth: AuthContext,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    postren_core::export::export_csv(
+    edutren_core::export::export_csv(
         &state,
         &auth,
         "dompet.csv",
@@ -327,7 +327,7 @@ pub async fn topup(
         ));
     }
     let tx_id = record_tx(&mut tx, auth.user_id, id, "TOPUP", req.amount_minor, None).await?;
-    postren_shared::journal::post_journal_in_tx(
+    edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
         scope_id,
@@ -335,12 +335,12 @@ pub async fn topup(
         tx_id,
         &format!("Topup dompet {id}"),
         &[
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "CASH",
                 debit_minor: req.amount_minor,
                 credit_minor: 0,
             },
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "WALLET_LIABILITY",
                 debit_minor: 0,
                 credit_minor: req.amount_minor,

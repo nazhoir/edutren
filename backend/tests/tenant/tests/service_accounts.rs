@@ -6,15 +6,15 @@ use axum::{
     http::{Request, StatusCode},
     routing::get,
 };
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, JwtClaims};
+use edutren_core::permissions::{Permission, require_permission};
+use edutren_core::service_accounts;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::{ApiResponse, AppError};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, JwtClaims};
-use postren_core::permissions::{Permission, require_permission};
-use postren_core::service_accounts;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::{ApiResponse, AppError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;

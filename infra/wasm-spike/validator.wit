@@ -1,4 +1,4 @@
-package postren:extension@0.1.0;
+package edutren:extension@0.1.0;
 
 // T-301: kontrak calon ekstensi validasi aturan. Host hanya memberikan data
 // yang dibutuhkan aturan; tidak ada impor SQL, berkas, atau jaringan.

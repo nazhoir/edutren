@@ -14,13 +14,13 @@ use axum::{
     http::StatusCode,
     middleware::{Next, from_fn_with_state},
 };
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, JwtClaims, RouteAudience, module_guard, tenant_scope};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::ModuleCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, JwtClaims, RouteAudience, module_guard, tenant_scope};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::ModuleCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -251,7 +251,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     admin.role_code = Some("INSTITUTION_ADMIN".into());
     let page = tenant::scope(
         bypass(),
-        postren_core::write_audit::list_audit_logs(
+        edutren_core::write_audit::list_audit_logs(
             State(state.clone()),
             admin.clone(),
             axum::extract::Query(
@@ -267,7 +267,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     let next = page.0.meta.next_cursor.unwrap();
     let page2 = tenant::scope(
         bypass(),
-        postren_core::write_audit::list_audit_logs(
+        edutren_core::write_audit::list_audit_logs(
             State(state.clone()),
             admin.clone(),
             axum::extract::Query(
@@ -286,7 +286,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     teller.role_code = Some("CASHIER".into());
     let denied = tenant::scope(
         bypass(),
-        postren_core::write_audit::list_audit_logs(
+        edutren_core::write_audit::list_audit_logs(
             State(state.clone()),
             teller,
             axum::extract::Query(serde_json::from_value(json!({})).unwrap()),

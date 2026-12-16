@@ -3,7 +3,7 @@
 
 Membuat DDL dasar satu tabel modul sesuai standar dokumen 10 bagian 7: kolom
 tenant `scope_type/scope_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, kebijakan
-`postren_scope_allowed`, dan indeks keyset `(scope_type, scope_id, created_at, id)`.
+`edutren_scope_allowed`, dan indeks keyset `(scope_type, scope_id, created_at, id)`.
 Kolom uang tidak dibangkitkan (wajib `*_minor BIGINT` buatan manusia) dan tidak
 ada tabel modul lain yang disentuh.
 
@@ -43,7 +43,7 @@ def table_sql(table: str) -> str:
 ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
 ALTER TABLE {table} FORCE ROW LEVEL SECURITY;
 CREATE POLICY {policy} ON {table}
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE INDEX IF NOT EXISTS {table}_scope_keyset_idx
     ON {table} (scope_type, scope_id, created_at, id);
@@ -69,7 +69,7 @@ def self_test() -> int:
         assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;" in sql, table
         assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;" in sql, table
         assert f"CREATE POLICY tenant_isolation_{table} ON {table}" in sql, table
-        assert "postren_scope_allowed(scope_type, scope_id)" in sql, table
+        assert "edutren_scope_allowed(scope_type, scope_id)" in sql, table
         assert f"ON {table} (scope_type, scope_id, created_at, id);" in sql, table
         assert "scope_type  VARCHAR(20) NOT NULL" in sql, table
     for word in FORBIDDEN:

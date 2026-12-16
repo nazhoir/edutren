@@ -51,7 +51,7 @@ ALTER TABLE mod_sign_documents
     ADD COLUMN revoked_by UUID REFERENCES core_users(id),
     ADD COLUMN revocation_note TEXT;
 
-CREATE OR REPLACE FUNCTION postren_block_sealed_change() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_block_sealed_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -69,7 +69,7 @@ END $$;
 
 CREATE TRIGGER trg_sign_documents_immutable
     BEFORE UPDATE OR DELETE ON mod_sign_documents
-    FOR EACH ROW EXECUTE FUNCTION postren_block_sealed_change();
+    FOR EACH ROW EXECUTE FUNCTION edutren_block_sealed_change();
 
 -- BR-CARD-01 / BR-CARD-02: card versioning, public QR token, validity.
 ALTER TABLE mod_id_cards
@@ -88,7 +88,7 @@ ALTER TABLE mod_journals
     ADD COLUMN reverses_journal_id UUID REFERENCES mod_journals(id),
     ADD COLUMN reversed_by_journal_id UUID REFERENCES mod_journals(id);
 
-CREATE OR REPLACE FUNCTION postren_journal_append_only() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_journal_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_TABLE_NAME = 'mod_journals' AND TG_OP = 'UPDATE'
@@ -103,10 +103,10 @@ END $$;
 
 CREATE TRIGGER trg_journals_append_only
     BEFORE UPDATE OR DELETE ON mod_journals
-    FOR EACH ROW EXECUTE FUNCTION postren_journal_append_only();
+    FOR EACH ROW EXECUTE FUNCTION edutren_journal_append_only();
 CREATE TRIGGER trg_journal_lines_append_only
     BEFORE UPDATE OR DELETE ON mod_journal_lines
-    FOR EACH ROW EXECUTE FUNCTION postren_journal_append_only();
+    FOR EACH ROW EXECUTE FUNCTION edutren_journal_append_only();
 
 ALTER TABLE mod_wallet_transactions DROP CONSTRAINT mod_wallet_transactions_tx_type_check;
 ALTER TABLE mod_wallet_transactions
@@ -114,7 +114,7 @@ ALTER TABLE mod_wallet_transactions
         CHECK (tx_type IN ('TOPUP', 'DEBIT', 'TRANSFER_IN', 'TRANSFER_OUT', 'REVERSAL'));
 
 -- NFR-INT-04: the audit trail is append-only.
-CREATE OR REPLACE FUNCTION postren_audit_append_only() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_audit_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'core_audit_logs bersifat append-only (NFR-INT-04)';
@@ -122,7 +122,7 @@ END $$;
 
 CREATE TRIGGER trg_audit_logs_append_only
     BEFORE UPDATE OR DELETE ON core_audit_logs
-    FOR EACH ROW EXECUTE FUNCTION postren_audit_append_only();
+    FOR EACH ROW EXECUTE FUNCTION edutren_audit_append_only();
 
 -- NFR-INT-03: Idempotency-Key replay store.
 CREATE TABLE core_idempotency_keys (
@@ -142,20 +142,20 @@ CREATE INDEX idx_idempotency_created ON core_idempotency_keys (created_at);
 -- NFR-SEC-01: tables the first RLS pass missed.
 ALTER TABLE mod_inventory_warehouses ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_inventory_warehouses ON mod_inventory_warehouses
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_inventory_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_inventory_items ON mod_inventory_items
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_inventory_stock ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_inventory_stock ON mod_inventory_stock
     USING (EXISTS (SELECT 1 FROM mod_inventory_items p
                    WHERE p.id = mod_inventory_stock.item_id
-                     AND postren_scope_allowed(p.scope_type, p.scope_id)));
+                     AND edutren_scope_allowed(p.scope_type, p.scope_id)));
 
 ALTER TABLE mod_savings_withdrawals ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_savings_withdrawals ON mod_savings_withdrawals
     USING (EXISTS (SELECT 1 FROM mod_wallets p
                    WHERE p.id = mod_savings_withdrawals.wallet_id
-                     AND postren_scope_allowed(p.scope_type, p.scope_id)));
+                     AND edutren_scope_allowed(p.scope_type, p.scope_id)));

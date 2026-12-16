@@ -8,12 +8,12 @@ use axum::{
     response::IntoResponse,
     routing::post,
 };
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::JwtClaims;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::JwtClaims;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -453,8 +453,8 @@ async fn tarik_dari_peer_memakai_kunci_keluar() {
     // Identitas keluar instance ini; di produksi berasal dari env, bukan dari basis data.
     // Uji berjalan serial (`--test-threads=1`), jadi variabel proses aman diubah di sini.
     unsafe {
-        std::env::set_var("POSTREN_FEDERATION_PEER_ID", Uuid::now_v7().to_string());
-        std::env::set_var("POSTREN_FEDERATION_KEY", "kunci-keluar");
+        std::env::set_var("EDUTREN_FEDERATION_PEER_ID", Uuid::now_v7().to_string());
+        std::env::set_var("EDUTREN_FEDERATION_KEY", "kunci-keluar");
     }
 
     let (status, pulled) = call(

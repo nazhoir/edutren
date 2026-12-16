@@ -47,7 +47,7 @@
 </script>
 
 <svelte:head>
-	<title>Portal wali · Postren</title>
+	<title>Portal wali · Edutren</title>
 </svelte:head>
 
 <PageHeader

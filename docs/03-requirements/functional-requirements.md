@@ -1,6 +1,6 @@
-# Kebutuhan Fungsional (Functional Requirements) - Postren
+# Kebutuhan Fungsional (Functional Requirements) - Edutren
 
-Dokumen ini mendefinisikan daftar lengkap kebutuhan fungsional sistem Postren berbasis modul yang dapat dipilih sesuai kebutuhan (bergaya Odoo).
+Dokumen ini mendefinisikan daftar lengkap kebutuhan fungsional sistem Edutren berbasis modul yang dapat dipilih sesuai kebutuhan (bergaya Odoo).
 
 ---
 

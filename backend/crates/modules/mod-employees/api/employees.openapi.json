@@ -33,7 +33,7 @@
         "tags": [
           "employees"
         ],
-        "x-postren-module": "employees",
+        "x-edutren-module": "employees",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "employees.read",
+        "x-edutren-permission": "employees.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "employees"
         ],
-        "x-postren-module": "employees",
+        "x-edutren-module": "employees",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "employees.write",
+        "x-edutren-permission": "employees.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "employees"
         ],
-        "x-postren-module": "employees",
+        "x-edutren-module": "employees",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "employees.read",
+        "x-edutren-permission": "employees.read",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "employees"
         ],
-        "x-postren-module": "employees",
+        "x-edutren-module": "employees",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "employees.read",
+        "x-edutren-permission": "employees.read",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "employees"
         ],
-        "x-postren-module": "employees",
+        "x-edutren-module": "employees",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "employees.write",
+        "x-edutren-permission": "employees.write",
         "security": [
           {
             "bearer_auth": []
@@ -175,7 +175,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "employees",
     "version": "0.1.0"
   }

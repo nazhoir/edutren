@@ -8,7 +8,7 @@
 	const module = $derived(moduleByCode(page.params.code ?? ""));
 </script>
 
-<svelte:head><title>{module?.label ?? "Modul"} · Postren (demo)</title></svelte:head>
+<svelte:head><title>{module?.label ?? "Modul"} · Edutren (demo)</title></svelte:head>
 
 {#if module}
 	<UnitGate units={module.units} what="Modul {module.label}" module={module.code}>

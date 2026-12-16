@@ -5,8 +5,8 @@
 
 use std::time::{Duration, Instant};
 
-use postren_core::db::create_pg_pool;
-use postren_core::registry::{ModuleRegistry, ScopeType};
+use edutren_core::db::create_pg_pool;
+use edutren_core::registry::{ModuleRegistry, ScopeType};
 use sqlx::PgPool;
 use uuid::Uuid;
 

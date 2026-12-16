@@ -52,7 +52,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Masuk ke Postren</Text>
+      <Text style={styles.title}>Masuk ke Edutren</Text>
       <TextInput
         style={styles.input}
         placeholder="Email atau Nomor HP"

@@ -5,7 +5,7 @@
 	import { wali } from "../../../../lib/demo/pages/wali/ctx.svelte";
 </script>
 
-<svelte:head><title>Izin · Wali · Postren (demo)</title></svelte:head>
+<svelte:head><title>Izin · Wali · Edutren (demo)</title></svelte:head>
 
 {#key wali.currentId}
 	{#if wali.category === "PESANTREN"}<Boarding studentId={wali.currentId} home="/demo/guardian" requester="WALI" initialTab="izin" />{:else}<Page />{/if}

@@ -33,7 +33,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -57,7 +57,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -72,7 +72,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.read",
+        "x-edutren-permission": "repository.read",
         "security": [
           {
             "bearer_auth": []
@@ -85,7 +85,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -100,7 +100,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.write",
+        "x-edutren-permission": "repository.write",
         "security": [
           {
             "bearer_auth": []
@@ -115,7 +115,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -130,7 +130,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.write",
+        "x-edutren-permission": "repository.write",
         "security": [
           {
             "bearer_auth": []
@@ -145,7 +145,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -160,7 +160,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.read",
+        "x-edutren-permission": "repository.read",
         "security": [
           {
             "bearer_auth": []
@@ -175,7 +175,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -190,7 +190,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.read",
+        "x-edutren-permission": "repository.read",
         "security": [
           {
             "bearer_auth": []
@@ -203,7 +203,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -218,7 +218,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.write",
+        "x-edutren-permission": "repository.write",
         "security": [
           {
             "bearer_auth": []
@@ -233,7 +233,7 @@
         "tags": [
           "repository"
         ],
-        "x-postren-module": "repository",
+        "x-edutren-module": "repository",
         "responses": {
           "200": {
             "description": "OK"
@@ -248,7 +248,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "repository.publish",
+        "x-edutren-permission": "repository.publish",
         "security": [
           {
             "bearer_auth": []
@@ -257,7 +257,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "repository",
     "version": "0.1.0"
   }

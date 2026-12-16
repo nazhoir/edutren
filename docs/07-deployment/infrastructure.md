@@ -1,22 +1,22 @@
-# Topologi Infrastruktur (Infrastructure Architecture) - Postren
+# Topologi Infrastruktur (Infrastructure Architecture) - Edutren
 
-Dokumen ini merinci topologi infrastruktur produksi Postren untuk melayani **Desktop Web Browser (SvelteKit)**, **Aplikasi Mobile Android & iOS (Expo)**, serta build farm **Custom Branding Mobile App**, baik pada skema Cloud SaaS maupun Self-Hosted.
+Dokumen ini merinci topologi infrastruktur produksi Edutren untuk melayani **Desktop Web Browser (SvelteKit)**, **Aplikasi Mobile Android & iOS (Expo)**, serta build farm **Custom Branding Mobile App**, baik pada skema Cloud SaaS maupun Self-Hosted.
 
 ---
 
-## 1. Topologi Postren Cloud SaaS & Build Farm Mobile
+## 1. Topologi Edutren Cloud SaaS & Build Farm Mobile
 
 ```mermaid
 flowchart TB
     UsersWeb(["Pengguna Desktop & Mobile Web\n(Akses UI Gratis)"]) --> CF["Cloudflare DNS, WAF, CDN,\n& Custom Website SSL"]
-    UsersMob(["Pengguna Android & iOS\n(Postren Mobile & White-Label Apps)"]) --> CF
+    UsersMob(["Pengguna Android & iOS\n(Edutren Mobile & White-Label Apps)"]) --> CF
 
     CF --> LB["Ingress / Reverse Proxy (Caddy)"]
 
     subgraph AppCluster["Cluster Aplikasi Utama"]
         Web["SvelteKit SSR Cluster (apps/web)\n(Workspace ERP + Public Website/Blog/LMS)"]
-        API["Postren Rust API Cluster\n(postren-api --mode=api)"]
-        Worker["Postren Rust Worker Cluster\n(postren-api --mode=worker)"]
+        API["Edutren Rust API Cluster\n(edutren-api --mode=api)"]
+        Worker["Edutren Rust Worker Cluster\n(edutren-api --mode=worker)"]
     end
 
     subgraph DataServices["Penyimpanan & Antrean"]
@@ -39,14 +39,14 @@ flowchart TB
 ```
 
 ### Pemisahan Penyimpanan Objek:
-1. **Bucket Privat (`postren-private`):** Tanpa akses publik langsung; seluruh dokumen `Sign`, SK `Employees`, KK/Akta `Students`, dan struk `Expenses` diakses hanya melalui *Presigned URL* berumur pendek.
-2. **Bucket Publik Terakselerasi CDN (`postren-public`):** Melayani gambar halaman `Website`, sampul artikel `Blog`, materi publik `E-Learning`, serta ikon *Custom Branding* agar halaman publik institusi dimuat sangat cepat.
+1. **Bucket Privat (`edutren-private`):** Tanpa akses publik langsung; seluruh dokumen `Sign`, SK `Employees`, KK/Akta `Students`, dan struk `Expenses` diakses hanya melalui *Presigned URL* berumur pendek.
+2. **Bucket Publik Terakselerasi CDN (`edutren-public`):** Melayani gambar halaman `Website`, sampul artikel `Blog`, materi publik `E-Learning`, serta ikon *Custom Branding* agar halaman publik institusi dimuat sangat cepat.
 
 ---
 
 ## 2. Topologi Self-Hosted / On-Premise (Docker Compose)
 
-Yayasan atau Lembaga yang menjalankan Postren di server sendiri tetap menggunakan satu bundel Docker Compose (`caddy`, `postren-web`, `postren-api` dalam `MODE=all`, `postgres:17`, `redis:7`, dan `minio` dengan 2 bucket terpisah). Apabila institusi Self-Hosted berlangganan add-on **Mobile App** atau **Custom Branding Mobile App**, aplikasi Android/iOS dari Play Store/App Store dapat langsung diarahkan ke URL domain server lokal/publik institusi tersebut.
+Yayasan atau Lembaga yang menjalankan Edutren di server sendiri tetap menggunakan satu bundel Docker Compose (`caddy`, `edutren-web`, `edutren-api` dalam `MODE=all`, `postgres:17`, `redis:7`, dan `minio` dengan 2 bucket terpisah). Apabila institusi Self-Hosted berlangganan add-on **Mobile App** atau **Custom Branding Mobile App**, aplikasi Android/iOS dari Play Store/App Store dapat langsung diarahkan ke URL domain server lokal/publik institusi tersebut.
 
 ---
 
@@ -54,7 +54,7 @@ Yayasan atau Lembaga yang menjalankan Postren di server sendiri tetap menggunaka
 
 | Skala Penggunaan & Profil | Peserta Didik & Staf | vCPU Minimum | RAM Minimum | SSD NVMe | Catatan Arsitektur Hemat Sumber Daya |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Ultra-Lean (`--profile=lite`, 1-5 Modul)** | s/d 1.000 | 1-2 Core | **2 GB** | 40 GB | Tanpa Redis & MinIO terpisah (cukup `postren-server` < 300 MB RAM + PostgreSQL + `Moka` L1 + antrean `SKIP LOCKED` + disk lokal). |
+| **Ultra-Lean (`--profile=lite`, 1-5 Modul)** | s/d 1.000 | 1-2 Core | **2 GB** | 40 GB | Tanpa Redis & MinIO terpisah (cukup `edutren-server` < 300 MB RAM + PostgreSQL + `Moka` L1 + antrean `SKIP LOCKED` + disk lokal). |
 | **Menengah (`--profile=scale`, ERP + Pondok)** | 1.000 s/d 5.000 | 4 Core | 8 GB | 200 GB | Mengaktifkan L1 `Moka` + L2 Redis + MinIO/S3 untuk multi-modul penuh. |
 | **Penuh (`--profile=scale`, semua 30 Modul)** | > 5.000 | 8 Core | 16 GB | 500 GB | Pisahkan replika `api` dan `worker` + `PgBouncer` + partisi tabel & CDN eksternal. |
 | **Layanan Sidecar Opsional: Face AI (`face-recognition`)** | Per Lembaga aktif | +4 Core (atau GPU NVIDIA/ONNX) | +4 GB | +10 GB | Hanya dinyalakan bila lembaga mengaktifkan **Absensi Wajah AI (*Group Photo*)**; PostgreSQL mengaktifkan ekstensi `pgvector`. |

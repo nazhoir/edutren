@@ -1,7 +1,7 @@
 -- T-101: modul siswa perlu memeriksa nama tingkat kelas tanpa membaca tabel
 -- modul akademik langsung (db_lint melarang SQL lintas modul). Pemeriksaan ini
 -- milik inti dan dipakai `mod-students` untuk menolak kelas teks bebas.
-CREATE OR REPLACE FUNCTION postren_grade_level_known(
+CREATE OR REPLACE FUNCTION edutren_grade_level_known(
     p_scope_type TEXT,
     p_scope_id UUID,
     p_name TEXT

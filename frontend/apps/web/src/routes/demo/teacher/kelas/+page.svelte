@@ -4,6 +4,6 @@
 	import { demo } from "../../../../lib/demo/state/demo.svelte";
 </script>
 
-<svelte:head><title>Kelas · Guru · Postren (demo)</title></svelte:head>
+<svelte:head><title>Kelas · Guru · Edutren (demo)</title></svelte:head>
 
 {#if demo.institution === "HIGHER_ED" || demo.institution === "NON_FORMAL"}<Teaching kind="classes" />{:else}<Classes />{/if}

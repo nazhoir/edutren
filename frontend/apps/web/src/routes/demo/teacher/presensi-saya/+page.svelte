@@ -2,6 +2,6 @@
 	import Page from "../../../../lib/demo/pages/guru/MyAttendance.svelte";
 </script>
 
-<svelte:head><title>Presensi saya · Guru · Postren (demo)</title></svelte:head>
+<svelte:head><title>Presensi saya · Guru · Edutren (demo)</title></svelte:head>
 
 <Page />

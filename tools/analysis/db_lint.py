@@ -8,7 +8,7 @@ Pemakaian:
 Pemeriksaan (T-226, T-224):
   1. Tabel tanpa pemilik (prefiks tak dikenal) di migrasi.
   2. Tabel ber-tenant (`scope_type`/`scope_id`) tanpa RLS, tabel ber-RLS tanpa
-     FORCE, dan tabel ber-RLS tanpa kebijakan `postren_scope_allowed`.
+     FORCE, dan tabel ber-RLS tanpa kebijakan `edutren_scope_allowed`.
   3. FK lintas modul di luar daftar hutang.
   4. SQL lintas modul baru di crate `mod-*` di luar daftar hutang.
   5. Kolom uang bertipe pecahan (`DOUBLE PRECISION`/`REAL`/`FLOAT`).
@@ -49,7 +49,7 @@ def tenancy_facts(sources):
     """Fakta tenancy dari isi berkas migrasi, berurutan seperti penerapannya.
 
     Kebijakan dapat ditulis harfiah atau lewat loop `FOREACH ... ARRAY[...]`
-    dengan `CREATE POLICY ... postren_scope_allowed`, jadi keduanya dibaca.
+    dengan `CREATE POLICY ... edutren_scope_allowed`, jadi keduanya dibaca.
     `FORCE` dinamis (`EXECUTE format` atas katalog) berlaku untuk semua tabel
     yang sudah ber-RLS saat migrasi itu dijalankan, karena itu `enabled`
     diakumulasi menurut urutan berkas.
@@ -78,10 +78,10 @@ def file_tenancy(s):
     for m in re.finditer(r"FOREACH\s+table_name\s+IN\s+ARRAY\s+ARRAY\s*\[(.*?)\](.*?)END LOOP", s, re.S | re.I):
         names = set(re.findall(r"'([a-z_0-9]+)'", m.group(1)))
         enabled |= names
-        if re.search(r"CREATE POLICY[^;]*postren_scope_allowed", m.group(2), re.I | re.S):
+        if re.search(r"CREATE POLICY[^;]*edutren_scope_allowed", m.group(2), re.I | re.S):
             policy |= names
     for m in re.finditer(r"CREATE POLICY\s+\S+\s+ON\s+([a-z_0-9]+)(.*?);", s, re.S | re.I):
-        if "postren_scope_allowed" in m.group(2):
+        if "edutren_scope_allowed" in m.group(2):
             policy.add(m.group(1))
     return scoped, enabled, forced, policy
 

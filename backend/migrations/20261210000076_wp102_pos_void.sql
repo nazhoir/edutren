@@ -25,4 +25,4 @@ CREATE UNIQUE INDEX idx_pos_void_requests_pending
 ALTER TABLE mod_pos_void_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_pos_void_requests FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_pos_void_requests ON mod_pos_void_requests
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

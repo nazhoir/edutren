@@ -25,7 +25,7 @@ Lembaga multi-kurikulum (mis. SMK K13 + pesantren KMI, atau kampus OBE + kursus 
 
 ### Hasil Analisis
 - `docs/04-architecture/database-design.md:107` — `cur_curricula`: `framework_type` (8 nilai), `name`, `grading_scale_config JSONB`, dan `edu_study_groups.curriculum_id`.
-- `postren-shared/src/modules.rs` — `ModuleCode::Academic` sudah mencakup kurikulum; tidak perlu modul baru.
+- `edutren-shared/src/modules.rs` — `ModuleCode::Academic` sudah mencakup kurikulum; tidak perlu modul baru.
 - Kode JSONB yang ada (`mod_id-cards`) memakai `serde_json::Value` untuk kolom `*_json`, sehingga pola yang sama dipakai untuk `grading_scale_config`.
 
 ## 3. Fitur atau Target Pekerjaan

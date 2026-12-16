@@ -33,7 +33,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -209,7 +209,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +224,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -239,7 +239,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +254,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -267,7 +267,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -282,7 +282,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -297,7 +297,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -312,7 +312,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -325,7 +325,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -340,7 +340,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -355,7 +355,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -370,7 +370,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -385,7 +385,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -400,7 +400,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -415,7 +415,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -430,7 +430,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -443,7 +443,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -458,7 +458,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -473,7 +473,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -488,7 +488,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.read",
+        "x-edutren-permission": "quality_assurance.read",
         "security": [
           {
             "bearer_auth": []
@@ -501,7 +501,7 @@
         "tags": [
           "quality_assurance"
         ],
-        "x-postren-module": "quality_assurance",
+        "x-edutren-module": "quality_assurance",
         "responses": {
           "200": {
             "description": "OK"
@@ -516,7 +516,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "quality_assurance.write",
+        "x-edutren-permission": "quality_assurance.write",
         "security": [
           {
             "bearer_auth": []
@@ -525,7 +525,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "quality_assurance",
     "version": "0.1.0"
   }

@@ -17,7 +17,7 @@ CREATE TABLE pos_outlets (
 ALTER TABLE pos_outlets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_outlets FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_outlets ON pos_outlets
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_categories (
     id UUID PRIMARY KEY,
@@ -32,7 +32,7 @@ CREATE TABLE pos_categories (
 ALTER TABLE pos_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_categories FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_categories ON pos_categories
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_products (
     id UUID PRIMARY KEY,
@@ -58,7 +58,7 @@ CREATE TABLE pos_products (
 ALTER TABLE pos_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_products FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_products ON pos_products
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_suppliers (
     id UUID PRIMARY KEY,
@@ -77,7 +77,7 @@ CREATE TABLE pos_suppliers (
 ALTER TABLE pos_suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_suppliers FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_suppliers ON pos_suppliers
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_purchases (
     id UUID PRIMARY KEY,
@@ -99,7 +99,7 @@ CREATE TABLE pos_purchases (
 ALTER TABLE pos_purchases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_purchases FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_purchases ON pos_purchases
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_purchase_items (
     id UUID PRIMARY KEY,
@@ -115,7 +115,7 @@ CREATE TABLE pos_purchase_items (
 ALTER TABLE pos_purchase_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_purchase_items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_purchase_items ON pos_purchase_items
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_stock_moves (
     id UUID PRIMARY KEY,
@@ -133,7 +133,7 @@ CREATE TABLE pos_stock_moves (
 ALTER TABLE pos_stock_moves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_stock_moves FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_stock_moves ON pos_stock_moves
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pos_shifts (
     id UUID PRIMARY KEY,
@@ -157,7 +157,7 @@ CREATE TABLE pos_shifts (
 ALTER TABLE pos_shifts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pos_shifts FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pos_shifts ON pos_shifts
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_pos_sales
     ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'COMPLETED'

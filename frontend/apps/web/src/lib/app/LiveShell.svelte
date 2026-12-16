@@ -5,7 +5,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { onMount, type Snippet } from "svelte";
-	import { ContextSwitcher } from "@postren/ui";
+	import { ContextSwitcher } from "@edutren/ui";
 	import { roleByCode } from "../demo/core/permissions";
 	import Avatar from "../demo/ui/Avatar.svelte";
 	import Icon from "../demo/ui/Icon.svelte";
@@ -59,7 +59,7 @@
 	const userName = $derived(session.userName ?? "Pengguna");
 	const roleCode = $derived(session.activeContext?.role_code ?? (session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"));
 	const roleLabel = $derived(session.isSuperadmin && !session.activeContext ? "Superadmin" : roleByCode(roleCode).label);
-	const workspaceName = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Postren");
+	const workspaceName = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Edutren");
 
 	const isActive = (link: NavLink) =>
 		link.exact ? path === link.href : path === link.href || path.startsWith(`${link.href}/`);
@@ -144,7 +144,7 @@
 {#snippet sidebar()}
 	<div class="flex h-full flex-col">
 		<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-			<a href={home} class="text-lg font-bold tracking-tight text-teal-800">Postren</a>
+			<a href={home} class="text-lg font-bold tracking-tight text-teal-800">Edutren</a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 		</div>
 		<nav class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">
@@ -280,7 +280,7 @@
 						onSwitch={handleSwitch}
 					/>
 				{:else}
-					<p class="truncate text-xs text-slate-500">Ruang kerja Postren</p>
+					<p class="truncate text-xs text-slate-500">Ruang kerja Edutren</p>
 					<p class="truncate text-sm font-semibold text-slate-900">{workspaceName}</p>
 				{/if}
 			</div>

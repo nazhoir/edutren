@@ -21,7 +21,7 @@ CREATE INDEX idx_notifications_scope_role
 ALTER TABLE core_notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_notifications FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_notifications ON core_notifications
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_announcements (
     id UUID PRIMARY KEY,
@@ -43,7 +43,7 @@ CREATE INDEX idx_announcements_scope_pub
 ALTER TABLE core_announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_announcements FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_announcements ON core_announcements
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_settings (
     id UUID PRIMARY KEY,
@@ -60,4 +60,4 @@ CREATE TABLE core_settings (
 ALTER TABLE core_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_settings FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_settings ON core_settings
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

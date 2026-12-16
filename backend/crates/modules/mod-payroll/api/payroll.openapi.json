@@ -33,7 +33,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.read",
+        "x-edutren-permission": "payroll.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.write",
+        "x-edutren-permission": "payroll.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.read",
+        "x-edutren-permission": "payroll.read",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.write",
+        "x-edutren-permission": "payroll.write",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.read",
+        "x-edutren-permission": "payroll.read",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.manage",
+        "x-edutren-permission": "payroll.manage",
         "security": [
           {
             "bearer_auth": []
@@ -209,7 +209,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +224,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.read",
+        "x-edutren-permission": "payroll.read",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.write",
+        "x-edutren-permission": "payroll.write",
         "security": [
           {
             "bearer_auth": []
@@ -267,7 +267,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -282,7 +282,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.write",
+        "x-edutren-permission": "payroll.write",
         "security": [
           {
             "bearer_auth": []
@@ -297,7 +297,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -312,7 +312,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.read",
+        "x-edutren-permission": "payroll.read",
         "security": [
           {
             "bearer_auth": []
@@ -325,7 +325,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -340,7 +340,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.write",
+        "x-edutren-permission": "payroll.write",
         "security": [
           {
             "bearer_auth": []
@@ -355,7 +355,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -370,7 +370,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.payroll_post",
+        "x-edutren-permission": "payroll.payroll_post",
         "security": [
           {
             "bearer_auth": []
@@ -385,7 +385,7 @@
         "tags": [
           "payroll"
         ],
-        "x-postren-module": "payroll",
+        "x-edutren-module": "payroll",
         "responses": {
           "200": {
             "description": "OK"
@@ -400,7 +400,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "payroll.portal",
+        "x-edutren-permission": "payroll.portal",
         "security": [
           {
             "bearer_auth": []
@@ -409,7 +409,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "payroll",
     "version": "0.1.0"
   }

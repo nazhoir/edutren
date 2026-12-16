@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;

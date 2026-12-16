@@ -37,9 +37,9 @@
 	});
 
 	let brand = $state({
-		app_name: "Postren Mobile",
+		app_name: "Edutren Mobile",
 		primary_color: "#0F766E",
-		slug: "postren",
+		slug: "edutren",
 		min_version: "1.0.0",
 	});
 
@@ -142,7 +142,7 @@
 </script>
 
 <svelte:head>
-	<title>Pengaturan · Postren</title>
+	<title>Pengaturan · Edutren</title>
 </svelte:head>
 
 <PageHeader

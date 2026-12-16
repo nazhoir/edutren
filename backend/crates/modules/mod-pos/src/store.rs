@@ -2,13 +2,13 @@
 //! Memakai izin terpisah: `StoreSell` (kasir), `StoreManage` (pengelola toko).
 
 use axum::{Json, Router, extract::State, routing::get};
-use postren_core::{
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_any_permission, require_permission},
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;

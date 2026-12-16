@@ -23,4 +23,4 @@ CREATE INDEX idx_edu_study_groups_curriculum ON edu_study_groups (curriculum_id)
 
 ALTER TABLE cur_curricula ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_cur_curricula ON cur_curricula
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

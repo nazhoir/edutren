@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Pengguna & penugasan ruang kerja — selaras penuh dengan `/demo/admin/users` (`lib/demo/pages/admin/Users.svelte`).
-	import { PostrenApiError, type ManagedUser, type RoleSpec } from "@postren/api-client";
-	import { inviteUserSchema } from "@postren/schemas";
+	import { EdutrenApiError, type ManagedUser, type RoleSpec } from "@edutren/api-client";
+	import { inviteUserSchema } from "@edutren/schemas";
 	import { maskNik } from "../../lib/demo/core/format";
 	import { roleByCode } from "../../lib/demo/core/permissions";
 	import Avatar from "../../lib/demo/ui/Avatar.svelte";
@@ -53,7 +53,7 @@
 	});
 
 	function describe(err: unknown): string {
-		return err instanceof PostrenApiError ? err.message : "Gagal terhubung ke server.";
+		return err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
 	}
 
 	function roleOptions(current?: string): RoleSpec[] {
@@ -202,7 +202,7 @@
 </script>
 
 <svelte:head>
-	<title>Pengguna &amp; penugasan · Postren</title>
+	<title>Pengguna &amp; penugasan · Edutren</title>
 </svelte:head>
 
 <PageHeader

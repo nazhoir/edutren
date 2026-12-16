@@ -89,15 +89,15 @@
 							<li>Dasbor Cloudflare › <strong>DNS › Records</strong>: buat rekaman seperti tabel di kiri.</li>
 							{#if cfProxy}
 								<li><strong>SSL/TLS › Overview</strong>: pilih mode <strong>Full (strict)</strong>. Jangan "Flexible" (menyebabkan loop pengalihan).</li>
-								<li><strong>SSL/TLS › Origin Server</strong>: buat <em>Origin Certificate</em>, unggah ke server (Pengaturan › Sertifikat) atau biarkan Postren menerbitkan sertifikat ACME via DNS-01.</li>
+								<li><strong>SSL/TLS › Origin Server</strong>: buat <em>Origin Certificate</em>, unggah ke server (Pengaturan › Sertifikat) atau biarkan Edutren menerbitkan sertifikat ACME via DNS-01.</li>
 								<li>Matikan <strong>Rocket Loader</strong> untuk host ini agar skrip aplikasi tidak diubah.</li>
 								<li>Isi <code>TRUSTED_PROXIES</code> dengan rentang IP Cloudflare agar IP asli pengguna tercatat di audit.</li>
 							{:else}
-								<li>Mode DNS only: sertifikat diterbitkan Postren (Let's Encrypt HTTP-01); pastikan port 80/443 terbuka.</li>
+								<li>Mode DNS only: sertifikat diterbitkan Edutren (Let's Encrypt HTTP-01); pastikan port 80/443 terbuka.</li>
 							{/if}
 							<li>Kembali ke halaman ini lalu tekan <strong>Simpan & verifikasi</strong>.</li>
 						</ol>
-						<Banner tone="warning">Proxy Cloudflare membatasi unggahan 100 MB per permintaan (paket gratis) — cukup untuk berkas Postren (maks. 5 MB/berkas).</Banner>
+						<Banner tone="warning">Proxy Cloudflare membatasi unggahan 100 MB per permintaan (paket gratis) — cukup untuk berkas Edutren (maks. 5 MB/berkas).</Banner>
 					</section>
 				{:else}
 					<section class="rounded-lg border border-slate-200 bg-white p-4 text-sm"><p class="font-semibold">Panduan umum</p><ol class="mt-2 list-inside list-decimal space-y-1 text-slate-700"><li>Masuk ke panel registrar domain.</li><li>Buat rekaman A/CNAME sesuai tabel.</li><li>Tunggu propagasi (biasanya &lt; 1 jam, maks. 24 jam).</li><li>Tekan Simpan & verifikasi; TLS diterbitkan otomatis.</li></ol></section>

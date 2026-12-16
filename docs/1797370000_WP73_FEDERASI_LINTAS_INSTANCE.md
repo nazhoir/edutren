@@ -7,7 +7,7 @@
 
 ## 1. Bentuk keputusan
 
-Dua instance Postren bertukar dataset berbagi tanpa menyatukan database. Pemilik data tetap memegang
+Dua instance Edutren bertukar dataset berbagi tanpa menyatukan database. Pemilik data tetap memegang
 kebijakan: tidak ada replika, tidak ada sinkronisasi dua arah, dan pencabutan berlaku pada permintaan
 berikutnya karena kebijakan selalu dibaca dari sisi pemilik.
 
@@ -28,7 +28,7 @@ Migrasi `20261210000070_federation.sql`:
 | Tabel | Kolom kunci | RLS |
 |---|---|---|
 | `fed_peers` | `base_url` unik, `secret_hash` (SHA-256 hex), `status` `ACTIVE`/`REVOKED`, `last_seen_at` | tanpa kolom tenant (registry satu instance) |
-| `fed_dataset_grants` | unik (`peer_id`, `dataset_id`, `owner_scope_type`, `owner_scope_id`), `mode` `AGGREGATE`/`READ`, `mask_columns`, `status`, `revoked_by`/`revoked_at` | `ENABLE`+`FORCE` + policy `postren_scope_allowed(owner_scope_type, owner_scope_id)` |
+| `fed_dataset_grants` | unik (`peer_id`, `dataset_id`, `owner_scope_type`, `owner_scope_id`), `mode` `AGGREGATE`/`READ`, `mask_columns`, `status`, `revoked_by`/`revoked_at` | `ENABLE`+`FORCE` + policy `edutren_scope_allowed(owner_scope_type, owner_scope_id)` |
 | `fed_access_log` | `grant_id`, `dataset_id`, `mode`, `row_count`, `masked_columns`, `ip_address` | `ENABLE`+`FORCE`; hanya ditulis lewat transaksi sistem, sehingga tidak dapat diubah/dihapus lewat jalur biasa |
 
 Kolom pemilik dinamai `owner_scope_*` (bukan `scope_*`) karena baris hibah/log tidak dimiliki baris
@@ -43,8 +43,8 @@ dengan modul lain sehingga isolasi tenant tetap berlaku.
   supaya keberadaan peer tidak bocor.
 - Rotasi (`POST /federation/peers/{id}/rotate`) langsung mematikan kunci lama; pencabutan
   (`POST /federation/peers/{id}/revoke`) mematikan seluruh akses peer.
-- Keluar: identitas dan kunci instance ini diambil dari env `POSTREN_FEDERATION_PEER_ID` dan
-  `POSTREN_FEDERATION_KEY`. Tidak ada kunci keluar yang disimpan di database; bila env kosong,
+- Keluar: identitas dan kunci instance ini diambil dari env `EDUTREN_FEDERATION_PEER_ID` dan
+  `EDUTREN_FEDERATION_KEY`. Tidak ada kunci keluar yang disimpan di database; bila env kosong,
   `POST /federation/pull` menjawab `400 FEDERATION_NOT_CONFIGURED`.
 
 ## 4. Endpoint
@@ -74,7 +74,7 @@ klaim, karena tidak ada pengguna pada permintaan itu.
 - Kolom termasker bawaan adalah `mask_columns` hibah; bila peer mengirim daftarnya sendiri, daftar itu
   yang dipakai — tetapi selalu disaring ke `dataset.maskable` oleh `read_owner_rows`, sehingga peer
   tidak dapat memaksa kolom sensitif tampil.
-- Pembacaan memakai `postren_core::sharing::read_owner_rows` (fungsi yang sama dengan Sharing Gateway),
+- Pembacaan memakai `edutren_core::sharing::read_owner_rows` (fungsi yang sama dengan Sharing Gateway),
   jadi bentuk agregasi dan masker identik dengan `WP-7.1`.
 - `row_filter` tidak diterima dari peer: nilainya adalah nama kolom yang disusun menjadi SQL, dan
   menerimanya dari luar instance berarti membuka jalur injeksi.
@@ -83,10 +83,10 @@ klaim, karena tidak ada pengguna pada permintaan itu.
 
 ## 6. Pemasangan
 
-- `ModuleCode::Federation` di `postren-shared/src/modules.rs` (36 kode modul) + entri manifest.
+- `ModuleCode::Federation` di `edutren-shared/src/modules.rs` (36 kode modul) + entri manifest.
 - `module_routes.rs`: layanan `mod-federation`, rute bergerbang `/federation`, dan rute publik
   `/public/federation` — sehingga mode sidecar memakai peta yang sama dengan embedded.
-- `module-host` memasang router modul dan router publiknya; `postren-server` me-*nest* `/federation`
+- `module-host` memasang router modul dan router publiknya; `edutren-server` me-*nest* `/federation`
   di router staf dan me-*merge* `public_router()` ke `/public`.
 - `tools/analysis`: `fed_` → modul `federation` (`fkscan.py`), rute publik dikenal `inventory.py` dan
   `module_facts.py`, manifest + OpenAPI + `endpoint_guards.json` dibangkitkan ulang.
@@ -106,10 +106,10 @@ klaim, karena tidak ada pengguna pada permintaan itu.
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-tenant-tests --test federation -- --test-threads=1` | 3 lulus |
-| `cargo test -p postren-tenant-tests --test module_registry --test sharing_gateway --test org_reconcile --test domain_bindings --test workspace_rules` | 4+3+3+5+2 lulus |
-| `cargo test -p postren-shared -p postren-core --lib` | 42 + 95 lulus |
-| `cargo clippy -p postren-core -p postren-server -p postren-shared -p postren-module-host -p mod-federation -p postren-tenant-tests --all-targets -- -D warnings` | bersih |
+| `cargo test -p edutren-tenant-tests --test federation -- --test-threads=1` | 3 lulus |
+| `cargo test -p edutren-tenant-tests --test module_registry --test sharing_gateway --test org_reconcile --test domain_bindings --test workspace_rules` | 4+3+3+5+2 lulus |
+| `cargo test -p edutren-shared -p edutren-core --lib` | 42 + 95 lulus |
+| `cargo clippy -p edutren-core -p edutren-server -p edutren-shared -p edutren-module-host -p mod-federation -p edutren-tenant-tests --all-targets -- -D warnings` | bersih |
 | `cargo fmt --all -- --check` | bersih |
 | `python tools/analysis/db_lint.py` | OK |
 | `python tools/analysis/scope_lint.py` | OK (121 temuan, baseline 122) |

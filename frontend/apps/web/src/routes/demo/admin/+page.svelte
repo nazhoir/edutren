@@ -2,6 +2,6 @@
 	import Page from "../../../lib/demo/pages/admin/Home.svelte";
 </script>
 
-<svelte:head><title>Beranda admin · Postren (demo)</title></svelte:head>
+<svelte:head><title>Beranda admin · Edutren (demo)</title></svelte:head>
 
 <Page />

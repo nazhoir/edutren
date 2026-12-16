@@ -31,7 +31,7 @@
 | Handler GET ber-guard izin baca | **29 dari 176** → **147 GET** hanya login + scope tenant |
 | Field filter/pencarian/urut yang dikonfigurasi vs yang **dipakai** UI | 132 filter, 68 search, 44 sort → **0 dipakai** |
 | Tombol aksi alur kerja (`/decide`, `/pay`, `/void`, `/activate`, `/status`, `/publish`…) di UI nyata | **0** |
-| Komponen baku `@postren/ui` (standar §3) | 4 dari 20 (`EmptyState`, `LoadingState`, `ErrorState`, `ContextSwitcher`) |
+| Komponen baku `@edutren/ui` (standar §3) | 4 dari 20 (`EmptyState`, `LoadingState`, `ErrorState`, `ContextSwitcher`) |
 | Kontrak `202 Accepted` / `PendingChangeDto` dipakai backend | **tidak ada** (hanya struct + unit test) |
 | `require_feature_action` / `check_feature_override` dipanggil handler | **tidak ada** (hanya definisi) |
 | Halaman admin nyata | `/roles`, `/numbering`, `/audit`, `/notifications`, `/settings`, `/users`, `/apps`, `/onboarding`, `/domain`, `/server`, `/operations`, `/reports` |
@@ -109,7 +109,7 @@ tetapi komponen itu **hanya diimpor** oleh halaman demo (`routes/demo/states`) d
 
 ### 2.3 Validasi klien tidak ada
 
-- `@postren/schemas` (Zod) dipakai **hanya** di `/login`, `/activate`, `/setup`, `/onboarding`,
+- `@edutren/schemas` (Zod) dipakai **hanya** di `/login`, `/activate`, `/setup`, `/onboarding`,
   `/users`, `/domain`. Tidak satu pun form modul memakai skema — padahal standar
   `docs/modules/00-standar-ui-crud.md` §6.3 mewajibkan "validasi klien identik dengan server".
 - `DynamicModuleView.handleSubmit` (`:189-215`) mengirim **semua** field sebagai `string`
@@ -304,7 +304,7 @@ yang belum diambil.
 
 ## 6. Akar Masalah Tingkat 5 — Kontrak Daftar Tidak Dipakai
 
-- `ListQuery` (`postren-shared/src/response.rs:71`) menyediakan `q, sort, dir, archived, cursor, limit`
+- `ListQuery` (`edutren-shared/src/response.rs:71`) menyediakan `q, sort, dir, archived, cursor, limit`
   — **tidak dipakai** satu pun handler modul.
 - Hanya **28 GET** menerima parameter query; **125 GET** tidak menerima apa pun (limit keras 200–500).
 - `q` hanya didukung 1 handler (`mod-academic` list_report_periods); pencarian "Cari…" di UI
@@ -320,7 +320,7 @@ yang belum diambil.
 
 ### 7.1 Komponen baku belum dibangun
 
-Standar §3 menetapkan 20 komponen di `@postren/ui`; yang ada: `EmptyState`, `LoadingState`,
+Standar §3 menetapkan 20 komponen di `@edutren/ui`; yang ada: `EmptyState`, `LoadingState`,
 `ErrorState`, `ContextSwitcher` (4). `DataTable`, `FilterBar`, `SearchBox`, `EntityPicker`,
 `FormField`, `MoneyInput`, `DateInput`, `StatusBadge`, `ConfirmDialog`, `Drawer`, `Timeline`,
 `FileUploader`, `ApprovalPanel`, `ImportWizard`, `ExportMenu`, `BulkActionBar`, `Notice` **belum**.
@@ -377,12 +377,12 @@ sehingga generator skema UI tidak memuatnya sebagai tabel nyata; daftar itu perl
 
 ### Fase A — Fondasi UI (wajib sebelum modul apa pun)
 1. Ekstrak `EntityPicker`, `FieldInput`, `FormSections`, `MoneyInput`, `DataTable` dari `lib/demo/ui`
-   ke `@postren/ui`, lepaskan ketergantungan store demo (inject fetcher + opsi via props).
+   ke `@edutren/ui`, lepaskan ketergantungan store demo (inject fetcher + opsi via props).
 2. Lengkapi `FieldDef` dari skema: `kind` (select/entity/money/date/switch/file/textarea),
    `ref`, `options`, `min/max`, `required`, `pattern`. Pakai `columnsBy`/`form` yang sudah ada.
 3. Tulis renderer form yang memakai `FieldInput` (bukan `<input type="text">`),
    konversi tipe (`i64` untuk uang sen, `Uuid`, `bool`, `date`) sebelum kirim.
-4. Tambah validasi klien Zod di `@postren/schemas` untuk tiap modul; tampilkan `field_errors` server
+4. Tambah validasi klien Zod di `@edutren/schemas` untuk tiap modul; tampilkan `field_errors` server
    ke field yang tepat.
 
 ### Fase B — Membuka endpoint tulis (backend)
@@ -503,7 +503,7 @@ adapter HTTP yang tidak mengimpor `db.svelte`/`seed`.
 - 125 dari 153 GET tidak menerima parameter; pencarian hanya di klien atas ≤200 baris.
 - 4 endpoint ber-paginasi keyset; 137 mengembalikan daftar penuh.
 Dampak: daftar besar terpotong diam-diam tanpa penanda "ada N lagi", dan pencarian server tidak
-mungkin. Perbaikan: sambungkan `ListQuery` + `KeysetPageMeta` yang sudah ada di `postren-shared`.
+mungkin. Perbaikan: sambungkan `ListQuery` + `KeysetPageMeta` yang sudah ada di `edutren-shared`.
 
 ### 12.3 N+1 dan nama relasi
 
@@ -524,7 +524,7 @@ yang mengembalikan angka, bukan baris.
 `FieldInput`, `EntityPicker`, `MoneyInput`, `DataTable`, dll. ada di `lib/demo/ui` dan
 dipakai halaman demo; UI nyata menulis ulang tabel + input sendiri di `DynamicModuleView`.
 Dua implementasi untuk hal yang sama (dan yang nyata lebih miskin fitur). Perbaikan:
-ekstrak sekali ke `@postren/ui`, pakai di kedua tempat.
+ekstrak sekali ke `@edutren/ui`, pakai di kedua tempat.
 
 ### 12.6 Izin dicek setelah data diambil
 

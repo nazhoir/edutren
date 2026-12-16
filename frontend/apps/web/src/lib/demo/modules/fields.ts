@@ -1,7 +1,7 @@
 // Turunkan definisi field form/daftar dari skema + override konfigurasi modul.
 import { columnLabel, enumLabel, LONG_TEXT_COLUMNS, SECRET_COLUMNS, SYSTEM_COLUMNS } from "../core/labels";
 import type { FieldDef, InputKind } from "../core/types";
-import type { InstitutionCategory } from "@postren/i18n-terms";
+import type { InstitutionCategory } from "@edutren/i18n-terms";
 import { type SchemaColumn, SCHEMA } from "../data/schema";
 import { MEMBER_NUMBER_LABEL } from "../data/units";
 import { ACTIONS, statusField } from "../data/workflows";

@@ -6,7 +6,7 @@
 	const me = $derived(db.get("mod_employees", db.persona.teacherEmployeeId));
 </script>
 
-<svelte:head><title>Ajuan surat · Guru · Postren (demo)</title></svelte:head>
+<svelte:head><title>Ajuan surat · Guru · Edutren (demo)</title></svelte:head>
 
 {#key demo.activeUnitFor("guru")}
 	<LetterRequests kind="GURU" requesterName={String(me?.full_name ?? "")} unitId={demo.activeUnitFor("guru")} crumbs={[{ label: "Beranda", href: "/demo/teacher" }, { label: "Ajuan surat" }]} />

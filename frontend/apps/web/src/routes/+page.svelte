@@ -1,10 +1,10 @@
 <script lang="ts">
-	// Beranda Postren:
+	// Beranda Edutren:
 	// - Bila sudah masuk: Beranda eksekutif persis `/demo/admin` (`lib/demo/pages/admin/Home.svelte`)
 	//   memuat kartu Peran Anda, Antrean Kerja langsung dari API, Ringkasan per Lembaga (untuk Yayasan),
 	//   StatCard metrik nyata, DonutChart status tagihan, daftar Persetujuan menunggu, dan Aktivitas terbaru.
-	// - Bila belum masuk: Gerbang utama Postren bersih selaras `/demo`.
-	import { type InstitutionDto } from "@postren/api-client";
+	// - Bila belum masuk: Gerbang utama Edutren bersih selaras `/demo`.
+	import { type InstitutionDto } from "@edutren/api-client";
 	import { dayDateId, num, rupiah, rupiahShort } from "../lib/demo/core/format";
 	import { enumLabel } from "../lib/demo/core/labels";
 	import { roleByCode } from "../lib/demo/core/permissions";
@@ -232,7 +232,7 @@
 </script>
 
 <svelte:head>
-	<title>Postren · ERP Modular Yayasan &amp; Lembaga Pendidikan</title>
+	<title>Edutren · ERP Modular Yayasan &amp; Lembaga Pendidikan</title>
 </svelte:head>
 
 {#if session.authenticated && session.activeContext}
@@ -534,7 +534,7 @@
 	<div class="min-h-svh bg-slate-50 text-slate-900">
 		<header class="border-b border-slate-200 bg-white">
 			<div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-				<a href="/" class="text-xl font-bold tracking-tight text-teal-800">Postren</a>
+				<a href="/" class="text-xl font-bold tracking-tight text-teal-800">Edutren</a>
 				<nav class="flex items-center gap-2 text-sm" aria-label="Akses cepat">
 					<a href="/public" class="rounded-md px-3 py-2 text-slate-700 hover:bg-slate-100">Situs publik</a>
 					<a href="/activate" class="hidden min-h-10 items-center rounded-md border border-slate-300 bg-white px-3 font-medium text-slate-800 hover:bg-slate-50 sm:inline-flex">Aktivasi</a>
@@ -544,7 +544,7 @@
 		</header>
 
 		<main class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-			<p class="text-sm font-semibold text-teal-800">Postren · Platform ERP Pendidikan Modular</p>
+			<p class="text-sm font-semibold text-teal-800">Edutren · Platform ERP Pendidikan Modular</p>
 			<h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
 				Operasional Yayasan, Sekolah, Pesantren, Diniyah, Kursus, dan Perguruan Tinggi
 			</h1>

@@ -4,8 +4,8 @@ Lokasi tetap skema: `docs/system-analysis/specs/`.
 
 | Berkas | Isi |
 |---|---|
-| `module-manifest.schema.json` | Skema JSON (Draft 2020-12) manifest satu modul, `$id` `https://postren.id/schemas/module-manifest/1.json`. |
-| `module-group.schema.json` | Skema grup modul (`bundle`/`suite`), `$id` `https://postren.id/schemas/module-group/1.json`. |
+| `module-manifest.schema.json` | Skema JSON (Draft 2020-12) manifest satu modul, `$id` `https://edutren.id/schemas/module-manifest/1.json`. |
+| `module-group.schema.json` | Skema grup modul (`bundle`/`suite`), `$id` `https://edutren.id/schemas/module-group/1.json`. |
 | `validate_manifests.py` | Validator skema + semantik; keluar 1 bila ada galat. |
 | `examples/` | Seluruh manifest contoh yang ada di repo (3 modul, 1 konektor, 1 modul sidecar, 2 grup). |
 

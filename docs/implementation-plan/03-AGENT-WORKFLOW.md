@@ -8,7 +8,7 @@ Tujuan: setiap sesi baru dapat melanjutkan pekerjaan **tanpa ingatan sesi sebelu
 |---|---|
 | Mesin pengembangan | Windows 11; shell PowerShell 5.1 dan Git Bash |
 | Target produksi | Linux Ubuntu LTS / Debian stabil (D-11). Kode khusus Linux (soket Unix, `SO_PEERCRED`, systemd) ditulis dengan `#[cfg(target_os = "linux")]` dan pengganti dev di Windows |
-| Database dev | PostgreSQL 17 di container Podman `postren-db`, port host **5434** (`.env.example` masih 5432 — ikuti `backend/.env` lokal) |
+| Database dev | PostgreSQL 17 di container Podman `edutren-db`, port host **5434** (`.env.example` masih 5432 — ikuti `backend/.env` lokal) |
 | Git | **Belum repository git** sampai WP-0.1. Jangan commit/push kecuali diminta |
 | Rahasia | `backend/.env`, `infra/.env` berisi rahasia nyata. Tampilkan **nama key saja**, jangan pernah nilainya |
 | Python | untuk `tools/analysis/`; validator manifest butuh paket `jsonschema` |
@@ -48,7 +48,7 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
    ```
-   Perubahan migrasi: `APP_MODE=migrate cargo run --quiet --bin postren-server` (DB dev). Frontend: `bun run check-types`, `bun run build` di `frontend/`. Alat analisis diulang bila endpoint/skema berubah; angka sesudah dicatat.
+   Perubahan migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (DB dev). Frontend: `bun run check-types`, `bun run build` di `frontend/`. Alat analisis diulang bila endpoint/skema berubah; angka sesudah dicatat.
 6. **Catat bukti**: perintah + ringkasan hasil (jumlah test lulus, angka inventaris sebelum/sesudah) di Riwayat task file.
 7. **Tutup**: kriteria penerimaan semua T-xxx terpenuhi → status `DONE` di PROGRESS dan kolom Status di TASKS.md. Belum terpenuhi → tetap `IN_PROGRESS` dengan "Belum Dikerjakan" yang jelas.
 

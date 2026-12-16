@@ -21,7 +21,7 @@ dan **grup modul** (paket/kelompok menu) dapat dipasang atau dicopot sebagai sat
     (wajib/opsional, urutan), `core_workspace_groups` (grup terpasang per ruang kerja), RLS + `FORCE`.
   - Seed empat paket (formal, pesantren, non_formal, higher_ed) — data yang sama dengan saran
     T-282 agar tidak ada dua sumber.
-- `postren-core/src/lifecycle/mod.rs` (baru):
+- `edutren-core/src/lifecycle/mod.rs` (baru):
   - `POST /api/v1/apps/operations/preview` — **dry-run**: urutan langkah, modul saran,
     kapabilitas opsional tanpa penyedia, modul yang terblokir beserta alasannya, kapabilitas
     yang disediakan, dan skema data yang tersentuh. Tidak menulis apa pun (diuji).
@@ -29,7 +29,7 @@ dan **grup modul** (paket/kelompok menu) dapat dipasang atau dicopot sebagai sat
   - `registry.plan_install` (rencana tanpa menulis, prasyarat dan target digabung dalam satu
     rencana) dan `install_many` (semua langkah dalam **satu transaksi**; gagal satu langkah =
     tidak ada baris tertulis → kompensasi otomatis).
-  - Kunci operasi per ruang kerja: `pg_try_advisory_lock(hashtext('postren:module_ops:<scope>'))`;
+  - Kunci operasi per ruang kerja: `pg_try_advisory_lock(hashtext('edutren:module_ops:<scope>'))`;
     operasi kedua di ruang kerja yang sama ditolak `MODULE_OPERATION_IN_PROGRESS` (409).
   - Setiap operasi menulis baris `core_module_operations` **dan** audit domain
     (`MODULE_GROUP_INSTALLED`/`MODULE_GROUP_DISABLED`) dengan pelaku dan IP dari token.
@@ -57,8 +57,8 @@ dan **grup modul** (paket/kelompok menu) dapat dipasang atau dicopot sebagai sat
 |---|---|
 | `cargo fmt --all -- --check` | 0 |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
-| `cargo test --workspace --lib -j 1` | ok (postren-core 52 — 3 baru; postren-shared 42) |
-| `cargo test -p postren-tenant-tests --test lifecycle` | 2/2 (pasang grup atomik + lewati dependen, seed grup ⊇ paket T-282) |
+| `cargo test --workspace --lib -j 1` | ok (edutren-core 52 — 3 baru; edutren-shared 42) |
+| `cargo test -p edutren-tenant-tests --test lifecycle` | 2/2 (pasang grup atomik + lewati dependen, seed grup ⊇ paket T-282) |
 | `bun run check-types` | 5 paket ok, 0 error |
 | `inventory.py` + `check_endpoint_guards.py` | 200/200 tulis ber-guard+audit, 177/177 baca ber-guard |
 | `db_lint.py` | OK (3 tabel baru ber-RLS + FORCE) |

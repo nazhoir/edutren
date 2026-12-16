@@ -3,9 +3,9 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, Row};
@@ -79,7 +79,7 @@ pub async fn portal_cards(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(c) AS row

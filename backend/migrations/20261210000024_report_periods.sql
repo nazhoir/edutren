@@ -30,4 +30,4 @@ CREATE INDEX idx_rpt_report_periods_type ON rpt_report_periods (scope_id, report
 ALTER TABLE rpt_report_periods ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rpt_report_periods FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_rpt_report_periods ON rpt_report_periods
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

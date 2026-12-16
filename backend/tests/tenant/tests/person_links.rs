@@ -2,8 +2,8 @@
 //! membaca `mod_students`, dan tiga FK yang menjadi referensi lunak. Uji memakai
 //! database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
 
-use postren_core::db::create_pg_pool;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::db::create_pg_pool;
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -204,7 +204,7 @@ async fn tautan_person_terpasang_di_semua_tabel_siswa_dan_pegawai() {
                JOIN pg_class cl ON cl.oid = tg.tgrelid
                JOIN pg_proc pr ON pr.oid = tg.tgfoid
                WHERE cl.relname = c.table_name
-                 AND pr.proname = 'postren_fill_person_from_student')
+                 AND pr.proname = 'edutren_fill_person_from_student')
          ORDER BY 1",
     )
     .fetch_all(&pool)
@@ -234,7 +234,7 @@ async fn tautan_person_terpasang_di_semua_tabel_siswa_dan_pegawai() {
                JOIN pg_class cl ON cl.oid = tg.tgrelid
                JOIN pg_proc pr ON pr.oid = tg.tgfoid
                WHERE cl.relname = c.table_name
-                 AND pr.proname = 'postren_fill_person_from_employee')
+                 AND pr.proname = 'edutren_fill_person_from_employee')
          ORDER BY 1",
     )
     .fetch_all(&pool)

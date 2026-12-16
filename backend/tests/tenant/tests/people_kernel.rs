@@ -3,13 +3,13 @@
 //! bila `DATABASE_URL` tidak tersedia.
 
 use axum::{Json, extract::State};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::AuthContext;
-use postren_core::people::{self, PersonRole};
-use postren_core::registry::ScopeType;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::AuthContext;
+use edutren_core::people::{self, PersonRole};
+use edutren_core::registry::ScopeType;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -168,7 +168,7 @@ async fn penulisan_tanpa_person_id_mengisi_profil_dan_peran() {
             .expect_err("peran EMPLOYEE belum ada");
             assert!(matches!(
                 missing,
-                postren_shared::AppError::Forbidden { code, .. } if code == "PERSON_ROLE_MISSING"
+                edutren_shared::AppError::Forbidden { code, .. } if code == "PERSON_ROLE_MISSING"
             ));
             summary
         },
@@ -420,7 +420,7 @@ async fn kelas_mengikuti_rombel_dan_teks_bebas_ditolak() {
     .expect_err("teks kelas bebas harus ditolak");
     assert!(matches!(
         rejected,
-        postren_shared::AppError::BadRequest { code, .. } if code == "GRADE_UNKNOWN"
+        edutren_shared::AppError::BadRequest { code, .. } if code == "GRADE_UNKNOWN"
     ));
 
     let _created = tenant::scope(

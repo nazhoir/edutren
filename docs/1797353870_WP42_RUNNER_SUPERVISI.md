@@ -3,13 +3,13 @@
 - Tanggal: 2026-12-15
 - Milestone: M4
 - Task: T-292 (abstraksi `Runner`), T-291 (supervisi sidecar, jangka pendek)
-- Status: **IN_PROGRESS** — T-292 selesai; T-291 jangka pendek selesai. Sisa WP-4.2: T-304 (`postren-agent`), T-293 (unit runtime multi-modul), dan penggantian supervisi proses-anak dengan unit systemd.
+- Status: **IN_PROGRESS** — T-292 selesai; T-291 jangka pendek selesai. Sisa WP-4.2: T-304 (`edutren-agent`), T-293 (unit runtime multi-modul), dan penggantian supervisi proses-anak dengan unit systemd.
 
 ## 1. Yang dikerjakan
 
 ### T-292 — driver runner dari penempatan
 
-`backend/crates/postren-core/src/runner.rs` (baru):
+`backend/crates/edutren-core/src/runner.rs` (baru):
 
 | Driver | Perilaku |
 |---|---|
@@ -23,8 +23,8 @@
 Pilihan driver murni dari konfigurasi penempatan, bukan kode modul:
 
 - `core_module_placements` (migrasi `000055`): `base_url` boleh kosong, ditambah `runner`, `unit`, `resources`, `status`, `status_reason`, dan CHECK silang (`REMOTE` wajib `base_url`, runner lokal wajib kosong).
-- Tanpa baris: `PROCESS` di mode sidecar, `EMBEDDED` di mode embedded; `POSTREN_MODULE_NODES` tetap dibaca untuk node lama.
-- `PUT /api/v1/system/placements` menerima `runner` opsional (bawaan: `REMOTE` bila `base_url` diisi, `PROCESS` bila tidak) dan menolak `EMBEDDED` (diatur lewat `POSTREN_MODULES`), `REMOTE` tanpa URL, serta runner lokal dengan URL.
+- Tanpa baris: `PROCESS` di mode sidecar, `EMBEDDED` di mode embedded; `EDUTREN_MODULE_NODES` tetap dibaca untuk node lama.
+- `PUT /api/v1/system/placements` menerima `runner` opsional (bawaan: `REMOTE` bila `base_url` diisi, `PROCESS` bila tidak) dan menolak `EMBEDDED` (diatur lewat `EDUTREN_MODULES`), `REMOTE` tanpa URL, serta runner lokal dengan URL.
 - `GET /api/v1/system/placements` dan `GET /api/v1/system/modules` kini memuat `runner`, `unit`, `status`, `status_reason`.
 
 ### T-291 — supervisi (jangka pendek)
@@ -45,8 +45,8 @@ Status dibaca panel modul lewat `AppState.runners` (`Arc<ProcessRunner>`); baris
 |---|---|
 | `cargo fmt --all -- --check` | 0 |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
-| `cargo test -p postren-core --lib -j 1` | 67 lulus (sebelumnya 60; +7: 5 `runner`, 1 `module_placement`, 1 `module_host`) |
-| `cargo test -p postren-tenant-tests --test time_off_scope -- --test-threads=1` | 1/1; migrasi `000055` ikut dijalankan |
+| `cargo test -p edutren-core --lib -j 1` | 67 lulus (sebelumnya 60; +7: 5 `runner`, 1 `module_placement`, 1 `module_host`) |
+| `cargo test -p edutren-tenant-tests --test time_off_scope -- --test-threads=1` | 1/1; migrasi `000055` ikut dijalankan |
 | `\d core_module_placements` (psql, DB dev) | kolom `runner`/`unit`/`resources`/`status`/`status_reason` + 3 CHECK ada |
 
 Uji yang membuktikan perilaku:
@@ -58,7 +58,7 @@ Uji yang membuktikan perilaku:
 
 ## 4. Batasan / sisa
 
-- Supervisi masih proses anak gateway; penggantian dengan unit systemd + `postren-agent` (T-304) belum ada, jadi memasang/mencopot modul masih butuh restart gateway (kriteria T-291 belum penuh).
+- Supervisi masih proses anak gateway; penggantian dengan unit systemd + `edutren-agent` (T-304) belum ada, jadi memasang/mencopot modul masih butuh restart gateway (kriteria T-291 belum penuh).
 - `ContainerRunner` baru kerangka: eksekusi Podman rootless menunggu T-295.
 - Status pengawasan disimpan di memori proses; hanya driver `REMOTE`/`CONTAINER` yang statusnya persisten di tabel.
 - Unit gabungan beberapa modul (T-293) belum: satu unit masih satu layanan.

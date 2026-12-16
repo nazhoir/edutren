@@ -1,18 +1,18 @@
-name: postren-dev
+name: edutren-dev
 
 services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postren}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postren_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-postren_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-edutren}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edutren_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-edutren_dev}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postren} -d ${POSTGRES_DB:-postren_dev}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edutren} -d ${POSTGRES_DB:-edutren_dev}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -34,8 +34,8 @@ services:
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-postren}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-postren_dev_password}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-edutren}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-edutren_dev_password}
     ports:
       - "${MINIO_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_PORT:-9001}:9001"

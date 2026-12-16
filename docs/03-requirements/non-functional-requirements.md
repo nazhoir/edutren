@@ -1,6 +1,6 @@
-# Kebutuhan Non-Fungsional (Non-Functional Requirements) - Postren
+# Kebutuhan Non-Fungsional (Non-Functional Requirements) - Edutren
 
-Dokumen ini menetapkan standar teknis keamanan, integritas modular, performa, kualitas aplikasi Web & Mobile (Expo), serta portabilitas infrastruktur Postren.
+Dokumen ini menetapkan standar teknis keamanan, integritas modular, performa, kualitas aplikasi Web & Mobile (Expo), serta portabilitas infrastruktur Edutren.
 
 ---
 
@@ -30,11 +30,11 @@ Dokumen ini menetapkan standar teknis keamanan, integritas modular, performa, ku
 ## 3. Efisiensi Memori, CPU, Database, & Skalabilitas (`NFR-PERF` & `NFR-DB`)
 
 - **NFR-PERF-01 (Anggaran Memori & CPU Ultra-Rendah):**
-  - Backend Rust menggunakan global allocator **`mimalloc`** dan cache memori dalam proses (**`Moka` TinyLFU** L1 cache `< 100 ns`). Pada profil deployment `lite` (tanpa Redis/MinIO terpisah), proses `postren-server` wajib menjaga jejak memori idle di bawah **150 MB RAM** dan beban kerja aktif 1.000 pengguna di bawah **350 MB RAM**.
+  - Backend Rust menggunakan global allocator **`mimalloc`** dan cache memori dalam proses (**`Moka` TinyLFU** L1 cache `< 100 ns`). Pada profil deployment `lite` (tanpa Redis/MinIO terpisah), proses `edutren-server` wajib menjaga jejak memori idle di bawah **150 MB RAM** dan beban kerja aktif 1.000 pengguna di bawah **350 MB RAM**.
   - Modul yang berstatus `OFF` pada suatu ruang kerja wajib memiliki **0 beban CPU latar belakang** (tidak ada cron/worker yang memindai modul tersebut) dan **0 ukuran unduhan JS** di sisi client berkat pemisahan bundel dinamis (*lazy-loaded chunks*).
 - **NFR-PERF-02 (Streaming I/O Konstan Memori):** Impor/ekspor Excel ribuan baris, ekspor pelaporan pemerintah, dan pencetakan bundel PDF wajib diproses secara *streaming* per blok/baris sehingga konsumsi RAM tidak pernah melonjak sebanding ukuran berkas.
 - **NFR-PERF-03 (Target Latensi API):** Pembacaan daftar berbasis indeks dan transaksi tap `POS` selesai di bawah **100-150 ms** (p95); tugas massal dijalankan asinkron melalui antrean worker (`Redis` pada profil `scale` atau PostgreSQL `FOR UPDATE SKIP LOCKED` pada profil `lite`).
-- **NFR-PERF-04 (SSR Publik & Virtualisasi Tabel UI):** Halaman publik `Website`, `Blog`, dan `Repository` dirender via SSR; sedangkan tabel bervolume besar di Web (`@postren/ui`) dan Mobile (`FlashList`) menggunakan virtualisasi baris agar CPU peramban/ponsel tetap ringan.
+- **NFR-PERF-04 (SSR Publik & Virtualisasi Tabel UI):** Halaman publik `Website`, `Blog`, dan `Repository` dirender via SSR; sedangkan tabel bervolume besar di Web (`@edutren/ui`) dan Mobile (`FlashList`) menggunakan virtualisasi baris agar CPU peramban/ponsel tetap ringan.
 - **NFR-DB-01 (Wajib Keyset/Cursor Pagination & Nol N+1):** Seluruh endpoint daftar besar wajib menggunakan *Keyset Pagination* berbasis `UUIDv7` (`WHERE id < $cursor`, tanpa `OFFSET` besar); eksekusi query SQL di dalam perulangan kode aplikasi (`N+1 query`) dilarang keras dan wajib diganti batching `UNNEST` / `JOIN`.
 - **NFR-DB-02 (Partisi Tabel, Indeks Parsial, & Materialized Views):** Tabel transaksi/log masif (`edu_attendance_records`, `pos_orders`, `fin_journal_lines`, `core_audit_logs`) dipartisi per periode (`PARTITION BY RANGE`); laporan berat (Neraca Saldo & LKPS Akreditasi) menggunakan *Materialized Views* yang diperbarui secara `CONCURRENTLY` serta *Prepared Statement Cache* SQLx + `PgBouncer`.
 

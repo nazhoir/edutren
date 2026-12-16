@@ -33,7 +33,7 @@
         "tags": [
           "expenses"
         ],
-        "x-postren-module": "expenses",
+        "x-edutren-module": "expenses",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "expenses.read",
+        "x-edutren-permission": "expenses.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "expenses"
         ],
-        "x-postren-module": "expenses",
+        "x-edutren-module": "expenses",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "expenses.self_service",
+        "x-edutren-permission": "expenses.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "expenses"
         ],
-        "x-postren-module": "expenses",
+        "x-edutren-module": "expenses",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "expenses.write",
+        "x-edutren-permission": "expenses.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "expenses"
         ],
-        "x-postren-module": "expenses",
+        "x-edutren-module": "expenses",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "expenses.portal",
+        "x-edutren-permission": "expenses.portal",
         "security": [
           {
             "bearer_auth": []
@@ -145,7 +145,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "expenses",
     "version": "0.1.0"
   }

@@ -1,6 +1,6 @@
 -- Sesi: versi token untuk revokasi, pencatatan percobaan login, dan kunci PIN dompet.
 -- Semua objek dibuat oleh migrator sehingga ALTER DEFAULT PRIVILEGES
--- (20261210000011) otomatis memberi DML ke postren_app.
+-- (20261210000011) otomatis memberi DML ke edutren_app.
 
 ALTER TABLE core_users
     ADD COLUMN IF NOT EXISTS token_version BIGINT NOT NULL DEFAULT 0;

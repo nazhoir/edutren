@@ -11,10 +11,10 @@ Penanda: **[AKTUAL]** terverifikasi di repo, **[SUMBER]** dari riset luar (tauta
 ## 1. Ringkasan Rekomendasi
 
 1. **Platform**: hanya Ubuntu dan Debian. Bundel Windows/Podman (`infra/install.ps1`, `docker-compose.selfhosted.yml`) dipertahankan sebagai **alat pengembangan/demo**, bukan target dukungan.
-2. **Bawaan untuk modul resmi: biner bertanda tangan yang dijalankan sebagai unit systemd** (template `postren-module@.service`), bukan proses anak gateway. Di Linux ini memberi: pengguna OS per unit, batas memori/CPU (cgroup), pengerasan sandbox, kredensial per unit, soket Unix dengan pemeriksaan identitas peer, restart otomatis, dan **pemasangan/upgrade modul tanpa me-restart gateway**.
+2. **Bawaan untuk modul resmi: biner bertanda tangan yang dijalankan sebagai unit systemd** (template `edutren-module@.service`), bukan proses anak gateway. Di Linux ini memberi: pengguna OS per unit, batas memori/CPU (cgroup), pengerasan sandbox, kredensial per unit, soket Unix dengan pemeriksaan identitas peer, restart otomatis, dan **pemasangan/upgrade modul tanpa me-restart gateway**.
 3. **Container (Podman rootless atau Docker Engine) hanya sebagai runner opsional**: modul **pihak ketiga tingkat 2**, modul dengan dependensi native berat (mis. `face-recognition`), dan **SaaS/multi-node**. Dukungan Quadlet bergantung versi Podman: Ubuntu 24.04 (4.9.3) dan Debian 13 (5.x) vs Ubuntu 22.04 (3.4.4) dan Debian 12 (4.3.1) [SUMBER, bagian 6.5].
-4. **Biner utama bukan orkestrator umum.** Ia adalah **control plane** (registri, siklus hidup, perutean, kesehatan). Operasi berhak istimewa (membuat pengguna OS, menulis drop-in unit, membuat role DB, memulai/menghentikan unit) dilakukan oleh **`postren-agent`** kecil dengan API tetap, bukan oleh gateway yang diberi hak root atau soket daemon.
-5. **Distribusi modul resmi dan mitra sebagai paket `.deb` bertanda tangan lewat repositori apt Postren** (rekomendasi D-10 direvisi, bagian 6.4); modul tingkat 2 sebagai image OCI bertanda tangan.
+4. **Biner utama bukan orkestrator umum.** Ia adalah **control plane** (registri, siklus hidup, perutean, kesehatan). Operasi berhak istimewa (membuat pengguna OS, menulis drop-in unit, membuat role DB, memulai/menghentikan unit) dilakukan oleh **`edutren-agent`** kecil dengan API tetap, bukan oleh gateway yang diberi hak root atau soket daemon.
+5. **Distribusi modul resmi dan mitra sebagai paket `.deb` bertanda tangan lewat repositori apt Edutren** (rekomendasi D-10 direvisi, bagian 6.4); modul tingkat 2 sebagai image OCI bertanda tangan.
 6. **Database lokal memakai autentikasi `peer` per modul** (pengguna OS modul = role DB), sehingga tidak ada kata sandi DB yang perlu disimpan untuk modul.
 7. **Unit runtime multi-modul** untuk menekan jumlah proses; **orkestrator penuh (k3s/Nomad) bukan untuk self-hosted**; **WASM ditunda**.
 
@@ -26,11 +26,11 @@ Penanda: **[AKTUAL]** terverifikasi di repo, **[SUMBER]** dari riset luar (tauta
 |---|---|---|
 | Memori gateway tertanam (semua 33 crate, profil lite, idle) | **27,3 MB working set**, 18,4 MB private (gate 350 MB) | `docs/1796781803_FASE6_RILIS_PRODUKSI.md` |
 | Ukuran image | API 169 MB, web 398 MB | `docs/1796794066_FASE6_PEMASANG_OFFLINE_WEB_DAN_MODUL.md` |
-| Installer Linux sudah ada untuk Ubuntu/Debian | `postren-server install`: instal PostgreSQL native via `apt`, pengguna sistem `postren`, `/etc/postren/postren.env` (0640), unit systemd `postren.service` dan `postren-web.service`, sudoers untuk `systemctl restart postren` | `bins/postren-server/src/installer.rs` |
-| Unit `postren.service` | `User=postren`, `Restart=on-failure`, **`KillMode=control-group`**, **tanpa direktif pengerasan** apa pun | `installer.rs: write_api_unit` |
-| Koneksi DB | `postgres://postren:<sandi>@127.0.0.1:5432/postren` (kata sandi lewat TCP loopback) | `installer.rs: write_env_file` |
+| Installer Linux sudah ada untuk Ubuntu/Debian | `edutren-server install`: instal PostgreSQL native via `apt`, pengguna sistem `edutren`, `/etc/edutren/edutren.env` (0640), unit systemd `edutren.service` dan `edutren-web.service`, sudoers untuk `systemctl restart edutren` | `bins/edutren-server/src/installer.rs` |
+| Unit `edutren.service` | `User=edutren`, `Restart=on-failure`, **`KillMode=control-group`**, **tanpa direktif pengerasan** apa pun | `installer.rs: write_api_unit` |
+| Koneksi DB | `postgres://edutren:<sandi>@127.0.0.1:5432/edutren` (kata sandi lewat TCP loopback) | `installer.rs: write_env_file` |
 | Sidecar saat ini | proses anak (`tokio::process::Command`, `kill_on_drop`), TCP `127.0.0.1:8100+indeks`, tanpa restart, **tanpa `env_clear()`** | `module_host.rs:68-73` |
-| Konsekuensi `KillMode=control-group` | sidecar mati bersama gateway; **setiap perubahan modul memerlukan `systemctl restart postren`** | `installer.rs` (pesan: "Setiap perubahan modul butuh restart") |
+| Konsekuensi `KillMode=control-group` | sidecar mati bersama gateway; **setiap perubahan modul memerlukan `systemctl restart edutren`** | `installer.rs` (pesan: "Setiap perubahan modul butuh restart") |
 | Penempatan jarak jauh | `core_module_placements` (service → `base_url`) | migrasi `20261209000240` |
 | Image dasar | `debian:bookworm-slim` | `infra/Dockerfile.backend` |
 | CI | `ubuntu-latest` | `.github/workflows/ci.yml` |
@@ -48,7 +48,7 @@ Kesimpulan: **jalur Linux native (systemd + PostgreSQL apt) sudah menjadi jalur 
 | H-15 | TCP loopback tanpa pengesahan asal | proses lokal mana pun dapat memanggil modul dan melewati gateway |
 | H-16 | Tanpa supervisor: tanpa restart, backoff, kesehatan berkelanjutan | modul mati = 503 sampai restart gateway |
 | H-17 | Satu kredensial DB untuk semua modul; 4 koneksi per sidecar (33 × 4 = 132) | tidak ada pemisahan hak; tekanan koneksi |
-| **H-18** | Unit `postren.service` **tanpa pengerasan** (`NoNewPrivileges`, `ProtectSystem`, `PrivateTmp`, batas sumber daya, dll.) dan kata sandi DB di berkas environment yang dibaca seluruh proses gateway | permukaan serangan lebih luas dari yang perlu; perbaikan murah di Linux |
+| **H-18** | Unit `edutren.service` **tanpa pengerasan** (`NoNewPrivileges`, `ProtectSystem`, `PrivateTmp`, batas sumber daya, dll.) dan kata sandi DB di berkas environment yang dibaca seluruh proses gateway | permukaan serangan lebih luas dari yang perlu; perbaikan murah di Linux |
 | H-19 | Perubahan modul memerlukan restart gateway (`KillMode=control-group`) | tidak sesuai kebutuhan "pasang/copot dengan mudah" |
 
 Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (T-290, T-291, T-296, T-304).
@@ -61,7 +61,7 @@ Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (T-290, T-291, T-296, 
 |---|---|---|
 | R1 | **Embedded** | modul terkompilasi di gateway [AKTUAL, bawaan] |
 | R2 | **Biner — anak proses gateway** | `module_host` [AKTUAL] |
-| R3 | **Biner — unit systemd per unit runtime** | gateway mengendalikan lewat `postren-agent`; systemd mengawasi |
+| R3 | **Biner — unit systemd per unit runtime** | gateway mengendalikan lewat `edutren-agent`; systemd mengawasi |
 | R4 | **Container** | Podman rootless atau Docker Engine, lewat agen |
 | R5 | **Orkestrator** | k3s/Kubernetes, Nomad |
 | R6 | **WASM** | komponen WebAssembly di Wasmtime |
@@ -72,14 +72,14 @@ Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (T-290, T-291, T-296, 
 - **Paling ringan**: gateway tertanam 27 MB [AKTUAL]; tidak ada runtime tambahan; mulai dalam milidetik.
 - **Isolasi yang nyata di Linux tanpa container**: sandbox systemd (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, `SystemCallFilter`, dll.) dan Landlock [SUMBER: Arch Wiki, Debian Wiki, dokumentasi kernel]; batas sumber daya melalui cgroup (`MemoryMax`, `CPUQuota`, `TasksMax`) [VERIFIKASI: `systemd.resource-control(5)`, pencarian saya tidak mengonfirmasi].
 - **Identitas dan rahasia per unit**: pengguna OS terpisah per unit; kredensial lewat `LoadCredential=` (berkas dibaca root, disajikan per unit di `$CREDENTIALS_DIRECTORY`) alih-alih environment [SUMBER: dokumentasi systemd; catatan: `SetCredential=` menanam data di berkas unit yang dapat dibaca semua orang, jadi hindari untuk rahasia] [VERIFIKASI: perilaku pada versi systemd target].
-- **Soket Unix**: modul mendengarkan `/run/postren/modules/<unit>.sock` (izin 0660, pemilik pengguna modul, grup `postren`); modul memeriksa **UID peer** (`SO_PEERCRED`) = `postren` → menutup H-15 tanpa token tambahan; aktivasi soket (`.socket`) menyalakan modul saat dibutuhkan.
+- **Soket Unix**: modul mendengarkan `/run/edutren/modules/<unit>.sock` (izin 0660, pemilik pengguna modul, grup `edutren`); modul memeriksa **UID peer** (`SO_PEERCRED`) = `edutren` → menutup H-15 tanpa token tambahan; aktivasi soket (`.socket`) menyalakan modul saat dibutuhkan.
 - **Autentikasi `peer` PostgreSQL**: koneksi lokal lewat soket Unix, role DB dipetakan dari pengguna OS lewat `pg_hba.conf` (`peer map=...`) dan `pg_ident.conf` [SUMBER: dokumentasi PostgreSQL] → **tidak ada kata sandi DB** untuk modul, dan role DB per modul (dokumen 10 §3.3) menjadi alami.
 - **Restart, backoff, kesehatan, log (journald)** disediakan systemd: menutup H-16 tanpa membangun supervisor sendiri.
 - **Pasang/upgrade/copot modul tanpa restart gateway**: unit modul independen dari unit gateway (menutup H-19).
 - **Pasang offline sederhana** (satu paket) dan cocok dengan installer yang sudah ada.
 
 **Kekurangan**
-- Memasang unit, pengguna OS, dan role DB **memerlukan hak root** → butuh `postren-agent` (bagian 6.3).
+- Memasang unit, pengguna OS, dan role DB **memerlukan hak root** → butuh `edutren-agent` (bagian 6.3).
 - Sandbox systemd melindungi *sistem dari layanan*, sering tanpa mengeraskan layanan itu sendiri; `SystemCallFilter` berisiko merusak aplikasi bila terlalu ketat; `ProtectSystem=strict` sering memerlukan `ReadWritePaths=` [SUMBER]. Perlu profil yang diuji (`systemd-analyze security`).
 - Isolasi tetap **lebih lemah daripada container** terhadap kode yang sengaja berbahaya (kernel yang sama; tanpa namespace jaringan kecuali `PrivateNetwork`/`IPAddressDeny`). Karena itu **tidak cukup untuk tingkat 2**.
 - Dependensi native berat (ONNX/Python) sulit dipaketkan; build harus kompatibel glibc distro target (bagian 6.6).
@@ -144,10 +144,10 @@ Modul = proses yang:
 
 | Aspek | Rancangan |
 |---|---|
-| Unit | template `postren-module@.service` (+ `.socket`), satu instance per **unit runtime**; berkas drop-in per instance dari manifest (batas sumber daya, jalur tulis) |
-| Pengguna | pengguna sistem statis `postren-m-<unit>` dibuat agen (dipilih daripada `DynamicUser=` agar dapat dipetakan stabil ke role DB; `DynamicUser` memaksa `PrivateTmp` dan memerlukan `StateDirectory=` dkk. [SUMBER]) |
-| Soket | `/run/postren/modules/<unit>.sock`, mode 0660, pemilik pengguna modul, grup `postren`; modul memeriksa UID peer |
-| Database | role DB `postren_m_<unit>` dengan hak hanya pada skema modul (`m_<modul>`); lokal: `peer` + `pg_ident` (tanpa kata sandi); DB jarak jauh: kata sandi per modul lewat `LoadCredential=` dari `/etc/postren/credentials/<unit>` (root, 0600) |
+| Unit | template `edutren-module@.service` (+ `.socket`), satu instance per **unit runtime**; berkas drop-in per instance dari manifest (batas sumber daya, jalur tulis) |
+| Pengguna | pengguna sistem statis `edutren-m-<unit>` dibuat agen (dipilih daripada `DynamicUser=` agar dapat dipetakan stabil ke role DB; `DynamicUser` memaksa `PrivateTmp` dan memerlukan `StateDirectory=` dkk. [SUMBER]) |
+| Soket | `/run/edutren/modules/<unit>.sock`, mode 0660, pemilik pengguna modul, grup `edutren`; modul memeriksa UID peer |
+| Database | role DB `edutren_m_<unit>` dengan hak hanya pada skema modul (`m_<modul>`); lokal: `peer` + `pg_ident` (tanpa kata sandi); DB jarak jauh: kata sandi per modul lewat `LoadCredential=` dari `/etc/edutren/credentials/<unit>` (root, 0600) |
 | Sumber daya | `MemoryMax`, `CPUQuota`, `TasksMax` dari `runtime.resources` [VERIFIKASI nama direktif] |
 | Pengerasan dasar | `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `ProtectKernel*`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` (hanya bila perlu jaringan), `IPAddressDeny=any` + `IPAddressAllow` sesuai `runtime.network`, `CapabilityBoundingSet=` kosong, `SystemCallFilter=@system-service` (dimulai konservatif, diuji dengan `systemd-analyze security`) |
 | Restart | `Restart=on-failure` + backoff; status `FAILED` ke registri lewat agen |
@@ -155,12 +155,12 @@ Modul = proses yang:
 | Pasang/upgrade | tanpa restart gateway: agen memasang paket, menulis drop-in, `daemon-reload`, `start` unit; migrasi dijalankan oleh gateway/agen sebelum `start` |
 | Gateway | **juga dikeraskan** (H-18): direktif yang sama, kata sandi DB diganti `peer` bila DB lokal |
 
-### 6.3 `postren-agent` (root, API tetap)
-Gateway berjalan sebagai `postren` dan tidak boleh memegang root. Agen adalah layanan root kecil yang:
-- hanya menerima koneksi di soket Unix agen dari **UID `postren`** (diperiksa lewat `SO_PEERCRED`);
+### 6.3 `edutren-agent` (root, API tetap)
+Gateway berjalan sebagai `edutren` dan tidak boleh memegang root. Agen adalah layanan root kecil yang:
+- hanya menerima koneksi di soket Unix agen dari **UID `edutren`** (diperiksa lewat `SO_PEERCRED`);
 - menyediakan operasi tetap: `install(module, version)`, `remove`, `start`, `stop`, `status`, `logs`, `create_db_role`, tanpa shell dan tanpa argumen bebas atau jalur bebas;
-- **memverifikasi tanda tangan** paket sebelum memasang apa pun, dan hanya menerima paket berawalan `postren-mod-` dari repositori Postren;
-- menulis berkas hanya di jalur tetap (`/usr/lib/postren/modules`, `/etc/systemd/system/postren-module@*.service.d/`, `/etc/postren/credentials/`);
+- **memverifikasi tanda tangan** paket sebelum memasang apa pun, dan hanya menerima paket berawalan `edutren-mod-` dari repositori Edutren;
+- menulis berkas hanya di jalur tetap (`/usr/lib/edutren/modules`, `/etc/systemd/system/edutren-module@*.service.d/`, `/etc/edutren/credentials/`);
 - mencatat setiap operasi (audit).
 
 Alternatif lebih sempit hanya untuk start/stop/restart: aturan **polkit** (`org.freedesktop.systemd1.manage-units` dengan pemeriksaan nama unit dan verb). Sumber memperingatkan bahwa penyaringan per unit bergantung versi polkit (aturan `.pkla` lama tidak menyediakan variabel unit), ada regresi yang dilaporkan, dan aturan tanpa pemeriksaan unit pernah memberi hak atas semua layanan [SUMBER: freedesktop/Red Hat/Splunk]. Karena pemasangan tetap membutuhkan root, **agen** dipilih; polkit tidak dipakai.
@@ -170,10 +170,10 @@ Di Debian/Ubuntu, `dpkg`/`apt` sudah menyediakan penandatanganan repositori, ver
 
 | Aspek | Rancangan |
 |---|---|
-| Paket | `postren` (gateway + agen + unit), `postren-web`, dan `postren-mod-<id>` per unit runtime; isi: biner, `module.json` (otoritatif), migrasi, i18n, skema UI di `/usr/lib/postren/modules/<id>/` |
-| Dependensi | `Depends:`/`Recommends:` dpkg hanya untuk dependensi **sistem** (mis. `libssl`); dependensi **modul** tetap diatur registri Postren (bersifat per ruang kerja, kapabilitas, jenis lembaga) — dpkg tidak dapat menyatakannya |
+| Paket | `edutren` (gateway + agen + unit), `edutren-web`, dan `edutren-mod-<id>` per unit runtime; isi: biner, `module.json` (otoritatif), migrasi, i18n, skema UI di `/usr/lib/edutren/modules/<id>/` |
+| Dependensi | `Depends:`/`Recommends:` dpkg hanya untuk dependensi **sistem** (mis. `libssl`); dependensi **modul** tetap diatur registri Edutren (bersifat per ruang kerja, kapabilitas, jenis lembaga) — dpkg tidak dapat menyatakannya |
 | Penandatanganan | repositori apt bertanda tangan (kunci di keyring `signed-by`); untuk offline: bundel `.deb` + repositori lokal bertanda tangan |
-| Pasang/upgrade | agen memanggil `apt-get install postren-mod-<id>=<versi>` dari repositori terkonfigurasi saja; **migrasi DB dijalankan oleh gateway/agen**, bukan di `postinst`, agar idempoten dan terkait ruang kerja |
+| Pasang/upgrade | agen memanggil `apt-get install edutren-mod-<id>=<versi>` dari repositori terkonfigurasi saja; **migrasi DB dijalankan oleh gateway/agen**, bukan di `postinst`, agar idempoten dan terkait ruang kerja |
 | Batas kepercayaan | skrip pemelihara `.deb` berjalan sebagai root → **hanya tingkat 0 dan 1**; tingkat 2 tidak pernah berupa `.deb` |
 | Format `.pmod` | menjadi **struktur logis isi paket** (`module.json` + migrasi + kontrak + UI); bukan arsip terpisah yang menduplikasi fungsi dpkg. Untuk image OCI (tingkat 2) manifest tertanam sebagai label/artefak |
 | Kekurangan | terikat ekosistem Debian/Ubuntu (dapat diterima untuk target ini); proses rilis repositori apt harus dibangun dan dijaga |
@@ -202,7 +202,7 @@ Unit runtime boleh memuat beberapa modul (suite) untuk menekan jumlah proses dan
 
 | Topologi | Gateway | Modul resmi | Tidak tepercaya (nanti) |
 |---|---|---|---|
-| **Satu server (self-hosted)** | `postren.service` dikeraskan; PostgreSQL native (apt) | `Embedded` bawaan; `Process` (systemd) untuk modul yang dipasang runtime | `Container` rootless (Ubuntu 24.04+/Debian 13) |
+| **Satu server (self-hosted)** | `edutren.service` dikeraskan; PostgreSQL native (apt) | `Embedded` bawaan; `Process` (systemd) untuk modul yang dipasang runtime | `Container` rootless (Ubuntu 24.04+/Debian 13) |
 | **SaaS / kampus besar** | beberapa instance + LB [AKTUAL: compose saas] | `Remote` ke platform (k8s/Nomad/Compose) atau `Process` per node | `Container` dengan kebijakan jaringan |
 | **Pengembangan** | compose [AKTUAL] | embedded | — |
 
@@ -212,7 +212,7 @@ Unit runtime boleh memuat beberapa modul (suite) untuk menekan jumlah proses dan
 
 | Tingkat | Siapa | Runner minimum | Akses data | Distribusi |
 |---|---|---|---|---|
-| **0 — Resmi** | tim Postren | `Embedded` atau `Process` (systemd) | role DB per skema (peer) | `.deb` repositori Postren |
+| **0 — Resmi** | tim Edutren | `Embedded` atau `Process` (systemd) | role DB per skema (peer) | `.deb` repositori Edutren |
 | **1 — Mitra terverifikasi** | mitra yang ditinjau | `Process` dengan pengguna OS terpisah dan sandbox ketat, atau `Container` | role DB per skema | `.deb` bertanda tangan mitra yang diakui |
 | **2 — Tidak tepercaya** | publik/komunitas | **`Container` saja**, egress daftar putih | **API gateway/SDK saja** | image OCI bertanda tangan |
 
@@ -226,7 +226,7 @@ Standar sejak awal untuk semua tingkat: manifest tervalidasi (skema menegakkan a
 |---|---|---|
 | **R0** | Perketat unit gateway dan sidecar yang ada: pengerasan systemd, `env_clear`, soket Unix + peer, role DB per modul (peer), supervisor atau unit systemd | T-290, T-291, T-296 |
 | **R1** | **Benchmark** RAM/koneksi/mulai: embedded vs N unit systemd vs unit gabungan vs container (Ubuntu 24.04 dan Debian 13) | T-294 |
-| **R2** | `Runner` + `postren-agent` (root, API tetap) + template unit | T-292, T-304 |
+| **R2** | `Runner` + `edutren-agent` (root, API tetap) + template unit | T-292, T-304 |
 | **R3** | Paket `.deb` dan repositori apt bertanda tangan; installer berbasis `.deb` | T-303, T-298, T-299 |
 | **R4** | Unit runtime multi-modul | T-293 |
 | **R5** | Runner container (Podman rootless) untuk Ubuntu 24.04+/Debian 13 | T-295 |

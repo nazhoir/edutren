@@ -33,7 +33,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.read",
+        "x-edutren-permission": "lppm_activities.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.read",
+        "x-edutren-permission": "lppm_activities.read",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.read",
+        "x-edutren-permission": "lppm_activities.read",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -267,7 +267,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -282,7 +282,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.read",
+        "x-edutren-permission": "lppm_activities.read",
         "security": [
           {
             "bearer_auth": []
@@ -295,7 +295,7 @@
         "tags": [
           "lppm_activities"
         ],
-        "x-postren-module": "lppm_activities",
+        "x-edutren-module": "lppm_activities",
         "responses": {
           "200": {
             "description": "OK"
@@ -310,7 +310,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "lppm_activities.write",
+        "x-edutren-permission": "lppm_activities.write",
         "security": [
           {
             "bearer_auth": []
@@ -319,7 +319,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "lppm_activities",
     "version": "0.1.0"
   }

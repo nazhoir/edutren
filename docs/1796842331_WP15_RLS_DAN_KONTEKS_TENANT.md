@@ -9,30 +9,30 @@
 - Agent/Pengembang: AI agent (OpenCode)
 
 ## Deskripsi Permasalahan
-Koneksi aplikasi memakai role pemilik tabel (`postren`) sehingga kebijakan RLS
+Koneksi aplikasi memakai role pemilik tabel (`edutren`) sehingga kebijakan RLS
 tidak pernah dievaluasi. Banyak handler memakai `&state.pool` tanpa menyetel
 `app.current_*`; bila RLS dinyalakan apa adanya, handler tersebut membaca 0 baris.
 Akibatnya isolasi tenant sepenuhnya bergantung pada predikat scope di aplikasi
 (T-022), dan satu query yang lupa scope = kebocoran lintas lembaga.
 
 ## Fitur/Target
-- [x] Dua role: `postren_app` (DML, `NOSUPERUSER NOBYPASSRLS`) dan
-      `postren_migrator` (pemilik skema, menjalankan migrasi).
+- [x] Dua role: `edutren_app` (DML, `NOSUPERUSER NOBYPASSRLS`) dan
+      `edutren_migrator` (pemilik skema, menjalankan migrasi).
 - [x] `FORCE ROW LEVEL SECURITY` pada seluruh 129 tabel ber-RLS.
 - [x] `DATABASE_URL` (app) terpisah dari `MIGRATION_DATABASE_URL` (migrator) pada
       compose, installer, dan `.env.example`.
 - [x] Konteks tenant otomatis per koneksi dari klaim JWT; `&state.pool` tetap
       terfilter RLS tanpa membuka transaksi sendiri.
-- [x] Koneksi `postren_app` tanpa konteks membaca 0 baris dari tabel modul.
+- [x] Koneksi `edutren_app` tanpa konteks membaca 0 baris dari tabel modul.
 
 ## Solusi & Rencana
 1. Migrasi `20261210000011_rls_app_role.sql`:
-   - membuat role `postren_app`/`postren_migrator` bila belum ada, memberi
+   - membuat role `edutren_app`/`edutren_migrator` bila belum ada, memberi
      `GRANT` DML + sequence + execute, dan `ALTER DEFAULT PRIVILEGES` untuk tabel
      baru;
    - loop dinamis `ALTER TABLE … FORCE ROW LEVEL SECURITY` untuk semua tabel
      yang sudah ber-RLS.
-2. `postren-core/src/tenant.rs`: task-local `TenantContext` (`foundation_id`,
+2. `edutren-core/src/tenant.rs`: task-local `TenantContext` (`foundation_id`,
    `institution_id`, `bypass`).
 3. `create_pg_pool` memakai `before_acquire` untuk menulis GUC `app.current_*`
    per checkout dari konteks task yang sedang berjalan (jalur yang memang
@@ -46,7 +46,7 @@ Akibatnya isolasi tenant sepenuhnya bergantung pada predikat scope di aplikasi
 6. Sidecar (`module-host`) menerima token yang diteruskan inti; `tenant_scope`
    dipasang juga di sana dan `public_scope` pada router publiknya.
 7. `installer.rs`: menyediakan dua password acak, membuat kedua role, memindahkan
-   kepemilikan database ke `postren_migrator`, dan menulis kedua URL ke env.
+   kepemilikan database ke `edutren_migrator`, dan menulis kedua URL ke env.
 8. `infra/postgres/init-rls-roles.sh` + compose selfhosted/saas: role dibuat saat
    volume database pertama kali diinisialisasi; password wajib lewat env.
 9. `tools/analysis/db_lint.py` mengenali FORCE dinamis sehingga daftar beku
@@ -77,10 +77,10 @@ Akibatnya isolasi tenant sepenuhnya bergantung pada predikat scope di aplikasi
 - `cargo fmt --all -- --check` → exit 0.
 - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0.
 - `cargo test --workspace -j 1` → **149 lulus / 0 gagal / 120 suite**, exit 0.
-- `cargo test -p postren-tenant-tests -j 1` → 3 lulus, exit 0.
-- Database kosong `postren_fresh_rls`: `_sqlx_migrations` = 38, tabel
-  `relrowsecurity AND relforcerowsecurity` = 129, `postren_app`/`postren_migrator`
-  = `rolsuper=f, rolbypassrls=f`, `SET ROLE postren_app; SELECT count(*) FROM
+- `cargo test -p edutren-tenant-tests -j 1` → 3 lulus, exit 0.
+- Database kosong `edutren_fresh_rls`: `_sqlx_migrations` = 38, tabel
+  `relrowsecurity AND relforcerowsecurity` = 129, `edutren_app`/`edutren_migrator`
+  = `rolsuper=f, rolbypassrls=f`, `SET ROLE edutren_app; SELECT count(*) FROM
   mod_invoices` = 0.
 - `python tools/analysis/db_lint.py --write` →
   `rls_no_force=0` (dari 129), `rls_missing=5`; pemeriksaan ulang `Status: OK`.

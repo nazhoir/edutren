@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
-	import { PostrenApiError } from "@postren/api-client";
+	import { EdutrenApiError } from "@edutren/api-client";
 	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
 	import StatusBadge from "../../lib/demo/ui/StatusBadge.svelte";
 	import { session } from "#lib";
@@ -36,7 +36,7 @@
 	let busy = $state(false);
 
 	function describe(err: unknown): string {
-		return err instanceof PostrenApiError ? err.message : "Permintaan gagal.";
+		return err instanceof EdutrenApiError ? err.message : "Permintaan gagal.";
 	}
 
 	async function load() {
@@ -124,7 +124,7 @@
 </script>
 
 <svelte:head>
-	<title>Operasional | Postren</title>
+	<title>Operasional | Edutren</title>
 </svelte:head>
 
 <div class="space-y-6">

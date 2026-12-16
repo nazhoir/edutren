@@ -1,6 +1,6 @@
 # 07 — Inventaris Endpoint Modul (dihasilkan dari kode)
 
-Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate `mod-*` dan menelusuri badan handler beserta fungsi pembantu lokal satu tingkat. Prefix berasal dari `bins/postren-server/src/main.rs`. Endpoint inti (`auth`, `org`, `apps`, `domains`, `module_artifacts`) tidak termasuk di sini.
+Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate `mod-*` dan menelusuri badan handler beserta fungsi pembantu lokal satu tingkat. Prefix berasal dari `bins/edutren-server/src/main.rs`. Endpoint inti (`auth`, `org`, `apps`, `domains`, `module_artifacts`) tidak termasuk di sini.
 
 **Cara membaca kolom**
 

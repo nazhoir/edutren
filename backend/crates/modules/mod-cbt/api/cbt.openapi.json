@@ -33,7 +33,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -63,7 +63,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -78,7 +78,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -265,7 +265,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -280,7 +280,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -295,7 +295,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -310,7 +310,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -325,7 +325,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -340,7 +340,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.read",
         "security": [
           {
             "bearer_auth": []
@@ -355,7 +355,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -370,7 +370,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -385,7 +385,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -400,7 +400,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.write",
+        "x-edutren-permission": "cbt.write",
         "security": [
           {
             "bearer_auth": []
@@ -415,7 +415,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -430,7 +430,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.portal",
+        "x-edutren-permission": "cbt.portal",
         "security": [
           {
             "bearer_auth": []
@@ -445,7 +445,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -460,7 +460,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.self_service",
+        "x-edutren-permission": "cbt.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -475,7 +475,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -490,7 +490,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.self_service",
+        "x-edutren-permission": "cbt.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -505,7 +505,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -520,7 +520,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.self_service",
+        "x-edutren-permission": "cbt.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -535,7 +535,7 @@
         "tags": [
           "cbt"
         ],
-        "x-postren-module": "cbt",
+        "x-edutren-module": "cbt",
         "responses": {
           "200": {
             "description": "OK"
@@ -550,7 +550,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "cbt.self_service",
+        "x-edutren-permission": "cbt.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -559,7 +559,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "cbt",
     "version": "0.1.0"
   }

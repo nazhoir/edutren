@@ -15,7 +15,7 @@ Tugas: T-290 (bagian A), T-296 (bagian yang dapat dikerjakan di repo), T-122
 
 ### T-122 — `module_guard` hanya memeriksa
 
-`postren-core/src/middleware.rs`: cabang yang memanggil `install_module` saat
+`edutren-core/src/middleware.rs`: cabang yang memanggil `install_module` saat
 prasyarat belum aktif dihapus. Bila `depends_on()` belum terpenuhi, respons
 `400 MODULE_DEPENDENCY_MISSING` menyebut modul yang kurang; perbaikan data lama
 menjadi urusan migrasi/skrip, bukan `GET`.
@@ -25,30 +25,30 @@ sidecar memakai identitas yang sudah diverifikasi (bukan hasil decode ulang).
 
 ### T-290 bagian A — sidecar tanpa rahasia gateway
 
-- `postren-core/src/module_host.rs`
+- `edutren-core/src/module_host.rs`
   - `generate_identity()`: pasangan Ed25519 (`ring`); private key PKCS#8 hex untuk
     gateway, public key 32 byte hex untuk modul.
   - `sign_internal_token()`: pernyataan identitas 60 detik, algoritma `EdDSA`.
   - `sidecar_env()`: daftar putih environment (`APP_*`, `DATABASE_URL` role
     aplikasi, `DATABASE_MAX_CONNECTIONS`, `MODULE_IDENTITY_PUBLIC_KEY`,
-    `POSTREN_MODULE_SOCKET`, `POSTREN_ALLOWED_PEER_UID`, `RUST_LOG`,
+    `EDUTREN_MODULE_SOCKET`, `EDUTREN_ALLOWED_PEER_UID`, `RUST_LOG`,
     `PUBLIC_APP_URL`, `LOCAL_STORAGE_DIR`). Tidak ada `JWT_ACCESS_SECRET`,
     `JWT_REFRESH_SECRET`, atau `MIGRATION_DATABASE_URL`.
   - `start_sidecars()`: `Command::env_clear().envs(sidecar_env(..))`; bila
-    `POSTREN_MODULE_SOCKET_DIR` diisi, gateway membuka jembatan TCP loopback →
+    `EDUTREN_MODULE_SOCKET_DIR` diisi, gateway membuka jembatan TCP loopback →
     soket Unix per modul.
   - `proxy()`: header `Authorization` diganti token identitas internal; token
     akses pengguna tidak diteruskan.
-- `postren-core/src/config.rs`: `MODULE_IDENTITY_PRIVATE_KEY`,
-  `MODULE_IDENTITY_PUBLIC_KEY`, `POSTREN_MODULE_SOCKET_DIR`, dan `POSTREN_NO_DOTENV`
+- `edutren-core/src/config.rs`: `MODULE_IDENTITY_PRIVATE_KEY`,
+  `MODULE_IDENTITY_PUBLIC_KEY`, `EDUTREN_MODULE_SOCKET_DIR`, dan `EDUTREN_NO_DOTENV`
   (modul tidak memuat `.env` sekitar).
-- `postren-core/src/middleware.rs`: `decode_access_claims()` — bila public key
+- `edutren-core/src/middleware.rs`: `decode_access_claims()` — bila public key
   modul tersedia, token diverifikasi `EdDSA`; jika tidak, jatuh ke
   `JWT_ACCESS_SECRET` (gateway).
-- `module-host/src/lib.rs`: bila `POSTREN_MODULE_SOCKET` diisi, modul hanya
+- `module-host/src/lib.rs`: bila `EDUTREN_MODULE_SOCKET` diisi, modul hanya
   mendengarkan soket Unix `0660`; `PeerCheckedUnix` menolak koneksi yang UID
-  peer-nya bukan `POSTREN_ALLOWED_PEER_UID`.
-- `bins/postren-server/src/main.rs`: mode sidecar tanpa kunci di environment
+  peer-nya bukan `EDUTREN_ALLOWED_PEER_UID`.
+- `bins/edutren-server/src/main.rs`: mode sidecar tanpa kunci di environment
   membuat pasangan kunci sekali per start.
 
 ### T-296 — pengerasan unit gateway
@@ -58,11 +58,11 @@ sidecar memakai identitas yang sudah diverifikasi (bukan hasil decode ulang).
 `ProtectHostname`, `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`,
 `LockPersonality`, `RemoveIPC`, `CapabilityBoundingSet=` kosong,
 `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`,
-`SystemCallFilter=@system-service` + `EPERM`, `WorkingDirectory=/var/lib/postren`,
-`ReadWritePaths=/var/lib/postren`, dan `RuntimeDirectory=postren` (0750).
-`create_layout()` membuat `/var/lib/postren/storage` dan `/run/postren`;
-`write_env_file()` menulis `POSTREN_MODULE_SOCKET_DIR=/run/postren` dan
-`LOCAL_STORAGE_DIR=/var/lib/postren/storage`.
+`SystemCallFilter=@system-service` + `EPERM`, `WorkingDirectory=/var/lib/edutren`,
+`ReadWritePaths=/var/lib/edutren`, dan `RuntimeDirectory=edutren` (0750).
+`create_layout()` membuat `/var/lib/edutren/storage` dan `/run/edutren`;
+`write_env_file()` menulis `EDUTREN_MODULE_SOCKET_DIR=/run/edutren` dan
+`LOCAL_STORAGE_DIR=/var/lib/edutren/storage`.
 
 Semua direktif tersedia pada systemd ≥ 249 (Ubuntu 24.04 = 255, Debian 13 = 257).
 
@@ -73,11 +73,11 @@ Dijalankan dari `backend/`:
 ```
 cargo fmt --all -- --check          → 0
 cargo clippy --workspace --all-targets -- -D warnings → 0
-cargo test -p postren-core module_host → 2 passed
+cargo test -p edutren-core module_host → 2 passed
 cargo test --workspace -j 1         → 151 passed, 0 failed (120 suite)
 ```
 
-Uji unit baru (`postren-core/src/module_host.rs`):
+Uji unit baru (`edutren-core/src/module_host.rs`):
 
 - `environment_modul_tanpa_rahasia_jwt` — environment sidecar tanpa kunci
   berawalan `JWT_` dan memuat `MODULE_IDENTITY_PUBLIC_KEY` yang sama.
@@ -88,7 +88,7 @@ Uji unit baru (`postren-core/src/module_host.rs`):
 Verifikasi statis T-122 (dari akar repo):
 
 ```
-Select-String -Path backend\crates\postren-core\src\middleware.rs -Pattern 'install_module'
+Select-String -Path backend\crates\edutren-core\src\middleware.rs -Pattern 'install_module'
 → hanya definisi method di state/registry, tidak ada panggilan di module_guard
 ```
 
@@ -102,5 +102,5 @@ Select-String -Path backend\crates\postren-core\src\middleware.rs -Pattern 'inst
    memverifikasinya dari Windows).
 3. `DATABASE_MAX_CONNECTIONS` sidecar masih tetap `4`, belum per manifest.
 4. Role DB per skema modul (T-290 bagian B) tetap di WP-5.3.
-5. Modul kini bergantung pada soket Unix bila `POSTREN_MODULE_SOCKET_DIR` diisi;
+5. Modul kini bergantung pada soket Unix bila `EDUTREN_MODULE_SOCKET_DIR` diisi;
    bila direktori gagal dibuat, gateway jatuh ke TCP loopback dan mencatat error.

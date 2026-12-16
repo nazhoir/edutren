@@ -19,7 +19,7 @@ lewat outbox dengan percobaan ulang yang sama seperti integrasi lain.
   - `core_scheduled_jobs` (`code`, `name`, `module_code`, `cron`, `enabled`, `next_run_at`,
     `locked_by`, `locked_until`, `last_run_at`, `last_status`, `attempts`, `last_error`, `run_count`).
   - `core_job_runs` (`job_id`, `status`, `started_at`, `finished_at`, `duration_ms`, `rows_affected`, `error`).
-- `postren-core/src/scheduler/mod.rs`:
+- `edutren-core/src/scheduler/mod.rs`:
   - `JobRegistry` (`Arc<RwLock<BTreeMap>>`) — job inti didaftarkan saat start; gateway dapat
     menambah job modul lewat `register` sebelum runner berjalan.
   - `next_after` menerima cron 5 kolom gaya Unix dan menormalkannya ke 6 kolom (detik = 0)
@@ -42,7 +42,7 @@ lewat outbox dengan percobaan ulang yang sama seperti integrasi lain.
 - Migrasi `000051` menambah `core_notifications.event_code`/`dedupe_key`/`payload` dengan indeks
   unik `(scope_id, dedupe_key)`, serta tabel `core_notification_preferences`,
   `core_push_tokens`, dan `core_notification_templates` + tiga template awal.
-- `postren-core/src/notifications.rs`:
+- `edutren-core/src/notifications.rs`:
   - `Channel` (`IN_APP`, `EMAIL`, `PUSH`) dengan parse ketat.
   - `render_template` mengisi `{{kunci}}`; placeholder tanpa nilai dibiarkan terlihat.
   - `publish` — dipanggil di dalam transaksi tenant pemanggil: menyisipkan satu baris in-app
@@ -56,7 +56,7 @@ lewat outbox dengan percobaan ulang yang sama seperti integrasi lain.
   `approval.request.created` ke peran approver tahap pertama (dari `mod_approval_steps`,
   cadangan `INSTITUTION_ADMIN`); `decide_request` mengirim `approval.request.decided` ke
   pemohon setiap keputusan tahap. Keduanya memakai transaksi keputusan yang sama.
-- Worker gateway (`bins/postren-server/src/notifications.rs`): email lewat SMTP (`lettre`,
+- Worker gateway (`bins/edutren-server/src/notifications.rs`): email lewat SMTP (`lettre`,
   STARTTLS atau relay port 465) dan push lewat FCM HTTP; bila `SMTP_HOST`/`FCM_SERVER_KEY`
   kosong, pengiriman **dilewati tanpa galat** (instalasi tanpa email/push tetap jalan).
   Kegagalan transport menjadi galat outbox → percobaan ulang/dead-letter T-030.
@@ -83,7 +83,7 @@ memakai jam tetap.
 
 ## Uji
 
-- Unit: `postren-core` — normalisasi cron/`next_after`, backoff `retry_delay_secs`,
+- Unit: `edutren-core` — normalisasi cron/`next_after`, backoff `retry_delay_secs`,
   `previous_month` lintas tahun, tanggal Jakarta, template/`Channel`.
 - Uji DB `backend/tests/tenant/tests/scheduler.rs`:
   - dua `tick` serentak → job hanya sekali, `core_job_runs` `SUCCEEDED`, kunci lepas;
@@ -99,8 +99,8 @@ memakai jam tetap.
 |---|---|
 | `cargo fmt --all -- --check` | 0 |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
-| `cargo test -p <paket> --lib -j 1` (semua paket) | ok (postren-core 60 — 8 baru; postren-shared 42; modul 1–10; `postren-server` tanpa target lib) |
-| `cargo test -p postren-tenant-tests --test scheduler -- --test-threads=1` | 5/5 |
+| `cargo test -p <paket> --lib -j 1` (semua paket) | ok (edutren-core 60 — 8 baru; edutren-shared 42; modul 1–10; `edutren-server` tanpa target lib) |
+| `cargo test -p edutren-tenant-tests --test scheduler -- --test-threads=1` | 5/5 |
 | 16 berkas uji DB tenant | 46/46 (billing 6, scheduler 5, crud_approval 5, module_registry 4, outbox 3, cross_tenant 3, wp23 3, wp24_data 3, dst.) |
 | `bun run check-types` | 5/5 |
 | `inventory.py` + `check_endpoint_guards.py` | 200/200 tulis ber-guard+audit, 177/177 baca ber-guard |

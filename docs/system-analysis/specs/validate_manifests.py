@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validasi manifest modul dan grup Postren.
+"""Validasi manifest modul dan grup Edutren.
 
 Pemakaian:  python validate_manifests.py [direktori]   (bawaan: ./examples)
 Butuh paket `jsonschema` (pip install jsonschema).

@@ -33,7 +33,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.portal",
+        "x-edutren-permission": "wallet.portal",
         "security": [
           {
             "bearer_auth": []
@@ -63,7 +63,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -78,7 +78,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.read",
+        "x-edutren-permission": "wallet.read",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.write",
+        "x-edutren-permission": "wallet.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.read",
+        "x-edutren-permission": "wallet.read",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.write",
+        "x-edutren-permission": "wallet.write",
         "security": [
           {
             "bearer_auth": []
@@ -181,7 +181,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -196,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -211,7 +211,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -226,7 +226,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -241,7 +241,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -256,7 +256,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -271,7 +271,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -286,7 +286,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.write",
+        "x-edutren-permission": "wallet.write",
         "security": [
           {
             "bearer_auth": []
@@ -301,7 +301,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -316,7 +316,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.write",
+        "x-edutren-permission": "wallet.write",
         "security": [
           {
             "bearer_auth": []
@@ -331,7 +331,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -346,7 +346,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -361,7 +361,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -376,7 +376,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -391,7 +391,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -406,7 +406,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.read",
+        "x-edutren-permission": "wallet.read",
         "security": [
           {
             "bearer_auth": []
@@ -421,7 +421,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -436,7 +436,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.write",
+        "x-edutren-permission": "wallet.write",
         "security": [
           {
             "bearer_auth": []
@@ -451,7 +451,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -466,7 +466,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -481,7 +481,7 @@
         "tags": [
           "wallet"
         ],
-        "x-postren-module": "wallet",
+        "x-edutren-module": "wallet",
         "responses": {
           "200": {
             "description": "OK"
@@ -496,7 +496,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "wallet.role_access",
+        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -505,7 +505,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "wallet",
     "version": "0.1.0"
   }

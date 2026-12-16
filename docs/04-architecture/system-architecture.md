@@ -1,8 +1,8 @@
-# Arsitektur Sistem (System Architecture) - Postren
+# Arsitektur Sistem (System Architecture) - Edutren
 
-Dokumen ini menjelaskan rancangan arsitektur perangkat lunak Postren sebagai **Modular Monolith bergaya Odoo** menggunakan **Rust (Axum)** di sisi backend, **SvelteKit 5** untuk Desktop Web Browser (Gratis), serta **React Native / Expo** untuk Aplikasi Mobile Android & iOS (Berbayar & Custom Branding).
+Dokumen ini menjelaskan rancangan arsitektur perangkat lunak Edutren sebagai **Modular Monolith bergaya Odoo** menggunakan **Rust (Axum)** di sisi backend, **SvelteKit 5** untuk Desktop Web Browser (Gratis), serta **React Native / Expo** untuk Aplikasi Mobile Android & iOS (Berbayar & Custom Branding).
 
-> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kondisi kode terverifikasi ada di [`docs/system-analysis/`](../system-analysis/SYSTEM_ANALYSIS.md): 34 kode modul dalam 33 crate `mod-*` (Blog berbagi `mod-website`, LPPM berbagi `mod-qa`), gateway bernama `postren-server`, registry modul memakai entitlement tersimpan (bukan "Transactional Domain Hooks"), dan interaksi lintas modul lewat trait/hook `postren-core` + outbox. Bila bertentangan, ikuti kode.
+> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kondisi kode terverifikasi ada di [`docs/system-analysis/`](../system-analysis/SYSTEM_ANALYSIS.md): 34 kode modul dalam 33 crate `mod-*` (Blog berbagi `mod-website`, LPPM berbagi `mod-qa`), gateway bernama `edutren-server`, registry modul memakai entitlement tersimpan (bukan "Transactional Domain Hooks"), dan interaksi lintas modul lewat trait/hook `edutren-core` + outbox. Bila bertentangan, ikuti kode.
 
 ---
 
@@ -20,7 +20,7 @@ flowchart TB
         MobWL -. "app.config.ts + Brand Assets" .-> MobApp
     end
 
-    subgraph Backend["Postren Backend (Rust Binary: postren-api)"]
+    subgraph Backend["Edutren Backend (Rust Binary: edutren-api)"]
         direction TB
         Guards["Axum Middleware Stack\n(JWT Auth, Context Switcher, Client Platform Entitlement, Module Guard)"]
         Registry["Module Registry & Dependency Resolver\n(34 Kode Modul Pasang-Lepas ala Odoo)"]
@@ -50,15 +50,15 @@ flowchart TB
 Untuk menjamin batas isolasi kompilasi yang tegas di antara **30 modul**, mencegah duplikasi kode, dan mempercepat kompilasi inkremental, `backend/` disusun sebagai **Cargo Workspace Multi-Crate** dan `frontend/` sebagai **Bun + Turborepo Shared Packages**:
 
 ```text
-postren/
+edutren/
 ├── backend/                        # Cargo Workspace (Rust 2024, global allocator: mimalloc)
 │   ├── Cargo.toml                  # Workspace root + feature flags kompilasi modul opsional
 │   ├── migrations/                 # Migrasi skema PostgreSQL berurutan (SQLx)
 │   ├── bins/
-│   │   └── postren-server/         # Entrypoint binary tunggal (--mode=all|api|worker, --profile=lite|scale)
+│   │   └── edutren-server/         # Entrypoint binary tunggal (--mode=all|api|worker, --profile=lite|scale)
 │   └── crates/
-│       ├── postren-core/           # Auth, Users, Yayasan/Lembaga, ModuleRegistry, Moka L1 Cache, RBAC
-│       ├── postren-shared/         # Reusable Engines: SequenceNumber, PdfQrCard, TabularStream, Audit, Drivers
+│       ├── edutren-core/           # Auth, Users, Yayasan/Lembaga, ModuleRegistry, Moka L1 Cache, RBAC
+│       ├── edutren-shared/         # Reusable Engines: SequenceNumber, PdfQrCard, TabularStream, Audit, Drivers
 │       └── modules/                # 34 Crate Modul Independen (mod-invoicing, mod-wallet [Cashless Kartu+Sidik Jari & Tabungan], ..., mod-sign, mod-letters, mod-id-cards, mod-students [Buku Induk+PPDB], mod-academic [4 Rumpun+SIAKAD], mod-teaching-modules, mod-repository, mod-journal, ..., mod-lppm)
 │                                   # Dilarang saling mengimpor internal crate lain tanpa deklarasi depends_on!
 ├── services/                       # Sidecar & Local Nodes Opsional (hanya nyala jika fitur terkait dipakai)
@@ -72,11 +72,11 @@ postren/
 │   │   ├── mobile/                 # Mobile Android & iOS BERBAYAR (Expo, FlashList, White-Label ready)
 │   │   └── fumadocs/               # Situs dokumentasi
 │   └── packages/                   # Pustaka Reusable Bersama (0 Duplikasi Logika Web & Mobile)
-│       ├── config/                 # Konfigurasi TypeScript bersama (@postren/config)
-│       ├── api-client/             # SDK HTTP & tipe hasil generasi otomatis OpenAPI Rust (@postren/api-client)
-│       ├── schemas/                # Validasi form Zod v4 bersama (@postren/schemas)
-│       ├── i18n-terms/             # Kamus terminologi dinamis 4 rumpun lembaga (@postren/i18n-terms)
-│       └── ui/                     # Komponen UI reusable & Virtualized DataTable (@postren/ui)
+│       ├── config/                 # Konfigurasi TypeScript bersama (@edutren/config)
+│       ├── api-client/             # SDK HTTP & tipe hasil generasi otomatis OpenAPI Rust (@edutren/api-client)
+│       ├── schemas/                # Validasi form Zod v4 bersama (@edutren/schemas)
+│       ├── i18n-terms/             # Kamus terminologi dinamis 4 rumpun lembaga (@edutren/i18n-terms)
+│       └── ui/                     # Komponen UI reusable & Virtualized DataTable (@edutren/ui)
 ├── infra/                          # Profil Docker Compose (lite hemat RAM & scale HA) + skrip EAS
 └── docs/                           # Dokumentasi rekayasa sistem
 ```
@@ -89,8 +89,8 @@ postren/
    - Setiap crate `mod-*` mendaftarkan `ModuleManifest` (`code`, `depends_on`, `routes`, `cron_jobs`).
    - Status modul aktif per tenant disimpan di memori **L1 `Moka` TinyLFU** (`< 100 ns`). Saat suatu modul berstatus `OFF` pada tenant: route API ditolak instan di memori tanpa kueri DB, *cron scheduler* melewati modul tersebut (**0 CPU**), dan antarmuka Web/Mobile tidak pernah mengunduh chunk JS modul tersebut (**0 RAM/Bandwidth**).
 2. **Infrastruktur Pluggable Dua Profil (`lite` vs `scale`):**
-   - `postren-shared` mengabstraksi cache L2, antrean job, dan penyimpanan berkas ke dalam trait (`CacheDriver`, `JobQueueDriver`, `StorageDriver`).
-   - **Profil `lite` (Ultra-Lean):** Cukup **1 binary `postren-server` + PostgreSQL** (`Moka` L1 + PG `LISTEN/NOTIFY` + antrean PG `FOR UPDATE SKIP LOCKED` + disk lokal). Sangat irit memori (< 300 MB RAM untuk aplikasi) tanpa perlu menjalankan Redis maupun MinIO.
+   - `edutren-shared` mengabstraksi cache L2, antrean job, dan penyimpanan berkas ke dalam trait (`CacheDriver`, `JobQueueDriver`, `StorageDriver`).
+   - **Profil `lite` (Ultra-Lean):** Cukup **1 binary `edutren-server` + PostgreSQL** (`Moka` L1 + PG `LISTEN/NOTIFY` + antrean PG `FOR UPDATE SKIP LOCKED` + disk lokal). Sangat irit memori (< 300 MB RAM untuk aplikasi) tanpa perlu menjalankan Redis maupun MinIO.
    - **Profil `scale` (Cloud SaaS / Kampus Besar):** Mengaktifkan driver **Redis** (distribusi cache & antrean lintas node) + **S3/R2/MinIO** + **`PgBouncer`** untuk ribuan koneksi serentak.
 3. **Jembatan Transaksional Lintas Modul (*Transactional Domain Hooks*):**
    - Modul tidak mengunci satu sama lain secara kaku: saat `mod-pos` memfinalisasi pesanan, `ModuleRegistry` memanggil hook `mod-inventory` (potong stok) dan `mod-accounting` (jurnal) di dalam transaksi `PgTransaction` yang sama **hanya apabila** modul-modul tersebut berstatus `ON` pada lembaga terkait.
@@ -124,7 +124,7 @@ sequenceDiagram
 ```
 
 ### 4.2 Arsitektur *Custom Branding Mobile App* (Expo White-Label)
-1. Satu basis kode `frontend/apps/mobile` melayani baik aplikasi umum **Postren Mobile** maupun puluhan aplikasi **Custom Branding** milik klien Yayasan/Lembaga.
+1. Satu basis kode `frontend/apps/mobile` melayani baik aplikasi umum **Edutren Mobile** maupun puluhan aplikasi **Custom Branding** milik klien Yayasan/Lembaga.
 2. Berkas `app.config.ts` pada Expo membaca variabel `BRAND_TENANT_SLUG` saat proses kompilasi di **EAS Build** untuk mengambil manifes merek institusi (nama aplikasi, `ios.bundleIdentifier`, `android.package`, ikon resolusi tinggi, layar pemuatan/*splash*, skema warna primer, kunci FCM/APNs institusi, dan URL ruang kerja terkunci).
 3. Ketika aplikasi *white-label* dibuka oleh Wali Santri atau Guru, aplikasi otomatis menampilkan logo institusi tersebut dan langsung mengunci login ke ruang kerja Yayasan/Lembaga pemesan.
 

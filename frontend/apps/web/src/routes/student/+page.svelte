@@ -47,7 +47,7 @@
 </script>
 
 <svelte:head>
-	<title>Portal {session.terms.student.toLowerCase()} · Postren</title>
+	<title>Portal {session.terms.student.toLowerCase()} · Edutren</title>
 </svelte:head>
 
 <PageHeader

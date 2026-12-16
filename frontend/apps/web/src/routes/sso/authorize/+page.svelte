@@ -8,8 +8,8 @@
 	let message = $state("Menghubungkan ke aplikasi…");
 	let failed = $state(false);
 
-	// Hanya skema aplikasi Postren yang boleh dituju (cegah open redirect).
-	const NATIVE = /^postren(-[a-z0-9-]+)?:\/\//;
+	// Hanya skema aplikasi Edutren yang boleh dituju (cegah open redirect).
+	const NATIVE = /^edutren(-[a-z0-9-]+)?:\/\//;
 
 	onMount(async () => {
 		const params = page.url.searchParams;

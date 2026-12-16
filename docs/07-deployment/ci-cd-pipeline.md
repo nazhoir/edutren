@@ -1,4 +1,4 @@
-# Pipeline CI/CD & Otomasi White-Label Mobile - Postren
+# Pipeline CI/CD & Otomasi White-Label Mobile - Edutren
 
 Dokumen ini mendefinisikan alur kerja otomatis **GitHub Actions** untuk pengujian terpadu lintas modul, pembuatan image Docker backend & web, serta pipeline kompilasi massal aplikasi **Android & iOS** (resmi maupun *Custom Branding*).
 
@@ -21,12 +21,12 @@ flowchart TB
 ## 2. Empat Workflow Otomasi GitHub Actions
 
 ### Workflow 1: `ci.yml` (Gerbang Kualitas Setiap PR)
-1. **Contract Sync Check:** Memastikan skema OpenAPI yang diekspor `postren-api` sinkron dengan kode klien di `frontend/packages/api-client`.
+1. **Contract Sync Check:** Memastikan skema OpenAPI yang diekspor `edutren-api` sinkron dengan kode klien di `frontend/packages/api-client`.
 2. **Backend Rust CI:** `cargo fmt --check`, `cargo clippy -- -D warnings`, `sqlx migrate run`, dan `cargo test` (unit test modul + integrasi RLS PostgreSQL & Redis).
 3. **Frontend Monorepo CI:** `bun install --frozen-lockfile`, `bun run check` (Biome di `apps/web`, `apps/mobile`, `apps/fumadocs`, dan `packages/*`), `bun run check-types`, serta `npx expo-doctor` untuk memvalidasi kesehatan dependensi React Native.
 
 ### Workflow 2: `release-server.yml` (Deploy Backend & Desktop Web)
-- Membangun image `postren-api` (menggunakan `cargo-chef` multi-stage, hasil akhir < 90 MB) dan `postren-web` (SvelteKit SSR) untuk arsitektur `linux/amd64` dan `linux/arm64`.
+- Membangun image `edutren-api` (menggunakan `cargo-chef` multi-stage, hasil akhir < 90 MB) dan `edutren-web` (SvelteKit SSR) untuk arsitektur `linux/amd64` dan `linux/arm64`.
 - Menjalankan pemindaian keamanan image dengan **Trivy**, menjalankan migrasi skema *forward-compatible*, dan melakukan *rolling update* berpandu `/health/ready`.
 
 ### Workflow 3: `release-mobile-official.yml` (Aplikasi Resmi Berbayar)

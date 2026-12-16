@@ -60,11 +60,11 @@
 	}
 </script>
 
-<svelte:head><title>Masuk — Postren (demo)</title></svelte:head>
+<svelte:head><title>Masuk — Edutren (demo)</title></svelte:head>
 
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
-		<a href="/demo" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+		<a href="/demo" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
 		{#if contexts}
 			<section class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
 				<h1 class="text-lg font-semibold">Pilih ruang kerja</h1>

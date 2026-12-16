@@ -14,14 +14,14 @@ use axum::{
     response::Response,
     routing::get,
 };
-use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::{
+use edutren_core::{
     config::{AppConfig, AppMode, ModulesMode},
     middleware::{AuthContext, ContextScopeType, JwtClaims},
     permissions::{Permission, require_permission},
     state::AppState,
 };
-use postren_shared::{AppError, RuntimeProfile};
+use edutren_shared::{AppError, RuntimeProfile};
+use jsonwebtoken::{EncodingKey, Header, encode};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -31,7 +31,7 @@ const SECRET: &str = "test_secret_at_least_32_bytes_long_000";
 fn test_state() -> AppState {
     let pool = PgPoolOptions::new()
         .max_connections(1)
-        .connect_lazy("postgres://postren:postren@127.0.0.1:1/postren")
+        .connect_lazy("postgres://edutren:edutren@127.0.0.1:1/edutren")
         .expect("URL database uji valid");
     AppState::new(
         pool,
@@ -66,7 +66,7 @@ fn test_state() -> AppState {
             smtp_port: 587,
             smtp_username: None,
             smtp_password: None,
-            smtp_from: "Postren <no-reply@uji.local>".to_string(),
+            smtp_from: "Edutren <no-reply@uji.local>".to_string(),
             fcm_server_key: None,
             scheduler_interval_secs: 30,
             scheduler_lease_secs: 300,

@@ -4,7 +4,7 @@
 	// detail baris, dan tombol yang hanya tampil bila endpoint backend mendukungnya.
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ErrorState, LoadingState } from "@postren/ui";
+	import { ErrorState, LoadingState } from "@edutren/ui";
 	import { session } from "#lib";
 	import { readEndpointForTable, httpApiAdapter, isPending, isReadOnlyTable, staffReadEndpointForTable, UnmappedTableError, writeEndpointForTable } from "./adapter";
 	import { actionsFor, actionsForRow, statusColumnOf, type RowAction } from "./actions";
@@ -370,7 +370,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · {mod?.label ?? "Modul"} · Postren</title>
+	<title>{title} · {mod?.label ?? "Modul"} · Edutren</title>
 </svelte:head>
 
 {#if !mod}

@@ -1,20 +1,20 @@
 {
   "expo": {
-    "name": "Postren Mobile",
-    "slug": "postren-mobile",
+    "name": "Edutren Mobile",
+    "slug": "edutren-mobile",
     "version": "0.1.0",
     "orientation": "portrait",
-    "scheme": "postren",
+    "scheme": "edutren",
     "userInterfaceStyle": "light",
     "plugins": ["expo-router"],
     "experiments": {
       "typedRoutes": false
     },
     "android": {
-      "package": "id.postren.mobile"
+      "package": "id.edutren.mobile"
     },
     "ios": {
-      "bundleIdentifier": "id.postren.mobile"
+      "bundleIdentifier": "id.edutren.mobile"
     }
   }
 }

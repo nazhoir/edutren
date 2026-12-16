@@ -2,7 +2,7 @@
 
 Standar ini membuat setiap modul **dapat dipasang, dicopot, di-upgrade, dan diperiksa secara seragam**. Konteks dan alasan ada di [08-modular-platform-blueprint.md](./08-modular-platform-blueprint.md). Skema formal ada di [specs/](./specs/) dan dapat divalidasi otomatis.
 
-Kedudukan: **rancangan v1**. Satu-satunya hal yang sudah ada di kode adalah `ModuleManifest` statis (kode, nama, ringkasan, kategori, `depends_on`) pada `postren-shared/src/modules.rs`; seluruh isi dokumen ini memperluasnya menjadi data.
+Kedudukan: **rancangan v1**. Satu-satunya hal yang sudah ada di kode adalah `ModuleManifest` statis (kode, nama, ringkasan, kategori, `depends_on`) pada `edutren-shared/src/modules.rs`; seluruh isi dokumen ini memperluasnya menjadi data.
 
 ## 1. Berkas
 
@@ -43,7 +43,7 @@ Aturan evaluasi: gagal pada `scopes`, `categories`, `institution_types`, atau `r
 - Aturan yang diperiksa resolver saat runtime (Epic 14): siklus, ketersediaan penyedia kapabilitas, kecocokan versi, lingkup (ruang kerja vs yayasan).
 
 ### 3.2a `trust_tier` (wajib)
-`0` resmi Postren, `1` mitra terverifikasi, `2` tidak tepercaya. Skema menegakkan: `embedded` hanya tingkat 0 dengan `isolation: none`; `sidecar` wajib menyatakan `isolation` (`os_sandbox`|`container`), `data_access`, dan `resources`; **tingkat 2** wajib `container` + `data_access: api_only` + `image` bersematan digest + `network.egress_mode` ∈ {`none`,`allowlist`} dan tidak boleh mendeklarasikan `sharing`. Lihat [11-module-runtime-analysis.md](./11-module-runtime-analysis.md) §7.
+`0` resmi Edutren, `1` mitra terverifikasi, `2` tidak tepercaya. Skema menegakkan: `embedded` hanya tingkat 0 dengan `isolation: none`; `sidecar` wajib menyatakan `isolation` (`os_sandbox`|`container`), `data_access`, dan `resources`; **tingkat 2** wajib `container` + `data_access: api_only` + `image` bersematan digest + `network.egress_mode` ∈ {`none`,`allowlist`} dan tidak boleh mendeklarasikan `sharing`. Lihat [11-module-runtime-analysis.md](./11-module-runtime-analysis.md) §7.
 
 ### 3.3 `runtime`
 - `model`: `embedded` atau `sidecar`. Sidecar **wajib** punya `binary.targets[]` (`os` = `linux` saja, `arch`, `libc` = `gnu`|`musl`, `sha256`) dan `health`. Gerbang memverifikasi checksum **dan tanda tangan paket** (T-125) sebelum menjalankan.
@@ -140,7 +140,7 @@ Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapa
 4. Semua endpoint tulis memiliki izin di `permissions` dan guard di handler; mencatat audit.
 5. Uang `*_minor BIGINT`; tidak ada `f64` untuk uang.
 6. Event diterbitkan lewat outbox, skema tercantum, konsumen idempoten.
-7. UI memakai komponen `@postren/ui`, memiliki state kosong/memuat/gagal, lulus pemeriksaan aksesibilitas (`DESIGN.md`), dan tidak memakai input UUID manual.
+7. UI memakai komponen `@edutren/ui`, memiliki state kosong/memuat/gagal, lulus pemeriksaan aksesibilitas (`DESIGN.md`), dan tidak memakai input UUID manual.
 8. `export`/`purge` terimplementasi dan teruji; tabel yang tak boleh hilang tercantum di `protected_tables`.
 9. Pasang → copot (nonaktifkan) → pasang ulang → copot (arsip) → pasang dari arsip menghasilkan data identik pada uji otomatis.
 10. Dokumentasi modul (OpenAPI, izin, event, dataset berbagi) dihasilkan dari manifest.

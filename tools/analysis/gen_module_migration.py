@@ -7,7 +7,7 @@ Pemakaian:
 
 Keluaran: potongan SQL standar dari manifest `data.tables` — kolom scope,
 indeks keyset, `ENABLE`+`FORCE ROW LEVEL SECURITY`, dan kebijakan
-`postren_scope_allowed`. Potongan ini lulus `db_lint.py` (T-226); `--self-test`
+`edutren_scope_allowed`. Potongan ini lulus `db_lint.py` (T-226); `--self-test`
 membuktikannya dengan parser lint yang sama.
 """
 import json
@@ -52,7 +52,7 @@ CREATE INDEX idx_{table}_scope_keyset ON {table} (scope_type, scope_id, id);
 ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
 ALTER TABLE {table} FORCE ROW LEVEL SECURITY;
 CREATE POLICY {policy} ON {table}
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 """
 
 

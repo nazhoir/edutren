@@ -79,7 +79,7 @@
 				<p class="mb-3 text-sm font-medium text-slate-700">Pratinjau ({size})</p>
 				<div class="flex flex-wrap gap-6">
 					<figure class="min-w-0"><IdCard name="Rizky Ramadhan" role={demo.terms.student} idNumber="NIS 20260417 · NISN 0098765432" {color} showPhoto={photo} validUntil="2027-07-31" /><figcaption class="mt-2 text-center text-xs text-slate-600">Depan</figcaption></figure>
-					<figure class="min-w-0"><IdCard name="Rizky Ramadhan" role={demo.terms.student} idNumber="" side="back" {rules} qr="POSTREN:STUDENT:demo" /><figcaption class="mt-2 text-center text-xs text-slate-600">Belakang</figcaption></figure>
+					<figure class="min-w-0"><IdCard name="Rizky Ramadhan" role={demo.terms.student} idNumber="" side="back" {rules} qr="EDUTREN:STUDENT:demo" /><figcaption class="mt-2 text-center text-xs text-slate-600">Belakang</figcaption></figure>
 				</div>
 				{#if dirty}<p class="mt-4 text-xs text-amber-700">Perubahan belum disimpan.</p>{/if}
 			</section>

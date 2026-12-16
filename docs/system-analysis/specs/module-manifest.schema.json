@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postren.id/schemas/module-manifest/1.json",
-  "title": "Postren Module Manifest v1",
-  "description": "Manifest deklaratif satu modul Postren (domain, platform, atau konektor). Lihat docs/system-analysis/09-module-manifest-spec.md.",
+  "$id": "https://edutren.id/schemas/module-manifest/1.json",
+  "title": "Edutren Module Manifest v1",
+  "description": "Manifest deklaratif satu modul Edutren (domain, platform, atau konektor). Lihat docs/system-analysis/09-module-manifest-spec.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["manifest_version", "id", "name", "version", "kind", "trust_tier", "category", "applies_to", "runtime", "data"],
@@ -21,7 +21,7 @@
     "publisher": { "type": "string", "minLength": 1 },
     "trust_tier": {
       "enum": [0, 1, 2],
-      "description": "0 = resmi Postren; 1 = mitra terverifikasi; 2 = tidak tepercaya (hanya container + akses data lewat API gateway). Lihat dokumen 11 bagian 7."
+      "description": "0 = resmi Edutren; 1 = mitra terverifikasi; 2 = tidak tepercaya (hanya container + akses data lewat API gateway). Lihat dokumen 11 bagian 7."
     },
     "category": {
       "enum": ["finance", "operations", "human_resources", "governance", "web_learning", "education", "higher_education", "identity", "integration", "platform"]

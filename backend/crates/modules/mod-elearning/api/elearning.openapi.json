@@ -33,7 +33,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.read",
         "security": [
           {
             "bearer_auth": []
@@ -119,7 +119,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -134,7 +134,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.write",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.read",
         "security": [
           {
             "bearer_auth": []
@@ -177,7 +177,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -192,7 +192,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.write",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.self_service",
+        "x-edutren-permission": "elearning.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.read",
         "security": [
           {
             "bearer_auth": []
@@ -265,7 +265,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -280,7 +280,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.write",
         "security": [
           {
             "bearer_auth": []
@@ -295,7 +295,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -310,7 +310,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.read",
         "security": [
           {
             "bearer_auth": []
@@ -323,7 +323,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -338,7 +338,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.write",
         "security": [
           {
             "bearer_auth": []
@@ -353,7 +353,7 @@
         "tags": [
           "elearning"
         ],
-        "x-postren-module": "elearning",
+        "x-edutren-module": "elearning",
         "responses": {
           "200": {
             "description": "OK"
@@ -368,7 +368,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "elearning.portal",
+        "x-edutren-permission": "elearning.portal",
         "security": [
           {
             "bearer_auth": []
@@ -377,7 +377,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "elearning",
     "version": "0.1.0"
   }

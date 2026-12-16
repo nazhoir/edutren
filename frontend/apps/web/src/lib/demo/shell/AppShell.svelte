@@ -50,7 +50,7 @@
 {#snippet sidebar()}
 	<div class="flex h-full flex-col">
 		<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-			<a href="/demo" class="text-lg font-bold tracking-tight text-teal-800">Postren</a>
+			<a href="/demo" class="text-lg font-bold tracking-tight text-teal-800">Edutren</a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 		</div>
 		<nav class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">

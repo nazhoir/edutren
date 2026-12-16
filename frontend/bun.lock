@@ -3,13 +3,13 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "postren",
+      "name": "edutren",
       "dependencies": {
         "zod": "catalog:",
       },
       "devDependencies": {
         "@biomejs/biome": "^2.6.10",
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "@types/node": "^26.6.11",
         "turbo": "^2.11.14",
         "typescript": "catalog:",
@@ -52,16 +52,16 @@
       "name": "web",
       "version": "0.0.1",
       "dependencies": {
-        "@postren/api-client": "workspace:*",
-        "@postren/i18n-terms": "workspace:*",
-        "@postren/schemas": "workspace:*",
-        "@postren/ui": "workspace:*",
+        "@edutren/api-client": "workspace:*",
+        "@edutren/i18n-terms": "workspace:*",
+        "@edutren/schemas": "workspace:*",
+        "@edutren/ui": "workspace:*",
         "@varlock/vite-integration": "1.5.6",
         "varlock": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "@sveltejs/adapter-auto": "^10.0.0",
         "@sveltejs/adapter-node": "^6.0.7",
         "@sveltejs/kit": "^3.5.2",
@@ -75,44 +75,44 @@
       },
     },
     "packages/api-client": {
-      "name": "@postren/api-client",
+      "name": "@edutren/api-client",
       "version": "0.1.0",
       "devDependencies": {
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "typescript": "catalog:",
       },
     },
     "packages/config": {
-      "name": "@postren/config",
+      "name": "@edutren/config",
       "version": "0.0.0",
     },
     "packages/i18n-terms": {
-      "name": "@postren/i18n-terms",
+      "name": "@edutren/i18n-terms",
       "version": "0.1.0",
       "devDependencies": {
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "typescript": "catalog:",
       },
     },
     "packages/schemas": {
-      "name": "@postren/schemas",
+      "name": "@edutren/schemas",
       "version": "0.1.0",
       "dependencies": {
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "typescript": "catalog:",
       },
     },
     "packages/ui": {
-      "name": "@postren/ui",
+      "name": "@edutren/ui",
       "version": "0.1.0",
       "dependencies": {
-        "@postren/api-client": "workspace:*",
+        "@edutren/api-client": "workspace:*",
       },
       "devDependencies": {
-        "@postren/config": "workspace:*",
+        "@edutren/config": "workspace:*",
         "svelte": "^5.60.2",
         "svelte-check": "^4.7.9",
         "typescript": "catalog:",
@@ -225,15 +225,15 @@
 
     "@polka/url": ["@polka/url@1.0.0-next.29", "", {}, "sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww=="],
 
-    "@postren/api-client": ["@postren/api-client@workspace:packages/api-client"],
+    "@edutren/api-client": ["@edutren/api-client@workspace:packages/api-client"],
 
-    "@postren/config": ["@postren/config@workspace:packages/config"],
+    "@edutren/config": ["@edutren/config@workspace:packages/config"],
 
-    "@postren/i18n-terms": ["@postren/i18n-terms@workspace:packages/i18n-terms"],
+    "@edutren/i18n-terms": ["@edutren/i18n-terms@workspace:packages/i18n-terms"],
 
-    "@postren/schemas": ["@postren/schemas@workspace:packages/schemas"],
+    "@edutren/schemas": ["@edutren/schemas@workspace:packages/schemas"],
 
-    "@postren/ui": ["@postren/ui@workspace:packages/ui"],
+    "@edutren/ui": ["@edutren/ui@workspace:packages/ui"],
 
     "@ramka/react": ["@ramka/react@0.1.1", "", { "peerDependencies": { "react": ">=18", "react-dom": ">=18" } }, "sha512-cGeVquJ5BkY1Mr01uDps9ZiwobLrV3CYNhK6erWJFYLNmxLp/jz8bPtoS+yohmLPpKe6w9H9kSWVLdzAAhCpJQ=="],
 

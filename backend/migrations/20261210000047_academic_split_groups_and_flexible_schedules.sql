@@ -32,7 +32,7 @@ BEGIN
           AND policyname = 'tenant_isolation_edu_teaching_group_members'
     ) THEN
         CREATE POLICY tenant_isolation_edu_teaching_group_members ON edu_teaching_group_members
-            USING (postren_scope_allowed(scope_type, scope_id));
+            USING (edutren_scope_allowed(scope_type, scope_id));
     END IF;
 END $$;
 

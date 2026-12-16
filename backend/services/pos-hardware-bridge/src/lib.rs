@@ -1,4 +1,4 @@
-use postren_shared::AppError;
+use edutren_shared::AppError;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

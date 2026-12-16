@@ -12,7 +12,7 @@
 ## 2. Deskripsi Permasalahan
 
 ### Kondisi Saat Ini
-Repo berisi dua pohon frontend: `frontend/` (workspace aktif: `apps/web`, `apps/fumadocs`, `packages/*`, plus `apps/mobile` yang dipasang terpisah) dan `frontend/postren/` (scaffold Better-T-Stack duplikat tanpa `node_modules`, dengan `bun.lock` sendiri). Sebelum task ini, versi dependency tertinggal dari rilis registry (contoh: `@sveltejs/adapter-auto` 9.0.0 vs 10.0.0, `fumadocs-mdx` 15.6.4 vs 16.0.1, `expo` 58.1.0 vs 58.1.1).
+Repo berisi dua pohon frontend: `frontend/` (workspace aktif: `apps/web`, `apps/fumadocs`, `packages/*`, plus `apps/mobile` yang dipasang terpisah) dan `frontend/edutren/` (scaffold Better-T-Stack duplikat tanpa `node_modules`, dengan `bun.lock` sendiri). Sebelum task ini, versi dependency tertinggal dari rilis registry (contoh: `@sveltejs/adapter-auto` 9.0.0 vs 10.0.0, `fumadocs-mdx` 15.6.4 vs 16.0.1, `expo` 58.1.0 vs 58.1.1).
 
 ### Permasalahan
 Permintaan: perbarui semua paket ke versi terbaru termasuk Expo, lalu sesuaikan kode/konfigurasi dengan ketentuan versi tersebut.
@@ -43,7 +43,7 @@ Upgrade dependency root, `apps/web`, `apps/fumadocs`, `apps/mobile`, `packages/u
 
 ### Scope Pekerjaan
 Termasuk: `frontend/` (workspace aktif + `apps/mobile`).
-Tidak termasuk: `frontend/postren/` (scaffold duplikat, tidak dipakai/tidak terpasang), reformat Biome massal, build native EAS/prebuild.
+Tidak termasuk: `frontend/edutren/` (scaffold duplikat, tidak dipakai/tidak terpasang), reformat Biome massal, build native EAS/prebuild.
 
 ### Acceptance Criteria
 - [x] Semua paket di `frontend/` memakai versi `latest` registry, atau versi lain yang disertai alasan kompatibilitas yang tercatat.
@@ -79,7 +79,7 @@ Update `package.json` per paket ke versi latest, kecuali empat kasus benturan di
 | `frontend/turbo.json` | tambah `.output/**` ke `build.outputs` |
 
 ### Tahapan Implementasi
-- [x] Inventaris 9 `package.json` di `frontend/` + 5 di `frontend/postren/`.
+- [x] Inventaris 9 `package.json` di `frontend/` + 5 di `frontend/edutren/`.
 - [x] Bandingkan versi terpasang dengan registry `latest`; cek peer dependency versi baru.
 - [x] Backup `package.json` + lock ke `_pkg_backup/` (repo tanpa git).
 - [x] Update manifest dan `bun install` (root 400 paket; mobile 97 paket).
@@ -107,7 +107,7 @@ Risiko: major bump `fumadocs-mdx` 15→16 dan `adapter-auto` 9→10 dapat mengub
 ### Belum Dikerjakan
 - [ ] Verifikasi build native `expo prebuild`/EAS dan bundling iOS — di luar scope (butuh toolchain native/kredensial).
 - [ ] Reformat Biome massal (diagnostik lama di repo) — sengaja tidak disentuh agar diff upgrade tetap fokus.
-- [ ] `frontend/postren/` — tidak diupgrade (scaffold duplikat tanpa `node_modules`).
+- [ ] `frontend/edutren/` — tidak diupgrade (scaffold duplikat tanpa `node_modules`).
 - [ ] `bunx biome check .` masih melaporkan diagnostik lama; belum diverifikasi ulang apakah ada aturan baru yang perlu diadopsi.
 
 ## 6. Riwayat Pengerjaan

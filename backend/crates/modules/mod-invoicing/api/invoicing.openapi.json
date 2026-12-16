@@ -33,7 +33,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.read",
+        "x-edutren-permission": "invoicing.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.read",
+        "x-edutren-permission": "invoicing.read",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -181,7 +181,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -196,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.read",
+        "x-edutren-permission": "invoicing.read",
         "security": [
           {
             "bearer_auth": []
@@ -211,7 +211,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -226,7 +226,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -241,7 +241,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -256,7 +256,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -271,7 +271,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -286,7 +286,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.read",
+        "x-edutren-permission": "invoicing.read",
         "security": [
           {
             "bearer_auth": []
@@ -301,7 +301,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -316,7 +316,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -331,7 +331,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -346,7 +346,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.write",
+        "x-edutren-permission": "invoicing.write",
         "security": [
           {
             "bearer_auth": []
@@ -361,7 +361,7 @@
         "tags": [
           "invoicing"
         ],
-        "x-postren-module": "invoicing",
+        "x-edutren-module": "invoicing",
         "responses": {
           "200": {
             "description": "OK"
@@ -376,7 +376,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "invoicing.portal",
+        "x-edutren-permission": "invoicing.portal",
         "security": [
           {
             "bearer_auth": []
@@ -385,7 +385,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "invoicing",
     "version": "0.1.0"
   }

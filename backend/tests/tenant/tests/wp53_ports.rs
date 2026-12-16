@@ -2,10 +2,10 @@
 //! lain langsung. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
 //! tidak tersedia.
 
-use postren_core::db::create_pg_pool;
-use postren_core::people;
-use postren_core::registry::ScopeType;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::db::create_pg_pool;
+use edutren_core::people;
+use edutren_core::registry::ScopeType;
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -173,7 +173,7 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
         .await;
 
     let other = Uuid::now_v7();
-    let mut tx = postren_core::db::begin_tenant_tx(&pool, None, Some(scope))
+    let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(scope))
         .await
         .unwrap();
     assert!(
@@ -244,7 +244,7 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
     tx.rollback().await.unwrap();
 
     // Ruang kerja lain tidak melihat baris itu lewat port mana pun.
-    let mut tx = postren_core::db::begin_tenant_tx(&pool, None, Some(other))
+    let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(other))
         .await
         .unwrap();
     assert!(
@@ -300,7 +300,7 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
         .await
         .unwrap()
     );
-    // `is_group_member` hanya menyaring lewat RLS; koneksi uji `postren`
+    // `is_group_member` hanya menyaring lewat RLS; koneksi uji `edutren`
     // superuser melewati RLS, jadi isolasi lintas ruang kerja dijaga
     // `cross_tenant.rs` (role non-pemilik), bukan di sini.
     tx.rollback().await.unwrap();

@@ -11,7 +11,7 @@ ke katalog.
   (`runtime.api_prefix` di manifest); rute wali/siswa di `/api/v1/portal/...`;
   permukaan publik di `/api/v1/public/...`.
 - Setiap rute ber-guard `module_guard` (modul aktif di ruang kerja) dan izin
-  kasar dari `postren-core/src/permissions.rs`. Izin manifest diturunkan dari
+  kasar dari `edutren-core/src/permissions.rs`. Izin manifest diturunkan dari
   guard: `<modul>.read`, `.write`, `.approve`, `.manage`, `.publish`, `.sell`,
   `.store_manage`, `.asset_manage`, `.letter_process`, `.self_service`,
   `.portal`, `.role_access`.
@@ -19,16 +19,16 @@ ke katalog.
   scope tenant selalu dari token, bukan body.
 - Kontrak per modul: `api/<id>.openapi.json` di paket. Berkas dibangkitkan dari
   kode (`tools/analysis/gen_module_openapi.py`), bukan ditulis tangan; setiap
-  operasi memuat `x-postren-module` dan `x-postren-permission`.
+  operasi memuat `x-edutren-module` dan `x-edutren-permission`.
 - `/api/docs/openapi.json` adalah gabungan inti + modul yang dilayani build ini
-  (`postren_core::module_openapi::merged`). Modul yang tidak terpasang tidak
+  (`edutren_core::module_openapi::merged`). Modul yang tidak terpasang tidak
   muncul, baik path maupun tag.
 - Nama field JSON: `snake_case`. Daftar memakai `ListQuery` inti (page/limit/
   search/sort) dan membalas `ApiResponse`.
 
 ## 2. Galat
 
-Bentuk galat seragam (`postren_shared::ErrorBody`):
+Bentuk galat seragam (`edutren_shared::ErrorBody`):
 
 ```json
 { "code": "MODULE_NOT_ENABLED", "rule_ref": "NFR-SEC-02", "message": "...", "trace_id": "..." }
@@ -61,7 +61,7 @@ Bentuk galat seragam (`postren_shared::ErrorBody`):
   terhadap properti tambahan versi berikutnya; konsumen `optional: true` tidak
   boleh gagal bila penerbit tidak terpasang.
 - Pengiriman lewat `core_integration_outbox`; worker gateway mengklaim dengan
-  backoff dan dead-letter (`postren_core::outbox`).
+  backoff dan dead-letter (`edutren_core::outbox`).
 
 ## 4. Database
 
@@ -69,7 +69,7 @@ Bentuk galat seragam (`postren_shared::ErrorBody`):
   prefix legacy `data.legacy_prefix`). Setiap tabel punya `scope_type` +
   `scope_id` (kolom tenant dari `data.tenant_column`).
 - Wajib `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` **dan** `FORCE`, dengan
-  policy `postren_scope_allowed(scope_type, scope_id)`; indeks keyset
+  policy `edutren_scope_allowed(scope_type, scope_id)`; indeks keyset
   `(scope_type, scope_id, created_at, id)`.
 - Uang selalu `*_minor BIGINT` + `currency CHAR(3)`; tidak ada `FLOAT/REAL/
   DOUBLE PRECISION` untuk nilai uang (diperiksa `tools/analysis/db_lint.py`).
@@ -95,6 +95,6 @@ python tools/analysis/gen_module_openapi.py --check
 python tools/analysis/gen_event_catalog.py --check
 python tools/analysis/check_event_contracts.py
 python tools/analysis/check_module_conformance.py
-python tools/modules/postren_pack.py self-test
+python tools/modules/edutren_pack.py self-test
 python tools/modules/gen_module_migration.py --self-test
 ```

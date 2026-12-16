@@ -20,4 +20,4 @@ CREATE INDEX idx_tenant_archives_scope
 ALTER TABLE core_tenant_archives ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_tenant_archives FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_tenant_archives ON core_tenant_archives
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

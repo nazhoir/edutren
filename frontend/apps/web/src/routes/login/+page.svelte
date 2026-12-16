@@ -5,8 +5,8 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { onMount } from "svelte";
-	import { type ContextMembership, PostrenApiError } from "@postren/api-client";
-	import { loginSchema } from "@postren/schemas";
+	import { type ContextMembership, EdutrenApiError } from "@edutren/api-client";
+	import { loginSchema } from "@edutren/schemas";
 	import { roleByCode } from "../../lib/demo/core/permissions";
 	import Banner from "../../lib/demo/ui/Banner.svelte";
 	import Button from "../../lib/demo/ui/Button.svelte";
@@ -121,7 +121,7 @@
 			error = {
 				tone: "danger",
 				title: "Gagal memilih ruang kerja",
-				text: err instanceof PostrenApiError ? err.message : "Tidak dapat beralih ruang kerja.",
+				text: err instanceof EdutrenApiError ? err.message : "Tidak dapat beralih ruang kerja.",
 			};
 			contexts = null;
 		} finally {
@@ -261,7 +261,7 @@
 			}
 			await goto(landingForRole(res.active_context?.role_code ?? res.available_contexts[0]?.role_code));
 		} catch (err) {
-			if (err instanceof PostrenApiError) {
+			if (err instanceof EdutrenApiError) {
 				const locked = err.status === 429;
 				error = {
 					tone: locked ? "warning" : "danger",
@@ -272,7 +272,7 @@
 				error = {
 					tone: "danger",
 					title: "Koneksi gagal",
-					text: "Tidak dapat terhubung ke server Postren.",
+					text: "Tidak dapat terhubung ke server Edutren.",
 				};
 			}
 		} finally {
@@ -282,13 +282,13 @@
 </script>
 
 <svelte:head>
-	<title>Masuk · Postren</title>
+	<title>Masuk · Edutren</title>
 </svelte:head>
 
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
 		<div class="flex items-center justify-between">
-			<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+			<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
 			<a href="/public" class="text-xs font-medium text-slate-500 hover:text-teal-800">Situs publik</a>
 		</div>
 

@@ -26,7 +26,7 @@ CREATE INDEX idx_invoice_payment_charges_invoice
 ALTER TABLE mod_invoice_payment_charges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_invoice_payment_charges FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_invoice_payment_charges ON mod_invoice_payment_charges
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_invoices
     ADD COLUMN IF NOT EXISTS parent_invoice_id UUID REFERENCES mod_invoices (id) ON DELETE CASCADE;
@@ -47,5 +47,5 @@ CREATE POLICY tenant_isolation_mod_invoice_allocations ON mod_invoice_allocation
     USING (EXISTS (
         SELECT 1 FROM mod_invoices p
         WHERE p.id = mod_invoice_allocations.parent_invoice_id
-          AND postren_scope_allowed(p.scope_type, p.scope_id)
+          AND edutren_scope_allowed(p.scope_type, p.scope_id)
     ));

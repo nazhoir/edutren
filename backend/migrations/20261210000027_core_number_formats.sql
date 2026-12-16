@@ -20,4 +20,4 @@ CREATE TABLE core_number_formats (
 ALTER TABLE core_number_formats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_number_formats FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_number_formats ON core_number_formats
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

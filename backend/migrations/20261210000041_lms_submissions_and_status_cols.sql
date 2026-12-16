@@ -20,7 +20,7 @@ CREATE TABLE lms_submissions (
 ALTER TABLE lms_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE lms_submissions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_lms_submissions ON lms_submissions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE lib_circulations
     ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'LOANED'

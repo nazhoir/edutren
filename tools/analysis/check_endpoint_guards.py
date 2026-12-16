@@ -17,8 +17,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 INVENTORY = REPO / "tools" / "analysis" / "out" / "endpoints.json"
 BASELINE = REPO / "tools" / "analysis" / "endpoint_guards.json"
-GENERIC_CRUD = REPO / "backend" / "crates" / "postren-core" / "src" / "generic_crud.rs"
-REFS_SOURCE = REPO / "backend" / "crates" / "postren-core" / "src" / "refs.rs"
+GENERIC_CRUD = REPO / "backend" / "crates" / "edutren-core" / "src" / "generic_crud.rs"
+REFS_SOURCE = REPO / "backend" / "crates" / "edutren-core" / "src" / "refs.rs"
 
 
 def generic_rows_guard() -> dict:

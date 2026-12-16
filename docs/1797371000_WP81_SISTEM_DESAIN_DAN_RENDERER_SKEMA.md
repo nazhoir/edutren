@@ -8,7 +8,7 @@ Empat tugas M8, satu sesi. Sebelum menulis kode, isi repositori diperiksa lebih 
 |---|---|---|
 | T-261 renderer berbasis skema | Sudah ada: `lib/app/DynamicModuleView.svelte` (daftar + form bertipe + aksi) menyajikan `ViewConfig`/`Schema` dari `lib/demo/modules/*` dan `lib/demo/data/schema.generated.ts`; halaman `custom`/`home` jadi jalan keluar untuk layar khusus | Memastikan dan mengunci dengan uji (bagian 5) |
 | T-110 picker relasi + halaman detail | Sudah ada: `EntityPicker` dipakai `TypedInput` untuk kolom relasi; `RecordDetail` di `/modules/[code]/[view]/[id]`; aksi destruktif lewat `ActionDialog` | Menambah **tab riwayat audit** (bagian 4) |
-| T-260 sistem desain | `@postren/ui` hanya punya 3 state + `ContextSwitcher`; tidak ada token; komponen baku tersebar di `lib/demo/ui` | Token desain baru + dokumentasi + peta komponen kanonik (bagian 2–3) |
+| T-260 sistem desain | `@edutren/ui` hanya punya 3 state + `ContextSwitcher`; tidak ada token; komponen baku tersebar di `lib/demo/ui` | Token desain baru + dokumentasi + peta komponen kanonik (bagian 2–3) |
 | T-264 uji konformansi UI | Belum ada uji UI maupun runner uji di frontend | `ui-conformance.test.ts` + langkah CI (bagian 5) |
 
 Kesimpulan yang menentukan bentuk pekerjaan: **tidak membuat ulang komponen**. Semua tampilan
@@ -20,12 +20,12 @@ dan mengubah ratusan baris impor tanpa satu pun perilaku baru. Keputusan dicatat
 ## 2. Token desain (T-260)
 
 `frontend/packages/ui/src/tokens.css` — sumber tunggal warna, tipografi, radius, fokus, dan
-target sentuh. Diekspor paket sebagai `@postren/ui/tokens.css` dan diimpor sekali di
+target sentuh. Diekspor paket sebagai `@edutren/ui/tokens.css` dan diimpor sekali di
 `apps/web/src/app.css`:
 
 ```css
 @import "tailwindcss";
-@import "@postren/ui/tokens.css";
+@import "@edutren/ui/tokens.css";
 ```
 
 Cincin fokus `app.css` kini memakai token (`outline: var(--focus-ring-width) solid var(--color-accent)`),
@@ -130,7 +130,7 @@ ada build (`bun run build`, image) sesuai arahan pengguna.
 ## 7. Temuan di luar lingkup (dicatat, tidak diperbaiki)
 
 1. `apps/web/src/routes/audit/+page.svelte` membaca `module_code`/`entity`/`detail`, sedangkan
-   `postren-core` menyerialkan `entity_table`/`entity_id`/`action`. Kolom Modul karena itu
+   `edutren-core` menyerialkan `entity_table`/`entity_id`/`action`. Kolom Modul karena itu
    selalu tampil "Inti" dan kolom Entitas "-". Perbaikan UI log audit perlu WP sendiri; tab
    riwayat pada WP ini memakai nama kolom yang benar.
 2. `tools/analysis/module_facts.py` menulis daftar galat validasi dalam urutan tidak tetap,
@@ -145,7 +145,7 @@ ada build (`bun run build`, image) sesuai arahan pengguna.
 
 Tidak ada sisa wajib: keempat tugas tertutup pada tingkat penerimaan masing-masing. Peningkatan
 yang sengaja ditunda: uji render berbasis DOM (axe), pemindahan kit `lib/demo/ui` ke
-`@postren/ui` (K-40), dan pembahasan ulang tata letak halaman log audit (temuan 7.1).
+`@edutren/ui` (K-40), dan pembahasan ulang tata letak halaman log audit (temuan 7.1).
 
 Milestone M8 berlanjut ke **WP-8.2** (T-262 slot ekstensi lintas modul, T-263 terminologi/i18n
 per jenis lembaga, T-233, T-234).

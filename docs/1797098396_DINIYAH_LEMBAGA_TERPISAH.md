@@ -76,7 +76,7 @@ lembaga/jenjang diniyah tersendiri.
 | Uji peramban: ruang guru `?lembaga=madin` | Ahmad Fauzi "Ustadz Nahwu · Wali kelas Awaliyah A", nav "Mengajar diniyah", tanpa Tahfidz |
 | Uji peramban: portal siswa & wali | Rizky di madin "Santri · Wustha A (putra)"; wali 5 pendaftaran (Rizky SMA/Pondok/Madin, Nadia SMA, Fajar SMP) |
 | Uji peramban: nav admin | pondok punya "Asrama & Pesantren", madin tidak; madin punya label diniyah (mapel/kelas/jenjang/jadwal/nilai diniyah) |
-| Deploy | Image `:demo` `697260d63ada` (rollback `:demo-prev` `964e590cfcd3`); container `postren-selfhosted-web-1` healthy; `/login`, `/demo`, `/demo/admin/modules/students/siswa?lembaga=madin`, `/demo/guru?lembaga=madin` → 200 via Tailscale |
+| Deploy | Image `:demo` `697260d63ada` (rollback `:demo-prev` `964e590cfcd3`); container `edutren-selfhosted-web-1` healthy; `/login`, `/demo`, `/demo/admin/modules/students/siswa?lembaga=madin`, `/demo/guru?lembaga=madin` → 200 via Tailscale |
 
 ## Catatan
 - Data demo hanya di memori peramban; muat ulang mengembalikan data seed (bukan bug).

@@ -33,7 +33,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.portal",
+        "x-edutren-permission": "time_off.portal",
         "security": [
           {
             "bearer_auth": []
@@ -63,7 +63,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -78,7 +78,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.read",
+        "x-edutren-permission": "time_off.read",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.self_service",
+        "x-edutren-permission": "time_off.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.read",
+        "x-edutren-permission": "time_off.read",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.write",
+        "x-edutren-permission": "time_off.write",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.read",
+        "x-edutren-permission": "time_off.read",
         "security": [
           {
             "bearer_auth": []
@@ -207,7 +207,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -222,7 +222,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.self_service",
+        "x-edutren-permission": "time_off.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -237,7 +237,7 @@
         "tags": [
           "time_off"
         ],
-        "x-postren-module": "time_off",
+        "x-edutren-module": "time_off",
         "responses": {
           "200": {
             "description": "OK"
@@ -252,7 +252,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "time_off.approve",
+        "x-edutren-permission": "time_off.approve",
         "security": [
           {
             "bearer_auth": []
@@ -261,7 +261,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "time_off",
     "version": "0.1.0"
   }

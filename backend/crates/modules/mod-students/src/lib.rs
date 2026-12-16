@@ -5,9 +5,9 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -90,7 +90,7 @@ pub async fn list_guardians(
 
 #[derive(Debug, Deserialize)]
 pub struct GuardianInput {
-    /// Person wali; `nik` dipakai bila person belum ada (dibuat lewat `postren_ensure_person`).
+    /// Person wali; `nik` dipakai bila person belum ada (dibuat lewat `edutren_ensure_person`).
     pub guardian_person_id: Option<Uuid>,
     pub nik: Option<String>,
     pub full_name: Option<String>,
@@ -139,7 +139,7 @@ pub async fn link_guardian(
                 ));
             }
             let full_name = req.full_name.as_deref().map(str::trim).unwrap_or_default();
-            sqlx::query_scalar("SELECT postren_ensure_person($1, $2, $3, $4, $5, NULL, '', '')")
+            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, NULL, '', '')")
                 .bind(Uuid::now_v7())
                 .bind(auth.foundation_id)
                 .bind(auth.institution_id)
@@ -224,7 +224,7 @@ fn validate(input: &StudentInput) -> Result<chrono::NaiveDate, AppError> {
             "INVALID_NIK",
             Some("BR-STU-01"),
             "NIK harus 16 digit angka.",
-            vec![postren_shared::FieldError {
+            vec![edutren_shared::FieldError {
                 field: "nik".to_string(),
                 issue: format!("NIK '{}' tidak valid.", input.nik),
             }],
@@ -239,7 +239,7 @@ async fn person_name(pool: &sqlx::PgPool, nik: &str, provided: &str) -> Result<S
     if !provided.trim().is_empty() {
         return Ok(provided.trim().to_string());
     }
-    let name = sqlx::query_scalar::<_, Option<String>>("SELECT postren_person_name($1)")
+    let name = sqlx::query_scalar::<_, Option<String>>("SELECT edutren_person_name($1)")
         .bind(nik.trim())
         .fetch_one(pool)
         .await?
@@ -270,7 +270,7 @@ async fn grade_name(
     let Some(name) = requested.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    let known: bool = sqlx::query_scalar("SELECT postren_grade_level_known($1, $2, $3)")
+    let known: bool = sqlx::query_scalar("SELECT edutren_grade_level_known($1, $2, $3)")
         .bind(scope_type)
         .bind(scope_id)
         .bind(name)
@@ -316,7 +316,7 @@ pub async fn export_students(
     auth: AuthContext,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
-    postren_core::export::export_csv(
+    edutren_core::export::export_csv(
         &state,
         &auth,
         "peserta-didik.csv",
@@ -373,7 +373,7 @@ pub async fn create(
 
     // BR-IDN-01: siswa dan pegawai dengan NIK sama berbagi satu core_persons.
     let person_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT postren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
+        sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(Uuid::now_v7())
             .bind(auth.foundation_id)
             .bind(auth.institution_id)
@@ -453,7 +453,7 @@ pub async fn import_students(
         }
         inserted += 1;
         let person_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT postren_ensure_person($1, $2, $3, $4, $5, $6, '', '')")
+            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, '', '')")
                 .bind(Uuid::now_v7())
                 .bind(auth.foundation_id)
                 .bind(auth.institution_id)

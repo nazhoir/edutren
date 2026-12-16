@@ -15,11 +15,11 @@ berjalan sebagai proses lokal dan tidak pernah menerima kredensial DB gateway.
 
 | Berkas | Perubahan |
 |---|---|
-| `backend/crates/postren-core/src/module_catalog.rs` | `CatalogManifest.trust_tier` (`Option<u8>`) dan `Runtime` mem-parse `isolation`, `data_access`, `resources`, `network`, `image` (`ResourcesInfo`, `NetworkInfo`, `ImageInfo`) sesuai `module-manifest.schema.json`; uji `builtin_manifests_pass_trust_tier_rules` memvalidasi seluruh manifest bawaan |
-| `backend/crates/postren-core/src/module_trust.rs` | Modul baru: `validate` (aturan tiap tingkat), `database_credentials_allowed`, `requires_container`, `runner_allowed`; pesan galat menyebut field yang melanggar |
-| `backend/crates/postren-core/src/module_artifacts.rs` | `validate_package_manifest` memanggil `module_trust::validate`, jadi `POST /system/modules/packages/install` menolak paket yang melanggar aturan tingkat sebelum menyentuh katalog |
-| `backend/crates/postren-core/src/module_placement.rs` | `PUT /system/placements` menolak runner yang tidak cocok dengan manifest layanan (`MODULE_TRUST_TIER_RUNNER`) |
-| `backend/crates/postren-core/src/module_host.rs` | `sidecar_env` tidak menyuntikkan `DATABASE_URL`/`DATABASE_MAX_CONNECTIONS` untuk layanan tingkat 2 atau `data_access: api_only`; layanan ber-`isolation: container` tidak pernah masuk daftar proses lokal meski belum ada baris penempatan (`ModuleTargets::require_container`) |
+| `backend/crates/edutren-core/src/module_catalog.rs` | `CatalogManifest.trust_tier` (`Option<u8>`) dan `Runtime` mem-parse `isolation`, `data_access`, `resources`, `network`, `image` (`ResourcesInfo`, `NetworkInfo`, `ImageInfo`) sesuai `module-manifest.schema.json`; uji `builtin_manifests_pass_trust_tier_rules` memvalidasi seluruh manifest bawaan |
+| `backend/crates/edutren-core/src/module_trust.rs` | Modul baru: `validate` (aturan tiap tingkat), `database_credentials_allowed`, `requires_container`, `runner_allowed`; pesan galat menyebut field yang melanggar |
+| `backend/crates/edutren-core/src/module_artifacts.rs` | `validate_package_manifest` memanggil `module_trust::validate`, jadi `POST /system/modules/packages/install` menolak paket yang melanggar aturan tingkat sebelum menyentuh katalog |
+| `backend/crates/edutren-core/src/module_placement.rs` | `PUT /system/placements` menolak runner yang tidak cocok dengan manifest layanan (`MODULE_TRUST_TIER_RUNNER`) |
+| `backend/crates/edutren-core/src/module_host.rs` | `sidecar_env` tidak menyuntikkan `DATABASE_URL`/`DATABASE_MAX_CONNECTIONS` untuk layanan tingkat 2 atau `data_access: api_only`; layanan ber-`isolation: container` tidak pernah masuk daftar proses lokal meski belum ada baris penempatan (`ModuleTargets::require_container`) |
 
 ### Aturan yang ditegakkan
 
@@ -43,8 +43,8 @@ pelarangan runner proses untuk manifest container, dan peniadaan kredensial DB.
 Debian 13 dengan Podman rootless, `--read-only`, batas cgroup, Quadlet/systemd, dan
 verifikasi bahwa gateway tidak memegang `podman.sock`/`docker.sock`. Mesin dev Windows
 tidak dapat menjalankan maupun membuktikan hal itu. Penandatanganan image juga menunggu
-T-298 yang masih terbuka. Bukti tambahan: `postren-agent` hanya punya tujuh operasi tetap
-tanpa `CONTAINER_START`, dan `POSTREN_AGENT_SOCKET` belum menguji jalur start container.
+T-298 yang masih terbuka. Bukti tambahan: `edutren-agent` hanya punya tujuh operasi tetap
+tanpa `CONTAINER_START`, dan `EDUTREN_AGENT_SOCKET` belum menguji jalur start container.
 
 ## Uji
 
@@ -60,8 +60,8 @@ tanpa `CONTAINER_START`, dan `POSTREN_AGENT_SOCKET` belum menguji jalur start co
 - Tenant `module_packages` 1/1 lulus (fixture manifest kini menyertakan `trust_tier` +
   `isolation`/`data_access`/`resources`; blok baru memastikan paket tingkat 2 tanpa
   container/digest ditolak `MODULE_MANIFEST_INVALID` sebelum tersimpan).
-- `cargo test -p postren-core --lib`: **109 lulus**, 0 gagal.
-- `cargo fmt --all -- --check` bersih; `cargo clippy -p postren-core --lib --tests -- -D warnings` bersih.
+- `cargo test -p edutren-core --lib`: **109 lulus**, 0 gagal.
+- `cargo fmt --all -- --check` bersih; `cargo clippy -p edutren-core --lib --tests -- -D warnings` bersih.
 - Gate analisis: `check_endpoint_guards` 217 tulis (216 ber-guard)/181 baca,
   `db_lint` OK, `scope_lint` 119 = baseline, `fkscan` OK, `check_plan` 129 tugas/46 WP,
   `gen_module_manifests` 0 perubahan tak terduga, `check_module_conformance` 36/36,

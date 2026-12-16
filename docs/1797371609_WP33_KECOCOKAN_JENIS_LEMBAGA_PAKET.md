@@ -17,7 +17,7 @@ menampilkan modul yang cocok, dengan saran **paket per jenis** saat onboarding.
 - Migrasi `20261210000049_institution_types_capabilities.sql`:
   `core_institution_types` (kode, kategori, label, urutan; 22 jenis untuk lima kategori
   termasuk `DINIYAH`) dan `core_institution_capabilities` (scope `FOUNDATION`/`INSTITUTION`,
-  regex kode, unik per scope) dengan RLS + `FORCE` + policy `postren_scope_allowed`.
+  regex kode, unik per scope) dengan RLS + `FORCE` + policy `edutren_scope_allowed`.
   `sub_type` lama dinormalkan (trim + uppercase), bukan divalidasi paksa agar lembaga lama
   tidak gagal migrasi.
 - `POST /api/v1/institutions` menerima `sub_type` terkontrol (harus milik kategori yang
@@ -30,7 +30,7 @@ menampilkan modul yang cocok, dengan saran **paket per jenis** saat onboarding.
   Apps Manager punya panel "Kapabilitas lembaga" yang menyimpan lalu menyaring katalog ulang.
 
 ### T-211 — Mesin kecocokan jenis lembaga
-- `postren-shared/src/applicability.rs`: `evaluate(applies_to, facts)` murni untuk lingkup
+- `edutren-shared/src/applicability.rs`: `evaluate(applies_to, facts)` murni untuk lingkup
   ruang kerja, kategori, jenis (`include`/`exclude`), dan kapabilitas wajib; hasil
   `{fit, installable, reason}` dengan kode galat `MODULE_NOT_APPLICABLE`. Yayasan melewati
   aturan kategori/jenis (tidak punya keduanya). 8 uji tabel: modul PT ditolak di sekolah
@@ -52,7 +52,7 @@ menampilkan modul yang cocok, dengan saran **paket per jenis** saat onboarding.
   katalog server sebagai sumber daftar (registry statis tetap untuk ikon/rute).
 
 ### T-282 — Paket per jenis lembaga
-- `postren-shared/src/bundles.rs`: empat paket (`formal`, `pesantren`, `non_formal`,
+- `edutren-shared/src/bundles.rs`: empat paket (`formal`, `pesantren`, `non_formal`,
   `higher_ed`) berisi modul lazim per kategori; uji memastikan setiap modul paket ada di
   katalog dan paket formal tidak memuat modul PT.
 - `GET /api/v1/apps/bundle` (saran untuk ruang kerja aktif) dan `POST /api/v1/apps/bundle/install`
@@ -65,7 +65,7 @@ menampilkan modul yang cocok, dengan saran **paket per jenis** saat onboarding.
 |---|---|
 | `cargo fmt --all -- --check` | 0 |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
-| `cargo test --workspace --lib -j 1` | ok (postren-shared 42 — 10 baru; postren-core 49; modul ok) |
+| `cargo test --workspace --lib -j 1` | ok (edutren-shared 42 — 10 baru; edutren-core 49; modul ok) |
 | Uji DB tenant per berkas `--test-threads=1` | 13 berkas ok; `billing` 6/6 lulus saat dijalankan per kasus |
 | `inventory.py` + `check_endpoint_guards.py` | 200/200 tulis ber-guard+audit, 177/177 baca ber-guard |
 | `db_lint.py` | OK (tabel baru ber-RLS + FORCE) |
@@ -76,7 +76,7 @@ menampilkan modul yang cocok, dengan saran **paket per jenis** saat onboarding.
 | `gen_module_openapi.py --check` | 0 basi (257 path) |
 | `gen_event_catalog.py --check` / `check_event_contracts.py` | mutakhir / 0 masalah |
 | `check_module_conformance.py` | 35/35 |
-| `postren_pack.py self-test` / `gen_module_migration.py --self-test` | OK |
+| `edutren_pack.py self-test` / `gen_module_migration.py --self-test` | OK |
 | `bun run check-types` | 5 paket ok, 0 error |
 
 ## Catatan dan batasan

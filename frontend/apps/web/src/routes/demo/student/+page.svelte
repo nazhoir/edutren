@@ -4,6 +4,6 @@
 	import { demo } from "../../../lib/demo/state/demo.svelte";
 </script>
 
-<svelte:head><title>Beranda · Portal · Postren (demo)</title></svelte:head>
+<svelte:head><title>Beranda · Portal · Edutren (demo)</title></svelte:head>
 
 {#if demo.institution === "FORMAL"}<Home />{:else}<HomeOther />{/if}

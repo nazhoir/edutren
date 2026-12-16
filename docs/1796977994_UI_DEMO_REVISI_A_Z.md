@@ -104,14 +104,14 @@ Semua dijalankan 2026-12-11 dari `frontend/apps/web` (build produksi `node build
 | Klien (uji ulang) | idem, 1 worker, 18 halaman yang bertanda | 18/18 ok, 0 galat, 0 masalah hidrasi (tanda hidrasi sebelumnya positif palsu akibat beban) |
 | Portal (setelah perbaikan label & tata letak) | 125 halaman siswa/wali: lebar 360 & 390 px + uji klik 3 worker | 0 bergeser di kedua lebar; 281 klik, 0 galat; tanda hidrasi diuji ulang 1 worker (sisa 1, waktu interaktif halaman itu ±400 ms hangat/±1 dtk dingin — sejalan dengan halaman lain, hanya karena beban build image bersamaan) |
 
-Deploy (2026-12-11): image `localhost/postren-selfhosted-web:demo` (`689905770e9c`) dibangun dari
-`infra/Dockerfile.web`; container `postren-selfhosted-web-1` diganti dengan konfigurasi sama (jaringan
-`postren-selfhosted_default` alias `web`, `127.0.0.1:3096->3000`, restart `unless-stopped`, healthcheck
+Deploy (2026-12-11): image `localhost/edutren-selfhosted-web:demo` (`689905770e9c`) dibangun dari
+`infra/Dockerfile.web`; container `edutren-selfhosted-web-1` diganti dengan konfigurasi sama (jaringan
+`edutren-selfhosted_default` alias `web`, `127.0.0.1:3096->3000`, restart `unless-stopped`, healthcheck
 `wget /login`) → healthy. Lewat Tailscale `https://desktop-8ipfilb.tailc45f49.ts.net`: `/demo`,
 `/demo/admin?lembaga=yayasan`, `/demo/admin/penomoran`, `/demo/guru?lembaga=pondok`,
 `/demo/siswa?persona=zaki`, `/demo/wali?lembaga=pondok`, `/demo/wali/sambang?lembaga=pondok`,
 `/demo/admin/modules/pos/kasir?lembaga=lkp`, `/login` → semua 200. Rollback:
-`IMAGE=localhost/postren-selfhosted-web:demo-prev` (image sebelumnya `ea47cb1f96ce`).
+`IMAGE=localhost/edutren-selfhosted-web:demo-prev` (image sebelumnya `ea47cb1f96ce`).
 
 Temuan yang diperbaiki selama verifikasi:
 - Grid tanpa kolom eksplisit di ponsel melebar mengikuti isi (nama + NIK di pemilih referensi, hash,

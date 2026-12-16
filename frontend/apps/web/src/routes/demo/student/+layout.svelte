@@ -101,7 +101,7 @@
 	}
 </script>
 
-<svelte:head><title>Portal {demo.terms.student.toLowerCase()} · Postren (demo)</title></svelte:head>
+<svelte:head><title>Portal {demo.terms.student.toLowerCase()} · Edutren (demo)</title></svelte:head>
 
 <PortalShell areaLabel="Portal {demo.terms.student.toLowerCase()}" primary={nav.primary} more={nav.more} user={{ name: String(me?.full_name ?? persona?.name ?? "Siswa"), sub: `${demo.terms.student} · ${String(me?.grade ?? "")}` }} profileHref="/demo/student/profil" notificationsHref="/demo/student/notifikasi" notificationCount={unread}>
 	{#snippet topExtra()}

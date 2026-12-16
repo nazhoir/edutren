@@ -13,8 +13,8 @@ const apiRoot = apiBase.endsWith("/api/v1")
 	: apiBase;
 
 // Token hanya hidup di cookie HttpOnly; JavaScript tidak pernah menerimanya.
-const ACCESS_COOKIE = "postren_access_token";
-const REFRESH_COOKIE = "postren_refresh_token";
+const ACCESS_COOKIE = "edutren_access_token";
+const REFRESH_COOKIE = "edutren_refresh_token";
 
 const skipRequest = new Set(["host", "connection", "content-length", "accept-encoding"]);
 const skipResponse = new Set([

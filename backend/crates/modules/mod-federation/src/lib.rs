@@ -1,11 +1,11 @@
 //! T-253: federasi lintas instance.
 //!
-//! Dua instance Postren bertukar dataset berbagi tanpa menyatukan database.
+//! Dua instance Edutren bertukar dataset berbagi tanpa menyatukan database.
 //! Instance pemilik data mendaftarkan peer (`fed_peers`, hanya hash kunci yang
 //! disimpan) dan memberi hibah per dataset (`fed_dataset_grants`). Peer memanggil
 //! `POST /api/v1/public/federation/{dataset}` dengan header peer + kunci; pemilik
 //! memverifikasi kunci, mencari hibah aktif, membaca barisnya lewat read model
-//! gateway inti (`postren_core::sharing::read_owner_rows`), mencatat
+//! gateway inti (`edutren_core::sharing::read_owner_rows`), mencatat
 //! `fed_access_log`, lalu menjawab. Pencabutan hibah berlaku pada permintaan
 //! berikutnya karena kebijakan selalu dibaca dari sisi pemilik.
 use axum::{
@@ -15,14 +15,14 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::{
+use edutren_core::{
     db::{begin_system_tx, begin_tenant_tx},
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     sharing::{dataset_modes, read_owner_rows},
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -31,9 +31,9 @@ use uuid::Uuid;
 const PEER_ID_HEADER: &str = "x-federation-peer";
 const PEER_KEY_HEADER: &str = "x-federation-key";
 /// Identitas instance ini di registry peer seberang.
-const PEER_ID_ENV: &str = "POSTREN_FEDERATION_PEER_ID";
+const PEER_ID_ENV: &str = "EDUTREN_FEDERATION_PEER_ID";
 /// Kunci yang kita pakai untuk memanggil peer seberang.
-const PEER_KEY_ENV: &str = "POSTREN_FEDERATION_KEY";
+const PEER_KEY_ENV: &str = "EDUTREN_FEDERATION_KEY";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -463,7 +463,7 @@ struct RemoteEnvelope {
 }
 
 /// Sisi pemakai: mengambil dataset dari instance pemilik dengan kunci yang
-/// dikonfigurasi lewat env (`POSTREN_FEDERATION_PEER_ID` + `POSTREN_FEDERATION_KEY`).
+/// dikonfigurasi lewat env (`EDUTREN_FEDERATION_PEER_ID` + `EDUTREN_FEDERATION_KEY`).
 pub async fn pull(
     State(state): State<AppState>,
     auth: AuthContext,

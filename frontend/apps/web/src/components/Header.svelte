@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { ContextSwitcher } from "@postren/ui";
+	import { ContextSwitcher } from "@edutren/ui";
 	import { session } from "#lib";
 
 	async function handleSwitch(membershipId: string) {
@@ -19,7 +19,7 @@
 	>
 		<div class="flex items-center gap-3 sm:gap-6">
 			<a href="/" class="text-lg font-bold tracking-tight text-teal-800">
-				Postren
+				Edutren
 			</a>
 			<nav class="flex items-center gap-3 text-sm font-medium text-slate-700 sm:gap-4" aria-label="Navigasi Utama">
 				<a href="/apps" class="rounded px-2 py-1 hover:bg-slate-100 hover:text-slate-900">

@@ -1,7 +1,7 @@
 // Konteks persona wali (Hendra Wijaya). Anak terdaftar per lembaga: Rizky di SMA, Pondok, dan Madrasah
 // Diniyah; Nadia di SMA, Fajar di SMP. Pilihan berlaku per pendaftaran (anak + lembaga) di semua halaman
 // portal wali dan disimpan.
-import type { InstitutionCategory } from "@postren/i18n-terms";
+import type { InstitutionCategory } from "@edutren/i18n-terms";
 import type { Row } from "../../core/types";
 import { db } from "../../data/db.svelte";
 import { UNITS, unitCategory, unitInfo } from "../../data/units";

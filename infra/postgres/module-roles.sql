@@ -3,9 +3,9 @@
 -- Idempoten: skema `m_<modul>` yang ada menjadi sumber daftar modul.
 --
 -- Role memakai LOGIN tanpa kata sandi; autentikasi di Linux lewat `peer`
--- (`pg_hba.conf` `local ... peer map=postren_mod`, `pg_ident.conf` memetakan
--- pengguna OS modul ke `postren_mod_<modul>`). Di dev (TCP) uji lewat
--- `SET ROLE postren_mod_<modul>` dari koneksi superuser.
+-- (`pg_hba.conf` `local ... peer map=edutren_mod`, `pg_ident.conf` memetakan
+-- pengguna OS modul ke `edutren_mod_<modul>`). Di dev (TCP) uji lewat
+-- `SET ROLE edutren_mod_<modul>` dari koneksi superuser.
 DO $$
 DECLARE
     sch text;
@@ -17,7 +17,7 @@ BEGIN
          WHERE nspname LIKE 'm\_%' ORDER BY nspname
     LOOP
         mod := substr(sch, 3);
-        role_name := 'postren_mod_' || mod;
+        role_name := 'edutren_mod_' || mod;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
             EXECUTE format(
                 'CREATE ROLE %I LOGIN NOINHERIT NOBYPASSRLS', role_name);

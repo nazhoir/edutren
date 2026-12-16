@@ -33,7 +33,7 @@
         "tags": [
           "letters"
         ],
-        "x-postren-module": "letters",
+        "x-edutren-module": "letters",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "letters.read",
+        "x-edutren-permission": "letters.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "letters"
         ],
-        "x-postren-module": "letters",
+        "x-edutren-module": "letters",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "letters.write",
+        "x-edutren-permission": "letters.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "letters"
         ],
-        "x-postren-module": "letters",
+        "x-edutren-module": "letters",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "letters.approve",
+        "x-edutren-permission": "letters.approve",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "letters"
         ],
-        "x-postren-module": "letters",
+        "x-edutren-module": "letters",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "letters.portal",
+        "x-edutren-permission": "letters.portal",
         "security": [
           {
             "bearer_auth": []
@@ -145,7 +145,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "letters",
     "version": "0.1.0"
   }

@@ -3,7 +3,7 @@
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
 	import { onMount } from "svelte";
-	import { type ManagedUser, PostrenApiError, type RoleSpec } from "@postren/api-client";
+	import { type ManagedUser, EdutrenApiError, type RoleSpec } from "@edutren/api-client";
 	import PersonDocumentsCard from "../../../lib/app/PersonDocumentsCard.svelte";
 	import { maskNik } from "../../../lib/demo/core/format";
 	import { roleByCode } from "../../../lib/demo/core/permissions";
@@ -54,7 +54,7 @@
 				}
 			}
 		} catch (err) {
-			error = err instanceof PostrenApiError ? err.message : "Gagal memuat profil pengguna.";
+			error = err instanceof EdutrenApiError ? err.message : "Gagal memuat profil pengguna.";
 		} finally {
 			loading = false;
 		}
@@ -69,7 +69,7 @@
 			notice = `Peran diperbarui menjadi ${roleByCode(newRole).label}.`;
 			await load();
 		} catch (err) {
-			error = err instanceof PostrenApiError ? err.message : "Gagal mengubah peran.";
+			error = err instanceof EdutrenApiError ? err.message : "Gagal mengubah peran.";
 		}
 	}
 
@@ -84,7 +84,7 @@
 			notice = "Tautan aktivasi baru diterbitkan (berlaku 7 hari).";
 			await load();
 		} catch (err) {
-			error = err instanceof PostrenApiError ? err.message : "Gagal menerbitkan tautan aktivasi.";
+			error = err instanceof EdutrenApiError ? err.message : "Gagal menerbitkan tautan aktivasi.";
 		}
 	}
 
@@ -94,7 +94,7 @@
 </script>
 
 <svelte:head>
-	<title>{user?.full_name ?? "Detail pengguna"} · Postren</title>
+	<title>{user?.full_name ?? "Detail pengguna"} · Edutren</title>
 </svelte:head>
 
 <PageHeader

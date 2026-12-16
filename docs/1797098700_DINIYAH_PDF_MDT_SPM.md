@@ -53,7 +53,7 @@ sendiri; SPM berada di pesantren.
 | `bun run build` (dari `frontend/`) | 2/2 tugas, exit 0 |
 | Seed (skrip sementara) | PDF/SPM/MDT masing-masing 90 santri, 6 kelas, 3 jenjang (Ula/Wustha/Ulya), 72 jadwal, 16 mapel; `diniyah_type` & `parent_unit_id` terisi; Rizky terdaftar di 5 lembaga |
 | SSR lokal (`node build`, port 4199) | 9 halaman demo (admin/guru/siswa, PDF/SPM/MDT, ruang kerja) → 200; ruang kerja memuat ketiga jenis + induk; tingkat PDF/SPM/MDT hanya Ula/Wustha/Ulya (tanpa Awaliyah); nav guru diniyah tanpa Tahfidz |
-| Deploy | Image `:demo` `70ae19c41901` (rollback `:demo-prev` `f95bc9cc58c7`); container `postren-selfhosted-web-1` healthy; `/demo`, ruang kerja, admin PDF/SPM, guru PDF, siswa SPM → 200 via Tailscale |
+| Deploy | Image `:demo` `70ae19c41901` (rollback `:demo-prev` `f95bc9cc58c7`); container `edutren-selfhosted-web-1` healthy; `/demo`, ruang kerja, admin PDF/SPM, guru PDF, siswa SPM → 200 via Tailscale |
 
 ## Catatan
 - Data demo hanya di memori peramban; muat ulang mengembalikan data seed.

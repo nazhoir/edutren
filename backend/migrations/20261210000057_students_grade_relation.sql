@@ -3,7 +3,7 @@
 -- `edu_study_groups -> edu_grade_levels` setiap keanggotaan rombel induk
 -- berubah. Penulisan teks bebas ditolak di modul (lihat `mod-students`).
 
-CREATE OR REPLACE FUNCTION postren_sync_student_grade() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_sync_student_grade() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
     target_student UUID;
@@ -34,4 +34,4 @@ END $$;
 
 CREATE TRIGGER trg_membership_grade
     AFTER INSERT OR UPDATE OR DELETE ON edu_study_group_memberships
-    FOR EACH ROW EXECUTE FUNCTION postren_sync_student_grade();
+    FOR EACH ROW EXECUTE FUNCTION edutren_sync_student_grade();

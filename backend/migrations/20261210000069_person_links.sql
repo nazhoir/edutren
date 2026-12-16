@@ -32,6 +32,6 @@ ALTER TABLE core_person_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_person_links FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_person_links ON core_person_links
     USING (
-        postren_scope_allowed(left_scope_type, left_scope_id)
-        OR postren_scope_allowed(right_scope_type, right_scope_id)
+        edutren_scope_allowed(left_scope_type, left_scope_id)
+        OR edutren_scope_allowed(right_scope_type, right_scope_id)
     );

@@ -19,4 +19,4 @@ ALTER TABLE cbt_attempt_answers FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_cbt_attempt_answers ON cbt_attempt_answers
     USING (EXISTS (SELECT 1 FROM cbt_student_attempts a
                    WHERE a.id = cbt_attempt_answers.attempt_id
-                     AND postren_scope_allowed(a.scope_type, a.scope_id)));
+                     AND edutren_scope_allowed(a.scope_type, a.scope_id)));

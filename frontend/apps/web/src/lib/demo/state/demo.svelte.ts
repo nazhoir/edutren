@@ -1,7 +1,7 @@
 // Status sesi demo: peran aktif, lembaga aktif per area, persona portal, modul aktif, notifikasi toast.
 // Disimpan di localStorage (opsional) agar pilihan bertahan saat dimuat ulang.
 import { page } from "$app/state";
-import { getTerminology, type InstitutionCategory, type TerminologyDictionary } from "@postren/i18n-terms";
+import { getTerminology, type InstitutionCategory, type TerminologyDictionary } from "@edutren/i18n-terms";
 import { SvelteSet } from "svelte/reactivity";
 import { grants, roleByCode, featureActions } from "../core/permissions";
 import type { FeatureAction } from "../core/customRoles.svelte";
@@ -29,7 +29,7 @@ export interface Toast {
 	detail?: string;
 }
 
-const STORAGE_KEY = "postren-demo-v2";
+const STORAGE_KEY = "edutren-demo-v2";
 const AREA_ROLE: Record<Area, string> = { admin: "INSTITUTION_ADMIN", guru: "TEACHER", siswa: "STUDENT", wali: "GUARDIAN", publik: "PPDB_APPLICANT" };
 
 let toastSeq = 0;

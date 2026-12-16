@@ -9,13 +9,13 @@
 
 Migrasi `20261210000056_person_kernel.sql`:
 
-- **`core_person_roles`** — `person_id`, `role` (`STUDENT|EMPLOYEE|GUARDIAN|ALUMNI`), `scope_type/scope_id`, `organization_unit`, `valid_from/valid_to`; satu peran aktif per orang per ruang kerja (`uq_person_roles_active` parsial), RLS + `FORCE` dengan `postren_scope_allowed`.
-- **Backfill** `person_id` pada `mod_students`, `mod_employees`, `mod_applicants` lewat `postren_ensure_person` (NIK + ruang kerja). Baris dengan `scope_id` yang tidak ada di `core_institutions`/`core_foundations` dilewati: profil tanpa pemilik tidak akan terlihat tenant mana pun (RLS) dan melanggar FK.
-- **Trigger isi** `postren_fill_person` (BEFORE INSERT pada siswa/pegawai): penulisan yang tidak mengisi `person_id` — termasuk jalur generik `/rows` — mendapat profil otomatis. Bila ruang kerjanya fiktif, baris ditulis seperti sebelumnya tanpa profil.
-- **Trigger aliran identitas** `postren_sync_person_identity` (AFTER UPDATE OF `full_name, birth_date, birth_place, gender`): perubahan nama/tanggal lahir di modul mengalir ke `core_persons` (T-102).
-- **Trigger peran** `postren_record_person_role` (AFTER INSERT/UPDATE OF `person_id`): mencatat peran `STUDENT`/`EMPLOYEE`; backfill peran untuk baris lama dari `created_at`.
+- **`core_person_roles`** — `person_id`, `role` (`STUDENT|EMPLOYEE|GUARDIAN|ALUMNI`), `scope_type/scope_id`, `organization_unit`, `valid_from/valid_to`; satu peran aktif per orang per ruang kerja (`uq_person_roles_active` parsial), RLS + `FORCE` dengan `edutren_scope_allowed`.
+- **Backfill** `person_id` pada `mod_students`, `mod_employees`, `mod_applicants` lewat `edutren_ensure_person` (NIK + ruang kerja). Baris dengan `scope_id` yang tidak ada di `core_institutions`/`core_foundations` dilewati: profil tanpa pemilik tidak akan terlihat tenant mana pun (RLS) dan melanggar FK.
+- **Trigger isi** `edutren_fill_person` (BEFORE INSERT pada siswa/pegawai): penulisan yang tidak mengisi `person_id` — termasuk jalur generik `/rows` — mendapat profil otomatis. Bila ruang kerjanya fiktif, baris ditulis seperti sebelumnya tanpa profil.
+- **Trigger aliran identitas** `edutren_sync_person_identity` (AFTER UPDATE OF `full_name, birth_date, birth_place, gender`): perubahan nama/tanggal lahir di modul mengalir ke `core_persons` (T-102).
+- **Trigger peran** `edutren_record_person_role` (AFTER INSERT/UPDATE OF `person_id`): mencatat peran `STUDENT`/`EMPLOYEE`; backfill peran untuk baris lama dari `created_at`.
 
-`backend/crates/postren-core/src/people.rs` — port `people.*` (K-23):
+`backend/crates/edutren-core/src/people.rs` — port `people.*` (K-23):
 
 | Fungsi | Isi |
 |---|---|
@@ -27,20 +27,20 @@ Keduanya menerima executor sqlx sehingga berjalan di dalam `begin_tenant_tx` (RL
 ## 2. Kelas siswa dari rombel (T-101)
 
 - `20261210000057_students_grade_relation.sql`: trigger `trg_membership_grade` pada `edu_study_group_memberships` mengisi cache `mod_students.grade` dari rombel induk (`primary_period_id` terisi → `edu_study_groups → edu_grade_levels.name`); saat keanggotaan dilepas, cache dikosongkan.
-- `20261210000058_grade_level_check.sql`: fungsi inti `postren_grade_level_known(scope_type, scope_id, name)` agar `mod-students` dapat memeriksa nama tingkat kelas tanpa SQL lintas modul (db_lint).
+- `20261210000058_grade_level_check.sql`: fungsi inti `edutren_grade_level_known(scope_type, scope_id, name)` agar `mod-students` dapat memeriksa nama tingkat kelas tanpa SQL lintas modul (db_lint).
 - `mod-students`: `create` dan `import_students` menolak nama kelas yang bukan tingkat kelas terdaftar (`400 GRADE_UNKNOWN`); kelas lain diisi trigger saat siswa masuk rombel.
 
 ## 3. Uji
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-tenant-tests --test people_kernel -- --test-threads=1` | **5 lulus** |
-| `cargo test -p postren-tenant-tests --test billing --test crud_export --test split_groups_and_schedules --test wp24_data -- --test-threads=1` | 6 + 2 + 2 + 3 lulus (tanpa regresi pada penulisan siswa/pegawai tanpa `person_id`) |
-| `cargo test -p postren-core -p mod-students --lib -j 1` | 71 + 2 lulus |
+| `cargo test -p edutren-tenant-tests --test people_kernel -- --test-threads=1` | **5 lulus** |
+| `cargo test -p edutren-tenant-tests --test billing --test crud_export --test split_groups_and_schedules --test wp24_data -- --test-threads=1` | 6 + 2 + 2 + 3 lulus (tanpa regresi pada penulisan siswa/pegawai tanpa `person_id`) |
+| `cargo test -p edutren-core -p mod-students --lib -j 1` | 71 + 2 lulus |
 | `cargo clippy --workspace --all-targets -j 1 -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | 0 |
 | `check_endpoint_guards.py` | 200/200 tulis, 177/177 baca |
-| `db_lint.py` | OK (fungsi `postren_grade_level_known` menggantikan SQL lintas modul) |
+| `db_lint.py` | OK (fungsi `edutren_grade_level_known` menggantikan SQL lintas modul) |
 | `scope_lint.py` | 121 (baseline 122) |
 | `check_plan.py` | 129/129 tugas, 46 WP |
 

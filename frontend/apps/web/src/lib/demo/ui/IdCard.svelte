@@ -19,7 +19,7 @@
 		scale?: number;
 	}
 
-	const { name, role, idNumber, unit = "SMA Al-Hikmah", side = "front", color = "#0F766E", validUntil, qr = "POSTREN", status = "ACTIVE", showPhoto = true, rules = true, scale = 1 }: Props = $props();
+	const { name, role, idNumber, unit = "SMA Al-Hikmah", side = "front", color = "#0F766E", validUntil, qr = "EDUTREN", status = "ACTIVE", showPhoto = true, rules = true, scale = 1 }: Props = $props();
 	// Kartu CR80 (340×214 pada skala 1) mengecil mengikuti lebar wadah agar tidak melebarkan halaman di ponsel.
 	let box = $state(0);
 	const fit = $derived(box > 0 ? Math.min(scale, box / 340) : scale);

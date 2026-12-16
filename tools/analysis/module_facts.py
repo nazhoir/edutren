@@ -2,9 +2,9 @@
 """Ekstrak fakta per modul dari kode untuk spesifikasi `docs/modules/`.
 
 Sumber (kode adalah sumber kebenaran, AGENTS.md §4):
-  - backend/crates/postren-shared/src/modules.rs   kode, nama, ringkasan, kategori, tier, prasyarat
-  - backend/crates/postren-shared/src/roles.rs     peran per modul
-  - backend/bins/postren-server/src/main.rs        prefix API, audiens, idempotency per router
+  - backend/crates/edutren-shared/src/modules.rs   kode, nama, ringkasan, kategori, tier, prasyarat
+  - backend/crates/edutren-shared/src/roles.rs     peran per modul
+  - backend/bins/edutren-server/src/main.rs        prefix API, audiens, idempotency per router
   - backend/crates/modules/*/src/lib.rs            rute, handler, guard, DTO, kode galat, tabel
   - backend/migrations/*.sql                       tabel, kolom, enum CHECK, FK, UNIQUE
   - frontend/apps/web/src/routes/modules/[code]    konfigurasi UI generik (form, kolom, aksi)
@@ -53,7 +53,7 @@ def read(path: Path) -> str:
 
 # ---------------------------------------------------------------- modules.rs
 def parse_modules():
-    src = read(BACKEND / "crates" / "postren-shared" / "src" / "modules.rs")
+    src = read(BACKEND / "crates" / "edutren-shared" / "src" / "modules.rs")
 
     def fn_body(name: str) -> str:
         start = src.index(f"pub const fn {name}(")
@@ -94,7 +94,7 @@ def parse_modules():
 
 
 def parse_roles(variant_code):
-    src = read(BACKEND / "crates" / "postren-shared" / "src" / "roles.rs")
+    src = read(BACKEND / "crates" / "edutren-shared" / "src" / "roles.rs")
     roles = defaultdict(list)
     for code, label, module in re.findall(
         r'RoleSpec\s*\{\s*code:\s*"([A-Z_]+)",\s*label:\s*"([^"]+)",\s*module:\s*(None|Some\(ModuleCode::\w+\)),?\s*\}',
@@ -110,7 +110,7 @@ def parse_roles(variant_code):
 # ---------------------------------------------------------------- main.rs
 def parse_mounts(variant_code):
     """(crate_ident, router_fn) -> {prefix, module, audience, idempotency}."""
-    main = read(BACKEND / "bins" / "postren-server" / "src" / "main.rs")
+    main = read(BACKEND / "bins" / "edutren-server" / "src" / "main.rs")
     mounts = {}
     # nest blok eksplisit: "/prefix", mod_x::router_fn().layer(... ModuleCode::V ...)
     for m in re.finditer(r'\.nest\(\s*"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)(.*?)\n    \)', main, re.S):
@@ -171,7 +171,7 @@ def parse_structs(src: str):
     return structs
 
 
-SHARED_STRUCTS = parse_structs(read(BACKEND / "crates" / "postren-shared" / "src" / "response.rs"))
+SHARED_STRUCTS = parse_structs(read(BACKEND / "crates" / "edutren-shared" / "src" / "response.rs"))
 
 
 def split_fns(src: str):

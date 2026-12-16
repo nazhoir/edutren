@@ -7,11 +7,11 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use postren_core::auth::{hash_password, router as auth_router};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::auth::{hash_password, router as auth_router};
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -303,7 +303,7 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
         enrolled["data"]["otpauth_url"]
             .as_str()
             .expect("uri")
-            .starts_with("otpauth://totp/Postren:")
+            .starts_with("otpauth://totp/Edutren:")
     );
 
     let (status, session) = call(

@@ -1,7 +1,7 @@
 -- T-222(d) inkremen kedua: seluruh tabel modul pindah ke skema m_<modul>.
 --
 -- Kueri aplikasi tetap ditulis tanpa kualifikasi; setiap koneksi pool
--- menyertakan skema-skema ini di `search_path` (postren-core/src/db.rs,
+-- menyertakan skema-skema ini di `search_path` (edutren-core/src/db.rs,
 -- `MODULE_SCHEMAS`). `public` hanya menyimpan tabel inti (`core_*`) dan
 -- `_sqlx_migrations`. Tabel yang sudah pindah sebelumnya (mod_attendance)
 -- tidak disentuh lagi.
@@ -295,13 +295,13 @@ DECLARE
     targets text[] := ARRAY['m_academic', 'm_accounting', 'm_appraisals', 'm_approvals', 'm_assets', 'm_attendance', 'm_blog', 'm_boarding', 'm_cbt', 'm_counseling', 'm_courses', 'm_elearning', 'm_employees', 'm_expenses', 'm_federation', 'm_id_cards', 'm_industry', 'm_inventory', 'm_invoicing', 'm_journal', 'm_letters', 'm_library', 'm_lppm_activities', 'm_payroll', 'm_pddikti_connector', 'm_pos', 'm_quality_assurance', 'm_recruitment', 'm_repository', 'm_sign', 'm_student_affairs', 'm_students', 'm_teaching_modules', 'm_time_off', 'm_wallet', 'm_website'];
 BEGIN
     FOREACH s IN ARRAY targets LOOP
-        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postren_app') THEN
-            EXECUTE format('GRANT USAGE ON SCHEMA %I TO postren_app', s);
-            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO postren_app', s);
-            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO postren_app', s);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app') THEN
+            EXECUTE format('GRANT USAGE ON SCHEMA %I TO edutren_app', s);
+            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO edutren_app', s);
+            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO edutren_app', s);
         END IF;
-        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postren_migrator') THEN
-            EXECUTE format('GRANT USAGE ON SCHEMA %I TO postren_migrator', s);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator') THEN
+            EXECUTE format('GRANT USAGE ON SCHEMA %I TO edutren_migrator', s);
         END IF;
     END LOOP;
 END $$;

@@ -19,7 +19,7 @@ ALTER TABLE core_users
 
 -- Nama resmi pemilik NIK dari akun pengguna. Dipakai modul agar tidak perlu
 -- mengetik ulang nama saat menautkan data hanya dengan NIK.
-CREATE OR REPLACE FUNCTION postren_person_name(p_nik TEXT)
+CREATE OR REPLACE FUNCTION edutren_person_name(p_nik TEXT)
 RETURNS TEXT
 LANGUAGE sql
 STABLE

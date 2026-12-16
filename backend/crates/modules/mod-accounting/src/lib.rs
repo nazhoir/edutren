@@ -3,9 +3,9 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, SequenceNumberEngine};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -240,8 +240,8 @@ pub fn balanced(lines: &[JournalLine]) -> bool {
 pub async fn list_journals(
     State(state): State<AppState>,
     auth: AuthContext,
-    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
-) -> Result<Json<postren_shared::PaginatedResponse<JournalRow>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<JournalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
@@ -256,7 +256,7 @@ pub async fn list_journals(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
         rows,
         limit,
         |row| row.id,

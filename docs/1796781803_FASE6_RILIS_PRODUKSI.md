@@ -12,7 +12,7 @@
 ## 2. Deskripsi Permasalahan
 
 ### Kondisi Saat Ini
-Fase 4 dan Fase 5 sudah selesai: seluruh modul katalog punya crate dan smoke test hijau (401 assertion). Namun belum ada jalur rilis: aplikasi mobile masih memakai identitas `Postren Mobile` statis di `app.json`, belum ada `eas.json`, belum ada workflow white-label, belum ada image/komposisi Docker, dan belum ada bukti batas RAM maupun beban baca.
+Fase 4 dan Fase 5 sudah selesai: seluruh modul katalog punya crate dan smoke test hijau (401 assertion). Namun belum ada jalur rilis: aplikasi mobile masih memakai identitas `Edutren Mobile` statis di `app.json`, belum ada `eas.json`, belum ada workflow white-label, belum ada image/komposisi Docker, dan belum ada bukti batas RAM maupun beban baca.
 
 ### Permasalahan
 Tanpa pabrik white-label, setiap merek memerlukan salinan kode. Tanpa bundel Docker, self-hosted dan SaaS harus dirakit manual. Tanpa gate RAM dan uji beban, klaim efisiensi `mimalloc` + profil lite tidak terbukti.
@@ -26,8 +26,8 @@ Produk belum bisa diserahkan ke pelanggan: tidak ada artefak deploy, tidak ada a
 ### Hasil Analisis
 - `docs/07-deployment/deployment-guide.md` - alur white-label memakai `BRAND_TENANT_SLUG` + `app.config.ts` + profil `whitelabel`.
 - `docs/07-deployment/ci-cd-pipeline.md` - workflow keempat bernama `whitelabel-mobile-factory.yml`.
-- `backend/crates/postren-core/src/config.rs` - seluruh konfigurasi lewat env (`APP_PROFILE`, `DATABASE_URL`, `JWT_*`, `CORS_ALLOWED_ORIGINS`), sehingga image tidak butuh file rahasia.
-- `backend/bins/postren-server/src/main.rs` - migrasi tertanam saat kompilasi (`sqlx::migrate!("../../migrations")`), jadi runtime hanya butuh binary.
+- `backend/crates/edutren-core/src/config.rs` - seluruh konfigurasi lewat env (`APP_PROFILE`, `DATABASE_URL`, `JWT_*`, `CORS_ALLOWED_ORIGINS`), sehingga image tidak butuh file rahasia.
+- `backend/bins/edutren-server/src/main.rs` - migrasi tertanam saat kompilasi (`sqlx::migrate!("../../migrations")`), jadi runtime hanya butuh binary.
 
 ## 3. Fitur atau Target Pekerjaan
 
@@ -43,7 +43,7 @@ Menyediakan artefak rilis yang bisa dipakai langsung: aplikasi white-label dari 
 - `infra/scripts/ram-lite-check.ps1` dan `infra/loadtest/k6-smoke.js`.
 
 ### Perilaku yang Diharapkan
-- Tanpa `BRAND_TENANT_SLUG`, build memakai identitas resmi `Postren Mobile` (perilaku lama tidak berubah).
+- Tanpa `BRAND_TENANT_SLUG`, build memakai identitas resmi `Edutren Mobile` (perilaku lama tidak berubah).
 - Dengan slug valid, nama aplikasi (maks 30 karakter), slug, scheme, package/bundle id, ikon, dan warna primer merek terisi; `extra.LOCKED_BRAND_SLUG` mengunci tenant agar konfigurasi runtime tidak bisa dibelokkan.
 - Splash mengikuti warna primer merek dan `BRAND_SPLASH_PATH` (default `assets/splash.png`); `runtimeVersion` memakai policy `appVersion` dan `updates.url` diisi bila `EAS_PROJECT_ID` tersedia.
 - Workflow menulis channel OTA `brand-<slug>` ke profil EAS sebelum build, dan dapat menerbitkan OTA ke channel yang sama.
@@ -66,7 +66,7 @@ Tidak termasuk: eksekusi build EAS, build image Docker, dan eksekusi k6 (tidak t
 - [x] Splash merek: `expo-splash-screen` + aset `assets/splash.png`, warna dari `BRAND_PRIMARY_COLOR`; config terverifikasi.
 - [x] OTA per merek: `expo-updates`, `runtimeVersion` `appVersion`, `updates.url` dari `EAS_PROJECT_ID`, channel `brand-<slug>` ditulis workflow; YAML dan simulasi channel lolos.
 - [x] Bundel Compose penuh (`db`+`api`+`web`) dijalankan: API `/health/ready` 200, 32 migrasi, web `/login` 200, proksi API meneruskan 401.
-- [x] Pemasang offline satu perintah (`infra/install.ps1` + `dist/postren-installer.zip`) berhasil pada mesin bersih tanpa langkah build; smoke 449 PASS.
+- [x] Pemasang offline satu perintah (`infra/install.ps1` + `dist/edutren-installer.zip`) berhasil pada mesin bersih tanpa langkah build; smoke 449 PASS.
 
 ## 4. Solusi
 
@@ -75,7 +75,7 @@ Satu basis kode Expo melayani semua merek. Identitas disuntikkan saat build dari
 
 ### Keputusan Teknis
 - `app.config.ts` mengimpor `app.json` sebagai basis, sehingga menghapus `app.config.ts` mengembalikan perilaku statis tanpa mengubah data lain.
-- Package id diturunkan dari slug (`id.postren.<slug>.mobile`) tetapi bisa ditimpa eksplisit; ini mencegah dua merek berbagi package id yang sama.
+- Package id diturunkan dari slug (`id.edutren.<slug>.mobile`) tetapi bisa ditimpa eksplisit; ini mencegah dua merek berbagi package id yang sama.
 - Dockerfile memakai `migrate!` yang tertanam, sehingga image runtime tidak membawa folder migrasi maupun toolchain.
 - Compose memakai `${VAR:?pesan}` untuk rahasia wajib: gagal cepat lebih baik daripada jalan dengan kunci default.
 - Gate RAM mengukur `WorkingSet64` (setara RSS di Windows) proses terbesar, bukan total sistem.
@@ -91,7 +91,7 @@ Build EAS white-label butuh `EXPO_TOKEN` dan akun toko; tanpa itu workflow tidak
 ## 5. Progress
 
 ### Sudah Selesai
-- `app.config.ts` + `eas.json` dibuat; `expo config --type public` dengan `BRAND_TENANT_SLUG=yayasan-al-hikmah` menghasilkan nama `Al Hikmah Mobile`, slug `postren-yayasan-al-hikmah`, package `id.postren.yayasanalhikmah.mobile`, dan `LOCKED_BRAND_SLUG` terisi.
+- `app.config.ts` + `eas.json` dibuat; `expo config --type public` dengan `BRAND_TENANT_SLUG=yayasan-al-hikmah` menghasilkan nama `Al Hikmah Mobile`, slug `edutren-yayasan-al-hikmah`, package `id.edutren.yayasanalhikmah.mobile`, dan `LOCKED_BRAND_SLUG` terisi.
 - Slug `Bad Slug` ditolak dengan pesan `BRAND_TENANT_SLUG tidak valid`.
 - Workflow white-label, Dockerfile backend, dua Compose, gate RAM, dan skrip k6 ditambahkan.
 - Gate RAM: `working_set=27.3MB private=18.4MB limit=350MB` -> PASS.

@@ -1,4 +1,4 @@
-# Desain Database (Database Design) - Postren
+# Desain Database (Database Design) - Edutren
 
 Dokumen ini merinci rancangan skema **PostgreSQL 17** untuk mendukung sistem modular bergaya Odoo (34 kode modul), relasi Yayasan-Lembaga fleksibel, serta pengaturan lisensi antarmuka Mobile & *Custom Branding*.
 

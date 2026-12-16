@@ -15,9 +15,9 @@ import {
   type ManifestPayload,
 } from "./sdui";
 
-const INSTALL_ID_KEY = "postren_install_id";
-export const BOOTSTRAP_CACHE_KEY = "postren_bootstrap_v2";
-const LEGACY_BOOTSTRAP_CACHE_KEY = "postren_bootstrap_v1";
+const INSTALL_ID_KEY = "edutren_install_id";
+export const BOOTSTRAP_CACHE_KEY = "edutren_bootstrap_v2";
+const LEGACY_BOOTSTRAP_CACHE_KEY = "edutren_bootstrap_v1";
 
 type Theme = MobileBootstrap["theme"];
 let themeCache: Theme | null = null;

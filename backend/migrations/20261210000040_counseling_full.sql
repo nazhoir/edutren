@@ -20,7 +20,7 @@ CREATE TABLE bk_programs (
 ALTER TABLE bk_programs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_programs FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_programs ON bk_programs
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE bk_classical_services (
     id UUID PRIMARY KEY,
@@ -42,7 +42,7 @@ CREATE TABLE bk_classical_services (
 ALTER TABLE bk_classical_services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_classical_services FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_classical_services ON bk_classical_services
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE bk_referrals (
     id UUID PRIMARY KEY,
@@ -62,7 +62,7 @@ CREATE TABLE bk_referrals (
 ALTER TABLE bk_referrals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_referrals FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_referrals ON bk_referrals
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE bk_anecdotal_notes (
     id UUID PRIMARY KEY,
@@ -79,7 +79,7 @@ CREATE TABLE bk_anecdotal_notes (
 ALTER TABLE bk_anecdotal_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_anecdotal_notes FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_anecdotal_notes ON bk_anecdotal_notes
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE bk_behavior_contracts (
     id UUID PRIMARY KEY,
@@ -97,7 +97,7 @@ CREATE TABLE bk_behavior_contracts (
 ALTER TABLE bk_behavior_contracts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_behavior_contracts FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_behavior_contracts ON bk_behavior_contracts
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE bk_requests (
     id UUID PRIMARY KEY,
@@ -116,7 +116,7 @@ CREATE TABLE bk_requests (
 ALTER TABLE bk_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bk_requests FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_bk_requests ON bk_requests
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE bk_sessions
     ADD COLUMN IF NOT EXISTS kind VARCHAR(24),

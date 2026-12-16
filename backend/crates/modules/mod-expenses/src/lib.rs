@@ -3,9 +3,9 @@
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -101,7 +101,7 @@ pub fn receipt_digest(encoded: &str) -> Result<String, AppError> {
             "Berkas nota kosong atau melebihi 2 MiB.",
         ));
     }
-    Ok(postren_shared::DocumentPdfQrEngine::sha256_hex(&bytes))
+    Ok(edutren_shared::DocumentPdfQrEngine::sha256_hex(&bytes))
 }
 
 pub fn valid_claim_amount(amount_minor: i64) -> bool {
@@ -123,8 +123,8 @@ pub async fn portal_claims(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -134,7 +134,7 @@ pub async fn portal_claims(
             WHERE c.scope_type = $1 AND c.scope_id = $2 AND {}
             ORDER BY c.created_at DESC LIMIT 200
             "#,
-            postren_core::portal_self::owned_employee_person("c")
+            edutren_core::portal_self::owned_employee_person("c")
         ),
     )
     .await
@@ -173,7 +173,7 @@ pub async fn create_claim(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
+    if !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
         .await?
     {
         return Err(AppError::not_found(
@@ -331,7 +331,7 @@ pub async fn pay(
     .execute(&mut *tx)
     .await?;
     // T-092: pembayaran klaim biaya dibebankan ke akun beban dan mengurangi kas.
-    postren_shared::journal::post_journal_in_tx(
+    edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
         scope_id,
@@ -339,12 +339,12 @@ pub async fn pay(
         id,
         &format!("Pembayaran klaim biaya {id}"),
         &[
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "EXPENSE",
                 debit_minor: claim.amount_minor,
                 credit_minor: 0,
             },
-            postren_shared::journal::JournalEntryLine {
+            edutren_shared::journal::JournalEntryLine {
                 mapping_key: "CASH",
                 debit_minor: 0,
                 credit_minor: claim.amount_minor,
@@ -447,7 +447,7 @@ mod tests {
         // "nota" → base64 "bm90YQ=="
         assert_eq!(
             receipt_digest("bm90YQ==").unwrap(),
-            postren_shared::DocumentPdfQrEngine::sha256_hex(b"nota")
+            edutren_shared::DocumentPdfQrEngine::sha256_hex(b"nota")
         );
         assert!(receipt_digest("%%%").is_err());
         assert!(receipt_digest("").is_err());

@@ -22,14 +22,14 @@
 	const query = createQuery(() => {
 		if (!demo.can("MANAGE")) throw new ApiError(403, "PERMISSION_DENIED", "Halaman server hanya untuk superadmin.");
 		const core = [
-			{ code: "core", name: "postren-server (inti + gateway)", port: 8080, status: "RUNNING", mem: 92 },
-			{ code: "web", name: "postren-web (SvelteKit)", port: 3000, status: "RUNNING", mem: 118 },
+			{ code: "core", name: "edutren-server (inti + gateway)", port: 8080, status: "RUNNING", mem: 92 },
+			{ code: "web", name: "edutren-web (SvelteKit)", port: 3000, status: "RUNNING", mem: 118 },
 			{ code: "db", name: "PostgreSQL 17", port: 5432, status: "RUNNING", mem: 240 },
 		];
 		const sidecars = MODULES.filter((m) => demo.isActive(m.code)).map((m, i) => {
 			const h = hashString(m.code);
 			const remote = placements[m.code];
-			return { code: m.code, name: `postren-mod-${m.code.replace(/_/g, "-")} · ${m.label}`, port: 8100 + i, status: remote ? "REMOTE" : h % 17 === 3 ? "FAILED" : "RUNNING", mem: 8 + (h % 22) };
+			return { code: m.code, name: `edutren-mod-${m.code.replace(/_/g, "-")} · ${m.label}`, port: 8100 + i, status: remote ? "REMOTE" : h % 17 === 3 ? "FAILED" : "RUNNING", mem: 8 + (h % 22) };
 		});
 		return { core, sidecars };
 	});
@@ -60,10 +60,10 @@
 	}
 </script>
 
-<PageHeader title="Server" description="Mode sidecar: setiap modul aktif berjalan sebagai proses postren-mod-* di 127.0.0.1:8100+ dan dipanggil gateway." icon="server" crumbs={[{ label: "Admin", href: "/demo/admin" }, { label: "Server" }]}>
+<PageHeader title="Server" description="Mode sidecar: setiap modul aktif berjalan sebagai proses edutren-mod-* di 127.0.0.1:8100+ dan dipanggil gateway." icon="server" crumbs={[{ label: "Admin", href: "/demo/admin" }, { label: "Server" }]}>
 	{#snippet actions()}
 		<Button icon="refresh" onclick={() => demo.toast("Pemeriksaan kesehatan selesai", "success", "/health/ready 200 untuk semua layanan lokal.")}>Periksa kesehatan</Button>
-		<Button variant="primary" icon="rotate" onclick={() => { restartRequired = false; demo.toast("systemctl restart postren", "success", "Semua layanan dimulai ulang (simulasi)."); }}>Restart layanan</Button>
+		<Button variant="primary" icon="rotate" onclick={() => { restartRequired = false; demo.toast("systemctl restart edutren", "success", "Semua layanan dimulai ulang (simulasi)."); }}>Restart layanan</Button>
 	{/snippet}
 </PageHeader>
 
@@ -92,12 +92,12 @@
 		</section>
 		<section class="mt-4 grid gap-4 md:grid-cols-2">
 			<div class="rounded-lg border border-slate-200 bg-white p-4 text-sm"><h2 class="font-semibold">Cadangan basis data</h2><p class="mt-1 text-slate-600">Terakhir: {dateTimeId(backupAt)} ({relative(backupAt)}) · disimpan 14 hari.</p><div class="mt-3"><Button icon="database" onclick={async () => { const r = await perform(() => new Date().toISOString(), { success: "Cadangan dibuat (pg_dump terenkripsi)." }); if (r.ok) backupAt = r.value; }}>Cadangkan sekarang</Button></div></div>
-			<div class="rounded-lg border border-slate-200 bg-white p-4 text-sm"><h2 class="font-semibold">Versi</h2><dl class="mt-1 space-y-1 text-slate-600"><div class="flex justify-between"><dt>Postren</dt><dd>2026.12.1</dd></div><div class="flex justify-between"><dt>Migrasi terakhir</dt><dd class="font-mono text-xs">20261210000023_user_nik</dd></div><div class="flex justify-between"><dt>Sistem operasi</dt><dd>Ubuntu 24.04 LTS (systemd)</dd></div></dl></div>
+			<div class="rounded-lg border border-slate-200 bg-white p-4 text-sm"><h2 class="font-semibold">Versi</h2><dl class="mt-1 space-y-1 text-slate-600"><div class="flex justify-between"><dt>Edutren</dt><dd>2026.12.1</dd></div><div class="flex justify-between"><dt>Migrasi terakhir</dt><dd class="font-mono text-xs">20261210000023_user_nik</dd></div><div class="flex justify-between"><dt>Sistem operasi</dt><dd>Ubuntu 24.04 LTS (systemd)</dd></div></dl></div>
 		</section>
 	{/snippet}
 </QueryView>
 
-<Dialog open={!!editing} title="Penempatan modul" description={editing ? `postren-mod-${editing.replace(/_/g, "-")}` : ""} size="sm" onClose={() => (editing = null)}>
+<Dialog open={!!editing} title="Penempatan modul" description={editing ? `edutren-mod-${editing.replace(/_/g, "-")}` : ""} size="sm" onClose={() => (editing = null)}>
 	<label class="block text-sm"><span class="mb-1 block font-medium">URL dasar node (kosongkan = lokal)</span><input bind:value={draftUrl} placeholder="https://node2.contoh.or.id:8443" class="min-h-11 w-full rounded-md border px-3 font-mono {urlError ? 'border-rose-400' : 'border-slate-300'}" />{#if urlError}<span class="mt-1 block text-xs text-rose-700" role="alert">{urlError}</span>{/if}</label>
 	<p class="mt-2 text-xs text-slate-500">Node lain harus menjalankan binary modul yang sama dan dapat dihubungi gateway melalui HTTPS (identitas Ed25519).</p>
 	{#snippet footer()}<Button onclick={() => (editing = null)}>Batal</Button><Button variant="primary" onclick={savePlacement}>Simpan</Button>{/snippet}

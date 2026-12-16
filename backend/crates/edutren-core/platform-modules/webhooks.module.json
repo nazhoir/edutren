@@ -1,0 +1,70 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "webhooks",
+  "name": {
+    "id": "Webhooks"
+  },
+  "summary": {
+    "id": "Integrasi keluar/masuk bertanda tangan untuk pihak ketiga"
+  },
+  "version": "0.1.0",
+  "kind": "platform",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "platform",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [],
+    "capabilities": {
+      "provides": [
+        "integration.webhooks"
+      ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "webhooks",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_webhooks",
+    "tenant_column": "none",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {},
+  "permissions": [],
+  "license": {
+    "plan": "free"
+  }
+}

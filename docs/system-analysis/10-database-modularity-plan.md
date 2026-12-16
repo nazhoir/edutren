@@ -22,7 +22,7 @@ Sumber: pemindaian otomatis 36 file migrasi dan seluruh crate `mod-*`.
 | FK **lintas modul** (non-inti) | **45 FK pada 26 pasangan modul** |
 | Pembacaan SQL langsung ke tabel modul lain | **21 tabel pada 19 pasangan** (mis. `wallet` membaca `mod_id_cards`, `payroll` membaca `mod_expense_claims`, `time_off` membaca `mod_attendance`) |
 | Dependensi tidak sinkron dengan FK | `lppm_activities` punya FK ke `qa_spmi_standards` tanpa menyatakan dependensi; `accounting` dan `pos` menyatakan dependensi keras yang tidak dipakai (blueprint §4.3) |
-| Tenancy | kolom `scope_type`/`scope_id` + RLS `postren_scope_allowed`; RLS aktif di 129 tabel tetapi tidak efektif (C-04; T-020) |
+| Tenancy | kolom `scope_type`/`scope_id` + RLS `edutren_scope_allowed`; RLS aktif di 129 tabel tetapi tidak efektif (C-04; T-020) |
 | Query | string SQL runtime (`sqlx::query_as(r#"..."#)`), bukan makro compile-time; tabel dirujuk tanpa nama skema |
 
 ### 1.1 Keterikatan: entitas yang dirujuk banyak modul
@@ -44,7 +44,7 @@ Artinya `students` dan `employees` bukan sekadar modul biasa: keduanya adalah **
 - Kolom tenant seragam dan indeks `scope_id` pada tabel modul.
 - Constraint dan trigger yang menegakkan aturan bisnis (jurnal append-only, dokumen tersegel, audit append-only, `EXCLUDE gist` jadwal, rombel induk unik).
 - Uang `BIGINT`, UUIDv7, CHECK untuk status.
-- `person_id` dan fungsi `postren_ensure_person` sudah menautkan pegawai/siswa/pelamar ke `core_persons`.
+- `person_id` dan fungsi `edutren_ensure_person` sudah menautkan pegawai/siswa/pelamar ke `core_persons`.
 - Pola `ON DELETE CASCADE` pada anak–induk dalam satu modul.
 
 ---
@@ -141,9 +141,9 @@ Catatan: `core_workspace_modules` (kolom saat ini: `scope_type`, `scope_id`, `mo
 
 | Role | Hak |
 |---|---|
-| `postren_migrator` | pemilik skema; menjalankan migrasi inti dan modul; tidak dipakai saat runtime |
-| `postren_app` | `NOSUPERUSER NOBYPASSRLS`; DML pada skema modul yang terpasang; `search_path` mencakup `core` dan skema modul terpasang |
-| `postren_mod_<modul>` (sidecar) | hanya skema modulnya + `SELECT` terbatas pada tampilan/fungsi `core` yang dideklarasikan (mis. `core.people_lookup`) |
+| `edutren_migrator` | pemilik skema; menjalankan migrasi inti dan modul; tidak dipakai saat runtime |
+| `edutren_app` | `NOSUPERUSER NOBYPASSRLS`; DML pada skema modul yang terpasang; `search_path` mencakup `core` dan skema modul terpasang |
+| `edutren_mod_<modul>` (sidecar) | hanya skema modulnya + `SELECT` terbatas pada tampilan/fungsi `core` yang dideklarasikan (mis. `core.people_lookup`) |
 
 ---
 
@@ -165,7 +165,7 @@ Rekomendasi **B** (diterima untuk dikerjakan bertahap; keputusan K-23 menunggu p
 
 5. **Lembaga mandiri yang bergabung ke yayasan kemudian** (blueprint §8.6): profil orang tetap dimiliki lembaga; rekonsiliasi membuat **tautan** `core_person_links(foundation_person_id, institution_person_id, matched_by, status)` tanpa memindahkan kepemilikan. Pembaruan lintas lembaga hanya lewat kebijakan berbagi. Saat lembaga lepas, tautan dihapus dan tiap pihak tetap memegang salinannya sendiri.
 
-Kompatibilitas: `mod_students.person_id` dan `mod_employees.person_id` sudah ada dan terisi oleh `postren_ensure_person` pada pembuatan baru; backfill diperlukan untuk baris lama (kolom masih nullable).
+Kompatibilitas: `mod_students.person_id` dan `mod_employees.person_id` sudah ada dan terisi oleh `edutren_ensure_person` pada pembuatan baru; backfill diperlukan untuk baris lama (kolom masih nullable).
 
 ---
 
@@ -322,7 +322,7 @@ Prinsip: **bertahap, kompatibel, dapat dibatalkan**; tidak ada tahap yang mengub
 
 Catatan teknis penting:
 - Kueri SQL adalah string runtime: 0 pemakaian makro `query!`/`query_as!`/`query_scalar!` dan 626 titik panggilan `sqlx::query*` [AKTUAL], sehingga memindahkan tabel antar skema tidak memerlukan regenerasi metadata compile-time.
-- `ALTER TABLE … SET SCHEMA` memindahkan indeks, constraint, dan trigger bersama tabelnya; fungsi/trigger yang dirujuk namanya perlu diperiksa (mis. `postren_block_sealed_change`, `postren_journal_append_only` pada `20261207000010`).
+- `ALTER TABLE … SET SCHEMA` memindahkan indeks, constraint, dan trigger bersama tabelnya; fungsi/trigger yang dirujuk namanya perlu diperiksa (mis. `edutren_block_sealed_change`, `edutren_journal_append_only` pada `20261207000010`).
 - Partisi `core_audit_logs` tetap di inti.
 
 ---

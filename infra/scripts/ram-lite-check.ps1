@@ -1,6 +1,6 @@
-# Gate RAM profil lite: gagal bila proses postren-server melebihi 350 MB.
+# Gate RAM profil lite: gagal bila proses edutren-server melebihi 350 MB.
 param(
-    [string]$ProcessName = 'postren-server',
+    [string]$ProcessName = 'edutren-server',
     [int]$LimitMb = 350
 )
 

@@ -1,0 +1,40 @@
+# T-304: daemon root yang menjalankan operasi modul untuk gateway.
+# Pasang: infra/systemd/install-systemd.sh (menyalin ke /etc/systemd/system).
+[Unit]
+Description=Edutren agent operasi modul
+After=network.target
+
+[Service]
+Type=simple
+# Satu-satunya proses Edutren yang berjalan sebagai root.
+ExecStart=/usr/lib/edutren/edutren-agent \
+    --public-key ${EDUTREN_PUBLISHER_KEY} \
+    --allowed-uid ${EDUTREN_GATEWAY_UID}
+EnvironmentFile=/etc/edutren/agent.env
+RuntimeDirectory=edutren
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=3
+# Agen butuh menulis unit dan binary modul; pengerasan dijaga tetap sempit.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# Menulis /usr/lib/edutren/modules dan drop-in /etc/systemd/system, menjalankan
+# systemctl/journalctl/psql; sisa sistem baca-saja.
+ProtectSystem=strict
+ReadWritePaths=/usr/lib/edutren/modules /etc/edutren/credentials /var/lib/edutren/packages
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN CAP_SETUID CAP_SETGID
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

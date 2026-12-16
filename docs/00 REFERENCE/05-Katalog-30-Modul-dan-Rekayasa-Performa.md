@@ -1,6 +1,6 @@
 # Katalog Definitif 34 Modul (On/Off) & Rekayasa Performa Tinggi
 
-Dokumen ini memastikan seluruh fitur Postren terbagi tegas ke dalam **34 modul murni dan independen** (dikelompokkan bersih berdasarkan jenis domainnya) yang pasti dapat diaktifkan maupun dinonaktifkan tanpa meninggalkan beban CPU/memori, didukung optimasi database PostgreSQL dan fondasi *reusable code* bebas duplikasi.
+Dokumen ini memastikan seluruh fitur Edutren terbagi tegas ke dalam **34 modul murni dan independen** (dikelompokkan bersih berdasarkan jenis domainnya) yang pasti dapat diaktifkan maupun dinonaktifkan tanpa meninggalkan beban CPU/memori, didukung optimasi database PostgreSQL dan fondasi *reusable code* bebas duplikasi.
 
 ---
 
@@ -19,9 +19,9 @@ Setiap modul dikemas sebagai crate Rust terpisah (`backend/crates/mod-*`) dan ch
 
 ---
 
-## 2. Matriks Definitif 34 Modul Postren (Dikelompokkan Berdasarkan Jenis)
+## 2. Matriks Definitif 34 Modul Edutren (Dikelompokkan Berdasarkan Jenis)
 
-Seluruh modul berdiri di atas **`postren-core`** (Auth, Users, Yayasan/Lembaga, Profil Induk NIK, Apps Manager) dan **`postren-shared`** (pustaka bersama):
+Seluruh modul berdiri di atas **`edutren-core`** (Auth, Users, Yayasan/Lembaga, Profil Induk NIK, Apps Manager) dan **`edutren-shared`** (pustaka bersama):
 
 | No | Kode Modul | Crate Backend | Prasyarat Wajib (`depends_on`) | Jembatan Opsional (*Hooks* saat modul lain `ON`) |
 | :---: | :--- | :--- | :--- | :--- |
@@ -85,7 +85,7 @@ Seluruh modul berdiri di atas **`postren-core`** (Auth, Users, Yayasan/Lembaga, 
 
 ## 5. Arsitektur *Clean & Reusable Code* (Nol Duplikasi)
 
-### 5.1 Shared Engines di Backend (`crates/postren-shared`)
+### 5.1 Shared Engines di Backend (`crates/edutren-shared`)
 Satu implementasi teruji dipakai ulang oleh seluruh 30 modul:
 - **`SequenceNumberEngine`:** Penomoran otomatis berformat dinamis (dipakai Surat, SK, Faktur, Struk POS, Jurnal, Sertifikat, PISN, Nomor Pendaftaran).
 - **`DocumentPdfQrEngine`:** Mesin pembangkit PDF, QR verifikasi, tanda tangan visual, dan tata letak kartu CR80 (dipakai Rapor, KHS, Slip Gaji, Surat `Sign`, E-Sertifikat, dan ID Card Studio).
@@ -93,7 +93,7 @@ Satu implementasi teruji dipakai ulang oleh seluruh 30 modul:
 - **`ApprovalBridge` & `AuditRecorder`:** Trait standar untuk menyambungkan modul mana pun ke mesin persetujuan `Approvals` dan pencatat audit `core_audit_logs`.
 
 ### 5.2 Shared Packages di Monorepo Frontend (`frontend/packages/*`)
-- **`@postren/api-client`:** SDK HTTP & tipe TypeScript yang di-generate otomatis dari spesifikasi OpenAPI `utoipa` Rust (1 sumber kebenaran untuk SvelteKit Web & Expo Mobile).
-- **`@postren/schemas`:** Skema validasi **Zod v4** bersama untuk formulir Web dan Mobile.
-- **`@postren/i18n-terms`:** Mesin kamus istilah dinamis 4 rumpun lembaga (*Siswa / Santri / Peserta / Mahasiswa*).
-- **`@postren/ui`:** Komponen antarmuka *reusable* berkinerja tinggi (Tabel *Virtualized* untuk ribuan baris tanpa lag DOM, *Form Builder*, *Approval Timeline*, *PDF/QR Viewer*).
+- **`@edutren/api-client`:** SDK HTTP & tipe TypeScript yang di-generate otomatis dari spesifikasi OpenAPI `utoipa` Rust (1 sumber kebenaran untuk SvelteKit Web & Expo Mobile).
+- **`@edutren/schemas`:** Skema validasi **Zod v4** bersama untuk formulir Web dan Mobile.
+- **`@edutren/i18n-terms`:** Mesin kamus istilah dinamis 4 rumpun lembaga (*Siswa / Santri / Peserta / Mahasiswa*).
+- **`@edutren/ui`:** Komponen antarmuka *reusable* berkinerja tinggi (Tabel *Virtualized* untuk ribuan baris tanpa lag DOM, *Form Builder*, *Approval Timeline*, *PDF/QR Viewer*).

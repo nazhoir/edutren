@@ -47,7 +47,7 @@ yang dipakai rapor.
 - Tenant `wp103_grades` 3/3: `kebijakan_remedial_dan_jejak_nilai_asli`,
   `nilai_cbt_mengalir_ke_buku_nilai`, `nilai_lms_mengalir_ke_buku_nilai`.
 - Regresi `wp23_integrity` lulus (CBT tetap dinilai server dan terikat identitas).
-- Gate: `cargo fmt --all -- --check` bersih, `cargo clippy -p mod-academic -p mod-cbt -p mod-elearning -p postren-tenant-tests --all-targets -- -D warnings` bersih,
+- Gate: `cargo fmt --all -- --check` bersih, `cargo clippy -p mod-academic -p mod-cbt -p mod-elearning -p edutren-tenant-tests --all-targets -- -D warnings` bersih,
   `check_endpoint_guards` 217 tulis (216 ber-guard)/181 baca, `db_lint` OK,
   `scope_lint` 119 = baseline, `fkscan` OK, `check_plan` 129 tugas/46 WP,
   `gen_module_manifests` 0 berubah, `check_module_conformance` 36/36 (0 masalah),

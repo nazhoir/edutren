@@ -22,7 +22,7 @@
 	}
 </script>
 
-<svelte:head><title>Ruang {demo.terms.teacher.toLowerCase()} · Postren (demo)</title></svelte:head>
+<svelte:head><title>Ruang {demo.terms.teacher.toLowerCase()} · Edutren (demo)</title></svelte:head>
 
 <AppShell areaLabel={demo.terms.teacher.split(" / ")[0] ?? "Guru"} workspace={unitName(demo.activeUnitFor("guru"))} unit="Ruang {demo.terms.teacher.toLowerCase()}" {nav} user={{ name: String(me?.full_name ?? "Guru"), role }} profileHref="/demo/teacher/profil" notificationsHref="/demo/teacher/notifikasi" notificationCount={unread} searchLinks={links}>
 	{#snippet switcher()}

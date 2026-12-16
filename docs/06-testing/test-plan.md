@@ -1,4 +1,4 @@
-# Rencana Pengujian (Test Plan) - Postren
+# Rencana Pengujian (Test Plan) - Edutren
 
 Dokumen ini menetapkan strategi, tingkatan, dan perkakas pengujian untuk memverifikasi keandalan sistem **Modular ERP + Pendidikan (34 Kode Modul ala Odoo)**, isolasi multi-tenant Yayasan/Lembaga, serta perilaku lisensi antarmuka **Desktop Web Browser (Gratis)** dan **Mobile Android/iOS (Berbayar & Custom Branding)**.
 
@@ -50,4 +50,4 @@ flowchart TB
 4. **Gerbang Performa, Memori, & Database (*Performance Gate*):**
    - Uji pasang/matikan ke-30 modul satu per satu membuktikan modul berstatus `OFF` tidak menjalankan cron/query latar belakang dan tidak ikut dimuat pada bundle JS awal.
    - Pemeriksaan log SQL pada seluruh integration test menjamin **0 query `N+1`** dan tidak ada *Sequential Scan* pada tabel terpartisi bervolume uji > 100.000 baris (`EXPLAIN (ANALYZE, BUFFERS)`).
-   - Uji beban (*load test* menggunakan `k6`) pada profil `lite` memverifikasi RSS memori `postren-server` tetap stabil di bawah anggaran **350 MB RAM** saat mengekspor 10.000 baris Excel secara *streaming*.
+   - Uji beban (*load test* menggunakan `k6`) pada profil `lite` memverifikasi RSS memori `edutren-server` tetap stabil di bawah anggaran **350 MB RAM** saat mengekspor 10.000 baris Excel secara *streaming*.

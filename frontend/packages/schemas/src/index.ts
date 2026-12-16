@@ -36,7 +36,7 @@ export const createFoundationSchema = z.object({
 		.max(32, "Kode Yayasan maksimal 32 karakter."),
 	name: z.string().min(3, "Nama Yayasan minimal 3 karakter."),
 	address: z.string().optional(),
-	postren_token: z.string().min(8, "Token dari Postren wajib diisi."),
+	edutren_token: z.string().min(8, "Token dari Edutren wajib diisi."),
 });
 
 export const createInstitutionSchema = z.object({
@@ -56,7 +56,7 @@ export const createInstitutionSchema = z.object({
 	parent_institution_id: z.string().uuid("Pilih pondok pesantren induk.").optional(),
 	calendar: z.enum(["MASEHI", "HIJRI"]).optional(),
 	governance_mode: z.enum(["MANAGED", "AFFILIATED"]).optional(),
-	postren_token: z.string().optional(),
+	edutren_token: z.string().optional(),
 	yayasan_token: z.string().optional(),
 	capabilities: z.array(z.string()).optional(),
 });

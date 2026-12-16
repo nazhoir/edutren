@@ -1,5 +1,5 @@
-// Cerminan ROLE_GRANTS (backend/crates/postren-core/src/permissions.rs) dan ROLE_SPECS
-// (backend/crates/postren-shared/src/roles.rs). Peran *_ADMIN memakai hak ADMIN.
+// Cerminan ROLE_GRANTS (backend/crates/edutren-core/src/permissions.rs) dan ROLE_SPECS
+// (backend/crates/edutren-shared/src/roles.rs). Peran *_ADMIN memakai hak ADMIN.
 // Peran bertanda `target` dan izin LETTER_PROCESS/STORE_*/ASSET_MANAGE belum ada di backend —
 // diusulkan agar tugas staf jelas dan toko terpisah dari keuangan (task 1796977994).
 import { ALL_UNITS } from "../data/units";

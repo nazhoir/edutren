@@ -45,7 +45,7 @@ massal, `R-nn` aturan bisnis, `G-nn` gap.
 3. Breadcrumb: `Beranda › <Kategori> › <Nama Modul> › <Entitas> › <judul data>`.
 4. Judul halaman 20px, satu keputusan utama per layar (DESIGN §Komposisi).
 5. Terminologi mengikuti jenis lembaga (siswa/santri/mahasiswa/peserta) lewat
-   `@postren/i18n-terms` dan `terminology` di `GET /auth/me` (T-263). Dokumen modul memakai istilah
+   `@edutren/i18n-terms` dan `terminology` di `GET /auth/me` (T-263). Dokumen modul memakai istilah
    baku "siswa" dan "pegawai/GTK".
 6. Navigasi hanya ke halaman yang benar-benar ada; menu modul tanpa UI tidak boleh menuju tautan mati.
 
@@ -62,7 +62,7 @@ Jenis sama dengan manifest `ui.web.pages[].type`.
 | `report` | Laporan/cetak | parameter laporan, pratinjau, unduh PDF/CSV/XLSX |
 | `custom` | Kasus khusus (kanvas kartu, jadwal, kanban, kasir) | tetap memakai komponen baku dan aturan aksesibilitas |
 
-## 3. Komponen Baku (`@postren/ui`, T-260)
+## 3. Komponen Baku (`@edutren/ui`, T-260)
 
 `DataTable`, `FilterBar`, `SearchBox`, `EntityPicker`, `FormField`, `MoneyInput`, `DateInput`,
 `StatusBadge` (teks, bukan hanya warna), `ConfirmDialog`, `Drawer`, `Timeline` (audit),
@@ -113,7 +113,7 @@ Jenis sama dengan manifest `ui.web.pages[].type`.
 Ketentuan umum form:
 1. Form tambah memakai `Drawer` bila ≤ 8 field, halaman `form` bila lebih.
 2. Field wajib ditandai `*` dan `aria-required`; urutan field mengikuti urutan baca dokumen sumber.
-3. Validasi klien memakai skema Zod di `@postren/schemas` yang **identik** dengan aturan server.
+3. Validasi klien memakai skema Zod di `@edutren/schemas` yang **identik** dengan aturan server.
    Galat server (`AppError` + `FieldError`) ditampilkan di field terkait; galat umum di atas form.
 4. Tombol: **Simpan** (primer), **Batal** (sekunder). Tombol nonaktif dan berlabel "Menyimpan…"
    selama permintaan. Operasi uang mengirim `Idempotency-Key` (GUIDELINE §7.4).
@@ -200,10 +200,10 @@ domain tambahan bila ada.
 
 ## 10. Hak Akses di UI
 
-1. Izin backend: `Permission` (`postren-core/src/permissions.rs`): `Manage`, `Approve`, `FinanceRead`,
+1. Izin backend: `Permission` (`edutren-core/src/permissions.rs`): `Manage`, `Approve`, `FinanceRead`,
    `FinanceWrite`, `HrRead`, `HrWrite`, `AcademicRead`, `AcademicWrite`, `CounselingRead`,
    `CounselingWrite`, `ContentPublish`, `PortalSelf`, `SelfService`. Peran → izin: `ROLE_GRANTS`.
-2. Peran yang dapat diberikan mengikuti modul aktif (`GET /roles`, `postren-shared/src/roles.rs`).
+2. Peran yang dapat diberikan mengikuti modul aktif (`GET /roles`, `edutren-shared/src/roles.rs`).
 3. Konteks wali/siswa hanya `PortalSelf`/`SelfService` dan hanya rute `/portal/*`.
 4. Endpoint baca yang saat ini hanya butuh login (tanpa izin baca khusus) ditandai di dokumen modul;
    ketentuannya: baca memakai izin `*Read` modul terkait (gap lintas modul, lihat bagian 14 tiap modul).

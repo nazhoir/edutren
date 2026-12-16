@@ -1,8 +1,8 @@
 import {
 	type ContextMembership,
-	PostrenClient,
-} from "@postren/api-client";
-import { getTerminology, type TerminologyDictionary } from "@postren/i18n-terms";
+	EdutrenClient,
+} from "@edutren/api-client";
+import { getTerminology, type TerminologyDictionary } from "@edutren/i18n-terms";
 
 // Token disimpan di cookie HttpOnly oleh proksi SvelteKit; JavaScript tidak
 // pernah membaca atau menulisnya. Semua panggilan API cukup mengandalkan cookie.
@@ -25,7 +25,7 @@ class SessionStore {
 	// true setelah percobaan pemulihan sesi pertama selesai (berhasil atau tidak).
 	hydrated = $state(false);
 
-	readonly client: PostrenClient;
+	readonly client: EdutrenClient;
 
 	readonly terms = $derived(
 		getTerminology(
@@ -40,7 +40,7 @@ class SessionStore {
 			import.meta.env?.PUBLIC_API_BASE_URL || "/api/v1"
 		).replace(/\/$/, "");
 
-		this.client = new PostrenClient({
+		this.client = new EdutrenClient({
 			baseUrl: apiBase,
 			platform: "web",
 			refresh: () => this.renew(),

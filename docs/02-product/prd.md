@@ -1,6 +1,6 @@
-# Product Requirements Document (PRD) - Postren
+# Product Requirements Document (PRD) - Edutren
 
-**Nama Produk:** Postren  
+**Nama Produk:** Edutren  
 **Arsitektur Produk:** Modular ERP & Education Management Suite (Pilih Modul Sesuai Kebutuhan, ala Odoo)  
 **Platform Antarmuka:** Desktop Web Browser (SvelteKit 5) & Aplikasi Mobile Native Android/iOS (React Native / Expo)  
 **Mesin Backend:** Rust (`Axum` + `SQLx` + `Utoipa OpenAPI`)  
@@ -9,7 +9,7 @@
 
 ## 1. Ringkasan Produk
 
-Postren menyatukan **ERP Modular bergaya Odoo** dengan **Sistem Manajemen Pendidikan & Kepesantrenan** dalam satu platform. Baik **Yayasan** (menaungi banyak lembaga) maupun **Lembaga Mandiri** (berdiri sendiri tanpa yayasan) bebas mengaktifkan hanya modul yang mereka butuhkan dari layar **Apps (Katalog Modul)**. Setiap modul yang diaktifkan langsung terintegrasi di atas satu database terpadu tanpa sinkronisasi manual.
+Edutren menyatukan **ERP Modular bergaya Odoo** dengan **Sistem Manajemen Pendidikan & Kepesantrenan** dalam satu platform. Baik **Yayasan** (menaungi banyak lembaga) maupun **Lembaga Mandiri** (berdiri sendiri tanpa yayasan) bebas mengaktifkan hanya modul yang mereka butuhkan dari layar **Apps (Katalog Modul)**. Setiap modul yang diaktifkan langsung terintegrasi di atas satu database terpadu tanpa sinkronisasi manual.
 
 ---
 
@@ -33,7 +33,7 @@ Meskipun admin bebas memasang kombinasi modul apa pun, sistem menawarkan bundel 
 
 ---
 
-## 3. Spesifikasi Katalog Modul Postren (25 Modul Terpadu)
+## 3. Spesifikasi Katalog Modul Edutren (25 Modul Terpadu)
 
 ### A. Keuangan (*Finance*)
 1. **Accounting (`accounting`):** Buku besar *double-entry* (**ISAK 35** & **SAK EP**), rekonsiliasi bank, penyusunan **RAPBS / RKAS** per sumber dana, serta pelaporan **SPJ BOS / BOP** (pemetaan kode komponen juknis BOS, BKU, Buku Pembantu Kas/Bank/Pajak, bundel kuitansi/nota via `Sign`, dan ekspor format bantu **ARKAS** & **ERKAM**).
@@ -97,7 +97,7 @@ Meskipun admin bebas memasang kombinasi modul apa pun, sistem menawarkan bundel 
 | Platform Antarmuka | Teknologi Client | Kebijakan Biaya Antarmuka | Cakupan Pengguna & Fitur Unggulan |
 | :--- | :--- | :--- | :--- |
 | **Desktop Web Browser** (Termasuk Browser Laptop/Tablet) | **SvelteKit 3 + Svelte 5** (`frontend/apps/web`) | **GRATIS** *(One-App-Free di Cloud & gratis di Self-Hosted CE; langganan hanya jika memakai multi-modul Cloud ERP)* | Seluruh 34 kode modul tersedia penuh: dasbor Yayasan/Lembaga, akuntansi, penggajian, builder Website/E-Learning, kanban Recruitment, kasir POS, dan portal web Wali/Siswa. |
-| **Mobile App Resmi (Android & iOS)** | **React Native / Expo** (`frontend/apps/mobile`) | **BERBAYAR** *(Add-on langganan akses Mobile App untuk organisasi)* | Aplikasi native *Postren Mobile* di Play Store & App Store: presensi kamera GPS instan, push notification real-time, pengajuan *Time Off* & scan struk *Expenses*, klik *Approvals* & *Sign* bagi pimpinan, serta Portal Wali/Santri/Mahasiswa. |
+| **Mobile App Resmi (Android & iOS)** | **React Native / Expo** (`frontend/apps/mobile`) | **BERBAYAR** *(Add-on langganan akses Mobile App untuk organisasi)* | Aplikasi native *Edutren Mobile* di Play Store & App Store: presensi kamera GPS instan, push notification real-time, pengajuan *Time Off* & scan struk *Expenses*, klik *Approvals* & *Sign* bagi pimpinan, serta Portal Wali/Santri/Mahasiswa. |
 | **Custom Branding Mobile App (Android & iOS)** | **React Native / Expo + EAS Build Pipeline** | **BIAYA TAMBAHAN** *(Biaya setup white-label + pemeliharaan rilis toko aplikasi)* | Aplikasi Android & iOS eksklusif atas nama Yayasan/Pondok/Kampus sendiri (ikon, splash screen, palet warna tema, nama aplikasi kustom, dan publikasi ke akun Play Store / App Store institusi). |
 
 ---

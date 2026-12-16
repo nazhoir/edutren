@@ -1,0 +1,2337 @@
+//! Penyedia OIDC `sso` (T-240) dan klien per domain (T-241).
+//!
+//! Cakupan sengaja sempit: Authorization Code + PKCE (S256/plain), discovery,
+//! JWKS, token, userinfo, dan logout back-channel. Tanpa SAML/LDAP/refresh
+//! token. Kunci penanda tangan Ed25519 dari `EDUTREN_SSO_SIGNING_KEY` (PKCS#8
+//! hex) sehingga `id_token` dapat diverifikasi lewat JWKS.
+use axum::{
+    Form, Json, Router,
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Duration, Utc};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{middleware::AuthContext, state::AppState};
+
+/// Masa berlaku kode otorisasi (OIDC menyarankan ≤ 10 menit).
+const AUTH_CODE_TTL_SECS: i64 = 300;
+/// Masa berlaku `id_token`/access token.
+const TOKEN_TTL_SECS: i64 = 900;
+const SESSION_TTL_DAYS: i64 = 14;
+
+#[derive(Debug, sqlx::FromRow)]
+struct ClientRow {
+    id: Uuid,
+    scope_type: String,
+    scope_id: Uuid,
+    client_id: String,
+    client_secret_hash: Option<String>,
+    name: String,
+    target_type: String,
+    target_code: Option<String>,
+    redirect_uris: Vec<String>,
+    post_logout_redirect_uris: Vec<String>,
+    audience: String,
+    is_active: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SsoClientDto {
+    pub id: Uuid,
+    pub client_id: String,
+    pub name: String,
+    pub target_type: String,
+    pub target_code: Option<String>,
+    pub redirect_uris: Vec<String>,
+    pub post_logout_redirect_uris: Vec<String>,
+    pub audience: String,
+    pub is_active: bool,
+    /// Klien publik tidak memakai `client_secret` (aplikasi mobile).
+    pub is_public: bool,
+}
+
+impl From<ClientRow> for SsoClientDto {
+    fn from(row: ClientRow) -> Self {
+        Self {
+            id: row.id,
+            client_id: row.client_id,
+            name: row.name,
+            target_type: row.target_type,
+            target_code: row.target_code,
+            redirect_uris: row.redirect_uris,
+            post_logout_redirect_uris: row.post_logout_redirect_uris,
+            audience: row.audience,
+            is_active: row.is_active,
+            is_public: row.client_secret_hash.is_none(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CreatedClientDto {
+    #[serde(flatten)]
+    pub client: SsoClientDto,
+    /// Hanya muncul sekali saat pendaftaran klien rahasia; simpan di sisi klien.
+    pub client_secret: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateClientRequest {
+    pub name: String,
+    /// `WORKSPACE`, `GROUP`, atau `MODULE`.
+    pub target_type: String,
+    pub target_code: Option<String>,
+    pub redirect_uris: Vec<String>,
+    #[serde(default)]
+    pub post_logout_redirect_uris: Vec<String>,
+    /// Klien publik (aplikasi mobile, T-243): tanpa `client_secret`, wajib PKCE S256.
+    #[serde(default)]
+    pub public_client: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AuthorizeQuery {
+    pub client_id: String,
+    pub redirect_uri: String,
+    pub response_type: String,
+    pub scope: Option<String>,
+    pub state: Option<String>,
+    pub code_challenge: String,
+    pub code_challenge_method: Option<String>,
+    pub nonce: Option<String>,
+    /// `query` = balas 302 ke `redirect_uri` (klien OIDC/browser, T-243).
+    /// Kosong = balasan JSON untuk frontend yang memanggil dengan Bearer.
+    pub response_mode: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthorizeDto {
+    pub code: String,
+    pub state: Option<String>,
+    pub redirect_uri: String,
+    pub expires_in: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TokenRequest {
+    pub grant_type: String,
+    pub code: String,
+    pub redirect_uri: String,
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+    pub code_verifier: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TokenResponseDto {
+    pub access_token: String,
+    pub id_token: String,
+    pub token_type: String,
+    pub expires_in: i64,
+    pub scope: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UserInfoDto {
+    pub sub: String,
+    pub aud: String,
+    pub name: Option<String>,
+    pub role_code: Option<String>,
+    pub foundation_id: Option<Uuid>,
+    pub institution_id: Option<Uuid>,
+    pub scope: String,
+    pub auth_time: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LogoutRequest {
+    /// `id_token_hint`/access token; sesi yang dirujuk `sid` dicabut.
+    pub id_token_hint: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LogoutDto {
+    pub revoked: bool,
+}
+
+/// Rute ber-sesi: klien OIDC dan alur otorisasi.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/clients", get(list_clients).post(create_client))
+        .route("/authorize", get(authorize))
+        .route("/logout", post(logout))
+        .route("/upstreams", get(list_upstream_policies))
+        .route(
+            "/upstreams/{provider}",
+            axum::routing::put(upsert_upstream_policy),
+        )
+}
+
+/// Rute publik OIDC (tanpa Bearer): discovery, JWKS, token, userinfo.
+pub fn public_router() -> Router<AppState> {
+    Router::new()
+        .route("/.well-known/openid-configuration", get(discovery))
+        .route("/jwks", get(jwks))
+        .route("/token", post(token))
+        .route("/userinfo", get(userinfo))
+        // T-243: kode SSO ditukar menjadi sesi platform untuk aplikasi mobile.
+        .route("/session", post(exchange_session))
+        // T-242: login lewat IdP eksternal (Google/Microsoft).
+        .route("/upstreams", get(upstream_providers))
+        .route("/upstreams/redeem", post(redeem_login_ticket))
+        .route("/upstream/{provider}/start", get(upstream_start))
+        .route("/upstream/{provider}/callback", get(upstream_callback))
+}
+
+// ---------------------------------------------------------------- utilitas
+
+fn issuer(config: &crate::config::AppConfig) -> String {
+    config.sso_issuer.trim_end_matches('/').to_string()
+}
+
+fn sha256_hex(value: &str) -> String {
+    format!("{:x}", Sha256::digest(value.as_bytes()))
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn constant_eq(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0
+}
+
+/// Kunci penanda tangan: PKCS#8 Ed25519 (hex) → `EncodingKey`, `kid`, dan JWK
+/// publik. `kid` = 8 byte pertama SHA-256 kunci publik.
+struct SigningMaterial {
+    kid: String,
+    encoding: EncodingKey,
+    public_raw: [u8; 32],
+}
+
+fn signing_material(config: &crate::config::AppConfig) -> Result<SigningMaterial, AppError> {
+    let hex_key = config.sso_signing_key.as_deref().ok_or_else(|| {
+        AppError::Internal(
+            "Kunci penanda tangan SSO belum dikonfigurasi (EDUTREN_SSO_SIGNING_KEY).".to_string(),
+        )
+    })?;
+    let pkcs8 = hex::decode(hex_key)
+        .map_err(|_| AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan hex sah.".to_string()))?;
+    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| {
+        AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan PKCS#8 Ed25519.".to_string())
+    })?;
+    use ring::signature::KeyPair as _;
+    let mut public_raw = [0u8; 32];
+    public_raw.copy_from_slice(keypair.public_key().as_ref());
+    let kid = config
+        .sso_key_id
+        .clone()
+        .unwrap_or_else(|| sha256_hex(&hex::encode(public_raw))[..16].to_string());
+    Ok(SigningMaterial {
+        kid,
+        encoding: EncodingKey::from_ed_der(pkcs8.as_ref()),
+        public_raw,
+    })
+}
+
+fn decoding_key(public_raw: &[u8; 32]) -> DecodingKey {
+    // jsonwebtoken memverifikasi EdDSA dengan kunci publik mentah 32 byte
+    // (`UnparsedPublicKey`), bukan SubjectPublicKeyInfo.
+    DecodingKey::from_ed_der(public_raw)
+}
+
+/// Pasangan kunci baru (hex PKCS#8, `kid`) untuk dev/uji dan rotasi manual.
+pub fn generate_signing_key() -> Result<(String, String), AppError> {
+    let rng = ring::rand::SystemRandom::new();
+    let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng)
+        .map_err(|_| AppError::Internal("gagal membuat kunci SSO".to_string()))?;
+    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref())
+        .map_err(|_| AppError::Internal("kunci SSO tidak sah".to_string()))?;
+    use ring::signature::KeyPair as _;
+    let kid = sha256_hex(&hex::encode(keypair.public_key().as_ref()))[..16].to_string();
+    Ok((hex::encode(pkcs8.as_ref()), kid))
+}
+
+/// T-270: JWS compact untuk manifest layar mobile, kunci penanda tangan yang
+/// sama dengan IdP. `None` bila `EDUTREN_SSO_SIGNING_KEY` belum diatur.
+pub fn sign_jws(
+    config: &crate::config::AppConfig,
+    payload: &str,
+) -> Result<Option<(String, String)>, AppError> {
+    let Some(hex_key) = config.sso_signing_key.as_deref() else {
+        return Ok(None);
+    };
+    let pkcs8 = hex::decode(hex_key)
+        .map_err(|_| AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan hex sah.".to_string()))?;
+    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| {
+        AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan PKCS#8 Ed25519.".to_string())
+    })?;
+    use ring::signature::KeyPair as _;
+    let kid = config.sso_key_id.clone().unwrap_or_else(|| {
+        sha256_hex(&hex::encode(keypair.public_key().as_ref()))[..16].to_string()
+    });
+    let header = json!({ "alg": "EdDSA", "kid": kid, "typ": "JWT" }).to_string();
+    let signing_input = format!(
+        "{}.{}",
+        URL_SAFE_NO_PAD.encode(header.as_bytes()),
+        URL_SAFE_NO_PAD.encode(payload.as_bytes())
+    );
+    let signature = URL_SAFE_NO_PAD.encode(keypair.sign(signing_input.as_bytes()).as_ref());
+    Ok(Some((kid, format!("{signing_input}.{signature}"))))
+}
+
+/// PKCE: `S256` membandingkan `BASE64URL(SHA256(verifier))`, `plain` menyamakan
+/// langsung. Panjang verifier dibatasi RFC 7636 (43–128).
+pub fn pkce_matches(verifier: &str, challenge: &str, method: &str) -> bool {
+    if !(43..=128).contains(&verifier.len()) {
+        return false;
+    }
+    match method {
+        "plain" => constant_eq(verifier, challenge),
+        _ => constant_eq(&base64url(&Sha256::digest(verifier.as_bytes())), challenge),
+    }
+}
+
+/// Redirect URI harus terdaftar persis; `http` hanya untuk loopback pengembangan
+/// dan skema `edutren://`/`edutren-<slug>://` untuk aplikasi mobile white-label.
+fn redirect_allowed(uri: &str, allowed: &[String]) -> bool {
+    if !allowed.iter().any(|item| item == uri) {
+        return false;
+    }
+    uri.starts_with("https://")
+        || uri.starts_with("http://localhost")
+        || uri.starts_with("http://127.0.0.1")
+        || native_redirect(uri)
+}
+
+/// Skema aplikasi mobile: `edutren://…` atau `edutren-<slug>://…`.
+fn native_redirect(uri: &str) -> bool {
+    let Some(rest) = uri.strip_prefix("edutren") else {
+        return false;
+    };
+    let Some((label, _)) = rest.split_once("://") else {
+        return false;
+    };
+    label.is_empty()
+        || (label.starts_with('-')
+            && label[1..]
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+}
+
+fn require_scope_name(value: &str) -> Result<String, AppError> {
+    let scope = value.trim();
+    if scope.is_empty() {
+        return Ok("openid profile".to_string());
+    }
+    if !scope
+        .split_whitespace()
+        .all(|item| item == "openid" || item == "profile" || item == "email")
+    {
+        return Err(AppError::bad_request(
+            "SSO_SCOPE_UNSUPPORTED",
+            "scope yang didukung: openid, profile, email.",
+        ));
+    }
+    Ok(scope.to_string())
+}
+
+fn client_id_for(target_type: &str, id: Uuid) -> String {
+    format!(
+        "edutren-{}-{}",
+        target_type.to_ascii_lowercase(),
+        id.simple()
+    )
+}
+
+fn scope_target_allowed(target_type: &str, target_code: Option<&str>) -> bool {
+    match target_type {
+        "WORKSPACE" => target_code.is_none(),
+        "GROUP" | "MODULE" => target_code.is_some(),
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------- klien OIDC
+
+fn ensure_admin(auth: &AuthContext) -> Result<(), AppError> {
+    let allowed = auth.is_superadmin
+        || auth
+            .role_code
+            .as_deref()
+            .is_some_and(|role| role.contains("ADMIN"));
+    if allowed {
+        Ok(())
+    } else {
+        Err(AppError::forbidden(
+            "ROLE_NOT_ALLOWED",
+            None,
+            "Hanya Admin ruang kerja atau Superadmin yang dapat mengelola klien SSO.",
+        ))
+    }
+}
+
+const CLIENT_COLUMNS: &str = "id, scope_type, scope_id, client_id, client_secret_hash, name,
+     target_type, target_code, redirect_uris, post_logout_redirect_uris, audience, is_active";
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/sso/clients",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Vec<SsoClientDto>>))
+)]
+pub async fn list_clients(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<SsoClientDto>>>, AppError> {
+    ensure_admin(&auth)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows: Vec<ClientRow> = sqlx::query_as(&format!(
+        "SELECT {CLIENT_COLUMNS} FROM core_sso_clients
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY target_type, target_code NULLS FIRST"
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(
+        rows.into_iter().map(SsoClientDto::from).collect(),
+    )))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/sso/clients",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    request_body = CreateClientRequest,
+    responses((status = 200, body = ApiResponse<CreatedClientDto>))
+)]
+pub async fn create_client(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(payload): Json<CreateClientRequest>,
+) -> Result<Json<ApiResponse<CreatedClientDto>>, AppError> {
+    ensure_admin(&auth)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !scope_target_allowed(&payload.target_type, payload.target_code.as_deref()) {
+        return Err(AppError::bad_request(
+            "SSO_TARGET_INVALID",
+            "target_type harus WORKSPACE (tanpa kode), GROUP, atau MODULE (dengan kode).",
+        ));
+    }
+    if payload.name.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "SSO_CLIENT_NAME_REQUIRED",
+            "Nama klien wajib diisi.",
+        ));
+    }
+    if payload.redirect_uris.is_empty() {
+        return Err(AppError::bad_request(
+            "SSO_REDIRECT_REQUIRED",
+            "Minimal satu redirect URI terdaftar.",
+        ));
+    }
+    let public_client = payload.public_client.unwrap_or(false);
+    for uri in payload
+        .redirect_uris
+        .iter()
+        .chain(payload.post_logout_redirect_uris.iter())
+    {
+        if !redirect_allowed(uri, std::slice::from_ref(uri)) {
+            return Err(AppError::bad_request(
+                "SSO_REDIRECT_INVALID",
+                format!("Redirect URI {uri} harus https:// atau skema aplikasi edutren."),
+            ));
+        }
+        if native_redirect(uri) && !public_client {
+            return Err(AppError::bad_request(
+                "SSO_REDIRECT_INVALID",
+                "Skema edutren:// hanya untuk klien publik (aplikasi mobile).",
+            ));
+        }
+    }
+
+    let id = Uuid::new_v4();
+    let client_id = client_id_for(&payload.target_type, id);
+    // Klien publik tidak menyimpan rahasia; PKCE S256 menjadi bukti tunggal.
+    let secret = (!public_client).then(|| format!("psso_{}", Uuid::new_v4().simple()));
+    let secret_hash = match secret.as_deref() {
+        Some(secret) => Some(crate::auth::hash_password(secret)?),
+        None => None,
+    };
+
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let existing: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM core_sso_clients
+                       WHERE scope_type = $1 AND scope_id = $2
+                         AND target_type = $3 AND target_code IS NOT DISTINCT FROM $4)",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&payload.target_type)
+    .bind(&payload.target_code)
+    .fetch_one(&mut *tx)
+    .await?;
+    if existing {
+        return Err(AppError::conflict(
+            "SSO_CLIENT_EXISTS",
+            None,
+            "Target tersebut sudah punya klien SSO.",
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO core_sso_clients
+         (id, scope_type, scope_id, client_id, client_secret_hash, name, target_type,
+          target_code, redirect_uris, post_logout_redirect_uris, audience)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $4)",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&client_id)
+    .bind(&secret_hash)
+    .bind(payload.name.trim())
+    .bind(&payload.target_type)
+    .bind(&payload.target_code)
+    .bind(&payload.redirect_uris)
+    .bind(&payload.post_logout_redirect_uris)
+    .execute(&mut *tx)
+    .await?;
+    let row: ClientRow = sqlx::query_as(&format!(
+        "SELECT {CLIENT_COLUMNS} FROM core_sso_clients WHERE id = $1"
+    ))
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_sso_clients",
+            entity_id: id,
+            action: "SSO_CLIENT_CREATED",
+            before_state: None,
+            after_state: Some(json!({
+                "client_id": client_id,
+                "target_type": payload.target_type,
+                "redirect_uris": payload.redirect_uris,
+                "public_client": public_client,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(CreatedClientDto {
+        client: SsoClientDto::from(row),
+        client_secret: secret,
+    })))
+}
+
+/// T-241: setiap binding domain terverifikasi otomatis menjadi klien OIDC.
+/// Dipanggil di dalam transaksi tenant milik `domains` sehingga domain baru
+/// langsung dapat memakai SSO tanpa pendaftaran manual.
+pub async fn ensure_client_for_binding(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    target_type: &str,
+    target_code: Option<&str>,
+    hostname: &str,
+) -> Result<Uuid, AppError> {
+    let redirect = format!("https://{hostname}/auth/callback");
+    let existing: Option<(Uuid, Vec<String>)> = sqlx::query_as(
+        "SELECT id, redirect_uris FROM core_sso_clients
+         WHERE scope_type = $1 AND scope_id = $2
+           AND target_type = $3 AND target_code IS NOT DISTINCT FROM $4",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(target_type)
+    .bind(target_code)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((id, uris)) = existing {
+        if !uris.iter().any(|item| item == &redirect) {
+            let mut updated = uris;
+            updated.push(redirect);
+            sqlx::query(
+                "UPDATE core_sso_clients SET redirect_uris = $2, updated_at = NOW() WHERE id = $1",
+            )
+            .bind(id)
+            .bind(&updated)
+            .execute(&mut *conn)
+            .await?;
+        }
+        return Ok(id);
+    }
+    let id = Uuid::new_v4();
+    let client_id = client_id_for(target_type, id);
+    sqlx::query(
+        "INSERT INTO core_sso_clients
+         (id, scope_type, scope_id, client_id, name, target_type, target_code,
+          redirect_uris, audience)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY[$8], $4)",
+    )
+    .bind(id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(&client_id)
+    .bind(hostname)
+    .bind(target_type)
+    .bind(target_code)
+    .bind(&redirect)
+    .execute(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+// ------------------------------------------------------- alur otorisasi
+
+async fn load_client(pool: &PgPool, client_id: &str) -> Result<ClientRow, AppError> {
+    let mut tx = crate::db::begin_system_tx(pool).await?;
+    let row: Option<ClientRow> = sqlx::query_as(&format!(
+        "SELECT {CLIENT_COLUMNS} FROM core_sso_clients WHERE client_id = $1"
+    ))
+    .bind(client_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    row.ok_or_else(|| AppError::unauthorized("SSO_CLIENT_UNKNOWN", "client_id tidak terdaftar."))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/sso/authorize",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    params(
+        ("client_id" = String, Query),
+        ("redirect_uri" = String, Query),
+        ("response_type" = String, Query),
+        ("code_challenge" = String, Query),
+        ("code_challenge_method" = Option<String>, Query),
+        ("scope" = Option<String>, Query),
+        ("state" = Option<String>, Query),
+        ("nonce" = Option<String>, Query),
+        ("response_mode" = Option<String>, Query),
+    ),
+    responses((status = 200, body = ApiResponse<AuthorizeDto>))
+)]
+pub async fn authorize(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<AuthorizeQuery>,
+) -> Result<Response, AppError> {
+    let redirect_response = match query.response_mode.as_deref() {
+        None => false,
+        Some("query") => true,
+        Some(_) => {
+            return Err(AppError::bad_request(
+                "SSO_RESPONSE_MODE_UNSUPPORTED",
+                "response_mode yang didukung: query.",
+            ));
+        }
+    };
+    if query.response_type != "code" {
+        return Err(AppError::bad_request(
+            "SSO_RESPONSE_TYPE_UNSUPPORTED",
+            "response_type harus code.",
+        ));
+    }
+    let method = query
+        .code_challenge_method
+        .as_deref()
+        .unwrap_or("S256")
+        .to_ascii_uppercase();
+    if method != "S256" && method != "PLAIN" {
+        return Err(AppError::bad_request(
+            "SSO_PKCE_METHOD_INVALID",
+            "code_challenge_method harus S256 atau plain.",
+        ));
+    }
+    // Panjang minimum RFC 7636 untuk challenge (43 karakter base64url).
+    if query.code_challenge.len() < 43 {
+        return Err(AppError::bad_request(
+            "SSO_PKCE_CHALLENGE_INVALID",
+            "code_challenge terlalu pendek (minimal 43 karakter).",
+        ));
+    }
+    let scope = require_scope_name(query.scope.as_deref().unwrap_or("openid profile"))?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let client = load_client(&state.pool, &query.client_id).await?;
+    if !client.is_active {
+        return Err(AppError::forbidden(
+            "SSO_CLIENT_INACTIVE",
+            None,
+            "Klien SSO tidak aktif.",
+        ));
+    }
+    if client.scope_type != scope_type.as_str() || client.scope_id != scope_id {
+        return Err(AppError::forbidden(
+            "SSO_CLIENT_SCOPE_MISMATCH",
+            None,
+            "Klien SSO milik ruang kerja lain.",
+        ));
+    }
+    if !redirect_allowed(&query.redirect_uri, &client.redirect_uris) {
+        return Err(AppError::bad_request(
+            "SSO_REDIRECT_NOT_REGISTERED",
+            "redirect_uri tidak terdaftar pada klien ini.",
+        ));
+    }
+
+    let now = Utc::now();
+    let code = format!("psso_code_{}", Uuid::new_v4().simple());
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // Satu sesi aktif per (pengguna, ruang kerja) dipakai ulang lintas domain,
+    // sehingga logout di satu domain mematikan token domain lain (T-241).
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM core_sso_sessions
+         WHERE user_id = $1 AND scope_type = $2 AND scope_id = $3
+           AND revoked_at IS NULL AND expires_at > NOW()
+         ORDER BY created_at DESC
+         LIMIT 1",
+    )
+    .bind(auth.user_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let session_id = match existing {
+        Some(id) => {
+            sqlx::query(
+                "UPDATE core_sso_sessions
+                 SET last_seen_at = NOW(), expires_at = $2, token_version = $3
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(now + Duration::days(SESSION_TTL_DAYS))
+            .bind(auth.token_version)
+            .execute(&mut *tx)
+            .await?;
+            id
+        }
+        None => {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO core_sso_sessions
+                 (id, scope_type, scope_id, user_id, session_hash, token_version, user_agent,
+                  ip_address, expires_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            )
+            .bind(id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(auth.user_id)
+            .bind(sha256_hex(&format!(
+                "{}|{}|{}",
+                auth.user_id,
+                scope_id,
+                Uuid::new_v4()
+            )))
+            .bind(auth.token_version)
+            .bind(auth.user_agent.as_deref())
+            .bind(auth.client_ip.as_deref())
+            .bind(now + Duration::days(SESSION_TTL_DAYS))
+            .execute(&mut *tx)
+            .await?;
+            id
+        }
+    };
+    sqlx::query(
+        "INSERT INTO core_sso_auth_codes
+         (id, scope_type, scope_id, client_id, session_id, user_id, code_hash, redirect_uri,
+          code_challenge, code_challenge_method, scope, nonce, authenticated_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&client.client_id)
+    .bind(session_id)
+    .bind(auth.user_id)
+    .bind(sha256_hex(&code))
+    .bind(&query.redirect_uri)
+    .bind(&query.code_challenge)
+    .bind(&method)
+    .bind(&scope)
+    .bind(query.nonce.as_deref())
+    .bind(now + Duration::seconds(AUTH_CODE_TTL_SECS))
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_sso_sessions",
+            entity_id: session_id,
+            action: "SSO_AUTHORIZATION_ISSUED",
+            before_state: None,
+            after_state: Some(json!({
+                "client_id": client.client_id,
+                "scope": scope,
+                "session_id": session_id,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let dto = AuthorizeDto {
+        code,
+        state: query.state,
+        redirect_uri: query.redirect_uri,
+        expires_in: AUTH_CODE_TTL_SECS,
+    };
+    if redirect_response {
+        // Hanya boleh mengarah ke URI terdaftar (sudah diperiksa di atas).
+        let mut location = dto.redirect_uri.clone();
+        location.push(if location.contains('?') { '&' } else { '?' });
+        location.push_str("code=");
+        location.push_str(&urlencode(&dto.code));
+        if let Some(state) = dto.state.as_deref() {
+            location.push_str("&state=");
+            location.push_str(&urlencode(state));
+        }
+        return Ok((StatusCode::FOUND, [(header::LOCATION, location)]).into_response());
+    }
+    Ok(Json(ApiResponse::new(dto)).into_response())
+}
+
+/// Persen-encoding minimal untuk nilai query di `Location` (RFC 3986 unreserved).
+pub(crate) fn urlencode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+fn basic_credentials(headers: &HeaderMap) -> Option<(String, String)> {
+    let value = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())?;
+    let encoded = value
+        .strip_prefix("Basic ")
+        .or_else(|| value.strip_prefix("basic "))?;
+    let decoded = URL_SAFE_NO_PAD.decode(encoded.trim()).ok()?;
+    let text = String::from_utf8(decoded).ok()?;
+    let (client_id, secret) = text.split_once(':')?;
+    Some((client_id.to_string(), secret.to_string()))
+}
+
+async fn authenticate_client(
+    pool: &PgPool,
+    client_id: &str,
+    secret: &str,
+) -> Result<ClientRow, AppError> {
+    let client = load_client(pool, client_id).await?;
+    match client.client_secret_hash.as_deref() {
+        Some(hash) => {
+            if secret.is_empty() {
+                return Err(AppError::unauthorized(
+                    "SSO_CLIENT_AUTH_REQUIRED",
+                    "Klien rahasia wajib mengirim client_secret.",
+                ));
+            }
+            if !crate::auth::verify_password(secret, hash) {
+                return Err(AppError::unauthorized(
+                    "SSO_CLIENT_SECRET_INVALID",
+                    "client_secret tidak sah.",
+                ));
+            }
+        }
+        // Klien publik (aplikasi mobile, T-243): PKCE S256 satu-satunya bukti.
+        None if secret.is_empty() => {}
+        None => {
+            return Err(AppError::unauthorized(
+                "SSO_CLIENT_SECRET_UNEXPECTED",
+                "Klien publik tidak memakai client_secret.",
+            ));
+        }
+    }
+    Ok(client)
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct CodeRow {
+    id: Uuid,
+    scope_type: String,
+    scope_id: Uuid,
+    session_id: Uuid,
+    user_id: Uuid,
+    redirect_uri: String,
+    code_challenge: String,
+    code_challenge_method: String,
+    scope: String,
+    nonce: Option<String>,
+    authenticated_at: DateTime<Utc>,
+    expires_at: DateTime<Utc>,
+    consumed_at: Option<DateTime<Utc>>,
+}
+
+/// Validasi kode otorisasi (klien, redirect, PKCE) lalu menandainya terpakai.
+/// Penanda konsumsi bersyarat `consumed_at IS NULL` membuat dua permintaan
+/// paralel tidak sama-sama berhasil.
+async fn consume_code(
+    tx: &mut sqlx::PgTransaction<'_>,
+    client: &ClientRow,
+    code: &str,
+    redirect_uri: &str,
+    code_verifier: &str,
+) -> Result<CodeRow, AppError> {
+    let row: Option<CodeRow> = sqlx::query_as(
+        "SELECT c.id, c.scope_type, c.scope_id, c.session_id, c.user_id, c.redirect_uri,
+                c.code_challenge, c.code_challenge_method, c.scope, c.nonce,
+                c.authenticated_at, c.expires_at, c.consumed_at
+         FROM core_sso_auth_codes c
+         WHERE c.code_hash = $1 AND c.client_id = $2",
+    )
+    .bind(sha256_hex(code))
+    .bind(&client.client_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(AppError::unauthorized(
+            "SSO_CODE_INVALID",
+            "Kode otorisasi tidak sah.",
+        ));
+    };
+    if row.consumed_at.is_some() || row.expires_at <= Utc::now() {
+        return Err(AppError::unauthorized(
+            "SSO_CODE_EXPIRED",
+            "Kode otorisasi sudah dipakai atau kedaluwarsa.",
+        ));
+    }
+    if row.redirect_uri != redirect_uri {
+        return Err(AppError::bad_request(
+            "SSO_REDIRECT_MISMATCH",
+            "redirect_uri tidak sama dengan saat otorisasi.",
+        ));
+    }
+    if client.client_secret_hash.is_none() && row.code_challenge_method != "S256" {
+        return Err(AppError::bad_request(
+            "SSO_PKCE_METHOD_INVALID",
+            "Klien publik wajib memakai PKCE S256.",
+        ));
+    }
+    if !pkce_matches(
+        code_verifier,
+        &row.code_challenge,
+        &row.code_challenge_method,
+    ) {
+        return Err(AppError::unauthorized(
+            "SSO_PKCE_INVALID",
+            "code_verifier tidak cocok dengan code_challenge.",
+        ));
+    }
+    let consumed = sqlx::query(
+        "UPDATE core_sso_auth_codes SET consumed_at = NOW()
+         WHERE id = $1 AND consumed_at IS NULL",
+    )
+    .bind(row.id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if consumed != 1 {
+        return Err(AppError::unauthorized(
+            "SSO_CODE_EXPIRED",
+            "Kode otorisasi sudah dipakai.",
+        ));
+    }
+    Ok(row)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/public/sso/token",
+    tag = "SSO",
+    request_body = TokenRequest,
+    responses((status = 200, body = ApiResponse<TokenResponseDto>))
+)]
+pub async fn token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(payload): Form<TokenRequest>,
+) -> Result<Json<ApiResponse<TokenResponseDto>>, AppError> {
+    if payload.grant_type != "authorization_code" {
+        // shortcut: hanya Authorization Code yang didukung; tambahkan refresh_token
+        // saat klien mobile butuh sesi panjang tanpa login ulang (T-241/T-243).
+        return Err(AppError::bad_request(
+            "SSO_GRANT_UNSUPPORTED",
+            "grant_type yang didukung: authorization_code.",
+        ));
+    }
+    let (client_id, secret) = match basic_credentials(&headers) {
+        Some(credentials) => credentials,
+        None => (
+            payload.client_id.clone().unwrap_or_default(),
+            payload.client_secret.clone().unwrap_or_default(),
+        ),
+    };
+    if client_id.is_empty() {
+        return Err(AppError::unauthorized(
+            "SSO_CLIENT_AUTH_REQUIRED",
+            "Klien wajib mengirim client_id.",
+        ));
+    }
+    let client = authenticate_client(&state.pool, &client_id, &secret).await?;
+
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let row = consume_code(
+        &mut tx,
+        &client,
+        &payload.code,
+        &payload.redirect_uri,
+        &payload.code_verifier,
+    )
+    .await?;
+
+    let material = signing_material(&state.config)?;
+    let now = Utc::now();
+    let issuer = issuer(&state.config);
+    let user_name: Option<String> =
+        sqlx::query_scalar("SELECT full_name FROM core_users WHERE id = $1")
+            .bind(row.user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+
+    let id_claims = json!({
+        "iss": issuer,
+        "sub": row.user_id,
+        "aud": client.audience,
+        "exp": (now + Duration::seconds(TOKEN_TTL_SECS)).timestamp(),
+        "iat": now.timestamp(),
+        "auth_time": row.authenticated_at.timestamp(),
+        "nonce": row.nonce,
+        "sid": row.session_id,
+        "name": user_name,
+        "scope": row.scope,
+    });
+    let mut header = Header::new(Algorithm::EdDSA);
+    header.kid = Some(material.kid.clone());
+    let id_token = encode(&header, &id_claims, &material.encoding)
+        .map_err(|e| AppError::Internal(format!("gagal menandatangani id_token: {e}")))?;
+    let access_claims = json!({
+        "iss": issuer,
+        "sub": row.user_id,
+        "aud": client.audience,
+        "exp": (now + Duration::seconds(TOKEN_TTL_SECS)).timestamp(),
+        "iat": now.timestamp(),
+        "auth_time": row.authenticated_at.timestamp(),
+        "sid": row.session_id,
+        "scope": row.scope,
+        "token_type": "access",
+    });
+    let access_token = encode(&header, &access_claims, &material.encoding)
+        .map_err(|e| AppError::Internal(format!("gagal menandatangani access token: {e}")))?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(row.user_id),
+            foundation_id: (row.scope_type == "FOUNDATION").then_some(row.scope_id),
+            institution_id: (row.scope_type == "INSTITUTION").then_some(row.scope_id),
+            entity_table: "core_sso_sessions",
+            entity_id: row.session_id,
+            action: "SSO_TOKEN_ISSUED",
+            before_state: None,
+            after_state: Some(json!({
+                "client_id": client.client_id,
+                "scope": row.scope,
+                "aud": client.audience,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(TokenResponseDto {
+        access_token,
+        id_token,
+        token_type: "Bearer".to_string(),
+        expires_in: TOKEN_TTL_SECS,
+        scope: row.scope,
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SessionExchangeRequest {
+    pub client_id: String,
+    pub code: String,
+    pub redirect_uri: String,
+    pub code_verifier: String,
+}
+
+/// T-243: aplikasi mobile menukar kode SSO (PKCE S256) menjadi sesi platform
+/// biasa — access token 15 menit + refresh token 30 hari — sehingga API modul
+/// tetap memakai token platform, bukan token `aud` modul.
+#[utoipa::path(
+    post,
+    path = "/api/v1/public/sso/session",
+    tag = "SSO",
+    request_body = SessionExchangeRequest,
+    responses((status = 200, body = ApiResponse<crate::auth::AuthTokenResponse>))
+)]
+pub async fn exchange_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<SessionExchangeRequest>,
+) -> Result<Json<ApiResponse<crate::auth::AuthTokenResponse>>, AppError> {
+    let client = load_client(&state.pool, &payload.client_id).await?;
+    if !client.is_active {
+        return Err(AppError::forbidden(
+            "SSO_CLIENT_INACTIVE",
+            None,
+            "Klien SSO tidak aktif.",
+        ));
+    }
+    if client.client_secret_hash.is_some() {
+        return Err(AppError::forbidden(
+            "SSO_CLIENT_NOT_PUBLIC",
+            None,
+            "Penukaran sesi hanya untuk klien publik (aplikasi mobile).",
+        ));
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let row = consume_code(
+        &mut tx,
+        &client,
+        &payload.code,
+        &payload.redirect_uri,
+        &payload.code_verifier,
+    )
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(row.user_id),
+            foundation_id: (row.scope_type == "FOUNDATION").then_some(row.scope_id),
+            institution_id: (row.scope_type == "INSTITUTION").then_some(row.scope_id),
+            entity_table: "core_sso_sessions",
+            entity_id: row.session_id,
+            action: "SSO_SESSION_EXCHANGED",
+            before_state: None,
+            after_state: Some(json!({ "client_id": client.client_id })),
+            ip_address: headers
+                .get("x-forwarded-for")
+                .and_then(|value| value.to_str().ok()),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let session = crate::auth::issue_session(&state, &headers, row.user_id).await?;
+    Ok(Json(ApiResponse::new(session)))
+}
+
+/// Klaim access token yang sudah diverifikasi.
+#[derive(Debug, Serialize)]
+pub struct AccessClaims {
+    pub sub: Uuid,
+    pub aud: String,
+    pub sid: Uuid,
+    pub scope: String,
+    pub auth_time: i64,
+}
+
+/// Verifikasi tanda tangan + `aud`. Modul memanggil ini dengan `client_id`-nya
+/// sendiri sehingga token modul A tidak berlaku di modul B (T-240).
+pub fn verify_access_token(
+    config: &crate::config::AppConfig,
+    token: &str,
+    expected_audience: Option<&str>,
+) -> Result<AccessClaims, AppError> {
+    let material = signing_material(config)?;
+    let mut validation = Validation::new(Algorithm::EdDSA);
+    validation.set_issuer(&[issuer(config)]);
+    match expected_audience {
+        Some(audience) => validation.set_audience(&[audience]),
+        // Userinfo tidak tahu klien pemanggil; `aud` tetap dikembalikan apa adanya.
+        None => validation.validate_aud = false,
+    }
+    let data =
+        decode::<Value>(token, &decoding_key(&material.public_raw), &validation).map_err(|_| {
+            AppError::unauthorized(
+                "SSO_TOKEN_INVALID",
+                "Access token tidak sah atau kedaluwarsa.",
+            )
+        })?;
+    let claims = data.claims;
+    Ok(AccessClaims {
+        sub: claims
+            .get("sub")
+            .and_then(Value::as_str)
+            .and_then(|value| Uuid::parse_str(value).ok())
+            .ok_or_else(|| AppError::unauthorized("SSO_TOKEN_INVALID", "sub tidak sah."))?,
+        aud: claims
+            .get("aud")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        sid: claims
+            .get("sid")
+            .and_then(Value::as_str)
+            .and_then(|value| Uuid::parse_str(value).ok())
+            .ok_or_else(|| AppError::unauthorized("SSO_TOKEN_INVALID", "sid tidak sah."))?,
+        scope: claims
+            .get("scope")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        auth_time: claims
+            .get("auth_time")
+            .and_then(Value::as_i64)
+            .unwrap_or_default(),
+    })
+}
+
+async fn session_revoked(pool: &PgPool, session_id: Uuid) -> Result<bool, AppError> {
+    let mut tx = crate::db::begin_system_tx(pool).await?;
+    let revoked: Option<Option<DateTime<Utc>>> =
+        sqlx::query_scalar("SELECT revoked_at FROM core_sso_sessions WHERE id = $1")
+            .bind(session_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    Ok(matches!(revoked, None | Some(Some(_))))
+}
+
+fn bearer(headers: &HeaderMap) -> Result<&str, AppError> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| {
+            value
+                .strip_prefix("Bearer ")
+                .or_else(|| value.strip_prefix("bearer "))
+        })
+        .ok_or_else(|| AppError::unauthorized("SSO_TOKEN_REQUIRED", "Access token wajib dikirim."))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/userinfo",
+    tag = "SSO",
+    params(("authorization" = String, Header, description = "Bearer access token")),
+    responses((status = 200, body = ApiResponse<UserInfoDto>))
+)]
+pub async fn userinfo(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ApiResponse<UserInfoDto>>, AppError> {
+    let claims = verify_access_token(&state.config, bearer(&headers)?, None)?;
+    if session_revoked(&state.pool, claims.sid).await? {
+        return Err(AppError::unauthorized(
+            "SSO_SESSION_REVOKED",
+            "Sesi sudah berakhir; login ulang.",
+        ));
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    #[derive(sqlx::FromRow)]
+    struct UserInfoRow {
+        full_name: String,
+        institution_id: Option<Uuid>,
+        foundation_id: Option<Uuid>,
+        parent_foundation: Option<Uuid>,
+        role_code: Option<String>,
+    }
+    let row: Option<UserInfoRow> = sqlx::query_as(
+        "SELECT u.full_name,
+                    CASE WHEN s.scope_type = 'INSTITUTION' THEN s.scope_id END AS institution_id,
+                    CASE WHEN s.scope_type = 'FOUNDATION' THEN s.scope_id END AS foundation_id,
+                    (SELECT i.foundation_id FROM core_institutions i
+                      WHERE i.id = s.scope_id AND s.scope_type = 'INSTITUTION') AS parent_foundation,
+                    (SELECT m.role_code FROM core_context_memberships m
+                      WHERE m.user_id = u.id AND m.is_active
+                        AND ((m.foundation_id = s.scope_id AND s.scope_type = 'FOUNDATION')
+                          OR (m.institution_id = s.scope_id AND s.scope_type = 'INSTITUTION'))
+                      ORDER BY m.created_at
+                      LIMIT 1) AS role_code
+             FROM core_users u
+             JOIN core_sso_sessions s ON s.id = $2 AND s.user_id = u.id
+             WHERE u.id = $1",
+    )
+    .bind(claims.sub)
+    .bind(claims.sid)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let Some(row) = row else {
+        return Err(AppError::unauthorized(
+            "SSO_USER_UNKNOWN",
+            "Pengguna tidak ditemukan.",
+        ));
+    };
+    Ok(Json(ApiResponse::new(UserInfoDto {
+        sub: claims.sub.to_string(),
+        aud: claims.aud,
+        name: Some(row.full_name),
+        role_code: row.role_code,
+        foundation_id: row.foundation_id.or(row.parent_foundation),
+        institution_id: row.institution_id,
+        scope: claims.scope,
+        auth_time: claims.auth_time,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/sso/logout",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    request_body = LogoutRequest,
+    responses((status = 200, body = ApiResponse<LogoutDto>))
+)]
+pub async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<LogoutRequest>,
+) -> Result<Json<ApiResponse<LogoutDto>>, AppError> {
+    let claims = verify_access_token(&state.config, &payload.id_token_hint, None)?;
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let revoked = sqlx::query(
+        "UPDATE core_sso_sessions SET revoked_at = NOW()
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(claims.sid)
+    .bind(claims.sub)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(claims.sub),
+            foundation_id: None,
+            institution_id: None,
+            entity_table: "core_sso_sessions",
+            entity_id: claims.sid,
+            action: "SSO_SESSION_REVOKED",
+            before_state: None,
+            after_state: Some(json!({ "aud": claims.aud, "revoked": revoked == 1 })),
+            ip_address: headers
+                .get("x-forwarded-for")
+                .and_then(|value| value.to_str().ok()),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(LogoutDto {
+        revoked: revoked == 1,
+    })))
+}
+
+// ------------------------------------------------ IdP eksternal (T-242)
+
+/// Masa berlaku `state` OAuth upstream dan tiket login sekali pakai.
+const UPSTREAM_STATE_TTL_SECS: i64 = 600;
+const LOGIN_TICKET_TTL_SECS: i64 = 120;
+
+/// (id, user_id, consumed_at, expires_at) tiket login.
+type TicketRow = (Uuid, Uuid, Option<DateTime<Utc>>, DateTime<Utc>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Upstream {
+    Google,
+    Microsoft,
+}
+
+impl Upstream {
+    fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_uppercase().as_str() {
+            "GOOGLE" => Some(Self::Google),
+            "MICROSOFT" => Some(Self::Microsoft),
+            _ => None,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Google => "GOOGLE",
+            Self::Microsoft => "MICROSOFT",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Google => "Google Workspace",
+            Self::Microsoft => "Microsoft Entra",
+        }
+    }
+
+    /// (authorize, token, jwks). `EDUTREN_SSO_UPSTREAM_BASE_URL` mengalihkan
+    /// ketiganya ke satu server uji sehingga CI bisa berjalan tanpa internet.
+    fn endpoints(self, config: &crate::config::AppConfig) -> (String, String, String) {
+        if let Some(base) = config.sso_upstream_base_url.as_deref() {
+            let base = base.trim_end_matches('/');
+            let slug = self.code().to_ascii_lowercase();
+            return (
+                format!("{base}/{slug}/authorize"),
+                format!("{base}/{slug}/token"),
+                format!("{base}/{slug}/jwks"),
+            );
+        }
+        let tenant = config.sso_microsoft_tenant.as_str();
+        match self {
+            Self::Google => (
+                "https://accounts.google.com/o/oauth2/v2/auth".to_string(),
+                "https://oauth2.googleapis.com/token".to_string(),
+                "https://www.googleapis.com/oauth2/v3/certs".to_string(),
+            ),
+            Self::Microsoft => (
+                format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"),
+                format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"),
+                format!("https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys"),
+            ),
+        }
+    }
+
+    /// `iss` yang diharapkan. Microsoft memakai ID tenant di dalam `iss`, jadi
+    /// hanya Google yang bisa dicocokkan persis saat tenant = `common`.
+    fn expected_issuer(self, config: &crate::config::AppConfig) -> Option<String> {
+        if let Some(base) = config.sso_upstream_base_url.as_deref() {
+            return Some(format!(
+                "{}/{}",
+                base.trim_end_matches('/'),
+                self.code().to_ascii_lowercase()
+            ));
+        }
+        match self {
+            Self::Google => Some("https://accounts.google.com".to_string()),
+            Self::Microsoft
+                if config.sso_microsoft_tenant != "common"
+                    && config.sso_microsoft_tenant != "organizations" =>
+            {
+                Some(format!(
+                    "https://login.microsoftonline.com/{}/v2.0",
+                    config.sso_microsoft_tenant
+                ))
+            }
+            Self::Microsoft => None,
+        }
+    }
+}
+
+fn upstream_redirect_uri(config: &crate::config::AppConfig, provider: Upstream) -> String {
+    format!(
+        "{}/api/v1/public/sso/upstream/{}/callback",
+        issuer(config),
+        provider.code().to_ascii_lowercase()
+    )
+}
+
+#[derive(Debug, Clone)]
+struct UpstreamCredentials {
+    client_id: String,
+    client_secret: String,
+}
+
+fn upstream_credentials(
+    config: &crate::config::AppConfig,
+    provider: Upstream,
+) -> Option<UpstreamCredentials> {
+    let (id, secret) = match provider {
+        Upstream::Google => (
+            config.sso_google_client_id.clone(),
+            config.sso_google_client_secret.clone(),
+        ),
+        Upstream::Microsoft => (
+            config.sso_microsoft_client_id.clone(),
+            config.sso_microsoft_client_secret.clone(),
+        ),
+    };
+    match (id, secret) {
+        (Some(client_id), Some(client_secret))
+            if !client_id.trim().is_empty() && !client_secret.trim().is_empty() =>
+        {
+            Some(UpstreamCredentials {
+                client_id,
+                client_secret,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// `state` ditandatangani HS256 dengan rahasia JWT internal: cukup untuk
+/// membuktikan callback berasal dari permintaan `start` kita sendiri selama
+/// 10 menit, tanpa tabel tambahan.
+#[derive(Debug, Serialize, Deserialize)]
+struct UpstreamState {
+    provider: String,
+    scope_type: String,
+    scope_id: Uuid,
+    nonce: String,
+    exp: i64,
+}
+
+fn sign_upstream_state(
+    config: &crate::config::AppConfig,
+    state: &UpstreamState,
+) -> Result<String, AppError> {
+    let header = Header::new(Algorithm::HS256);
+    encode(
+        &header,
+        state,
+        &EncodingKey::from_secret(config.jwt_access_secret.as_bytes()),
+    )
+    .map_err(|e| AppError::Internal(format!("gagal menandatangani state SSO: {e}")))
+}
+
+fn verify_upstream_state(
+    config: &crate::config::AppConfig,
+    token: &str,
+) -> Result<UpstreamState, AppError> {
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.validate_exp = false;
+    let data = decode::<UpstreamState>(
+        token,
+        &DecodingKey::from_secret(config.jwt_access_secret.as_bytes()),
+        &validation,
+    )
+    .map_err(|_| {
+        AppError::bad_request("SSO_STATE_INVALID", "state SSO tidak sah atau kedaluwarsa.")
+    })?;
+    if data.claims.exp <= Utc::now().timestamp() {
+        return Err(AppError::bad_request(
+            "SSO_STATE_INVALID",
+            "state SSO sudah kedaluwarsa; ulangi login.",
+        ));
+    }
+    Ok(data.claims)
+}
+
+fn email_domain_allowed(email: &str, allowed: &[String]) -> bool {
+    if allowed.is_empty() {
+        return true;
+    }
+    let Some((_, domain)) = email.rsplit_once('@') else {
+        return false;
+    };
+    let domain = domain.trim().to_ascii_lowercase();
+    allowed
+        .iter()
+        .any(|item| item.trim().trim_start_matches('@').to_ascii_lowercase() == domain)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UpstreamProviderDto {
+    pub provider: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UpstreamStartDto {
+    pub authorize_url: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UpstreamPolicyDto {
+    pub provider: String,
+    pub allowed_domains: Vec<String>,
+    pub auto_provision: bool,
+    pub is_enabled: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpstreamPolicyRequest {
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
+    #[serde(default)]
+    pub auto_provision: bool,
+    #[serde(default = "default_true")]
+    pub is_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpstreamRedeemRequest {
+    pub ticket: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpstreamHostQuery {
+    pub host: Option<String>,
+}
+
+/// Ruang kerja pemilik Host dari binding domain terverifikasi.
+async fn scope_from_host(state: &AppState, host: Option<&str>) -> Result<(String, Uuid), AppError> {
+    let host = host
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::bad_request("SSO_HOST_REQUIRED", "Parameter host wajib diisi."))?;
+    let binding = crate::domains::resolve(state, host, "/")
+        .await?
+        .ok_or_else(|| {
+            AppError::not_found(
+                "SSO_HOST_UNKNOWN",
+                "Host ini belum terhubung ke ruang kerja mana pun.",
+            )
+        })?;
+    Ok((binding.scope_type, binding.scope_id))
+}
+
+/// Provider yang aktif untuk ruang kerja pemilik Host (untuk tombol login).
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/upstreams",
+    tag = "SSO",
+    params(("host" = Option<String>, Query, description = "Host halaman login")),
+    responses((status = 200, body = ApiResponse<Vec<UpstreamProviderDto>>))
+)]
+pub async fn upstream_providers(
+    State(state): State<AppState>,
+    Query(query): Query<UpstreamHostQuery>,
+) -> Result<Json<ApiResponse<Vec<UpstreamProviderDto>>>, AppError> {
+    let Ok((scope_type, scope_id)) = scope_from_host(&state, query.host.as_deref()).await else {
+        // Host belum dikenal: tidak ada tombol, bukan galat untuk halaman login.
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    };
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let providers: Vec<String> = sqlx::query_scalar(
+        "SELECT provider FROM core_sso_upstream_policies
+         WHERE scope_type = $1 AND scope_id = $2 AND is_enabled
+         ORDER BY provider",
+    )
+    .bind(&scope_type)
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let list = providers
+        .into_iter()
+        .filter_map(|code| Upstream::parse(&code))
+        .filter(|provider| upstream_credentials(&state.config, *provider).is_some())
+        .map(|provider| UpstreamProviderDto {
+            provider: provider.code().to_string(),
+            label: provider.label().to_string(),
+        })
+        .collect();
+    Ok(Json(ApiResponse::new(list)))
+}
+
+/// Mulai login upstream: kembalikan URL otorisasi penyedia.
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/upstream/{provider}/start",
+    tag = "SSO",
+    params(
+        ("provider" = String, Path, description = "google atau microsoft"),
+        ("host" = Option<String>, Query, description = "Host halaman login")
+    ),
+    responses((status = 200, body = ApiResponse<UpstreamStartDto>))
+)]
+pub async fn upstream_start(
+    State(state): State<AppState>,
+    axum::extract::Path(provider): axum::extract::Path<String>,
+    Query(query): Query<UpstreamHostQuery>,
+) -> Result<Json<ApiResponse<UpstreamStartDto>>, AppError> {
+    let provider = Upstream::parse(&provider)
+        .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
+    let credentials = upstream_credentials(&state.config, provider).ok_or_else(|| {
+        AppError::bad_request(
+            "SSO_PROVIDER_NOT_CONFIGURED",
+            "Kredensial OAuth provider ini belum diisi operator.",
+        )
+    })?;
+    let (scope_type, scope_id) = scope_from_host(&state, query.host.as_deref()).await?;
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let enabled: Option<bool> = sqlx::query_scalar(
+        "SELECT is_enabled FROM core_sso_upstream_policies
+         WHERE scope_type = $1 AND scope_id = $2 AND provider = $3",
+    )
+    .bind(&scope_type)
+    .bind(scope_id)
+    .bind(provider.code())
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if enabled != Some(true) {
+        return Err(AppError::forbidden(
+            "SSO_PROVIDER_DISABLED",
+            None,
+            "Provider ini tidak diaktifkan untuk ruang kerja tersebut.",
+        ));
+    }
+
+    let state_token = sign_upstream_state(
+        &state.config,
+        &UpstreamState {
+            provider: provider.code().to_string(),
+            scope_type,
+            scope_id,
+            nonce: Uuid::new_v4().simple().to_string(),
+            exp: (Utc::now() + Duration::seconds(UPSTREAM_STATE_TTL_SECS)).timestamp(),
+        },
+    )?;
+    let (authorize_url, _, _) = provider.endpoints(&state.config);
+    let mut url = format!(
+        "{}?client_id={}&redirect_uri={}&response_type=code&response_mode=query&scope={}&state={}",
+        authorize_url,
+        urlencode(&credentials.client_id),
+        urlencode(&upstream_redirect_uri(&state.config, provider)),
+        urlencode("openid email profile"),
+        urlencode(&state_token),
+    );
+    if provider == Upstream::Microsoft {
+        url.push_str("&prompt=select_account");
+    } else {
+        url.push_str("&access_type=online&prompt=select_account");
+    }
+    Ok(Json(ApiResponse::new(UpstreamStartDto {
+        authorize_url: url,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct UpstreamIdTokenClaims {
+    email: Option<String>,
+    preferred_username: Option<String>,
+    email_verified: Option<Value>,
+    name: Option<String>,
+}
+
+fn claim_true(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::String(text)) => text == "true",
+        _ => false,
+    }
+}
+
+/// Verifikasi `id_token` dengan JWKS penyedia (RS256).
+async fn verify_upstream_id_token(
+    config: &crate::config::AppConfig,
+    provider: Upstream,
+    client_id: &str,
+    id_token: &str,
+) -> Result<UpstreamIdTokenClaims, AppError> {
+    let (_, _, jwks_url) = provider.endpoints(config);
+    let jwks: Value = reqwest::Client::new()
+        .get(jwks_url)
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("JWKS provider tidak dapat diambil: {e}")))?
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("JWKS provider tidak sah: {e}")))?;
+    let header = jsonwebtoken::decode_header(id_token)
+        .map_err(|_| AppError::unauthorized("SSO_UPSTREAM_TOKEN_INVALID", "id_token tidak sah."))?;
+    let kid = header.kid.unwrap_or_default();
+    let key = jwks
+        .get("keys")
+        .and_then(Value::as_array)
+        .and_then(|keys| {
+            keys.iter()
+                .find(|key| key.get("kid").and_then(Value::as_str) == Some(kid.as_str()))
+        })
+        .ok_or_else(|| {
+            AppError::unauthorized(
+                "SSO_UPSTREAM_TOKEN_INVALID",
+                "Kunci penanda tangan id_token tidak ditemukan.",
+            )
+        })?;
+    let jwk: jsonwebtoken::jwk::Jwk = serde_json::from_value(key.clone()).map_err(|_| {
+        AppError::unauthorized("SSO_UPSTREAM_TOKEN_INVALID", "Kunci JWKS tidak sah.")
+    })?;
+    let decoding = DecodingKey::from_jwk(&jwk).map_err(|_| {
+        AppError::unauthorized("SSO_UPSTREAM_TOKEN_INVALID", "Kunci JWKS tidak sah.")
+    })?;
+    let mut validation = Validation::new(header.alg);
+    validation.set_audience(&[client_id]);
+    if let Some(expected) = provider.expected_issuer(config) {
+        validation.set_issuer(&[expected]);
+    }
+    let claims = decode::<UpstreamIdTokenClaims>(id_token, &decoding, &validation)
+        .map_err(|_| {
+            AppError::unauthorized(
+                "SSO_UPSTREAM_TOKEN_INVALID",
+                "id_token tidak sah atau aud/iss tidak cocok.",
+            )
+        })?
+        .claims;
+    Ok(claims)
+}
+
+/// Callback browser dari penyedia: tukar kode, verifikasi identitas, lalu
+/// alihkan ke halaman login dengan tiket sekali pakai.
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/upstream/{provider}/callback",
+    tag = "SSO",
+    params(("provider" = String, Path, description = "google atau microsoft")),
+    responses((status = 302, description = "Alihkan ke halaman login dengan tiket"))
+)]
+pub async fn upstream_callback(
+    State(state): State<AppState>,
+    axum::extract::Path(provider): axum::extract::Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Response, AppError> {
+    let provider = Upstream::parse(&provider)
+        .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
+    let credentials = upstream_credentials(&state.config, provider).ok_or_else(|| {
+        AppError::bad_request(
+            "SSO_PROVIDER_NOT_CONFIGURED",
+            "Kredensial OAuth provider ini belum diisi operator.",
+        )
+    })?;
+    let state_token = query.get("state").cloned().unwrap_or_default();
+    let code = query.get("code").cloned().unwrap_or_default();
+    if code.is_empty() {
+        return Err(AppError::bad_request(
+            "SSO_UPSTREAM_CODE_MISSING",
+            "Penyedia tidak mengirim kode otorisasi.",
+        ));
+    }
+    let previous = verify_upstream_state(&state.config, &state_token)?;
+    if previous.provider != provider.code() {
+        return Err(AppError::bad_request(
+            "SSO_STATE_INVALID",
+            "state SSO milik provider lain.",
+        ));
+    }
+
+    let (_, token_url, _) = provider.endpoints(&state.config);
+    let token_response = reqwest::Client::new()
+        .post(token_url)
+        .form(&[
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            (
+                "redirect_uri",
+                &upstream_redirect_uri(&state.config, provider),
+            ),
+            ("client_id", credentials.client_id.as_str()),
+            ("client_secret", credentials.client_secret.as_str()),
+        ])
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("token provider gagal: {e}")))?;
+    let token_body: Value = token_response
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("balasan token provider tidak sah: {e}")))?;
+    let id_token = token_body
+        .get("id_token")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            AppError::unauthorized(
+                "SSO_UPSTREAM_TOKEN_INVALID",
+                "Penyedia tidak mengembalikan id_token.",
+            )
+        })?;
+    let claims =
+        verify_upstream_id_token(&state.config, provider, &credentials.client_id, id_token).await?;
+    let email = claims
+        .email
+        .or(claims.preferred_username)
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| value.contains('@'))
+        .ok_or_else(|| {
+            AppError::unauthorized(
+                "SSO_UPSTREAM_EMAIL_MISSING",
+                "Penyedia tidak memberikan email pengguna.",
+            )
+        })?;
+    // Bukti kepemilikan email: klaim `email_verified` harus true.
+    if !claim_true(claims.email_verified.as_ref()) {
+        return Err(AppError::unauthorized(
+            "SSO_UPSTREAM_EMAIL_UNVERIFIED",
+            "Email dari penyedia belum terverifikasi.",
+        ));
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let policy: Option<(Vec<String>, bool)> = sqlx::query_as(
+        "SELECT allowed_domains, auto_provision FROM core_sso_upstream_policies
+         WHERE scope_type = $1 AND scope_id = $2 AND provider = $3 AND is_enabled",
+    )
+    .bind(&previous.scope_type)
+    .bind(previous.scope_id)
+    .bind(provider.code())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((allowed_domains, auto_provision)) = policy else {
+        return Err(AppError::forbidden(
+            "SSO_PROVIDER_DISABLED",
+            None,
+            "Provider ini tidak diaktifkan untuk ruang kerja tersebut.",
+        ));
+    };
+    if !email_domain_allowed(&email, &allowed_domains) {
+        return Err(AppError::forbidden(
+            "SSO_UPSTREAM_DOMAIN_DENIED",
+            None,
+            "Domain email ini tidak diizinkan masuk ke ruang kerja tersebut.",
+        ));
+    }
+    let existing: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM core_users WHERE email = $1 AND is_active")
+            .bind(&email)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let user_id = match existing {
+        Some(id) => id,
+        None if auto_provision => {
+            let id = Uuid::now_v7();
+            let password = crate::auth::hash_password(&Uuid::new_v4().simple().to_string())?;
+            sqlx::query(
+                "INSERT INTO core_users (id, email, full_name, password_hash)
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(id)
+            .bind(&email)
+            .bind(claims.name.clone().unwrap_or_else(|| email.clone()))
+            .bind(password)
+            .execute(&mut *tx)
+            .await?;
+            id
+        }
+        None => {
+            return Err(AppError::forbidden(
+                "SSO_UPSTREAM_ACCOUNT_UNKNOWN",
+                None,
+                "Akun Edutren dengan email tersebut belum ada; hubungi admin sekolah.",
+            ));
+        }
+    };
+    let ticket = format!("ptkt_{}", Uuid::new_v4().simple());
+    sqlx::query(
+        "INSERT INTO core_sso_login_tickets
+         (id, scope_type, scope_id, provider, user_id, ticket_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(&previous.scope_type)
+    .bind(previous.scope_id)
+    .bind(provider.code())
+    .bind(user_id)
+    .bind(sha256_hex(&ticket))
+    .bind(Utc::now() + Duration::seconds(LOGIN_TICKET_TTL_SECS))
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(user_id),
+            foundation_id: (previous.scope_type == "FOUNDATION").then_some(previous.scope_id),
+            institution_id: (previous.scope_type == "INSTITUTION").then_some(previous.scope_id),
+            entity_table: "core_users",
+            entity_id: user_id,
+            action: "SSO_UPSTREAM_LOGIN",
+            before_state: None,
+            after_state: Some(json!({
+                "provider": provider.code(),
+                "email": email,
+                "auto_provision": existing.is_none(),
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let location = format!(
+        "{}/login?sso=1&ticket={}",
+        issuer(&state.config),
+        urlencode(&ticket)
+    );
+    Ok((StatusCode::FOUND, [(header::LOCATION, location)]).into_response())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/sso/upstreams",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Vec<UpstreamPolicyDto>>))
+)]
+pub async fn list_upstream_policies(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<UpstreamPolicyDto>>>, AppError> {
+    ensure_admin(&auth)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows: Vec<(String, Vec<String>, bool, bool)> = sqlx::query_as(
+        "SELECT provider, allowed_domains, auto_provision, is_enabled
+         FROM core_sso_upstream_policies
+         WHERE scope_type = $1 AND scope_id = $2
+         ORDER BY provider",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(
+        rows.into_iter()
+            .map(
+                |(provider, allowed_domains, auto_provision, is_enabled)| UpstreamPolicyDto {
+                    provider,
+                    allowed_domains,
+                    auto_provision,
+                    is_enabled,
+                },
+            )
+            .collect(),
+    )))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/sso/upstreams/{provider}",
+    tag = "SSO",
+    security(("bearer_auth" = [])),
+    params(("provider" = String, Path, description = "GOOGLE atau MICROSOFT")),
+    request_body = UpstreamPolicyRequest,
+    responses((status = 200, body = ApiResponse<UpstreamPolicyDto>))
+)]
+pub async fn upsert_upstream_policy(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    axum::extract::Path(provider): axum::extract::Path<String>,
+    Json(payload): Json<UpstreamPolicyRequest>,
+) -> Result<Json<ApiResponse<UpstreamPolicyDto>>, AppError> {
+    ensure_admin(&auth)?;
+    let provider = Upstream::parse(&provider)
+        .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    // Domain dinormalkan: buang `@` di depan, huruf kecil.
+    let domains: Vec<String> = payload
+        .allowed_domains
+        .iter()
+        .map(|domain| domain.trim().trim_start_matches('@').to_ascii_lowercase())
+        .filter(|domain| !domain.is_empty())
+        .collect();
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO core_sso_upstream_policies
+         (id, scope_type, scope_id, provider, allowed_domains, auto_provision, is_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (scope_type, scope_id, provider) DO UPDATE
+         SET allowed_domains = EXCLUDED.allowed_domains,
+             auto_provision = EXCLUDED.auto_provision,
+             is_enabled = EXCLUDED.is_enabled,
+             updated_at = NOW()",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(provider.code())
+    .bind(&domains)
+    .bind(payload.auto_provision)
+    .bind(payload.is_enabled)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_sso_upstream_policies",
+            entity_id: id,
+            action: "SSO_UPSTREAM_POLICY_UPDATED",
+            before_state: None,
+            after_state: Some(json!({
+                "provider": provider.code(),
+                "allowed_domains": domains,
+                "auto_provision": payload.auto_provision,
+                "is_enabled": payload.is_enabled,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(UpstreamPolicyDto {
+        provider: provider.code().to_string(),
+        allowed_domains: domains,
+        auto_provision: payload.auto_provision,
+        is_enabled: payload.is_enabled,
+    })))
+}
+
+/// Tukar tiket login sekali pakai (dari callback upstream) menjadi sesi
+/// platform. Tiket hanya hidup 2 menit dan mati setelah dipakai.
+#[utoipa::path(
+    post,
+    path = "/api/v1/public/sso/upstreams/redeem",
+    tag = "SSO",
+    request_body = UpstreamRedeemRequest,
+    responses((status = 200, body = ApiResponse<crate::auth::AuthTokenResponse>))
+)]
+pub async fn redeem_login_ticket(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<UpstreamRedeemRequest>,
+) -> Result<Json<ApiResponse<crate::auth::AuthTokenResponse>>, AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    // (id, user_id, consumed_at, expires_at)
+    let row: Option<TicketRow> = sqlx::query_as(
+        "SELECT id, user_id, consumed_at, expires_at FROM core_sso_login_tickets
+         WHERE ticket_hash = $1",
+    )
+    .bind(sha256_hex(&payload.ticket))
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((id, user_id, consumed_at, expires_at)) = row else {
+        return Err(AppError::unauthorized(
+            "SSO_TICKET_INVALID",
+            "Tiket login tidak sah.",
+        ));
+    };
+    if consumed_at.is_some() || expires_at <= Utc::now() {
+        return Err(AppError::unauthorized(
+            "SSO_TICKET_EXPIRED",
+            "Tiket login sudah dipakai atau kedaluwarsa.",
+        ));
+    }
+    let consumed = sqlx::query(
+        "UPDATE core_sso_login_tickets SET consumed_at = NOW()
+         WHERE id = $1 AND consumed_at IS NULL",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if consumed != 1 {
+        return Err(AppError::unauthorized(
+            "SSO_TICKET_EXPIRED",
+            "Tiket login sudah dipakai.",
+        ));
+    }
+    tx.commit().await?;
+    let session = crate::auth::issue_session(&state, &headers, user_id).await?;
+    Ok(Json(ApiResponse::new(session)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/.well-known/openid-configuration",
+    tag = "SSO",
+    responses((status = 200, body = serde_json::Value))
+)]
+pub async fn discovery(State(state): State<AppState>) -> Json<Value> {
+    let base = format!("{}/api/v1/public/sso", issuer(&state.config));
+    Json(json!({
+        "issuer": issuer(&state.config),
+        "authorization_endpoint": format!("{}/api/v1/sso/authorize", issuer(&state.config)),
+        "token_endpoint": format!("{base}/token"),
+        "userinfo_endpoint": format!("{base}/userinfo"),
+        "jwks_uri": format!("{base}/jwks"),
+        "end_session_endpoint": format!("{}/api/v1/sso/logout", issuer(&state.config)),
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code"],
+        "code_challenge_methods_supported": ["S256", "plain"],
+        "scopes_supported": ["openid", "profile", "email"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
+        "id_token_signing_alg_values_supported": ["EdDSA"],
+        "subject_types_supported": ["public"],
+        "claims_supported": ["sub", "aud", "iss", "exp", "iat", "auth_time", "nonce", "name", "role_code"],
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/public/sso/jwks",
+    tag = "SSO",
+    responses((status = 200, body = serde_json::Value))
+)]
+pub async fn jwks(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
+    let material = signing_material(&state.config)?;
+    Ok(Json(json!({
+        "keys": [{
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": base64url(&material.public_raw),
+            "kid": material.kid,
+            "use": "sig",
+            "alg": "EdDSA",
+        }]
+    })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn verifier() -> String {
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ".to_string()
+    }
+
+    #[test]
+    fn pkce_s256_dan_plain_berperilaku_benar() {
+        let verifier = verifier();
+        let challenge = base64url(&Sha256::digest(verifier.as_bytes()));
+        assert!(pkce_matches(&verifier, &challenge, "S256"));
+        assert!(!pkce_matches(&verifier, "salah", "S256"));
+        assert!(pkce_matches(&verifier, &verifier, "plain"));
+        assert!(
+            !pkce_matches("pendek", "pendek", "plain"),
+            "minimal 43 karakter"
+        );
+        assert!(!pkce_matches(&verifier, &challenge, "plain"));
+    }
+
+    #[test]
+    fn redirect_uri_harus_terdaftar_dan_https() {
+        let allowed = vec!["https://erp.sekolah.sch.id/auth/callback".to_string()];
+        assert!(redirect_allowed(
+            "https://erp.sekolah.sch.id/auth/callback",
+            &allowed
+        ));
+        assert!(!redirect_allowed(
+            "https://jahat.example/callback",
+            &allowed
+        ));
+        assert!(!redirect_allowed(
+            "https://erp.sekolah.sch.id/auth/callback/../x",
+            &allowed
+        ));
+        let local = vec!["http://localhost:5173/auth/callback".to_string()];
+        assert!(redirect_allowed(
+            "http://localhost:5173/auth/callback",
+            &local
+        ));
+        let http = vec!["http://erp.sekolah.sch.id/auth/callback".to_string()];
+        assert!(!redirect_allowed(
+            "http://erp.sekolah.sch.id/auth/callback",
+            &http
+        ));
+    }
+
+    #[test]
+    fn skema_aplikasi_mobile_diterima() {
+        for uri in [
+            "edutren://auth/callback",
+            "edutren-sekolah-ku://auth/callback",
+            "edutren-abc123://auth/callback",
+        ] {
+            assert!(native_redirect(uri), "{uri} harus diterima");
+            assert!(redirect_allowed(uri, &[uri.to_string()]));
+        }
+        for uri in [
+            "edutren-ABC://auth",
+            "edutren-abc/x://auth",
+            "https://jahat.test/callback",
+            "edutrenx://auth",
+            "edutren-abc:auth",
+        ] {
+            assert!(!native_redirect(uri), "{uri} harus ditolak");
+        }
+    }
+
+    #[test]
+    fn urlencode_mempertahankan_unreserved() {
+        assert_eq!(urlencode("abc-._~09"), "abc-._~09");
+        assert_eq!(urlencode("a b&c=d"), "a%20b%26c%3Dd");
+    }
+
+    #[test]
+    fn scope_dibatasi() {
+        assert_eq!(require_scope_name("").unwrap(), "openid profile");
+        assert_eq!(require_scope_name("openid email").unwrap(), "openid email");
+        assert!(require_scope_name("openid admin").is_err());
+    }
+
+    #[test]
+    fn target_klien_konsisten() {
+        assert!(scope_target_allowed("WORKSPACE", None));
+        assert!(!scope_target_allowed("WORKSPACE", Some("akademik")));
+        assert!(scope_target_allowed("MODULE", Some("academic")));
+        assert!(!scope_target_allowed("MODULE", None));
+        assert!(!scope_target_allowed("SOMETHING", None));
+    }
+
+    #[test]
+    fn token_eddsa_terverifikasi_dan_aud_dicek() {
+        let (key, kid) = generate_signing_key().expect("kunci uji");
+        let mut config = crate::config::AppConfig::from_env().expect("konfigurasi uji");
+        config.sso_signing_key = Some(key);
+        config.sso_key_id = Some(kid.clone());
+        config.sso_issuer = "https://erp.sekolah.sch.id".to_string();
+
+        let material = signing_material(&config).expect("materi tanda tangan");
+        assert_eq!(material.kid, kid);
+        let mut header = Header::new(Algorithm::EdDSA);
+        header.kid = Some(kid);
+        let claims = json!({
+            "iss": "https://erp.sekolah.sch.id",
+            "sub": Uuid::now_v7(),
+            "aud": "edutren-module-a",
+            "sid": Uuid::now_v7(),
+            "scope": "openid",
+            "auth_time": 1_700_000_000,
+            "exp": 4_000_000_000i64,
+            "iat": 1_700_000_000,
+        });
+        let token = encode(&header, &claims, &material.encoding).expect("tanda tangan");
+
+        let parsed = verify_access_token(&config, &token, Some("edutren-module-a")).expect("aud A");
+        assert_eq!(parsed.aud, "edutren-module-a");
+        assert!(
+            verify_access_token(&config, &token, Some("edutren-module-b")).is_err(),
+            "token modul A tidak berlaku untuk modul B"
+        );
+        assert!(verify_access_token(&config, "bukan-token", None).is_err());
+    }
+
+    #[test]
+    fn kunci_rusak_ditolak() {
+        let mut config = crate::config::AppConfig::from_env().expect("konfigurasi uji");
+        config.sso_signing_key = None;
+        assert!(signing_material(&config).is_err());
+        config.sso_signing_key = Some("bukanhex".to_string());
+        assert!(signing_material(&config).is_err());
+        config.sso_signing_key = Some("00".repeat(48));
+        assert!(signing_material(&config).is_err());
+    }
+}

@@ -6,14 +6,14 @@
 //! `record_payment_in_tx` dengan idempotensi per transaksi penyedia.
 
 use axum::{Json, Router, body::Bytes, extract::State, http::HeaderMap, routing::post};
-use postren_core::{
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     state::AppState,
     tenant::{self, TenantContext},
 };
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -40,7 +40,7 @@ pub trait PaymentGateway: Send + Sync {
 }
 
 /// Adapter sandbox: nomor referensi lokal, callback ditandatangani
-/// HMAC-SHA256 atas body mentah dengan `POSTREN_PAYMENT_GATEWAY_SECRET`.
+/// HMAC-SHA256 atas body mentah dengan `EDUTREN_PAYMENT_GATEWAY_SECRET`.
 pub struct HmacSandboxGateway {
     provider: String,
     secret: Vec<u8>,
@@ -91,11 +91,11 @@ impl PaymentGateway for HmacSandboxGateway {
 }
 
 pub fn gateway_from_env() -> Box<dyn PaymentGateway> {
-    let provider = std::env::var("POSTREN_PAYMENT_GATEWAY_PROVIDER")
+    let provider = std::env::var("EDUTREN_PAYMENT_GATEWAY_PROVIDER")
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "sandbox".to_string());
-    let secret = std::env::var("POSTREN_PAYMENT_GATEWAY_SECRET").unwrap_or_default();
+    let secret = std::env::var("EDUTREN_PAYMENT_GATEWAY_SECRET").unwrap_or_default();
     Box::new(HmacSandboxGateway {
         provider,
         secret: secret.into_bytes(),
@@ -138,7 +138,7 @@ pub async fn create_gateway_charge(
     require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
-    if !postren_core::module_catalog::has_capability(&enabled, "payments.gateway") {
+    if !edutren_core::module_catalog::has_capability(&enabled, "payments.gateway") {
         return Err(AppError::conflict(
             "GATEWAY_UNAVAILABLE",
             None,

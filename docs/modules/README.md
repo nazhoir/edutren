@@ -1,4 +1,4 @@
-# Spesifikasi Modul Postren
+# Spesifikasi Modul Edutren
 
 Spesifikasi fungsional dan UI untuk **36 modul** (`ModuleCode`). Setiap dokumen menetapkan
 ketentuan halaman, UI, form, input, tombol, relasi, fitur, operasi massal, dan CRUD, lalu

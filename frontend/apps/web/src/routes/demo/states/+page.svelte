@@ -51,7 +51,7 @@
 	}
 </script>
 
-<svelte:head><title>Galeri kondisi · Postren (demo)</title></svelte:head>
+<svelte:head><title>Galeri kondisi · Edutren (demo)</title></svelte:head>
 
 <div class="mx-auto max-w-6xl px-4 py-8">
 	<PageHeader title="Galeri kondisi & komponen" description="Satu halaman untuk meninjau semua kondisi halaman, semua status entitas, dan komponen standar." crumbs={[{ label: "Demo", href: "/demo" }, { label: "Galeri kondisi" }]} />

@@ -14,7 +14,7 @@ CREATE TABLE mod_journal_account_mappings (
 ALTER TABLE mod_journal_account_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_journal_account_mappings FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_journal_account_mappings ON mod_journal_account_mappings
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE mod_journal_sources (
     id UUID PRIMARY KEY,
@@ -30,4 +30,4 @@ CREATE TABLE mod_journal_sources (
 ALTER TABLE mod_journal_sources ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_journal_sources FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_journal_sources ON mod_journal_sources
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

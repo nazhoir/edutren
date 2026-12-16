@@ -420,7 +420,7 @@ export function seedCrossUnit(ctx: SeedCtx, units: UnitSeed[]): void {
 						template_id: tpl.id,
 						person_id: h.p,
 						holder_name: String(h.n),
-						qr_payload: `POSTREN:${u.code}:${h.k}:${i + 1}`,
+						qr_payload: `EDUTREN:${u.code}:${h.k}:${i + 1}`,
 						status: "ACTIVE",
 					});
 				});
@@ -496,7 +496,7 @@ export function seedCrossUnit(ctx: SeedCtx, units: UnitSeed[]): void {
 					add("mod_sign_documents", {
 						title: String(l.title),
 						sha256_hex: rng.digits(64).slice(0, 64),
-						verification_url: `https://postren.raporta.web.id/verifikasi/${u.code.toLowerCase()}-${i + 1}`,
+						verification_url: `https://edutren.raporta.web.id/verifikasi/${u.code.toLowerCase()}-${i + 1}`,
 						pdf_bytes: 124_500 + i * 18_200,
 						signed_by: adminUser.id,
 						status: i === 0 ? "SIGNED" : "PENDING",

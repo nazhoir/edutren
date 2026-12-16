@@ -24,4 +24,4 @@ CREATE INDEX idx_person_documents_person ON core_person_documents (scope_id, per
 ALTER TABLE core_person_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_person_documents FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_core_person_documents ON core_person_documents
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

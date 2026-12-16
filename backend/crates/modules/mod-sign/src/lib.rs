@@ -6,13 +6,13 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx,
     middleware::{ADMIN_ROLES, AuthContext, HR_ROLES, require_roles},
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -278,7 +278,7 @@ struct PublicDocument {
 async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppError> {
     // Halaman verifikasi publik tidak punya tenant; baca dengan bypass RLS yang
     // disengaja (T-020) dan hanya mengembalikan kolom non-rahasia.
-    let mut tx = postren_core::db::begin_system_tx(&state.pool).await?;
+    let mut tx = edutren_core::db::begin_system_tx(&state.pool).await?;
     sqlx::query_as::<_, PublicDocument>(
         r#"
         SELECT id, title, sha256_hex, pdf_sha256, status, signed_at, ip_address, revoked_at

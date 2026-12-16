@@ -59,7 +59,7 @@ Tidak termasuk (waiver): build EAS/native, registrasi DOI, SSR web publik, dan l
 - [x] Dispatch sukses nyata ke `https://httpbin.org/post` menghasilkan `transport=SENT attempts=1 error=`.
 - [x] Dispatch ke endpoint mati menghasilkan `transport_status=FAILED`, `transport_attempts=3`, `last_error` terisi (smoke).
 - [x] Dispatch job pre-flight gagal ditolak 400 (smoke).
-- [x] `podman build` exit 0; image `localhost/postren-backend:phase6` 169 MB, container `health=healthy`, `health/ready` 200, 32 migrasi diterapkan pada database kosong.
+- [x] `podman build` exit 0; image `localhost/edutren-backend:phase6` 169 MB, container `health=healthy`, `health/ready` 200, 32 migrasi diterapkan pada database kosong.
 - [x] `k6 run` exit 0: 171.008 checks 100% sukses, `http_req_failed` 0%, p95 62,95 ms.
 - [x] Smoke `smoke-academic.ps1` lulus 449 assertion; fmt/clippy/test exit 0.
 

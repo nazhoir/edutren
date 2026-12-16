@@ -7,7 +7,7 @@ Tanggal: 2026-12-16. Milestone M8. Lingkup: WP-8.2 di `00-MASTER-PLAN.md` (slot 
 | Tugas | Kondisi sebelum sesi | Yang dikerjakan |
 |---|---|---|
 | T-262 slot ekstensi | Belum ada mekanisme slot; `RecordDetail` hanya menampilkan tab anak dari `ViewConfig.children`/FK | `lib/app/slots.ts` + tab slot di `RecordDetail` (bagian 2) |
-| T-263 terminologi per jenis | Paket `@postren/i18n-terms` + `terminology_overrides` di server sudah ada; sesi web belum memakai kamus dari `/auth/me` | `session.terminology`/`session.terms` memakai kamus server (bagian 3) |
+| T-263 terminologi per jenis | Paket `@edutren/i18n-terms` + `terminology_overrides` di server sudah ada; sesi web belum memakai kamus dari `/auth/me` | `session.terminology`/`session.terms` memakai kamus server (bagian 3) |
 | T-233 menu dari manifest | `buildLiveNav` sudah menyusun menu dari registri modul; batas domain modul/grup belum ada | Endpoint publik `host-context` + saringan menu (bagian 4) |
 | T-234 merek per domain | `core_mobile_brand_configs` ada untuk aplikasi mobile; halaman masuk belum mengenal merek | `brand` di `host-context` + merek di `/login` (bagian 5) |
 
@@ -61,8 +61,8 @@ Uji: `hostScope.test.ts` (3 uji) + uji DB `menu_domain_grup_hanya_anggotanya` di
 
 | Berkas | Perubahan |
 |---|---|
-| `backend/crates/postren-core/src/domains.rs` | `host_context`, `host_modules`, DTO `HostContextDto`/`HostBrandDto`/`HostContextQuery` |
-| `backend/crates/postren-core/src/lib.rs` | daftar path OpenAPI `domains::host_context` |
+| `backend/crates/edutren-core/src/domains.rs` | `host_context`, `host_modules`, DTO `HostContextDto`/`HostBrandDto`/`HostContextQuery` |
+| `backend/crates/edutren-core/src/lib.rs` | daftar path OpenAPI `domains::host_context` |
 | `backend/tests/tenant/tests/domain_bindings.rs` | uji `menu_domain_grup_hanya_anggotanya` |
 | `frontend/apps/web/src/lib/app/slots.ts` baru | daftar slot + saringan |
 | `frontend/apps/web/src/lib/app/slots.test.ts` baru | 6 uji slot |
@@ -79,10 +79,10 @@ Uji: `hostScope.test.ts` (3 uji) + uji DB `menu_domain_grup_hanya_anggotanya` di
 
 | Perintah | Hasil |
 |---|---|
-| `cargo check -p postren-core -j 2` | selesai, tanpa galat |
-| `cargo clippy -p postren-core -p postren-tenant-tests --all-targets -j 1 -- -D warnings` | selesai, tanpa peringatan |
-| `cargo fmt --all -- --check` | bersih setelah `cargo fmt -p postren-core -p postren-tenant-tests` |
-| `cargo test -p postren-tenant-tests --test domain_bindings -j 1` (DB hidup) | 6 lulus, 0 gagal (termasuk uji baru) |
+| `cargo check -p edutren-core -j 2` | selesai, tanpa galat |
+| `cargo clippy -p edutren-core -p edutren-tenant-tests --all-targets -j 1 -- -D warnings` | selesai, tanpa peringatan |
+| `cargo fmt --all -- --check` | bersih setelah `cargo fmt -p edutren-core -p edutren-tenant-tests` |
+| `cargo test -p edutren-tenant-tests --test domain_bindings -j 1` (DB hidup) | 6 lulus, 0 gagal (termasuk uji baru) |
 | `bun run check-types` (frontend, turbo) | 5 tugas sukses; `svelte-check` 0 galat 0 peringatan |
 | `bun run test` (frontend, turbo) | 64 lulus, 0 gagal (1 tugas turbo) |
 | `python tools/analysis/inventory.py` + `gen_inventory_md.py` | OK; `docs/system-analysis/07-endpoint-inventory.md` diperbarui |

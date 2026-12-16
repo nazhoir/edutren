@@ -8,7 +8,7 @@
 	const view = $derived(module?.views.find((v) => v.key === page.params.view));
 </script>
 
-<svelte:head><title>Detail {view?.singular ?? ""} · Postren (demo)</title></svelte:head>
+<svelte:head><title>Detail {view?.singular ?? ""} · Edutren (demo)</title></svelte:head>
 
 {#if module && view}
 	{#key `${module.code}/${view.key}/${page.params.id}`}<EntityDetail {module} {view} id={page.params.id ?? ""} />{/key}

@@ -27,7 +27,7 @@ CREATE TABLE hr_positions (
 ALTER TABLE hr_positions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hr_positions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_hr_positions ON hr_positions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE hr_position_assignments (
     id UUID PRIMARY KEY,
@@ -46,7 +46,7 @@ CREATE TABLE hr_position_assignments (
 ALTER TABLE hr_position_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hr_position_assignments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_hr_position_assignments ON hr_position_assignments
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE hr_transfers (
     id UUID PRIMARY KEY,
@@ -70,4 +70,4 @@ CREATE TABLE hr_transfers (
 ALTER TABLE hr_transfers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hr_transfers FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_hr_transfers ON hr_transfers
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

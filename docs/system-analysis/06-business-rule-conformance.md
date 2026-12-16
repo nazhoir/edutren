@@ -47,7 +47,7 @@ Pola umum: **aturan yang dapat dinyatakan sebagai constraint atau trigger databa
 
 | BR | Status | Bukti | Gap / tugas |
 |---|---|---|---|
-| IDN-01 Satu NIK = satu profil induk | Sebagian | `core_persons` + `postren_ensure_person()` dipakai `employees`, `students`, `recruitment`; `person_id` pada tiga tabel | `mod_*` tetap menyimpan salinan nik/nama; pencarian orang berdasarkan scope aktif (institusi), bukan yayasan, untuk institusi `MANAGED` (T-102) |
+| IDN-01 Satu NIK = satu profil induk | Sebagian | `core_persons` + `edutren_ensure_person()` dipakai `employees`, `students`, `recruitment`; `person_id` pada tiga tabel | `mod_*` tetap menyimpan salinan nik/nama; pencarian orang berdasarkan scope aktif (institusi), bukan yayasan, untuk institusi `MANAGED` (T-102) |
 | IDN-02 Satu akun multi-konteks | Terpenuhi | `core_context_memberships`, `switch_context` | — |
 | HR-01 Biodata dan ≥ 2 pendidikan | Terpenuhi | `validate_hr_profile`: ≥ 2 riwayat, SD + pendidikan akhir, ijazah wajib SLTA+, `year_in` kuliah | Unggah scan hanya berupa kunci (`diploma_key`) |
 | HR-02 SK `MANAGED` lewat approval | Sebagian | `create_sk` membuat approval `SK_REVIEW` bila `MANAGED` | Setelah disetujui **tidak ada** yang menerbitkan SK atau mengubah status pegawai; pegawai langsung `ACTIVE` sejak dibuat (T-030, T-031) |
@@ -59,7 +59,7 @@ Pola umum: **aturan yang dapat dinyatakan sebagai constraint atau trigger databa
 | BR | Status | Bukti | Gap / tugas |
 |---|---|---|---|
 | GOV-01 Urutan dan kuorum approval | Sebagian | langkah berurutan dan `role_matches_step`; `REVISION_REQUESTED`; `resubmit` oleh pemohon saja | Request tanpa kategori tidak diperiksa perannya; pengaju dapat menyetujui sendiri; tidak ada multi-approver per langkah (kuorum); tidak ada pembatalan (T-032, T-034) |
-| GOV-02 Dokumen tersegel tak berubah | Sebagian | trigger `postren_block_sealed_change` (isi, hash, penanda tangan, IP); `status SEALED/REVOKED` + catatan pencabutan; `pdf_sha256`; verifikasi publik dan cek berkas | Hanya satu penanda tangan (`signed_by`); BR menyebut "seluruh penanda tangan"; PDF disimpan sebagai `BYTEA` di tabel |
+| GOV-02 Dokumen tersegel tak berubah | Sebagian | trigger `edutren_block_sealed_change` (isi, hash, penanda tangan, IP); `status SEALED/REVOKED` + catatan pencabutan; `pdf_sha256`; verifikasi publik dan cek berkas | Hanya satu penanda tangan (`signed_by`); BR menyebut "seluruh penanda tangan"; PDF disimpan sebagai `BYTEA` di tabel |
 
 ## 5. PPDB, kurikulum, penilaian, BK, rapor (`BR-PPDB` … `BR-SCH`)
 
@@ -112,6 +112,6 @@ Pola umum: **aturan yang dapat dinyatakan sebagai constraint atau trigger databa
 
 ## Kesimpulan tentang maksud aplikasi
 
-Postren dirancang sebagai **ERP modular untuk yayasan pendidikan Indonesia** yang mengikat tiga hal: (1) **tata kelola** berlapis yayasan–lembaga dengan persetujuan dan tanda tangan elektronik, (2) **keuangan sekolah/pesantren** yang konkret (SPP, dompet cashless, koperasi, klaim biaya, payroll), dan (3) **akademik empat rumpun** sampai perguruan tinggi (SIAKAD, PDDIKTI, SPMI). Nilai jualnya adalah *satu identitas, satu aliran persetujuan, satu buku besar*.
+Edutren dirancang sebagai **ERP modular untuk yayasan pendidikan Indonesia** yang mengikat tiga hal: (1) **tata kelola** berlapis yayasan–lembaga dengan persetujuan dan tanda tangan elektronik, (2) **keuangan sekolah/pesantren** yang konkret (SPP, dompet cashless, koperasi, klaim biaya, payroll), dan (3) **akademik empat rumpun** sampai perguruan tinggi (SIAKAD, PDDIKTI, SPMI). Nilai jualnya adalah *satu identitas, satu aliran persetujuan, satu buku besar*.
 
 Hasil pemeriksaan: **fondasi data (skema, constraint, trigger) sangat dekat dengan maksud itu**. Kekurangan terbesar ada pada **penegakan di lapisan aplikasi**: siapa yang boleh melakukan apa (otorisasi), pada data siapa (isolasi tenant yang sesungguhnya), dan apa yang terjadi setelah suatu keputusan (penyelesaian approval). Karena nilai produk bertumpu pada ketiga hal itulah, tugas di `TASKS.md` memprioritaskan Epic 1–4 sebelum menambah fitur.

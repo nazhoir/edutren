@@ -1,11 +1,11 @@
 //! Kebijakan approval pada jalur CRUD generik: perubahan ditahan (`202`) lalu diterapkan
 //! setelah disetujui. Memakai database sungguhan; dilewati bila `DATABASE_URL` tidak ada.
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::AppError;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -134,7 +134,7 @@ async fn edit_ditahan_lalu_diterapkan_setelah_disetujui() {
 
     let requester = auth(scope, "ADMIN");
     let payload = serde_json::json!({ "name": "Ruang 02" });
-    let staged = postren_core::generic_crud::apply_staged_change(
+    let staged = edutren_core::generic_crud::apply_staged_change(
         &state,
         &requester,
         "academic",
@@ -165,7 +165,7 @@ async fn perubahan_tanpa_kebijakan_langsung_berlaku() {
     let room = seed_room(&pool, scope).await;
     let payload = serde_json::json!({ "name": "Ruang Lain" });
     let auth_ctx = auth(scope, "ADMIN");
-    postren_core::generic_crud::apply_staged_change(
+    edutren_core::generic_crud::apply_staged_change(
         &state,
         &auth_ctx,
         "academic",
@@ -202,7 +202,7 @@ async fn kebijakan_edit_mencocokkan_aksi() {
     seed_policy(&pool, scope).await;
     let matched = tenant::scope(tenant_for(scope), async {
         let mut tx = pool.begin().await.expect("tx");
-        let edit = postren_core::rbac::matching_approval_policy(
+        let edit = edutren_core::rbac::matching_approval_policy(
             &mut tx,
             "INSTITUTION",
             scope,
@@ -219,7 +219,7 @@ async fn kebijakan_edit_mencocokkan_aksi() {
 
     let unmatched = tenant::scope(tenant_for(scope), async {
         let mut tx = pool.begin().await.expect("tx");
-        let create = postren_core::rbac::matching_approval_policy(
+        let create = edutren_core::rbac::matching_approval_policy(
             &mut tx,
             "INSTITUTION",
             scope,
@@ -245,7 +245,7 @@ async fn kategori_approval_crud_dibuat_sekali() {
     let roles = vec!["KEPALA".to_string(), "ADMIN".to_string()];
     let first = tenant::scope(tenant_for(scope), async {
         let mut tx = pool.begin().await.expect("tx");
-        let id = postren_core::rbac::ensure_approval_category(
+        let id = edutren_core::rbac::ensure_approval_category(
             &mut tx,
             "INSTITUTION",
             scope,
@@ -260,7 +260,7 @@ async fn kategori_approval_crud_dibuat_sekali() {
     .await;
     let second = tenant::scope(tenant_for(scope), async {
         let mut tx = pool.begin().await.expect("tx");
-        let id = postren_core::rbac::ensure_approval_category(
+        let id = edutren_core::rbac::ensure_approval_category(
             &mut tx,
             "INSTITUTION",
             scope,
@@ -291,7 +291,7 @@ async fn tabel_transaksi_tetap_tidak_bisa_ditulis_generik() {
     let result: Result<(), AppError> = Ok(());
     assert!(result.is_ok());
     assert!(
-        !postren_core::generic_crud::supported_tables()
+        !edutren_core::generic_crud::supported_tables()
             .iter()
             .any(|(_, table)| *table == "mod_invoice_payments")
     );

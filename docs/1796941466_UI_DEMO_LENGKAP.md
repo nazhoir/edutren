@@ -74,8 +74,8 @@ panel admin, guru, siswa, dan wali. Spesifikasi per modul ada di `docs/modules/`
   590 uji halaman, 5667 klik tombol/dialog/navigasi, **0 galat runtime**, 0 dialog bawaan peramban.
   5 halaman sempat ditandai "tidak terhidrasi" karena jeda 80 ms terlalu pendek saat 4 worker berjalan;
   kelimanya diuji ulang sendiri-sendiri dan semuanya terhidrasi normal (0 galat).
-- 2026-12-11T15:05:00+07:00 — Image `localhost/postren-selfhosted-web:demo` dibangun dan container
-  `postren-selfhosted-web-1` dipasang ke image itu (rollback: `:pre-demo`). Health check diganti
+- 2026-12-11T15:05:00+07:00 — Image `localhost/edutren-selfhosted-web:demo` dibangun dan container
+  `edutren-selfhosted-web-1` dipasang ke image itu (rollback: `:pre-demo`). Health check diganti
   `wget -q -O /dev/null http://127.0.0.1:3000/login` karena bentuk `node -e` sebelumnya salah kutip.
   `/demo`, `/demo/admin`, `/demo/guru`, `/demo/siswa`, `/demo/wali`, `/demo/publik`, `/login` → 200.
 - 2026-12-11T15:20:00+07:00 — Akses Tailscale: `tailscale serve` memetakan `/` → web (3096) dan

@@ -17,7 +17,7 @@ CREATE TABLE edu_academic_years (
 ALTER TABLE edu_academic_years ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_academic_years FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_academic_years ON edu_academic_years
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE edu_academic_periods
     ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES edu_academic_years (id) ON DELETE SET NULL,
@@ -43,7 +43,7 @@ CREATE TABLE edu_subjects (
 ALTER TABLE edu_subjects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_subjects FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_subjects ON edu_subjects
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE edu_schedules
     ADD COLUMN IF NOT EXISTS subject_id UUID REFERENCES edu_subjects (id) ON DELETE SET NULL;
@@ -66,7 +66,7 @@ CREATE TABLE edu_teaching_assignments (
 ALTER TABLE edu_teaching_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_teaching_assignments FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_teaching_assignments ON edu_teaching_assignments
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE edu_time_slots (
     id UUID PRIMARY KEY,
@@ -85,7 +85,7 @@ CREATE TABLE edu_time_slots (
 ALTER TABLE edu_time_slots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_time_slots FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_time_slots ON edu_time_slots
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE edu_rooms (
     id UUID PRIMARY KEY,
@@ -105,7 +105,7 @@ CREATE TABLE edu_rooms (
 ALTER TABLE edu_rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_rooms FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_rooms ON edu_rooms
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE edu_calendar_events (
     id UUID PRIMARY KEY,
@@ -126,4 +126,4 @@ CREATE TABLE edu_calendar_events (
 ALTER TABLE edu_calendar_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_calendar_events FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_calendar_events ON edu_calendar_events
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

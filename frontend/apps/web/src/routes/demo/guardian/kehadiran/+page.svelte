@@ -3,6 +3,6 @@
 	import { wali } from "../../../../lib/demo/pages/wali/ctx.svelte";
 </script>
 
-<svelte:head><title>Kehadiran · Wali · Postren (demo)</title></svelte:head>
+<svelte:head><title>Kehadiran · Wali · Edutren (demo)</title></svelte:head>
 
 {#key wali.currentId}<Page studentId={wali.currentId} home="/demo/guardian" title="Kehadiran {String(wali.current?.full_name ?? '').split(' ')[0]}" />{/key}

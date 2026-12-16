@@ -1,5 +1,5 @@
 // Yayasan dan lembaga contoh. Satu sumber untuk seed, switch lembaga, dan label istilah.
-import type { InstitutionCategory } from "@postren/i18n-terms";
+import type { InstitutionCategory } from "@edutren/i18n-terms";
 
 export type UnitCalendar = "MASEHI" | "HIJRI";
 

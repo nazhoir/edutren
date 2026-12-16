@@ -10,8 +10,8 @@ chrono.workspace = true
 mod-approvals = { path = "../mod-approvals" }
 mod-inventory = { path = "../mod-inventory" }
 mod-wallet = { path = "../mod-wallet" }
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

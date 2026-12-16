@@ -10,7 +10,7 @@
 
 ## Deskripsi Permasalahan
 Terverifikasi sebelum perubahan:
-- `postren-core/src/middleware.rs` hanya punya `require_roles` dengan pencocokan substring; tidak ada model izin (`Permission`) sehingga domain keuangan/SDM/akademik tidak dapat dibedakan dan tidak ada sumber tunggal role → izin.
+- `edutren-core/src/middleware.rs` hanya punya `require_roles` dengan pencocokan substring; tidak ada model izin (`Permission`) sehingga domain keuangan/SDM/akademik tidak dapat dibedakan dan tidak ada sumber tunggal role → izin.
 - `module_guard` hanya menolak `PPDB_APPLICANT` (`has_restricted_role`); konteks `Guardian`/`Student` lolos ke seluruh rute modul staf, meskipun `require_roles` menolaknya untuk aksi tertentu.
 - Tidak ada uji otorisasi berbasis token; satu-satunya gerbang adalah `tools/analysis/check_endpoint_guards.py` (statis, hanya endpoint tulis).
 - Role string `GUARDIAN`/`STUDENT` sudah dipetakan di `auth/mod.rs:1313-1314`, tetapi belum ada izin eksplisit; `COUNSELOR` dan `PRINCIPAL` belum punya pemetaan izin.
@@ -24,9 +24,9 @@ Terverifikasi sebelum perubahan:
 - [x] Role `COUNSELOR`, `PRINCIPAL`/`HEAD`/`KEPALA`, `GUARDIAN`, `STUDENT` punya pemetaan izin eksplisit.
 
 ## Solusi & Rencana
-1. `postren-core/src/permissions.rs`: `Permission` (11 varian), `ROLE_GRANTS`, `role_grants`, `require_permission`; superadmin melewati semua izin seperti `require_roles`.
+1. `edutren-core/src/permissions.rs`: `Permission` (11 varian), `ROLE_GRANTS`, `role_grants`, `require_permission`; superadmin melewati semua izin seperti `require_roles`.
 2. `middleware.rs`: `RouteAudience::admits`; `module_guard` memeriksa audience **sebelum** scope/modul agar token wali tidak menyentuh DB modul.
-3. 28 pemanggilan `module_guard` di `bins/postren-server/src/main.rs` dan 1 di `module_host.rs` diberi `RouteAudience::Staff`.
+3. 28 pemanggilan `module_guard` di `bins/edutren-server/src/main.rs` dan 1 di `module_host.rs` diberi `RouteAudience::Staff`.
 4. Dokter: §4.0 tabel kanonik + catatan aturan portal; §1/§2 diperbarui ke keadaan kode.
 5. Harness: crate `backend/tests/authz` (dev-dependencies) dengan router uji `/perm/{permission}`, token HS256 nyata, 12 kasus peran.
 6. Kompatibilitas: `require_roles` dan konstanta lama tetap ada; tidak ada perubahan endpoint/API. `module_guard` hanya menambah satu argumen.
@@ -45,6 +45,6 @@ Terverifikasi sebelum perubahan:
 ## Riwayat Pengerjaan
 - 2026-12-09T17:20:24+07:00 — `cargo fmt --all -- --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0.
 - 2026-12-09T17:20:24+07:00 — `cargo test --workspace -j 1` → **144 lulus / 0 gagal / 117 suite** (baseline WP-0.2: 133/114); tambahan: 6 uji `permissions`, 2 uji `RouteAudience`, 3 uji harness.
-- 2026-12-09T17:20:24+07:00 — `cargo test -p postren-authz-tests -j 1` → 3 lulus: `role_matrix_is_enforced`, `every_case_expects_both_outcomes`, `missing_token_is_unauthorized`.
+- 2026-12-09T17:20:24+07:00 — `cargo test -p edutren-authz-tests -j 1` → 3 lulus: `role_matrix_is_enforced`, `every_case_expects_both_outcomes`, `missing_token_is_unauthorized`.
 - 2026-12-09T17:20:24+07:00 — `python tools/analysis/inventory.py` + `check_endpoint_guards.py` → 179 endpoint tulis, baseline 179, ber-guard 10, exit 0; `check_plan.py` exit 0.
 - 2026-12-09T17:20:24+07:00 — `grep module_guard` → 28 pemanggilan di `main.rs` + 1 di `module_host.rs`, semuanya `RouteAudience::Staff`.

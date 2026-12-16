@@ -42,7 +42,7 @@ export const DEMO_ACCOUNTS: Record<string, DemoAccount> = {
 	"calon@gmail.com": { name: "Calon Peserta Didik", area: "publik", status: "PPDB" },
 };
 
-const STORAGE_KEY = "postren-demo-auth-v1";
+const STORAGE_KEY = "edutren-demo-auth-v1";
 const HOME: Record<DemoArea, string> = {
 	admin: "/demo/admin",
 	guru: "/demo/teacher",

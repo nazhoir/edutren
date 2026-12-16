@@ -33,7 +33,7 @@
         "tags": [
           "blog"
         ],
-        "x-postren-module": "blog",
+        "x-edutren-module": "blog",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "blog.publish",
+        "x-edutren-permission": "blog.publish",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "blog"
         ],
-        "x-postren-module": "blog",
+        "x-edutren-module": "blog",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "blog.publish",
+        "x-edutren-permission": "blog.publish",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "blog"
         ],
-        "x-postren-module": "blog",
+        "x-edutren-module": "blog",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "blog.publish",
+        "x-edutren-permission": "blog.publish",
         "security": [
           {
             "bearer_auth": []
@@ -119,7 +119,7 @@
         "tags": [
           "blog"
         ],
-        "x-postren-module": "blog",
+        "x-edutren-module": "blog",
         "responses": {
           "200": {
             "description": "OK"
@@ -134,7 +134,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "blog.publish",
+        "x-edutren-permission": "blog.publish",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "blog"
         ],
-        "x-postren-module": "blog",
+        "x-edutren-module": "blog",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "blog.publish",
+        "x-edutren-permission": "blog.publish",
         "security": [
           {
             "bearer_auth": []
@@ -173,7 +173,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "blog",
     "version": "0.1.0"
   }

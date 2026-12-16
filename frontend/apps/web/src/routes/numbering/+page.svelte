@@ -200,7 +200,7 @@
 </script>
 
 <svelte:head>
-	<title>Nomor induk &amp; penomoran · Postren</title>
+	<title>Nomor induk &amp; penomoran · Edutren</title>
 </svelte:head>
 
 <PageHeader

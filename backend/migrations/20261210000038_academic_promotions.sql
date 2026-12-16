@@ -20,7 +20,7 @@ CREATE TABLE edu_promotion_batches (
 ALTER TABLE edu_promotion_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_promotion_batches FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_promotion_batches ON edu_promotion_batches
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE edu_promotion_items (
     id UUID PRIMARY KEY,
@@ -45,4 +45,4 @@ CREATE TABLE edu_promotion_items (
 ALTER TABLE edu_promotion_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE edu_promotion_items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_edu_promotion_items ON edu_promotion_items
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

@@ -1,4 +1,4 @@
-# 08 — Blueprint Platform Modul Postren
+# 08 — Blueprint Platform Modul Edutren
 
 Dokumen ini menjawab kebutuhan: **modul dapat dipasang dan dicopot dengan mudah di bawah satu biner utama (gerbang)**, untuk segala jenis lembaga (formal, non-formal, akademi, kursus, pesantren, perguruan tinggi) maupun yayasan, dengan dependensi, grup modul, domain/subdomain, SSO, berbagi data lewat yayasan, standar format modul dan UI, serta fitur mobile yang dapat diunduh sesuai pengaturan superadmin.
 
@@ -26,7 +26,7 @@ Prasyarat: Epic 1–4 di TASKS.md (otorisasi, isolasi tenant, penyelesaian appro
 | Kebutuhan | Kondisi aktual (terverifikasi) | Celah |
 |---|---|---|
 | Pasang/copot modul per ruang kerja | **Ada**: `core_workspace_modules`, `install_module`, `disable_module`; copot tidak menghapus data [AKTUAL: `registry.rs`] | Hanya "aktif/nonaktif"; tidak ada pratinjau dampak, log operasi, arsip, atau purge |
-| Biner utama + modul terpisah | **Sebagian**: mode `embedded` (modul terkompilasi masuk biner utama) dan `sidecar` (`module-host` menjalankan `postren-mod-*`), unduh biner dengan checksum oleh superadmin, tabel `core_module_placements` [AKTUAL] | Katalog modul adalah **konstanta compile-time** (`ModuleCode`, `MODULE_ROUTES`, `MODULE_SERVICES`); modul baru berarti membangun ulang biner utama |
+| Biner utama + modul terpisah | **Sebagian**: mode `embedded` (modul terkompilasi masuk biner utama) dan `sidecar` (`module-host` menjalankan `edutren-mod-*`), unduh biner dengan checksum oleh superadmin, tabel `core_module_placements` [AKTUAL] | Katalog modul adalah **konstanta compile-time** (`ModuleCode`, `MODULE_ROUTES`, `MODULE_SERVICES`); modul baru berarti membangun ulang biner utama |
 | Modul khusus jenis lembaga | **Hanya satu aturan hardcode**: kategori `HigherEducation` hanya untuk lembaga `HIGHER_ED` (`apps/mod.rs:110`); `audience` Unit/Both [AKTUAL] | Tidak ada matriks per jenis (formal/pesantren/non-formal/PT), tidak ada sub-jenis (akademi, kursus), tidak ada flag kapabilitas (asrama, vokasi) |
 | Dependensi antar modul | **Hanya dependensi keras** statis (`depends_on`), resolusi transitif, blok copot bila ada dependent [AKTUAL] | Tidak ada dependensi lunak (opsional), konflik, versi, atau abstraksi kapabilitas. Beberapa dependensi tidak sesuai kenyataan (lihat bagian 4.3) |
 | Grup modul | **Tidak ada** (hanya `ModuleCategory` untuk tampilan) | Perlu grup/paket yang dapat dipasang bersama dan punya domain sendiri |
@@ -34,7 +34,7 @@ Prasyarat: Epic 1–4 di TASKS.md (otorisasi, isolasi tenant, penyelesaian appro
 | SSO | **Tidak ada** (login lokal email/telepon + JWT; cookie sesi) | Modul SSO belum ada |
 | Berbagi data lembaga ↔ yayasan | **Skema ada**: `core_foundation_institution_links.sharing_policy` (JSON) dapat diubah [AKTUAL: `org/mod.rs:928`] | **Tidak ditegakkan di mana pun**; tidak ada katalog dataset, persetujuan dua sisi per dataset, atau audit baca lintas lembaga |
 | Database matang untuk modul lepas-pasang | **Belum**: satu folder migrasi global dijalankan untuk **semua** modul saat start (`sqlx::migrate!`); 45 FK lintas modul dan 21 tabel modul lain dibaca langsung lewat SQL | Lihat dokumen 10 |
-| Standar format modul dan UI | Ada panduan visual (`DESIGN.md`) dan `@postren/ui` (5 komponen); halaman modul web adalah satu file dengan konfigurasi hardcode untuk 18 modul | Tidak ada manifest modul, kontrak UI, slot ekstensi, atau konvensi API/event yang baku |
+| Standar format modul dan UI | Ada panduan visual (`DESIGN.md`) dan `@edutren/ui` (5 komponen); halaman modul web adalah satu file dengan konfigurasi hardcode untuk 18 modul | Tidak ada manifest modul, kontrak UI, slot ekstensi, atau konvensi API/event yang baku |
 | Mobile mengunduh view/fungsi tambahan | `expo-updates` terpasang (OTA via channel EAS), pabrik white-label, 9 layar statis, entitlement `mobile_app_enabled` [AKTUAL] | Tidak ada endpoint bootstrap fitur, kebijakan fitur oleh superadmin, atau layar berbasis data |
 
 Kesimpulan: **fondasi konsepnya sudah benar** (registry, dependensi keras, sidecar, domain per modul, entitlement mobile). Pekerjaan utamanya adalah menjadikan semua itu **berbasis data (manifest) dan standar**, bukan konstanta kode, serta merapikan database.
@@ -46,7 +46,7 @@ Kesimpulan: **fondasi konsepnya sudah benar** (registry, dependensi keras, sidec
 ### 2.1 Gerbang utama dan modul
 
 ```
-                       ┌─────────────────────────────── GERBANG UTAMA (biner `postren`) ───────────────────────────────┐
+                       ┌─────────────────────────────── GERBANG UTAMA (biner `edutren`) ───────────────────────────────┐
  Browser / Expo ──►    │  Host Resolver ─► Auth/SSO ─► Permission Engine ─► Module Router ─► (embedded | sidecar proxy) │
  (domain/subdomain)    │  Registry & Lifecycle Manager │ Sharing Gateway │ Event Bus (outbox) │ Scheduler │ Notifikasi │
                        │  File Service │ Audit │ Domain Manager │ Mobile Bootstrap │ Katalog & Penyaji Paket Modul     │
@@ -72,7 +72,7 @@ Analisis lengkap biner vs container vs orkestrator: [11-module-runtime-analysis.
 | Runner | Cara kerja | Dipakai untuk |
 |---|---|---|
 | `Embedded` | modul terkompilasi di biner gerbang; "pasang" = aktifkan | modul resmi inti pada instalasi lite (gateway tertanam hanya ±27 MB [AKTUAL]) |
-| `Process` | **sidecar**: biner bertanda tangan yang dijalankan sebagai **unit systemd** (pengguna OS terpisah, cgroup, sandbox, soket Unix, kredensial per unit, DB peer) dan dikendalikan lewat `postren-agent` | bawaan untuk modul resmi yang dipasang saat runtime; self-hosted Ubuntu/Debian |
+| `Process` | **sidecar**: biner bertanda tangan yang dijalankan sebagai **unit systemd** (pengguna OS terpisah, cgroup, sandbox, soket Unix, kredensial per unit, DB peer) dan dikendalikan lewat `edutren-agent` | bawaan untuk modul resmi yang dipasang saat runtime; self-hosted Ubuntu/Debian |
 | `Container` | image OCI (Podman rootless) lewat agen khusus, bukan soket daemon | pihak ketiga, dependensi native, SaaS |
 | `Remote` | hanya mendaftarkan alamat modul di node lain atau di orkestrator | SaaS/multi-node |
 
@@ -238,10 +238,10 @@ Host tak dikenal ─► halaman 404 netral / pendaftaran domain (bila diizinkan)
 
 ### 6.4 Domain kustom dan TLS
 
-1. Pengguna menambah hostname → sistem memberi token verifikasi (TXT `_postren-verify` atau CNAME).
+1. Pengguna menambah hostname → sistem memberi token verifikasi (TXT `_edutren-verify` atau CNAME).
 2. Status `PENDING → VERIFIED` setelah cek DNS; hanya hostname `VERIFIED` yang dilayani.
 3. TLS: terminasi di reverse proxy (dokumen menyebut Caddy). Usulan: endpoint internal `ask` yang mengonfirmasi bahwa hostname terdaftar sebelum sertifikat diterbitkan (mekanisme *on-demand TLS* pada Caddy), agar hanya domain terdaftar yang mendapat sertifikat. Verifikasi dukungan fitur pada versi yang dipakai.
-4. Domain dasar operator (`*.postren.id` atau domain self-hosted) memakai wildcard.
+4. Domain dasar operator (`*.edutren.id` atau domain self-hosted) memakai wildcard.
 
 ### 6.5 Cookie dan sesi lintas domain
 
@@ -258,11 +258,11 @@ Cookie lintas **subdomain** (`.sekolah.id`) sudah ada [AKTUAL: `cookieDomain`]. 
 | Opsi | Kelebihan | Kekurangan | Penilaian |
 |---|---|---|---|
 | **A. IdP minimal bawaan + upstream eksternal** | satu sumber identitas (membership, yayasan/lembaga, peran) tanpa sinkronisasi; ringan; berfungsi offline/self-hosted; cocok white-label dan mobile PKCE; dapat memakai Google/Microsoft sebagai upstream | kode sensitif keamanan harus dibangun dan dirawat; cakupan harus dijaga sempit (tanpa SAML/LDAP) | **Direkomendasikan** |
-| B. IdP Rust ringan pihak lain (mis. Rauthy, Kanidm) sebagai modul | tidak menulis protokol sendiri; biner tunggal dengan basis data tertanam atau PostgreSQL [SUMBER: README proyek] | model pengguna terpisah dari `core_users` dan memerlukan sinkronisasi/pemetaan konteks Postren; kematangan dan angka memori harus diukur | Alternatif; dinilai di spike T-247 |
+| B. IdP Rust ringan pihak lain (mis. Rauthy, Kanidm) sebagai modul | tidak menulis protokol sendiri; biner tunggal dengan basis data tertanam atau PostgreSQL [SUMBER: README proyek] | model pengguna terpisah dari `core_users` dan memerlukan sinkronisasi/pemetaan konteks Edutren; kematangan dan angka memori harus diukur | Alternatif; dinilai di spike T-247 |
 | C. Keycloak / Zitadel | lengkap (SAML, LDAP, admin console) | berat: laporan idle ±512 MB (Keycloak) dan >700 MB hingga 2–4 GB direkomendasikan (Zitadel) [SUMBER: perbandingan 2026] terhadap anggaran seluruh gateway 350 MB; model pengguna terpisah; operasi rumit bagi sekolah | Hanya sebagai IdP **eksternal** bagi lembaga besar yang sudah memilikinya |
 | D. Hanya klien ke IdP eksternal | tidak membangun IdP | instalasi offline atau tanpa Google/Microsoft tidak punya SSO; domain kustom tetap memerlukan penyedia | Tidak cukup |
 
-Alasan utama: identitas Postren bersifat khusus (satu akun, banyak konteks yayasan/lembaga/wali/siswa; peran per konteks), sehingga IdP terpisah selalu memerlukan lapisan pemetaan; dan anggaran RAM profil lite tidak menyisakan ruang untuk IdP JVM/Go terpisah. Risiko A (kode keamanan sendiri) dikendalikan dengan cakupan minimal (Authorization Code + PKCE, refresh, JWKS, logout), pustaka protokol yang terawat, uji kesesuaian OIDC, dan tinjauan keamanan; **spike T-247 memverifikasi** sebelum membangun. Sumber perbandingan di dokumen 11 §10.
+Alasan utama: identitas Edutren bersifat khusus (satu akun, banyak konteks yayasan/lembaga/wali/siswa; peran per konteks), sehingga IdP terpisah selalu memerlukan lapisan pemetaan; dan anggaran RAM profil lite tidak menyisakan ruang untuk IdP JVM/Go terpisah. Risiko A (kode keamanan sendiri) dikendalikan dengan cakupan minimal (Authorization Code + PKCE, refresh, JWKS, logout), pustaka protokol yang terawat, uji kesesuaian OIDC, dan tinjauan keamanan; **spike T-247 memverifikasi** sebelum membangun. Sumber perbandingan di dokumen 11 §10.
 
 ### 7.1 Modul `sso` [RANCANGAN]
 
@@ -393,12 +393,12 @@ Catatan hukum: data pribadi (termasuk anak di bawah umur) lintas lembaga menyang
 
 ### 9.4 Kontrak UI web
 
-1. **Shell + sistem desain** (`@postren/ui`, token pada `DESIGN.md`): komponen baku (DataTable, FilterBar, EntityPicker, FormField, StatusBadge teks+warna, ApprovalPanel, Timeline audit, FileUploader, ConfirmDialog, state kosong/memuat/gagal) dan aturan aksesibilitas.
+1. **Shell + sistem desain** (`@edutren/ui`, token pada `DESIGN.md`): komponen baku (DataTable, FilterBar, EntityPicker, FormField, StatusBadge teks+warna, ApprovalPanel, Timeline audit, FileUploader, ConfirmDialog, state kosong/memuat/gagal) dan aturan aksesibilitas.
 2. **Halaman berbasis skema** untuk jenis baku: `list`, `detail`, `form`, `dashboard`, `report`. Manifest mendeskripsikan entitas, kolom, filter, aksi, field form (tipe, validasi, sumber pilihan, relasi), sehingga satu renderer menyajikannya. Ini mengganti konfigurasi hardcode di `/modules/[code]` [AKTUAL: 705 baris, 18 modul] dan menyelesaikan U-01 (picker relasi) secara umum.
 3. **Slot ekstensi**: titik yang dapat diisi modul lain, mis. `student.detail.tabs`, `person.profile.sections`, `dashboard.widgets`, `invoice.row.actions`. Modul B menambah tab "BK" ke detail siswa milik modul A hanya bila kedua modul terpasang; inilah wujud dependensi lunak di UI.
 4. **Halaman kustom** (jalur keluar): komponen web (custom element/ESM) dengan kontrak props `{ctx, api, i18n, theme, permissions}`; hanya untuk kasus yang tidak dapat dinyatakan sebagai skema.
 5. **Menu**: shell menyusun menu dari manifest modul terpasang, disaring izin, kategori lembaga, dan grup; subdomain modul menampilkan subset.
-6. **Tema dan merek** per ruang kerja (warna, logo) [AKTUAL sebagian: `core_mobile_brand_configs`]; **terminologi** per jenis lembaga (siswa/santri/mahasiswa/peserta) [AKTUAL: `terminology_overrides`, `@postren/i18n-terms`] dijadikan bundel i18n modul.
+6. **Tema dan merek** per ruang kerja (warna, logo) [AKTUAL sebagian: `core_mobile_brand_configs`]; **terminologi** per jenis lembaga (siswa/santri/mahasiswa/peserta) [AKTUAL: `terminology_overrides`, `@edutren/i18n-terms`] dijadikan bundel i18n modul.
 7. **Lulus-uji konformansi**: daftar periksa otomatis (aksesibilitas, state, izin) untuk setiap modul sebelum diterbitkan.
 
 ---
@@ -517,7 +517,7 @@ Sembilan layar saat ini (`absen`, `approvals`, `ecard`, `expenses`, `index`, `lo
 | D-07 | Retensi data dan hak penghapusan | terbuka; perlu masukan hukum |
 | D-08 | Model lisensi mobile dan kepatuhan kebijakan toko | terbuka |
 | D-09 | Satu database untuk semua tenant atau opsi database khusus | **REKOMENDASI**: satu database multi-tenant; opsi khusus lewat penempatan (dokumen 10 DB-A1) |
-| D-10 | Format paket | **REKOMENDASI direvisi**: tingkat 0/1 sebagai paket `.deb` bertanda tangan via repositori apt Postren (memakai penandatanganan, versi, dan verifikasi dpkg/apt; offline lewat repositori lokal); tingkat 2 sebagai image OCI bertanda tangan; satu manifest otoritatif (`.pmod` menjadi struktur logis isi paket) |
+| D-10 | Format paket | **REKOMENDASI direvisi**: tingkat 0/1 sebagai paket `.deb` bertanda tangan via repositori apt Edutren (memakai penandatanganan, versi, dan verifikasi dpkg/apt; offline lewat repositori lokal); tingkat 2 sebagai image OCI bertanda tangan; satu manifest otoritatif (`.pmod` menjadi struktur logis isi paket) |
 | D-11 | Platform penerapan | **DIPUTUSKAN**: Linux Ubuntu dan Debian saja |
 | K-23 | Entitas inti orang | **REKOMENDASI**: Opsi B (dokumen 10 §4) |
 

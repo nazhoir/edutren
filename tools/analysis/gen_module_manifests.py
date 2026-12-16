@@ -84,7 +84,7 @@ CATEGORY = {
 CONNECTORS = {"pddikti_connector"}
 
 #: Dataset berbagi antar ruang kerja (T-250). Gateway inti
-#: (`postren-core/src/sharing.rs`) hanya melayani id yang ada di sini.
+#: (`edutren-core/src/sharing.rs`) hanya melayani id yang ada di sini.
 SHARING = {
     "students": [
         {
@@ -124,7 +124,7 @@ SHARING = {
 INHERITABLE = {("expenses", "approvals")}
 
 #: Rute API per modul (sama dengan `MODULE_ROUTES`/`MODULE_SERVICES` di
-#: `postren-shared/src/module_routes.rs`; dijaga uji invarian di Rust).
+#: `edutren-shared/src/module_routes.rs`; dijaga uji invarian di Rust).
 #: (prefix, layanan, modul pemilik/guard, idempotent).
 GUARDED_ROUTES = [
     ("approvals", "mod-approvals", "approvals", False),
@@ -233,9 +233,9 @@ PLATFORM_MODULES = {
         ["integration.webhooks"],
     ),
 }
-PLATFORM_DIR = REPO / "backend" / "crates" / "postren-core" / "platform-modules"
+PLATFORM_DIR = REPO / "backend" / "crates" / "edutren-core" / "platform-modules"
 MERGED_MANIFESTS = (
-    REPO / "backend" / "crates" / "postren-core" / "src" / "module_manifests.json"
+    REPO / "backend" / "crates" / "edutren-core" / "src" / "module_manifests.json"
 )
 
 #: Izin kasar kode -> aksi manifest `<modul>.<aksi>`.
@@ -508,14 +508,14 @@ def manifest_of(module: str, facts: dict) -> dict:
     if module in CAPABILITIES_REQUIRED:
         dependencies["capabilities"] = {"requires": CAPABILITIES_REQUIRED[module]}
     return {
-        "$schema": "https://postren.id/schemas/module-manifest/1.json",
+        "$schema": "https://edutren.id/schemas/module-manifest/1.json",
         "manifest_version": 1,
         "id": module,
         "name": {"id": facts["name"]},
         "summary": {"id": facts["summary"]},
         "version": VERSION,
         "kind": "connector" if module in CONNECTORS else "domain",
-        "publisher": "postren",
+        "publisher": "edutren",
         "trust_tier": 0,
         "category": CATEGORY[facts["category"]],
         # Matriks kecocokan dokumen 08 §3.3 (T-281): kategori, jenis, kapabilitas.
@@ -541,14 +541,14 @@ def manifest_of(module: str, facts: dict) -> dict:
 def platform_manifest(module: str, name: str, summary: str, provides: list[str]) -> dict:
     """Modul platform: hanya menyediakan kapabilitas, tanpa rute/tabel (T-245)."""
     return {
-        "$schema": "https://postren.id/schemas/module-manifest/1.json",
+        "$schema": "https://edutren.id/schemas/module-manifest/1.json",
         "manifest_version": 1,
         "id": module,
         "name": {"id": name},
         "summary": {"id": summary},
         "version": VERSION,
         "kind": "platform",
-        "publisher": "postren",
+        "publisher": "edutren",
         "trust_tier": 0,
         "category": "platform",
         "applies_to": applies_of(module),

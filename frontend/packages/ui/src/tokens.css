@@ -1,8 +1,8 @@
 /*
- * Token sistem desain Postren v1 (T-260).
+ * Token sistem desain Edutren v1 (T-260).
  *
  * Satu sumber warna, tipografi, spasi, dan fokus. Aplikasi web memakai token lewat
- * `@import "@postren/ui/tokens.css"` di `app.css`; uji konformansi UI membaca berkas ini
+ * `@import "@edutren/ui/tokens.css"` di `app.css`; uji konformansi UI membaca berkas ini
  * langsung untuk memeriksa kontras (T-264), jadi jangan memindahkan nilai ke tempat lain.
  *
  * Arah desain: DESIGN.md — netral slate, aksen tunggal teal, status selalu disertai teks.

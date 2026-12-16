@@ -52,7 +52,7 @@ const VIEWS: { code: string; view: ViewConfig }[] = MODULES.flatMap((module) =>
 
 /**
  * Komponen baku T-260 dan berkas kanoniknya. Layar nyata sudah memakai kit
- * `lib/demo/ui`; menyalinnya ke `@postren/ui` hanya akan menggandakan kode, jadi
+ * `lib/demo/ui`; menyalinnya ke `@edutren/ui` hanya akan menggandakan kode, jadi
  * yang dijaga di sini adalah satu nama satu berkas (K-40).
  */
 const KIT: Record<string, string> = {
@@ -118,7 +118,7 @@ describe("token desain", () => {
 
 	test("aplikasi memakai token, bukan warna fokus yang ditulis ulang", () => {
 		const css = read("app.css");
-		expect(css).toContain('@import "@postren/ui/tokens.css"');
+		expect(css).toContain('@import "@edutren/ui/tokens.css"');
 		expect(css).toContain("outline: var(--focus-ring-width) solid var(--color-accent)");
 		expect(css.toLowerCase()).not.toContain("#0f766e");
 	});

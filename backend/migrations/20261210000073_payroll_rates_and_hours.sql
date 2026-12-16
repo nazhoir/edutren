@@ -31,7 +31,7 @@ CREATE TABLE mod_payroll_rate_configs (
 ALTER TABLE mod_payroll_rate_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_payroll_rate_configs FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_payroll_rate_configs ON mod_payroll_rate_configs
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE mod_payroll_ter_brackets (
     id UUID PRIMARY KEY,
@@ -49,7 +49,7 @@ CREATE TABLE mod_payroll_ter_brackets (
 ALTER TABLE mod_payroll_ter_brackets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_payroll_ter_brackets FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_payroll_ter_brackets ON mod_payroll_ter_brackets
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 -- Salinan tarif, potongan BPJS pegawai, dan hari alpa disimpan di slip agar histori tetap.
 ALTER TABLE mod_payslips

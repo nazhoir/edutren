@@ -9,14 +9,14 @@ use axum::{
     extract::{Path, State},
     http::HeaderMap,
 };
-use postren_core::{
+use edutren_core::{
     db::begin_system_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     registry::ScopeType,
     state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -131,13 +131,13 @@ pub async fn create_parent_invoice(
         ));
     }
     let (person_id, student_institution) =
-        postren_core::people::student_person_in_foundation(&mut *tx, foundation_id, req.student_id)
+        edutren_core::people::student_person_in_foundation(&mut *tx, foundation_id, req.student_id)
             .await?
             .ok_or_else(|| AppError::not_found("STUDENT_NOT_FOUND", "Siswa tidak ditemukan."))?;
-    postren_core::people::assert_role(
+    edutren_core::people::assert_role(
         &mut *tx,
         person_id,
-        postren_core::people::PersonRole::Student,
+        edutren_core::people::PersonRole::Student,
         ScopeType::Institution,
         student_institution,
     )
@@ -453,7 +453,7 @@ pub async fn pay_parent_invoice(
         .bind(institution_id)
         .execute(&mut *tx)
         .await?;
-        postren_shared::journal::post_journal_in_tx(
+        edutren_shared::journal::post_journal_in_tx(
             &mut tx,
             "INSTITUTION",
             institution_id,
@@ -461,12 +461,12 @@ pub async fn pay_parent_invoice(
             child_payment_id,
             &format!("Bagian pembayaran tagihan induk {}", invoice.invoice_number),
             &[
-                postren_shared::journal::JournalEntryLine {
+                edutren_shared::journal::JournalEntryLine {
                     mapping_key: debit_account,
                     debit_minor: applied,
                     credit_minor: 0,
                 },
-                postren_shared::journal::JournalEntryLine {
+                edutren_shared::journal::JournalEntryLine {
                     mapping_key: "REVENUE",
                     debit_minor: 0,
                     credit_minor: applied,

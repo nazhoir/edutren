@@ -33,7 +33,7 @@
 		<div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm text-slate-600 sm:grid-cols-3">
 			<div><p class="font-semibold text-slate-900">SMA Al-Hikmah Bandung</p><p>Jl. Pesantren No. 12, Bandung · (022) 7801234</p><p>NPSN 20212345 · Terakreditasi A</p></div>
 			<div><p class="font-semibold text-slate-900">Tautan</p><ul class="mt-1 space-y-1">{#each NAV.slice(1, 5) as n}<li><a class="hover:text-teal-800" href={n.href}>{n.label}</a></li>{/each}</ul></div>
-			<div><p class="font-semibold text-slate-900">Didukung</p><p>Postren — situs ini contoh tampilan (data fiktif).</p><a href="/demo" class="text-teal-800 hover:underline">Kembali ke pilihan demo</a></div>
+			<div><p class="font-semibold text-slate-900">Didukung</p><p>Edutren — situs ini contoh tampilan (data fiktif).</p><a href="/demo" class="text-teal-800 hover:underline">Kembali ke pilihan demo</a></div>
 		</div>
 	</footer>
 </div>

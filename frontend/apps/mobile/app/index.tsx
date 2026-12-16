@@ -80,7 +80,7 @@ export default function PortalScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{bootstrap?.brand?.display_name ?? "Portal Postren"}</Text>
+      <Text style={styles.title}>{bootstrap?.brand?.display_name ?? "Portal Edutren"}</Text>
       <Text style={styles.subtitle}>Satu akun untuk Wali, Siswa, dan GTK.</Text>
       {update?.available ? (
         <Text style={styles.notice}>
@@ -106,7 +106,7 @@ export default function PortalScreen() {
         </Text>
       ) : null}
       <Link href="/login" style={styles.login}>
-        <Text style={styles.loginText}>Masuk dengan akun Postren</Text>
+        <Text style={styles.loginText}>Masuk dengan akun Edutren</Text>
       </Link>
       {signedIn ? (
         <TouchableOpacity

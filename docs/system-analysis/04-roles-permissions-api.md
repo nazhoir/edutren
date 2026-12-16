@@ -4,9 +4,9 @@
 
 Otorisasi berlapis:
 
-1. **Autentikasi**: JWT access token + refresh token (`postren-core/src/auth/mod.rs`). Ekstraktor `AuthContext` membaca user, konteks aktif (scope), dan role.
+1. **Autentikasi**: JWT access token + refresh token (`edutren-core/src/auth/mod.rs`). Ekstraktor `AuthContext` membaca user, konteks aktif (scope), dan role.
 2. **Role per konteks**: role melekat pada membership (`core_context_memberships`), bukan pada user secara global. Pengguna dapat memiliki peran berbeda pada yayasan dan lembaga berbeda.
-3. **Konstanta role** di `postren-core/src/middleware.rs`:
+3. **Konstanta role** di `edutren-core/src/middleware.rs`:
 
 | Konstanta | Isi (role string) | Dipakai untuk |
 |---|---|---|
@@ -20,9 +20,9 @@ Otorisasi berlapis:
    - `require_roles(&auth, ALLOWED)` → `ROLE_NOT_ALLOWED` (FR-CORE-01). Dipakai di `mod-wallet` dan `mod-sign` (jumlah total referensi di crate modul: 11 baris).
    - `require_superadmin` untuk operasi instance (`module_artifacts`, dll.).
    - `module_guard`: entitlement modul, pembatasan `PPDB_APPLICANT`, dan pemasangan dependensi.
-   - `require_permission(&auth, Permission::X)` (WP-1.1) membaca `ROLE_GRANTS` di `postren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
+   - `require_permission(&auth, Permission::X)` (WP-1.1) membaca `ROLE_GRANTS` di `edutren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
    - Konteks **wali** dan **siswa** ditolak `require_permission` untuk semua izin selain `PORTAL_SELF`, dan ditolak seluruh rute staf oleh `module_guard(... RouteAudience::Staff)` (WP-1.1). Role string `GUARDIAN`/`STUDENT` dipetakan di `auth/mod.rs:1313-1314`.
-5. **RLS PostgreSQL**: pembatas data per scope (`postren_scope_allowed`), independen dari role.
+5. **RLS PostgreSQL**: pembatas data per scope (`edutren_scope_allowed`), independen dari role.
 
 ### 1.1 Temuan otorisasi [AKTUAL]
 
@@ -82,7 +82,7 @@ Catatan aktualisasi (WP-1.2): seluruh endpoint tulis kini memanggil `require_per
 
 ### 4.0 Matriks kanonik role → permission (dibaca uji)
 
-Tabel ini adalah sumber tunggal untuk `ROLE_GRANTS` di `backend/crates/postren-core/src/permissions.rs`.
+Tabel ini adalah sumber tunggal untuk `ROLE_GRANTS` di `backend/crates/edutren-core/src/permissions.rs`.
 Uji `role_grants_match_document` membaca tabel ini dan gagal bila kode dan dokumen berbeda;
 tambahkan atau ubah baris di kedua tempat sekaligus.
 
@@ -229,7 +229,7 @@ Rekomendasi khusus: data BK bersifat sensitif, perlu pembatasan per kasus (`bk_c
 - Header klien: `X-Client-Platform`, `X-Brand-App-Id` (dokumen API), `Idempotency-Key` (router transaksi), `Authorization: Bearer`.
 - Snake_case untuk DTO (GUIDELINE §5.1).
 
-### 6.2 Endpoint Inti (`postren-core`) — dari anotasi OpenAPI [AKTUAL]
+### 6.2 Endpoint Inti (`edutren-core`) — dari anotasi OpenAPI [AKTUAL]
 
 | Kelompok | Handler | Auth | Keterangan |
 |---|---|---|---|
@@ -304,7 +304,7 @@ Dikonsumsi SSR `apps/web/src/routes/situs/[slug]/+page.server.ts` dan `lib/serve
 | Integrasi | Status | Lokasi / bukti | Catatan |
 |---|---|---|---|
 | PDDIKTI / Neo Feeder API | Partial | `mod-pddikti` (`reqwest`) | Pre-flight dan fallback Excel dalam dokumen |
-| Integrasi yayasan (token, verifikasi) | Partial | `postren-core/src/org` | `YAYASAN_TOKEN_INVALID`, `YAYASAN_RESPONSE_INVALID` |
+| Integrasi yayasan (token, verifikasi) | Partial | `edutren-core/src/org` | `YAYASAN_TOKEN_INVALID`, `YAYASAN_RESPONSE_INVALID` |
 | Unduh binary modul dengan checksum | Partial | `module_artifacts`, `module_placement` | `MODULE_CHECKSUM_FETCH_FAILED`, `MODULE_PLACEMENT_URL_INVALID` |
 | Sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge) | Partial | `backend/services/` (508 baris total) | Kedalaman belum diverifikasi |
 | Payment gateway (VA/QRIS) | **Missing** | — | Hanya field `channel` |
@@ -312,7 +312,7 @@ Dikonsumsi SSR `apps/web/src/routes/situs/[slug]/+page.server.ts` dan `lib/serve
 | Push FCM/APNs | Client only | `apps/mobile/lib/push.ts` | Backend pengirim **Missing** |
 | Object storage (S3/MinIO) | **Missing** (MinIO di dev) | `docker-compose.dev.yml` | Saat ini `LOCAL_STORAGE_DIR` |
 | OAuth / SSO | **Missing** | — | |
-| Redis | Dev compose + disebut di `postren-shared/src/profile.rs` | `docker-compose.dev.yml` | Tidak ada klien Redis di crate backend yang dibaca. Cache memakai moka in-memory [AKTUAL] |
+| Redis | Dev compose + disebut di `edutren-shared/src/profile.rs` | `docker-compose.dev.yml` | Tidak ada klien Redis di crate backend yang dibaca. Cache memakai moka in-memory [AKTUAL] |
 
 ---
 
@@ -365,7 +365,7 @@ Dependensi di atas adalah **rancangan**. Dependensi aktual di `depends_on()` bel
 |---|---|---|
 | Panggilan sinkron dalam proses | `module_guard` → `install_module` | Efek tulis di jalur baca (H-04) |
 | Event via outbox | `ApprovalBridge` → `core_integration_outbox` | Tidak ada konsumen (C-03) |
-| Hook/trait lintas modul | `postren-core` trait | Belum diverifikasi per modul |
-| Proses terpisah (sidecar) | `module-host` menjalankan `postren-mod-*` dengan port offset | Dibuang saat server berhenti (`kill_on_drop`) |
+| Hook/trait lintas modul | `edutren-core` trait | Belum diverifikasi per modul |
+| Proses terpisah (sidecar) | `module-host` menjalankan `edutren-mod-*` dengan port offset | Dibuang saat server berhenti (`kill_on_drop`) |
 | HTTP keluar | `mod-pddikti`, `org` integrasi | Timeout dan retry: **Perlu Klarifikasi** |
 | Proxy SvelteKit | `/api/[...path]` ke backend | Origin sama, tanpa CORS [AKTUAL] |

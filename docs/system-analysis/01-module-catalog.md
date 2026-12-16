@@ -5,7 +5,7 @@
 > lampiran yang dibangkitkan dari kode dan diperiksa CI (`python tools/analysis/gen_module_specs.py --check`).
 > Bagian A–E di bawah adalah potret audit 2026-12-09 dan tidak lagi diperbarui; bila berbeda, ikuti `docs/modules/`.
 
-Katalog ini memetakan **34 `ModuleCode`** (`backend/crates/postren-shared/src/modules.rs`) ke crate, route, tabel, dan UI. Untuk setiap modul: **A** overview, **B** menu & navigasi, **C** halaman & UI, **D** form, **E** aksi.
+Katalog ini memetakan **34 `ModuleCode`** (`backend/crates/edutren-shared/src/modules.rs`) ke crate, route, tabel, dan UI. Untuk setiap modul: **A** overview, **B** menu & navigasi, **C** halaman & UI, **D** form, **E** aksi.
 
 Legenda:
 - `r` = jumlah deklarasi `.route(` di `lib.rs` crate; `q` = jumlah query SQL. Ukuran ini dipakai sebagai indikator kedalaman, bukan bukti fungsi.
@@ -305,7 +305,7 @@ Catatan: `HR_ROLES` tidak terpanggil di `create_*` handler yang dibaca (lihat C-
 
 ### 13. Approvals — `approvals`
 
-**A. Overview:** mesin persetujuan dinamis lintas modul (Fase 1). Tabel `mod_approval_categories`, `mod_approval_requests`, `mod_approval_steps` [F]. Bridge: `ApprovalBridge` di `postren-shared` menulis outbox [F]. Status: **Existing**. **Issue**: outbox tanpa konsumen (C-03).
+**A. Overview:** mesin persetujuan dinamis lintas modul (Fase 1). Tabel `mod_approval_categories`, `mod_approval_requests`, `mod_approval_steps` [F]. Bridge: `ApprovalBridge` di `edutren-shared` menulis outbox [F]. Status: **Existing**. **Issue**: outbox tanpa konsumen (C-03).
 
 **B. Menu:** Persetujuan (beranda pengguna). Mobile: `approvals.tsx`.
 
@@ -386,7 +386,7 @@ Notifikasi ke approver dan pengaju: **Missing** (H-02).
 | birth_date | date | ya | ISO |
 | grade | text | ya | kelas (sumber dropdown belum jelas: **Perlu Klarifikasi**; seharusnya dari `edu_grade_levels`) |
 
-**E. Aksi:** Tambah siswa, impor (Excel), ubah status. Pendaftaran PPDB: endpoint publik `/api/v1/auth/ppdb-register` sudah ada [F: `postren-core/src/auth/mod.rs:106`], tetapi alur seleksi, kuota, dan PPDB Hibrida (bundling & pilihan cadangan) **Perlu Klarifikasi**.
+**E. Aksi:** Tambah siswa, impor (Excel), ubah status. Pendaftaran PPDB: endpoint publik `/api/v1/auth/ppdb-register` sudah ada [F: `edutren-core/src/auth/mod.rs:106`], tetapi alur seleksi, kuota, dan PPDB Hibrida (bundling & pilihan cadangan) **Perlu Klarifikasi**.
 
 ### 18. Attendance — `attendance`
 

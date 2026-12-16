@@ -57,7 +57,7 @@
 
 <PageHeader title="Katalog modul" description="{demo.active.size} dari {MODULES.length} modul aktif. Modul nonaktif tidak tampil di menu dan perannya tidak dapat diberikan." icon="box" crumbs={[{ label: "Admin", href: "/demo/admin" }, { label: "Katalog modul" }]} />
 
-{#if restartNeeded}<div class="mb-4"><Banner tone="info" title="Perubahan berlaku setelah restart (mode sidecar)">Binary modul diunduh dan diverifikasi SHA-256. <button type="button" class="font-medium underline" onclick={() => { restartNeeded = false; demo.toast("Layanan dimulai ulang", "success", "systemctl restart postren selesai (simulasi)."); }}>Restart sekarang</button></Banner></div>{/if}
+{#if restartNeeded}<div class="mb-4"><Banner tone="info" title="Perubahan berlaku setelah restart (mode sidecar)">Binary modul diunduh dan diverifikasi SHA-256. <button type="button" class="font-medium underline" onclick={() => { restartNeeded = false; demo.toast("Layanan dimulai ulang", "success", "systemctl restart edutren selesai (simulasi)."); }}>Restart sekarang</button></Banner></div>{/if}
 
 <div class="mb-3 flex flex-wrap items-center gap-2">
 	<div class="relative min-w-60 flex-1"><Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" /><input type="search" bind:value={q} placeholder="Cari modul" aria-label="Cari modul" class="min-h-11 w-full rounded-md border border-slate-300 py-2 pr-3 pl-9 text-sm" /></div>

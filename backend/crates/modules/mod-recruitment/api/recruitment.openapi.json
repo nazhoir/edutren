@@ -33,7 +33,7 @@
         "tags": [
           "recruitment"
         ],
-        "x-postren-module": "recruitment",
+        "x-edutren-module": "recruitment",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "recruitment.read",
+        "x-edutren-permission": "recruitment.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "recruitment"
         ],
-        "x-postren-module": "recruitment",
+        "x-edutren-module": "recruitment",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "recruitment.write",
+        "x-edutren-permission": "recruitment.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "recruitment"
         ],
-        "x-postren-module": "recruitment",
+        "x-edutren-module": "recruitment",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "recruitment.write",
+        "x-edutren-permission": "recruitment.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "recruitment"
         ],
-        "x-postren-module": "recruitment",
+        "x-edutren-module": "recruitment",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "recruitment.write",
+        "x-edutren-permission": "recruitment.write",
         "security": [
           {
             "bearer_auth": []
@@ -145,7 +145,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "recruitment",
     "version": "0.1.0"
   }

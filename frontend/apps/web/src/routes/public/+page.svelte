@@ -4,7 +4,7 @@
 </script>
 
 <svelte:head>
-	<title>Situs Publik · Postren</title>
+	<title>Situs Publik · Edutren</title>
 </svelte:head>
 
 <section class="border-b border-slate-200 bg-white">

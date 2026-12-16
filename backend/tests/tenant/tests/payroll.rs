@@ -8,12 +8,12 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::AppError;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;
 

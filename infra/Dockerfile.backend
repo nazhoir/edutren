@@ -1,4 +1,4 @@
-# Build image backend Postren. Konteks build = root repo.
+# Build image backend Edutren. Konteks build = root repo.
 FROM rust:1.100-slim-bookworm AS build
 # utoipa-swagger-ui mengunduh aset Swagger UI saat build memakai curl.
 RUN apt-get update \
@@ -14,22 +14,22 @@ COPY backend/migrations migrations
 # Anggota workspace (tests/authz, tests/tenant) wajib ada agar manifest workspace valid.
 COPY backend/tests tests
 
-RUN cargo build --release --bin postren-server
+RUN cargo build --release --bin edutren-server
 
 FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home /app postren
+    && useradd --system --uid 10001 --home /app edutren
 
 WORKDIR /app
-COPY --from=build /src/target/release/postren-server /usr/local/bin/postren-server
+COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server
 
 ENV APP_HOST=0.0.0.0 APP_PORT=8080 APP_PROFILE=lite
 EXPOSE 8080
-USER postren
+USER edutren
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
     CMD curl -fsS "http://127.0.0.1:${APP_PORT}/health/ready" || exit 1
 
-ENTRYPOINT ["postren-server"]
+ENTRYPOINT ["edutren-server"]

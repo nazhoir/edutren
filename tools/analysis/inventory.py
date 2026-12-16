@@ -6,7 +6,7 @@ OUT_DIR = REPO / "tools" / "analysis" / "out"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 ROOT = str(REPO / "backend")
 os.chdir(ROOT)
-main = open("bins/postren-server/src/main.rs", encoding="utf-8").read()
+main = open("bins/edutren-server/src/main.rs", encoding="utf-8").read()
 pref = {}
 for m in re.finditer(r'"(/[a-z_/]+)",\s*(?:module_route\(\s*state,\s*ModuleCode::([A-Za-z]+),\s*)?(mod_[a-z_]+)::([a-z_]+)\(\)', main):
     pref[(m.group(3), m.group(4))] = (m.group(1), m.group(2) or "Academic")
@@ -16,7 +16,7 @@ for m in re.finditer(r'"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?Mo
 # T-070: `module_guard` mencatat audit setiap request tulis yang sukses, jadi rute
 # modul yang dipasang lewat guard itu teraudit di gateway. Dicek dari sumbernya agar
 # menghapus pemanggilan `audit_write` langsung menurunkan angka inventaris.
-_mw = open("crates/postren-core/src/middleware.rs", encoding="utf-8").read()
+_mw = open("crates/edutren-core/src/middleware.rs", encoding="utf-8").read()
 _guard = _mw[_mw.find("pub async fn module_guard"):]
 _guard = _guard[: _guard.find(chr(10) + "}" + chr(10)) + 3]
 GATEWAY_AUDIT = "write_audit::audit_write" in _guard

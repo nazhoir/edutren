@@ -19,4 +19,4 @@ ALTER TABLE bk_case_access FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_child_bk_case_access ON bk_case_access
     USING (EXISTS (SELECT 1 FROM bk_cases c
                    WHERE c.id = bk_case_access.case_id
-                     AND postren_scope_allowed(c.scope_type, c.scope_id)));
+                     AND edutren_scope_allowed(c.scope_type, c.scope_id)));

@@ -5,9 +5,9 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -290,8 +290,8 @@ async fn active_governance_mode(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
-) -> Result<Json<postren_shared::PaginatedResponse<EmployeeRow>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<EmployeeRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
@@ -311,7 +311,7 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
         rows,
         limit,
         |row| row.id,
@@ -324,7 +324,7 @@ pub async fn export_employees(
     auth: AuthContext,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
-    postren_core::export::export_csv(
+    edutren_core::export::export_csv(
         &state,
         &auth,
         "pegawai.csv",
@@ -388,7 +388,7 @@ pub async fn issue_employee(
     // NIK adalah kunci orang: nama tidak perlu diketik ulang bila akunnya sudah ada.
     let mut req = req.clone();
     if req.full_name.trim().is_empty() {
-        req.full_name = sqlx::query_scalar::<_, Option<String>>("SELECT postren_person_name($1)")
+        req.full_name = sqlx::query_scalar::<_, Option<String>>("SELECT edutren_person_name($1)")
             .bind(req.nik.trim())
             .fetch_one(&state.pool)
             .await?
@@ -466,7 +466,7 @@ pub async fn issue_employee(
 
     // BR-IDN-01: pegawai dan siswa dengan NIK sama berbagi satu core_persons.
     let person_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT postren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
+        sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(Uuid::now_v7())
             .bind(auth.foundation_id)
             .bind(auth.institution_id)

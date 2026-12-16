@@ -2,8 +2,8 @@
 	// Aktivasi akun undangan — selaras dengan `/demo/activate`.
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { PostrenApiError } from "@postren/api-client";
-	import { activationSchema } from "@postren/schemas";
+	import { EdutrenApiError } from "@edutren/api-client";
+	import { activationSchema } from "@edutren/schemas";
 	import Banner from "../../lib/demo/ui/Banner.svelte";
 	import Button from "../../lib/demo/ui/Button.svelte";
 	import Icon from "../../lib/demo/ui/Icon.svelte";
@@ -49,7 +49,7 @@
 			await session.hydrate();
 			await goto("/");
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal terhubung ke server.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
 		} finally {
 			submitting = false;
 		}
@@ -57,12 +57,12 @@
 </script>
 
 <svelte:head>
-	<title>Aktivasi akun · Postren</title>
+	<title>Aktivasi akun · Edutren</title>
 </svelte:head>
 
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
-		<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Postren</a>
+		<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
 		<section class="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
 			<div>
 				<h1 class="text-lg font-semibold text-slate-900">Aktivasi akun</h1>

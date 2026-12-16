@@ -12,7 +12,7 @@
 ## 2. Deskripsi Permasalahan
 
 ### Kondisi Saat Ini
-Fase 4 sudah menutup akademik inti, kurikulum, jadwal, penilaian, rapor, LMS, modul ajar, dan CBT (task 1796752404, 1796753592, 1796779819). Lima modul pendidikan lain masih terdaftar di `postren-shared/src/modules.rs` tetapi belum punya crate, migrasi, endpoint, maupun uji.
+Fase 4 sudah menutup akademik inti, kurikulum, jadwal, penilaian, rapor, LMS, modul ajar, dan CBT (task 1796752404, 1796753592, 1796779819). Lima modul pendidikan lain masih terdaftar di `edutren-shared/src/modules.rs` tetapi belum punya crate, migrasi, endpoint, maupun uji.
 
 ### Permasalahan
 Sekolah belum bisa mencatat sesi/kasus BK, poin pelanggaran dan surat peringatan, ekskul/OSIS dan pemilihan elektronik, PKL/DU-DI, sirkulasi perpustakaan, atau kehidupan asrama. Modul akademik yang sudah jadi tidak punya kanal tindak lanjut non-akademik.
@@ -40,7 +40,7 @@ Menutup seluruh operasi non-akademik Fase 4 sehingga setiap modul katalog pendid
 - Migrasi `20261209000090_fase4_industry.sql`: `ind_partners`, `ind_placements`, `ind_journals`, `ind_bkk_jobs`, RLS.
 - Migrasi `20261209000100_fase4_library.sql`: `lib_books`, `lib_copies`, `lib_circulations`, `lib_ebooks`, `lib_ebook_reads`, RLS.
 - Migrasi `20261209000110_fase4_boarding.sql`: `brd_dormitories`, `brd_placements`, `brd_tahfidz`, `brd_leave_permits`, `brd_health_visits`, RLS.
-- Crate `mod-counseling`, `mod-student-affairs`, `mod-industry`, `mod-library`, `mod-boarding` beserta registrasi `module_guard` di `postren-server/src/main.rs`.
+- Crate `mod-counseling`, `mod-student-affairs`, `mod-industry`, `mod-library`, `mod-boarding` beserta registrasi `module_guard` di `edutren-server/src/main.rs`.
 - Sidecar `services/cbt-lan-node` (token LAN, toleransi jam, merge hasil) dan `services/face-recognition` (codec embedding BYTEA, cosine, group-vote).
 
 ### Perilaku yang Diharapkan
@@ -77,7 +77,7 @@ Setiap modul mengikuti pola `mod-*` yang sudah ada: satu router, DTO request/res
 - Menyimpan stok buku sebagai kolom counter: ditolak karena rawan drift; stok diturunkan dari eksemplar.
 
 ### Dampak Implementasi
-`postren-server` bertambah lima dependency crate dan lima nest route; bobot build naik, tetapi modul nonaktif tetap tidak memuat route.
+`edutren-server` bertambah lima dependency crate dan lima nest route; bobot build naik, tetapi modul nonaktif tetap tidak memuat route.
 
 ## 5. Progress
 

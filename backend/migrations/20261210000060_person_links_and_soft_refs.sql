@@ -12,7 +12,7 @@
 -- `/rows` pun mendapat tautan kernel. Saat `student_id` diganti, tautan ikut
 -- dihitung ulang; nilai eksplisit hanya dipertahankan bila siswa belum punya
 -- profil orang.
-CREATE OR REPLACE FUNCTION postren_fill_person_from_student() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_fill_person_from_student() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.student_id IS NOT NULL THEN
@@ -35,7 +35,7 @@ WHERE s.id = p.student_id AND p.person_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_ind_pkl_person ON ind_pkl_placements (person_id);
 CREATE TRIGGER trg_ind_pkl_person
     BEFORE INSERT OR UPDATE OF student_id ON ind_pkl_placements
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person_from_student();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person_from_student();
 
 ALTER TABLE lib_circulations ADD COLUMN IF NOT EXISTS person_id UUID REFERENCES core_persons (id);
 UPDATE lib_circulations c
@@ -45,7 +45,7 @@ WHERE s.id = c.student_id AND c.person_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_lib_circulations_person ON lib_circulations (person_id);
 CREATE TRIGGER trg_lib_circulations_person
     BEFORE INSERT OR UPDATE OF student_id ON lib_circulations
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person_from_student();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person_from_student();
 
 ALTER TABLE lib_ebook_read_logs ADD COLUMN IF NOT EXISTS person_id UUID REFERENCES core_persons (id);
 UPDATE lib_ebook_read_logs l
@@ -55,7 +55,7 @@ WHERE s.id = l.student_id AND l.person_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_lib_read_logs_person ON lib_ebook_read_logs (person_id);
 CREATE TRIGGER trg_lib_read_logs_person
     BEFORE INSERT OR UPDATE OF student_id ON lib_ebook_read_logs
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person_from_student();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person_from_student();
 
 ALTER TABLE mod_invoices ADD COLUMN IF NOT EXISTS person_id UUID REFERENCES core_persons (id);
 UPDATE mod_invoices i
@@ -65,7 +65,7 @@ WHERE s.id = i.student_id AND i.person_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_invoices_person ON mod_invoices (person_id);
 CREATE TRIGGER trg_invoices_person
     BEFORE INSERT OR UPDATE OF student_id ON mod_invoices
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person_from_student();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person_from_student();
 
 -- T-222(b): referensi lunak. Dokumen tanda tangan, barang POS, dan standar
 -- mutu dihapus tanpa memutus riwayat modul pemakai; validasi pindah ke lapisan

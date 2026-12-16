@@ -8,9 +8,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -348,7 +348,7 @@ pub async fn ingest_thesis(
                 )
             })?;
     let authors =
-        postren_core::people::student_name(&state.pool, scope_type, scope_id, thesis_student)
+        edutren_core::people::student_name(&state.pool, scope_type, scope_id, thesis_student)
             .await?;
     let authors = authors.unwrap_or_else(|| "Tanpa Nama".to_string());
     let id = Uuid::now_v7();
@@ -541,7 +541,7 @@ pub async fn oai(
 ) -> Result<impl IntoResponse, AppError> {
     let verb = query.verb.as_deref().unwrap_or("Identify");
     let body = match verb {
-        "Identify" => "<Identify><repositoryName>Postren Repository</repositoryName>\
+        "Identify" => "<Identify><repositoryName>Edutren Repository</repositoryName>\
              <baseURL>/api/v1/public/repository/oai</baseURL>\
              <protocolVersion>2.0</protocolVersion>\
              <earliestDatestamp>2026-01-01</earliestDatestamp>\
@@ -573,7 +573,7 @@ pub async fn oai(
                         .unwrap_or_default()
                 };
                 records.push_str(&format!(
-                    "<record><header><identifier>oai:postren:{}</identifier>\
+                    "<record><header><identifier>oai:edutren:{}</identifier>\
                      <datestamp>{}</datestamp></header><metadata>\
                      <oai_dc:dc xmlns:oai_dc=\"http://www.openarchives.org/OAI/2.0/oai_dc/\" \
                      xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\

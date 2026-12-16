@@ -39,10 +39,10 @@ Seluruh analisis sebelumnya belum pernah menjalankan build/test, sehingga status
 - Migrasi "dari snapshot rilis sebelumnya" belum bisa diuji karena belum ada fixture rilis; migrasi dari nol dan migrasi ulang (idempoten) tercakup.
 
 ## Riwayat Pengerjaan
-- 2026-12-09T16:48:54+07:00 — `cargo fmt --all -- --check` → exit 0. `cargo clippy --workspace --all-targets -- -D warnings` pertama → gagal `clippy::manual_contains` di `crates/postren-core/src/module_host.rs:181`; diperbaiki menjadi `self.local.contains(&service)`; clippy ulang → exit 0.
+- 2026-12-09T16:48:54+07:00 — `cargo fmt --all -- --check` → exit 0. `cargo clippy --workspace --all-targets -- -D warnings` pertama → gagal `clippy::manual_contains` di `crates/edutren-core/src/module_host.rs:181`; diperbaiki menjadi `self.local.contains(&service)`; clippy ulang → exit 0.
 - 2026-12-09T16:48:54+07:00 — `cargo test --workspace` percobaan paralel → rustc berhenti `STATUS_STACK_BUFFER_OVERRUN` (mesin 7,8 GB RAM, sisa 1,8 GB; bukan kegagalan test). Diulang `cargo test --workspace -j 1` → exit 0, **133 test lulus, 0 gagal, 114 suite**.
 - 2026-12-09T16:48:54+07:00 — Frontend: `bun install --frozen-lockfile` → "Checked 441 installs ... no changes", exit 0; `bun run check-types` → 5/5 task sukses, 0 error; `bun run build` → 2/2 task sukses.
-- 2026-12-09T16:48:54+07:00 — Migrasi DB kosong `postren_baseline`: `APP_MODE=migrate cargo run --quiet --bin postren-server` → "PostgreSQL migrations verified", exit 0; `select count(*) from _sqlx_migrations where success` → **36**.
+- 2026-12-09T16:48:54+07:00 — Migrasi DB kosong `edutren_baseline`: `APP_MODE=migrate cargo run --quiet --bin edutren-server` → "PostgreSQL migrations verified", exit 0; `select count(*) from _sqlx_migrations where success` → **36**.
 - 2026-12-09T16:48:54+07:00 — Baseline alat: `inventory.py` → 303 endpoint-method, 297 terautentikasi, **179 tulis, 10 ber-guard, 5 tanpa scope, 6 diaudit**; `fkscan.py` → exit 0; `check_plan.py` → 129 tugas/46 WP, OK.
 - 2026-12-09T16:48:54+07:00 — Gerbang guard: `check_endpoint_guards.py --write` → baseline 179 endpoint; verifikasi normal → OK. Uji negatif (tambah `POST /test/new`) → exit 1 dengan pesan "endpoint tulis baru belum punya baris harapan otorisasi"; setelah dipulihkan → OK.
 - 2026-12-09T16:48:54+07:00 — Smoke web lokal pada hasil build (`node build/index.js`) → `GET /` 200, header `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `x-frame-options: DENY`, `content-security-policy` terpasang.

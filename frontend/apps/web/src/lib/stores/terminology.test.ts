@@ -2,7 +2,7 @@
 // dan penimpaan lembaga menang atas preset jenis lembaga.
 import { describe, expect, test } from "bun:test";
 
-import { getTerminology, type InstitutionCategory } from "@postren/i18n-terms";
+import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";
 
 describe("terminologi per jenis lembaga (T-263)", () => {
 	test.each<[InstitutionCategory, string]>([

@@ -220,7 +220,7 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-- **Outbox:** `core_integration_outbox` + worker gateway (`bins/postren-server/src/outbox.rs`): handler `expenses`, `employees`, `time_off`, `invoicing`, `pos` (void POS); `letters` belum punya produsen event.
+- **Outbox:** `core_integration_outbox` + worker gateway (`bins/edutren-server/src/outbox.rs`): handler `expenses`, `employees`, `time_off`, `invoicing`, `pos` (void POS); `letters` belum punya produsen event.
 - **API untuk modul:** `issue_request`, `issue_request_with_category`, `validate_decision`. Kategori bawaan termasuk `pos`/`POS_VOID` (peran `INSTITUTION_ADMIN`).
 - **Audit domain:** `DECIDE`, `CANCEL`, `RESUBMIT`; plus audit gateway.
 - **Notifikasi (target):** approver saat giliran tiba; pemohon saat diputuskan/diminta revisi; eskalasi tenggat.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postren.id/schemas/module-group/1.json",
-  "title": "Postren Module Group v1",
+  "$id": "https://edutren.id/schemas/module-group/1.json",
+  "title": "Edutren Module Group v1",
   "description": "Grup modul: bundle (paket pasang bersama) atau suite (kelompok runtime dengan menu dan domain bersama).",
   "type": "object",
   "additionalProperties": false,

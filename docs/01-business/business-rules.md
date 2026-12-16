@@ -1,6 +1,6 @@
-# Aturan Bisnis (Business Rules) - Postren
+# Aturan Bisnis (Business Rules) - Edutren
 
-Dokumen ini memuat aturan bisnis mengikat yang wajib ditegakkan oleh logika backend dan antarmuka Postren. Setiap aturan diberi kode unik `BR-[DOMAIN]-[NOMOR]`.
+Dokumen ini memuat aturan bisnis mengikat yang wajib ditegakkan oleh logika backend dan antarmuka Edutren. Setiap aturan diberi kode unik `BR-[DOMAIN]-[NOMOR]`.
 
 ---
 

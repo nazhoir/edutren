@@ -8,11 +8,11 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::AuthContext;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::AuthContext;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -289,7 +289,7 @@ async fn nota_sama_ditandai_duplikat_bukan_ditolak() {
     let first = results[0].id;
     assert_eq!(
         results[0].receipt_sha256.as_deref(),
-        Some(postren_shared::DocumentPdfQrEngine::sha256_hex(b"nota-A").as_str())
+        Some(edutren_shared::DocumentPdfQrEngine::sha256_hex(b"nota-A").as_str())
     );
     assert_eq!(results[0].duplicate_of_claim_id, None);
     assert_eq!(results[1].duplicate_of_claim_id, Some(first), "hash sama");

@@ -4,11 +4,11 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Datelike, NaiveDate};
-use postren_core::permissions::{
+use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, require_read_permission,
 };
-use postren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -74,8 +74,8 @@ pub async fn portal_requests(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -85,7 +85,7 @@ pub async fn portal_requests(
             WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
             ORDER BY l.created_at DESC LIMIT 200
             "#,
-            postren_core::portal_self::owned_employee_person("l")
+            edutren_core::portal_self::owned_employee_person("l")
         ),
     )
     .await
@@ -473,7 +473,7 @@ pub async fn apply_decision(
         // Identitas orang lewat port kernel; tanpa tautan kernel, presensi tidak
         // dibuat (sama seperti perilaku join sebelumnya).
         if let Some(person) =
-            postren_core::people::employee_person(&mut *tx, scope_type, scope_id, leave.employee_id)
+            edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, leave.employee_id)
                 .await?
         {
             mod_attendance::record_leave_days(

@@ -84,7 +84,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 		code: "federation",
 		label: "Federasi Lintas Instance",
 		icon: "share",
-		description: "Peer tepercaya antar instance Postren, hibah dataset berbagi, dan log akses lintas instance.",
+		description: "Peer tepercaya antar instance Edutren, hibah dataset berbagi, dan log akses lintas instance.",
 		views: [
 			{
 				key: "peer",

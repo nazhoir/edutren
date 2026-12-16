@@ -27,8 +27,8 @@
   yang masih boleh; tombol di `/onboarding` dinonaktifkan dan alasannya ditampilkan.
 - **Modul bebas**: filter audiens, kategori HigherEducation, kuota `ONE_APP_FREE`,
   auto-pasang prasyarat, blok nonaktif-modul-yang-dipakai, dan guard prasyarat dihapus
-  dari `apps/mod.rs`, `registry.rs`, `middleware.rs`, `postren-shared/src/modules.rs`.
-- **Peran ikut modul aktif**: katalog pindah ke `postren-shared/src/roles.rs`;
+  dari `apps/mod.rs`, `registry.rs`, `middleware.rs`, `edutren-shared/src/modules.rs`.
+- **Peran ikut modul aktif**: katalog pindah ke `edutren-shared/src/roles.rs`;
   `GET /api/v1/roles` hanya mengembalikan peran yang modulnya aktif; undang/ubah peran
   divalidasi dengan katalog yang sama. Halaman `pengguna` memakai endpoint ini.
 - **Server modul**: `PlacementDto.name` diisi nama modul pertama yang dilayani; daftar
@@ -37,7 +37,7 @@
 - **Katalog**: `ModuleTier` (core/plugin) + `ModuleCategory::rank()`; `GET /apps` diurutkan
   tier → kategori → nama. Halaman `apps` memisahkan bagian Modul Inti dan Plugin.
 - **NIK wajib**: migrasi `20261210000023_user_nik.sql` menambah `core_users.nik`
-  (unik, format 16 digit) dan fungsi `postren_person_name(nik)`. `setup`, `invite_user`,
+  (unik, format 16 digit) dan fungsi `edutren_person_name(nik)`. `setup`, `invite_user`,
   dan `ppdb_register` mewajibkan NIK. `list_users` mengembalikan NIK; halaman `pengguna`
   menampilkan kolom NIK dan pencarian nama/email/NIK. Modul `students` dan `employees`
   mengisi nama dari akun pemilik NIK bila `full_name` dikosongkan, dan menolak bila
@@ -46,8 +46,8 @@
   wildcard di paket gratis, sertifikat Universal satu level, opsi Tunnel).
 
 ## Berkas
-- `backend/crates/postren-core/src/{org/mod.rs,auth/mod.rs,apps/mod.rs,module_placement.rs,middleware.rs,registry.rs,lib.rs}`
-- `backend/crates/postren-shared/src/{modules.rs,module_routes.rs,roles.rs,lib.rs}`
+- `backend/crates/edutren-core/src/{org/mod.rs,auth/mod.rs,apps/mod.rs,module_placement.rs,middleware.rs,registry.rs,lib.rs}`
+- `backend/crates/edutren-shared/src/{modules.rs,module_routes.rs,roles.rs,lib.rs}`
 - `backend/crates/modules/mod-students/src/lib.rs`, `backend/crates/modules/mod-employees/src/lib.rs`
 - `backend/migrations/20261210000023_user_nik.sql`
 - `backend/tests/tenant/tests/workspace_rules.rs`
@@ -58,12 +58,12 @@
 ## Gate
 - `cargo fmt --all -- --check` lulus.
 - `cargo clippy --workspace --all-targets -- -D warnings` lulus.
-- `cargo check` (postren-shared, postren-core, mod-employees, mod-students) lulus.
-- `cargo test -p postren-shared -p postren-core -p mod-employees -p mod-students` lulus
+- `cargo check` (edutren-shared, edutren-core, mod-employees, mod-students) lulus.
+- `cargo test -p edutren-shared -p edutren-core -p mod-employees -p mod-students` lulus
   (termasuk uji `validate_nik` dan uji katalog peran).
 - `bun run check-types` 5/5 paket lulus.
 - `workspace_rules.rs` hanya valid di database kosong dan mengubah data tingkat
-  instalasi; dijalankan pada database sementara `postren_ws_test` (DATABASE_URL
+  instalasi; dijalankan pada database sementara `edutren_ws_test` (DATABASE_URL
   diarahkan ke sana, `--test-threads=1`, satu uji per database baru):
   `aturan_bentuk_instalasi_saling_mengunci` lulus dan
   `yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas` lulus. Database sementara

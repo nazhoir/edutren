@@ -1,16 +1,16 @@
 {
-  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
   "manifest_version": 1,
   "id": "federation",
   "name": {
     "id": "Federasi Lintas Instance"
   },
   "summary": {
-    "id": "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses"
+    "id": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
   },
   "version": "0.1.0",
   "kind": "domain",
-  "publisher": "postren",
+  "publisher": "edutren",
   "trust_tier": 0,
   "category": "governance",
   "applies_to": {

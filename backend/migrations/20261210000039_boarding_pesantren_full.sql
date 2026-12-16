@@ -15,7 +15,7 @@ CREATE TABLE pst_halaqahs (
 ALTER TABLE pst_halaqahs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_halaqahs FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_halaqahs ON pst_halaqahs
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_halaqah_members (
     id UUID PRIMARY KEY,
@@ -31,7 +31,7 @@ CREATE TABLE pst_halaqah_members (
 ALTER TABLE pst_halaqah_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_halaqah_members FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_halaqah_members ON pst_halaqah_members
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE edu_dorm_placements
     ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'
@@ -66,7 +66,7 @@ CREATE TABLE pst_tahfidz_exams (
 ALTER TABLE pst_tahfidz_exams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_tahfidz_exams FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_tahfidz_exams ON pst_tahfidz_exams
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_kitabs (
     id UUID PRIMARY KEY,
@@ -84,7 +84,7 @@ CREATE TABLE pst_kitabs (
 ALTER TABLE pst_kitabs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_kitabs FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_kitabs ON pst_kitabs
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_kitab_progress (
     id UUID PRIMARY KEY,
@@ -103,7 +103,7 @@ CREATE TABLE pst_kitab_progress (
 ALTER TABLE pst_kitab_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_kitab_progress FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_kitab_progress ON pst_kitab_progress
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_prayer_attendance (
     id UUID PRIMARY KEY,
@@ -121,7 +121,7 @@ CREATE TABLE pst_prayer_attendance (
 ALTER TABLE pst_prayer_attendance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_prayer_attendance FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_prayer_attendance ON pst_prayer_attendance
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_violations (
     id UUID PRIMARY KEY,
@@ -141,7 +141,7 @@ CREATE TABLE pst_violations (
 ALTER TABLE pst_violations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_violations FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_violations ON pst_violations
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_visits (
     id UUID PRIMARY KEY,
@@ -160,7 +160,7 @@ CREATE TABLE pst_visits (
 ALTER TABLE pst_visits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_visits FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_visits ON pst_visits
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pst_room_inspections (
     id UUID PRIMARY KEY,
@@ -177,4 +177,4 @@ CREATE TABLE pst_room_inspections (
 ALTER TABLE pst_room_inspections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pst_room_inspections FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pst_room_inspections ON pst_room_inspections
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

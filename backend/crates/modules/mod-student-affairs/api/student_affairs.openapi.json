@@ -33,7 +33,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.portal",
+        "x-edutren-permission": "student_affairs.portal",
         "security": [
           {
             "bearer_auth": []
@@ -63,7 +63,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -78,7 +78,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.self_service",
+        "x-edutren-permission": "student_affairs.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -93,7 +93,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -108,7 +108,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.self_service",
+        "x-edutren-permission": "student_affairs.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -123,7 +123,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -138,7 +138,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -151,7 +151,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -166,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -181,7 +181,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -196,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -209,7 +209,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +224,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -239,7 +239,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +254,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -269,7 +269,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -284,7 +284,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -299,7 +299,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -314,7 +314,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -329,7 +329,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -344,7 +344,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -357,7 +357,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -372,7 +372,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -387,7 +387,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -402,7 +402,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -415,7 +415,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -430,7 +430,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -445,7 +445,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -460,7 +460,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.read",
+        "x-edutren-permission": "student_affairs.read",
         "security": [
           {
             "bearer_auth": []
@@ -473,7 +473,7 @@
         "tags": [
           "student_affairs"
         ],
-        "x-postren-module": "student_affairs",
+        "x-edutren-module": "student_affairs",
         "responses": {
           "200": {
             "description": "OK"
@@ -488,7 +488,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "student_affairs.write",
+        "x-edutren-permission": "student_affairs.write",
         "security": [
           {
             "bearer_auth": []
@@ -497,7 +497,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "student_affairs",
     "version": "0.1.0"
   }

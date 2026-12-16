@@ -1,4 +1,4 @@
-# Pemasang satu perintah untuk Postren self-hosted (Windows + Podman).
+# Pemasang satu perintah untuk Edutren self-hosted (Windows + Podman).
 # Jalankan dari PowerShell:  .\infra\install.ps1
 $ErrorActionPreference = 'Stop'
 $infra = $PSScriptRoot
@@ -26,9 +26,9 @@ if (-not $provider) {
 if (-not (Test-Path $envFile)) {
     function New-Secret { [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N') }
     @(
-        'POSTGRES_USER=postren'
+        'POSTGRES_USER=edutren'
         'POSTGRES_PASSWORD=' + (New-Secret)
-        'POSTGRES_DB=postren'
+        'POSTGRES_DB=edutren'
         'POSTGRES_PORT=5434'
         'APP_PORT=8080'
         'WEB_PORT=3000'
@@ -46,12 +46,12 @@ $webLine = Select-String -Path $envFile -Pattern '^WEB_PORT=(.+)$'
 if ($webLine) { $webPort = $webLine.Matches.Groups[1].Value.Trim() }
 
 # Bundel offline: image sudah ikut di zip, tidak perlu build dari sumber.
-$bundle = Join-Path $infra 'postren-image.tar'
+$bundle = Join-Path $infra 'edutren-image.tar'
 $offline = Test-Path $bundle
 if ($offline) {
-    & podman image exists postren-selfhosted-api:latest
+    & podman image exists edutren-selfhosted-api:latest
     if ($LASTEXITCODE -ne 0) {
-        Write-Host 'Memuat image Postren...'
+        Write-Host 'Memuat image Edutren...'
         podman load -i $bundle | Out-Null
     }
 }
@@ -88,7 +88,7 @@ for ($i = 0; $i -lt 36; $i++) {
 if (-not $webReady) { throw "Web belum siap. Periksa: podman compose -f infra/docker-compose.selfhosted.yml logs web" }
 
 Write-Host ''
-Write-Host 'Postren siap dipakai.'
+Write-Host 'Edutren siap dipakai.'
 Write-Host "1. Buka   http://localhost:$webPort"
 Write-Host '2. Daftar akun admin, buat Yayasan/Lembaga.'
 Write-Host '3. Buka menu Apps untuk memasang atau melepas modul (tanpa akses server).'

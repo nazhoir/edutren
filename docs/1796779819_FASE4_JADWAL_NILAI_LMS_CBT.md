@@ -12,7 +12,7 @@
 ## 2. Deskripsi Permasalahan
 
 ### Kondisi Saat Ini
-Fase 4 sudah punya struktur inti akademik, rombel, keanggotaan, dan kurikulum (task 1796752404 dan 1796753592). Belum ada jadwal pelajaran, komponen penilaian, rapor, ruang kelas digital, modul ajar, maupun ujian berbasis komputer. Modul `elearning`, `teaching_modules`, dan `cbt` masih terdaftar di `postren-shared/src/modules.rs` tetapi belum punya crate, migrasi, maupun endpoint.
+Fase 4 sudah punya struktur inti akademik, rombel, keanggotaan, dan kurikulum (task 1796752404 dan 1796753592). Belum ada jadwal pelajaran, komponen penilaian, rapor, ruang kelas digital, modul ajar, maupun ujian berbasis komputer. Modul `elearning`, `teaching_modules`, dan `cbt` masih terdaftar di `edutren-shared/src/modules.rs` tetapi belum punya crate, migrasi, maupun endpoint.
 
 ### Permasalahan
 Tanpa jadwal, bentrok guru/rombel tidak terdeteksi dan guru pengganti tidak tercatat. Tanpa komponen nilai dan log remedial, nilai rapor tidak bisa dihitung ulang secara auditabel. Tanpa LMS dan modul ajar, guru tidak punya jalur dari modul yang disetujui ke materi kelas. Tanpa CBT, ujian serentak dan ujian lab tanpa jaringan tidak bisa dilayani.
@@ -26,7 +26,7 @@ Sekolah tidak bisa menjalankan operasi harian (jadwal, nilai, rapor) maupun ujia
 ### Hasil Analisis
 - `docs/01 Task.md:29-39` — lingkup Fase 4 mencakup FR-EDU-05 (jadwal), FR-EDU-06 (penilaian/rapor), FR-EDU-07 (LMS + modul ajar), FR-EDU-08 (CBT).
 - `docs/04-architecture/database-design.md` — nama tabel resmi: `edu_schedules`, `edu_schedule_substitutions`, `grd_components`, `grd_scores`, `rpt_templates`, `rpt_cards`, `lms_*`, `cur_teaching_modules`, `cbt_*`.
-- `backend/crates/postren-core/src/db.rs` — `begin_tenant_tx` dipakai untuk semua penulisan multi-tabel.
+- `backend/crates/edutren-core/src/db.rs` — `begin_tenant_tx` dipakai untuk semua penulisan multi-tabel.
 - Index parsial + `EXCLUDE USING gist` adalah pola invarian kondisional yang sudah dipakai di Fase 0–3.
 
 ## 3. Fitur atau Target Pekerjaan
@@ -40,7 +40,7 @@ Menutup seluruh alur akademik harian sampai ujian: jadwal bebas bentrok, nilai p
 - Migrasi `20261209000050_fase4_teaching_modules.sql`: `cur_teaching_modules`, RLS.
 - Migrasi `20261209000060_fase4_cbt.sql`: `cbt_question_banks`, `cbt_questions`, `cbt_exams`, `cbt_exam_sessions`, `cbt_student_attempts`, `cbt_anti_cheat_events`, `cbt_proctor_reports`, RLS.
 - Crate `mod-elearning` (`/elearning/*`), `mod-teaching-modules` (`/teaching_modules/*`), `mod-cbt` (`/cbt/*`), plus endpoint baru pada `mod-academic` (`/academic/schedules`, `/academic/grade-components`, `/academic/report-templates`, `/academic/report-cards`).
-- Registrasi `module_guard` untuk `ModuleCode::Elearning`, `TeachingModules`, `Cbt` di `postren-server/src/main.rs`.
+- Registrasi `module_guard` untuk `ModuleCode::Elearning`, `TeachingModules`, `Cbt` di `edutren-server/src/main.rs`.
 
 ### Perilaku yang Diharapkan
 - Jadwal menolak bentrok guru dan bentrok rombel pada jam yang sama (409 dari aplikasi, `EXCLUDE` sebagai lapis kedua); jam bersambung (`08:00` mulai setelah `07:00-08:00`) tetap boleh.
@@ -88,7 +88,7 @@ Tiga crate tipis mengikuti pola `mod-students` (router tipis, DTO `serde` snake_
 | `backend/crates/modules/mod-elearning/src/lib.rs` | Handler course, enroll, pengumuman, materi, tugas, kuis |
 | `backend/crates/modules/mod-teaching-modules/src/lib.rs` | Handler modul ajar + transisi status + publikasi |
 | `backend/crates/modules/mod-cbt/src/lib.rs` | Handler bank soal, ujian, sesi, percobaan, anti-curang, berita acara |
-| `backend/Cargo.toml`, `bins/postren-server/{Cargo.toml,src/main.rs}` | Tiga member workspace baru + nesting router |
+| `backend/Cargo.toml`, `bins/edutren-server/{Cargo.toml,src/main.rs}` | Tiga member workspace baru + nesting router |
 | `DESIGN.md`, `GLOSARIUM.md`, `docs/README.md`, task sebelumnya | dokumentasi |
 
 ### Tahapan Implementasi
@@ -117,7 +117,7 @@ Tiga crate tipis mengikuti pola `mod-students` (router tipis, DTO `serde` snake_
 - [x] Unit test `mod-academic` menjadi 6 (`parses_clock_times` baru); `mod-elearning` 2; `mod-teaching-modules` 1; `mod-cbt` 3.
 - [x] Gate: fmt 0, clippy 0, `cargo test --workspace` 0.
 - [x] Smoke test HTTP end-to-end 160 assertion, 0 gagal (sebelumnya 62). Cakupan baru: bentrok guru 409, bentrok rombel 409, jam berdampingan 200, hari/jam tidak valid 422, substitusi + duplikat 409, komponen nilai + duplikat 409, upsert nilai + remedial, nilai 101 ditolak 422, template rapor format tidak dikenal 422 + duplikat 409, rapor + duplikat 409 + siswa lintas scope 404, dispensasi + duplikat 409 + alasan kosong 422, LMS course/enroll/pengumuman/materi/tugas/kuis beserta kasus duplikat dan validasi, alur modul ajar sampai terbit dan tampil di LMS, serta CBT dari bank soal sampai berita acara.
-- [x] Verifikasi data nyata di `postren_dev`: `lms_courses = 3`, `lms_lessons = 6`, `cur_teaching_modules = 3`, `cbt_questions = 3`, `cbt_student_attempts = 3`, `cbt_anti_cheat_events = 3`.
+- [x] Verifikasi data nyata di `edutren_dev`: `lms_courses = 3`, `lms_lessons = 6`, `cur_teaching_modules = 3`, `cbt_questions = 3`, `cbt_student_attempts = 3`, `cbt_anti_cheat_events = 3`.
 - [x] Dokumentasi diperbarui.
 
 ### Belum Dikerjakan
@@ -132,6 +132,6 @@ Tiga crate tipis mengikuti pola `mod-students` (router tipis, DTO `serde` snake_
 
 ### 2026-12-09T01:30:19+07:00
 - Aktivitas: Menambah jadwal anti-bentrok, penilaian + remedial, rapor + dispensasi, LMS, modul ajar, dan CBT.
-- File atau Modul: empat migrasi baru; `mod-academic`, `mod-elearning`, `mod-teaching-modules`, `mod-cbt`; workspace + `postren-server`; smoke test.
+- File atau Modul: empat migrasi baru; `mod-academic`, `mod-elearning`, `mod-teaching-modules`, `mod-cbt`; workspace + `edutren-server`; smoke test.
 - Hasil: Migrasi sukses dan RLS aktif; fmt/clippy/test exit 0; smoke 160 assertion lulus; dokumentasi diperbarui.
 - Status: COMPLETED

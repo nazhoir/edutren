@@ -1,4 +1,4 @@
-# Guideline Pengembangan Postren
+# Guideline Pengembangan Edutren
 
 Panduan mengikat untuk setiap perubahan di repo ini. **Revisi 2 (2026-12-09)**: ditulis ulang setelah audit kode (`docs/system-analysis/`) karena revisi sebelumnya memuat klaim yang tidak sesuai kode (jumlah crate, prefiks tabel, mekanisme hook lintas modul, OpenAPI modul, masking terpusat, klien API hasil generate, jalur rilis Windows).
 
@@ -30,12 +30,12 @@ Bila dua sumber bertentangan, ikuti urutan di atas lalu **perbaiki sumber yang s
 
 ```
 backend/                         Cargo workspace (edition 2024, resolver 2)
-  bins/postren-server/           gateway HTTP (Axum), installer Linux (installer.rs), migrasi saat start
-  crates/postren-core/           auth, org, apps (katalog), domains, registry, middleware, idempotency,
+  bins/edutren-server/           gateway HTTP (Axum), installer Linux (installer.rs), migrasi saat start
+  crates/edutren-core/           auth, org, apps (katalog), domains, registry, middleware, idempotency,
                                  module_host (sidecar), module_artifacts, module_placement, db
-  crates/postren-shared/         AppError, ApiResponse, ModuleCode/ModuleManifest, MODULE_ROUTES,
+  crates/edutren-shared/         AppError, ApiResponse, ModuleCode/ModuleManifest, MODULE_ROUTES,
                                  sequence, pdf_qr, tabular, approval (ApprovalBridge), audit, money
-  crates/module-host/            biner sidecar per layanan (src/bin/postren-mod-*.rs, 33 biner)
+  crates/module-host/            biner sidecar per layanan (src/bin/edutren-mod-*.rs, 33 biner)
   crates/modules/mod-*/          35 crate modul (36 ModuleCode; blog berbagi mod-website, lppm berbagi mod-qa)
   services/                      4 sidecar perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
                                  neofeeder-bridge (kerangka, ±508 baris total)
@@ -58,14 +58,14 @@ Sejak WP-0.1 folder ini adalah git repository dengan commit awal `5360b78`; `.gi
 ## 4. Platform Target
 
 1. **Penerapan hanya Linux Ubuntu dan Debian** (keputusan D-11). Distro utama: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, Debian 13. Warisan: Ubuntu 22.04, Debian 12 (tanpa runner container).
-2. Jalur pemasangan resmi: `postren-server install` (systemd + PostgreSQL dari apt), yang akan digantikan paket `.deb` (WP-4.3).
-3. `infra/install.ps1`, bundel `dist/postren-installer.zip`, dan Compose self-hosted adalah **alat pengembangan/demo**, bukan jalur dukungan.
+2. Jalur pemasangan resmi: `edutren-server install` (systemd + PostgreSQL dari apt), yang akan digantikan paket `.deb` (WP-4.3).
+3. `infra/install.ps1`, bundel `dist/edutren-installer.zip`, dan Compose self-hosted adalah **alat pengembangan/demo**, bukan jalur dukungan.
 4. Mesin pengembang boleh Windows; biner rilis dibangun untuk Linux (target glibc baseline distro terlama yang didukung, atau musl).
 
 ## 5. Backend (Rust)
 
 ### 5.1 Otorisasi (wajib pada setiap endpoint tulis)
-1. Setiap handler yang mengubah data memanggil pemeriksaan peran/izin **di baris awal** (`require_permission` dari `postren-core/src/permissions.rs`, tersedia sejak WP-1.1; `require_roles` tetap dipakai untuk pemeriksaan peran khusus).
+1. Setiap handler yang mengubah data memanggil pemeriksaan peran/izin **di baris awal** (`require_permission` dari `edutren-core/src/permissions.rs`, tersedia sejak WP-1.1; `require_roles` tetap dipakai untuk pemeriksaan peran khusus).
 2. Konteks portal (`Guardian`, `Student`) tidak boleh menjangkau endpoint staf.
 3. Identitas pelaku diambil dari token (`auth.user_id`, orang yang terikat), **bukan** dari body (`student_id`, `employee_id` untuk aksi swalayan).
 4. Approval: pengaju tidak boleh menyetujui permintaannya sendiri; request wajib berkategori.
@@ -74,16 +74,16 @@ Sejak WP-0.1 folder ini adalah git repository dengan commit awal `5360b78`; `.gi
 1. Setiap `SELECT/UPDATE/DELETE` pada tabel ber-scope memuat `scope_type = $ AND scope_id = $` (atau `JOIN` ke induk ber-scope). Tidak ada pengecualian "baris baru dibuat" untuk query yang menerima ID dari klien.
 2. Penulisan dilakukan dalam `begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id)`.
 3. Jangan percaya `tenant_id`/`scope_id` dari body; scope selalu dari `auth.active_module_scope()`.
-4. RLS adalah lapis kedua, **bukan** pengganti §5.2.1. Sejak WP-1.5 RLS aktif: koneksi aplikasi memakai role `postren_app` (non-owner, `NOBYPASSRLS`) dan setiap tabel ber-RLS memakai `FORCE`. Konteks tenant diisi per koneksi dari token (`tenant_scope` → GUC `app.current_*`); bypass hanya untuk rute publik yang memang publik (`public_scope`) dan `begin_system_tx` yang disengaja.
+4. RLS adalah lapis kedua, **bukan** pengganti §5.2.1. Sejak WP-1.5 RLS aktif: koneksi aplikasi memakai role `edutren_app` (non-owner, `NOBYPASSRLS`) dan setiap tabel ber-RLS memakai `FORCE`. Konteks tenant diisi per koneksi dari token (`tenant_scope` → GUC `app.current_*`); bypass hanya untuk rute publik yang memang publik (`public_scope`) dan `begin_system_tx` yang disengaja.
 
 ### 5.3 Audit
 Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (pelaku, entitas, before/after, IP).
 
 ### 5.4 Batas modul
 1. Crate `mod-a` hanya boleh bergantung pada crate `mod-b` bila `mod-b` adalah dependensi **keras** di manifest modul `mod-a`.
-2. Dilarang `SELECT/INSERT/UPDATE` ke tabel milik modul lain; gunakan fungsi publik/port modul pemilik (sampai `postren-module-sdk` tersedia: fungsi `pub` di crate modul pemilik, seperti `mod_invoicing::record_payment`).
+2. Dilarang `SELECT/INSERT/UPDATE` ke tabel milik modul lain; gunakan fungsi publik/port modul pemilik (sampai `edutren-module-sdk` tersedia: fungsi `pub` di crate modul pemilik, seperti `mod_invoicing::record_payment`).
 3. Dilarang menambah FK baru ke tabel modul lain; referensi orang memakai `core_persons.id` (`person_id`).
-4. **Tidak ada** mekanisme trait/hook lintas modul di `postren-core` saat ini (klaim revisi lama keliru); rancangannya ada di `09-module-manifest-spec.md` (ports, events).
+4. **Tidak ada** mekanisme trait/hook lintas modul di `edutren-core` saat ini (klaim revisi lama keliru); rancangannya ada di `09-module-manifest-spec.md` (ports, events).
 
 ### 5.5 Umum
 1. Galat lewat `AppError`; validasi domain: `AppError::validation(code, Some(rule_ref) | None, pesan, field_errors)`.
@@ -100,13 +100,13 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Terakhir: `20261210000011_rls_app_role.sql`; migrasi baru mulai `20261210000012`.
 2. **Migrasi yang sudah ada tidak pernah diedit.** Perubahan = migrasi baru (expand → migrate → contract).
 3. Non-destruktif: jangan menghapus kolom/data tanpa tugas terpisah dan persetujuan.
-4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`, `main.rs:72`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin postren-server` (PowerShell: `$env:APP_MODE='migrate'; cargo run --quiet --bin postren-server`).
+4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`, `main.rs:72`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (PowerShell: `$env:APP_MODE='migrate'; cargo run --quiet --bin edutren-server`).
 5. Prefiks tabel **aktual**: `core_` (inti), `mod_` (modul keuangan/SDM/tata kelola/operasional), `edu_`, `cur_`, `grd_`, `rpt_` (akademik/asrama), `lms_`, `cbt_`, `bk_`, `saf_`, `ind_`, `lib_`, `pt_`, `pddikti_`, `repo_`, `jrn_`, `qa_`, `lppm_`, `cms_`. Target: skema PostgreSQL per modul `m_<modul>` (WP-5.3). Prefiks `hr_/gov_/fin_/inv_/pos_` di revisi lama tidak pernah dipakai.
-6. Tabel ber-tenant: kolom `scope_type`, `scope_id`, `ENABLE` + kebijakan `postren_scope_allowed` + `FORCE ROW LEVEL SECURITY` (WP-1.5). Tabel ber-scope baru wajib mengikuti pola ini; `tools/analysis/db_lint.py` gagal bila RLS tidak dipasang.
+6. Tabel ber-tenant: kolom `scope_type`, `scope_id`, `ENABLE` + kebijakan `edutren_scope_allowed` + `FORCE ROW LEVEL SECURITY` (WP-1.5). Tabel ber-scope baru wajib mengikuti pola ini; `tools/analysis/db_lint.py` gagal bila RLS tidak dipasang.
 7. Invarian bersyarat ditegakkan di database (partial unique index, `EXCLUDE`, trigger). Saat mengubah beberapa baris yang tunduk pada index tersebut dalam satu transaksi, lakukan dua langkah (nonaktifkan semua → aktifkan target).
 8. Setelah menambah migrasi: pastikan `_sqlx_migrations` mencatat versi baru `success = true` dan uji endpoint terkait.
-9. Perubahan skema yang mengubah kontrak API wajib disertai update DTO, skema Zod (`@postren/schemas`), klien (`@postren/api-client`), dan OpenAPI.
-10. Lingkungan pengembang saat ini: PostgreSQL di container `postren-db` (host `5434` → `5432`). `backend/.env.example` masih memakai `localhost:5432`; sesuaikan `.env` lokal.
+9. Perubahan skema yang mengubah kontrak API wajib disertai update DTO, skema Zod (`@edutren/schemas`), klien (`@edutren/api-client`), dan OpenAPI.
+10. Lingkungan pengembang saat ini: PostgreSQL di container `edutren-db` (host `5434` → `5432`). `backend/.env.example` masih memakai `localhost:5432`; sesuaikan `.env` lokal.
 
 ## 7. API
 
@@ -136,13 +136,13 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 ## 10. Frontend Web & Docs
 
 1. Svelte 5 Runes (`$state`, `$derived`, `$props`).
-2. Panggilan HTTP lewat `@postren/api-client` (**ditulis tangan**, belum dibangkitkan dari OpenAPI; pembangkitan direncanakan setelah OpenAPI modul lengkap), skema form `@postren/schemas` (Zod v4), istilah `@postren/i18n-terms`, komponen `@postren/ui`.
+2. Panggilan HTTP lewat `@edutren/api-client` (**ditulis tangan**, belum dibangkitkan dari OpenAPI; pembangkitan direncanakan setelah OpenAPI modul lengkap), skema form `@edutren/schemas` (Zod v4), istilah `@edutren/i18n-terms`, komponen `@edutren/ui`.
 3. Biome (`biome.json`: tab, kutip ganda). `bun run check` berjalan **dengan `--write`**; jangan dijalankan tanpa sengaja. Utang format lama (`bunx biome check .`) bukan regresi; perbaikan massal = tugas terpisah.
 4. Naikkan dependency lewat `bun install`/`bun update`; commit `package.json` + `bun.lock` bersama.
 5. Browser memakai path relatif `/api/v1`; SvelteKit memproksikan `/api/[...path]` ke `PUBLIC_API_BASE_URL_INTERNAL`. Jangan mematri URL absolut.
 6. Form tidak boleh meminta UUID mentah dari pengguna; gunakan pemilih relasi (WP-8.1).
 7. Setiap tampilan data punya state kosong, memuat, dan gagal (`EmptyState`, `LoadingState`, `ErrorState`) dan mengikuti `DESIGN.md` (aksesibilitas, target 44px, status berbasis teks).
-8. Rilis web untuk Linux: unit `postren-web.service` (installer) / paket `postren-web` (WP-4.3). `infra/Dockerfile.web` untuk pengembangan dan SaaS.
+8. Rilis web untuk Linux: unit `edutren-web.service` (installer) / paket `edutren-web` (WP-4.3). `infra/Dockerfile.web` untuk pengembangan dan SaaS.
 
 ## 11. Frontend Mobile (Expo)
 
@@ -166,7 +166,7 @@ Backend (sesuai `.github/workflows/ci.yml`):
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test --workspace`
-- `APP_MODE=migrate cargo run --quiet --bin postren-server`
+- `APP_MODE=migrate cargo run --quiet --bin edutren-server`
 
 Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run test` (uji konformansi UI, T-264); `bun run build`; `cd apps/fumadocs && bunx tsc --noEmit`; mobile §11.6.
 
@@ -189,7 +189,7 @@ Pelanggaran berikut **diketahui** dan dijadwalkan; perbaiki lewat WP terkait, bu
 | Aturan | Kondisi aktual (terukur) | WP |
 |---|---|---|
 | §5.1 otorisasi | 178 dari 179 endpoint tulis modul ber-guard `require_permission` (sisa: endpoint publik verifikasi tanda tangan); tabel role→izin diuji identik dengan dokumen (WP-1.1, WP-1.2) | selesai WP-1.2; uji per endpoint menunggu T-023 |
-| §5.2 isolasi | 125 pembacaan ulang tanpa predikat scope dibekukan di `tools/analysis/scope_debt.json`; RLS aktif (role `postren_app` non-owner + `FORCE`, WP-1.5) | sebagian selesai WP-1.4/WP-1.5; sisa ditutup RLS |
+| §5.2 isolasi | 125 pembacaan ulang tanpa predikat scope dibekukan di `tools/analysis/scope_debt.json`; RLS aktif (role `edutren_app` non-owner + `FORCE`, WP-1.5) | sebagian selesai WP-1.4/WP-1.5; sisa ditutup RLS |
 | §5.3 audit | 6 dari 179 endpoint tulis mencatat audit | WP-2.4 |
 | §5.4 batas modul | 6 crate modul saling mengimpor (employees→approvals/letters, expenses→approvals, letters→sign, pos→inventory/wallet, recruitment→employees, wallet→invoicing); 45 FK lintas modul; 21 tabel modul lain dibaca langsung — dibekukan di `tools/analysis/db_debt.json` (WP-0.5) | WP-5.3 |
 | §5.5.3 uang | `fine_amount: f64` di DTO `mod-library` | WP-2.4 |
@@ -201,6 +201,6 @@ Pelanggaran berikut **diketahui** dan dijadwalkan; perbaiki lewat WP terkait, bu
 | §8.4 masking | hanya di `mod-sign` | WP-2.4 |
 | §8.5 sesi | cookie dipasang JavaScript + fallback `localStorage` | WP-1.7 |
 | §10.6 form | input UUID manual di `/modules/[code]` | WP-8.1 |
-| §3 kebersihan | artefak besar (log, `taste.tar`, `dist/`, `frontend/postren/`) dipindah/diarsipkan keluar repo (WP-0.1) | selesai WP-0.1 |
+| §3 kebersihan | artefak besar (log, `taste.tar`, `dist/`, `frontend/edutren/`) dipindah/diarsipkan keluar repo (WP-0.1) | selesai WP-0.1 |
 
 Rincian dan bukti: `docs/system-analysis/05-gap-and-recommendations.md` dan `07-endpoint-inventory.md`.

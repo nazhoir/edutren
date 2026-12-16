@@ -2,9 +2,9 @@
 //! keunikan hostname global, dan verifikasi TLS. Uji memakai database sungguhan;
 //! dilewati bila `DATABASE_URL` tidak tersedia.
 
-use postren_core::db::create_pg_pool;
-use postren_core::domains::{host_modules, lookup, tls_allowed};
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::db::create_pg_pool;
+use edutren_core::domains::{host_modules, lookup, tls_allowed};
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -319,10 +319,10 @@ async fn http_menolak_token_pada_domain_ruang_kerja_lain() {
         http::{Request, StatusCode},
         routing::get,
     };
+    use edutren_core::config::AppConfig;
+    use edutren_core::middleware::{AuthContext, JwtClaims};
+    use edutren_core::state::AppState;
     use jsonwebtoken::{EncodingKey, Header, encode};
-    use postren_core::config::AppConfig;
-    use postren_core::middleware::{AuthContext, JwtClaims};
-    use postren_core::state::AppState;
     use tower::ServiceExt;
 
     async fn probe(_auth: AuthContext) -> StatusCode {
@@ -496,9 +496,9 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
         body::Body,
         http::{Request, StatusCode},
     };
-    use postren_core::config::AppConfig;
-    use postren_core::domains::internal_router;
-    use postren_core::state::AppState;
+    use edutren_core::config::AppConfig;
+    use edutren_core::domains::internal_router;
+    use edutren_core::state::AppState;
     use tower::ServiceExt;
 
     let Some(pool) = setup().await else {
@@ -551,7 +551,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
             .uri("/domain-tls")
             .header("content-type", "application/json");
         if let Some(secret) = secret {
-            builder = builder.header("x-postren-proxy-secret", secret);
+            builder = builder.header("x-edutren-proxy-secret", secret);
         }
         app.oneshot(
             builder

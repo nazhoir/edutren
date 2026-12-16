@@ -10,9 +10,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

@@ -1,6 +1,6 @@
-# Postren — System Analysis (Index Utama)
+# Edutren — System Analysis (Index Utama)
 
-Dokumen ini adalah titik masuk analisis sistem Postren berdasarkan **kondisi kode aktual** di repository pada 2026-12-09. Analisis dilakukan dengan membaca source code, migrasi, konfigurasi, dan dokumen root. **Build, test, dan runtime tidak dijalankan**; setiap status di bawah berasal dari pembacaan kode, bukan dari uji perilaku.
+Dokumen ini adalah titik masuk analisis sistem Edutren berdasarkan **kondisi kode aktual** di repository pada 2026-12-09. Analisis dilakukan dengan membaca source code, migrasi, konfigurasi, dan dokumen root. **Build, test, dan runtime tidak dijalankan**; setiap status di bawah berasal dari pembacaan kode, bukan dari uji perilaku.
 
 ## Daftar Berkas
 
@@ -35,11 +35,11 @@ Pemisahan jenis informasi: **[F]** = fakta dari kode (ada path/baris), **[A]** =
 
 ## 1. Executive Summary
 
-Postren adalah **modular monolith** berbasis Rust (Axum + sqlx + PostgreSQL 17) dengan frontend SvelteKit 5, aplikasi mobile Expo, dan dokumentasi Fumadocs. Backend berisi 34 `ModuleCode` (katalog produk) yang diimplementasikan sebagai 33 crate `mod-*`, ditambah dua crate inti (`postren-core`, `postren-shared`) dan binary server.
+Edutren adalah **modular monolith** berbasis Rust (Axum + sqlx + PostgreSQL 17) dengan frontend SvelteKit 5, aplikasi mobile Expo, dan dokumentasi Fumadocs. Backend berisi 34 `ModuleCode` (katalog produk) yang diimplementasikan sebagai 33 crate `mod-*`, ditambah dua crate inti (`edutren-core`, `edutren-shared`) dan binary server.
 
 ### Maksud aplikasi
 
-Postren dirancang agar yayasan atau lembaga pendidikan Indonesia memperoleh **satu identitas, satu aliran persetujuan, dan satu buku besar** untuk SDM, keuangan (SPP, kantin/koperasi, dompet cashless, klaim, gaji), dan akademik empat rumpun (formal, pesantren, non-formal, perguruan tinggi). Modul dapat dinyalakan sesuai kebutuhan dan dijual bertingkat (web gratis, mobile berbayar, white-label). Aplikasi berhasil bila (1) siapa boleh melakukan apa ditegakkan di server, (2) data satu lembaga tidak bocor ke lembaga lain, dan (3) keputusan membawa akibat. Lihat [06-business-rule-conformance.md](./06-business-rule-conformance.md): dari 45 aturan bisnis, **15 terpenuhi, 20 sebagian, 10 belum**.
+Edutren dirancang agar yayasan atau lembaga pendidikan Indonesia memperoleh **satu identitas, satu aliran persetujuan, dan satu buku besar** untuk SDM, keuangan (SPP, kantin/koperasi, dompet cashless, klaim, gaji), dan akademik empat rumpun (formal, pesantren, non-formal, perguruan tinggi). Modul dapat dinyalakan sesuai kebutuhan dan dijual bertingkat (web gratis, mobile berbayar, white-label). Aplikasi berhasil bila (1) siapa boleh melakukan apa ditegakkan di server, (2) data satu lembaga tidak bocor ke lembaga lain, dan (3) keputusan membawa akibat. Lihat [06-business-rule-conformance.md](./06-business-rule-conformance.md): dari 45 aturan bisnis, **15 terpenuhi, 20 sebagian, 10 belum**.
 
 ### Kondisi aktual (terverifikasi dari kode)
 
@@ -62,11 +62,11 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 
 | Aspek | Keterangan [F] |
 |---|---|
-| Nama produk | Postren: platform ERP modular + manajemen lembaga pendidikan (`README.md`, `GLOSARIUM.md`) |
+| Nama produk | Edutren: platform ERP modular + manajemen lembaga pendidikan (`README.md`, `GLOSARIUM.md`) |
 | Pengguna target | Yayasan dan lembaga pendidikan (formal, pesantren, non-formal/kursus, perguruan tinggi) |
 | Model bisnis | Web gratis (SvelteKit); mobile berbayar (Expo); white-label mobile sebagai add-on (`docs/00 REFERENCE/05`, `docs/README.md`) |
 | Mode organisasi | `STANDALONE`, `MANAGED`, `AFFILIATED` (`GLOSARIUM.md` §1; `core_foundations`, `core_institutions`, `core_foundation_institution_links`) |
-| Mode deployment | **Target resmi: Linux Ubuntu/Debian** (D-11). Self-hosted satu server: `postren-server install` (systemd + PostgreSQL native via apt). SaaS: `docker-compose.saas.yml` (dua instance API di balik LB eksternal). Compose self-hosted dan `infra/install.ps1` (Windows + Podman, bundel offline `dist/postren-installer.zip`) = alat pengembangan/demo, bukan target dukungan |
+| Mode deployment | **Target resmi: Linux Ubuntu/Debian** (D-11). Self-hosted satu server: `edutren-server install` (systemd + PostgreSQL native via apt). SaaS: `docker-compose.saas.yml` (dua instance API di balik LB eksternal). Compose self-hosted dan `infra/install.ps1` (Windows + Podman, bundel offline `dist/edutren-installer.zip`) = alat pengembangan/demo, bukan target dukungan |
 | Status repo | Folder belum menjadi git repository (`GUIDELINE.md` §2). Analisis ini tidak memiliki riwayat perubahan. |
 
 ---
@@ -78,12 +78,12 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 | Komponen | Teknologi / bukti |
 |---|---|
 | Bahasa & runtime | Rust, Cargo workspace (`backend/Cargo.toml`), tokio |
-| HTTP | Axum (`bins/postren-server/src/main.rs`) |
+| HTTP | Axum (`bins/edutren-server/src/main.rs`) |
 | Database | PostgreSQL 17 + pgvector (`infra/docker-compose.dev.yml`, CI), sqlx dengan `sqlx::migrate!` |
-| OpenAPI | utoipa (`postren-core/src/lib.rs` → `CoreApiDoc`), Swagger UI di `/swagger-ui` |
-| Cache | moka: L1 TinyLFU, kapasitas 10.000, TTL 60 detik (`postren-core/src/registry.rs`) |
+| OpenAPI | utoipa (`edutren-core/src/lib.rs` → `CoreApiDoc`), Swagger UI di `/swagger-ui` |
+| Cache | moka: L1 TinyLFU, kapasitas 10.000, TTL 60 detik (`edutren-core/src/registry.rs`) |
 | Auth | JWT (`jsonwebtoken`), access + refresh token (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) |
-| Sidecar | `module-host` menjalankan binary modul sebagai proses terpisah (`crates/module-host/src/bin/postren-mod-*.rs`, 33 binary) |
+| Sidecar | `module-host` menjalankan binary modul sebagai proses terpisah (`crates/module-host/src/bin/edutren-mod-*.rs`, 33 binary) |
 | Services | `backend/services/`: `cbt-lan-node`, `face-recognition`, `neofeeder-bridge`, `pos-hardware-bridge` (total 508 baris, lihat §5) |
 | Allocator | mimalloc disebut di Task file dan dokumen katalog; **Perlu Klarifikasi** (tidak diverifikasi di `Cargo.toml` pada analisis ini) |
 
@@ -112,7 +112,7 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 | CI | `.github/workflows/ci.yml`: job backend (fmt check, clippy `-D warnings`, test, apply migration) dan job frontend; `whitelabel-mobile-factory.yml` untuk build mobile |
 | CI frontend | Job `frontend` hanya menjalankan `bun install --frozen-lockfile` dan `bun run check-types`. Tidak ada test atau build web/mobile di CI [F] |
 | Load test | `infra/loadtest/k6-smoke.js` + `k6-summary.json` |
-| Installer | **Linux (target resmi)**: `postren-server install` (`bins/postren-server/src/installer.rs`, Ubuntu/Debian, systemd, PostgreSQL via apt). **Pengembangan/demo (bukan target)**: `infra/install.ps1` (Windows + Podman), `make-installer.ps1`, `start-stack.ps1`; pendukung: `ram-lite-check.ps1`, `tailnet-proxy.mjs` |
+| Installer | **Linux (target resmi)**: `edutren-server install` (`bins/edutren-server/src/installer.rs`, Ubuntu/Debian, systemd, PostgreSQL via apt). **Pengembangan/demo (bukan target)**: `infra/install.ps1` (Windows + Podman), `make-installer.ps1`, `start-stack.ps1`; pendukung: `ram-lite-check.ps1`, `tailnet-proxy.mjs` |
 
 ### 3.4 Dokumentasi
 
@@ -128,11 +128,11 @@ Diagram tingkat tinggi ada di halaman **High-Level System Architecture** pada `S
 
 ### 4.1 Pola arsitektur [F]
 
-1. **Modular monolith + sidecar modul.** `postren-server` memasang router inti (`/api/v1/auth`, `/api/v1/org`, `/api/v1/apps`, `/api/v1/domains`, dll.) dan router modul (`embedded_module_routes`, `bins/postren-server/src/main.rs:176+`). `module-host` dapat menjalankan binary modul sebagai sidecar dengan port offset (`postren-shared::service_port_offset`).
-2. **Registry modul.** `ModuleRegistry` (`postren-core/src/registry.rs`) menyimpan status aktif per scope di `core_workspace_modules`, dengan cache 60 detik. `install_module` memasang dependensi transitif (BR-MOD-01), `disable_module` memblokir bila ada dependent aktif (BR-MOD-02), dan dependensi juga dipakai di `module_guard`.
+1. **Modular monolith + sidecar modul.** `edutren-server` memasang router inti (`/api/v1/auth`, `/api/v1/org`, `/api/v1/apps`, `/api/v1/domains`, dll.) dan router modul (`embedded_module_routes`, `bins/edutren-server/src/main.rs:176+`). `module-host` dapat menjalankan binary modul sebagai sidecar dengan port offset (`edutren-shared::service_port_offset`).
+2. **Registry modul.** `ModuleRegistry` (`edutren-core/src/registry.rs`) menyimpan status aktif per scope di `core_workspace_modules`, dengan cache 60 detik. `install_module` memasang dependensi transitif (BR-MOD-01), `disable_module` memblokir bila ada dependent aktif (BR-MOD-02), dan dependensi juga dipakai di `module_guard`.
 3. **Guard berlapis.** Urutan middleware pada router modul: `AuthContext` (JWT) → `idempotency_guard` (hanya router transaksi) → `module_guard` (entitlement + dependensi) → handler. Lihat `module_route` di `main.rs:38`.
-4. **Tenancy via scope.** Data modul memakai pasangan `(scope_type, scope_id)` dengan `scope_type ∈ {FOUNDATION, INSTITUTION}`. RLS memakai `postren_scope_allowed(scope_type, scope_id)` (`migrations/20261206000040_rls_modules.sql`).
-5. **Shared engines** (`postren-shared`): `SequenceNumberEngine` (`core_sequences`), `DocumentPdfQrEngine` (`pdf_qr.rs`), `TabularStreamEngine` (`tabular.rs`, dipakai impor siswa), `ApprovalBridge` (`approval.rs`), `AuditRecorder` (`audit.rs`), `money.rs`, `error.rs` (`AppError`).
+4. **Tenancy via scope.** Data modul memakai pasangan `(scope_type, scope_id)` dengan `scope_type ∈ {FOUNDATION, INSTITUTION}`. RLS memakai `edutren_scope_allowed(scope_type, scope_id)` (`migrations/20261206000040_rls_modules.sql`).
+5. **Shared engines** (`edutren-shared`): `SequenceNumberEngine` (`core_sequences`), `DocumentPdfQrEngine` (`pdf_qr.rs`), `TabularStreamEngine` (`tabular.rs`, dipakai impor siswa), `ApprovalBridge` (`approval.rs`), `AuditRecorder` (`audit.rs`), `money.rs`, `error.rs` (`AppError`).
 6. **Lintas modul** lewat trait/hook dan shared engine, bukan impor langsung antar crate `mod-*` (sesuai GUIDELINE §3.1). Pemeriksaan impor antar-crate belum dilakukan dalam analisis ini (**Perlu Klarifikasi**).
 
 ### 4.2 Aliran request [F]
@@ -163,11 +163,11 @@ Catatan: `module_guard` juga **memasang dependensi secara otomatis** saat reques
 ## 5. Codebase Structure
 
 ```
-postren/
+edutren/
 ├── backend/                       Cargo workspace (Axum, sqlx, utoipa)
-│   ├── bins/postren-server/       entrypoint HTTP, installer.rs, migrasi
-│   ├── crates/postren-core/       auth, org, apps, domains, registry, middleware, idempotency, module_host (5.387 baris)
-│   ├── crates/postren-shared/     engine lintas modul (1.571 baris)
+│   ├── bins/edutren-server/       entrypoint HTTP, installer.rs, migrasi
+│   ├── crates/edutren-core/       auth, org, apps, domains, registry, middleware, idempotency, module_host (5.387 baris)
+│   ├── crates/edutren-shared/     engine lintas modul (1.571 baris)
 │   ├── crates/module-host/        supervisor sidecar + 33 binary modul
 │   ├── crates/modules/mod-*/      33 crate modul (20.379 baris `lib.rs` total; rincian per modul di bagian ukuran di bawah)
 │   ├── services/                  4 sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge), 508 baris total
@@ -185,7 +185,7 @@ postren/
 └── (artefak) *.log, taste.tar (±38 MB), dist/, _pkg_backup/
 ```
 
-Catatan kebersihan repo [F]: root berisi ±50 file log (`build*.log`, `server*.log`, `compose-up*.log`, dll.), arsip `taste.tar` 38 MB, dan folder `dist/` berisi installer `postren-image.tar`. Artefak ini sebaiknya tidak berada di root repository.
+Catatan kebersihan repo [F]: root berisi ±50 file log (`build*.log`, `server*.log`, `compose-up*.log`, dll.), arsip `taste.tar` 38 MB, dan folder `dist/` berisi installer `edutren-image.tar`. Artefak ini sebaiknya tidak berada di root repository.
 
 Ukuran crate modul (baris `lib.rs`), mengindikasikan kedalaman: `academic` 2.132, `higher-ed` 1.533, `qa` 1.504, `wallet` 987, `website` 987, `cbt` 913, `student-affairs` 816, `journal` 766, `pddikti` 766, `boarding` 715, `elearning` 734, `counseling` 641, `library` 638, `approvals` 698, `repository` 638, `industry` 594, `employees` 598, `accounting` 378, `invoicing` 337, `sign` 350, `pos` 257, `attendance` 239, `students` 245, `assets` 282, `inventory` 310, `expenses` 220, `appraisals` 214, `id-cards` 241, `letters` 159, `payroll` 285, `recruitment` 471, `teaching-modules` 341, `time-off` 390.
 
@@ -237,7 +237,7 @@ Rekomendasi pengelompokan modul (hanya struktur, tidak mengubah kode): Core (`co
 Rincian per modul ada di [01-module-catalog.md](./01-module-catalog.md) bagian B. Ringkasan struktur menu yang direkomendasikan (hierarki):
 
 ```
-Postren
+Edutren
 ├── Beranda (dashboard ringkas per peran)
 ├── Apps Manager (/apps)                      [ADMIN; setup wizard ?setup=1]
 ├── Persetujuan (approvals)                   [semua pengguna berstatus aktif]
@@ -311,7 +311,7 @@ Halaman web yang ada (14 route) [F]:
 | `/situs/[slug]/[post]` | — | Publik SSR | Detail artikel |
 | `/api/[...path]` | 42 | Proxy | Proksi ke `/api/v1` |
 
-Standar UI [F]: `DESIGN.md` menetapkan slate sebagai netral, teal sebagai aksi utama, font sistem, target sentuh 44px, fokus 2px teal, dan keadaan kosong/memuat/gagal yang menyebut alasan dan tindakan. Komponen `EmptyState`, `ErrorState`, `LoadingState` tersedia di `@postren/ui`.
+Standar UI [F]: `DESIGN.md` menetapkan slate sebagai netral, teal sebagai aksi utama, font sistem, target sentuh 44px, fokus 2px teal, dan keadaan kosong/memuat/gagal yang menyebut alasan dan tindakan. Komponen `EmptyState`, `ErrorState`, `LoadingState` tersedia di `@edutren/ui`.
 
 **Kesenjangan** [F]: `/modules/[code]` mendefinisikan keadaan kosong/gagal melalui komponen bersama, tetapi **tidak** ada halaman detail, halaman edit, atau halaman approval khusus. Semua aksi dilakukan dari modal/form generik.
 
@@ -386,7 +386,7 @@ Lihat [03-data-model.md](./03-data-model.md). Ringkasan [F]:
 
 ## 14. Role and Permission Matrix
 
-Lihat [04-roles-permissions-api.md](./04-roles-permissions-api.md). Ringkasan: role adalah string konstanta di `postren-core/src/middleware.rs` (`ADMIN_ROLES`, `FINANCE_ROLES`, `HR_ROLES`, `ACADEMIC_ROLES`, `RESTRICTED_ROLES`), ditambah `require_superadmin` dan `active_module_scope`.
+Lihat [04-roles-permissions-api.md](./04-roles-permissions-api.md). Ringkasan: role adalah string konstanta di `edutren-core/src/middleware.rs` (`ADMIN_ROLES`, `FINANCE_ROLES`, `HR_ROLES`, `ACADEMIC_ROLES`, `RESTRICTED_ROLES`), ditambah `require_superadmin` dan `active_module_scope`.
 
 ---
 

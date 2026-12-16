@@ -1,7 +1,7 @@
 -- Penutupan gap Fase 1-3: satu profil orang lintas modul.
 -- Employee, student, dan applicant dengan NIK+scope sama harus menunjuk core_persons
 -- yang sama (BR-IDN-01). Fungsi ini menghindari duplikasi logika di tiga modul.
-CREATE OR REPLACE FUNCTION postren_ensure_person(
+CREATE OR REPLACE FUNCTION edutren_ensure_person(
     p_id UUID,
     p_foundation UUID,
     p_institution UUID,

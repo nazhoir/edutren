@@ -43,7 +43,7 @@ arus kas, buku besar, neraca saldo), tutup buku, jurnal otomatis dari modul keua
 | F-06 | Dimensi dana | Dana terikat/tidak terikat (ISAK 35), unit/lembaga, program. | Belum | ISAK 35 |
 | F-07 | Laporan keuangan | Neraca (posisi keuangan), laporan penghasilan komprehensif/aktivitas, arus kas, buku besar, neraca saldo. | Belum | FR-FIN-04 |
 | F-08 | Tutup buku | Kunci periode; jurnal di periode terkunci ditolak. | Belum | — |
-| F-09 | Jurnal otomatis | Mesin jurnal `postren-shared::journal` idempoten per `(scope_type, scope_id, source_type, source_id)`; kunci pemetaan `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE`; dilewati (`Ok(None)`) bila pemetaan belum lengkap. | Ada | T-092 |
+| F-09 | Jurnal otomatis | Mesin jurnal `edutren-shared::journal` idempoten per `(scope_type, scope_id, source_type, source_id)`; kunci pemetaan `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE`; dilewati (`Ok(None)`) bila pemetaan belum lengkap. | Ada | T-092 |
 | F-10 | Realisasi anggaran | Bandingkan anggaran vs realisasi per akun. | Belum | — |
 | F-11 | SPJ BOS | Format ARKAS/ERKAM. | Belum | 00 REFERENCE/05 |
 | F-12 | Detail jurnal | Baris jurnal, jurnal balik terkait. | Belum (API daftar tidak memuat baris) | — |

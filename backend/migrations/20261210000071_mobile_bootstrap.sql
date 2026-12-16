@@ -40,7 +40,7 @@ CREATE INDEX idx_mobile_feature_policies_scope
 ALTER TABLE core_mobile_feature_policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_mobile_feature_policies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mobile_feature_policies ON core_mobile_feature_policies
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_mobile_ota_channels (
     id UUID PRIMARY KEY,
@@ -70,4 +70,4 @@ CREATE INDEX idx_mobile_ota_channels_scope
 ALTER TABLE core_mobile_ota_channels ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_mobile_ota_channels FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mobile_ota_channels ON core_mobile_ota_channels
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

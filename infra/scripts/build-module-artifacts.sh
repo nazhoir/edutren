@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Hasilkan artefak binary modul untuk server Linux.
 # Pakai: infra/scripts/build-module-artifacts.sh [versi]
-# Hasil: dist/modules/postren-mod-<layanan>-<arsitektur>-linux + .sha256
+# Hasil: dist/modules/edutren-mod-<layanan>-<arsitektur>-linux + .sha256
 set -euo pipefail
 
 version="${1:-dev}"
@@ -21,9 +21,9 @@ esac
 out="$root/dist/modules/$version"
 mkdir -p "$out"
 
-cargo build --release -p postren-module-host --bins
+cargo build --release -p edutren-module-host --bins
 
-for bin in target/release/postren-mod-*; do
+for bin in target/release/edutren-mod-*; do
     name="$(basename "$bin")"
     artifact="$out/${name}-${arch}-linux"
     cp "$bin" "$artifact"
@@ -32,12 +32,12 @@ for bin in target/release/postren-mod-*; do
 done
 
 # T-293: satu biner untuk unit runtime gabungan (beberapa layanan per proses).
-if [ -x target/release/postren-module-unit ]; then
-    artifact="$out/postren-module-unit-${arch}-linux"
-    cp target/release/postren-module-unit "$artifact"
+if [ -x target/release/edutren-module-unit ]; then
+    artifact="$out/edutren-module-unit-${arch}-linux"
+    cp target/release/edutren-module-unit "$artifact"
     chmod 755 "$artifact"
     (cd "$out" && sha256sum "$(basename "$artifact")" > "$(basename "$artifact").sha256")
 fi
 
 echo "Artefak modul siap di $out"
-echo "Set POSTREN_MODULE_ARTIFACT_BASE=https://<host>/postren/$version lalu restart postren."
+echo "Set EDUTREN_MODULE_ARTIFACT_BASE=https://<host>/edutren/$version lalu restart edutren."

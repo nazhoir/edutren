@@ -22,7 +22,7 @@ localStorage, bukan database.
 - Migrasi baru `20261210000024_report_periods.sql`: tabel `rpt_report_periods` (nama, `report_type`
   10 nilai, `period_id` → tahun ajaran, `semester`, `study_group_id` → kelas opsional,
   `fill_starts_on`, `fill_ends_on`, `status` DRAFT/ACTIVE/COMPLETED, `note`, timestamps), cek rentang
-  tanggal, `UNIQUE (scope_id, name)`, indeks, dan RLS `postren_scope_allowed` + FORCE.
+  tanggal, `UNIQUE (scope_id, name)`, indeks, dan RLS `edutren_scope_allowed` + FORCE.
 - `mod-academic` endpoint baru (prefix `/api/v1/academic`):
   - `GET /report-periods` — filter `period_id`, `study_group_id`, `semester`, `report_type`,
     `status`, `q`; kode dinormalisasi ke huruf besar.
@@ -54,8 +54,8 @@ localStorage, bukan database.
   belum masuk; `routes/demo/masuk/+page.svelte` memverifikasi sandi (5 percobaan → 429), menerima
   `?sesi=habis`, dan pemilihan ruang kerja untuk akun multi-konteks. Bilah demo menampilkan akun aktif
   + tombol Keluar. Halaman publik, `masuk`, `aktivasi`, `setup`, `kondisi` tetap terbuka.
-- Cloudflare Tunnel: `cloudflared tunnel create postren` (`1c752b06-4f66-44cc-bd25-35f5eb3f92bd`),
-  ingress `infra/cloudflared/config.yml` (`postren.raporta.web.id` → `http://localhost:3096`), CNAME
+- Cloudflare Tunnel: `cloudflared tunnel create edutren` (`1c752b06-4f66-44cc-bd25-35f5eb3f92bd`),
+  ingress `infra/cloudflared/config.yml` (`edutren.raporta.web.id` → `http://localhost:3096`), CNAME
   dibuat lewat `tunnel route dns`. Compose self-hosted memakai `ORIGIN` publik (`PUBLIC_ORIGIN`) dan
   `PROTOCOL_HEADER`/`HOST_HEADER` `x-forwarded-*` karena berada di belakang tunnel.
 
@@ -74,7 +74,7 @@ localStorage, bukan database.
 - Aksi alur kerja (persetujuan, mutasi/terima siswa, cuti) **tidak** dibatasi oleh aturan ini karena
   memang lintas lembaga (mis. lembaga tujuan menerima mutasi); batasnya adalah CRUD langsung.
 - Backend nyata tidak diubah: `create/update/delete_report_period` sudah memakai
-  `auth.active_module_scope()` (scope dari token) dan RLS `postren_scope_allowed` + predikat
+  `auth.active_module_scope()` (scope dari token) dan RLS `edutren_scope_allowed` + predikat
   `scope_type/scope_id` pada UPDATE/DELETE, jadi tulis lintas lembaga sudah tertolak di server.
 
 ## Verifikasi
@@ -83,40 +83,40 @@ localStorage, bukan database.
 | `cargo fmt -p mod-academic -- --check` | exit 0 |
 | `cargo clippy -p mod-academic --all-targets -- -D warnings` | exit 0 |
 | `cargo test -p mod-academic` | 6 lulus |
-| `cargo fmt -p postren-tenant-tests -- --check` | exit 0 |
-| `cargo clippy -p postren-tenant-tests --all-targets -- -D warnings` | exit 0 |
-| `cargo test -p postren-tenant-tests --test report_periods` (DB `postren-db` :5434) | 2 lulus: CRUD/filter/status/PDF dan validasi/batas tenant/RBAC |
+| `cargo fmt -p edutren-tenant-tests -- --check` | exit 0 |
+| `cargo clippy -p edutren-tenant-tests --all-targets -- -D warnings` | exit 0 |
+| `cargo test -p edutren-tenant-tests --test report_periods` (DB `edutren-db` :5434) | 2 lulus: CRUD/filter/status/PDF dan validasi/batas tenant/RBAC |
 | `python tools/analysis/inventory.py` + `check_endpoint_guards.py --write` lalu cek ulang | 187/187 endpoint tulis ber-guard, 187/187 teraudit, OK |
 | `bun run check-types` (dari `frontend/`) | 5/5 paket, 0 galat 0 peringatan |
 | `bun run build` (dari `frontend/`) | 2/2 tugas, exit 0 |
 | Uji peramban `/demo` (login → pilih ruang kerja → Periode rapor) | Masuk `admin@alhikmah.sch.id` + `rahasia123` → pemilih 3 ruang kerja; "Periode rapor" 10 baris, ringkasan 10/4/4/2; pilih SMA → Ubah/Aktifkan/Hapus aktif, tambah rapor menaikkan total 10→11; Keluar → `/demo/masuk?next=…`; `/demo/admin` tanpa sesi → masuk; `/demo/publik` tetap terbuka |
 | Uji peramban aturan tulis (Admin Yayasan, mode semua lembaga) | Periode rapor: Ubah/Aktifkan/Selesaikan/Hapus nonaktif dengan alasan "Pilih satu lembaga…"; detail peserta didik: Ubah/Arsipkan/Hapus nonaktif; `/mapel/{id}/ubah` langsung lalu Simpan → "Aksi gagal … (UNIT_REQUIRED)"; pilih SMA → Ubah mapel berhasil ("Mata pelajaran diperbarui") |
-| `podman build -f infra/Dockerfile.backend` / `Dockerfile.web` | exit 0, image `postren-selfhosted-api:latest` `341e585b` dan `postren-selfhosted-web:latest` `4c6d2f0b` (rebuild aturan tulis) |
+| `podman build -f infra/Dockerfile.backend` / `Dockerfile.web` | exit 0, image `edutren-selfhosted-api:latest` `341e585b` dan `edutren-selfhosted-web:latest` `4c6d2f0b` (rebuild aturan tulis) |
 | Log API container baru | `PostgreSQL migrations verified` (termasuk `20261210000024`), listen `0.0.0.0:8080` |
 | `GET /api/v1/academic/report-periods` tanpa token (langsung & lewat proksi web) | 401 (rute terpasang, ber-guard); `/health/ready` 200 |
-| `curl https://postren.raporta.web.id/{login,rapor,demo/masuk}` | 200 semua |
+| `curl https://edutren.raporta.web.id/{login,rapor,demo/masuk}` | 200 semua |
 | Uji peramban lewat tunnel setelah container web baru | Admin Yayasan "Semua lembaga" → Ubah/Aktifkan/Selesaikan/Hapus nonaktif (alasan tampil di `title`); pilih SMA → semua aksi aktif; 10 baris rapor |
 
 ## Catatan
 - Tidak menjalankan `cargo test --workspace` penuh; gate dijalankan untuk paket yang berubah
-  (`mod-academic`, `postren-tenant-tests`) plus uji DB. Risiko regresi lintas crate dinilai rendah
+  (`mod-academic`, `edutren-tenant-tests`) plus uji DB. Risiko regresi lintas crate dinilai rendah
   karena perubahan hanya menambah rute/handler dan satu migrasi aditif.
 - `rpt_cards` lama tidak diubah; tautan otomatis "periode rapor → kartu siswa" belum dibuat (belum
   diminta). Status pengisian yang tampil adalah status periode (Draft/Aktif/Selesai).
 - Filter tabel dilakukan di klien atas daftar terbaru agar ringkasan tetap benar; endpoint server
   juga mendukung filter untuk klien lain.
-- Container dev `postren-db` (:5434) sebelumnya berhenti; dinyalakan untuk menjalankan uji DB.
+- Container dev `edutren-db` (:5434) sebelumnya berhenti; dinyalakan untuk menjalankan uji DB.
 - Deploy self-hosted: image API & web dibangun ulang dan container dijalankan ulang manual (`podman
   run`) karena `podman compose` tidak tersedia di mesin ini. Container web baru bernama
-  `postren-web` (bukan `postren-selfhosted-web-1`): nama lama tidak bisa dipakai ulang karena sisa
+  `edutren-web` (bukan `edutren-selfhosted-web-1`): nama lama tidak bisa dipakai ulang karena sisa
   overlay storage Podman Windows yang gagal dibersihkan (`replacing mount point … directory not
   empty`). Port tetap `3096`.
 - Tunnel berjalan sebagai proses latar (`cloudflared tunnel --config infra/cloudflared/config.yml run
-  postren`). Bila mesin reboot, jalankan lagi. Untuk permanen tanpa admin: buat tugas *Task
+  edutren`). Bila mesin reboot, jalankan lagi. Untuk permanen tanpa admin: buat tugas *Task
   Scheduler* "At logon" → `cloudflared.exe tunnel --no-autoupdate --config
-  D:\project\rust\postren\infra\cloudflared\config.yml run postren` (butuh hak admin untuk
+  D:\project\rust\edutren\infra\cloudflared\config.yml run edutren` (butuh hak admin untuk
   mendaftarkannya). Layanan `Cloudflared` yang sudah ada memakai tunnel lain (token remote), jadi
   jangan menimpa config layanan itu. Config ada di repo, kredensial tunnel di `C:\Users\njs\.cloudflared`.
-- `PUBLIC_ORIGIN=https://postren.raporta.web.id` di `infra/.env` dipakai `ORIGIN` web; web juga
+- `PUBLIC_ORIGIN=https://edutren.raporta.web.id` di `infra/.env` dipakai `ORIGIN` web; web juga
   memakai `x-forwarded-proto`/`x-forwarded-host` dari Cloudflare. `CORS_ALLOWED_ORIGINS` API memuat
   origin publik + `http://localhost:3096`.

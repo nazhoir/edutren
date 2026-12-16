@@ -22,7 +22,7 @@ CREATE TABLE ltr_templates (
 ALTER TABLE ltr_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ltr_templates FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ltr_templates ON ltr_templates
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_letters
     ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
@@ -56,7 +56,7 @@ CREATE TABLE ltr_requests (
 ALTER TABLE ltr_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ltr_requests FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ltr_requests ON ltr_requests
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE ltr_incoming (
     id UUID PRIMARY KEY,
@@ -78,7 +78,7 @@ CREATE TABLE ltr_incoming (
 ALTER TABLE ltr_incoming ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ltr_incoming FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ltr_incoming ON ltr_incoming
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE ltr_dispositions (
     id UUID PRIMARY KEY,
@@ -100,4 +100,4 @@ CREATE TABLE ltr_dispositions (
 ALTER TABLE ltr_dispositions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ltr_dispositions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_ltr_dispositions ON ltr_dispositions
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

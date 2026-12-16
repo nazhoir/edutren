@@ -1,6 +1,6 @@
-# Glosarium Postren
+# Glosarium Edutren
 
-Daftar istilah yang dipakai di dokumen, source code, database, dan API Postren. Definisi di sini adalah rujukan tunggal; jika sebuah istilah dipakai berbeda di kode, dokumentasi ini yang diperbaiki atau kodenya yang diselaraskan.
+Daftar istilah yang dipakai di dokumen, source code, database, dan API Edutren. Definisi di sini adalah rujukan tunggal; jika sebuah istilah dipakai berbeda di kode, dokumentasi ini yang diperbaiki atau kodenya yang diselaraskan.
 
 Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu baris definisi, tanpa menghapus istilah lama yang masih relevan.
 
@@ -8,7 +8,7 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 
 | Istilah | Definisi |
 |---|---|
-| **Postren** | Nama produk: platform ERP modular + manajemen lembaga pendidikan. |
+| **Edutren** | Nama produk: platform ERP modular + manajemen lembaga pendidikan. |
 | **Apps Manager** | Layar/registry tempat pengguna mengaktifkan modul yang dibutuhkan (ala Odoo, on/off). |
 | **Yayasan** | Badan penyelenggara yang menaungi beberapa lembaga. |
 | **Lembaga** | Unit pendidikan (sekolah, pesantren, kursus, kampus) di bawah yayasan atau berdiri sendiri. |
@@ -134,18 +134,18 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | Istilah | Definisi |
 |---|---|
 | **Cargo Workspace** | Repo Rust dengan banyak crate di `backend/`. |
-| **`postren-core`** | Crate inti: auth, konteks, registry modul, migrasi, middleware, DTO bersama. |
-| **`postren-shared`** | Shared engines: penomoran dokumen, PDF/QR, streaming tabular, bridge approval, audit. |
+| **`edutren-core`** | Crate inti: auth, konteks, registry modul, migrasi, middleware, DTO bersama. |
+| **`edutren-shared`** | Shared engines: penomoran dokumen, PDF/QR, streaming tabular, bridge approval, audit. |
 | **`mod-*`** | Crate modul opsional di `backend/crates/modules/`. |
 | **`ModuleRegistry`** | Daftar modul yang aktif per tenant. |
-| **`ClientEntitlementGuard`** | Nama konsep penjaga akses berdasarkan lisensi/entitlement klien (dokumen arsitektur); implementasinya di kode berupa `module_guard` + `load_entitlement` di `postren-core/src/middleware.rs`. |
+| **`ClientEntitlementGuard`** | Nama konsep penjaga akses berdasarkan lisensi/entitlement klien (dokumen arsitektur); implementasinya di kode berupa `module_guard` + `load_entitlement` di `edutren-core/src/middleware.rs`. |
 | **`module_guard`** | Middleware per-router yang menolak akses bila modul tidak aktif/berlisensi dan menegakkan kunci branding mobile. |
 | **`load_entitlement`** | Fungsi yang memuat entitlement tenant (dengan cache Moka) dan pewarisan dari yayasan induk untuk `MANAGED`. |
 | **Router Publik (`/api/v1/public`)** | Router modul yang digabung di luar `module_guard` agar harvester/website bisa diakses tanpa login; tetap menyaring status `LIVE`/`PUBLISHED`. |
 | **Token Bridge Terenkripsi** | Token konektor PDDIKTI/EMIS disimpan AES-256-GCM (kunci turunan `JWT_ACCESS_SECRET`, nonce UUIDv7, hex) dan tidak pernah dikembalikan API. |
 | **Snapshot LKPS (`qa_lkps_snapshots`)** | Angka LKPS hasil hitung modul sumber beserta `source_modules`; di-upsert per akreditasi+tabel. |
 | **k6 Load Test** | Skrip `infra/loadtest/k6-smoke.js` untuk beban baca health + kanal publik dengan ambang `p(95) < 500 ms` dan error `< 1%`. |
-| **Gate RAM Lite** | `infra/scripts/ram-lite-check.ps1`: gagal bila working set `postren-server` melebihi 350 MB. |
+| **Gate RAM Lite** | `infra/scripts/ram-lite-check.ps1`: gagal bila working set `edutren-server` melebihi 350 MB. |
 | **RLS** | Row-Level Security PostgreSQL; isolasi data per tenant. |
 | **`AppError`** | Tipe galat terpusat dengan kode, referensi aturan, dan pesan. |
 | **Idempotency Key** | Header `Idempotency-Key` agar retry request tidak menggandakan efek. |
@@ -192,7 +192,7 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Transport Feeder** | Pengiriman baris job PDDIKTI/EMIS ke endpoint feeder lewat HTTP dengan token bridge terdekripsi; hasilnya dicatat terpisah dari pre-flight (`PENDING`, `SENT`, `FAILED`, jumlah percobaan, pesan galat). |
 | **Dispatch Job** | Aksi eksplisit `POST /pddikti/jobs/{id}/dispatch` untuk menjalankan transport feeder; dipilih dibanding loop latar belakang agar hasil dapat diuji dan diaudit. |
 | **Waiver Lingkup** | Keputusan menutup fase tanpa mengerjakan butir tertentu karena butuh kredensial/pihak ketiga atau berada di luar batas backend; wajib dicatat alasannya di dokumen fase. |
-| **Bundel Offline** | `dist/postren-installer.zip`: berisi image API+web (tar), `docker-compose.selfhosted.yml`, `install.ps1`, dan petunjuk; dipakai mesin tanpa internet/toolchain build. |
+| **Bundel Offline** | `dist/edutren-installer.zip`: berisi image API+web (tar), `docker-compose.selfhosted.yml`, `install.ps1`, dan petunjuk; dipakai mesin tanpa internet/toolchain build. |
 | **Pemasang Satu Perintah** | `infra/install.ps1`: cek Podman, unduh provider Compose, buat `.env` berisi rahasia acak, muat image (bila ada) atau build, lalu tunggu API + web siap. |
 | **Proksi API Web** | Rute SvelteKit `/api/[...path]` yang meneruskan permintaan ke `PUBLIC_API_BASE_URL_INTERNAL`, sehingga browser memakai origin yang sama tanpa CORS. |
 | **Dynamic Feature Delivery** | Fitur Android (Play Feature Delivery) untuk mengunduh modul native saat instalasi/atas permintaan; tidak tersedia di Expo managed workflow. |

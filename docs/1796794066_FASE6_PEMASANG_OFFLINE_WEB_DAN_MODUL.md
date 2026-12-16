@@ -36,11 +36,11 @@ Operator bergantung pada tim teknis untuk memasang dan memutakhirkan; kesalahan 
 ## 3. Fitur atau Target Pekerjaan
 
 ### Tujuan
-Operator non-IT memasang Postren dengan satu klik, langsung mendapat UI di satu URL, dan dapat memasang/melepas modul dari UI tanpa akses server.
+Operator non-IT memasang Edutren dengan satu klik, langsung mendapat UI di satu URL, dan dapat memasang/melepas modul dari UI tanpa akses server.
 
 ### Fitur yang Akan Dibuat atau Diperbaiki
 - `infra/install.ps1`: cek Podman, unduh provider Compose, buat `.env` dengan rahasia acak, jalankan bundel (build dari sumber atau muat image dari tar), tunggu API dan web siap, cetak URL.
-- `infra/scripts/make-installer.ps1`: menghasilkan `dist/postren-installer.zip` berisi image API+web (tar), Compose, `install.ps1`, dan `BACA-SAYA.txt`.
+- `infra/scripts/make-installer.ps1`: menghasilkan `dist/edutren-installer.zip` berisi image API+web (tar), Compose, `install.ps1`, dan `BACA-SAYA.txt`.
 - `infra/Dockerfile.web`: build web SvelteKit (adapter-node) menjadi image mandiri.
 - Layanan `web` di Compose: port `${WEB_PORT:-3000}`, healthcheck `/login`, `ORIGIN` untuk CSRF SvelteKit.
 - Proksi `src/routes/api/[...path]/+server.ts`: teruskan semua metode ke API internal.
@@ -48,7 +48,7 @@ Operator non-IT memasang Postren dengan satu klik, langsung mendapat UI di satu 
 - Mobile: menu disaring dari `/auth/me` (`enabled_modules`), `expo-build-properties` (R8 + shrink resource), ukuran bundel diukur.
 
 ### Perilaku yang Diharapkan
-- `install.ps1` pada mesin bersih (tanpa image, tanpa volume) berakhir dengan `Postren siap dipakai` dan URL web.
+- `install.ps1` pada mesin bersih (tanpa image, tanpa volume) berakhir dengan `Edutren siap dipakai` dan URL web.
 - `GET /health/ready` = 200 dan 32 migrasi diterapkan pada database baru.
 - Halaman `/login`, `/register`, `/apps`, `/operasional` = 200; `/api/v1/apps` lewat proksi meneruskan 401 API.
 - Katalog menampilkan 34 modul; pasang/lepas dari UI mengubah `core_workspace_modules`, tabel data tidak dihapus, dan modul yang masih dibutuhkan (BR-MOD-02) menolak dilepas dengan 409.
@@ -62,7 +62,7 @@ Tidak termasuk: build/submit EAS (butuh kredensial), registrasi DOI (butuh krede
 - [x] API `healthy`, `/health/ready` 200 `{"database":"ok","status":"ready"}`, 32 migrasi `success`.
 - [x] Web `/login` 200; proksi `/api/v1/apps` meneruskan 401; `/situs/<slug>` tak dikenal 404.
 - [x] `install.ps1` lulus pada mesin bersih (image + volume dihapus) memakai bundel offline, tanpa langkah build.
-- [x] Bundel `dist/postren-installer.zip` berisi dua image, Compose, skrip, dan petunjuk; ukuran 160,1 MB (image web 398 MB, API 169 MB).
+- [x] Bundel `dist/edutren-installer.zip` berisi dua image, Compose, skrip, dan petunjuk; ukuran 160,1 MB (image web 398 MB, API 169 MB).
 - [x] Smoke akademik 449 assertion PASS pada instalasi hasil bundel.
 - [x] Halaman web + proksi lolos 11 assertion (login, register, apps, operasional, 401/404, daftar, buat lembaga, pindah konteks, katalog 34 modul).
 - [x] Lepas-pasang modul 15/15 assertion PASS (termasuk 409 dependensi dan tabel yang dipertahankan).
@@ -77,7 +77,7 @@ Satu entry point untuk operator (`install.ps1`) dan satu entry point untuk memba
 ### Keputusan Teknis
 - Image web hanya membawa dependensi produksi: tahap build memasang `bun install --production --ignore-scripts` setelah build, karena `postinstall` (`varlock codegen`) butuh toolchain dev. Hasilnya 398 MB (dari 659 MB) tanpa perlu memangkas manual.
 - Proksi meneruskan seluruh header kecuali hop-by-hop, dan membuang `content-encoding`/`content-length` respons agar tidak bentrok dengan dekompresi Node.
-- `install.ps1` mendeteksi `postren-image.tar` di sebelahnya: bila ada, `podman load` + `up -d`; bila tidak, `up -d --build`.
+- `install.ps1` mendeteksi `edutren-image.tar` di sebelahnya: bila ada, `podman load` + `up -d`; bila tidak, `up -d --build`.
 - Port default: API 8080, web 3000, Postgres 5434 (menghindari Postgres 5432 yang sering sudah terpakai).
 - Modul mobile disaring dari `/auth/me`; bila gagal, semua menu ditampilkan agar pengguna tidak terkunci.
 
@@ -88,7 +88,7 @@ Satu entry point untuk operator (`install.ps1`) dan satu entry point untuk memba
 - Dynamic Feature Delivery di Expo managed: tidak tersedia (lihat bagian 5).
 
 ### Dampak Implementasi
-Operator cukup memasang Podman Desktop dan menjalankan satu skrip. Pemutakhiran dilakukan dengan mengganti `postren-image.tar` lalu menjalankan skrip yang sama. `.dockerignore` wajib dipertahankan agar konteks build tetap kecil.
+Operator cukup memasang Podman Desktop dan menjalankan satu skrip. Pemutakhiran dilakukan dengan mengganti `edutren-image.tar` lalu menjalankan skrip yang sama. `.dockerignore` wajib dipertahankan agar konteks build tetap kecil.
 
 ## 5. Progress
 
@@ -109,9 +109,9 @@ Operator cukup memasang Podman Desktop dan menjalankan satu skrip. Pemutakhiran 
 
 ### Risiko dan Catatan
 - `WEB_PORT`/`APP_PORT` boleh diubah di `.env`; UI memakai path relatif sehingga tetap benar. `ORIGIN` harus disesuaikan bila diakses lewat domain lain.
-- Hapus volume `postren-selfhosted_postgres_data` hanya bila data boleh hilang.
+- Hapus volume `edutren-selfhosted_postgres_data` hanya bila data boleh hilang.
 - Bundel offline memuat dua image (~540 MB tar) sehingga zip 160,1 MB; sediakan disk >= 6 GB.
-- `postren-db` (dev, port 5434) dan stack Compose memakai port Postgres berbeda; jangan tertukar.
+- `edutren-db` (dev, port 5434) dan stack Compose memakai port Postgres berbeda; jangan tertukar.
 
 ## 6. Riwayat Pekerjaan
 

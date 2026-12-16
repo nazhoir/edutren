@@ -78,7 +78,7 @@ dipakai `mod-wallet::auto_debit` tanpa scope sama sekali.
 - `cargo check --workspace --all-targets` → exit 0.
 - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0.
 - `cargo test --workspace -j 1` → **148 lulus / 0 gagal / 120 suite**, exit 0.
-- `cargo test -p postren-tenant-tests -j 1` → 2 lulus (uji lintas tenant), exit 0.
+- `cargo test -p edutren-tenant-tests -j 1` → 2 lulus (uji lintas tenant), exit 0.
 - `python tools/analysis/scope_lint.py` → 120 tabel ber-scope, 125 temuan = baseline, OK.
 - `python tools/analysis/db_lint.py` → OK.
 - `python tools/analysis/check_plan.py` → 129 tugas / 46 WP, OK.

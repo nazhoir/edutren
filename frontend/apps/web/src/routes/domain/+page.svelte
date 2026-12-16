@@ -2,9 +2,9 @@
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { type AppCatalogItem, type DomainBinding, type ModuleGroup, PostrenApiError } from "@postren/api-client";
-	import { updateDomainSchema } from "@postren/schemas";
-	import { ErrorState, LoadingState } from "@postren/ui";
+	import { type AppCatalogItem, type DomainBinding, type ModuleGroup, EdutrenApiError } from "@edutren/api-client";
+	import { updateDomainSchema } from "@edutren/schemas";
+	import { ErrorState, LoadingState } from "@edutren/ui";
 	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
 	import { session } from "#lib";
 
@@ -87,7 +87,7 @@
 			);
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError
+				err instanceof EdutrenApiError
 					? err.message
 					: "Gagal memuat pengaturan domain.";
 		} finally {
@@ -116,7 +116,7 @@
 			bindingNotice = `Hostname ${hostname} ditambahkan. Buat record DNS verifikasi, lalu tekan Verifikasi.`;
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError ? err.message : "Gagal menambah hostname.";
+				err instanceof EdutrenApiError ? err.message : "Gagal menambah hostname.";
 		} finally {
 			bindingBusy = false;
 		}
@@ -135,7 +135,7 @@
 					: `DNS ${updated.hostname} belum cocok. Periksa record TXT/CNAME lalu coba lagi.`;
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError ? err.message : "Gagal memverifikasi hostname.";
+				err instanceof EdutrenApiError ? err.message : "Gagal memverifikasi hostname.";
 		} finally {
 			bindingBusy = false;
 		}
@@ -198,7 +198,7 @@
 					: `Domain dasar ${parsed.data.domain} dan subdomain modul tersimpan.`;
 		} catch (err) {
 			errorMessage =
-				err instanceof PostrenApiError
+				err instanceof EdutrenApiError
 					? err.message
 					: "Gagal menyimpan pengaturan domain.";
 		} finally {
@@ -212,14 +212,14 @@
 </script>
 
 <svelte:head>
-	<title>Domain Aplikasi | Postren</title>
+	<title>Domain Aplikasi | Edutren</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<PageHeader
 		title="Domain aplikasi"
 		description={setupMode
-			? "Langkah terakhir. Tentukan alamat yang dipakai untuk membuka Postren."
+			? "Langkah terakhir. Tentukan alamat yang dipakai untuk membuka Edutren."
 			: "Atur alamat domain ruang kerja aktif. Bisa diubah kapan saja."}
 		icon="globe"
 		crumbs={[{ label: "Admin", href: "/" }, { label: "Domain" }]}
@@ -300,7 +300,7 @@
 							<li>
 								Buat record DNS <code>A</code> (atau <code>CNAME</code>) untuk
 								<code class="whitespace-nowrap">{domain.trim() || "erp.sekolah.sch.id"}</code>
-								ke IP server Postren.
+								ke IP server Edutren.
 							</li>
 							<li>Satu sertifikat TLS cukup untuk seluruh modul, terbit otomatis dari reverse proxy.</li>
 							<li>
@@ -447,7 +447,7 @@
 				<legend class="px-1 text-sm font-semibold text-slate-900">Domain Kustom</legend>
 				<p class="mt-2 text-sm text-slate-600">
 					Hostname milik sendiri untuk ruang kerja, grup, atau modul. Setelah ditambahkan,
-					buat record DNS <code>_postren-verify.&lt;hostname&gt;</code> berisi token, lalu
+					buat record DNS <code>_edutren-verify.&lt;hostname&gt;</code> berisi token, lalu
 					verifikasi. Hanya hostname terverifikasi yang dilayani.
 				</p>
 
@@ -476,7 +476,7 @@
 								</div>
 								{#if binding.verification_status !== "VERIFIED" && binding.verification_token}
 									<p class="mt-2 break-all rounded bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700">
-										TXT _postren-verify.{binding.hostname} = {binding.verification_token}
+										TXT _edutren-verify.{binding.hostname} = {binding.verification_token}
 									</p>
 								{/if}
 							</li>

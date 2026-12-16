@@ -8,7 +8,7 @@ Batasan: build, test, dan runtime **tidak dijalankan**. Temuan keamanan berasal 
 
 ## 1. Maksud Aplikasi dan Ukuran Keberhasilannya
 
-Postren dirancang agar yayasan atau lembaga pendidikan memperoleh **satu identitas, satu aliran persetujuan, dan satu buku besar** untuk operasional harian: SDM, keuangan (SPP, kantin/koperasi, dompet cashless, klaim, gaji), dan akademik empat rumpun hingga perguruan tinggi. Setiap modul dapat dinyalakan sesuai kebutuhan (model Odoo) dan dijual bertingkat (web gratis, mobile berbayar, white-label).
+Edutren dirancang agar yayasan atau lembaga pendidikan memperoleh **satu identitas, satu aliran persetujuan, dan satu buku besar** untuk operasional harian: SDM, keuangan (SPP, kantin/koperasi, dompet cashless, klaim, gaji), dan akademik empat rumpun hingga perguruan tinggi. Setiap modul dapat dinyalakan sesuai kebutuhan (model Odoo) dan dijual bertingkat (web gratis, mobile berbayar, white-label).
 
 Artinya, aplikasi berhasil bila tiga hal terpenuhi:
 
@@ -22,10 +22,10 @@ Pemeriksaan terhadap 45 aturan bisnis (`06-business-rule-conformance.md`) menunj
 
 | Dimensi | Kondisi (terverifikasi dari kode) |
 |---|---|
-| Skema dan integritas DB | **Kuat**: constraint, partial unique index, EXCLUDE gist (jadwal), trigger append-only (jurnal, audit, dokumen tersegel), fungsi `postren_ensure_person` |
+| Skema dan integritas DB | **Kuat**: constraint, partial unique index, EXCLUDE gist (jadwal), trigger append-only (jurnal, audit, dokumen tersegel), fungsi `edutren_ensure_person` |
 | Uang | Integer `*_minor` hampir seluruhnya; wallet sangat teliti (lihat §3); alur tagihan memiliki race dan celah otorisasi (C-06) |
 | Otorisasi | **Sedang diperbaiki**: 178/179 endpoint tulis modul ber-guard izin (WP-1.2); audit 6/179 |
-| Isolasi tenant | RLS aktif di 129 tabel dengan `FORCE`, koneksi aplikasi memakai role `postren_app` (non-owner); konteks tenant diisi per koneksi (WP-1.5). Sisa: 125 pembacaan ulang tanpa predikat scope dibekukan di `scope_debt.json` (C-04) |
+| Isolasi tenant | RLS aktif di 129 tabel dengan `FORCE`, koneksi aplikasi memakai role `edutren_app` (non-owner); konteks tenant diisi per koneksi (WP-1.5). Sisa: 125 pembacaan ulang tanpa predikat scope dibekukan di `scope_debt.json` (C-04) |
 | Persetujuan | Mesin langkah berurutan ada; **penyelesaiannya putus** (C-03) |
 | Audit | Tabel kuat, pemakaian minim: 6 dari 179 endpoint tulis mencatat audit |
 | Autentikasi | Argon2 untuk kata sandi dan PIN; token tanpa revokasi, tanpa rate limit |
@@ -65,7 +65,7 @@ Pemeriksaan terhadap 45 aturan bisnis (`06-business-rule-conformance.md`) menunj
 | **C-01** | Otorisasi per aksi nyaris tidak ada. 169 dari 179 endpoint tulis modul tidak memanggil guard peran, termasuk yang memindahkan uang (`invoicing/create`, `invoicing/pay`, `expenses/pay`, `accounting/*`, `payroll/*`, `wallet/auto-debit`). Konteks wali/siswa hanya diblokir oleh `require_roles`; `module_guard` hanya menolak `PPDB_APPLICANT`, sehingga portal dapat menjangkau endpoint tanpa guard | `07-endpoint-inventory.md`; `middleware.rs` (`require_roles`, `module_guard`); `mod-invoicing::pay`; `mod-accounting::create_account` | Anggota mana pun yang punya modul aktif dapat membuat akun, tagihan, menandai tagihan lunas, atau membayar klaim; wali dapat melunasi tagihan anaknya secara "tunai" tanpa uang masuk | T-010…T-016 — **diperbaiki WP-1.2**: 178/179 endpoint tulis memakai `require_permission`; sisa satu endpoint publik verifikasi. Audit tulis (6/179) tetap WP-2.4; uji per endpoint menunggu T-023 |
 | **C-02** | Rahasia tidak diabaikan Git: `.gitignore` root 0 byte; `backend/.gitignore` hanya `/target`; `backend/.env` dan `infra/.env` memuat JWT secret dan kredensial DB | file tersebut (nilai tidak ditampilkan) | Kebocoran bila repo dibagikan; GUIDELINE §6.3 | T-001 |
 | **C-03** | Persetujuan tidak menghasilkan akibat dan dapat dilewati. (a) `issue_request` membuat request tanpa kategori, sehingga `decide` tidak memeriksa peran; pengaju dapat menyetujui sendiri. (b) Tidak ada kode yang bereaksi setelah `APPROVED`: outbox ditulis (`approval.rs:39`) tetapi tidak dibaca. Akibat nyata: SK pegawai `MANAGED` tidak pernah terbit; `mod_expense_claims.status` hanya pernah menjadi `PAID`, padahal payroll menjumlahkan klaim `APPROVED` sehingga reimburse selalu 0 | `mod-approvals::decide`, `issue_request`; `mod-employees::create_sk`; `mod-expenses`; `mod-payroll::create_payslip` | Pemisahan tugas gagal pada klaim biaya (pengaju menyetujui dan membayar sendiri); alur SDM dan keuangan berhenti di tengah | T-030…T-035 |
-| **C-04** | Isolasi tenant. RLS kini aktif: role postren_app non-owner/NOBYPASSRLS, FORCE ROW LEVEL SECURITY pada 129 tabel, konteks tenant dari token per koneksi, dan rute publik memakai bypass eksplisit (WP-1.5). Sisa: 125 pembacaan ulang tanpa predikat scope dibekukan di scope_debt.json; uji lintas tenant baru mencakup 2 jalur (T-023) | db.rs, compose, installer.rs:provision_database, migrasi 20261210000011_rls_app_role.sql; ackend/tests/tenant | Sisa query tanpa predikat tetap berisiko bila bypass sistem dipakai; matriks uji per endpoint belum menyeluruh | selesai sebagian WP-1.4/WP-1.5; perluasan T-023 |
+| **C-04** | Isolasi tenant. RLS kini aktif: role edutren_app non-owner/NOBYPASSRLS, FORCE ROW LEVEL SECURITY pada 129 tabel, konteks tenant dari token per koneksi, dan rute publik memakai bypass eksplisit (WP-1.5). Sisa: 125 pembacaan ulang tanpa predikat scope dibekukan di scope_debt.json; uji lintas tenant baru mencakup 2 jalur (T-023) | db.rs, compose, installer.rs:provision_database, migrasi 20261210000011_rls_app_role.sql; ackend/tests/tenant | Sisa query tanpa predikat tetap berisiko bila bypass sistem dipakai; matriks uji per endpoint belum menyeluruh | selesai sebagian WP-1.4/WP-1.5; perluasan T-023 |
 | **C-05** | Integritas ujian dan pemilihan. `cbt/list_questions` mengembalikan `answer_key` ke siapa pun di scope; `submit_attempt` menerima **skor dari klien**; `start_attempt` menerima `student_id` dari body; `cast_ballot` menerima `student_id` dari body | `mod-cbt` (`list_questions`, `start_attempt`, `submit_attempt`); `mod-student-affairs::cast_ballot` | Siswa dapat membaca kunci jawaban dan menulis nilai sendiri; pemilihan OSIS dapat dimanipulasi | T-050, T-051 |
 | **C-06** | Integritas pembayaran SPP. `record_payment` membaca `paid_minor` tanpa kunci lalu menulis nilai absolut (pembayaran bersamaan saling menimpa); tidak ada tabel riwayat pembayaran (`mod_invoice_ledgers` adalah item tagihan; `channel` ditimpa); `auto_debit` tanpa guard, tanpa mandat wali, memakai `AuthorizationMethod::Card` tanpa verifikasi, dan mengambil invoice tanpa scope | `mod-invoicing::record_payment`; `mod-wallet::auto_debit` | Uang hilang/ganda, tidak dapat ditelusuri; dompet dapat dikuras oleh pengguna mana pun | T-040…T-043 — **diperbaiki WP-2.2**: baris tagihan dikunci `FOR UPDATE`, riwayat `mod_invoice_payments` unik per key, `auto_debit` wajib mandat aktif + `FINANCE_WRITE` + invoice ber-scope, debit dan pencatatan pembayaran satu transaksi |
 
@@ -88,8 +88,8 @@ Pemeriksaan terhadap 45 aturan bisnis (`06-business-rule-conformance.md`) menunj
 | H-15 | Sidecar mendengarkan TCP loopback dan menerima JWT langsung; tanpa pengesahan asal dari gateway | `module_host.rs` | T-290 |
 | H-16 | Tidak ada supervisor: tanpa restart, backoff, pemantauan kesehatan berkelanjutan, log per modul | `start_sidecars` | T-291 |
 | H-17 | Satu kredensial DB untuk semua modul; 4 koneksi per sidecar (33 × 4 = 132) | `DATABASE_MAX_CONNECTIONS=4` | T-290, T-293 |
-| H-18 | Unit `postren.service` tanpa direktif pengerasan (sandbox, batas sumber daya) dan kata sandi DB di berkas env yang dibaca seluruh proses gateway | `installer.rs: write_api_unit`, `write_env_file` | T-296 |
-| H-19 | Perubahan modul memerlukan `systemctl restart postren` (`KillMode=control-group` mengikat sidecar ke gateway) | `installer.rs` | T-291, T-304 |
+| H-18 | Unit `edutren.service` tanpa direktif pengerasan (sandbox, batas sumber daya) dan kata sandi DB di berkas env yang dibaca seluruh proses gateway | `installer.rs: write_api_unit`, `write_env_file` | T-296 |
+| H-19 | Perubahan modul memerlukan `systemctl restart edutren` (`KillMode=control-group` mengikat sidecar ke gateway) | `installer.rs` | T-291, T-304 |
 
 ### 4.3 Medium
 
@@ -111,7 +111,7 @@ Pemeriksaan terhadap 45 aturan bisnis (`06-business-rule-conformance.md`) menunj
 | A-01 | `ModuleCode::Academic` digerbang dua pohon route (`/academic`, `/higher_ed`) | `main.rs:350-354, 459-460` | T-120 |
 | P-01 | CI frontend hanya type check | `ci.yml` | T-123 |
 | P-02/P-03 | Artefak di root; bukan git repo | repo | T-002 |
-| DM-01 | Identitas: sudah terhubung (`person_id`), salinan kolom masih ada; pencarian orang berdasarkan scope aktif, bukan yayasan | `postren_ensure_person` | T-102 |
+| DM-01 | Identitas: sudah terhubung (`person_id`), salinan kolom masih ada; pencarian orang berdasarkan scope aktif, bukan yayasan | `edutren_ensure_person` | T-102 |
 | DM-02 | `mod_students.grade` teks bebas | skema | T-101 |
 | U-01…U-04 | Form memakai UUID manual; tanpa halaman detail; 16 modul tanpa UI | `/modules/[code]` | T-110, T-111 |
 
@@ -136,11 +136,11 @@ Daftar ini menunjukkan klaim di versi pertama yang berubah setelah pemeriksaan l
 | 2 | "143 dari 152 endpoint tulis tanpa guard" | **169 dari 179** setelah parser memperbaiki route multi-baris |
 | 3 | Status tagihan `ACTIVE`/`PENDING` | `UNPAID`, `PARTIAL`, `PAID` |
 | 4 | Approval punya `REVISION` dan `CANCELLED` | `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUESTED`; **tidak ada `CANCELLED`** |
-| 5 | Identitas orang diduplikasi (DM-01 High) | Sudah terhubung lewat `person_id` dan fungsi `postren_ensure_person`; diturunkan |
+| 5 | Identitas orang diduplikasi (DM-01 High) | Sudah terhubung lewat `person_id` dan fungsi `edutren_ensure_person`; diturunkan |
 | 6 | POS potong stok "Perlu Klarifikasi" | **Sudah ada** dan atomik dengan debit dompet dan catatan penjualan |
 | 7 | Cuti melalui `approvals` | Cuti punya keputusan sendiri (`mod-time-off::decide`) |
 | 8 | "35 `CREATE POLICY`" | 129 dari 146 tabel ber-RLS (banyak dibuat lewat loop `DO`); 17 tabel `core_*` tanpa RLS; RLS tidak efektif (C-04) |
-| 9 | K-16: apakah `postren_scope_allowed` menerima semua scope pengguna? | Hanya scope aktif (`app.current_institution_id`/`app.current_foundation_id`) atau `app.bypass_rls = on` |
+| 9 | K-16: apakah `edutren_scope_allowed` menerima semua scope pengguna? | Hanya scope aktif (`app.current_institution_id`/`app.current_foundation_id`) atau `app.bypass_rls = on` |
 | 10 | H-06 `f64` pada uang (High) | Kolom DB `NUMERIC(12,2)`; risiko di DTO; diturunkan ke Medium (M-16) |
 | 11 | H-07 binary modul (High) | Superadmin-only, HTTPS, ukuran, checksum; diturunkan ke Medium (M-09) |
 | 12 | "SUPERADMIN" sebagai role | Flag `is_superadmin` pada token dan `core_users` |

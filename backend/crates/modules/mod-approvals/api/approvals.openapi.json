@@ -33,7 +33,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -119,7 +119,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -134,7 +134,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.manage",
+        "x-edutren-permission": "approvals.manage",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.role_access",
+        "x-edutren-permission": "approvals.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -209,7 +209,7 @@
         "tags": [
           "approvals"
         ],
-        "x-postren-module": "approvals",
+        "x-edutren-module": "approvals",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +224,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -233,7 +233,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "approvals",
     "version": "0.1.0"
   }

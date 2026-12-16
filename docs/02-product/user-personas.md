@@ -1,6 +1,6 @@
-# Persona Pengguna (User Personas) - Postren
+# Persona Pengguna (User Personas) - Edutren
 
-Dokumen ini mendefinisikan sembilan profil pengguna utama Postren yang mencerminkan penggunaan ekosistem modul ERP bergaya Odoo dan vertikal pendidikan/kepesantrenan, baik melalui **Desktop Web Browser (Gratis)** maupun **Aplikasi Mobile Android & iOS (Berbayar / Custom Branding)**.
+Dokumen ini mendefinisikan sembilan profil pengguna utama Edutren yang mencerminkan penggunaan ekosistem modul ERP bergaya Odoo dan vertikal pendidikan/kepesantrenan, baik melalui **Desktop Web Browser (Gratis)** maupun **Aplikasi Mobile Android & iOS (Berbayar / Custom Branding)**.
 
 ---
 

@@ -10,13 +10,13 @@ use axum::{
     http::StatusCode,
     middleware::{Next, from_fn_with_state},
 };
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, JwtClaims, RouteAudience, module_guard, tenant_scope};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::ModuleCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, JwtClaims, RouteAudience, module_guard, tenant_scope};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::ModuleCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -53,7 +53,7 @@ fn app(state: &AppState) -> Router {
     Router::new()
         .nest(
             "/api/v1/rows",
-            postren_core::generic_crud::router().layer(from_fn_with_state(
+            edutren_core::generic_crud::router().layer(from_fn_with_state(
                 state.clone(),
                 |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
                     module_guard(
@@ -254,7 +254,7 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
     // Keputusan memakai fungsi inti yang sama dengan endpoint approve (router uji ini
     // hanya memasang `/rows`). Approver wajib membawa peran langkah (`KEPALA`).
     let approver_auth = AuthContext {
-        ctx_type: Some(postren_core::middleware::ContextScopeType::Institution),
+        ctx_type: Some(edutren_core::middleware::ContextScopeType::Institution),
         ctx_id: Some(fx.scope),
         institution_id: Some(fx.scope),
         role_code: Some("KEPALA".into()),

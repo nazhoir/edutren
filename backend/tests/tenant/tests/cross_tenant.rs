@@ -4,12 +4,12 @@
 //! Uji ini memakai database sungguhan. Bila `DATABASE_URL` tidak tersedia
 //! (mis. `cargo test` tanpa Postgres), uji dilewati dengan pesan, bukan gagal.
 
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
-use postren_shared::AppError;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use edutren_shared::AppError;
 use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -243,14 +243,14 @@ async fn role_aplikasi_tanpa_konteks_melihat_nol_baris() {
     let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
     let mut conn = PgConnection::connect(&url).await.expect("koneksi role uji");
     sqlx::query("SELECT set_config('search_path', $1, false)")
-        .bind(postren_core::db::MODULE_SCHEMAS)
+        .bind(edutren_core::db::MODULE_SCHEMAS)
         .execute(&mut conn)
         .await
         .expect("search_path skema modul");
-    sqlx::query("SET ROLE postren_app")
+    sqlx::query("SET ROLE edutren_app")
         .execute(&mut conn)
         .await
-        .expect("SET ROLE postren_app");
+        .expect("SET ROLE edutren_app");
 
     let visible: i64 = sqlx::query_scalar("SELECT count(*) FROM mod_invoices")
         .fetch_one(&mut conn)

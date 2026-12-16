@@ -4,7 +4,7 @@
 -- partisi bulan berjalan dan N bulan ke depan bila belum ada; bulan yang sudah
 -- punya baris di DEFAULT dilewati (memindahkannya butuh jendela pemeliharaan).
 -- SECURITY DEFINER agar role aplikasi (non-owner) dapat memanggilnya saat start.
-CREATE OR REPLACE FUNCTION postren_ensure_audit_partitions(months_ahead integer DEFAULT 3)
+CREATE OR REPLACE FUNCTION edutren_ensure_audit_partitions(months_ahead integer DEFAULT 3)
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -35,12 +35,12 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION postren_ensure_audit_partitions(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION edutren_ensure_audit_partitions(integer) FROM PUBLIC;
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postren_app') THEN
-        GRANT EXECUTE ON FUNCTION postren_ensure_audit_partitions(integer) TO postren_app;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app') THEN
+        GRANT EXECUTE ON FUNCTION edutren_ensure_audit_partitions(integer) TO edutren_app;
     END IF;
 END $$;
 
-SELECT postren_ensure_audit_partitions(3);
+SELECT edutren_ensure_audit_partitions(3);

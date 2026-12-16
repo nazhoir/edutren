@@ -83,7 +83,7 @@ Sebelumnya matriks izin hanya baca-saja, dan approval hanya ada untuk pendaftara
 | Uji klien: PRINCIPAL menyetujui langkah 1 | Baris naik ke langkah 2; tombol keputusan hilang dan panel menampilkan "Menunggu keputusan langkah 2: FOUNDATION_ADMIN" |
 | Uji klien: FOUNDATION_ADMIN menyetujui langkah 2 | Status selesai; alamat baru "Jl. Uji Berjenjang 9" terlihat di detail peserta didik |
 | Uji klien: PRINCIPAL membuka permintaan langkah 2 (klaim biaya) | Tidak ada tombol keputusan; pesan menunggu `INSTITUTION_ADMIN`; setelah peran diganti `INSTITUTION_ADMIN`, tombol muncul |
-| Deploy demo (Tailscale) | Image `:demo` `9ad84841947a` (rollback `:demo-prev` `70ae19c41901`); container `postren-selfhosted-web-1` healthy; `/demo`, `/demo/admin/peran`, `/demo/admin/modules/approvals/kotak-masuk` → 200; HTML peran di Tailscale memuat tab baru |
+| Deploy demo (Tailscale) | Image `:demo` `9ad84841947a` (rollback `:demo-prev` `70ae19c41901`); container `edutren-selfhosted-web-1` healthy; `/demo`, `/demo/admin/peran`, `/demo/admin/modules/approvals/kotak-masuk` → 200; HTML peran di Tailscale memuat tab baru |
 
 ## Catatan
 - Data akses & kebijakan hanya di peramban demo; "Reset data" mengembalikan contoh awal.

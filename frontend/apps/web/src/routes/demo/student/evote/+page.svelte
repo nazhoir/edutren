@@ -2,6 +2,6 @@
 	import Page from "../../../../lib/demo/pages/siswa/Evote.svelte";
 </script>
 
-<svelte:head><title>E-Vote · Siswa · Postren (demo)</title></svelte:head>
+<svelte:head><title>E-Vote · Siswa · Edutren (demo)</title></svelte:head>
 
 <Page />

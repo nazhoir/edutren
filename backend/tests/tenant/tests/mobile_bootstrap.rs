@@ -6,13 +6,13 @@ use axum::{
     http::{HeaderMap, Request, StatusCode, header},
 };
 use base64::Engine as _;
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::JwtClaims;
+use edutren_core::mobile;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::AppConfig;
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::JwtClaims;
-use postren_core::mobile;
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
 use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -77,7 +77,7 @@ async fn fixture() -> Option<Fixture> {
         sqlx::query(
             "INSERT INTO core_mobile_brand_configs
                  (id, scope_type, scope_id, brand_slug, app_display_name, primary_color_hex)
-             VALUES ($1, 'INSTITUTION', $2, $3, 'Postren Uji', '#123456')",
+             VALUES ($1, 'INSTITUTION', $2, $3, 'Edutren Uji', '#123456')",
         )
         .bind(Uuid::now_v7())
         .bind(institution)
@@ -493,7 +493,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     let Some(fixture) = fixture().await else {
         return;
     };
-    let (key, kid) = postren_core::sso::generate_signing_key().expect("kunci uji");
+    let (key, kid) = edutren_core::sso::generate_signing_key().expect("kunci uji");
     let mut config = fixture.state.config.clone();
     config.sso_signing_key = Some(key);
     config.sso_key_id = Some(kid.clone());

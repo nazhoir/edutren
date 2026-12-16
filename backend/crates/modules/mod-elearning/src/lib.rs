@@ -6,9 +6,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -93,8 +93,8 @@ pub async fn portal_courses(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -107,7 +107,7 @@ pub async fn portal_courses(
               AND {}
             ORDER BY c.id LIMIT 100
             "#,
-            postren_core::portal_self::owned_person("e")
+            edutren_core::portal_self::owned_person("e")
         ),
     )
     .await
@@ -316,7 +316,7 @@ pub async fn enroll(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    if !postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, req.student_id)
+    if !edutren_core::people::student_in_scope(&state.pool, scope_type, scope_id, req.student_id)
         .await?
     {
         return Err(AppError::not_found(

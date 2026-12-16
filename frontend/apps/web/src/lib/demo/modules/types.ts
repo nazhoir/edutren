@@ -1,4 +1,4 @@
-import type { InstitutionCategory } from "@postren/i18n-terms";
+import type { InstitutionCategory } from "@edutren/i18n-terms";
 import type { FieldOverride, Permission, Row } from "../core/types";
 
 export interface FormSection {

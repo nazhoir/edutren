@@ -19,7 +19,7 @@
 
 ## 2. Batas masalah
 
-WASM di Postren hanya untuk **logika ekstensi terbatas dan read-only**:
+WASM di Edutren hanya untuk **logika ekstensi terbatas dan read-only**:
 validator aturan (mis. batas diskon, validasi tarif), templat laporan, dan
 aturan turunan yang masukannya sudah disiapkan host. WASM **bukan** pengganti
 modul domain: modul yang butuh tabel, migrasi, atau transaksi tetap memakai
@@ -102,7 +102,7 @@ menunggu spike lanjutan dengan build di host Linux.
 
 ## 7. Integrasi yang diusulkan (belum dibuat)
 
-- Modul baru `postren-core/src/extensions` dengan `ExtensionHost` yang memuat
+- Modul baru `edutren-core/src/extensions` dengan `ExtensionHost` yang memuat
   modul terverifikasi dan mengeksekusi hook dari daftar putih.
 - Hook awal: `invoicing.discount_validator`, `payroll.rate_validator`,
   `report.template_renderer`. Tidak ada hook yang menulis database.

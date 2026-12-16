@@ -1,8 +1,8 @@
-# Dokumentasi Sistem & Produk Postren
+# Dokumentasi Sistem & Produk Edutren
 
-Selamat datang di pusat dokumentasi rekayasa **Postren** (Platform ERP Modular & Manajemen Lembaga Pendidikan Terpadu).
+Selamat datang di pusat dokumentasi rekayasa **Edutren** (Platform ERP Modular & Manajemen Lembaga Pendidikan Terpadu).
 
-Postren menggabungkan fleksibilitas **ERP Modular bergaya Odoo** (pilih dan aktifkan modul sesuai kebutuhan) dengan fitur mendalam untuk **Yayasan Pendidikan** (multi-unit) maupun **Lembaga Pendidikan Mandiri** (tanpa yayasan) lintas empat rumpun pendidikan: **Formal**, **Kepesantrenan & Diniyah**, **Non-Formal/Kursus**, serta **Perguruan Tinggi & Ma'had Aly**.
+Edutren menggabungkan fleksibilitas **ERP Modular bergaya Odoo** (pilih dan aktifkan modul sesuai kebutuhan) dengan fitur mendalam untuk **Yayasan Pendidikan** (multi-unit) maupun **Lembaga Pendidikan Mandiri** (tanpa yayasan) lintas empat rumpun pendidikan: **Formal**, **Kepesantrenan & Diniyah**, **Non-Formal/Kursus**, serta **Perguruan Tinggi & Ma'had Aly**.
 
 ---
 
@@ -19,7 +19,7 @@ Postren menggabungkan fleksibilitas **ERP Modular bergaya Odoo** (pilih dan akti
 
 ### 2. Kebijakan Platform Antarmuka Pengguna (UI) & Lisensi
 - **Desktop Web Browser (`SvelteKit 5`):** **GRATIS** (mendukung skema *One-App-Free* di Cloud dan gratis di Self-Hosted Community; biaya langganan di Cloud hanya berlaku jika memasang kombinasi multi-modul ERP).
-- **Mobile Android & iOS (`React Native / Expo`):** **BERBAYAR** (langganan add-on akses aplikasi mobile native resmi *Postren Mobile*).
+- **Mobile Android & iOS (`React Native / Expo`):** **BERBAYAR** (langganan add-on akses aplikasi mobile native resmi *Edutren Mobile*).
 - **Custom Branding Mobile App (White-Label Android & iOS):** **BIAYA TAMBAHAN** (aplikasi mobile eksklusif dengan nama, logo, warna tema, dan publikasi Play Store / App Store atas nama Yayasan atau Lembaga sendiri).
 
 ### 3. Fleksibilitas Yayasan & Lembaga
@@ -78,7 +78,7 @@ Mendukung mode **Mandiri (`STANDALONE`)**, **Terkelola Yayasan (`MANAGED`)**, se
 
 ### 07 - Deployment & Infrastruktur (`07-deployment`)
 - [infrastructure.md](./07-deployment/infrastructure.md) : Topologi Cloud SaaS, pemisahan bucket privat vs publik CDN, layanan Push FCM/APNs, dan spesifikasi server Self-Hosted.
-- [deployment-guide.md](./07-deployment/deployment-guide.md) : Panduan deployment Docker, routing domain kustom modul `Website`, serta rilis *Postren Mobile* & *Custom Branding* via EAS.
+- [deployment-guide.md](./07-deployment/deployment-guide.md) : Panduan deployment Docker, routing domain kustom modul `Website`, serta rilis *Edutren Mobile* & *Custom Branding* via EAS.
 - [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md) : Empat workflow GitHub Actions termasuk pabrik kompilasi otomatis `whitelabel-mobile-factory.yml`.
 
 ### Task (`docs/UNIXTIME_NAMA_TUGAS.md`)

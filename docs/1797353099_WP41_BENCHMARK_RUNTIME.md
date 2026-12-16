@@ -11,9 +11,9 @@ Mengukur RSS, koneksi DB, waktu mulai, dan latensi untuk empat varian runtime, l
 
 | Varian | Arti |
 |---|---|
-| `embedded` | semua modul di dalam proses `postren.service` |
-| `units` | gateway + 33 unit `postren-module@<kode>.service` terpisah |
-| `unit-group` | gateway + satu unit gabungan (mis. `postren-module@keuangan.service` melayani 5 modul) |
+| `embedded` | semua modul di dalam proses `edutren.service` |
+| `units` | gateway + 33 unit `edutren-module@<kode>.service` terpisah |
+| `unit-group` | gateway + satu unit gabungan (mis. `edutren-module@keuangan.service` melayani 5 modul) |
 | `container` | unit runtime `isolation: container` (Podman rootless) |
 
 ## 2. Artefak
@@ -24,15 +24,15 @@ Mengukur RSS, koneksi DB, waktu mulai, dan latensi untuk empat varian runtime, l
 export DATABASE_URL=...            # hanya dipakai menghitung koneksi, tidak dicetak
 infra/loadtest/bench-runtime.sh embedded
 infra/loadtest/bench-runtime.sh units
-infra/loadtest/bench-runtime.sh unit-group UNIT=postren-module@keuangan.service
-infra/loadtest/bench-runtime.sh container CONTAINER=postren
+infra/loadtest/bench-runtime.sh unit-group UNIT=edutren-module@keuangan.service
+infra/loadtest/bench-runtime.sh container CONTAINER=edutren
 ```
 
 Definisi angka yang dicatat (semua terukur, bukan perkiraan):
 
 - `startup_ms` — dari `systemctl restart`/`podman restart` sampai `GET /health/ready` menjawab 200 (polling 100 ms).
 - `rss_mib` — jumlah RSS semua proses dalam cgroup unit (cgroup v2 `cgroup.procs`); untuk container, RSS proses `State.Pid`.
-- `db_connections` — `pg_stat_activity` untuk database saat ini dengan `usename LIKE 'postren%'`, diukur 10 detik setelah siap.
+- `db_connections` — `pg_stat_activity` untuk database saat ini dengan `usename LIKE 'edutren%'`, diukur 10 detik setelah siap.
 - `http_p95_ms` — `p95` `http_req_duration` dari `infra/loadtest/k6-smoke.js` (`k6 run --summary-export`).
 - Lingkungan ikut dicatat: `uname -r`, `PRETTY_NAME`, `systemctl --version`, `podman --version`.
 

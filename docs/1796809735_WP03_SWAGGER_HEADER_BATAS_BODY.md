@@ -10,7 +10,7 @@
 
 ## Deskripsi Permasalahan
 Terverifikasi sebelum perubahan:
-- `bins/postren-server/src/main.rs:157` selalu memasang `SwaggerUi` dan `/api/docs/openapi.json`, termasuk di produksi.
+- `bins/edutren-server/src/main.rs:157` selalu memasang `SwaggerUi` dan `/api/docs/openapi.json`, termasuk di produksi.
 - Tidak ada `DefaultBodyLimit` eksplisit, `TimeoutLayer`, atau header keamanan pada respons gateway.
 - Web (`apps/web`) tidak memasang header keamanan/CSP.
 - Rujukan: `TASKS.md` T-003 (M-10), `GUIDELINE.md` §8.

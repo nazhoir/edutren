@@ -16,7 +16,7 @@ Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan d
 | `gen_demo_schema.py` | Bangkitkan skema UI demo (`frontend/apps/web/src/lib/demo/data/schema.generated.ts`): modul + tabel + kolom + CHECK + FK dari `out/module_facts.json` | TypeScript |
 | `gen_module_specs.py` | Perbarui Lampiran A (`<!-- AUTO:BEGIN/END -->`) di `docs/modules/<kode>.md` dan indeks `docs/modules/README.md`. `--check`: gagal bila dokumen/bagian wajib hilang, lampiran basi, atau ada endpoint/tabel yang tidak disebut di bagian kurasi. `--brief <kode>`: ringkasan fakta untuk menulis dokumen | Markdown / kode keluar 0/1 |
 | `gen_ui_capabilities.py` | Bangkitkan peta rute + metode (`ROUTE_METHODS`, `routeAllows`) dan tiga daftar tabel jalur generik (`GENERIC_WRITABLE_TABLES`, `GENERIC_READABLE_TABLES`, `GENERIC_READ_ONLY_TABLES`) dari router nyata; CI gagal bila artefak tertinggal | `frontend/apps/web/src/lib/app/capabilities.ts` |
-| `gen_writable_columns.py` | Bangkitkan katalog kolom aman untuk PATCH/POST generik: kolom sistem, uang, status, hash, token, dan `*_at` ditolak | `backend/crates/postren-core/src/writable_columns.rs` |
+| `gen_writable_columns.py` | Bangkitkan katalog kolom aman untuk PATCH/POST generik: kolom sistem, uang, status, hash, token, dan `*_at` ditolak | `backend/crates/edutren-core/src/writable_columns.rs` |
 
 Baseline 2026-12-14: 372 endpoint-method modul (195 tulis, semuanya ber-guard dan teraudit) + 3 jalur generik `/rows`; 88 FK lintas modul; 34 pembacaan SQL lintas modul; 129 tugas di 46 WP. Baseline 2026-12-09 (WP-1.2) menyebut 303 endpoint-method, 179 tulis, 178 ber-guard, 6 diaudit.
 

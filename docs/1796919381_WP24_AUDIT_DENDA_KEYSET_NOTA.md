@@ -41,7 +41,7 @@ Terverifikasi 2026-12-10 sebelum perubahan:
 ## Solusi & Rencana
 
 ### T-070 — audit
-- `postren-core/src/write_audit.rs`:
+- `edutren-core/src/write_audit.rs`:
   - `audit_write` dipanggil di akhir `module_guard`, sehingga semua rute modul
     (embedded dan proxy sidecar) teraudit tanpa bergantung pada tiap handler.
     Hanya `POST/PUT/PATCH/DELETE` yang berhasil (2xx). Baris:
@@ -57,7 +57,7 @@ Terverifikasi 2026-12-10 sebelum perubahan:
   - `GET /api/v1/audit-logs` (`Manage`): filter `entity_table`, `entity_id`,
     `actor_user_id`, `action`, `from`, `to`; keyset `cursor`; tenant difilter
     eksplisit (tabel audit tidak ber-RLS).
-  - `spawn_partition_maintenance`: memanggil `postren_ensure_audit_partitions(3)` saat
+  - `spawn_partition_maintenance`: memanggil `edutren_ensure_audit_partitions(3)` saat
     start dan tiap 24 jam.
 - Migrasi `20261210000019_audit_monthly_partitions.sql`: fungsi `SECURITY DEFINER`
   pembuat partisi `core_audit_logs_YYYYMM` (bulan ini + N); bulan yang sudah punya
@@ -122,7 +122,7 @@ baru opsional. Pembatalan: revert kode; migrasi 19–22 aditif.
   hapus pemanggilan `audit_write` → `check_endpoint_guards.py` "173 masalah"; pulihkan
   → OK.
 - 2026-12-10T23:05:00+07:00 — `APP_MODE=migrate` → migrasi 19–22 terpasang.
-- 2026-12-10T23:10:00+07:00 — `cargo test -p postren-tenant-tests --test wp24_audit`
+- 2026-12-10T23:10:00+07:00 — `cargo test -p edutren-tenant-tests --test wp24_audit`
   (JWT → `tenant_scope` → `AuthContext` → `module_guard` → `mod-wallet`): awalnya
   gagal dua kali karena bug nyata (path tanpa prefiks `nest`; body tanpa
   `content-length` tidak tersalin), diperbaiki → 1 lulus.
@@ -139,7 +139,7 @@ baru opsional. Pembatalan: revert kode; migrasi 19–22 aditif.
   yang tidak disentuh WP ini); masing-masing lulus saat diulang, log Postgres tidak
   mencatat koneksi masuk → gangguan port-forward Podman di Windows, bukan regresi.
 - 2026-12-11T00:10:00+07:00 — E2E binary asli (`APP_PORT=18095 cargo run --bin
-  postren-server`, JWT HS256 dari `JWT_ACCESS_SECRET` tanpa dicetak): audit gateway 4
+  edutren-server`, JWT HS256 dari `JWT_ACCESS_SECRET` tanpa dicetak): audit gateway 4
   baris untuk 4 tulis sukses, ringkasan BK tidak ada di audit, `GET /audit-logs` 200 untuk
   ADMIN dan 403 untuk guru; log start: "audit: partisi bulanan diperiksa".
 - 2026-12-11T00:12:00+07:00 — `frontend/`: `bun run check-types` → 5/5 tugas sukses

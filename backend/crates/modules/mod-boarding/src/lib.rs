@@ -6,11 +6,11 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -45,8 +45,8 @@ pub async fn portal_tahfidz(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -56,7 +56,7 @@ pub async fn portal_tahfidz(
             WHERE t.scope_type = $1 AND t.scope_id = $2 AND {}
             ORDER BY t.recorded_on DESC, t.created_at DESC LIMIT 500
             "#,
-            postren_core::portal_self::owned_person("t")
+            edutren_core::portal_self::owned_person("t")
         ),
     )
     .await
@@ -67,8 +67,8 @@ pub async fn portal_placements(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -78,7 +78,7 @@ pub async fn portal_placements(
             WHERE p.scope_type = $1 AND p.scope_id = $2 AND {}
             ORDER BY p.starts_on DESC LIMIT 50
             "#,
-            postren_core::portal_self::owned_person("p")
+            edutren_core::portal_self::owned_person("p")
         ),
     )
     .await
@@ -89,8 +89,8 @@ pub async fn portal_permits(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -100,7 +100,7 @@ pub async fn portal_permits(
             WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
             ORDER BY l.starts_at DESC LIMIT 100
             "#,
-            postren_core::portal_self::owned_person("l")
+            edutren_core::portal_self::owned_person("l")
         ),
     )
     .await
@@ -111,8 +111,8 @@ pub async fn portal_visits(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -122,7 +122,7 @@ pub async fn portal_visits(
             WHERE v.scope_type = $1 AND v.scope_id = $2 AND {}
             ORDER BY v.visit_date DESC LIMIT 100
             "#,
-            postren_core::portal_self::owned_person("v")
+            edutren_core::portal_self::owned_person("v")
         ),
     )
     .await
@@ -197,7 +197,7 @@ async fn require_student(
     scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<(), AppError> {
-    if postren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
+    if edutren_core::people::student_in_scope(&state.pool, scope_type, scope_id, student_id).await?
     {
         return Ok(());
     }
@@ -366,7 +366,7 @@ pub async fn create_placement(
         ));
     };
     let student =
-        postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
             .await?;
     if !student {
         return Err(AppError::not_found(
@@ -550,7 +550,7 @@ pub async fn portal_prayer(
           AND {}
         ORDER BY p.prayer_date DESC, p.created_at DESC LIMIT 500
         "#,
-        postren_core::portal_self::owned_person("p")
+        edutren_core::portal_self::owned_person("p")
     ))
     .bind(scope_type.as_str())
     .bind(scope_id)

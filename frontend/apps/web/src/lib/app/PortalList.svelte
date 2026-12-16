@@ -4,7 +4,7 @@
 	import Icon from "../demo/ui/Icon.svelte";
 	import EmptyState from "../demo/ui/EmptyState.svelte";
 	import PageHeader from "../demo/ui/PageHeader.svelte";
-	import { ErrorState, LoadingState } from "@postren/ui";
+	import { ErrorState, LoadingState } from "@edutren/ui";
 
 	let {
 		endpoint,
@@ -71,7 +71,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · Postren</title>
+	<title>{title} · Edutren</title>
 </svelte:head>
 
 <div class="space-y-5">

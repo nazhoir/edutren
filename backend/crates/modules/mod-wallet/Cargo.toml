@@ -11,8 +11,8 @@ chrono.workspace = true
 mod-id-cards = { path = "../mod-id-cards" }
 mod-invoicing = { path = "../mod-invoicing" }
 pos-hardware-bridge = { path = "../../../services/pos-hardware-bridge" }
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

@@ -35,4 +35,4 @@ CREATE TABLE core_mfa_role_policies (
 ALTER TABLE core_mfa_role_policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_mfa_role_policies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mfa_policies ON core_mfa_role_policies
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

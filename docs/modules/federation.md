@@ -20,7 +20,7 @@
 
 ## 2. Tujuan dan Ruang Lingkup
 
-**Tujuan.** Dua instance Postren (mis. yayasan dan lembaga mitra) bertukar dataset berbagi tanpa
+**Tujuan.** Dua instance Edutren (mis. yayasan dan lembaga mitra) bertukar dataset berbagi tanpa
 menyatukan database: pemilik data tetap memegang kebijakan, peer hanya membaca apa yang dihibahkan.
 
 **Termasuk.** Registry peer (alamat + hash kunci), rotasi dan pencabutan kunci, hibah dataset per
@@ -54,7 +54,7 @@ paket antar instance.
 
 `fed_peers` tidak berkolom tenant (satu instance punya satu registry peer). `fed_dataset_grants` dan
 `fed_access_log` menyimpan `owner_scope_type`/`owner_scope_id` sebagai pemilik data dan ber-RLS `FORCE`
-dengan `postren_scope_allowed(owner_scope_type, owner_scope_id)`.
+dengan `edutren_scope_allowed(owner_scope_type, owner_scope_id)`.
 
 ```mermaid
 erDiagram
@@ -137,7 +137,7 @@ dibersihkan). Log akses tidak berstatus.
 | R-06 | Permintaan mode lebih lebar dari hibah ditolak `404`. | peringkat mode `AGGREGATE` < `READ` | Ada |
 | R-07 | Masker yang diminta peer disaring ke `dataset.maskable` milik pemilik. | `read_owner_rows` | Ada |
 | R-08 | Pencabutan berlaku pada permintaan berikutnya (tanpa sinkronisasi). | grant dibaca setiap permintaan | Ada |
-| R-09 | Identitas dan kunci keluar instance hanya dari env (`POSTREN_FEDERATION_PEER_ID`, `POSTREN_FEDERATION_KEY`). | `FEDERATION_NOT_CONFIGURED` | Ada |
+| R-09 | Identitas dan kunci keluar instance hanya dari env (`EDUTREN_FEDERATION_PEER_ID`, `EDUTREN_FEDERATION_KEY`). | `FEDERATION_NOT_CONFIGURED` | Ada |
 
 ## 12. Hak Akses
 

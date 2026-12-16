@@ -1,7 +1,7 @@
 ﻿use axum::{Json, Router, extract::State, routing::get};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -53,8 +53,8 @@ pub async fn portal_records(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -64,7 +64,7 @@ pub async fn portal_records(
             WHERE a.scope_type = $1 AND a.scope_id = $2 AND {}
             ORDER BY a.created_at DESC LIMIT 50
             "#,
-            postren_core::portal_self::owned_employee_person("a")
+            edutren_core::portal_self::owned_employee_person("a")
         ),
     )
     .await
@@ -185,7 +185,7 @@ pub async fn create_appraisal(
     let cycle_id = cycle.ok_or_else(|| {
         AppError::not_found("CYCLE_NOT_FOUND", "Buat siklus penilaian terlebih dahulu.")
     })?;
-    if !postren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
+    if !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
         .await?
     {
         return Err(AppError::not_found(

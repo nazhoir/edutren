@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ContextMembership } from "@postren/api-client";
+	import type { ContextMembership } from "@edutren/api-client";
 
 	interface Props {
 		activeContext?: ContextMembership | null;

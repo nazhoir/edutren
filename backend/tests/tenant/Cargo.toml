@@ -1,5 +1,5 @@
 [package]
-name = "postren-tenant-tests"
+name = "edutren-tenant-tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -29,8 +29,8 @@ mod-student-affairs = { path = "../../crates/modules/mod-student-affairs" }
 mod-students = { path = "../../crates/modules/mod-students" }
 mod-time-off = { path = "../../crates/modules/mod-time-off" }
 mod-wallet = { path = "../../crates/modules/mod-wallet" }
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 serde_json.workspace = true

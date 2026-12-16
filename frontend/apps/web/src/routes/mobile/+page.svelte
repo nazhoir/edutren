@@ -195,7 +195,7 @@
 </script>
 
 <svelte:head>
-	<title>Aplikasi mobile · Postren</title>
+	<title>Aplikasi mobile · Edutren</title>
 </svelte:head>
 
 <PageHeader

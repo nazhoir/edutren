@@ -5,9 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
-use postren_core::db::create_pg_pool;
-use postren_core::migrate;
-use postren_shared::AppError;
+use edutren_core::db::create_pg_pool;
+use edutren_core::migrate;
+use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -31,7 +31,7 @@ fn unique(name: &str) -> String {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("postren-{name}-{}", Uuid::now_v7().simple()));
+    let dir = std::env::temp_dir().join(format!("edutren-{name}-{}", Uuid::now_v7().simple()));
     std::fs::create_dir_all(&dir).expect("folder migrasi uji");
     dir
 }

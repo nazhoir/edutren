@@ -1,4 +1,4 @@
 {
-	"extends": "@postren/config/tsconfig.base.json",
+	"extends": "@edutren/config/tsconfig.base.json",
 	"include": ["src/**/*.ts"]
 }

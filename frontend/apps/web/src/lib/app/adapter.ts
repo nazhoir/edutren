@@ -1,4 +1,4 @@
-// Kontrak adapter data tunggal untuk UI Postren.
+// Kontrak adapter data tunggal untuk UI Edutren.
 // - `/demo` memakai `lib/demo/data/api.ts` langsung (halaman demo), tanpa server.
 // - Rute nyata memakai HttpApiAdapter (memanggil `/api/v1/*` lewat cookie HttpOnly).
 import type { BulkResult, ListParams, Row } from "../demo/core/types";

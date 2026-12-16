@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postren.id/schemas/events/approvals/approval-envelope/1.json",
+  "$id": "https://edutren.id/schemas/events/approvals/approval-envelope/1.json",
   "title": "ApprovalEnvelope v1",
   "description": "Amplop event keputusan approval di core_integration_outbox (T-203). Nama event: approvals.request.submitted.v1 dan approvals.request.decided.v1.",
   "type": "object",

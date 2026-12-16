@@ -1,5 +1,5 @@
 {
-  "$schema": "https://postren.id/schemas/module-manifest/1.json",
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
   "manifest_version": 1,
   "id": "courses",
   "name": {
@@ -10,7 +10,7 @@
   },
   "version": "0.1.0",
   "kind": "domain",
-  "publisher": "postren",
+  "publisher": "edutren",
   "trust_tier": 0,
   "category": "education",
   "applies_to": {

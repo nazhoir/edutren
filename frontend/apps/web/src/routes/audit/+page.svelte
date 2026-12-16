@@ -67,7 +67,7 @@
 </script>
 
 <svelte:head>
-	<title>Log audit · Postren</title>
+	<title>Log audit · Edutren</title>
 </svelte:head>
 
 <PageHeader

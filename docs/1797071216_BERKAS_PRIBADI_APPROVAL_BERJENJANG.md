@@ -72,7 +72,7 @@ berkas pribadi maupun penerima notifikasi per peran.
 | `bun run build` (dari `frontend/`) | 2/2 tugas, exit 0 |
 | Uji peramban: approval berjenjang (satu muat halaman, navigasi klien) | STAFF tambah "Uji Verifikasi Berjenjang" → toast "pengajuan verifikasi dikirim ke Kepala Sekolah"; ganti peran ke PRINCIPAL → notifikasi "Peserta didik baru: Uji Verifikasi Berjenjang"; kotak persetujuan menampilkan request (pemohon Nur Hidayah, S.A.P.) → Setujui → "efek diterapkan ke modul asal"; detail siswa "Pendaftaran diverifikasi" |
 | Uji peramban: berkas pribadi | Unggah foto/KK/akta (data URL) → "Menunggu"; Verifikasi → "Terverifikasi" tanpa muat ulang; Tolak → "Ditolak" + catatan; Ganti & Hapus bekerja; 5 jenis berkas tampil |
-| Deploy | Image `:demo` `964e590cfcd3` (rollback `:demo-prev` `035eadce4d30`); container `postren-selfhosted-web-1` healthy; `/login`, `/demo`, `/demo/admin/pengguna`, `/demo/admin/modules/students/siswa`, `/demo/admin/modules/approvals/kotak-masuk` → 200 |
+| Deploy | Image `:demo` `964e590cfcd3` (rollback `:demo-prev` `035eadce4d30`); container `edutren-selfhosted-web-1` healthy; `/login`, `/demo`, `/demo/admin/pengguna`, `/demo/admin/modules/students/siswa`, `/demo/admin/modules/approvals/kotak-masuk` → 200 |
 
 ## Catatan
 - Dua cacat ditemukan & diperbaiki saat uji: (a) `docOf` mengembalikan referensi baris yang sama

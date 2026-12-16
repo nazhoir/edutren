@@ -40,7 +40,7 @@ asrama (`boarding`); kartu (`id_cards`). Modul tersebut merujuk `mod_students`.
 | ID | Fitur | Ketentuan | Status | Rujukan |
 |---|---|---|---|---|
 | F-01 | Buku induk | Satu baris per siswa per lembaga, unik `(scope_id, nik)`; data identitas diambil dari data orang (NIK). | Ada | BR-IDN-01 |
-| F-02 | Tautan data orang | Setiap siswa ditautkan ke `core_persons` lewat `postren_ensure_person` (NIK yang sama = satu orang lintas modul). | Ada | BR-IDN-01, keputusan NIK 2026-12-11 |
+| F-02 | Tautan data orang | Setiap siswa ditautkan ke `core_persons` lewat `edutren_ensure_person` (NIK yang sama = satu orang lintas modul). | Ada | BR-IDN-01, keputusan NIK 2026-12-11 |
 | F-03 | Nama dari akun NIK | `full_name` boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. | Ada | migrasi `20261210000023` |
 | F-04 | Impor massal | Impor baris (NIK, nama, tanggal lahir, kelas) dengan validasi semua baris lebih dulu; NIK yang sudah ada dilewati. | Ada (tanpa pratinjau/dry-run) | §9.1 standar |
 | F-05 | Pencarian & filter | Cari nama/NIK/NIS; filter status, kelas/rombel, tahun masuk. | Belum | — |
@@ -190,7 +190,7 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 | A-08 | Cetak kartu | H-01, H-02 | izin `id_cards` | — | `POST /id_cards` | kartu pelajar | Sebagian (via modul `id_cards`) |
 | A-09 | Lihat daftar | H-01 | `AcademicRead` | — | `GET /students` | daftar | Ada (tanpa izin baca khusus) |
 | A-10 | Lihat wali | H-02 tab Wali | `AcademicRead` | — | `GET /students/{id}/guardians` | relasi `core_guardianships` | API Ada |
-| A-11 | Tambah wali | H-02 tab Wali | `AcademicWrite` | — | `POST /students/{id}/guardians` | buat data orang bila NIK belum ada (`postren_ensure_person`) lalu tautkan | API Ada |
+| A-11 | Tambah wali | H-02 tab Wali | `AcademicWrite` | — | `POST /students/{id}/guardians` | buat data orang bila NIK belum ada (`edutren_ensure_person`) lalu tautkan | API Ada |
 | A-12 | Lepas wali | H-02 tab Wali | `AcademicWrite` | ya | `DELETE /students/{id}/guardians` | hapus perwalian saja, bukan data orang | API Ada |
 
 ## 8. Operasi Massal
@@ -241,7 +241,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 |---|---|---|---|
 | R-01 | NIK 16 digit angka. | `INVALID_NIK` (BR-STU-01) | Ada |
 | R-02 | Satu NIK satu baris siswa per lembaga. | UNIQUE `(scope_id, nik)` → `NIK_ALREADY_USED` | Ada |
-| R-03 | NIK yang sama di modul lain = satu data orang. | `postren_ensure_person` (BR-IDN-01) | Ada |
+| R-03 | NIK yang sama di modul lain = satu data orang. | `edutren_ensure_person` (BR-IDN-01) | Ada |
 | R-04 | Nama wajib kecuali NIK sudah terdaftar sebagai pengguna/orang. | `NAME_REQUIRED` | Ada |
 | R-05 | Tanggal lahir `YYYY-MM-DD`. | `INVALID_BIRTH_DATE` | Ada |
 | R-06 | Impor tidak boleh kosong. | `EMPTY_IMPORT` | Ada |
@@ -261,7 +261,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-- **Data orang:** `postren_ensure_person` menautkan `person_id`; nama dari `postren_person_name(nik)`.
+- **Data orang:** `edutren_ensure_person` menautkan `person_id`; nama dari `edutren_person_name(nik)`.
 - **Modul perujuk:** 11 modul memakai `student_id` (4.2). Siswa non-aktif tidak boleh dipilih untuk transaksi baru (target).
 - **Academic:** penempatan rombel (`edu_study_group_memberships`) dilakukan di `academic`; `grade` di sini hanya teks sementara (T-101).
 - **Invoicing:** tagihan awal saat daftar ulang (F-14, target); tagihan formulir PPDB (target).
@@ -338,7 +338,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `guardian_person_id` | `Option<Uuid>` | tidak | Person wali; `nik` dipakai bila person belum ada (dibuat lewat `postren_ensure_person`). |
+| `guardian_person_id` | `Option<Uuid>` | tidak | Person wali; `nik` dipakai bila person belum ada (dibuat lewat `edutren_ensure_person`). |
 | `nik` | `Option<String>` | tidak | — |
 | `full_name` | `Option<String>` | tidak | — |
 

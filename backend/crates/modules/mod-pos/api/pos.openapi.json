@@ -33,7 +33,7 @@
         "tags": [
           "pos"
         ],
-        "x-postren-module": "pos",
+        "x-edutren-module": "pos",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "pos.read",
+        "x-edutren-permission": "pos.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "pos"
         ],
-        "x-postren-module": "pos",
+        "x-edutren-module": "pos",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "pos.write",
+        "x-edutren-permission": "pos.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "pos"
         ],
-        "x-postren-module": "pos",
+        "x-edutren-module": "pos",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "pos.write",
+        "x-edutren-permission": "pos.write",
         "security": [
           {
             "bearer_auth": []
@@ -115,7 +115,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "pos",
     "version": "0.1.0"
   }

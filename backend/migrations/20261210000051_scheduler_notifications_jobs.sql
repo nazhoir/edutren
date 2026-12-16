@@ -63,8 +63,8 @@ CREATE TABLE core_notification_preferences (
 ALTER TABLE core_notification_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_notification_preferences FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_notification_preferences ON core_notification_preferences
-    USING (postren_scope_allowed(scope_type, scope_id))
-    WITH CHECK (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id))
+    WITH CHECK (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE core_push_tokens (
     id UUID PRIMARY KEY,
@@ -82,8 +82,8 @@ CREATE INDEX idx_push_tokens_user ON core_push_tokens (user_id, scope_id);
 ALTER TABLE core_push_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_push_tokens FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_push_tokens ON core_push_tokens
-    USING (postren_scope_allowed(scope_type, scope_id))
-    WITH CHECK (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id))
+    WITH CHECK (edutren_scope_allowed(scope_type, scope_id));
 
 -- T-081: template notifikasi per kode event; placeholder `{{kunci}}`.
 CREATE TABLE core_notification_templates (

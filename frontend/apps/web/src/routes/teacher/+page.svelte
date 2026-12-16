@@ -52,7 +52,7 @@
 </script>
 
 <svelte:head>
-	<title>Ruang {session.terms.teacher.toLowerCase()} · Postren</title>
+	<title>Ruang {session.terms.teacher.toLowerCase()} · Edutren</title>
 </svelte:head>
 
 <PageHeader

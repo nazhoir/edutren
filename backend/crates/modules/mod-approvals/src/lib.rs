@@ -7,11 +7,11 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Utc;
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
-use postren_shared::{
+use edutren_shared::{
     ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder, ModuleCode,
 };
 use serde::{Deserialize, Serialize};
@@ -280,8 +280,8 @@ async fn ensure_default_category(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    axum::extract::Query(page): axum::extract::Query<postren_shared::KeysetQuery>,
-) -> Result<Json<postren_shared::PaginatedResponse<ApprovalRow>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<ApprovalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::SelfService])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
@@ -301,7 +301,7 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(postren_shared::PaginatedResponse::from_keyset(
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
         rows,
         limit,
         |row| row.id,
@@ -575,9 +575,9 @@ pub async fn issue_request_with_category(
     let mut vars = serde_json::Map::new();
     vars.insert("stage".into(), serde_json::json!(stage.trim()));
     vars.insert("module".into(), serde_json::json!(module_code));
-    postren_core::notifications::publish(
+    edutren_core::notifications::publish(
         &mut tx,
-        postren_core::notifications::NotifyEvent {
+        edutren_core::notifications::NotifyEvent {
             scope_type,
             scope_id,
             user_id: None,
@@ -786,9 +786,9 @@ pub async fn decide_request(
     vars.insert("stage".into(), serde_json::json!(approval.stage));
     vars.insert("module".into(), serde_json::json!(approval.module_code));
     vars.insert("status".into(), serde_json::json!(status));
-    postren_core::notifications::publish(
+    edutren_core::notifications::publish(
         &mut tx,
-        postren_core::notifications::NotifyEvent {
+        edutren_core::notifications::NotifyEvent {
             scope_type,
             scope_id,
             user_id: Some(approval.requester_id),

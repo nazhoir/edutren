@@ -1,6 +1,6 @@
 // Navigasi semua area aplikasi nyata — 100% label Bahasa Indonesia persis `/demo` (`lib/demo/shell/nav.ts`),
 // dengan URL Bahasa Inggris nyata (`/apps`, `/onboarding`, `/users`, `/roles`, `/modules/<code>/<view>`, dll.).
-import { getTerminology, type InstitutionCategory } from "@postren/i18n-terms";
+import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";
 import { roleByCode } from "../demo/core/permissions";
 import { MODULES, modulesByCategory, type RegisteredModule } from "../demo/modules/registry";
 import type { ViewConfig } from "../demo/modules/types";

@@ -22,7 +22,7 @@
 	const moduleTarget = $derived(target?.kind === "module" ? target : null);
 	const mod = $derived(moduleTarget ? moduleByCode(moduleTarget.code) : undefined);
 	const userName = $derived(session.userName ?? "Pengguna");
-	const workspace = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Postren");
+	const workspace = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Edutren");
 	const roleLabel = $derived(
 		session.isSuperadmin && !session.activeContext
 			? "Superadmin"
@@ -31,7 +31,7 @@
 </script>
 
 <svelte:head>
-	<title>Portal | Postren</title>
+	<title>Portal | Edutren</title>
 </svelte:head>
 
 {#if !target}

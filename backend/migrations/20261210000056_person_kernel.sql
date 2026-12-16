@@ -32,14 +32,14 @@ CREATE INDEX idx_person_roles_scope ON core_person_roles (scope_type, scope_id);
 ALTER TABLE core_person_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_person_roles FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_person_roles ON core_person_roles
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
--- Backfill `person_id` untuk baris lama. `postren_ensure_person` memakai NIK +
+-- Backfill `person_id` untuk baris lama. `edutren_ensure_person` memakai NIK +
 -- ruang kerja, sesuai kunci unik `core_persons`. Baris dengan `scope_id` yang
 -- tidak lagi ada di `core_institutions`/`core_foundations` (sisa impor/uji)
 -- dilewati: membuat profil tanpa pemilik akan tak terlihat oleh tenant mana pun.
 UPDATE mod_students s
-SET person_id = postren_ensure_person(
+SET person_id = edutren_ensure_person(
     gen_random_uuid(),
     CASE WHEN s.scope_type = 'FOUNDATION'
               AND EXISTS (SELECT 1 FROM core_foundations f WHERE f.id = s.scope_id)
@@ -52,7 +52,7 @@ SET person_id = postren_ensure_person(
 WHERE s.person_id IS NULL;
 
 UPDATE mod_employees e
-SET person_id = postren_ensure_person(
+SET person_id = edutren_ensure_person(
     gen_random_uuid(),
     CASE WHEN e.scope_type = 'FOUNDATION'
               AND EXISTS (SELECT 1 FROM core_foundations f WHERE f.id = e.scope_id)
@@ -66,7 +66,7 @@ WHERE e.person_id IS NULL;
 
 -- Pelamar boleh belum punya NIK/tanggal lahir; hanya yang lengkap yang ditautkan.
 UPDATE mod_applicants a
-SET person_id = postren_ensure_person(
+SET person_id = edutren_ensure_person(
     gen_random_uuid(),
     CASE WHEN a.scope_type = 'FOUNDATION'
               AND EXISTS (SELECT 1 FROM core_foundations f WHERE f.id = a.scope_id)
@@ -87,14 +87,14 @@ WHERE a.person_id IS NULL
 -- Penulisan baru (termasuk jalur generik /rows) selalu mendapat person_id bila
 -- ruang kerjanya sah; bila tidak, baris tetap ditulis tanpa profil (perilaku
 -- lama) agar impor/uji dengan ruang kerja fiktif tidak gagal.
-CREATE OR REPLACE FUNCTION postren_fill_person() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_fill_person() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.person_id IS NULL
        AND (EXISTS (SELECT 1 FROM core_institutions i WHERE i.id = NEW.scope_id)
             OR EXISTS (SELECT 1 FROM core_foundations f WHERE f.id = NEW.scope_id))
     THEN
-        NEW.person_id := postren_ensure_person(
+        NEW.person_id := edutren_ensure_person(
             gen_random_uuid(),
             CASE WHEN NEW.scope_type = 'FOUNDATION' THEN NEW.scope_id END,
             CASE WHEN NEW.scope_type = 'INSTITUTION' THEN NEW.scope_id END,
@@ -104,12 +104,12 @@ BEGIN
 END $$;
 
 CREATE TRIGGER trg_students_person_fill BEFORE INSERT ON mod_students
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person();
 CREATE TRIGGER trg_employees_person_fill BEFORE INSERT ON mod_employees
-    FOR EACH ROW EXECUTE FUNCTION postren_fill_person();
+    FOR EACH ROW EXECUTE FUNCTION edutren_fill_person();
 
 -- T-102: pembaruan identitas di modul mengalir ke profil orang.
-CREATE OR REPLACE FUNCTION postren_sync_person_identity() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_sync_person_identity() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE core_persons
@@ -128,15 +128,15 @@ END $$;
 
 CREATE TRIGGER trg_students_person_sync
     AFTER UPDATE OF full_name, birth_date, birth_place, gender ON mod_students
-    FOR EACH ROW EXECUTE FUNCTION postren_sync_person_identity();
+    FOR EACH ROW EXECUTE FUNCTION edutren_sync_person_identity();
 CREATE TRIGGER trg_employees_person_sync
     AFTER UPDATE OF full_name, birth_date, birth_place, gender ON mod_employees
-    FOR EACH ROW EXECUTE FUNCTION postren_sync_person_identity();
+    FOR EACH ROW EXECUTE FUNCTION edutren_sync_person_identity();
 
 -- Satu orang dapat memiliki beberapa peran; peran dicatat dari baris modul.
 -- shortcut: perubahan scope_type/scope_id tanpa perubahan person_id tidak
 -- menutup peran lama, tutup lewat T-222 saat kolom student_id/employee_id diganti.
-CREATE OR REPLACE FUNCTION postren_record_person_role() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_record_person_role() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.person_id IS NOT NULL THEN
@@ -149,10 +149,10 @@ END $$;
 
 CREATE TRIGGER trg_students_person_role
     AFTER INSERT OR UPDATE OF person_id ON mod_students
-    FOR EACH ROW EXECUTE FUNCTION postren_record_person_role('STUDENT');
+    FOR EACH ROW EXECUTE FUNCTION edutren_record_person_role('STUDENT');
 CREATE TRIGGER trg_employees_person_role
     AFTER INSERT OR UPDATE OF person_id ON mod_employees
-    FOR EACH ROW EXECUTE FUNCTION postren_record_person_role('EMPLOYEE');
+    FOR EACH ROW EXECUTE FUNCTION edutren_record_person_role('EMPLOYEE');
 
 INSERT INTO core_person_roles (id, person_id, role, scope_type, scope_id, valid_from)
 SELECT gen_random_uuid(), s.person_id, 'STUDENT', s.scope_type, s.scope_id, s.created_at::date

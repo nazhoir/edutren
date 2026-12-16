@@ -62,7 +62,7 @@ jobs:
         run: python tools/analysis/check_module_conformance.py
       - name: Module tooling self-tests (T-201, T-204)
         run: |
-          python tools/modules/postren_pack.py self-test
+          python tools/modules/edutren_pack.py self-test
           python tools/modules/gen_module_migration.py --self-test
       - uses: actions/setup-node@v4
         with:
@@ -77,7 +77,7 @@ jobs:
           cargo fmt --manifest-path backend/Cargo.toml --all
           git diff --exit-code -- \
             frontend/apps/web/src/lib/app/capabilities.ts \
-            backend/crates/postren-core/src/writable_columns.rs
+            backend/crates/edutren-core/src/writable_columns.rs
 
   backend:
     runs-on: ubuntu-latest
@@ -88,13 +88,13 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg17
         env:
-          POSTGRES_USER: postren
-          POSTGRES_PASSWORD: postren_dev_password
-          POSTGRES_DB: postren_dev
+          POSTGRES_USER: edutren
+          POSTGRES_PASSWORD: edutren_dev_password
+          POSTGRES_DB: edutren_dev
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postren -d postren_dev"
+          --health-cmd "pg_isready -U edutren -d edutren_dev"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -108,7 +108,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://postren:postren_dev_password@localhost:5432/postren_dev
+      DATABASE_URL: postgres://edutren:edutren_dev_password@localhost:5432/edutren_dev
       JWT_ACCESS_SECRET: ci_only_access_secret_at_least_32_bytes_long
       JWT_REFRESH_SECRET: ci_only_refresh_secret_at_least_32_bytes_long
     steps:
@@ -126,7 +126,7 @@ jobs:
       - name: Unit tests
         run: cargo test --workspace
       - name: Apply migrations
-        run: cargo run --quiet --bin postren-server
+        run: cargo run --quiet --bin edutren-server
         env:
           APP_MODE: migrate
 

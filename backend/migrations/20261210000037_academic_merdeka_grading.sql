@@ -17,7 +17,7 @@ CREATE TABLE grd_learning_objectives (
 ALTER TABLE grd_learning_objectives ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grd_learning_objectives FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_grd_learning_objectives ON grd_learning_objectives
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE grd_components
     ADD COLUMN IF NOT EXISTS kind VARCHAR(20),
@@ -47,7 +47,7 @@ CREATE TABLE rpt_cocurricular (
 ALTER TABLE rpt_cocurricular ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rpt_cocurricular FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_rpt_cocurricular ON rpt_cocurricular
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE rpt_extracurricular_grades (
     id UUID PRIMARY KEY,
@@ -65,4 +65,4 @@ CREATE TABLE rpt_extracurricular_grades (
 ALTER TABLE rpt_extracurricular_grades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rpt_extracurricular_grades FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_rpt_extracurricular_grades ON rpt_extracurricular_grades
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

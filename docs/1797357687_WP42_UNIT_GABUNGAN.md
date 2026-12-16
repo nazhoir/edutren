@@ -9,19 +9,19 @@
 
 `backend/crates/module-host/src/lib.rs`:
 
-- `run_services(&[&str])` menjalankan satu proses untuk beberapa layanan: satu pool DB (`create_pg_pool`), satu `AppState`, satu router berisi semua rute anggota, satu `/health/live`, satu soket Unix (`POSTREN_MODULE_SOCKET`) dengan pemeriksaan UID yang sama.
-- `run(service)` tetap ada dan kini memanggil `run_services(&[service])`, jadi 33 bin `postren-mod-*` tidak berubah.
-- `parse_services(&str)` membaca `POSTREN_MODULE_SERVICES` (dipisah koma): hanya nama yang ada di `MODULE_ROUTES`, duplikat dibuang, daftar kosong/asing ditolak dengan pesan.
+- `run_services(&[&str])` menjalankan satu proses untuk beberapa layanan: satu pool DB (`create_pg_pool`), satu `AppState`, satu router berisi semua rute anggota, satu `/health/live`, satu soket Unix (`EDUTREN_MODULE_SOCKET`) dengan pemeriksaan UID yang sama.
+- `run(service)` tetap ada dan kini memanggil `run_services(&[service])`, jadi 33 bin `edutren-mod-*` tidak berubah.
+- `parse_services(&str)` membaca `EDUTREN_MODULE_SERVICES` (dipisah koma): hanya nama yang ada di `MODULE_ROUTES`, duplikat dibuang, daftar kosong/asing ditolak dengan pesan.
 - `run_from_env()` titik masuk unit gabungan.
 
-`backend/crates/module-host/src/bin/postren-module-unit.rs`: bin baru yang memanggil `run_from_env()`; artefaknya ditambahkan ke `infra/scripts/build-module-artifacts.sh` (`postren-module-unit-<arch>-linux` + `.sha256`).
+`backend/crates/module-host/src/bin/edutren-module-unit.rs`: bin baru yang memanggil `run_from_env()`; artefaknya ditambahkan ke `infra/scripts/build-module-artifacts.sh` (`edutren-module-unit-<arch>-linux` + `.sha256`).
 
 ## 2. Uji
 
 | Perintah | Hasil |
 |---|---|
-| `cargo test -p postren-module-host --lib -j 1` | **3 lulus** (baru) |
-| `cargo clippy -p postren-module-host --all-targets -j 1 -- -D warnings` | 0 |
+| `cargo test -p edutren-module-host --lib -j 1` | **3 lulus** (baru) |
+| `cargo clippy -p edutren-module-host --all-targets -j 1 -- -D warnings` | 0 |
 | `cargo fmt --all -- --check` | 0 |
 | `bash -n infra/scripts/build-module-artifacts.sh` | 0 |
 

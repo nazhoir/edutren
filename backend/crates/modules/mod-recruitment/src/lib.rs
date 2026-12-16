@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Datelike;
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -87,7 +87,7 @@ fn required_conversion_data(
                 "CONVERSION_NIK_REQUIRED",
                 Some("BR-REC-01"),
                 "NIK pelamar wajib diisi dan berupa 16 digit angka sebelum dikonversi.",
-                vec![postren_shared::FieldError {
+                vec![edutren_shared::FieldError {
                     field: "nik".to_string(),
                     issue: "Lengkapi NIK pelamar pada data pendaftar.".to_string(),
                 }],
@@ -101,7 +101,7 @@ fn required_conversion_data(
                 "CONVERSION_BIRTH_DATE_REQUIRED",
                 Some("BR-REC-01"),
                 "Tanggal lahir pelamar wajib diisi sebelum dikonversi.",
-                vec![postren_shared::FieldError {
+                vec![edutren_shared::FieldError {
                     field: "birth_date".to_string(),
                     issue: "Lengkapi tanggal lahir pelamar pada data pendaftar.".to_string(),
                 }],
@@ -257,7 +257,7 @@ pub async fn create(
     if let (Some(nik), Some(birth_date)) = (nik, birth_date) {
         // BR-IDN-01: pelamar dengan NIK lengkap ikut berbagi profil orang.
         let person_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT postren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
+            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
                 .bind(Uuid::now_v7())
                 .bind(auth.foundation_id)
                 .bind(auth.institution_id)
@@ -363,7 +363,7 @@ pub async fn convert(
                 "CONVERSION_BIRTH_PLACE_REQUIRED",
                 Some("BR-HR-01"),
                 "Tempat lahir pelamar wajib diisi sebelum konversi.",
-                vec![postren_shared::FieldError {
+                vec![edutren_shared::FieldError {
                     field: "birth_place".to_string(),
                     issue: "Lengkapi tempat lahir pelamar.".to_string(),
                 }],
@@ -377,7 +377,7 @@ pub async fn convert(
                 "CONVERSION_GENDER_REQUIRED",
                 Some("BR-HR-01"),
                 "Jenis kelamin pelamar wajib diisi sebelum konversi.",
-                vec![postren_shared::FieldError {
+                vec![edutren_shared::FieldError {
                     field: "gender".to_string(),
                     issue: "Isi L atau P.".to_string(),
                 }],
@@ -391,7 +391,7 @@ pub async fn convert(
                 "CONVERSION_EDUCATION_REQUIRED",
                 Some("BR-HR-01"),
                 "Pendidikan terakhir pelamar wajib diisi sebelum konversi.",
-                vec![postren_shared::FieldError {
+                vec![edutren_shared::FieldError {
                     field: "highest_education".to_string(),
                     issue: "Isi jenjang pendidikan terakhir.".to_string(),
                 }],

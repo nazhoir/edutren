@@ -14,11 +14,11 @@ use axum::{
     middleware::{from_fn, from_fn_with_state},
     routing::get,
 };
+use edutren_core::config::{AppConfig, ModulesMode};
+use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{ContextScopeType, JwtClaims};
+use edutren_core::state::AppState;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use postren_core::config::{AppConfig, ModulesMode};
-use postren_core::db::create_pg_pool;
-use postren_core::middleware::{ContextScopeType, JwtClaims};
-use postren_core::state::AppState;
 use ring::signature::KeyPair as _;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -28,16 +28,16 @@ use uuid::Uuid;
 
 fn test_app(state: &AppState) -> Router {
     let public = Router::new()
-        .fallback(postren_core::module_host::public_fallback)
-        .layer(from_fn(postren_core::middleware::public_scope));
-    let api = postren_core::api_v1_router()
+        .fallback(edutren_core::module_host::public_fallback)
+        .layer(from_fn(edutren_core::middleware::public_scope));
+    let api = edutren_core::api_v1_router()
         .nest("/public", public)
-        .fallback(postren_core::module_host::staff_fallback);
+        .fallback(edutren_core::module_host::staff_fallback);
     Router::new()
         .nest("/api/v1", api)
         .layer(from_fn_with_state(
             state.clone(),
-            postren_core::middleware::tenant_scope,
+            edutren_core::middleware::tenant_scope,
         ))
         .with_state(state.clone())
 }
@@ -231,7 +231,7 @@ async fn setup() -> Option<(AppState, PgPool, Uuid, ring::signature::Ed25519KeyP
     config.modules_mode = ModulesMode::Sidecar;
     config.agent_socket = None;
     config.module_socket_dir = None;
-    config.modules_dir = std::env::temp_dir().join(format!("postren-uji-{}", Uuid::now_v7()));
+    config.modules_dir = std::env::temp_dir().join(format!("edutren-uji-{}", Uuid::now_v7()));
     config.module_identity_public_key = None;
     config.module_identity_private_key = None;
     config.module_artifact_public_key = Some(public_key);

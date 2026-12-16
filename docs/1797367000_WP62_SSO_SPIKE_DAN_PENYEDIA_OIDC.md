@@ -11,7 +11,7 @@
 
 Spike menilai tiga jalur yang diminta TASKS.md: (a) IdP OIDC minimal bawaan di atas identitas inti,
 (b) IdP Rust ringan pihak lain sebagai modul, (c) hanya klien ke IdP eksternal. Metode: matriks
-kelengkapan protokol terhadap kebutuhan Postren, penelusuran ketergantungan yang sudah ada di
+kelengkapan protokol terhadap kebutuhan Edutren, penelusuran ketergantungan yang sudah ada di
 workspace (offline), dan pengukuran yang bisa dilakukan di host pengembangan (Windows 11, PostgreSQL
 17 di Podman).
 
@@ -21,7 +21,7 @@ Angka itu butuh host Ubuntu 24.04/Debian 13 seperti WP-4.1. Harness pengukur sud
 
 ### 1.2 Matriks kelengkapan protokol
 
-| Kebutuhan Postren | (a) Minimal bawaan `sso` | (b) Rauthy/Kanidm | (c) Klien saja |
+| Kebutuhan Edutren | (a) Minimal bawaan `sso` | (b) Rauthy/Kanidm | (c) Klien saja |
 |---|---|---|---|
 | Satu akun, banyak konteks (yayasan/lembaga/wali/siswa) | langsung dari `core_users` + `core_person_roles` | butuh tabel pemetaan + sinkronisasi | tidak menyelesaikan SSO |
 | Authorization Code + PKCE | dibangun, cakupan sempit | tersedia | klien saja |
@@ -35,7 +35,7 @@ Angka itu butuh host Ubuntu 24.04/Debian 13 seperti WP-4.1. Harness pengukur sud
 
 | Ukuran | Nilai | Catatan |
 |---|---|---|
-| Ukuran biner gateway (profil `debug`, sudah ada di `backend/target/debug/postren-server.exe`) | 48.884.736 byte (46,6 MiB) | **bukan** angka rilis; hanya bukti bahwa gateway membawa `sqlx`+`axum`+`jsonwebtoken`+`ring` sekaligus |
+| Ukuran biner gateway (profil `debug`, sudah ada di `backend/target/debug/edutren-server.exe`) | 48.884.736 byte (46,6 MiB) | **bukan** angka rilis; hanya bukti bahwa gateway membawa `sqlx`+`axum`+`jsonwebtoken`+`ring` sekaligus |
 | Pustaka kriptografi yang sudah ada | `jsonwebtoken` 9.3 (EdDSA), `ring` 0.17, `sha2` 0.10, `base64` 0.22 | tidak menambah ketergantungan baru untuk menandatangani `id_token`/JWKS |
 | Ketergantungan baru untuk opsi (a) | **nol** (di atas pustaka yang sudah terpasang) | opsi (b) menambah proses + skema database baru |
 | Anggaran RAM profil lite | 350 MB untuk seluruh gateway | dari blueprint §7.0; opsi (b)(c) memakan jatah terpisah |
@@ -44,7 +44,7 @@ Angka itu butuh host Ubuntu 24.04/Debian 13 seperti WP-4.1. Harness pengukur sud
 
 **Opsi (a): IdP OIDC minimal bawaan, ditambah klien ke IdP eksternal (T-242).** Alasan:
 
-1. Identitas Postren bersifat kontekstual (satu akun, banyak peran per yayasan/lembaga). IdP
+1. Identitas Edutren bersifat kontekstual (satu akun, banyak peran per yayasan/lembaga). IdP
    terpisah selalu memerlukan lapisan pemetaan yang harus diaudit; memakai `core_users` langsung
    menghapus satu sumber kebenaran kedua.
 2. Cakupan dapat dijaga sempit: Authorization Code + PKCE, discovery, JWKS, token, userinfo,
@@ -59,7 +59,7 @@ EdDSA dengan `kid` yang dipublikasikan, uji unit untuk PKCE/`aud`/redirect, dan 
 
 ### 1.5 Penempatan kode (keputusan tambahan)
 
-Penyedia OIDC ditempatkan di **inti** (`postren-core/src/sso.rs`), bukan sebagai modul yang dapat
+Penyedia OIDC ditempatkan di **inti** (`edutren-core/src/sso.rs`), bukan sebagai modul yang dapat
 dicopot. Alasan: IdP yang bisa dicopot akan memutus login seluruh modul dan pengelolaan klien harus
 membaca `core_domain_bindings` + `core_users`. Modul `sso` (bila nanti dibuat) hanya memuat UI
 pengelolaan klien dan tampilan audit SSO.
@@ -88,7 +88,7 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
 
 - Migrasi `20261210000064_sso_provider.sql`: `core_sso_clients` (per ruang kerja, satu per
   `core_domain_bindings`), `core_sso_codes`, `core_sso_sessions`.
-- `postren-core/src/sso.rs`: discovery (`/.well-known/openid-configuration`), JWKS EdDSA dengan `kid`,
+- `edutren-core/src/sso.rs`: discovery (`/.well-known/openid-configuration`), JWKS EdDSA dengan `kid`,
   `/authorize` (Authorization Code + PKCE), `/token`, `/userinfo`, `/logout`, CRUD klien admin,
   `verify_access_token`, `generate_signing_key`.
 - `domains::create_binding` memanggil `sso::ensure_client_for_binding`, jadi domain baru otomatis
@@ -96,7 +96,7 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
   `plain` hanya untuk klien rahasia.
 - Audit: `SSO_CLIENT_CREATED`, `SSO_AUTHORIZATION_ISSUED`, `SSO_TOKEN_ISSUED`,
   `SSO_SESSION_REVOKED`, `SSO_SESSION_EXCHANGED`.
-- Bukti: `cargo test -p postren-tenant-tests -j 1 --test sso_provider -- --test-threads=1`
+- Bukti: `cargo test -p edutren-tenant-tests -j 1 --test sso_provider -- --test-threads=1`
   → **5 passed** (alur lengkap PKCE+logout, klien publik mobile, klien ruang kerja lain + secret
   salah, metadata/JWKS konsisten, domain baru otomatis jadi klien).
 
@@ -119,15 +119,15 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
   provider, `allowed_domains`, `auto_provision`, aktif/tidak) + `core_sso_login_tickets`
   (tiket sekali pakai 120 dtk, RLS + FORCE).
 - `sso.rs` menambah `Upstream` (`GOOGLE`, `MICROSOFT`) dengan `endpoints()`/`expected_issuer()`;
-  `POSTREN_SSO_UPSTREAM_BASE_URL` mengalihkan seluruh endpoint ke IdP uji lokal sehingga CI berjalan
-  offline. Rahasia provider hanya di env (`POSTREN_SSO_GOOGLE_*`, `POSTREN_SSO_MICROSOFT_*`), DB
+  `EDUTREN_SSO_UPSTREAM_BASE_URL` mengalihkan seluruh endpoint ke IdP uji lokal sehingga CI berjalan
+  offline. Rahasia provider hanya di env (`EDUTREN_SSO_GOOGLE_*`, `EDUTREN_SSO_MICROSOFT_*`), DB
   hanya menyimpan kebijakan.
 - `state` ditandatangani HS256 dengan `jwt_access_secret` (10 menit, tanpa tabel), `id_token`
   diverifikasi lewat JWKS berdasarkan `kid` + `aud` + `iss`. Login dijembatani tiket sekali pakai:
   `POST /public/sso/upstream/{provider}/start|callback` → `POST /public/sso/upstreams/redeem`.
 - Web: `/api/v1/public/sso/upstreams/redeem` menerbitkan cookie sesi; halaman `/login` menampilkan
   tombol provider yang aktif untuk Host tersebut dan menukar `?ticket=` di `onMount`.
-- Bukti: `cargo test -p postren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1`
+- Bukti: `cargo test -p edutren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1`
   → **4 passed** (login penuh + tukar tiket, tiket sekali pakai + provider nonaktif, domain/email/
   akun tak dikenal ditolak, kebijakan hanya admin).
 
@@ -135,7 +135,7 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
 
 - Migrasi `20261210000066_service_accounts.sql`: `core_service_accounts` + `core_api_keys`
   (RLS + FORCE; kunci dibaca lewat subquery ke akunnya).
-- `postren-core/src/service_accounts.rs`: kunci `pk_<24 byte heksadesimal>`, hanya hash SHA-256 yang
+- `edutren-core/src/service_accounts.rs`: kunci `pk_<24 byte heksadesimal>`, hanya hash SHA-256 yang
   disimpan, nilai mentah muncul sekali saat dibuat/dirotasi; masa berlaku bawaan 365 hari
   (1–730); rotasi mencabut kunci lama dalam transaksi yang sama; nonaktifkan mencabut semua kunci.
 - Izin mengikuti `role_code`, dan peran yang memuat izin `manage` (admin) **ditolak**
@@ -144,7 +144,7 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
   `is_superadmin = false` dan scope dari akun; `token_version` 0.
 - Audit: `SERVICE_ACCOUNT_CREATED`, `SERVICE_ACCOUNT_KEY_ROTATED`, `SERVICE_ACCOUNT_REVOKED`
   (kunci mentah tidak pernah masuk audit).
-- Bukti: `cargo test -p postren-tenant-tests -j 1 --test service_accounts -- --test-threads=1`
+- Bukti: `cargo test -p edutren-tenant-tests -j 1 --test service_accounts -- --test-threads=1`
   → **3 passed** (buat/daftar + peran admin ditolak + non-admin 403, kunci berperan terbatas +
   rotasi langsung berlaku + cabut, kunci kedaluwarsa ditolak).
 
@@ -153,7 +153,7 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
 - Migrasi `20261210000067_mfa_totp.sql`: `core_user_mfa` (rahasia base32 + `confirmed_at`),
   `core_mfa_recovery_codes` (hash SHA-256, sekali pakai), `core_mfa_role_policies`
   (RLS + FORCE, per ruang kerja + peran).
-- TOTP diimplementasikan sendiri di `postren-core/src/mfa.rs` di atas `ring` (HMAC-SHA1),
+- TOTP diimplementasikan sendiri di `edutren-core/src/mfa.rs` di atas `ring` (HMAC-SHA1),
   standar RFC 6238: 6 digit, langkah 30 dtk, toleransi ±1 langkah; base32 RFC 4648.
 - Alur login: kata sandi benar → bila MFA aktif **atau** peran pengguna diwajibkan kebijakan,
   respons berisi `mfa_challenge` (JWT 5 menit, `purpose = "mfa"`) dan `access_token` kosong;
@@ -169,23 +169,23 @@ Sisa yang tercatat sebagai celah, bukan penghalang WP:
 - `shortcut`: kebijakan hanya diperiksa saat login — sesi yang sudah aktif tidak diputus, dan klien
   mobile belum punya layar MFA (MFA bawaan mati sehingga login mobile tetap berjalan). Keduanya
   perlu ditutup bila kebijakan MFA dijadikan wajib secara luas.
-- Bukti: `cargo test -p postren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1`
+- Bukti: `cargo test -p edutren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1`
   → **2 passed** (kebijakan peran memaksa pendaftaran, kode pemulihan sekali pakai, kode salah
   ditolak, nonaktifkan butuh sandi + kode, kebijakan tetap berlaku setelah nonaktif; pendaftaran
-  sukarela lewat sesi aktif). Unit: `cargo test -p postren-core --lib` → **93 passed**, termasuk
+  sukarela lewat sesi aktif). Unit: `cargo test -p edutren-core --lib` → **93 passed**, termasuk
   vektor RFC 6238 (8 digit) dan base32 RFC 4648.
 
 ### 3.6 Gerbang yang dijalankan
 
 ```
 cargo fmt --all -- --check                                  → bersih
-cargo clippy -p postren-core -p postren-tenant-tests --all-targets -j 1 -- -D warnings → bersih
-cargo test -p postren-core --lib -j 1                       → 93 passed
-cargo test -p postren-tenant-tests -j 1 --test sso_provider -- --test-threads=1  → 5 passed
-cargo test -p postren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1  → 4 passed
-cargo test -p postren-tenant-tests -j 1 --test service_accounts -- --test-threads=1 → 3 passed
-cargo test -p postren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1      → 2 passed
-cargo test -p postren-tenant-tests -j 1 --test domain_bindings -- --test-threads=1 → 5 passed
+cargo clippy -p edutren-core -p edutren-tenant-tests --all-targets -j 1 -- -D warnings → bersih
+cargo test -p edutren-core --lib -j 1                       → 93 passed
+cargo test -p edutren-tenant-tests -j 1 --test sso_provider -- --test-threads=1  → 5 passed
+cargo test -p edutren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1  → 4 passed
+cargo test -p edutren-tenant-tests -j 1 --test service_accounts -- --test-threads=1 → 3 passed
+cargo test -p edutren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1      → 2 passed
+cargo test -p edutren-tenant-tests -j 1 --test domain_bindings -- --test-threads=1 → 5 passed
 bun run check-types (frontend/, termasuk apps/web)          → 5 paket sukses
 python tools/analysis/db_lint.py                            → OK
 python tools/analysis/fkscan.py                             → daftar hutang FK (tanpa FK baru)

@@ -3,6 +3,6 @@
 	import { db } from "../../../../lib/demo/data/db.svelte";
 </script>
 
-<svelte:head><title>Profil · Guru · Postren (demo)</title></svelte:head>
+<svelte:head><title>Profil · Guru · Edutren (demo)</title></svelte:head>
 
 <Page userId={db.persona.teacherUserId} home="/demo/teacher" roleLabel="Guru · wali kelas X-1" />

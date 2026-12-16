@@ -1,4 +1,4 @@
-# Skenario & Kasus Uji Utama (Test Cases) - Postren
+# Skenario & Kasus Uji Utama (Test Cases) - Edutren
 
 Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, integrasi antar-modul ERP & Pendidikan, serta aturan lisensi **Desktop Web (Gratis)** vs **Mobile Android/iOS (Berbayar & Custom Branding)**.
 

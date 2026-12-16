@@ -2,7 +2,7 @@
 -- the registry (TC-GOV-02). sha256_hex keeps hashing the signed content.
 ALTER TABLE mod_sign_documents ADD COLUMN pdf_sha256 VARCHAR(64);
 
-CREATE OR REPLACE FUNCTION postren_block_sealed_change() RETURNS trigger
+CREATE OR REPLACE FUNCTION edutren_block_sealed_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN

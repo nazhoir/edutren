@@ -56,7 +56,7 @@ const SLOTS: [number, number][] = [
 ];
 
 export function seed(): Seeded {
-	const rng = new Rng("postren-demo-2026");
+	const rng = new Rng("edutren-demo-2026");
 	const tables: Tables = {};
 	for (const name of Object.keys(SCHEMA)) tables[name] = [];
 
@@ -645,7 +645,7 @@ export function seed(): Seeded {
 		add("mod_id_card_templates", { name: "Kartu Perpustakaan", size_code: "A7", front_json: { warna: "#1E293B" }, back_json: { barcode: true } }),
 	];
 	function card(holder: Row, kind: "STUDENT" | "GTK", status: string, version = 1): Row {
-		return add("mod_id_cards", { template_id: (cardTemplates[kind === "STUDENT" ? 0 : 1] as Row).id, person_id: holder.id, holder_name: holder.full_name, card_uid: `04${rng.hex(12).toUpperCase()}`, qr_payload: `POSTREN:${kind}:${holder.id.slice(0, 8)}`, status, issued_at: past(300, 30), card_version: version, qr_token: rng.hex(64), valid_until: kind === "STUDENT" ? "2027-07-31" : "2027-12-31" });
+		return add("mod_id_cards", { template_id: (cardTemplates[kind === "STUDENT" ? 0 : 1] as Row).id, person_id: holder.id, holder_name: holder.full_name, card_uid: `04${rng.hex(12).toUpperCase()}`, qr_payload: `EDUTREN:${kind}:${holder.id.slice(0, 8)}`, status, issued_at: past(300, 30), card_version: version, qr_token: rng.hex(64), valid_until: kind === "STUDENT" ? "2027-07-31" : "2027-12-31" });
 	}
 	for (const [i, s] of activeStudents.entries()) {
 		if (i === 3) card(s, "STUDENT", "REVOKED", 1);

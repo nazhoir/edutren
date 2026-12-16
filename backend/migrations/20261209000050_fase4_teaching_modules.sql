@@ -21,4 +21,4 @@ CREATE INDEX idx_cur_teaching_modules_group ON cur_teaching_modules (scope_id, s
 
 ALTER TABLE cur_teaching_modules ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_cur_teaching_modules ON cur_teaching_modules
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

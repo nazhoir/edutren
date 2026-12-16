@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Profil yayasan + unit lembaga. Aturan bentuk ruang kerja: satu Yayasan ATAU satu lembaga mandiri;
 	// Yayasan boleh menambah banyak lembaga (keputusan pemilik 2026-12-11).
-	import { getTerminology } from "@postren/i18n-terms";
+	import { getTerminology } from "@edutren/i18n-terms";
 	import type { Row } from "../../core/types";
 	import { db } from "../../data/db.svelte";
 	import { UNIT_IDENTIFIERS, UNITS, diniyahTypeLabel, requiresPesantren, unitIdentifiers, unitInfo, type UnitIdentifierKey } from "../../data/units";
@@ -67,7 +67,7 @@
 		<dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
 			<div><dt class="text-xs text-slate-500">Nama</dt><dd class="font-medium">Yayasan Pendidikan Al-Hikmah</dd></div>
 			<div><dt class="text-xs text-slate-500">Akta / SK Kemenkumham</dt><dd>AHU-0012345.AH.01.04.Tahun 2015</dd></div>
-			<div><dt class="text-xs text-slate-500">Token lisensi Postren</dt><dd class="font-mono text-xs">PSTR-••••-••••-7F2A <span class="ml-1 rounded bg-emerald-50 px-1.5 text-emerald-800">terverifikasi</span></dd></div>
+			<div><dt class="text-xs text-slate-500">Token lisensi Edutren</dt><dd class="font-mono text-xs">PSTR-••••-••••-7F2A <span class="ml-1 rounded bg-emerald-50 px-1.5 text-emerald-800">terverifikasi</span></dd></div>
 			<div><dt class="text-xs text-slate-500">Token integrasi lembaga</dt><dd class="font-mono text-xs">pyr_alhikmah.or.id|•••••• <button type="button" class="ml-1 text-teal-800 hover:underline" onclick={() => demo.toast("Token integrasi dirotasi", "info", "Token lama langsung tidak berlaku.")}>Rotasi</button></dd></div>
 		</dl>
 	</section>

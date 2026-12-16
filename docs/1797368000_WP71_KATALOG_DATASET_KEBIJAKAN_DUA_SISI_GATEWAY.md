@@ -14,9 +14,9 @@
   `students.directory`, `employees.directory`, `invoicing.receivable_summary`,
   `academic.enrollment_stats` (klasifikasi `personal`/`internal`, mode `AGGREGATE`/`READ`,
   `default_mode: OFF`).
-- `postren-core/src/module_catalog.rs` mem-parse `sharing` manifest (`SharingInfo`, `SharingDataset`)
+- `edutren-core/src/module_catalog.rs` mem-parse `sharing` manifest (`SharingInfo`, `SharingDataset`)
   dan menyediakan `sharing_datasets()` untuk UI kebijakan.
-- Read model hanya hidup di gateway (`postren-core/src/sharing.rs`, tabel `DATASETS`): kolom, tabel,
+- Read model hanya hidup di gateway (`edutren-core/src/sharing.rs`, tabel `DATASETS`): kolom, tabel,
   dan SQL agregat ditulis di kode, bukan dari masukan pengguna. Dataset manifest tanpa read model
   tampil `supported: false`, bukan gagal diam-diam.
 - Unit test `dataset_manifest_dan_read_model_sama` mengunci agar manifest dan read model tidak
@@ -60,18 +60,18 @@
 ## 2. Bukti
 
 ```
-cargo test -p postren-tenant-tests -j 1 --test sharing_gateway -- --test-threads=1
+cargo test -p edutren-tenant-tests -j 1 --test sharing_gateway -- --test-threads=1
   → 3 passed (katalog + 404 tanpa izin + isolasi lembaga; dua sisi + masker + log + cabut seketika;
     lembaga→lembaga lewat dua rantai + mode terlarang ditolak)
-cargo test -p postren-core --lib -j 1                       → 95 passed (2 baru: manifest↔read model, mode tersempit)
-cargo test -p postren-tenant-tests -j 1 --test service_accounts -- --test-threads=1 → 3 passed
-cargo test -p postren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1         → 2 passed
-cargo test -p postren-tenant-tests -j 1 --test sso_provider -- --test-threads=1     → 5 passed
-cargo test -p postren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1     → 4 passed
-cargo test -p postren-tenant-tests -j 1 --test domain_bindings -- --test-threads=1  → 5 passed
-cargo test -p postren-tenant-tests -j 1 --test workspace_rules -- --test-threads=1  → 2 passed
+cargo test -p edutren-core --lib -j 1                       → 95 passed (2 baru: manifest↔read model, mode tersempit)
+cargo test -p edutren-tenant-tests -j 1 --test service_accounts -- --test-threads=1 → 3 passed
+cargo test -p edutren-tenant-tests -j 1 --test mfa_totp -- --test-threads=1         → 2 passed
+cargo test -p edutren-tenant-tests -j 1 --test sso_provider -- --test-threads=1     → 5 passed
+cargo test -p edutren-tenant-tests -j 1 --test sso_upstream -- --test-threads=1     → 4 passed
+cargo test -p edutren-tenant-tests -j 1 --test domain_bindings -- --test-threads=1  → 5 passed
+cargo test -p edutren-tenant-tests -j 1 --test workspace_rules -- --test-threads=1  → 2 passed
 cargo fmt --all -- --check                                  → bersih
-cargo clippy -p postren-core -p postren-server -p postren-tenant-tests \
+cargo clippy -p edutren-core -p edutren-server -p edutren-tenant-tests \
   --all-targets -j 1 -- -D warnings                         → bersih
 python tools/analysis/db_lint.py                            → OK
 python tools/analysis/scope_lint.py                         → OK (121 < baseline 122)

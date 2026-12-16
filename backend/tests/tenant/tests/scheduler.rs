@@ -8,14 +8,14 @@ use std::sync::{
 };
 
 use chrono::{DateTime, Duration, Utc};
-use postren_core::config::AppConfig;
-use postren_core::db::{begin_tenant_tx, create_pg_pool};
-use postren_core::middleware::{AuthContext, ClientPlatform};
-use postren_core::notifications::{self, NotifyEvent};
-use postren_core::registry::ScopeType;
-use postren_core::scheduler::{self, JobDefinition, JobFuture, jobs};
-use postren_core::state::AppState;
-use postren_core::tenant::{self, TenantContext};
+use edutren_core::config::AppConfig;
+use edutren_core::db::{begin_tenant_tx, create_pg_pool};
+use edutren_core::middleware::{AuthContext, ClientPlatform};
+use edutren_core::notifications::{self, NotifyEvent};
+use edutren_core::registry::ScopeType;
+use edutren_core::scheduler::{self, JobDefinition, JobFuture, jobs};
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -255,7 +255,7 @@ async fn failure_is_recorded_and_retried_with_backoff() {
             handler: Arc::new(|_state| {
                 let future: JobFuture =
                     Box::pin(
-                        async move { Err(postren_shared::AppError::Internal("gagal uji".into())) },
+                        async move { Err(edutren_shared::AppError::Internal("gagal uji".into())) },
                     );
                 future
             }),

@@ -19,7 +19,7 @@ CREATE TABLE pt_courses (
 ALTER TABLE pt_courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_courses FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_courses ON pt_courses
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_class_offerings (
     id UUID PRIMARY KEY,
@@ -39,7 +39,7 @@ CREATE TABLE pt_class_offerings (
 ALTER TABLE pt_class_offerings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_class_offerings FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_class_offerings ON pt_class_offerings
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_krs_items (
     id UUID PRIMARY KEY,
@@ -56,7 +56,7 @@ CREATE TABLE pt_krs_items (
 ALTER TABLE pt_krs_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_krs_items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_krs_items ON pt_krs_items
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_grades (
     id UUID PRIMARY KEY,
@@ -77,7 +77,7 @@ CREATE TABLE pt_grades (
 ALTER TABLE pt_grades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_grades FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_grades ON pt_grades
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_student_semesters (
     id UUID PRIMARY KEY,
@@ -99,7 +99,7 @@ CREATE TABLE pt_student_semesters (
 ALTER TABLE pt_student_semesters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_student_semesters FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_student_semesters ON pt_student_semesters
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_academic_leaves (
     id UUID PRIMARY KEY,
@@ -117,7 +117,7 @@ CREATE TABLE pt_academic_leaves (
 ALTER TABLE pt_academic_leaves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_academic_leaves FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_academic_leaves ON pt_academic_leaves
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 CREATE TABLE pt_ceremonies (
     id UUID PRIMARY KEY,
@@ -135,7 +135,7 @@ CREATE TABLE pt_ceremonies (
 ALTER TABLE pt_ceremonies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_ceremonies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_ceremonies ON pt_ceremonies
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE pt_yudisium_graduations
     ADD COLUMN IF NOT EXISTS ceremony_id UUID REFERENCES pt_ceremonies (id) ON DELETE SET NULL,
@@ -158,4 +158,4 @@ CREATE TABLE pt_tracer_studies (
 ALTER TABLE pt_tracer_studies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pt_tracer_studies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_pt_tracer_studies ON pt_tracer_studies
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));

@@ -129,7 +129,7 @@ def check_module(module: str, facts: dict, context: dict) -> dict[str, list[str]
             if not path.startswith("/api/v1/"):
                 problems["openapi"].append(f"{path} di luar /api/v1")
             for method, operation in item.items():
-                key = operation.get("x-postren-permission")
+                key = operation.get("x-edutren-permission")
                 if key is None:
                     continue
                 if not key.startswith(module + "."):

@@ -1,5 +1,5 @@
 // Registri modul UI demo: gabungan metadata kode (schema.generated) + konfigurasi tampilan.
-import type { InstitutionCategory } from "@postren/i18n-terms";
+import type { InstitutionCategory } from "@edutren/i18n-terms";
 import { CATEGORY_LABELS } from "../core/labels";
 import type { ModuleMeta } from "../core/types";
 import { childTables, MODULE_META, SCHEMA } from "../data/schema";

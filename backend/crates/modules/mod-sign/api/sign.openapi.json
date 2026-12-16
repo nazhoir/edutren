@@ -33,7 +33,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -57,7 +57,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -81,7 +81,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -96,7 +96,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "sign.read",
+        "x-edutren-permission": "sign.read",
         "security": [
           {
             "bearer_auth": []
@@ -109,7 +109,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -124,7 +124,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "sign.role_access",
+        "x-edutren-permission": "sign.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -139,7 +139,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -154,7 +154,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "sign.read",
+        "x-edutren-permission": "sign.read",
         "security": [
           {
             "bearer_auth": []
@@ -169,7 +169,7 @@
         "tags": [
           "sign"
         ],
-        "x-postren-module": "sign",
+        "x-edutren-module": "sign",
         "responses": {
           "200": {
             "description": "OK"
@@ -184,7 +184,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "sign.role_access",
+        "x-edutren-permission": "sign.role_access",
         "security": [
           {
             "bearer_auth": []
@@ -193,7 +193,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "sign",
     "version": "0.1.0"
   }

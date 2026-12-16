@@ -83,7 +83,7 @@ Modul baru mengikuti pola yang sama dengan Fase 4: router tipis, DTO snake_case,
 - Menyimpan token feeder sebagai plaintext: ditolak karena kredensial tidak boleh tersimpan terbaca.
 
 ### Dampak Implementasi
-`postren-server` bertambah enam dependency crate; waktu build naik. Dataset dev mendapat 36 tabel baru, semuanya ber-RLS.
+`edutren-server` bertambah enam dependency crate; waktu build naik. Dataset dev mendapat 36 tabel baru, semuanya ber-RLS.
 
 ## 5. Progress
 

@@ -4,6 +4,6 @@
 	import { demo } from "../../../../lib/demo/state/demo.svelte";
 </script>
 
-<svelte:head><title>Profil · Siswa · Postren (demo)</title></svelte:head>
+<svelte:head><title>Profil · Siswa · Edutren (demo)</title></svelte:head>
 
 <Page userId={db.persona.studentUserId} home="/demo/student" roleLabel={demo.terms.student} />

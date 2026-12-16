@@ -3,9 +3,9 @@
 	// sekaligus mendukung pembuatan ruang kerja pertama pada instalasi baru.
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
-	import { type InstitutionDto, type InstitutionTypeDto, PostrenApiError, type WorkspaceOptions } from "@postren/api-client";
-	import { getTerminology } from "@postren/i18n-terms";
-	import { createFoundationSchema, createInstitutionSchema } from "@postren/schemas";
+	import { type InstitutionDto, type InstitutionTypeDto, EdutrenApiError, type WorkspaceOptions } from "@edutren/api-client";
+	import { getTerminology } from "@edutren/i18n-terms";
+	import { createFoundationSchema, createInstitutionSchema } from "@edutren/schemas";
 	import Banner from "../../lib/demo/ui/Banner.svelte";
 	import Button from "../../lib/demo/ui/Button.svelte";
 	import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
@@ -54,8 +54,8 @@
 	let nsm = $state("");
 	let nspp = $state("");
 	let nsmd = $state("");
-	let tokenMode = $state<"POSTREN" | "YAYASAN">("POSTREN");
-	let postrenToken = $state("");
+	let tokenMode = $state<"EDUTREN" | "YAYASAN">("EDUTREN");
+	let edutrenToken = $state("");
 	let yayasanToken = $state("");
 
 	const hasWorkspace = $derived(Boolean(session.activeContext));
@@ -129,7 +129,7 @@
 		nsm = "";
 		nspp = "";
 		nsmd = "";
-		postrenToken = "";
+		edutrenToken = "";
 		yayasanToken = "";
 	}
 
@@ -145,7 +145,7 @@
 			rotatedToken = res.token;
 			notice = `Token integrasi Yayasan ${res.foundation_code} berhasil dirotasi. Token lama langsung tidak berlaku.`;
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal merotasi token integrasi.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal merotasi token integrasi.";
 		}
 	}
 
@@ -173,7 +173,7 @@
 				const parsed = createFoundationSchema.safeParse({
 					code: code.trim().toUpperCase(),
 					name: name.trim(),
-					postren_token: postrenToken.trim(),
+					edutren_token: edutrenToken.trim(),
 				});
 				if (!parsed.success) {
 					errorMessage = parsed.error.issues[0]?.message ?? "Periksa kembali isian Yayasan.";
@@ -181,8 +181,8 @@
 				}
 				await session.client.createFoundation(parsed.data);
 			} else {
-				if (!underFoundation && !postrenToken.trim() && !yayasanToken.trim()) {
-					errorMessage = "Isi token lisensi Postren atau token integrasi dari Yayasan.";
+				if (!underFoundation && !edutrenToken.trim() && !yayasanToken.trim()) {
+					errorMessage = "Isi token lisensi Edutren atau token integrasi dari Yayasan.";
 					return;
 				}
 				const parsed = createInstitutionSchema.safeParse({
@@ -198,7 +198,7 @@
 					diniyah_type: category === "DINIYAH" ? diniyahType : undefined,
 					parent_institution_id: category === "DINIYAH" && parentInstitutionId ? parentInstitutionId : undefined,
 					calendar,
-					postren_token: !underFoundation && tokenMode === "POSTREN" ? postrenToken.trim() : undefined,
+					edutren_token: !underFoundation && tokenMode === "EDUTREN" ? edutrenToken.trim() : undefined,
 					yayasan_token: !underFoundation && tokenMode === "YAYASAN" ? yayasanToken.trim() : undefined,
 				});
 				if (!parsed.success) {
@@ -220,12 +220,12 @@
 			notice = "Lembaga baru berhasil ditambahkan.";
 			await load();
 		} catch (err) {
-			if (err instanceof PostrenApiError && err.status === 401) {
+			if (err instanceof EdutrenApiError && err.status === 401) {
 				session.logout();
 				await goto("/login?sesi=habis");
 				return;
 			}
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal menyimpan ruang kerja.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal menyimpan ruang kerja.";
 		} finally {
 			submitting = false;
 		}
@@ -233,7 +233,7 @@
 </script>
 
 <svelte:head>
-	<title>Profil ruang kerja &amp; unit · Postren</title>
+	<title>Profil ruang kerja &amp; unit · Edutren</title>
 </svelte:head>
 
 {#snippet institutionFields()}
@@ -352,24 +352,24 @@
 
 		{#if mode === "FOUNDATION"}
 			<label class="block text-sm sm:col-span-2">
-				<span class="mb-1 block font-medium text-slate-800">Token lisensi dari Postren</span>
-				<input type="text" bind:value={postrenToken} required placeholder="PSTR-XXXX-XXXX-XXXX" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs" />
+				<span class="mb-1 block font-medium text-slate-800">Token lisensi dari Edutren</span>
+				<input type="text" bind:value={edutrenToken} required placeholder="PSTR-XXXX-XXXX-XXXX" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs" />
 			</label>
 		{:else if !underFoundation}
 			<fieldset class="space-y-2 sm:col-span-2">
 				<legend class="text-sm font-medium text-slate-800">Token ruang kerja</legend>
 				<div class="flex flex-wrap gap-4 text-sm">
 					<label class="flex items-center gap-2">
-						<input type="radio" bind:group={tokenMode} value="POSTREN" class="accent-teal-700" />
-						Token lisensi Postren
+						<input type="radio" bind:group={tokenMode} value="EDUTREN" class="accent-teal-700" />
+						Token lisensi Edutren
 					</label>
 					<label class="flex items-center gap-2">
 						<input type="radio" bind:group={tokenMode} value="YAYASAN" class="accent-teal-700" />
 						Token integrasi dari Yayasan
 					</label>
 				</div>
-				{#if tokenMode === "POSTREN"}
-					<input type="text" bind:value={postrenToken} required placeholder="PSTR-XXXX-XXXX-XXXX" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs" />
+				{#if tokenMode === "EDUTREN"}
+					<input type="text" bind:value={edutrenToken} required placeholder="PSTR-XXXX-XXXX-XXXX" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs" />
 				{:else}
 					<input type="text" bind:value={yayasanToken} required placeholder="pyr_https://yayasan.or.id|..." class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs" />
 				{/if}

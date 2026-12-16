@@ -3,7 +3,7 @@
   "info": {
     "title": "Federasi Lintas Instance API",
     "version": "0.1.0",
-    "description": "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses"
+    "description": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "federation",
-      "description": "Tukar dataset berbagi antar instance Postren: peer tepercaya, hibah dataset, log akses"
+      "description": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
     }
   ],
   "paths": {
@@ -33,7 +33,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -149,7 +149,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -179,7 +179,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +194,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -209,7 +209,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +224,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -239,7 +239,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +254,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "federation.manage",
+        "x-edutren-permission": "federation.manage",
         "security": [
           {
             "bearer_auth": []
@@ -269,7 +269,7 @@
         "tags": [
           "federation"
         ],
-        "x-postren-module": "federation",
+        "x-edutren-module": "federation",
         "responses": {
           "200": {
             "description": "OK"
@@ -287,7 +287,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "federation",
     "version": "0.1.0"
   }

@@ -33,7 +33,7 @@
         "tags": [
           "attendance"
         ],
-        "x-postren-module": "attendance",
+        "x-edutren-module": "attendance",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "attendance.read",
+        "x-edutren-permission": "attendance.read",
         "security": [
           {
             "bearer_auth": []
@@ -61,7 +61,7 @@
         "tags": [
           "attendance"
         ],
-        "x-postren-module": "attendance",
+        "x-edutren-module": "attendance",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "attendance.write",
+        "x-edutren-permission": "attendance.write",
         "security": [
           {
             "bearer_auth": []
@@ -91,7 +91,7 @@
         "tags": [
           "attendance"
         ],
-        "x-postren-module": "attendance",
+        "x-edutren-module": "attendance",
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "attendance.write",
+        "x-edutren-permission": "attendance.write",
         "security": [
           {
             "bearer_auth": []
@@ -121,7 +121,7 @@
         "tags": [
           "attendance"
         ],
-        "x-postren-module": "attendance",
+        "x-edutren-module": "attendance",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-postren-permission": "attendance.portal",
+        "x-edutren-permission": "attendance.portal",
         "security": [
           {
             "bearer_auth": []
@@ -145,7 +145,7 @@
       }
     }
   },
-  "x-postren-manifest": {
+  "x-edutren-manifest": {
     "id": "attendance",
     "version": "0.1.0"
   }

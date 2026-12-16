@@ -5,8 +5,8 @@ const baseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:8080/
   "",
 );
 
-const TOKEN_KEY = "postren_access_token";
-const REFRESH_KEY = "postren_refresh_token";
+const TOKEN_KEY = "edutren_access_token";
+const REFRESH_KEY = "edutren_refresh_token";
 
 export class ApiError extends Error {
   constructor(

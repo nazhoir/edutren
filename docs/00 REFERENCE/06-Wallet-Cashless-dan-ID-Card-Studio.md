@@ -1,6 +1,6 @@
 # Referensi Domain: Modul Wallet (Cashless Kartu & Sidik Jari, Tabungan, Bayar Tagihan) & Modul ID Card Studio
 
-Dokumen ini merinci spesifikasi operasional dan teknis untuk dua modul independen Postren: **`wallet` (`mod-wallet`)** dan **`id_cards` (`mod-id-cards`)**.
+Dokumen ini merinci spesifikasi operasional dan teknis untuk dua modul independen Edutren: **`wallet` (`mod-wallet`)** dan **`id_cards` (`mod-id-cards`)**.
 
 ---
 
@@ -37,7 +37,7 @@ flowchart LR
         MobPOS["Expo Mobile POS\n(Biometrik & NFC Bawaan Perangkat)"]
     end
 
-    API["Postren API (mod-wallet & mod-pos)\nPenguncian Baris SELECT ... FOR UPDATE"]
+    API["Edutren API (mod-wallet & mod-pos)\nPenguncian Baris SELECT ... FOR UPDATE"]
 
     USB_FP & USB_RFID & PRN <--> Bridge
     Bridge <-->|"ws://127.0.0.1:9450"| WebPOS

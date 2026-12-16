@@ -226,7 +226,7 @@ describe("cache offline berversi dan TTL (T-275)", () => {
 describe("manifest layar server (T-271/T-274)", () => {
   test("berkas manifest berisi layar SDUI dan native yang valid", () => {
     const url = new URL(
-      "../../../../backend/crates/postren-core/src/mobile_manifest.json",
+      "../../../../backend/crates/edutren-core/src/mobile_manifest.json",
       import.meta.url,
     );
     const document = JSON.parse(readFileSync(url, "utf8")) as {

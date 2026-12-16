@@ -11,13 +11,13 @@ export interface ApiErrorBody {
 	trace_id: string;
 }
 
-export class PostrenApiError extends Error {
+export class EdutrenApiError extends Error {
 	readonly status: number;
 	readonly body: ApiErrorBody;
 
 	constructor(status: number, body: ApiErrorBody) {
 		super(body.message);
-		this.name = "PostrenApiError";
+		this.name = "EdutrenApiError";
 		this.status = status;
 		this.body = body;
 	}
@@ -271,7 +271,7 @@ export interface ApiClientOptions {
 	refresh?: () => Promise<boolean>;
 }
 
-export class PostrenClient {
+export class EdutrenClient {
 	private readonly baseUrl: string;
 	private readonly platform: "web" | "android" | "ios";
 	private readonly getToken?: () => string | null;
@@ -317,7 +317,7 @@ export class PostrenClient {
 				message: `Permintaan gagal dengan status ${response.status}.`,
 				trace_id: "unknown",
 			};
-			throw new PostrenApiError(response.status, errBody);
+			throw new EdutrenApiError(response.status, errBody);
 		}
 
 		return json?.data as T;
@@ -420,7 +420,7 @@ export class PostrenClient {
 		code: string;
 		name: string;
 		address?: string;
-		postren_token: string;
+		edutren_token: string;
 	}) {
 		return this.request<FoundationDto>("/foundations", {
 			method: "POST",
@@ -442,7 +442,7 @@ export class PostrenClient {
 		parent_institution_id?: string;
 		calendar?: string;
 		governance_mode?: string;
-		postren_token?: string;
+		edutren_token?: string;
 		yayasan_token?: string;
 		/** T-280: kapabilitas operasional awal. */
 		capabilities?: string[];

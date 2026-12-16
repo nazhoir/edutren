@@ -10,12 +10,12 @@ pengajuan ke toko.
 
 | Kontrol | Implementasi | Hasil |
 |---|---|---|
-| Tanda tangan manifest | JWS compact EdDSA (`POSTREN_SSO_SIGNING_KEY`), `kid` di header + JWKS `GET /api/v1/public/sso/jwks`; klien memverifikasi tanda tangan, `kid`, dan kesamaan payload JWS dengan `manifest.payload` sebelum merender. Tanda tangan salah, payload dipalsukan, kunci tak dikenal, atau manifest tanpa tanda tangan saat `kid` dikirim → `ManifestError` dan manifest ditolak. | Lulus uji unit `sdui.test.ts` (5 uji manifest) |
+| Tanda tangan manifest | JWS compact EdDSA (`EDUTREN_SSO_SIGNING_KEY`), `kid` di header + JWKS `GET /api/v1/public/sso/jwks`; klien memverifikasi tanda tangan, `kid`, dan kesamaan payload JWS dengan `manifest.payload` sebelum merender. Tanda tangan salah, payload dipalsukan, kunci tak dikenal, atau manifest tanpa tanda tangan saat `kid` dikirim → `ManifestError` dan manifest ditolak. | Lulus uji unit `sdui.test.ts` (5 uji manifest) |
 | Versi renderer | Klien mengirim `renderer_version=1`; server menolak versi lain (`RENDERER_UNSUPPORTED`); klien menolak manifest dengan `renderer_version` tak dikenal. | Lulus uji unit + uji DB `mobile_bootstrap` |
 | Allowlist aksi | Setiap GET/mutasi dari manifest wajib cocok `METHOD /path` pada `allowlist` layar yang ditandatangani (`{id}` satu segmen, nilai di-encode); aturan tanpa allowlist ditolak saat validasi manifest. | Lulus uji unit allowlist/path + validasi manifest JSON |
 | Otorisasi server | Semua request tetap membawa token sesi dan melewati guard/izin server; klien hanya menyembunyikan/menampilkan menu (D-08). Endpoint tulis inti tetap ber-guard + audit. | `check_endpoint_guards.py` 207/207 + 179/179 |
 | Pencabutan fitur | Kebijakan `enabled=false`, `min_app_version`, atau penarikan baris di `core_mobile_feature_policies` menghapus layar dari manifest pada sinkron berikutnya; TTL cache 300 dtk membatasi umur manifest lama saat perangkat online. Tidak ada kode yang diunduh untuk pencabutan. | Uji DB `bootstrap_memfilter_fitur_dan_kebijakan_merek` |
-| Cache offline | Amplop berversi `postren_bootstrap_v2` di SecureStore berisi bootstrap + manifest terverifikasi + ETag + waktu kedaluwarsa. Offline memakai cache terakhir; manifest tidak diverifikasi ulang dari sumber tak terpercaya. | Uji unit TTL + alur `loadBootstrap` |
+| Cache offline | Amplop berversi `edutren_bootstrap_v2` di SecureStore berisi bootstrap + manifest terverifikasi + ETag + waktu kedaluwarsa. Offline memakai cache terakhir; manifest tidak diverifikasi ulang dari sumber tak terpercaya. | Uji unit TTL + alur `loadBootstrap` |
 | ETag/304 | Server menghitung ETag dari isi bootstrap (kecuali `server_time`), membalas `304` untuk `If-None-Match` yang cocok, dan menetapkan `Cache-Control: private, max-age=300`. | Uji DB `manifest_ditandatangani_bila_kunci_tersedia` |
 
 ## 2. Kebijakan toko (D-08)
@@ -39,7 +39,7 @@ pengajuan ke toko.
 
 ## 3. Risiko tersisa & daftar periksa operator
 
-1. Bila `POSTREN_SSO_SIGNING_KEY` tidak diatur, server mengirim manifest tanpa
+1. Bila `EDUTREN_SSO_SIGNING_KEY` tidak diatur, server mengirim manifest tanpa
    tanda tangan (mode dev). **Produksi wajib** mengatur kunci dan memverifikasi
    `GET /api/v1/public/sso/jwks` mengembalikan kunci dengan `kid` yang sama.
 2. Cache offline saat ini menyimpan bootstrap + manifest (daftar layar/konfigurasi);

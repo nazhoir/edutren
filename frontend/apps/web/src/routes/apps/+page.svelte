@@ -9,8 +9,8 @@
 		type ModuleGroup,
 		type ModuleOperation,
 		type ModuleOperationPreview,
-		PostrenApiError,
-	} from "@postren/api-client";
+		EdutrenApiError,
+	} from "@edutren/api-client";
 	import { moduleAllowedInContext } from "../../lib/app/liveNav";
 	import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
 	import { dependents, MODULES, moduleByCode, prerequisites, type RegisteredModule } from "../../lib/demo/modules/registry";
@@ -106,7 +106,7 @@
 					.catch(() => []);
 			}
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memuat katalog modul.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memuat katalog modul.";
 		} finally {
 			loading = false;
 		}
@@ -141,7 +141,7 @@
 			await session.hydrate();
 		} catch (err) {
 			confirmItem = null;
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memperbarui status modul.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memperbarui status modul.";
 		} finally {
 			busyCode = null;
 		}
@@ -159,7 +159,7 @@
 			actionNotice = "Kapabilitas lembaga diperbarui; katalog disaring ulang.";
 			await loadCatalog();
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal menyimpan kapabilitas lembaga.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal menyimpan kapabilitas lembaga.";
 		} finally {
 			capabilitiesBusy = false;
 		}
@@ -178,7 +178,7 @@
 			await loadCatalog();
 			await session.hydrate();
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memasang paket modul.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memasang paket modul.";
 		} finally {
 			bundleBusy = false;
 		}
@@ -194,7 +194,7 @@
 				group: group.code,
 			});
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal menyiapkan pratinjau.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal menyiapkan pratinjau.";
 		} finally {
 			previewBusy = false;
 		}
@@ -218,7 +218,7 @@
 			await loadCatalog();
 			await session.hydrate();
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memproses grup modul.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memproses grup modul.";
 		} finally {
 			groupBusy = null;
 		}
@@ -231,7 +231,7 @@
 			actionNotice = "Layanan sedang dimulai ulang. Tunggu sekitar 5 detik lalu muat ulang halaman.";
 			restartNeeded = false;
 		} catch (err) {
-			errorMessage = err instanceof PostrenApiError ? err.message : "Gagal memulai ulang layanan.";
+			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memulai ulang layanan.";
 		} finally {
 			restartBusy = false;
 		}
@@ -243,7 +243,7 @@
 </script>
 
 <svelte:head>
-	<title>Katalog modul · Postren</title>
+	<title>Katalog modul · Edutren</title>
 </svelte:head>
 
 <PageHeader
@@ -273,7 +273,7 @@
 {#if restartNeeded}
 	<div class="mb-4">
 		<Banner tone="warning" title="Perubahan berlaku setelah restart layanan (mode sidecar)">
-			<p>Binary modul sudah disiapkan. Mulai ulang layanan dari tombol di bawah atau jalankan <code>systemctl restart postren</code> di server.</p>
+			<p>Binary modul sudah disiapkan. Mulai ulang layanan dari tombol di bawah atau jalankan <code>systemctl restart edutren</code> di server.</p>
 			{#if binaryErrors.length > 0}
 				<ul class="mt-1 list-disc pl-5 text-xs">
 					{#each binaryErrors as bErr (bErr)}

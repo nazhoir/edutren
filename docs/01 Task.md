@@ -4,9 +4,9 @@ Status aktual terverifikasi: Fase 0-5 SELESAI (33 crate modul, 36 migrasi, gatew
 Fase 0: Pondasi Infra, Core Engine, & Shared Packages
 Siapkan infra/docker-compose.dev.yml (PostgreSQL 17 + pgvector, Redis, MinIO) dan .github/workflows/ci.yml.
 Ubah backend/ menjadi Cargo Workspace (mimalloc, Moka L1, sqlx, utoipa):
-postren-core: Migrasi inti + RLS, Auth JWT, Context Switcher, Yayasan/Lembaga (STANDALONE/MANAGED/AFFILIATED), ModuleRegistry, ClientEntitlementGuard.
-postren-shared: SequenceNumberEngine, DocumentPdfQrEngine, TabularStreamEngine, ApprovalBridge, AuditRecorder, driver profil lite & scale.
-Siapkan frontend/packages/* (@postren/api-client, @postren/schemas, @postren/i18n-terms, @postren/ui) + shell apps/web (Login, Onboarding, Context Switcher, layar Apps).
+edutren-core: Migrasi inti + RLS, Auth JWT, Context Switcher, Yayasan/Lembaga (STANDALONE/MANAGED/AFFILIATED), ModuleRegistry, ClientEntitlementGuard.
+edutren-shared: SequenceNumberEngine, DocumentPdfQrEngine, TabularStreamEngine, ApprovalBridge, AuditRecorder, driver profil lite & scale.
+Siapkan frontend/packages/* (@edutren/api-client, @edutren/schemas, @edutren/i18n-terms, @edutren/ui) + shell apps/web (Login, Onboarding, Context Switcher, layar Apps).
 Fase 1: Operasional Inti — MVP Web Gratis (7 Modul)
 mod-approvals -> mesin persetujuan dinamis lintas modul.
 mod-sign -> tanda tangan online PDF SHA-256 & QR.

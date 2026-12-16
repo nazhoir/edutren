@@ -1,6 +1,6 @@
-# Peta Jalan Produk (Product Roadmap) - Postren
+# Peta Jalan Produk (Product Roadmap) - Edutren
 
-Peta jalan ini menyusun tahapan rilis Postren sebagai platform **Modular ERP + Pendidikan (ala Odoo)** di atas Desktop Web Browser (SvelteKit) serta Aplikasi Mobile Native Android & iOS (React Native / Expo).
+Peta jalan ini menyusun tahapan rilis Edutren sebagai platform **Modular ERP + Pendidikan (ala Odoo)** di atas Desktop Web Browser (SvelteKit) serta Aplikasi Mobile Native Android & iOS (React Native / Expo).
 
 ---
 
@@ -8,7 +8,7 @@ Peta jalan ini menyusun tahapan rilis Postren sebagai platform **Modular ERP + P
 
 ```mermaid
 flowchart LR
-    P1["Fase 1: Core Engine & Modul Fondasi Web\n(App Registry, Org, Employees, Students, Attendance, Invoicing, Approvals)"] --> P2["Fase 2: Finance, Operations, Pesantren, & Mobile App\n(Accounting, POS, Inventory, Expenses, Boarding, Postren Mobile iOS/Android)"]
+    P1["Fase 1: Core Engine & Modul Fondasi Web\n(App Registry, Org, Employees, Students, Attendance, Invoicing, Approvals)"] --> P2["Fase 2: Finance, Operations, Pesantren, & Mobile App\n(Accounting, POS, Inventory, Expenses, Boarding, Edutren Mobile iOS/Android)"]
     P2 --> P3["Fase 3: Full HR, Sign, Web/CMS, E-Learning, & PT\n(Recruitment, Time Off, Payroll, Appraisals, Sign, Website, Blog, E-Learning, KRS)"]
     P3 --> P4["Fase 4: White-Label Mobile Pipeline & Enterprise Scale\n(Otomasi EAS Custom Branding App, Ekspor Dapodik/EMIS/PDDIKTI, Analitik Lintas Tahun)"]
 ```
@@ -33,7 +33,7 @@ flowchart LR
 ---
 
 ### Fase 2: Ritel Logistik, Akuntansi, Kepesantrenan, & Peluncuran Mobile App (Android/iOS)
-**Sasaran Utama:** Melengkapi putaran uang & stok di lingkungan sekolah/pondok serta membuka monetisasi **Postren Mobile App (Berbayar)**.
+**Sasaran Utama:** Melengkapi putaran uang & stok di lingkungan sekolah/pondok serta membuka monetisasi **Edutren Mobile App (Berbayar)**.
 
 - **Modul Baru:**
   - `Accounting` : Buku besar *double-entry*, COA nirlaba **ISAK 35** & unit usaha, RAB, rekonsiliasi bank, dan konsolidasi Yayasan.
@@ -47,7 +47,7 @@ flowchart LR
 ---
 
 ### Fase 3: Ekosistem SDM Lengkap, *Sign*, *Website/Blog*, *E-Learning*, & Perguruan Tinggi
-**Sasaran Utama:** Menjadikan Postren suite ERP penuh setara pengalaman ekosistem Odoo bagi yayasan pendidikan, lembaga pelatihan, dan perguruan tinggi.
+**Sasaran Utama:** Menjadikan Edutren suite ERP penuh setara pengalaman ekosistem Odoo bagi yayasan pendidikan, lembaga pelatihan, dan perguruan tinggi.
 
 - **Modul Baru:**
   - `Recruitment` : Papan kanban rekrutmen kandidat hingga konversi 1-klik ke `Employees`.

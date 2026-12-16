@@ -344,7 +344,7 @@
 </script>
 
 <svelte:head>
-	<title>Peran &amp; izin · Postren</title>
+	<title>Peran &amp; izin · Edutren</title>
 </svelte:head>
 
 <PageHeader

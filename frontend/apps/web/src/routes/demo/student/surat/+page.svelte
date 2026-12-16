@@ -6,6 +6,6 @@
 	const me = $derived(db.get("mod_students", db.persona.studentId));
 </script>
 
-<svelte:head><title>Ajuan surat · Portal · Postren (demo)</title></svelte:head>
+<svelte:head><title>Ajuan surat · Portal · Edutren (demo)</title></svelte:head>
 
 <LetterRequests kind="SISWA" requesterName={String(me?.full_name ?? "")} studentId={db.persona.studentId} unitId={demo.activeUnitFor("siswa")} crumbs={[{ label: "Beranda", href: "/demo/student" }, { label: "Ajuan surat" }]} />

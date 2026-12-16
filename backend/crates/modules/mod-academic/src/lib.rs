@@ -9,11 +9,11 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
-use postren_shared::{ApiResponse, AppError, DocumentPdfQrEngine, FieldError};
+use edutren_shared::{ApiResponse, AppError, DocumentPdfQrEngine, FieldError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -252,7 +252,7 @@ pub async fn portal_schedules(
     auth: AuthContext,
     Query(filter): Query<PortalScheduleFilter>,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let sql = format!(
         r#"
@@ -285,7 +285,7 @@ pub async fn portal_schedules(
           )
         ORDER BY sc.day_of_week, sc.starts_minute LIMIT 500
         "#,
-        postren_core::portal_self::owned_person("m")
+        edutren_core::portal_self::owned_person("m")
     );
     let rows: Vec<Value> = sqlx::query_scalar(&sql)
         .bind(actor.scope_type.as_str())
@@ -308,8 +308,8 @@ pub async fn portal_classes(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -322,7 +322,7 @@ pub async fn portal_classes(
               AND {}
             ORDER BY g.id LIMIT 50
             "#,
-            postren_core::portal_self::owned_person("m")
+            edutren_core::portal_self::owned_person("m")
         ),
     )
     .await
@@ -333,8 +333,8 @@ pub async fn portal_krs(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    let student_ids = postren_core::portal_self::owned_student_ids(&state, &actor).await?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let student_ids = edutren_core::portal_self::owned_student_ids(&state, &actor).await?;
     let rows = mod_higher_ed::portal_krs_rows(
         &state.pool,
         actor.scope_type.as_str(),
@@ -350,8 +350,8 @@ pub async fn portal_report_cards(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
@@ -362,7 +362,7 @@ pub async fn portal_report_cards(
               AND {}
             ORDER BY c.created_at DESC LIMIT 50
             "#,
-            postren_core::portal_self::owned_person("c")
+            edutren_core::portal_self::owned_person("c")
         ),
     )
     .await
@@ -1162,7 +1162,7 @@ pub async fn create_study_group(
     }
     if let Some(employee_id) = req.homeroom_employee_id {
         let found =
-            postren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id)
+            edutren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id)
                 .await?;
         if !found {
             return Err(AppError::not_found(
@@ -1255,7 +1255,7 @@ pub async fn list_members(
     .fetch_all(&state.pool)
     .await?;
     let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
-    let labels = postren_core::people::student_labels(&state.pool, scope_type, scope_id, &ids)
+    let labels = edutren_core::people::student_labels(&state.pool, scope_type, scope_id, &ids)
         .await?
         .into_iter()
         .map(|(id, name, _)| (id, name))
@@ -1304,7 +1304,7 @@ pub async fn join_group(
         AppError::not_found("ACADEMIC_GROUP_NOT_FOUND", "Rombel tidak ditemukan.")
     })?;
 
-    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+    if !edutren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
         .await?
     {
         return Err(AppError::not_found(
@@ -1395,7 +1395,7 @@ pub async fn join_group(
     .fetch_one(&mut *tx)
     .await?;
     let full_name =
-        postren_core::people::student_labels(&mut *tx, scope_type, scope_id, &[student_id])
+        edutren_core::people::student_labels(&mut *tx, scope_type, scope_id, &[student_id])
             .await?
             .into_iter()
             .next()
@@ -2376,7 +2376,7 @@ async fn apply_teaching_group_members(
         .fetch_one(&mut **tx)
         .await?;
         let in_group = in_membership
-            || postren_core::people::student_homeroom_is(
+            || edutren_core::people::student_homeroom_is(
                 &mut **tx,
                 scope_type,
                 scope_id,
@@ -2588,7 +2588,7 @@ async fn teaching_group_members_in(
         .iter()
         .map(|(_, _, student_id, _)| *student_id)
         .collect();
-    let labels = postren_core::people::student_labels(&mut *conn, scope_type, scope_id, &ids)
+    let labels = edutren_core::people::student_labels(&mut *conn, scope_type, scope_id, &ids)
         .await?
         .into_iter()
         .map(|(id, name, nis)| (id, (name, nis)))
@@ -3067,7 +3067,7 @@ pub async fn upsert_score(
             "Komponen penilaian tidak ditemukan pada ruang kerja ini.",
         ));
     };
-    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+    if !edutren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
         .await?
     {
         return Err(AppError::not_found(
@@ -3308,7 +3308,7 @@ pub async fn create_report_card(
             ));
         }
     }
-    if !postren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
+    if !edutren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
         .await?
     {
         return Err(AppError::not_found(
@@ -3955,7 +3955,7 @@ pub async fn report_period_pdf(
     ];
     let line_refs: Vec<&str> = lines.iter().map(String::as_str).collect();
     let hash = DocumentPdfQrEngine::sha256_hex(format!("{}:{}", row.id, row.updated_at).as_bytes());
-    let url = format!("postren:report-period/{}", row.id);
+    let url = format!("edutren:report-period/{}", row.id);
     let pdf = DocumentPdfQrEngine::build_pdf(&row.name, &line_refs, &hash, &url)?;
 
     Ok(Response::builder()

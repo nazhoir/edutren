@@ -21,7 +21,7 @@ for r in sorted(rows, key=lambda x: (x["prefix"], x["path"], x["method"])):
 
 L = []
 L.append("# 07 — Inventaris Endpoint Modul (dihasilkan dari kode)\n")
-L.append("Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate `mod-*` dan menelusuri badan handler beserta fungsi pembantu lokal satu tingkat. Prefix berasal dari `bins/postren-server/src/main.rs`. Endpoint inti (`auth`, `org`, `apps`, `domains`, `module_artifacts`) tidak termasuk di sini.\n")
+L.append("Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate `mod-*` dan menelusuri badan handler beserta fungsi pembantu lokal satu tingkat. Prefix berasal dari `bins/edutren-server/src/main.rs`. Endpoint inti (`auth`, `org`, `apps`, `domains`, `module_artifacts`) tidak termasuk di sini.\n")
 L.append("**Cara membaca kolom**\n")
 L.append("- **Guard**: `ROLE` = handler (atau helper lokalnya) memanggil `require_roles`/`require_superadmin`; `STEP` = peran divalidasi terhadap langkah approval (`role_matches_step`); `-` = tidak ditemukan pemeriksaan peran.")
 L.append("- **Scope**: handler memakai `active_module_scope()`/`scope_id`. `tidak` berarti tidak ada pemeriksaan tenant yang terlihat pada handler dan helper lokalnya.")

@@ -11,7 +11,7 @@
 	const Custom = $derived(view?.custom ? CUSTOM_VIEWS[view.custom] : undefined);
 </script>
 
-<svelte:head><title>{view?.label ?? "Halaman"} · {module?.label ?? ""} · Postren (demo)</title></svelte:head>
+<svelte:head><title>{view?.label ?? "Halaman"} · {module?.label ?? ""} · Edutren (demo)</title></svelte:head>
 
 {#if module && view}
 	<UnitGate units={view.units ?? module.units} what={view.label} module={module.code}>

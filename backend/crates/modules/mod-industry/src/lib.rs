@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use postren_core::permissions::{Permission, require_permission, require_read_permission};
-use postren_core::{middleware::AuthContext, state::AppState};
-use postren_shared::{ApiResponse, AppError, FieldError};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -32,8 +32,8 @@ pub async fn portal_placements(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = postren_core::portal_self::actor(&state, &auth).await?;
-    postren_core::portal_self::rows(
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows(
         &state,
         &actor,
         r#"
@@ -304,7 +304,7 @@ pub async fn create_placement(
     }
     // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
-        postren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
             .ok_or_else(|| {
                 AppError::not_found(
@@ -312,10 +312,10 @@ pub async fn create_placement(
                     "Siswa tidak ditemukan pada ruang kerja ini.",
                 )
             })?;
-    postren_core::people::assert_role(
+    edutren_core::people::assert_role(
         &state.pool,
         person_id,
-        postren_core::people::PersonRole::Student,
+        edutren_core::people::PersonRole::Student,
         scope_type,
         scope_id,
     )

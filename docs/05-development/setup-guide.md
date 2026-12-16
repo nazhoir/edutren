@@ -1,6 +1,6 @@
-# Panduan Instalasi Lingkungan Pengembangan (Setup Guide) - Postren
+# Panduan Instalasi Lingkungan Pengembangan (Setup Guide) - Edutren
 
-Dokumen ini memandu pengembang menyiapkan lingkungan kerja lokal Postren untuk Backend Rust, Desktop Web Browser (SvelteKit), serta Aplikasi Mobile Android & iOS (React Native / Expo).
+Dokumen ini memandu pengembang menyiapkan lingkungan kerja lokal Edutren untuk Backend Rust, Desktop Web Browser (SvelteKit), serta Aplikasi Mobile Android & iOS (React Native / Expo).
 
 ---
 
@@ -8,7 +8,7 @@ Dokumen ini memandu pengembang menyiapkan lingkungan kerja lokal Postren untuk B
 
 | Perkakas | Versi Minimum | Kegunaan |
 | :--- | :--- | :--- |
-| **Rust Toolchain (`rustup`, `cargo`)** | Rust 1.85+ (`edition = "2024"`) | Kompilasi backend modular `postren-api` |
+| **Rust Toolchain (`rustup`, `cargo`)** | Rust 1.85+ (`edition = "2024"`) | Kompilasi backend modular `edutren-api` |
 | **SQLx CLI (`sqlx-cli`)** | `0.8+` | Migrasi PostgreSQL & verifikasi query offline |
 | **Bun** | `1.4.5+` | Package manager & task runner monorepo `frontend/` |
 | **Node.js** | `>= 22.17.0` | Kompatibilitas Vite, SvelteKit, dan Metro Bundler Expo |
@@ -23,9 +23,9 @@ Nyalakan database PostgreSQL, Redis, dan penyimpanan objek MinIO melalui Docker 
 ```powershell
 docker compose -f infra/docker-compose.dev.yml up -d
 ```
-- **PostgreSQL 17:** `localhost:5432` (`postren_dev`)
+- **PostgreSQL 17:** `localhost:5432` (`edutren_dev`)
 - **Redis 7:** `localhost:6379`
-- **MinIO:** API `localhost:9000` & Console `localhost:9001` (siapkan bucket `postren-private` untuk SK/ijazah/nota `Expenses` dan `postren-public` untuk gambar `Website`/`Blog`).
+- **MinIO:** API `localhost:9000` & Console `localhost:9001` (siapkan bucket `edutren-private` untuk SK/ijazah/nota `Expenses` dan `edutren-public` untuk gambar `Website`/`Blog`).
 
 ---
 
@@ -67,8 +67,8 @@ docker compose -f infra/docker-compose.dev.yml up -d
 
 Aplikasi mobile dibangun dengan **React Native + Expo** di dalam monorepo `frontend/apps/mobile` dan berbagi klien API dengan aplikasi web.
 
-1. Pastikan perangkat ponsel uji atau emulator berada pada jaringan lokal yang dapat menjangkau IP komputer host `postren-api` (misal `http://192.168.1.10:8080/api/v1`).
-2. Menjalankan mode pengembangan aplikasi resmi **Postren Mobile**:
+1. Pastikan perangkat ponsel uji atau emulator berada pada jaringan lokal yang dapat menjangkau IP komputer host `edutren-api` (misal `http://192.168.1.10:8080/api/v1`).
+2. Menjalankan mode pengembangan aplikasi resmi **Edutren Mobile**:
    ```powershell
    cd frontend/apps/mobile
    bunx expo start

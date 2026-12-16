@@ -145,12 +145,12 @@ modul lain langsung lintas lingkup.
 ## 5. Bukti
 
 ```
-cargo test -p postren-tenant-tests -j 1 --test org_reconcile -- --test-threads=1
+cargo test -p edutren-tenant-tests -j 1 --test org_reconcile -- --test-threads=1
   → 3 passed
     preflight_menampilkan_warisan_dan_konflik
     rekonsiliasi_menautkan_tanpa_memindahkan_data
     lepas_mencabut_kebijakan_tanpa_menghapus_data
-cargo clippy -p postren-core -p postren-server -p postren-tenant-tests --all-targets -j 1 -- -D warnings
+cargo clippy -p edutren-core -p edutren-server -p edutren-tenant-tests --all-targets -j 1 -- -D warnings
   → bersih
 cargo fmt --all -- --check → bersih
 ```

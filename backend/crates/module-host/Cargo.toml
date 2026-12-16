@@ -1,5 +1,5 @@
 [package]
-name = "postren-module-host"
+name = "edutren-module-host"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -42,8 +42,8 @@ mod-time-off = { path = "../modules/mod-time-off" }
 mod-wallet = { path = "../modules/mod-wallet" }
 mod-federation = { path = "../modules/mod-federation" }
 mod-website = { path = "../modules/mod-website" }
-postren-core.workspace = true
-postren-shared.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

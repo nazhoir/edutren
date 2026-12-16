@@ -17,7 +17,7 @@ CREATE TABLE mod_approval_policies (
 ALTER TABLE mod_approval_policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mod_approval_policies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_mod_approval_policies ON mod_approval_policies
-    USING (postren_scope_allowed(scope_type, scope_id));
+    USING (edutren_scope_allowed(scope_type, scope_id));
 
 ALTER TABLE mod_approval_requests
     ADD COLUMN IF NOT EXISTS feature_key VARCHAR(120),

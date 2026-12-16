@@ -5,5 +5,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-postren-shared.workspace = true
+edutren-shared.workspace = true
 sha2.workspace = true

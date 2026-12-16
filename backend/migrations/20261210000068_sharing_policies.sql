@@ -45,8 +45,8 @@ ALTER TABLE core_sharing_policies FORCE ROW LEVEL SECURITY;
 -- Kedua sisi melihat baris yang menyebutnya; pihak lain tidak.
 CREATE POLICY tenant_isolation_sharing_policies ON core_sharing_policies
     USING (
-        postren_scope_allowed(owner_scope_type, owner_scope_id)
-        OR postren_scope_allowed(grantee_scope_type, grantee_scope_id)
+        edutren_scope_allowed(owner_scope_type, owner_scope_id)
+        OR edutren_scope_allowed(grantee_scope_type, grantee_scope_id)
     );
 
 -- T-252: log akses append-only. Tidak ada kebijakan UPDATE/DELETE sehingga
@@ -80,8 +80,8 @@ CREATE POLICY append_sharing_access_log ON core_sharing_access_log
 CREATE POLICY read_sharing_access_log ON core_sharing_access_log
     FOR SELECT
     USING (
-        postren_scope_allowed(owner_scope_type, owner_scope_id)
-        OR postren_scope_allowed(grantee_scope_type, grantee_scope_id)
+        edutren_scope_allowed(owner_scope_type, owner_scope_id)
+        OR edutren_scope_allowed(grantee_scope_type, grantee_scope_id)
     );
 
 -- Migrasi JSON lama `core_foundation_institution_links.sharing_policy`:

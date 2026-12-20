@@ -122,6 +122,16 @@ async fn list_templates(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<TemplateRow>>>, AppError> {
+    // Pemohon (swalayan) butuh daftar templat untuk mengajukan surat; pengolah surat
+    // dan SDM melihatnya untuk mengelola. Login saja tidak cukup.
+    require_any_permission(
+        &auth,
+        &[
+            Permission::LetterProcess,
+            Permission::HrRead,
+            Permission::SelfService,
+        ],
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, TemplateRow>(
@@ -177,6 +187,20 @@ async fn list_requests(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<RequestRow>>, AppError> {
+    // Pengolah surat dan SDM melihat semua ajuan; pemohon swalayan hanya ajuannya
+    // sendiri. Sebelumnya setiap akun staf bisa membaca nama dan keperluan semua pemohon.
+    require_any_permission(
+        &auth,
+        &[
+            Permission::LetterProcess,
+            Permission::HrRead,
+            Permission::SelfService,
+        ],
+    )?;
+    let see_all = auth.is_superadmin
+        || edutren_core::permissions::auth_grants(&auth, Permission::LetterProcess)
+        || edutren_core::permissions::auth_grants(&auth, Permission::HrRead);
+    let own_user: Option<Uuid> = (!see_all).then_some(auth.user_id);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
@@ -185,13 +209,15 @@ async fn list_requests(
                 purpose, needed_by, status
          FROM m_letters.ltr_requests
          WHERE scope_type = $1 AND scope_id = $2
-         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.ltr_requests WHERE id = $3))
+         AND ($5::uuid IS NULL OR requester_user_id = $5)
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.ltr_requests WHERE id = $3 AND scope_type = $1 AND scope_id = $2))
         ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(own_user)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

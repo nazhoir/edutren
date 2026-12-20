@@ -386,6 +386,7 @@ pub async fn portal_report_cards(
             SELECT to_jsonb(c) AS row
             FROM m_academic.rpt_cards c
             WHERE c.scope_type = $1 AND c.scope_id = $2
+              AND c.status = 'PUBLISHED'
               AND {}
             ORDER BY c.created_at DESC LIMIT 50
             "#,

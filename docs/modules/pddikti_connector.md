@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Perguruan Tinggi |
 | Prefix API | `/api/v1/pddikti` |
 | Crate | `mod-pddikti`; layanan `services/neofeeder-bridge` |
-| Rute web | `/modules/pddikti_connector` (target); blok "Antrean Feeder" di `/operasional` (Ada) |
+| Rute web | `/modules/pddikti_connector` (dashboard custom `pddikti/dashboard`), `/modules/pddikti_connector/configuration`, `/mappings`, `/jobs` (UI generik, ada; status per H); blok "Antrean Feeder" di `/operasional` (Ada) |
 | Menu | Plugin › Perguruan Tinggi › Konektor PDDIKTI |
 | Prasyarat (informasi) | `academic` |
 | Status implementasi | Backend: konfigurasi per entitas (token bridge terenkripsi, mode Neo Feeder/EMIS), pemetaan UUID lokal↔PDDIKTI, job PUSH/PULL (JSON/CSV) dengan pre-flight, kirim (dispatch) ke bridge. UI web: blok antrean di `/operasional`. Mobile: `operasional.tsx`. |
@@ -61,9 +61,9 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/pddikti_connector` | dashboard (status per entitas, job terakhir, galat) | `Manage` | Belum |
-| H-02 | `/modules/pddikti_connector/konfigurasi` | list + form | `Manage` | Belum |
-| H-03 | `/modules/pddikti_connector/pemetaan` | list (filter entitas) + form | `Manage` | Belum |
-| H-04 | `/modules/pddikti_connector/job` | list + detail (baris galat, status transport) | `Manage` | Sebagian (blok antrean di `/operasional`) |
+| H-02 | `/modules/pddikti_connector/configuration` | list + form | `Manage` | Belum |
+| H-03 | `/modules/pddikti_connector/mappings` | list (filter entitas) + form | `Manage` | Belum |
+| H-04 | `/modules/pddikti_connector/jobs` | list + detail (baris galat, status transport) | `Manage` | Sebagian (blok antrean di `/operasional`) |
 
 ## 6. Form dan Input
 
@@ -115,7 +115,7 @@ Job: `QUEUED → RUNNING → SUCCESS | FAILED`; dispatch hanya untuk PUSH yang l
 | R-01 | Satu konfigurasi per entitas; URL & token wajib; token disimpan terenkripsi. | `PDDIKTI_CONFIG_DUPLICATE`, `PDDIKTI_URL_INVALID`, `PDDIKTI_TOKEN_INVALID`, `bridge_token_ciphertext` | Ada |
 | R-02 | Pemetaan unik dua arah. | `PDDIKTI_MAPPING_DUPLICATE` | Ada |
 | R-03 | Job minimal satu baris. | `PDDIKTI_ROWS_EMPTY` | Ada |
-| R-04 | Dispatch hanya PUSH, lolos pre-flight, berpayload, konfigurasi aktif. | `PDDIKTI_PUSH_ONLY`, `PDDIKTI_PREFLIGHT_FAILED`, `PDDIKTI_PAYLOAD_EMPTY`, `PDDIKTI_CONFIG_INACTIVE` | Ada |
+| R-04 | Dispatch hanya PUSH, lolos pre-flight, berpayload, konfigurasi aktif. | `PDDIKTI_PUSH_ONLY`, `PDDIKTI_PREFLIGHT_FAILED`, `PDDIKTI_PAYLOAD_EMPTY`, `PDDIKTI_CONFIG_INACTIVE` | Sebagian: pre-flight (`preflight_rows`) hanya memeriksa baris kosong/bukan objek (uji `preflight_flags_empty_rows`); validasi field wajib dan format per entitas belum ada |
 
 ## 12. Hak Akses
 

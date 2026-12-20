@@ -62,10 +62,10 @@ Semua **Belum**.
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
 | H-01 | `/modules/lppm_activities` | dashboard (hibah per status, luaran tahun ini) | `AcademicRead` |
-| H-02 | `/modules/lppm_activities/hibah` | list + detail (anggota, status, luaran, kontrak) | `AcademicRead` |
-| H-03 | `/modules/lppm_activities/luaran` | list + form | `AcademicRead` |
-| H-04 | `/modules/lppm_activities/bkd` | custom (tabel dosen × kategori SKS per periode) | `AcademicRead` |
-| H-05 | `/modules/lppm_activities/kegiatan` | list + form + bukti | `AcademicRead` |
+| H-02 | `/modules/lppm_activities/research-grants` | list + detail (anggota, status, luaran, kontrak) | `AcademicRead` |
+| H-03 | `/modules/lppm_activities/outputs` | list + form | `AcademicRead` |
+| H-04 | `/modules/lppm_activities/lecturer-workload` (custom `lppm/bkd`) | custom (tabel dosen × kategori SKS per periode) | `AcademicRead` |
+| H-05 | `/modules/lppm_activities/activities` | list + form + bukti | `AcademicRead` |
 
 ## 6. Form dan Input
 

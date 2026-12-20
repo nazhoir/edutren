@@ -80,11 +80,11 @@ Semua **Belum**.
 | ID | Rute web | Jenis | Isi utama | Izin lihat |
 |---|---|---|---|---|
 | H-01 | `/modules/quality_assurance` | dashboard | Siklus berjalan, temuan terbuka per jenis, PTK belum terverifikasi, status akreditasi | `AcademicRead` |
-| H-02 | `/modules/quality_assurance/dokumen` | list + form | Dokumen SPMI dikelompokkan per jenis; riwayat versi; unduh berkas | `AcademicRead` |
-| H-03 | `/modules/quality_assurance/ami` | list | Siklus AMI + jumlah temuan | `AcademicRead` |
-| H-04 | `/modules/quality_assurance/ami/{id}` | detail | Tab Temuan (filter jenis/status), tab RTM; tombol status siklus | `AcademicRead` |
-| H-05 | `/modules/quality_assurance/temuan/{id}` | detail | Deskripsi, akar masalah, standar acuan, daftar PTK + verifikasi | `AcademicRead` |
-| H-06 | `/modules/quality_assurance/akreditasi` | list + detail | Instrumen, status, tabel LKPS (kode, sumber, waktu bangkit, isi), tombol bangkitkan | `AcademicRead` |
+| H-02 | `/modules/quality_assurance/documents` | list + form | Dokumen SPMI dikelompokkan per jenis; riwayat versi; unduh berkas | `AcademicRead` |
+| H-03 | `/modules/quality_assurance/internal-audits` | list | Siklus AMI + jumlah temuan | `AcademicRead` |
+| H-04 | `/modules/quality_assurance/internal-audits/{id}` | detail | Tab Temuan (filter jenis/status), tab RTM; tombol status siklus | `AcademicRead` |
+| H-05 | `/modules/quality_assurance/findings/{id}` | detail | Deskripsi, akar masalah, standar acuan, daftar PTK + verifikasi | `AcademicRead` |
+| H-06 | `/modules/quality_assurance/accreditations` | list + detail | Instrumen, status, tabel LKPS (kode, sumber, waktu bangkit, isi), tombol bangkitkan | `AcademicRead` |
 
 ## 6. Form dan Input
 

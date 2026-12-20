@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Perguruan Tinggi |
 | Prefix API | `/api/v1/repository`; publik OAI-PMH `/api/v1/public/repository/oai` |
 | Crate | `mod-repository` |
-| Rute web | `/modules/repository` (target); katalog publik (target) |
+| Rute web | `/modules/repository` (UI generik), katalog publik `/repository` (ada) |
 | Menu | Plugin › Perguruan Tinggi › Repositori |
 | Prasyarat (informasi) | `academic` (tugas akhir) |
 | Status implementasi | Backend: item (skripsi/tesis/disertasi/risalah/KKN), metadata Dublin Core, impor dari tugas akhir, berkas per bab dengan akses PUBLIC/CAMPUS/EMBARGOED, status terbit, OAI-PMH (Identify, ListRecords). UI web: **belum ada**. |
@@ -60,8 +60,8 @@ Semua **Belum**.
 |---|---|---|---|
 | H-01 | `/modules/repository` | list (filter tipe, status) | `AcademicRead` |
 | H-02 | `/modules/repository/{id}` | detail + form metadata + tab Berkas | `AcademicRead` |
-| H-03 | `/modules/repository/impor-ta` | list TA lulus belum diimpor + tombol Impor | `AcademicWrite` |
-| H-04 | `/repositori` (publik) | katalog + detail item (berkas sesuai akses) | publik |
+| H-03 | `/modules/repository/impor-ta` (target, view belum ada di konfigurasi) | list TA lulus belum diimpor + tombol Impor | `AcademicWrite` |
+| H-04 | `/repository` (publik, ada) | katalog + detail item (berkas sesuai akses) | publik |
 
 ## 6. Form dan Input
 

@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Perguruan Tinggi |
 | Prefix API | `/api/v1/journal` |
 | Crate | `mod-journal` |
-| Rute web | `/modules/journal` (target); portal publik jurnal (target) |
+| Rute web | `/modules/journal` (UI generik); publik `/journals` (ada; detail `/journals/{slug}` target) |
 | Menu | Plugin › Perguruan Tinggi › Jurnal Ilmiah |
 | Status implementasi | Backend: jurnal (ISSN/e-ISSN, prefiks DOI, tautan OJS), terbitan (volume/nomor/tahun), naskah, paket review (blind), penugasan & penyelesaian review, status naskah. UI web: **belum ada**. |
 
@@ -66,11 +66,11 @@ Semua **Belum**.
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
 | H-01 | `/modules/journal` | list jurnal + terbitan | `AcademicRead` |
-| H-02 | `/modules/journal/naskah` | list (kanban per status; filter jurnal) | editor |
-| H-03 | `/modules/journal/naskah/{id}` | detail (metadata, reviewer + rekomendasi, keputusan, penempatan terbitan) | editor |
-| H-04 | `/review/{token}` | custom (paket blind + form rekomendasi) | reviewer |
-| H-05 | `/jurnal/{slug}` (publik) | terbitan & artikel | publik |
-| H-06 | `/jurnal/{slug}/kirim` (publik) | form kirim naskah | penulis |
+| H-02 | `/modules/journal/submissions` | list (kanban per status; filter jurnal) | editor |
+| H-03 | `/modules/journal/submissions/{id}` | detail (metadata, reviewer + rekomendasi, keputusan, penempatan terbitan) | editor |
+| H-04 | `/review/{token}` (target, belum ada di kode) | custom (paket blind + form rekomendasi) | reviewer |
+| H-05 | `/journals/{slug}` (publik; daftar `/journals` ada, detail target) | terbitan & artikel | publik |
+| H-06 | `/journals/{slug}/kirim` (publik, target) | form kirim naskah | penulis |
 
 ## 6. Form dan Input
 

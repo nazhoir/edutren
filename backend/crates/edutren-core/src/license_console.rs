@@ -400,18 +400,16 @@ pub async fn installation_id(
     let mut tx = crate::db::begin_system_tx(pool).await?;
     let candidate = format!("inst-{}", &uuid::Uuid::new_v4().simple().to_string()[..16]);
     // Insert-or-read in one statement so two concurrent activations agree on one id.
+    // `DO UPDATE` (a no-op write) always returns the winning row; a plain
+    // `DO NOTHING` + re-select can miss a row committed after this statement's
+    // snapshot when two first activations race.
     let id: String = sqlx::query_scalar(
         r#"
-        WITH inserted AS (
-            INSERT INTO core_license_installation (singleton, installation_id)
-            VALUES (TRUE, $1)
-            ON CONFLICT (singleton) DO NOTHING
-            RETURNING installation_id
-        )
-        SELECT installation_id FROM inserted
-        UNION ALL
-        SELECT installation_id FROM core_license_installation WHERE singleton
-        LIMIT 1
+        INSERT INTO core_license_installation (singleton, installation_id)
+        VALUES (TRUE, $1)
+        ON CONFLICT (singleton)
+        DO UPDATE SET installation_id = core_license_installation.installation_id
+        RETURNING installation_id
         "#,
     )
     .bind(&candidate)

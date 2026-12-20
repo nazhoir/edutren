@@ -1453,7 +1453,11 @@ pub struct LicenseStatusItem {
 /// Follows the console contract: a status other than active, or no successful report
 /// before `lock_after`, locks the installation until a report succeeds again.
 pub fn is_locked(status: &str, lock_after: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
-    matches!(status, "REVOKED" | "EXPIRED") || lock_after.is_some_and(|deadline| now > deadline)
+    // `PENDING` with a `lock_after` is a console answer such as `not_yet_valid`:
+    // any non-active status locks, not only revoked/expired.
+    matches!(status, "REVOKED" | "EXPIRED")
+        || (status == "PENDING" && lock_after.is_some())
+        || lock_after.is_some_and(|deadline| now > deadline)
 }
 
 /// Whether the last successful report is older than `warn_after_hours`.
@@ -1581,6 +1585,12 @@ mod status_tests {
         assert!(is_locked("REVOKED", None, now));
         assert!(is_locked("EXPIRED", None, now));
         assert!(!is_locked("PENDING", None, now));
+        assert!(is_locked("PENDING", Some(now + Duration::hours(1)), now));
+        assert!(!is_locked(
+            "UNVERIFIED",
+            Some(now + Duration::hours(1)),
+            now
+        ));
     }
 
     #[test]

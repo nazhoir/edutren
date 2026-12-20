@@ -124,6 +124,14 @@ async fn kunci_lisensi_menolak_tulis_setelah_lock_after() {
     set_status(&pool, &token, "REVOKED", "NOW() + INTERVAL '1 day'").await;
     assert!(license_lock::locked_now(&pool).await.unwrap());
 
+    // Status console lain selain active (mis. not_yet_valid -> PENDING): terkunci.
+    set_status(&pool, &token, "PENDING", "NOW() + INTERVAL '1 day'").await;
+    assert!(license_lock::locked_now(&pool).await.unwrap());
+
+    // Console tak terjangkau (UNVERIFIED) masih menunggu lock_after.
+    set_status(&pool, &token, "UNVERIFIED", "NOW() + INTERVAL '1 day'").await;
+    assert!(!license_lock::locked_now(&pool).await.unwrap());
+
     // Laporan terakhir sudah lewat batas: terkunci.
     set_status(&pool, &token, "VALID", "NOW() - INTERVAL '1 minute'").await;
     assert!(license_lock::locked_now(&pool).await.unwrap());

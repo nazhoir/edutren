@@ -177,6 +177,11 @@ pub async fn map_obe_course(
         scope_id,
     )
     .await?;
+    // Kunci baris CPL supaya dua pemetaan bersamaan tidak sama-sama lolos cek 100%.
+    sqlx::query("SELECT id FROM m_obe.obe_outcomes WHERE id = $1 FOR UPDATE")
+        .bind(req.outcome_id)
+        .execute(&mut *tx)
+        .await?;
     let used: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(contribution_percent), 0)::BIGINT FROM m_obe.obe_course_maps \
          WHERE outcome_id = $1 AND scope_type = $2 AND scope_id = $3 AND course_code <> $4",

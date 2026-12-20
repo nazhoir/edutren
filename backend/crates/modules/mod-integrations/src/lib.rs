@@ -148,7 +148,8 @@ pub async fn save_dapodik_settings(
             (id, scope_type, scope_id, npsn, nsm, sync_students, sync_employees, sync_study_groups)
         VALUES ($1, $2, $3, $4, $5, COALESCE($6, TRUE), COALESCE($7, TRUE), COALESCE($8, TRUE))
         ON CONFLICT (scope_type, scope_id) DO UPDATE
-        SET npsn = EXCLUDED.npsn, nsm = EXCLUDED.nsm,
+        SET npsn = COALESCE(EXCLUDED.npsn, m_dapodik_emis.dpd_settings.npsn),
+            nsm = COALESCE(EXCLUDED.nsm, m_dapodik_emis.dpd_settings.nsm),
             sync_students = COALESCE($6, m_dapodik_emis.dpd_settings.sync_students),
             sync_employees = COALESCE($7, m_dapodik_emis.dpd_settings.sync_employees),
             sync_study_groups = COALESCE($8, m_dapodik_emis.dpd_settings.sync_study_groups),
@@ -250,7 +251,7 @@ pub async fn save_whatsapp_settings(
             (id, scope_type, scope_id, sender_label, notify_invoices, notify_attendance, notify_permits)
         VALUES ($1, $2, $3, $4, COALESCE($5, TRUE), COALESCE($6, FALSE), COALESCE($7, TRUE))
         ON CONFLICT (scope_type, scope_id) DO UPDATE
-        SET sender_label = EXCLUDED.sender_label,
+        SET sender_label = COALESCE(EXCLUDED.sender_label, m_whatsapp.wa_settings.sender_label),
             notify_invoices = COALESCE($5, m_whatsapp.wa_settings.notify_invoices),
             notify_attendance = COALESCE($6, m_whatsapp.wa_settings.notify_attendance),
             notify_permits = COALESCE($7, m_whatsapp.wa_settings.notify_permits),

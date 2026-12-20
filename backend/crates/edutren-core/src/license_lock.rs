@@ -53,7 +53,9 @@ pub async fn locked_now(pool: &PgPool) -> Result<bool, AppError> {
             SELECT 1 FROM core_license_status
             WHERE token_hash = ANY($1)
               AND lock_after IS NOT NULL
-              AND (lock_after < NOW() OR status IN ('REVOKED', 'EXPIRED'))
+              -- Any non-active console status locks (PENDING = e.g. not_yet_valid);
+              -- UNVERIFIED (console unreachable) waits for lock_after.
+              AND (lock_after < NOW() OR status IN ('REVOKED', 'EXPIRED', 'PENDING'))
         )
         "#,
     )

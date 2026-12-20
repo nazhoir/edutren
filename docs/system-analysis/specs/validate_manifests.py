@@ -44,8 +44,16 @@ def check_module(f, m):
         if not ev["name"].startswith(m["id"] + "."):
             err(f, f"event '{ev['name']}' harus berawalan '{m['id']}.'")
     names = [t["name"] for t in m["data"]["tables"]]
-    if m["kind"] == "domain" and not names:
+    host = m["data"].get("host_module")
+    if m["kind"] == "domain" and not names and not host:
         err(f, "modul domain tanpa tabel data")
+    if host:
+        # Faset: tabelnya milik modul induk, dan induk itu wajib menjadi prasyarat.
+        requires = {d["module"] for d in m.get("dependencies", {}).get("requires", [])}
+        if host not in requires:
+            err(f, f"faset '{m['id']}' harus mewajibkan modul induk '{host}'")
+        if names:
+            err(f, "faset tidak boleh mencantumkan tabel; tabelnya milik modul induk")
     if len(names) != len(set(names)):
         err(f, "nama tabel tidak unik")
     for t in m["data"].get("public_tables", []) + m["data"]["uninstall"].get("protected_tables", []):

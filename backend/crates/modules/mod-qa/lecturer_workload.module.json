@@ -60,7 +60,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "lppm_activities"
   },
   "contracts": {
     "api": "api/lecturer_workload.openapi.json"

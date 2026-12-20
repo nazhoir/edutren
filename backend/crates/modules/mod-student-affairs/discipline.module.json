@@ -60,7 +60,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "student_affairs"
   },
   "contracts": {
     "api": "api/discipline.openapi.json"

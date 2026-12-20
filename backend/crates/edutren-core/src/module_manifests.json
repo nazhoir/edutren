@@ -1320,7 +1320,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "students"
     },
     "contracts": {
       "api": "api/admissions.openapi.json"
@@ -2878,7 +2879,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "wallet"
     },
     "contracts": {
       "api": "api/cashless_card.openapi.json"
@@ -3751,7 +3753,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "academic"
     },
     "contracts": {
       "api": "api/course_registration.openapi.json"
@@ -4377,7 +4380,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "student_affairs"
     },
     "contracts": {
       "api": "api/discipline.openapi.json"
@@ -5552,7 +5556,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "boarding"
     },
     "contracts": {
       "api": "api/health.openapi.json"
@@ -6932,7 +6937,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "lppm_activities"
     },
     "contracts": {
       "api": "api/lecturer_workload.openapi.json"
@@ -8191,7 +8197,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "invoicing"
     },
     "contracts": {
       "api": "api/payments.openapi.json"
@@ -8675,7 +8682,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "boarding"
     },
     "contracts": {
       "api": "api/permits.openapi.json"
@@ -9394,7 +9402,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "cbt"
     },
     "contracts": {
       "api": "api/question_bank.openapi.json"
@@ -9668,7 +9677,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "academic"
     },
     "contracts": {
       "api": "api/report_cards.openapi.json"
@@ -10547,7 +10557,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "boarding"
     },
     "contracts": {
       "api": "api/tahfidz.openapi.json"
@@ -10868,7 +10879,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "academic"
     },
     "contracts": {
       "api": "api/thesis.openapi.json"
@@ -11225,7 +11237,8 @@
         "default_policy": "deactivate",
         "allow_purge": false,
         "protected_tables": []
-      }
+      },
+      "host_module": "academic"
     },
     "contracts": {
       "api": "api/timetable.openapi.json"

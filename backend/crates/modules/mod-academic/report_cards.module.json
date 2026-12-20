@@ -63,7 +63,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "academic"
   },
   "contracts": {
     "api": "api/report_cards.openapi.json"

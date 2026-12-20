@@ -60,7 +60,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "wallet"
   },
   "contracts": {
     "api": "api/cashless_card.openapi.json"

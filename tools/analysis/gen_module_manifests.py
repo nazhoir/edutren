@@ -676,6 +676,7 @@ def manifest_of(module: str, facts: dict) -> dict:
         # Data faset tinggal di skema modul induk; mencopot faset hanya menutup
         # aksesnya, tidak mengarsip atau menghapus data induk.
         data["schema"] = f"m_{facet['host']}"[:42]
+        data["host_module"] = facet["host"]
         data["uninstall"] = {
             "default_policy": "deactivate",
             "allow_purge": False,

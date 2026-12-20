@@ -68,7 +68,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "invoicing"
   },
   "contracts": {
     "api": "api/payments.openapi.json"

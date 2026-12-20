@@ -59,7 +59,8 @@
       "default_policy": "deactivate",
       "allow_purge": false,
       "protected_tables": []
-    }
+    },
+    "host_module": "cbt"
   },
   "contracts": {
     "api": "api/question_bank.openapi.json"

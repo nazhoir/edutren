@@ -3,7 +3,7 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::NaiveDate;
@@ -14,6 +14,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -155,22 +156,29 @@ async fn create_position(
 async fn list_assignments(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PositionAssignmentRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PositionAssignmentRow>>, AppError> {
     require_permission(&auth, Permission::HrRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, PositionAssignmentRow>(
         "SELECT id, employee_id, position_id, sk_number, starts_on, ends_on, status
          FROM m_employees.hr_position_assignments
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY starts_on DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (starts_on, id) < (SELECT starts_on, id FROM m_employees.hr_position_assignments WHERE id = $3))
+        ORDER BY starts_on DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_assignment(
@@ -205,23 +213,30 @@ async fn create_assignment(
 async fn list_transfers(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<HrTransferRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<HrTransferRow>>, AppError> {
     require_permission(&auth, Permission::HrRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, HrTransferRow>(
         "SELECT id, employee_id, kind, from_unit_id, to_unit_id, position_label,
                 effective_on, reason, status
          FROM m_employees.hr_transfers
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_employees.hr_transfers WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_transfer(

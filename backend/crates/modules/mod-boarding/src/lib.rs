@@ -2,7 +2,7 @@ pub mod pesantren;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
@@ -10,7 +10,9 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -30,7 +32,7 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Rute portal peserta didik & wali: absensi ibadah, setoran tahfidz, penempatan asrama,
-/// izin pulang, dan sambang — hanya untuk dirinya/anaknya (T-050).
+/// izin pulang, dan sambang — hanya untuk dirinya/anaknya.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/prayer", get(portal_prayer))
@@ -44,9 +46,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_tahfidz(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -54,10 +57,12 @@ pub async fn portal_tahfidz(
             SELECT to_jsonb(t) AS row
             FROM m_boarding.edu_tahfidz_logs t
             WHERE t.scope_type = $1 AND t.scope_id = $2 AND {}
-            ORDER BY t.recorded_on DESC, t.created_at DESC LIMIT 500
+            AND ($4::uuid IS NULL OR (t.recorded_on, t.created_at, t.id) < (SELECT recorded_on, created_at, id FROM m_boarding.edu_tahfidz_logs WHERE id = $4))
+            ORDER BY t.recorded_on DESC, t.created_at DESC, t.id DESC LIMIT $5
             "#,
             edutren_core::portal_self::owned_person("t")
         ),
+        &page,
     )
     .await
 }
@@ -88,9 +93,10 @@ pub async fn portal_placements(
 pub async fn portal_permits(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -98,10 +104,12 @@ pub async fn portal_permits(
             SELECT to_jsonb(l) AS row
             FROM m_boarding.edu_leave_permits l
             WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
-            ORDER BY l.starts_at DESC LIMIT 100
+            AND ($4::uuid IS NULL OR (l.starts_at, l.id) < (SELECT starts_at, id FROM m_boarding.edu_leave_permits WHERE id = $4))
+            ORDER BY l.starts_at DESC, l.id DESC LIMIT $5
             "#,
             edutren_core::portal_self::owned_person("l")
         ),
+        &page,
     )
     .await
 }
@@ -110,9 +118,10 @@ pub async fn portal_permits(
 pub async fn portal_visits(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -120,58 +129,14 @@ pub async fn portal_visits(
             SELECT to_jsonb(v) AS row
             FROM m_boarding.pst_visits v
             WHERE v.scope_type = $1 AND v.scope_id = $2 AND {}
-            ORDER BY v.visit_date DESC LIMIT 100
+            AND ($4::uuid IS NULL OR (v.visit_date, v.id) < (SELECT visit_date, id FROM m_boarding.pst_visits WHERE id = $4))
+            ORDER BY v.visit_date DESC, v.id DESC LIMIT $5
             "#,
             edutren_core::portal_self::owned_person("v")
         ),
+        &page,
     )
     .await
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-EDU-13"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| {
-            invalid(
-                field,
-                "BOARDING_VALUE_INVALID",
-                "Nilai tidak dikenal.",
-                value,
-            )
-        })
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "BOARDING_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
 }
 
 fn parse_ts(value: &str, field: &'static str) -> Result<DateTime<Utc>, AppError> {
@@ -181,6 +146,7 @@ fn parse_ts(value: &str, field: &'static str) -> Result<DateTime<Utc>, AppError>
             invalid(
                 field,
                 "BOARDING_TIMESTAMP_INVALID",
+                Some("FR-EDU-13"),
                 "Waktu harus RFC 3339, mis. 2026-07-10T08:00:00+07:00.",
                 value,
             )
@@ -226,23 +192,30 @@ pub struct DormitoryRow {
 pub async fn list_dormitories(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<DormitoryRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<DormitoryRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, DormitoryRow>(
         r#"
         SELECT id, name, gender, capacity, created_at
         FROM m_boarding.edu_dormitories
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY name LIMIT 100
+        AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_boarding.edu_dormitories WHERE id = $3))
+        ORDER BY name, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_dormitory(
@@ -255,15 +228,24 @@ pub async fn create_dormitory(
         invalid(
             "name",
             "BOARDING_NAME_INVALID",
+            Some("FR-EDU-13"),
             "Nama asrama wajib diisi, maksimal 80 karakter.",
             &req.name,
         )
     })?;
-    let gender = allowed(&req.gender, &["PUTRA", "PUTRI"], "gender")?;
+    let gender = allowed(
+        &req.gender,
+        &["PUTRA", "PUTRI"],
+        "gender",
+        "BOARDING_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     if !(1..=500).contains(&req.capacity) {
         return Err(invalid(
             "capacity",
             "BOARDING_CAPACITY_INVALID",
+            Some("FR-EDU-13"),
             "capacity harus 1-500.",
             &req.capacity.to_string(),
         ));
@@ -293,9 +275,11 @@ pub async fn create_dormitory(
         ));
     }
     let row = sqlx::query_as::<_, DormitoryRow>(
-        "SELECT id, name, gender, capacity, created_at FROM m_boarding.edu_dormitories WHERE id = $1",
+        "SELECT id, name, gender, capacity, created_at FROM m_boarding.edu_dormitories WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -325,21 +309,28 @@ const PLACEMENT_COLUMNS: &str =
 pub async fn list_placements(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PlacementRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PlacementRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 500"
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_boarding.edu_dorm_placements WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, PlacementRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_placement(
@@ -413,10 +404,13 @@ pub async fn create_placement(
             "Santri masih menempati kamar aktif; akhiri penempatan lama lebih dulu.",
         ));
     }
-    let sql =
-        format!("SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1");
+    let sql = format!(
+        "SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PlacementRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -446,10 +440,13 @@ pub async fn checkout(
             "Penempatan tidak ditemukan atau sudah berakhir.",
         ));
     }
-    let sql =
-        format!("SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1");
+    let sql = format!(
+        "SELECT {PLACEMENT_COLUMNS} FROM m_boarding.edu_dorm_placements WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PlacementRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -482,23 +479,30 @@ pub struct TahfidzRow {
 pub async fn list_tahfidz(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<TahfidzRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<TahfidzRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, TahfidzRow>(
         r#"
         SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
         FROM m_boarding.edu_tahfidz_logs
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY recorded_on DESC, created_at DESC LIMIT 500
+        AND ($3::uuid IS NULL OR (recorded_on, created_at, id) < (SELECT recorded_on, created_at, id FROM m_boarding.edu_tahfidz_logs WHERE id = $3))
+        ORDER BY recorded_on DESC, created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -516,48 +520,65 @@ pub struct PrayerRow {
 pub async fn list_prayer(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PrayerRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PrayerRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, PrayerRow>(
         r#"
         SELECT id, student_id, prayer_date, prayer, status, note, created_at
         FROM m_boarding.pst_prayer_attendance
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY prayer_date DESC, created_at DESC LIMIT 500
+        AND ($3::uuid IS NULL OR (prayer_date, created_at, id) < (SELECT prayer_date, created_at, id FROM m_boarding.pst_prayer_attendance WHERE id = $3))
+        ORDER BY prayer_date DESC, created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 /// Absensi ibadah milik sendiri (siswa) atau anak (wali) pada token.
 pub async fn portal_prayer(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PrayerRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<PrayerRow>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let person = auth.current_person(&state.pool).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, PrayerRow>(&format!(
         r#"
         SELECT p.id, p.student_id, p.prayer_date, p.prayer, p.status, p.note, p.created_at
         FROM m_boarding.pst_prayer_attendance p
         WHERE p.scope_type = $1 AND p.scope_id = $2
           AND {}
-        ORDER BY p.prayer_date DESC, p.created_at DESC LIMIT 500
+          AND ($4::uuid IS NULL OR (p.prayer_date, p.created_at, p.id) < (
+                SELECT prayer_date, created_at, id FROM m_boarding.pst_prayer_attendance WHERE id = $4))
+        ORDER BY p.prayer_date DESC, p.created_at DESC, p.id DESC LIMIT $5
         "#,
         edutren_core::portal_self::owned_person("p")
     ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(person)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 pub async fn create_tahfidz(
@@ -570,6 +591,7 @@ pub async fn create_tahfidz(
         invalid(
             "surah",
             "BOARDING_SURAH_INVALID",
+            Some("FR-EDU-13"),
             "Surah wajib diisi, maksimal 60 karakter.",
             &req.surah,
         )
@@ -578,18 +600,26 @@ pub async fn create_tahfidz(
         return Err(invalid(
             "ayah_range",
             "BOARDING_AYAH_INVALID",
+            Some("FR-EDU-13"),
             "Rentang ayat tidak valid.",
             &format!("{}-{}", req.ayah_from, req.ayah_to),
         ));
     }
-    let grade = allowed(&req.grade, &["A", "B", "C", "D"], "grade")?;
+    let grade = allowed(
+        &req.grade,
+        &["A", "B", "C", "D"],
+        "grade",
+        "BOARDING_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let recorded_on = match req
         .recorded_on
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(value) => parse_date(value, "recorded_on")?,
+        Some(value) => parse_date(value, "recorded_on", "BOARDING_DATE_INVALID", None)?,
         None => Utc::now().date_naive(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -617,10 +647,12 @@ pub async fn create_tahfidz(
     let row = sqlx::query_as::<_, TahfidzRow>(
         r#"
         SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
-        FROM m_boarding.edu_tahfidz_logs WHERE id = $1
+        FROM m_boarding.edu_tahfidz_logs WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -652,21 +684,28 @@ const PERMIT_COLUMNS: &str =
 pub async fn list_permits(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PermitRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PermitRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY starts_at DESC LIMIT 300"
+         AND ($3::uuid IS NULL OR (starts_at, id) < (SELECT starts_at, id FROM m_boarding.edu_leave_permits WHERE id = $3))
+        ORDER BY starts_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, PermitRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_permit(
@@ -679,6 +718,7 @@ pub async fn create_permit(
         invalid(
             "purpose",
             "BOARDING_PURPOSE_INVALID",
+            Some("FR-EDU-13"),
             "Keperluan izin wajib diisi, maksimal 200 karakter.",
             &req.purpose,
         )
@@ -689,6 +729,7 @@ pub async fn create_permit(
         return Err(invalid(
             "ends_at",
             "BOARDING_RANGE_INVALID",
+            Some("FR-EDU-13"),
             "ends_at harus setelah starts_at.",
             &req.ends_at,
         ));
@@ -713,9 +754,13 @@ pub async fn create_permit(
     .bind(Uuid::now_v7().simple().to_string())
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1");
+    let sql = format!(
+        "SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PermitRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -737,6 +782,9 @@ pub async fn set_permit_status(
         &req.status,
         &["REQUESTED", "APPROVED", "REJECTED", "RETURNED"],
         "status",
+        "BOARDING_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -755,9 +803,13 @@ pub async fn set_permit_status(
             "Izin tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1");
+    let sql = format!(
+        "SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PermitRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -785,23 +837,30 @@ pub struct HealthRow {
 pub async fn list_health(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<HealthRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<HealthRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, HealthRow>(
         r#"
         SELECT id, student_id, complaint, treatment, referred, visited_at
         FROM m_boarding.edu_health_visits
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY visited_at DESC LIMIT 300
+        AND ($3::uuid IS NULL OR (visited_at, id) < (SELECT visited_at, id FROM m_boarding.edu_health_visits WHERE id = $3))
+        ORDER BY visited_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_health(
@@ -814,6 +873,7 @@ pub async fn create_health(
         invalid(
             "complaint",
             "BOARDING_COMPLAINT_INVALID",
+            Some("FR-EDU-13"),
             "Keluhan wajib diisi, maksimal 200 karakter.",
             &req.complaint,
         )
@@ -845,10 +905,12 @@ pub async fn create_health(
     let row = sqlx::query_as::<_, HealthRow>(
         r#"
         SELECT id, student_id, complaint, treatment, referred, visited_at
-        FROM m_boarding.edu_health_visits WHERE id = $1
+        FROM m_boarding.edu_health_visits WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -861,11 +923,40 @@ mod tests {
     #[test]
     fn normalizes_gender_and_grade() {
         assert_eq!(
-            allowed("putra", &["PUTRA", "PUTRI"], "gender").unwrap(),
+            allowed(
+                "putra",
+                &["PUTRA", "PUTRI"],
+                "gender",
+                "BOARDING_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
             "PUTRA"
         );
-        assert_eq!(allowed("c", &["A", "B", "C", "D"], "grade").unwrap(), "C");
-        assert!(allowed("E", &["A", "B", "C", "D"], "grade").is_err());
+        assert_eq!(
+            allowed(
+                "c",
+                &["A", "B", "C", "D"],
+                "grade",
+                "BOARDING_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
+            "C"
+        );
+        assert!(
+            allowed(
+                "E",
+                &["A", "B", "C", "D"],
+                "grade",
+                "BOARDING_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .is_err()
+        );
     }
 
     #[test]

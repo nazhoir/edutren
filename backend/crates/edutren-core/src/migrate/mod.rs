@@ -1,4 +1,4 @@
-//! Runner migrasi per modul (T-221).
+//! Runner migrasi per modul.
 //!
 //! Migrasi inti tetap dijalankan `sqlx::migrate!` saat start. Migrasi milik
 //! modul dibaca dari folder `<modules_dir>/migrations/<module_id>/*.sql` saat
@@ -116,7 +116,12 @@ pub async fn apply(
         .bind(&lock_key)
         .execute(&mut *conn)
         .await?;
-    let result = apply_locked(&mut conn, module_id, migrations).await;
+    let mut result = apply_locked(&mut conn, module_id, migrations).await;
+    if result.is_ok()
+        && let Err(err) = grant_module_schema(&mut conn, module_id).await
+    {
+        result = Err(err);
+    }
     // Hasil penerapan tetap dikembalikan walau unlock gagal (koneksi akan
     // dilepas ke pool; kunci sesi ikut hilang bila koneksi ditutup).
     let _ = sqlx::query("SELECT pg_advisory_unlock(hashtext($1)::bigint)")
@@ -124,6 +129,45 @@ pub async fn apply(
         .execute(&mut *conn)
         .await;
     result
+}
+
+/// Hak peran aplikasi atas skema `m_<modul>` yang dibuat migrasi modul.
+///
+/// Migrasi modul dijalankan peran migrasi (`MIGRATION_DATABASE_URL`), sehingga tabel
+/// paket yang dipasang saat runtime dimiliki peran itu. Tanpa langkah ini peran
+/// `edutren_app` tidak dapat membacanya. Hak yang diberikan sama dengan skema bawaan
+/// (migrasi `20261210000080`). Idempoten; dilewati bila skema atau peran tidak ada.
+/// `module_id` sudah divalidasi `[a-z0-9_]` oleh `apply`.
+pub async fn grant_module_schema(conn: &mut PgConnection, module_id: &str) -> Result<(), AppError> {
+    let schema = format!("m_{module_id}");
+    let ready: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)
+            AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app')",
+    )
+    .bind(&schema)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !ready {
+        return Ok(());
+    }
+    for statement in [
+        format!("GRANT USAGE ON SCHEMA {schema} TO edutren_app"),
+        format!(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO edutren_app"
+        ),
+        format!("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO edutren_app"),
+        format!(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} \
+             GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO edutren_app"
+        ),
+        format!(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} \
+             GRANT USAGE, SELECT ON SEQUENCES TO edutren_app"
+        ),
+    ] {
+        sqlx::query(&statement).execute(&mut *conn).await?;
+    }
+    Ok(())
 }
 
 async fn apply_locked(
@@ -143,7 +187,7 @@ async fn apply_locked(
         .await?;
         if let Some((checksum, legacy)) = existing {
             if legacy {
-                // Berkas yang sama sudah dijalankan runner inti sebelum T-221.
+                // Berkas yang sama sudah dijalankan runner inti sebelum.
                 continue;
             }
             if checksum != migration.checksum {

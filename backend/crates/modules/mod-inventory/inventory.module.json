@@ -15,7 +15,6 @@
   "category": "operations",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -100,6 +99,71 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Persediaan"
+          },
+          "route": "/modules/inventory",
+          "order": 0,
+          "icon": "box"
+        },
+        {
+          "id": "stok",
+          "label": {
+            "id": "Saldo stok"
+          },
+          "route": "/modules/inventory/stock",
+          "order": 1,
+          "permission": "inventory.store_manage"
+        },
+        {
+          "id": "barang",
+          "label": {
+            "id": "Barang"
+          },
+          "route": "/modules/inventory/items",
+          "order": 2,
+          "permission": "inventory.read"
+        },
+        {
+          "id": "gudang",
+          "label": {
+            "id": "Gudang"
+          },
+          "route": "/modules/inventory/warehouses",
+          "order": 3,
+          "permission": "inventory.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "stok",
+          "type": "list",
+          "route": "/modules/inventory/stock",
+          "entity": "mod_inventory_stock",
+          "permission": "inventory.store_manage"
+        },
+        {
+          "id": "barang",
+          "type": "list",
+          "route": "/modules/inventory/items",
+          "entity": "mod_inventory_items",
+          "permission": "inventory.read"
+        },
+        {
+          "id": "gudang",
+          "type": "list",
+          "route": "/modules/inventory/warehouses",
+          "entity": "mod_inventory_warehouses",
+          "permission": "inventory.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

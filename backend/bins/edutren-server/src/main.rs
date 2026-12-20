@@ -43,8 +43,15 @@ const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 async fn security_headers(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
     let mut response = next.run(req).await;
-    let headers = response.headers_mut();
+    apply_security_headers(&path, response.headers_mut());
+    response
+}
+
+/// Header keamanan respons (F1.05). `/swagger-ui` hanya ada di luar produksi dan
+/// memerlukan skrip inline, sehingga dikecualikan dari CSP ketat.
+fn apply_security_headers(path: &str, headers: &mut axum::http::HeaderMap) {
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -54,7 +61,252 @@ async fn security_headers(req: Request, next: Next) -> Response {
         HeaderValue::from_static("no-referrer"),
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    response
+    // Browser mengabaikan HSTS yang diterima lewat HTTP, jadi aman dipasang tanpa cek produksi.
+    headers.insert(
+        header::STRICT_TRANSPORT_SECURITY,
+        HeaderValue::from_static("max-age=31536000"),
+    );
+    headers.insert(
+        axum::http::HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static("camera=(), microphone=(), payment=()"),
+    );
+    if !path.starts_with("/swagger-ui") {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
+        );
+    }
+}
+
+#[cfg(test)]
+mod security_header_tests {
+    use super::apply_security_headers;
+    use axum::http::{HeaderMap, header};
+
+    #[test]
+    fn api_response_mendapat_header_keamanan_lengkap() {
+        let mut headers = HeaderMap::new();
+        apply_security_headers("/api/v1/invoicing", &mut headers);
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+        assert_eq!(
+            headers[header::STRICT_TRANSPORT_SECURITY],
+            "max-age=31536000"
+        );
+        assert_eq!(
+            headers["permissions-policy"],
+            "camera=(), microphone=(), payment=()"
+        );
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; frame-ancestors 'none'"
+        );
+    }
+
+    #[test]
+    fn swagger_ui_dikecualikan_dari_csp_ketat() {
+        let mut headers = HeaderMap::new();
+        apply_security_headers("/swagger-ui/index.html", &mut headers);
+        assert!(headers.get(header::CONTENT_SECURITY_POLICY).is_none());
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+    }
+}
+
+/// CORS hanya untuk origin terdaftar (`CORS_ALLOWED_ORIGINS`).
+fn cors_layer(config: &AppConfig) -> CorsLayer {
+    let origins: Vec<HeaderValue> = config
+        .cors_allowed_origins
+        .iter()
+        .filter_map(|o| o.parse::<HeaderValue>().ok())
+        .collect();
+
+    CorsLayer::new()
+        .allow_origin(origins)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::CONTENT_TYPE,
+            axum::http::HeaderName::from_static("x-client-platform"),
+            axum::http::HeaderName::from_static("x-brand-app-id"),
+            axum::http::HeaderName::from_static("x-tenant-brand-id"),
+            axum::http::HeaderName::from_static("idempotency-key"),
+        ])
+}
+
+/// Router akhir: rute kesehatan, `/api/v1`, Swagger UI (bila `docs` diisi), lalu lapisan
+/// tepi. Swagger digabung sebelum lapisan agar ikut mendapat header keamanan (F1.05).
+fn assemble_app(
+    state: AppState,
+    api: Router<AppState>,
+    cors: CorsLayer,
+    docs: Option<serde_json::Value>,
+) -> Router {
+    let mut app = Router::new()
+        .route("/health/live", get(health_live))
+        .route("/health/ready", get(health_ready))
+        .nest("/api/v1", api);
+    if let Some(openapi) = docs {
+        app = app.merge(
+            SwaggerUi::new("/swagger-ui").external_url_unchecked("/api/docs/openapi.json", openapi),
+        );
+    }
+    app.layer(from_fn_with_state(
+        state.clone(),
+        edutren_core::middleware::tenant_scope,
+    ))
+    .layer(cors)
+    // F1.06: span hanya memuat metode + path. Query string bisa membawa data pribadi
+    // (mis. `/persons/lookup?nik=`), jadi tidak pernah ditulis ke log.
+    .layer(
+        TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
+            tracing::debug_span!(
+                "request",
+                method = %request.method(),
+                path = %request.uri().path(),
+            )
+        }),
+    )
+    .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+    .layer(from_fn(security_headers))
+    .layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        REQUEST_TIMEOUT,
+    ))
+    .with_state(state)
+}
+
+/// Uji integrasi F1.05: respons router penuh (rangkaian layer yang sama dengan produksi)
+/// membawa header keamanan, dan CORS hanya mengizinkan origin terdaftar. Pool basis data
+/// dibuat malas (tidak pernah tersambung); dilewati bila konfigurasi env tidak tersedia.
+#[cfg(test)]
+mod router_security_tests {
+    use super::{assemble_app, cors_layer};
+    use axum::{
+        Router,
+        body::Body,
+        http::{Method, Request, StatusCode, header},
+    };
+    use edutren_core::{config::AppConfig, state::AppState};
+    use tower::ServiceExt;
+
+    const ALLOWED: &str = "https://app.uji.test";
+
+    fn app(docs: bool) -> Option<Router> {
+        let mut config = match AppConfig::from_env() {
+            Ok(config) => config,
+            Err(err) => {
+                eprintln!("uji router dilewati: {err}");
+                return None;
+            }
+        };
+        config.cors_allowed_origins = vec![ALLOWED.to_string()];
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://uji@127.0.0.1:1/uji")
+            .expect("pool malas");
+        let cors = cors_layer(&config);
+        let state = AppState::new(pool, config);
+        let api = Router::new().route("/ping", axum::routing::get(|| async { "pong" }));
+        let docs = docs.then(|| serde_json::json!({"openapi": "3.1.0", "info": {"title": "uji", "version": "0"}, "paths": {}}));
+        Some(assemble_app(state, api, cors, docs))
+    }
+
+    async fn send(app: &Router, request: Request<Body>) -> axum::response::Response {
+        app.clone().oneshot(request).await.expect("router uji")
+    }
+
+    fn get(uri: &str) -> Request<Body> {
+        Request::builder().uri(uri).body(Body::empty()).unwrap()
+    }
+
+    fn assert_base_headers(response: &axum::response::Response, path: &str) {
+        let headers = response.headers();
+        assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer", "{path}");
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY", "{path}");
+        assert_eq!(
+            headers[header::STRICT_TRANSPORT_SECURITY],
+            "max-age=31536000",
+            "{path}"
+        );
+        assert_eq!(
+            headers["permissions-policy"], "camera=(), microphone=(), payment=()",
+            "{path}"
+        );
+    }
+
+    #[tokio::test]
+    async fn respons_api_kesehatan_dan_404_membawa_header_keamanan() {
+        let Some(app) = app(false) else { return };
+        for (path, status) in [
+            ("/health/live", StatusCode::OK),
+            ("/api/v1/ping", StatusCode::OK),
+            ("/api/v1/tidak-ada", StatusCode::NOT_FOUND),
+        ] {
+            let response = send(&app, get(path)).await;
+            assert_eq!(response.status(), status, "{path}");
+            assert_base_headers(&response, path);
+            assert_eq!(
+                response.headers()[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; frame-ancestors 'none'",
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn swagger_ui_membawa_header_keamanan_tanpa_csp_ketat() {
+        let Some(app) = app(true) else { return };
+        let response = send(&app, get("/swagger-ui/")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_base_headers(&response, "/swagger-ui/");
+        assert!(
+            response
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn tanpa_dokumen_swagger_ui_tidak_dipasang() {
+        let Some(app) = app(false) else { return };
+        let response = send(&app, get("/swagger-ui/")).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn cors_hanya_untuk_origin_terdaftar() {
+        let Some(app) = app(false) else { return };
+        let preflight = |origin: &str| {
+            Request::builder()
+                .method(Method::OPTIONS)
+                .uri("/api/v1/ping")
+                .header(header::ORIGIN, origin)
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let allowed = send(&app, preflight(ALLOWED)).await;
+        assert_eq!(
+            allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+            ALLOWED
+        );
+        let denied = send(&app, preflight("https://jahat.example")).await;
+        assert!(
+            denied
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .is_none()
+        );
+    }
 }
 
 #[cfg(feature = "embedded")]
@@ -92,7 +344,6 @@ async fn main() -> anyhow::Result<()> {
     }
     tracing::info!(
         mode = ?config.mode,
-        profile = ?config.profile,
         modules = ?config.modules_mode,
         "Starting Edutren Server"
     );
@@ -113,7 +364,7 @@ async fn main() -> anyhow::Result<()> {
         core_migrations.run(&migration_pool),
     )
     .await?;
-    // T-221: migrasi lama dicatat `legacy` pada modul pemilik tabelnya, lalu
+    // Migrasi lama dicatat `legacy` pada modul pemilik tabelnya, lalu
     // migrasi modul yang ikut terpasang diterapkan dari
     // `<modules_dir>/migrations/<module_id>/`.
     let legacy = edutren_core::migrate::backfill_legacy(&migration_pool, &core_migrations).await?;
@@ -146,20 +397,42 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
+    if config.is_production() {
+        let mut issues = edutren_core::db::app_role_privilege_issues(&pool).await?;
+        // F3.05: proses modul wajib memakai peran database per modul, bukan DATABASE_URL bersama.
+        if config
+            .module_db_secret
+            .as_deref()
+            .is_none_or(|secret| secret.len() < edutren_core::module_db::MIN_SECRET_LEN)
+        {
+            issues.push(format!(
+                "EDUTREN_MODULE_DB_SECRET wajib diisi (minimal {} karakter) agar proses modul memakai peran database per modul.",
+                edutren_core::module_db::MIN_SECRET_LEN
+            ));
+        }
+        if !issues.is_empty() {
+            anyhow::bail!(
+                "Konfigurasi produksi tidak valid:\n- {}",
+                issues.join("\n- ")
+            );
+        }
+    }
     let state = AppState::new(pool, config.clone());
-    // T-210: katalog/versi/instance modul diturunkan dari manifest tiap start.
+    // Port lintas modul (F3.02): dompet dipakai credit note `mod-invoicing`.
+    mod_wallet::register_ports();
+    // Katalog/versi/instance modul diturunkan dari manifest tiap start.
     if let Err(err) = state.modules.sync_catalog().await {
         tracing::warn!(error = %err, "sinkronisasi katalog modul gagal; memakai manifest tertanam");
     }
-    // T-121: perubahan registri di instance lain membuang cache lokal ≤ 5 detik.
+    // Perubahan registri di instance lain membuang cache lokal ≤ 5 detik.
     state.modules.spawn_invalidation_listener().await;
     edutren_core::write_audit::spawn_partition_maintenance(state.pool.clone());
 
-    // T-080: runner job terjadwal; klaim ber-kunci DB sehingga aman di banyak
+    // Runner job terjadwal; klaim ber-kunci DB sehingga aman di banyak
     // instance (profil SaaS).
     edutren_core::scheduler::spawn(state.clone());
 
-    // T-030: konsumen outbox berjalan di gateway (bukan di proses modul).
+    // Konsumen outbox berjalan di gateway (bukan di proses modul).
     #[cfg(feature = "embedded")]
     outbox::spawn(state.clone());
 
@@ -170,7 +443,7 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    // T-217: tabel rute/layanan/port runtime dari manifest di registri.
+    // Tabel rute/layanan/port runtime dari manifest di registri.
     // Perubahan katalog/penempatan berlaku tanpa restart gerbang.
     let runtime = state.runtime().await?;
 
@@ -182,52 +455,24 @@ async fn main() -> anyhow::Result<()> {
     }
     let _sidecars = sidecars;
 
-    let origins: Vec<HeaderValue> = config
-        .cors_allowed_origins
-        .iter()
-        .filter_map(|o| o.parse::<HeaderValue>().ok())
-        .collect();
+    let cors = cors_layer(&config);
 
-    let cors = CorsLayer::new()
-        .allow_origin(origins)
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-            Method::OPTIONS,
-        ])
-        .allow_headers([
-            axum::http::header::AUTHORIZATION,
-            axum::http::header::CONTENT_TYPE,
-            axum::http::HeaderName::from_static("x-client-platform"),
-            axum::http::HeaderName::from_static("x-brand-app-id"),
-            axum::http::HeaderName::from_static("x-tenant-brand-id"),
-            axum::http::HeaderName::from_static("idempotency-key"),
-        ]);
-
-    // T-202: dokumen gabungan hanya memuat modul yang dilayani build ini.
-    #[cfg(feature = "embedded")]
-    let openapi: utoipa::openapi::OpenApi = serde_json::from_value(
-        edutren_core::module_openapi::merged(&edutren_shared::ALL_MODULES),
-    )
-    .expect("OpenAPI gabungan harus sesuai tipe utoipa");
-    #[cfg(not(feature = "embedded"))]
-    let openapi = <edutren_core::CoreApiDoc as utoipa::OpenApi>::openapi();
+    // Dokumen gabungan hanya memuat modul yang dilayani build ini.
+    let openapi = openapi_document();
 
     #[allow(unused_mut)]
-    let mut public = edutren_core::org::public_router()
-        .merge(edutren_core::domains::public_router())
-        .nest("/sso", edutren_core::sso::public_router());
+    let mut public =
+        edutren_core::domains::public_router().nest("/sso", edutren_core::sso::public_router());
     // Penempatan modul hanya ditentukan di `targets` (lihat di atas).
     #[cfg(feature = "embedded")]
     if config.modules_mode == ModulesMode::Embedded {
         public = public
             .merge(mod_website::public_router())
             .merge(mod_repository::public_router())
-            .merge(mod_federation::public_router())
-            .merge(mod_invoicing::public_router());
+            .merge(mod_invoicing::public_router())
+            // QR dokumen bertanda tangan menunjuk `/verify/{id}` (edutren-shared pdf_qr).
+            .merge(mod_sign::public_router())
+            .merge(mod_journal::public_router());
     }
     if config.modules_mode == ModulesMode::Sidecar {
         public = public.fallback(edutren_core::module_host::public_fallback);
@@ -249,29 +494,9 @@ async fn main() -> anyhow::Result<()> {
         api = api.fallback(edutren_core::module_host::staff_fallback);
     }
 
-    #[allow(unused_mut)]
-    let mut app = Router::new()
-        .route("/health/live", get(health_live))
-        .route("/health/ready", get(health_ready))
-        .nest("/api/v1", api)
-        .layer(from_fn_with_state(
-            state.clone(),
-            edutren_core::middleware::tenant_scope,
-        ))
-        .layer(cors)
-        .layer(TraceLayer::new_for_http())
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(from_fn(security_headers))
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            REQUEST_TIMEOUT,
-        ))
-        .with_state(state);
-
     // Dokumentasi API hanya untuk pengembangan/demo; produksi tidak memasangnya.
-    if !config.is_production() {
-        app = app.merge(SwaggerUi::new("/swagger-ui").url("/api/docs/openapi.json", openapi));
-    }
+    let docs = (!config.is_production()).then_some(openapi);
+    let app = assemble_app(state, api, cors, docs);
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -345,6 +570,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     State(s),
                     auth,
                     RouteAudience::Staff,
+                    ModuleCode::Employees,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/employees",
+        mod_employees::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
                     ModuleCode::Employees,
                     req,
                     next,
@@ -430,6 +671,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     auth,
                     RouteAudience::Portal,
                     ModuleCode::StudentAffairs,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/evote",
+        mod_evote::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Evote,
                     req,
                     next,
                 )
@@ -971,6 +1228,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
+        "/evote",
+        mod_evote::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Evote,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/industry",
         mod_industry::router().layer(from_fn_with_state(
             state.clone(),
@@ -1066,10 +1339,6 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         "/higher_ed",
         module_route(state, ModuleCode::Academic, mod_higher_ed::router()),
     )
-    .nest(
-        "/federation",
-        module_route(state, ModuleCode::Federation, mod_federation::router()),
-    )
 }
 
 async fn health_live() -> (StatusCode, Json<serde_json::Value>) {
@@ -1077,6 +1346,24 @@ async fn health_live() -> (StatusCode, Json<serde_json::Value>) {
         StatusCode::OK,
         Json(serde_json::json!({ "status": "live" })),
     )
+}
+
+/// Dokumen OpenAPI untuk `/api/docs/openapi.json`.
+///
+/// Sengaja `serde_json::Value`: dokumennya memang sudah JSON, dan `utoipa` 6
+/// tidak dapat mem-parse balik skema bebas (`{}` dari `serde_json::Value`,
+/// mis. `terminology`/`value`) menjadi `RefOr<Schema>`. Konversi ke tipe
+/// `utoipa::openapi::OpenApi` dahulu membuat server panic saat start.
+fn openapi_document() -> serde_json::Value {
+    #[cfg(feature = "embedded")]
+    {
+        edutren_core::module_openapi::merged(&edutren_shared::ALL_MODULES)
+    }
+    #[cfg(not(feature = "embedded"))]
+    {
+        serde_json::to_value(<edutren_core::CoreApiDoc as utoipa::OpenApi>::openapi())
+            .expect("OpenAPI inti harus dapat diserialisasi")
+    }
 }
 
 async fn health_ready(State(state): State<AppState>) -> (StatusCode, Json<serde_json::Value>) {
@@ -1092,5 +1379,24 @@ async fn health_ready(State(state): State<AppState>) -> (StatusCode, Json<serde_
                 Json(serde_json::json!({ "status": "unavailable", "database": "error" })),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod docs_tests {
+    use super::openapi_document;
+
+    /// Regresi: dokumen OpenAPI harus tersaji sebagai JSON tanpa
+    /// konversi ke tipe `utoipa::openapi::OpenApi`, yang selalu panic di
+    /// utoipa 6 karena skema bebas `{}` tidak bisa diparse balik.
+    #[test]
+    fn dokumen_openapi_berisi_rute() {
+        let doc = openapi_document();
+        let paths = doc["paths"]
+            .as_object()
+            .expect("dokumen OpenAPI harus punya objek paths");
+        assert!(!paths.is_empty(), "dokumen OpenAPI tanpa rute");
+        assert!(doc["components"].is_object(), "komponen OpenAPI hilang");
+        assert_eq!(doc["openapi"], "3.1.0");
     }
 }

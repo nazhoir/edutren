@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Federasi Lintas Instance API",
+    "title": "E-Vote API",
     "version": "0.1.0",
-    "description": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
+    "description": "Pemilihan elektronik anonim: DPT, surat suara, & hasil tersegel"
   },
   "servers": [
     {
@@ -21,19 +21,19 @@
   },
   "tags": [
     {
-      "name": "federation",
-      "description": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
+      "name": "evote",
+      "description": "Pemilihan elektronik anonim: DPT, surat suara, & hasil tersegel"
     }
   ],
   "paths": {
-    "/api/v1/federation/grants": {
+    "/api/v1/evote/elections": {
       "get": {
-        "operationId": "get_federation_list_grants",
-        "summary": "list grants",
+        "operationId": "get_evote_list_elections",
+        "summary": "list elections",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.read",
         "security": [
           {
             "bearer_auth": []
@@ -56,12 +56,12 @@
         ]
       },
       "post": {
-        "operationId": "post_federation_upsert_grant",
-        "summary": "upsert grant",
+        "operationId": "post_evote_create_election",
+        "summary": "create election",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.write",
         "security": [
           {
             "bearer_auth": []
@@ -84,44 +84,14 @@
         ]
       }
     },
-    "/api/v1/federation/grants/{id}/revoke": {
-      "post": {
-        "operationId": "post_federation_revoke_grant",
-        "summary": "revoke grant",
-        "tags": [
-          "federation"
-        ],
-        "x-edutren-module": "federation",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "federation.manage",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/federation/peers": {
+    "/api/v1/evote/elections/{id}/results": {
       "get": {
-        "operationId": "get_federation_list_peers",
-        "summary": "list peers",
+        "operationId": "get_evote_results",
+        "summary": "results",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -136,35 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_federation_register_peer",
-        "summary": "register peer",
-        "tags": [
-          "federation"
-        ],
-        "x-edutren-module": "federation",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.read",
         "security": [
           {
             "bearer_auth": []
@@ -172,14 +114,14 @@
         ]
       }
     },
-    "/api/v1/federation/peers/{id}/revoke": {
+    "/api/v1/evote/elections/{id}/status": {
       "post": {
-        "operationId": "post_federation_revoke_peer",
-        "summary": "revoke peer",
+        "operationId": "post_evote_set_election_status",
+        "summary": "set election status",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +136,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.write",
         "security": [
           {
             "bearer_auth": []
@@ -202,14 +144,14 @@
         ]
       }
     },
-    "/api/v1/federation/peers/{id}/rotate": {
+    "/api/v1/evote/elections/{id}/voters": {
       "post": {
-        "operationId": "post_federation_rotate_peer_key",
-        "summary": "rotate peer key",
+        "operationId": "post_evote_add_voter",
+        "summary": "add voter",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +166,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.write",
         "security": [
           {
             "bearer_auth": []
@@ -232,14 +174,14 @@
         ]
       }
     },
-    "/api/v1/federation/pull": {
-      "post": {
-        "operationId": "post_federation_pull",
-        "summary": "pull",
+    "/api/v1/portal/evote/elections": {
+      "get": {
+        "operationId": "get_evote_portal_elections",
+        "summary": "portal elections",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +196,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "federation.manage",
+        "x-edutren-permission": "evote.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -262,14 +204,14 @@
         ]
       }
     },
-    "/api/v1/public/federation/{dataset}": {
+    "/api/v1/portal/evote/elections/{id}/ballots": {
       "post": {
-        "operationId": "post_federation_read_for_peer",
-        "summary": "read for peer",
+        "operationId": "post_evote_cast_ballot",
+        "summary": "cast ballot",
         "tags": [
-          "federation"
+          "evote"
         ],
-        "x-edutren-module": "federation",
+        "x-edutren-module": "evote",
         "responses": {
           "200": {
             "description": "OK"
@@ -283,12 +225,18 @@
           "403": {
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
-        }
+        },
+        "x-edutren-permission": "evote.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     }
   },
   "x-edutren-manifest": {
-    "id": "federation",
+    "id": "evote",
     "version": "0.1.0"
   }
 }

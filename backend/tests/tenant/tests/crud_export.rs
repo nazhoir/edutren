@@ -1,5 +1,7 @@
 //! Ekspor CSV data master lewat HTTP: header unduhan, masker NIK, dan baris ter-scope.
 //! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+mod common;
+
 use std::net::SocketAddr;
 
 use axum::{
@@ -36,10 +38,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let mut config = AppConfig::from_env().expect("konfigurasi uji");
     config.module_identity_public_key = None;
     Some((AppState::new(pool.clone(), config), pool))
@@ -70,6 +69,7 @@ fn token(state: &AppState, user: Uuid, scope: Uuid) -> String {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -165,7 +165,10 @@ async fn ekspor_pegawai_memvaskan_nik() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(disposition.contains("pegawai.csv"), "{disposition}");
     assert!(
-        body.starts_with("nik_masked,nama,pendidikan,jabatan,status\n"),
+        body.starts_with(
+            "nik_masked,nama,nomor_anggota,jenis_pegawai,kategori_tenaga_kerja,peran_fungsional,\
+             status_kepegawaian,pendidikan,jabatan,satminkal,verifikasi_data,status\n"
+        ),
         "{body}"
     );
     assert!(body.contains("****0004"), "NIK wajib dimasker: {body}");

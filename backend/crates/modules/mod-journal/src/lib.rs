@@ -8,10 +8,117 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+/// Tanpa autentikasi: daftar jurnal dan naskah `PUBLISHED` per Host (Fase 4).
+pub fn public_router() -> Router<AppState> {
+    Router::new().route("/journals", get(public_journals))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PublicHostQuery {
+    pub host: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicJournal {
+    pub id: Uuid,
+    pub name: String,
+    pub issn: Option<String>,
+    pub eissn: Option<String>,
+    pub ojs_url: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicArticle {
+    pub id: Uuid,
+    pub journal_id: Uuid,
+    pub title: String,
+    pub abstract_text: String,
+    pub author_name: String,
+    pub volume: Option<i16>,
+    pub number: Option<i16>,
+    pub year: Option<i16>,
+    pub published_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PublicJournalDto {
+    #[serde(flatten)]
+    pub journal: PublicJournal,
+    pub articles: Vec<PublicArticle>,
+}
+
+/// Jurnal ruang kerja Host beserta naskah terbit. Email penulis dan naskah yang
+/// belum terbit tidak pernah disajikan; 404 bila modul `journal` tidak aktif.
+pub async fn public_journals(
+    State(state): State<AppState>,
+    Query(query): Query<PublicHostQuery>,
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PublicJournalDto>>, AppError> {
+    let tenant = edutren_core::public_site::tenant_for_host(
+        &state,
+        query.host.trim(),
+        edutren_shared::ModuleCode::Journal,
+    )
+    .await?;
+    let limit = page.clamped_limit();
+    let journals = sqlx::query_as::<_, PublicJournal>(
+        "SELECT id, name, issn, eissn, ojs_url FROM m_journal.jrn_journals
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR (name, id) > (
+                SELECT name, id FROM m_journal.jrn_journals WHERE id = $3))
+         ORDER BY name, id LIMIT $4",
+    )
+    .bind(tenant.scope_type.as_str())
+    .bind(tenant.scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
+    .fetch_all(&state.pool)
+    .await?;
+    // Artikel hanya untuk jurnal pada halaman ini (halaman dibatasi `limit`).
+    let page_ids: Vec<Uuid> = journals
+        .iter()
+        .take(limit as usize)
+        .map(|journal| journal.id)
+        .collect();
+    let mut articles = sqlx::query_as::<_, PublicArticle>(
+        "SELECT s.id, s.journal_id, s.title, s.abstract AS abstract_text, s.author_name,
+                i.volume, i.number, i.year, i.published_on
+         FROM m_journal.jrn_submissions s
+         LEFT JOIN m_journal.jrn_issues i ON i.id = s.issue_id
+         WHERE s.scope_type = $1 AND s.scope_id = $2 AND s.status = 'PUBLISHED'
+           AND s.journal_id = ANY($3::uuid[])
+         ORDER BY i.year DESC NULLS LAST, i.volume DESC NULLS LAST,
+                  i.number DESC NULLS LAST, s.submitted_at DESC",
+    )
+    .bind(tenant.scope_type.as_str())
+    .bind(tenant.scope_id)
+    .bind(page_ids)
+    .fetch_all(&state.pool)
+    .await?;
+    let out = journals
+        .into_iter()
+        .map(|journal| {
+            let (mine, rest): (Vec<_>, Vec<_>) = articles
+                .drain(..)
+                .partition(|article| article.journal_id == journal.id);
+            articles = rest;
+            PublicJournalDto {
+                journal,
+                articles: mine,
+            }
+        })
+        .collect();
+    Ok(Json(PaginatedResponse::from_keyset(out, limit, |dto| {
+        dto.journal.id
+    })))
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -31,70 +138,6 @@ pub fn router() -> Router<AppState> {
             "/submissions/{id}/reviews/{review_id}/complete",
             post(complete_review),
         )
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-PT-03"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| {
-            invalid(
-                field,
-                "JOURNAL_VALUE_INVALID",
-                "Nilai tidak dikenal.",
-                value,
-            )
-        })
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "JOURNAL_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,6 +194,7 @@ pub async fn create_journal(
         invalid(
             "name",
             "JOURNAL_NAME_INVALID",
+            Some("FR-PT-03"),
             "Nama jurnal wajib diisi, maksimal 200 karakter.",
             &req.name,
         )
@@ -161,6 +205,7 @@ pub async fn create_journal(
         return Err(invalid(
             "issn",
             "JOURNAL_ISSN_REQUIRED",
+            Some("FR-PT-03"),
             "Minimal ISSN atau e-ISSN wajib diisi.",
             "",
         ));
@@ -192,9 +237,13 @@ pub async fn create_journal(
             "Nama jurnal sudah ada pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {JOURNAL_COLUMNS} FROM m_journal.jrn_journals WHERE id = $1");
+    let sql = format!(
+        "SELECT {JOURNAL_COLUMNS} FROM m_journal.jrn_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -230,27 +279,34 @@ pub async fn list_issues(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(journal_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<IssueRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<IssueRow>>, AppError> {
     require_read_permission(
         &auth,
         &[Permission::AcademicRead, Permission::ContentPublish],
     )?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, IssueRow>(
         r#"
         SELECT id, journal_id, volume, number, year, published_on, created_at
         FROM m_journal.jrn_issues
         WHERE journal_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY year DESC, volume DESC, number DESC LIMIT 100
+        AND ($4::uuid IS NULL OR (year, volume, number, id) < (SELECT year, volume, number, id FROM m_journal.jrn_issues WHERE id = $4))
+        ORDER BY year DESC, volume DESC, number DESC, id DESC LIMIT $5
         "#,
     )
     .bind(journal_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_issue(
@@ -264,17 +320,23 @@ pub async fn create_issue(
         return Err(invalid(
             "volume",
             "JOURNAL_ISSUE_INVALID",
+            Some("FR-PT-03"),
             "Volume/nomor harus positif dan tahun 1900-2200.",
             "issue",
         ));
     }
     let published_on = match req.published_on.as_deref() {
-        Some(value) => Some(parse_date(value, "published_on")?),
+        Some(value) => Some(parse_date(
+            value,
+            "published_on",
+            "JOURNAL_DATE_INVALID",
+            None,
+        )?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_journal.jrn_journals",
         journal_id,
         scope_type.as_str(),
@@ -316,10 +378,12 @@ pub async fn create_issue(
     let row = sqlx::query_as::<_, IssueRow>(
         r#"
         SELECT id, journal_id, volume, number, year, published_on, created_at
-        FROM m_journal.jrn_issues WHERE id = $1
+        FROM m_journal.jrn_issues WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -362,7 +426,8 @@ pub async fn list_submissions(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<SubmissionQuery>,
-) -> Result<Json<ApiResponse<Vec<SubmissionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SubmissionRow>>, AppError> {
     require_read_permission(
         &auth,
         &[Permission::AcademicRead, Permission::ContentPublish],
@@ -379,25 +444,34 @@ pub async fn list_submissions(
                 "PUBLISHED",
             ],
             "status",
+            "JOURNAL_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
         )?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR journal_id = $3)
            AND ($4::text IS NULL OR status = $4)
-         ORDER BY submitted_at DESC LIMIT 200"
+         AND ($5::uuid IS NULL OR (submitted_at, id) < (SELECT submitted_at, id FROM m_journal.jrn_submissions WHERE id = $5))
+        ORDER BY submitted_at DESC, id DESC LIMIT $6"
     );
     let rows = sqlx::query_as::<_, SubmissionRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.journal_id)
         .bind(status)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_submission(
@@ -410,6 +484,7 @@ pub async fn create_submission(
         invalid(
             "title",
             "JOURNAL_TITLE_INVALID",
+            Some("FR-PT-03"),
             "Judul naskah wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
@@ -418,6 +493,7 @@ pub async fn create_submission(
         invalid(
             "abstract_text",
             "JOURNAL_ABSTRACT_INVALID",
+            Some("FR-PT-03"),
             "Abstrak wajib diisi.",
             &req.abstract_text,
         )
@@ -426,6 +502,7 @@ pub async fn create_submission(
         invalid(
             "author_name",
             "JOURNAL_AUTHOR_INVALID",
+            Some("FR-PT-03"),
             "Nama penulis wajib diisi.",
             &req.author_name,
         )
@@ -434,6 +511,7 @@ pub async fn create_submission(
         invalid(
             "author_email",
             "JOURNAL_EMAIL_INVALID",
+            Some("FR-PT-03"),
             "Email penulis wajib diisi.",
             &req.author_email,
         )
@@ -442,13 +520,14 @@ pub async fn create_submission(
         return Err(invalid(
             "author_email",
             "JOURNAL_EMAIL_INVALID",
+            Some("FR-PT-03"),
             "Email penulis tidak valid.",
             &author_email,
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_journal.jrn_journals",
         req.journal_id,
         scope_type.as_str(),
@@ -463,7 +542,7 @@ pub async fn create_submission(
     }
     if let Some(issue_id) = req.issue_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_journal.jrn_issues",
             issue_id,
             scope_type.as_str(),
@@ -497,9 +576,13 @@ pub async fn create_submission(
     .bind(req.double_blind.unwrap_or(true))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1");
+    let sql = format!(
+        "SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, SubmissionRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -527,6 +610,9 @@ pub async fn set_submission_status(
             "PUBLISHED",
         ],
         "status",
+        "JOURNAL_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "PUBLISHED" {
@@ -564,9 +650,13 @@ pub async fn set_submission_status(
             "Naskah tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1");
+    let sql = format!(
+        "SELECT {SUBMISSION_COLUMNS} FROM m_journal.jrn_submissions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, SubmissionRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -639,25 +729,32 @@ pub async fn list_reviews(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(submission_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<ReviewRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ReviewRow>>, AppError> {
     require_read_permission(
         &auth,
         &[Permission::AcademicRead, Permission::ContentPublish],
     )?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews
          WHERE submission_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY created_at LIMIT 50"
+         AND ($4::uuid IS NULL OR (created_at, id) > (SELECT created_at, id FROM m_journal.jrn_peer_reviews WHERE id = $4))
+        ORDER BY created_at, id LIMIT $5"
     );
     let rows = sqlx::query_as::<_, ReviewRow>(&sql)
         .bind(submission_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_review(
@@ -671,17 +768,18 @@ pub async fn create_review(
         invalid(
             "reviewer_ref",
             "JOURNAL_REVIEWER_INVALID",
+            Some("FR-PT-03"),
             "Reviewer wajib diisi, maksimal 80 karakter.",
             &req.reviewer_ref,
         )
     })?;
     let due_on = match req.due_on.as_deref() {
-        Some(value) => Some(parse_date(value, "due_on")?),
+        Some(value) => Some(parse_date(value, "due_on", "JOURNAL_DATE_INVALID", None)?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_journal.jrn_submissions",
         submission_id,
         scope_type.as_str(),
@@ -718,9 +816,13 @@ pub async fn create_review(
             "Reviewer itu sudah ditugaskan pada naskah ini.",
         ));
     }
-    let sql = format!("SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1");
+    let sql = format!(
+        "SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, ReviewRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -743,6 +845,9 @@ pub async fn complete_review(
         &req.recommendation,
         &["ACCEPT", "MINOR_REVISION", "MAJOR_REVISION", "REJECT"],
         "recommendation",
+        "JOURNAL_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -766,9 +871,13 @@ pub async fn complete_review(
             "Review tidak ditemukan atau sudah selesai.",
         ));
     }
-    let sql = format!("SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1");
+    let sql = format!(
+        "SELECT {REVIEW_COLUMNS} FROM m_journal.jrn_peer_reviews WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, ReviewRow>(&sql)
         .bind(review_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -790,9 +899,27 @@ mod tests {
     #[test]
     fn normalizes_recommendations() {
         assert_eq!(
-            allowed("accept", &["ACCEPT", "REJECT"], "recommendation").unwrap(),
+            allowed(
+                "accept",
+                &["ACCEPT", "REJECT"],
+                "recommendation",
+                "JOURNAL_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
             "ACCEPT"
         );
-        assert!(allowed("MAYBE", &["ACCEPT", "REJECT"], "recommendation").is_err());
+        assert!(
+            allowed(
+                "MAYBE",
+                &["ACCEPT", "REJECT"],
+                "recommendation",
+                "JOURNAL_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .is_err()
+        );
     }
 }

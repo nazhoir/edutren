@@ -1,7 +1,7 @@
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{StatusCode, header::CONTENT_TYPE},
     response::Response,
     routing::{get, post},
@@ -13,6 +13,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -138,23 +139,30 @@ pub async fn issue_document(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<DocumentRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<DocumentRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, DocumentRow>(
         r#"
         SELECT id, title, sha256_hex, verification_url, status, signed_at
         FROM m_sign.mod_sign_documents
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY signed_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (signed_at, id) < (SELECT signed_at, id FROM m_sign.mod_sign_documents WHERE id = $3))
+        ORDER BY signed_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create(
@@ -163,14 +171,17 @@ pub async fn create(
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<DocumentRow>>, AppError> {
     require_roles(&auth, HR_ROLES)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = issue_document(&state, &auth, &req.title, &req.content).await?;
     let row = sqlx::query_as::<_, DocumentRow>(
         r#"
         SELECT id, title, sha256_hex, verification_url, status, signed_at
-        FROM m_sign.mod_sign_documents WHERE id = $1
+        FROM m_sign.mod_sign_documents WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -277,8 +288,9 @@ struct PublicDocument {
 
 async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppError> {
     // Halaman verifikasi publik tidak punya tenant; baca dengan bypass RLS yang
-    // disengaja (T-020) dan hanya mengembalikan kolom non-rahasia.
+    // disengaja dan hanya mengembalikan kolom non-rahasia.
     let mut tx = edutren_core::db::begin_system_tx(&state.pool).await?;
+    // scope-lint: allow — verifikasi publik QR dokumen lintas tenant (transaksi sistem).
     sqlx::query_as::<_, PublicDocument>(
         r#"
         SELECT id, title, sha256_hex, pdf_sha256, status, signed_at, ip_address, revoked_at

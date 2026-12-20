@@ -1,4 +1,4 @@
-//! T-270/T-272/T-273: bootstrap aplikasi mobile.
+//! Bootstrap aplikasi mobile.
 //!
 //! Satu endpoint baca memberi aplikasi daftar fitur/layar yang berlaku untuk
 //! merek, peran, versi aplikasi, kanal, dan kapabilitas native perangkatnya;
@@ -35,13 +35,13 @@ use crate::{
     state::AppState,
 };
 
-/// Versi renderer SDUI yang dikenal server (T-271). Klien mengirim
+/// Versi renderer SDUI yang dikenal server. Klien mengirim
 /// `renderer_version` dan menolak manifest dengan versi yang tidak dikenal.
 pub const RENDERER_VERSION: u32 = 1;
-/// T-275: TTL cache manifest/ETag di klien (detik).
+/// TTL cache manifest/ETag di klien (detik).
 pub const MANIFEST_TTL_SECONDS: u64 = 300;
 
-/// Manifest layar server-driven (T-271/T-274). Satu berkas JSON berisi seluruh
+/// Manifest layar server-driven. Satu berkas JSON berisi seluruh
 /// layar yang dapat ditambah tanpa rilis toko; bootstrap memfilter berdasarkan
 /// fitur yang diizinkan lalu menandatanganinya sebagai JWS.
 const SCREEN_MANIFEST: &str = include_str!("mobile_manifest.json");
@@ -774,7 +774,7 @@ pub async fn bootstrap(
         update,
     };
     // ETag menutup seluruh isi kecuali server_time; 304 menghindari kirim ulang
-    // manifest/kebijakan yang tidak berubah (T-275).
+    // manifest/kebijakan yang tidak berubah.
     let digest = Sha256::digest(
         serde_json::to_vec(&dto)
             .map_err(|_| AppError::Internal("gagal menyusun ETag bootstrap.".to_string()))?,

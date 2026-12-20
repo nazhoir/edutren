@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::paths::AgentPaths;
 
 pub const HELP: &str = "\
-edutren-agent — daemon root operasi modul Edutren (T-304)
+edutren-agent — daemon root operasi modul Edutren
 
 Pemakaian:
   edutren-agent --public-key <hex> --allowed-uid <uid> [opsi]

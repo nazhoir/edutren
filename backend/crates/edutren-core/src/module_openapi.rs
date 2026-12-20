@@ -1,4 +1,4 @@
-//! OpenAPI gabungan inti + modul yang terpasang (T-202).
+//! OpenAPI gabungan inti + modul yang terpasang.
 //!
 //! Modul tidak memakai anotasi `utoipa`, jadi kontraknya dibangkitkan dari kode
 //! oleh `tools/analysis/gen_module_openapi.py` (per operasi: path, metode,

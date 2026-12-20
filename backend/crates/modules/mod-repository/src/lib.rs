@@ -10,7 +10,9 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -26,46 +28,72 @@ pub fn router() -> Router<AppState> {
 }
 
 pub fn public_router() -> Router<AppState> {
-    Router::new().route("/repository/oai", get(oai))
+    Router::new()
+        .route("/repository/oai", get(oai))
+        .route("/repository/items", get(public_items))
 }
 
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-PT-02"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
+#[derive(Debug, Deserialize)]
+pub struct PublicItemsQuery {
+    pub host: String,
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct PublicItem {
+    pub id: Uuid,
+    pub item_type: String,
+    pub title: String,
+    pub authors: String,
+    pub abstract_text: Option<String>,
+    pub keywords: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Katalog repositori untuk halaman publik `/repository` (Fase 4): hanya item
+/// `PUBLISHED` milik ruang kerja Host yang mengaktifkan modul `repository`.
+pub async fn public_items(
+    State(state): State<AppState>,
+    Query(query): Query<PublicItemsQuery>,
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<PublicItem>>, AppError> {
+    let tenant = edutren_core::public_site::tenant_for_host(
+        &state,
+        query.host.trim(),
+        edutren_shared::ModuleCode::Repository,
     )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| invalid(field, "REPO_VALUE_INVALID", "Nilai tidak dikenal.", value))
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "REPO_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
+    .await?;
+    let needle = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| format!("%{}%", q.chars().take(100).collect::<String>()));
+    let limit = page.clamped_limit();
+    let items = sqlx::query_as::<_, PublicItem>(
+        "SELECT id, item_type, title, authors, abstract AS abstract_text, keywords, created_at
+         FROM m_repository.repo_items
+         WHERE scope_type = $1 AND scope_id = $2 AND status = 'PUBLISHED'
+           AND ($3::text IS NULL OR title ILIKE $3 OR authors ILIKE $3
+                OR COALESCE(keywords, '') ILIKE $3)
+           AND ($4::uuid IS NULL OR (created_at, id) < (
+                SELECT created_at, id FROM m_repository.repo_items WHERE id = $4))
+         ORDER BY created_at DESC, id DESC
+         LIMIT $5",
+    )
+    .bind(tenant.scope_type.as_str())
+    .bind(tenant.scope_id)
+    .bind(needle)
+    .bind(page.cursor)
+    .bind(limit + 1)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
+        items,
+        limit,
+        |row| row.id,
+    )))
 }
 
 async fn fetch_item(
@@ -145,7 +173,8 @@ pub async fn list_items(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<ItemQuery>,
-) -> Result<Json<ApiResponse<Vec<ItemRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ItemRow>>, AppError> {
     require_read_permission(
         &auth,
         &[Permission::AcademicRead, Permission::ContentPublish],
@@ -156,6 +185,9 @@ pub async fn list_items(
             value,
             &["SKRIPSI", "TESIS", "DISERTASI", "RISALAH", "KKN"],
             "item_type",
+            "REPO_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
         )?),
         None => None,
     };
@@ -164,25 +196,34 @@ pub async fn list_items(
             value,
             &["DRAFT", "PUBLISHED", "WITHDRAWN"],
             "status",
+            "REPO_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
         )?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {ITEM_COLUMNS} FROM m_repository.repo_items
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::text IS NULL OR item_type = $3)
            AND ($4::text IS NULL OR status = $4)
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_repository.repo_items WHERE id = $5))
+        ORDER BY created_at DESC, id DESC LIMIT $6"
     );
     let rows = sqlx::query_as::<_, ItemRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(item_type)
         .bind(status)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn get_item(
@@ -211,11 +252,15 @@ pub async fn create_item(
         &req.item_type,
         &["SKRIPSI", "TESIS", "DISERTASI", "RISALAH", "KKN"],
         "item_type",
+        "REPO_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
             "REPO_TITLE_INVALID",
+            Some("FR-PT-02"),
             "Judul wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
@@ -224,6 +269,7 @@ pub async fn create_item(
         invalid(
             "authors",
             "REPO_AUTHORS_INVALID",
+            Some("FR-PT-02"),
             "Penulis wajib diisi, maksimal 300 karakter.",
             &req.authors,
         )
@@ -297,7 +343,14 @@ pub async fn set_item_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<ItemRow>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
-    let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "WITHDRAWN"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "PUBLISHED", "WITHDRAWN"],
+        "status",
+        "REPO_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_repository.repo_items SET status = $1
@@ -334,6 +387,9 @@ pub async fn ingest_thesis(
             value,
             &["SKRIPSI", "TESIS", "DISERTASI", "RISALAH", "KKN"],
             "item_type",
+            "REPO_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
         )?,
         None => "SKRIPSI",
     };
@@ -406,27 +462,34 @@ pub async fn list_files(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(item_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<FileRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<FileRow>>, AppError> {
     require_read_permission(
         &auth,
         &[Permission::AcademicRead, Permission::ContentPublish],
     )?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, FileRow>(
         r#"
         SELECT id, item_id, chapter, file_key, access_level, embargo_until, created_at
         FROM m_repository.repo_item_files
         WHERE item_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY chapter LIMIT 100
+        AND ($4::uuid IS NULL OR (chapter, id) > (SELECT chapter, id FROM m_repository.repo_item_files WHERE id = $4))
+        ORDER BY chapter, id LIMIT $5
         "#,
     )
     .bind(item_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_file(
@@ -440,6 +503,7 @@ pub async fn create_file(
         invalid(
             "chapter",
             "REPO_CHAPTER_INVALID",
+            Some("FR-PT-02"),
             "Bab wajib diisi, maksimal 20 karakter.",
             &req.chapter,
         )
@@ -448,21 +512,30 @@ pub async fn create_file(
         invalid(
             "file_key",
             "REPO_FILE_INVALID",
+            Some("FR-PT-02"),
             "file_key wajib diisi, maksimal 300 karakter.",
             &req.file_key,
         )
     })?;
     let access_level = match req.access_level.as_deref() {
-        Some(value) => allowed(value, &["PUBLIC", "CAMPUS", "EMBARGOED"], "access_level")?,
+        Some(value) => allowed(
+            value,
+            &["PUBLIC", "CAMPUS", "EMBARGOED"],
+            "access_level",
+            "REPO_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?,
         None => "CAMPUS",
     };
     let embargo_until = match (access_level, req.embargo_until.as_deref()) {
         ("EMBARGOED", Some(value)) => {
-            let date = parse_date(value, "embargo_until")?;
+            let date = parse_date(value, "embargo_until", "REPO_DATE_INVALID", None)?;
             if date <= Utc::now().date_naive() {
                 return Err(invalid(
                     "embargo_until",
                     "REPO_EMBARGO_INVALID",
+                    Some("FR-PT-02"),
                     "embargo_until harus di masa depan.",
                     value,
                 ));
@@ -473,6 +546,7 @@ pub async fn create_file(
             return Err(invalid(
                 "embargo_until",
                 "REPO_EMBARGO_REQUIRED",
+                Some("FR-PT-02"),
                 "Akses EMBARGOED wajib menyertakan embargo_until.",
                 "",
             ));
@@ -481,6 +555,7 @@ pub async fn create_file(
             return Err(invalid(
                 "embargo_until",
                 "REPO_EMBARGO_UNEXPECTED",
+                Some("FR-PT-02"),
                 "embargo_until hanya untuk akses EMBARGOED.",
                 "",
             ));
@@ -510,10 +585,12 @@ pub async fn create_file(
     let row = sqlx::query_as::<_, FileRow>(
         r#"
         SELECT id, item_id, chapter, file_key, access_level, embargo_until, created_at
-        FROM m_repository.repo_item_files WHERE id = $1
+        FROM m_repository.repo_item_files WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -523,7 +600,12 @@ pub async fn create_file(
 pub struct OaiQuery {
     pub verb: Option<String>,
     pub metadata_prefix: Option<String>,
+    #[serde(rename = "resumptionToken")]
+    pub resumption_token: Option<String>,
 }
+
+/// Ukuran halaman ListRecords (OAI-PMH memakai resumptionToken untuk halaman berikutnya).
+const OAI_PAGE_SIZE: i64 = 100;
 
 fn xml_escape(value: &str) -> String {
     value
@@ -553,16 +635,44 @@ pub async fn oai(
                 return Err(invalid(
                     "metadataPrefix",
                     "REPO_OAI_PREFIX",
+                    Some("FR-PT-02"),
                     "metadataPrefix harus oai_dc.",
                     prefix,
                 ));
             }
-            let rows = sqlx::query_as::<_, ItemRow>(&format!(
+            let cursor = match query.resumption_token.as_deref() {
+                None => None,
+                Some(token) => Some(Uuid::parse_str(token).map_err(|_| {
+                    invalid(
+                        "resumptionToken",
+                        "REPO_OAI_TOKEN",
+                        Some("FR-PT-02"),
+                        "resumptionToken tidak valid.",
+                        token,
+                    )
+                })?),
+            };
+            let mut rows = sqlx::query_as::<_, ItemRow>(&format!(
                 "SELECT {ITEM_COLUMNS} FROM m_repository.repo_items
-                 WHERE status = 'PUBLISHED' ORDER BY created_at DESC LIMIT 100"
+                 WHERE status = 'PUBLISHED'
+                   AND ($1::uuid IS NULL OR (created_at, id) < (
+                        SELECT created_at, id FROM m_repository.repo_items WHERE id = $1))
+                 ORDER BY created_at DESC, id DESC LIMIT $2"
             ))
+            .bind(cursor)
+            .bind(OAI_PAGE_SIZE + 1)
             .fetch_all(&state.pool)
             .await?;
+            let next = if rows.len() as i64 > OAI_PAGE_SIZE {
+                rows.truncate(OAI_PAGE_SIZE as usize);
+                rows.last().map(|row| row.id)
+            } else {
+                None
+            };
+            let token = match next {
+                Some(id) => format!("<resumptionToken>{id}</resumptionToken>"),
+                None => "<resumptionToken/>".to_string(),
+            };
             let mut records = String::new();
             for row in rows {
                 let dc = &row.dc_metadata;
@@ -591,12 +701,13 @@ pub async fn oai(
                     field("dc:type"),
                 ));
             }
-            format!("<ListRecords>{records}</ListRecords>")
+            format!("<ListRecords>{records}{token}</ListRecords>")
         }
         other => {
             return Err(invalid(
                 "verb",
                 "REPO_OAI_VERB",
+                Some("FR-PT-02"),
                 "verb harus Identify atau ListRecords.",
                 other,
             ));

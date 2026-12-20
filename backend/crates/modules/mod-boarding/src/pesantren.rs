@@ -1,7 +1,11 @@
 //! ACT-19: fitur penuh pesantren (`pst_halaqahs`, `pst_kitabs`, `pst_prayer_attendance`,
 //! `pst_violations`, `pst_visits`, `pst_room_inspections`).
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
@@ -9,7 +13,7 @@ use edutren_core::{
     permissions::{Permission, require_permission},
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -185,20 +189,28 @@ async fn create_kitab(
 async fn list_violations(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ViolationRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ViolationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ViolationRow>(
         "SELECT id, student_id, occurred_on, category, description, points, status FROM m_boarding.pst_violations
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY occurred_on DESC LIMIT 200",
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR (occurred_on, id) < (SELECT occurred_on, id FROM m_boarding.pst_violations WHERE id = $3))
+         ORDER BY occurred_on DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_violation(
@@ -231,20 +243,28 @@ async fn create_violation(
 async fn list_visits(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<VisitRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<VisitRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, VisitRow>(
         "SELECT id, student_id, visitor_name, visit_date, slot_label, status FROM m_boarding.pst_visits
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY visit_date DESC LIMIT 200",
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR (visit_date, id) < (SELECT visit_date, id FROM m_boarding.pst_visits WHERE id = $3))
+         ORDER BY visit_date DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_visit(

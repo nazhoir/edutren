@@ -1,7 +1,7 @@
-//! Paket modul per jenis lembaga (T-282).
+//! Paket modul per jenis lembaga.
 //!
 //! Saran paket saat onboarding: daftar modul yang lazim untuk kategori lembaga.
-//! Pemasangan tetap melewati resolver dependensi dan mesin kecocokan (T-211),
+//! Pemasangan tetap melewati resolver dependensi dan mesin kecocokan,
 //! jadi modul yang tidak berlaku otomatis dilewati.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

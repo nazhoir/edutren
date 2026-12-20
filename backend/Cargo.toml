@@ -38,14 +38,16 @@ members = [
     "crates/modules/mod-payroll",
     "crates/modules/mod-recruitment",
     "crates/modules/mod-appraisals",
-    "crates/modules/mod-federation",
+    "crates/modules/mod-evote",
     "services/pos-hardware-bridge",
     "services/cbt-lan-node",
     "services/face-recognition",
     "services/neofeeder-bridge",
     "bins/edutren-server",
     "bins/edutren-agent",
+    "bins/edutren-license",
     "tests/authz",
+    "tests/license-contract",
     "tests/tenant",
 ]
 

@@ -1,12 +1,13 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid};
+use edutren_shared::{ApiResponse, AppError, FieldError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -31,7 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/sessions/{id}/proctor-report", post(proctor_report))
 }
 
-/// Rute peserta (konteks siswa). Identitas siswa selalu dari token (T-050).
+/// Rute peserta (konteks siswa). Identitas siswa selalu dari token.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/sessions/{id}/attempts", post(start_attempt))
@@ -49,34 +50,6 @@ const QUESTION_TYPES: &[&str] = &[
     "ESSAY",
 ];
 
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-EDU-08"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| invalid(field, "CBT_VALUE_INVALID", "Nilai tidak dikenal.", value))
-}
-
 fn parse_ts(value: &str, field: &'static str) -> Result<DateTime<Utc>, AppError> {
     DateTime::parse_from_rfc3339(value.trim())
         .map(|ts| ts.with_timezone(&Utc))
@@ -84,6 +57,7 @@ fn parse_ts(value: &str, field: &'static str) -> Result<DateTime<Utc>, AppError>
             invalid(
                 field,
                 "CBT_TIMESTAMP_INVALID",
+                Some("FR-EDU-08"),
                 "Waktu harus RFC 3339, mis. 2026-07-10T08:00:00+07:00.",
                 value,
             )
@@ -100,29 +74,12 @@ fn parse_json_object(
         return Err(invalid(
             field,
             "CBT_JSON_INVALID",
+            Some("FR-EDU-08"),
             "Nilai harus objek atau array JSON.",
             &value.to_string(),
         ));
     }
     Ok(value)
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -145,23 +102,33 @@ pub struct BankRow {
 pub async fn list_banks(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BankRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BankRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    // Keyset pada (nama, id): posisi dicari dari baris cursor, jadi cursor cukup berupa UUID.
     let rows = sqlx::query_as::<_, BankRow>(
         r#"
         SELECT id, name, subject, shared_with_foundation, created_at
         FROM m_cbt.cbt_question_banks
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY name LIMIT 200
+          AND ($3::uuid IS NULL OR (name, id) > (
+                SELECT name, id FROM m_cbt.cbt_question_banks WHERE id = $3))
+        ORDER BY name, id
+        LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_bank(
@@ -174,6 +141,7 @@ pub async fn create_bank(
         invalid(
             "name",
             "CBT_BANK_NAME_INVALID",
+            Some("FR-EDU-08"),
             "Nama bank soal wajib, maks 80 karakter.",
             &req.name,
         )
@@ -182,6 +150,7 @@ pub async fn create_bank(
         invalid(
             "subject",
             "CBT_SUBJECT_INVALID",
+            Some("FR-EDU-08"),
             "Mapel wajib, maks 80 karakter.",
             &req.subject,
         )
@@ -212,9 +181,11 @@ pub async fn create_bank(
         ));
     }
     let row = sqlx::query_as::<_, BankRow>(
-        "SELECT id, name, subject, shared_with_foundation, created_at FROM m_cbt.cbt_question_banks WHERE id = $1",
+        "SELECT id, name, subject, shared_with_foundation, created_at FROM m_cbt.cbt_question_banks WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -243,28 +214,35 @@ pub struct QuestionRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Soal lengkap dengan `answer_key` hanya untuk penyusun (T-050).
+/// Soal lengkap dengan `answer_key` hanya untuk penyusun.
 pub async fn list_questions(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(bank_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<QuestionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<QuestionRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, QuestionRow>(
         r#"
         SELECT id, bank_id, question_type, prompt, options, answer_key, media_key, created_at
         FROM m_cbt.cbt_questions
         WHERE bank_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY created_at LIMIT 500
+        AND ($4::uuid IS NULL OR (created_at, id) > (SELECT created_at, id FROM m_cbt.cbt_questions WHERE id = $4))
+        ORDER BY created_at, id LIMIT $5
         "#,
     )
     .bind(bank_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_question(
@@ -274,11 +252,19 @@ pub async fn create_question(
     Json(req): Json<CreateQuestionRequest>,
 ) -> Result<Json<ApiResponse<QuestionRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let question_type = allowed(&req.question_type, QUESTION_TYPES, "question_type")?;
+    let question_type = allowed(
+        &req.question_type,
+        QUESTION_TYPES,
+        "question_type",
+        "CBT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let prompt = clean_text(&req.prompt, 5000).ok_or_else(|| {
         invalid(
             "prompt",
             "CBT_PROMPT_INVALID",
+            Some("FR-EDU-08"),
             "Pertanyaan wajib, maks 5000 karakter.",
             &req.prompt,
         )
@@ -287,7 +273,7 @@ pub async fn create_question(
     let answer_key = parse_json_object(req.answer_key, "answer_key", serde_json::json!({}))?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_cbt.cbt_question_banks",
         bank_id,
         scope_type.as_str(),
@@ -322,10 +308,12 @@ pub async fn create_question(
     let row = sqlx::query_as::<_, QuestionRow>(
         r#"
         SELECT id, bank_id, question_type, prompt, options, answer_key, media_key, created_at
-        FROM m_cbt.cbt_questions WHERE id = $1
+        FROM m_cbt.cbt_questions WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -357,23 +345,30 @@ pub struct ExamRow {
 pub async fn list_exams(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ExamRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ExamRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ExamRow>(
         r#"
         SELECT id, bank_id, title, starts_at, ends_at, duration_minutes, mode, token, created_at
         FROM m_cbt.cbt_exams
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY starts_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (starts_at, id) < (SELECT starts_at, id FROM m_cbt.cbt_exams WHERE id = $3))
+        ORDER BY starts_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_exam(
@@ -386,6 +381,7 @@ pub async fn create_exam(
         invalid(
             "title",
             "CBT_TITLE_INVALID",
+            Some("FR-EDU-08"),
             "Judul ujian wajib, maks 120 karakter.",
             &req.title,
         )
@@ -396,6 +392,7 @@ pub async fn create_exam(
         return Err(invalid(
             "ends_at",
             "CBT_RANGE_INVALID",
+            Some("FR-EDU-08"),
             "ends_at harus setelah starts_at.",
             &req.ends_at,
         ));
@@ -404,17 +401,25 @@ pub async fn create_exam(
         return Err(invalid(
             "duration_minutes",
             "CBT_DURATION_INVALID",
+            Some("FR-EDU-08"),
             "duration_minutes harus 1-600.",
             &req.duration_minutes.to_string(),
         ));
     }
     let mode = match req.mode.as_deref() {
         None => "ONLINE",
-        Some(value) => allowed(value, &["ONLINE", "LAN_SYNC"], "mode")?,
+        Some(value) => allowed(
+            value,
+            &["ONLINE", "LAN_SYNC"],
+            "mode",
+            "CBT_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_cbt.cbt_question_banks",
         req.bank_id,
         scope_type.as_str(),
@@ -450,10 +455,12 @@ pub async fn create_exam(
     let row = sqlx::query_as::<_, ExamRow>(
         r#"
         SELECT id, bank_id, title, starts_at, ends_at, duration_minutes, mode, token, created_at
-        FROM m_cbt.cbt_exams WHERE id = $1
+        FROM m_cbt.cbt_exams WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -483,25 +490,32 @@ pub async fn list_all_sessions(
     State(state): State<AppState>,
     auth: AuthContext,
     axum::extract::Query(filter): axum::extract::Query<SessionFilter>,
-) -> Result<Json<ApiResponse<Vec<SessionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SessionRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
         FROM m_cbt.cbt_exam_sessions
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR exam_id = $3)
-        ORDER BY created_at DESC LIMIT 200
+        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_cbt.cbt_exam_sessions WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(filter.exam_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -513,24 +527,31 @@ pub async fn list_sessions(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(exam_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<SessionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SessionRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
         FROM m_cbt.cbt_exam_sessions
         WHERE exam_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY created_at LIMIT 200
+        AND ($4::uuid IS NULL OR (created_at, id) > (SELECT created_at, id FROM m_cbt.cbt_exam_sessions WHERE id = $4))
+        ORDER BY created_at, id LIMIT $5
         "#,
     )
     .bind(exam_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_session(
@@ -542,11 +563,18 @@ pub async fn create_session(
     require_permission(&auth, Permission::AcademicWrite)?;
     let mode = match req.mode.as_deref() {
         None => "ONLINE",
-        Some(value) => allowed(value, &["ONLINE", "LAN_SYNC"], "mode")?,
+        Some(value) => allowed(
+            value,
+            &["ONLINE", "LAN_SYNC"],
+            "mode",
+            "CBT_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_cbt.cbt_exams",
         exam_id,
         scope_type.as_str(),
@@ -560,7 +588,7 @@ pub async fn create_session(
         ));
     }
     if !in_scope(
-        &state,
+        &state.pool,
         "m_academic.edu_study_groups",
         req.study_group_id,
         scope_type.as_str(),
@@ -601,10 +629,12 @@ pub async fn create_session(
     let row = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
-        FROM m_cbt.cbt_exam_sessions WHERE id = $1
+        FROM m_cbt.cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -622,7 +652,14 @@ pub async fn set_session_status(
     Json(req): Json<SessionStatusRequest>,
 ) -> Result<Json<ApiResponse<SessionRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["SCHEDULED", "OPEN", "CLOSED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["SCHEDULED", "OPEN", "CLOSED"],
+        "status",
+        "CBT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_cbt.cbt_exam_sessions SET status = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
@@ -642,10 +679,12 @@ pub async fn set_session_status(
     let row = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, exam_id, study_group_id, room, mode, status, created_at
-        FROM m_cbt.cbt_exam_sessions WHERE id = $1
+        FROM m_cbt.cbt_exam_sessions WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(session_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -669,51 +708,67 @@ pub async fn list_attempts(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(session_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts
          WHERE session_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY started_at LIMIT 1000"
+         AND ($4::uuid IS NULL OR (started_at, id) > (SELECT started_at, id FROM m_cbt.cbt_student_attempts WHERE id = $4))
+        ORDER BY started_at, id LIMIT $5"
     );
     let rows = sqlx::query_as::<_, AttemptRow>(&sql)
         .bind(session_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 /// Semua percobaan ujian pada ruang kerja aktif (layar "Hasil ujian").
 pub async fn list_all_attempts(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY started_at DESC LIMIT 1000"
+         AND ($3::uuid IS NULL OR (started_at, id) < (SELECT started_at, id FROM m_cbt.cbt_student_attempts WHERE id = $3))
+        ORDER BY started_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, AttemptRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
-/// Percobaan ujian milik sendiri (siswa) atau anak (wali) pada token (T-050).
+/// Percobaan ujian milik sendiri (siswa) atau anak (wali) pada token.
 pub async fn portal_attempts(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AttemptRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let person = auth.current_person(&state.pool).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AttemptRow>(&format!(
         r#"
         SELECT a.id, a.session_id, a.student_id, a.started_at, a.submitted_at,
@@ -721,16 +776,22 @@ pub async fn portal_attempts(
         FROM m_cbt.cbt_student_attempts a
         WHERE a.scope_type = $1 AND a.scope_id = $2
           AND {}
-        ORDER BY a.started_at DESC LIMIT 200
+          AND ($4::uuid IS NULL OR (a.started_at, a.id) < (
+              SELECT started_at, id FROM m_cbt.cbt_student_attempts WHERE id = $4))
+        ORDER BY a.started_at DESC, a.id DESC LIMIT $5
         "#,
         edutren_core::portal_self::owned_person("a")
     ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(person)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn start_attempt(
@@ -799,9 +860,13 @@ pub async fn start_attempt(
             "Siswa sudah memulai percobaan untuk sesi ini.",
         ));
     }
-    let sql = format!("SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts WHERE id = $1");
+    let sql = format!(
+        "SELECT {ATTEMPT_COLUMNS} FROM m_cbt.cbt_student_attempts WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, AttemptRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -993,6 +1058,7 @@ pub async fn submit_attempt(
             return Err(invalid(
                 "answers",
                 "CBT_QUESTION_UNKNOWN",
+                Some("FR-EDU-08"),
                 "Jawaban menyebut soal yang bukan bagian ujian ini.",
                 &item.question_id.to_string(),
             ));
@@ -1001,6 +1067,7 @@ pub async fn submit_attempt(
             return Err(invalid(
                 "answers",
                 "CBT_ANSWER_DUPLICATE",
+                Some("FR-EDU-08"),
                 "Satu soal hanya boleh dijawab sekali.",
                 &item.question_id.to_string(),
             ));
@@ -1115,7 +1182,8 @@ pub async fn participant_questions(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(session_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<ParticipantQuestion>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<ParticipantQuestion>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let student_id = auth.current_student(&state.pool).await?;
@@ -1142,6 +1210,7 @@ pub async fn participant_questions(
             "Mulai percobaan pada sesi yang sedang dibuka terlebih dahulu.",
         ));
     };
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ParticipantQuestion>(
         r#"
         SELECT q.id, q.question_type, q.prompt, q.options, q.media_key
@@ -1149,17 +1218,26 @@ pub async fn participant_questions(
         JOIN m_cbt.cbt_exams e ON e.id = s.exam_id
         JOIN m_cbt.cbt_questions q ON q.bank_id = e.bank_id
         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
-        ORDER BY md5(q.id::text || $4::text)
-        LIMIT 500
+          AND ($6::uuid IS NULL OR (md5(q.id::text || $4::text), q.id) > (
+                SELECT md5(q2.id::text || $4::text), q2.id
+                FROM m_cbt.cbt_questions q2 WHERE q2.id = $6))
+        ORDER BY md5(q.id::text || $4::text), q.id
+        LIMIT $5
         "#,
     )
     .bind(session_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(attempt_id)
+    .bind(limit + 1)
+    .bind(page.cursor)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1179,6 +1257,7 @@ pub async fn log_anti_cheat(
         invalid(
             "event_type",
             "CBT_EVENT_INVALID",
+            Some("FR-EDU-08"),
             "event_type wajib, maks 40 karakter.",
             &req.event_type,
         )
@@ -1244,13 +1323,14 @@ pub async fn proctor_report(
         invalid(
             "notes",
             "CBT_NOTES_INVALID",
+            Some("FR-EDU-08"),
             "Catatan wajib, maks 4000 karakter.",
             &req.notes,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_cbt.cbt_exam_sessions",
         session_id,
         scope_type.as_str(),
@@ -1310,10 +1390,28 @@ mod tests {
     #[test]
     fn normalizes_allowed_values() {
         assert_eq!(
-            allowed("essay", QUESTION_TYPES, "question_type").unwrap(),
+            allowed(
+                "essay",
+                QUESTION_TYPES,
+                "question_type",
+                "CBT_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
             "ESSAY"
         );
-        assert!(allowed("HOTS", QUESTION_TYPES, "question_type").is_err());
+        assert!(
+            allowed(
+                "HOTS",
+                QUESTION_TYPES,
+                "question_type",
+                "CBT_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .is_err()
+        );
     }
 
     #[test]

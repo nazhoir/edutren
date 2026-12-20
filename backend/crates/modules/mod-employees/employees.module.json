@@ -56,12 +56,28 @@
     "migrations_dir": "../../migrations",
     "tables": [
       {
+        "name": "hr_employment_status_history",
+        "pii": "personal"
+      },
+      {
+        "name": "hr_employment_statuses",
+        "pii": "none"
+      },
+      {
+        "name": "hr_functional_roles",
+        "pii": "none"
+      },
+      {
         "name": "hr_position_assignments",
         "pii": "personal"
       },
       {
         "name": "hr_positions",
         "pii": "none"
+      },
+      {
+        "name": "hr_sk_documents",
+        "pii": "personal"
       },
       {
         "name": "hr_transfers",
@@ -126,6 +142,110 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Pegawai (GTK)"
+          },
+          "route": "/modules/employees",
+          "order": 0,
+          "icon": "users"
+        },
+        {
+          "id": "pegawai",
+          "label": {
+            "id": "Pegawai"
+          },
+          "route": "/modules/employees/employees",
+          "order": 1,
+          "permission": "employees.read"
+        },
+        {
+          "id": "lintas-lembaga",
+          "label": {
+            "id": "Penugasan lintas lembaga"
+          },
+          "route": "/modules/employees/cross-institution",
+          "order": 2,
+          "permission": "employees.read"
+        },
+        {
+          "id": "jabatan",
+          "label": {
+            "id": "Jabatan & tugas tambahan"
+          },
+          "route": "/modules/employees/positions",
+          "order": 3,
+          "permission": "employees.read"
+        },
+        {
+          "id": "penugasan-jabatan",
+          "label": {
+            "id": "Pemangku jabatan"
+          },
+          "route": "/modules/employees/position-assignments",
+          "order": 4,
+          "permission": "employees.read"
+        },
+        {
+          "id": "mutasi",
+          "label": {
+            "id": "Mutasi & tugas tambahan antar lembaga"
+          },
+          "route": "/modules/employees/transfers",
+          "order": 5,
+          "permission": "employees.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "pegawai",
+          "type": "list",
+          "route": "/modules/employees/employees",
+          "entity": "mod_employees",
+          "permission": "employees.read"
+        },
+        {
+          "id": "lintas-lembaga",
+          "type": "list",
+          "route": "/modules/employees/cross-institution",
+          "entity": "mod_employees",
+          "permission": "employees.read"
+        },
+        {
+          "id": "jabatan",
+          "type": "list",
+          "route": "/modules/employees/positions",
+          "entity": "hr_positions",
+          "permission": "employees.read"
+        },
+        {
+          "id": "penugasan-jabatan",
+          "type": "list",
+          "route": "/modules/employees/position-assignments",
+          "entity": "hr_position_assignments",
+          "permission": "employees.read"
+        },
+        {
+          "id": "mutasi",
+          "type": "list",
+          "route": "/modules/employees/transfers",
+          "entity": "hr_transfers",
+          "permission": "employees.read"
+        },
+        {
+          "id": "pendidikan",
+          "type": "list",
+          "route": "/modules/employees/education",
+          "entity": "mod_employee_educations",
+          "permission": "employees.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

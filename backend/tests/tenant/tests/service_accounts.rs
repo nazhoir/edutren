@@ -1,5 +1,7 @@
-//! T-244: akun layanan + API key — hash tersimpan, izin mengikuti peran non-admin,
+//! Akun layanan + API key — hash tersimpan, izin mengikuti peran non-admin,
 //! rotasi dan pencabutan langsung berlaku. Dilewati tanpa `DATABASE_URL`.
+mod common;
+
 use axum::{
     Router,
     body::Body,
@@ -40,10 +42,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -117,6 +116,7 @@ async fn fixture() -> Option<Fixture> {
             role_code: Some(role.to_string()),
             is_superadmin: false,
             token_version: 0,
+            permissions: None,
             exp: 4_000_000_000,
             iat: 0,
         };
@@ -193,8 +193,13 @@ async fn call(
     )
 }
 
+/// Tabel kunci/tugas/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
+/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(fx) = fixture().await else {
         return;
     };
@@ -223,12 +228,14 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
     assert!(created["data"]["account"]["key_prefix"].as_str().is_some());
 
     // Hanya hash yang tersimpan — kunci mentah tidak ada di database.
-    let stored: Vec<String> =
+    let stored: Vec<String> = tenant::scope(
+        bypass(),
         sqlx::query_scalar("SELECT key_hash FROM core_api_keys WHERE service_account_id = $1")
             .bind(Uuid::parse_str(&account_id).expect("uuid"))
-            .fetch_all(&fx.pool)
-            .await
-            .expect("hash tersimpan");
+            .fetch_all(&fx.pool),
+    )
+    .await
+    .expect("hash tersimpan");
     assert_eq!(stored.len(), 1);
     assert_ne!(stored[0], raw, "yang disimpan harus hash, bukan kunci");
 
@@ -245,7 +252,7 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0]["key_prefix"].as_str().is_some());
 
-    // Peran ber-izin admin ditolak (T-244: tanpa hak admin).
+    // Peran ber-izin admin ditolak (tanpa hak admin).
     let (status, denied) = call(
         &app,
         Some(&fx.admin_token),
@@ -294,6 +301,7 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(fx) = fixture().await else {
         return;
     };
@@ -389,6 +397,7 @@ async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kunci_kedaluwarsa_ditolak() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(fx) = fixture().await else {
         return;
     };
@@ -406,10 +415,13 @@ async fn kunci_kedaluwarsa_ditolak() {
         .as_str()
         .expect("kunci")
         .to_string();
-    sqlx::query("UPDATE core_api_keys SET expires_at = NOW() - INTERVAL '1 minute'")
-        .execute(&fx.pool)
-        .await
-        .expect("kedaluwarsakan");
+    tenant::scope(
+        bypass(),
+        sqlx::query("UPDATE core_api_keys SET expires_at = NOW() - INTERVAL '1 minute'")
+            .execute(&fx.pool),
+    )
+    .await
+    .expect("kedaluwarsakan");
     let (status, denied) = call(&app, Some(&key), "GET", "/whoami", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "kedaluwarsa: {denied}");
     assert_eq!(denied["error"]["code"], "API_KEY_INVALID");

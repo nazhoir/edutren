@@ -138,6 +138,29 @@ pub fn role_is_available(code: &str, active: &HashSet<ModuleCode>) -> bool {
         .is_some_and(|spec| spec.module.is_none_or(|module| active.contains(&module)))
 }
 
+/// Peran inti (tanpa modul) yang boleh ditugaskan pada jenis ruang kerja tertentu.
+///
+/// `/users` hanya menawarkan peran inti + peran kustom: peran milik modul
+/// (mis. Guru, Staf Tata Usaha, Keuangan) ditugaskan dari layar modulnya agar
+/// katalog pengguna tidak membingungkan dan tidak menimpa aturan modul.
+pub fn core_roles_for_scope(scope_type: &str) -> Vec<RoleSpec> {
+    ROLE_SPECS
+        .iter()
+        .copied()
+        .filter(|spec| spec.module.is_none() && core_role_scope_matches(spec.code, scope_type))
+        .collect()
+}
+
+/// Peran inti dibatasi ke ruang kerja yang sama jenisnya: peran Yayasan tidak
+/// boleh ditugaskan pada ruang kerja lembaga, dan sebaliknya.
+fn core_role_scope_matches(code: &str, scope_type: &str) -> bool {
+    match code {
+        "FOUNDATION_ADMIN" => scope_type.eq_ignore_ascii_case("FOUNDATION"),
+        "INSTITUTION_ADMIN" => scope_type.eq_ignore_ascii_case("INSTITUTION"),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,5 +186,20 @@ mod tests {
         for spec in ROLE_SPECS {
             assert!(seen.insert(spec.code), "duplikat {}", spec.code);
         }
+    }
+
+    #[test]
+    fn core_roles_follow_workspace_scope() {
+        let foundation: Vec<&str> = core_roles_for_scope("FOUNDATION")
+            .iter()
+            .map(|r| r.code)
+            .collect();
+        assert_eq!(foundation, vec!["FOUNDATION_ADMIN"]);
+        let institution: Vec<&str> = core_roles_for_scope("INSTITUTION")
+            .iter()
+            .map(|r| r.code)
+            .collect();
+        assert_eq!(institution, vec!["INSTITUTION_ADMIN"]);
+        assert!(core_roles_for_scope("").is_empty());
     }
 }

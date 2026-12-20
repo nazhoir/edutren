@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Kesiswaan & E-Vote API",
+    "title": "Kesiswaan API",
     "version": "0.1.0",
-    "description": "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim"
+    "description": "Poin, SP, ekstrakurikuler/SKPI, & OSIS/OPPM/BEM"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "student_affairs",
-      "description": "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim"
+      "description": "Poin, SP, ekstrakurikuler/SKPI, & OSIS/OPPM/BEM"
     }
   ],
   "paths": {
@@ -49,66 +49,6 @@
           }
         },
         "x-edutren-permission": "student_affairs.portal",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/portal/student_affairs/evote/elections": {
-      "get": {
-        "operationId": "get_student_affairs_portal_elections",
-        "summary": "portal elections",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.self_service",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/portal/student_affairs/evote/elections/{id}/ballots": {
-      "post": {
-        "operationId": "post_student_affairs_cast_ballot",
-        "summary": "cast ballot",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.self_service",
         "security": [
           {
             "bearer_auth": []
@@ -148,154 +88,6 @@
       "post": {
         "operationId": "post_student_affairs_create_points",
         "summary": "create points",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/student_affairs/evote/elections": {
-      "get": {
-        "operationId": "get_student_affairs_list_elections",
-        "summary": "list elections",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_student_affairs_create_election",
-        "summary": "create election",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/student_affairs/evote/elections/{id}/results": {
-      "get": {
-        "operationId": "get_student_affairs_results",
-        "summary": "results",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/student_affairs/evote/elections/{id}/status": {
-      "post": {
-        "operationId": "post_student_affairs_set_election_status",
-        "summary": "set election status",
-        "tags": [
-          "student_affairs"
-        ],
-        "x-edutren-module": "student_affairs",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "student_affairs.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/student_affairs/evote/elections/{id}/voters": {
-      "post": {
-        "operationId": "post_student_affairs_add_voter",
-        "summary": "add voter",
         "tags": [
           "student_affairs"
         ],

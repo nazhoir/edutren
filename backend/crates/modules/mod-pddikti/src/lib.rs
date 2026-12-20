@@ -12,7 +12,9 @@ use axum::{
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, invalid};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -41,41 +43,6 @@ const ENTITIES: &[&str] = &[
     "EMIS_PEGAWAI",
     "EMIS_ROMBEL",
 ];
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-PT-01"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| {
-            invalid(
-                field,
-                "PDDIKTI_VALUE_INVALID",
-                "Nilai tidak dikenal.",
-                value,
-            )
-        })
-}
 
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -261,33 +228,44 @@ pub async fn create_config(
     Json(req): Json<CreateConfigRequest>,
 ) -> Result<Json<ApiResponse<ConfigRow>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    let entity = allowed(&req.entity, ENTITIES, "entity")?;
+    let entity = allowed(
+        &req.entity,
+        ENTITIES,
+        "entity",
+        "PDDIKTI_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let endpoint_url = clean_text(&req.endpoint_url, 300).ok_or_else(|| {
         invalid(
             "endpoint_url",
             "PDDIKTI_URL_INVALID",
+            Some("FR-PT-01"),
             "Endpoint wajib diisi, maksimal 300 karakter.",
             &req.endpoint_url,
         )
     })?;
-    if !endpoint_url.starts_with("https://") {
-        return Err(invalid(
-            "endpoint_url",
-            "PDDIKTI_URL_INVALID",
-            "Endpoint wajib memakai https://.",
-            &endpoint_url,
-        ));
-    }
+    // SSRF guard (F1.10): HTTPS, no credentials, no internal IP literal; DNS is
+    // re-checked and pinned on every dispatch.
+    edutren_core::outbound::check_url_shape(&endpoint_url)?;
     let token = clean_text(&req.bridge_token, 400).ok_or_else(|| {
         invalid(
             "bridge_token",
             "PDDIKTI_TOKEN_INVALID",
+            Some("FR-PT-01"),
             "Token bridge wajib diisi.",
             &req.bridge_token,
         )
     })?;
     let feeder_mode = match req.feeder_mode.as_deref() {
-        Some(value) => allowed(value, &["NEO_FEEDER", "EMIS_PENDIS"], "feeder_mode")?,
+        Some(value) => allowed(
+            value,
+            &["NEO_FEEDER", "EMIS_PENDIS"],
+            "feeder_mode",
+            "PDDIKTI_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?,
         None => "NEO_FEEDER",
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -318,10 +296,12 @@ pub async fn create_config(
         ));
     }
     let sql = format!(
-        "SELECT {CONFIG_COLUMNS} FROM m_pddikti_connector.pddikti_sync_configs WHERE id = $1"
+        "SELECT {CONFIG_COLUMNS} FROM m_pddikti_connector.pddikti_sync_configs WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, ConfigRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -352,29 +332,43 @@ pub async fn list_mappings(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<EntityQuery>,
-) -> Result<Json<ApiResponse<Vec<MappingRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<MappingRow>>, AppError> {
     require_read_permission(&auth, &[Permission::Manage])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let entity = match query.entity.as_deref() {
-        Some(value) => Some(allowed(value, ENTITIES, "entity")?),
+        Some(value) => Some(allowed(
+            value,
+            ENTITIES,
+            "entity",
+            "PDDIKTI_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?),
         None => None,
     };
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, MappingRow>(
         r#"
         SELECT id, entity, local_uuid, pddikti_uuid, created_at
         FROM m_pddikti_connector.pddikti_entity_mappings
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::text IS NULL OR entity = $3)
-        ORDER BY created_at DESC LIMIT 1000
+        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_pddikti_connector.pddikti_entity_mappings WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(entity)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_mapping(
@@ -383,11 +377,19 @@ pub async fn create_mapping(
     Json(req): Json<CreateMappingRequest>,
 ) -> Result<Json<ApiResponse<MappingRow>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    let entity = allowed(&req.entity, ENTITIES, "entity")?;
+    let entity = allowed(
+        &req.entity,
+        ENTITIES,
+        "entity",
+        "PDDIKTI_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let pddikti_uuid = clean_text(&req.pddikti_uuid, 64).ok_or_else(|| {
         invalid(
             "pddikti_uuid",
             "PDDIKTI_UUID_INVALID",
+            Some("FR-PT-01"),
             "UUID PDDIKTI wajib diisi, maksimal 64 karakter.",
             &req.pddikti_uuid,
         )
@@ -420,10 +422,12 @@ pub async fn create_mapping(
     let row = sqlx::query_as::<_, MappingRow>(
         r#"
         SELECT id, entity, local_uuid, pddikti_uuid, created_at
-        FROM m_pddikti_connector.pddikti_entity_mappings WHERE id = $1
+        FROM m_pddikti_connector.pddikti_entity_mappings WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -463,23 +467,30 @@ pub async fn list_jobs(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<JobQuery>,
-) -> Result<Json<ApiResponse<Vec<JobRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<JobRow>>, AppError> {
     require_read_permission(&auth, &[Permission::Manage])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR config_id = $3)
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_pddikti_connector.pddikti_sync_jobs WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5"
     );
     let rows = sqlx::query_as::<_, JobRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.config_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn get_job(
@@ -512,17 +523,19 @@ pub async fn get_job(
 const DISPATCH_ATTEMPTS: u32 = 3;
 
 async fn push_rows(endpoint: &str, token: &str, body: &Value) -> (u32, Option<String>) {
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-    {
+    let target = match edutren_core::outbound::resolve_public_https(endpoint).await {
+        Ok(target) => target,
+        Err(err) => return (0, Some(err.to_string())),
+    };
+    let client = match target.client(std::time::Duration::from_secs(15)) {
         Ok(client) => client,
         Err(err) => return (0, Some(err.to_string())),
     };
+    let endpoint = target.url.clone();
     let mut last = String::new();
     for attempt in 1..=DISPATCH_ATTEMPTS {
         match client
-            .post(endpoint)
+            .post(endpoint.clone())
             .bearer_auth(token)
             .json(body)
             .send()
@@ -669,10 +682,13 @@ async fn insert_job(
     .bind(Value::Array(rows))
     .execute(&state.pool)
     .await?;
-    let sql =
-        format!("SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs WHERE id = $1");
+    let sql = format!(
+        "SELECT {JOB_COLUMNS} FROM m_pddikti_connector.pddikti_sync_jobs WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     Ok(sqlx::query_as::<_, JobRow>(&sql)
         .bind(id)
+        .bind(scope_type)
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?)
 }
@@ -698,11 +714,19 @@ pub async fn create_job(
     Json(req): Json<CreateJobRequest>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    let direction = allowed(&req.direction, &["PUSH", "PULL"], "direction")?;
+    let direction = allowed(
+        &req.direction,
+        &["PUSH", "PULL"],
+        "direction",
+        "PDDIKTI_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     if req.rows.is_empty() {
         return Err(invalid(
             "rows",
             "PDDIKTI_ROWS_EMPTY",
+            Some("FR-PT-01"),
             "Minimal satu baris data diperlukan.",
             "[]",
         ));
@@ -735,7 +759,14 @@ pub async fn create_job_csv(
     Json(req): Json<CsvJobRequest>,
 ) -> Result<Json<ApiResponse<JobRow>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    let direction = allowed(&req.direction, &["PUSH", "PULL"], "direction")?;
+    let direction = allowed(
+        &req.direction,
+        &["PUSH", "PULL"],
+        "direction",
+        "PDDIKTI_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = validate_job_scope(&state, &auth, req.config_id).await?;
     let (rows, errors) = match parse_csv(&req.csv) {
         Ok(rows) => {
@@ -760,6 +791,20 @@ pub async fn create_job_csv(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn dispatch_never_reaches_internal_addresses() {
+        for endpoint in [
+            "https://127.0.0.1/feeder",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/feeder",
+            "http://feeder.example.ac.id/",
+        ] {
+            let (attempts, error) = push_rows(endpoint, "token", &json!({})).await;
+            assert_eq!(attempts, 0, "{endpoint}");
+            assert!(error.is_some(), "{endpoint}");
+        }
+    }
 
     #[test]
     fn encrypts_and_decrypts_tokens() {

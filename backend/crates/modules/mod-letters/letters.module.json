@@ -33,11 +33,12 @@
     ]
   },
   "dependencies": {
-    "requires": [],
-    "recommends": [
+    "requires": [
       {
         "module": "sign"
-      },
+      }
+    ],
+    "recommends": [
       {
         "module": "approvals"
       }
@@ -122,6 +123,119 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Surat & Persuratan"
+          },
+          "route": "/modules/letters",
+          "order": 0,
+          "icon": "mail"
+        },
+        {
+          "id": "editor",
+          "label": {
+            "id": "Buat surat (editor)"
+          },
+          "route": "/modules/letters/editor",
+          "order": 1,
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "surat",
+          "label": {
+            "id": "Surat keluar"
+          },
+          "route": "/modules/letters/letters",
+          "order": 2,
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "templat",
+          "label": {
+            "id": "Templat surat"
+          },
+          "route": "/modules/letters/templates",
+          "order": 3,
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "ajuan",
+          "label": {
+            "id": "Ajuan surat"
+          },
+          "route": "/modules/letters/requests",
+          "order": 4,
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "surat-masuk",
+          "label": {
+            "id": "Surat masuk"
+          },
+          "route": "/modules/letters/incoming-letters",
+          "order": 5,
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "disposisi",
+          "label": {
+            "id": "Disposisi"
+          },
+          "route": "/modules/letters/dispositions",
+          "order": 6,
+          "permission": "letters.letter_process"
+        }
+      ],
+      "pages": [
+        {
+          "id": "editor",
+          "type": "list",
+          "route": "/modules/letters/editor",
+          "entity": "mod_letters",
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "surat",
+          "type": "list",
+          "route": "/modules/letters/letters",
+          "entity": "mod_letters",
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "templat",
+          "type": "list",
+          "route": "/modules/letters/templates",
+          "entity": "ltr_templates",
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "ajuan",
+          "type": "list",
+          "route": "/modules/letters/requests",
+          "entity": "ltr_requests",
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "surat-masuk",
+          "type": "list",
+          "route": "/modules/letters/incoming-letters",
+          "entity": "ltr_incoming",
+          "permission": "letters.letter_process"
+        },
+        {
+          "id": "disposisi",
+          "type": "list",
+          "route": "/modules/letters/dispositions",
+          "entity": "ltr_dispositions",
+          "permission": "letters.letter_process"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

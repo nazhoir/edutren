@@ -1,6 +1,8 @@
-//! T-222(c)/WP-5.3: port baca lintas modul menggantikan pembacaan tabel modul
+//! Port baca lintas modul menggantikan pembacaan tabel modul
 //! lain langsung. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
 //! tidak tersedia.
+
+mod common;
 
 use edutren_core::db::create_pg_pool;
 use edutren_core::people;
@@ -25,10 +27,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 

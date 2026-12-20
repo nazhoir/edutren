@@ -1,4 +1,4 @@
-//! Katalog modul bawaan dari manifest (T-210/T-245).
+//! Katalog modul bawaan dari manifest.
 //!
 //! `module_manifests.json` dibangkitkan `tools/analysis/gen_module_manifests.py`
 //! dari manifest tiap crate dan manifest modul platform. Isinya juga disalin ke
@@ -19,7 +19,7 @@ pub struct CatalogManifest {
     pub kind: String,
     pub publisher: String,
     pub category: String,
-    /// Tingkat kepercayaan 0/1/2 (T-297); `None` only for legacy manifests
+    /// Tingkat kepercayaan 0/1/2; `None` only for legacy manifests
     /// and rejected by `module_trust::validate`.
     #[serde(default)]
     pub trust_tier: Option<u8>,
@@ -31,12 +31,16 @@ pub struct CatalogManifest {
     pub applies_to: AppliesToManifest,
     pub runtime: Runtime,
     pub data: DataInfo,
-    /// Dataset berbagi antar ruang kerja (T-250, dokumen 09 §sharing).
+    /// Dataset berbagi antar ruang kerja (dokumen 09 §sharing).
     #[serde(default)]
     pub sharing: Option<SharingInfo>,
     /// Kebijakan copot/arsip (dokumen 09 §7): `archive`, `disable`, atau `purge`.
     #[serde(default)]
     pub uninstall: Option<UninstallInfo>,
+    /// Menu dan halaman web modul (`ui.web`); sumber menu untuk modul yang tidak
+    /// punya konfigurasi layar di web, mis. paket `.pmod` (audit 1797561512 K-A).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<UiInfo>,
 }
 
 /// `sharing` manifest: dataset yang boleh dibagikan modul ini.
@@ -66,7 +70,7 @@ pub struct UninstallInfo {
     pub protected_tables: Vec<String>,
 }
 
-/// `applies_to` manifest (dokumen 09) dalam bentuk siap dievaluasi T-211.
+/// `applies_to` manifest (dokumen 09) dalam bentuk siap dievaluasi.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct AppliesToManifest {
     #[serde(default)]
@@ -129,6 +133,88 @@ pub struct Localized {
     pub id: String,
 }
 
+/// `ui` manifest skema v1; hanya bagian web yang dipakai gateway.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct UiInfo {
+    #[serde(default)]
+    pub web: Option<WebUi>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct WebUi {
+    #[serde(default)]
+    pub menu: Vec<WebMenuItem>,
+    #[serde(default)]
+    pub pages: Vec<WebPage>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct WebMenuItem {
+    pub id: String,
+    pub label: Localized,
+    #[serde(default)]
+    pub icon: Option<String>,
+    pub route: String,
+    /// Kunci izin manifest (`<modul>.<aksi>`).
+    #[serde(default)]
+    pub permission: Option<String>,
+    #[serde(default)]
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct WebPage {
+    pub id: String,
+    /// `list`, `detail`, `form`, `dashboard`, `report`, atau `custom`.
+    #[serde(rename = "type")]
+    pub page_type: String,
+    /// Tabel milik modul yang ditampilkan halaman ini.
+    #[serde(default)]
+    pub entity: Option<String>,
+    pub route: String,
+    #[serde(default)]
+    pub permission: Option<String>,
+}
+
+impl CatalogManifest {
+    /// `ui.web` yang aman ditampilkan: rute wajib di bawah `/modules/<id>` dan
+    /// entitas wajib tabel milik modul ini. Paket pihak ketiga tidak dapat
+    /// menyisipkan tautan ke halaman inti atau membaca tabel modul lain lewat menu.
+    pub fn safe_web_ui(&self) -> WebUi {
+        let Some(web) = self.ui.as_ref().and_then(|ui| ui.web.as_ref()) else {
+            return WebUi::default();
+        };
+        let base = format!("/modules/{}", self.id);
+        let route_ok = |route: &str| {
+            (route == base || route.starts_with(&format!("{base}/")))
+                && route
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_'))
+        };
+        let owned: std::collections::HashSet<&str> =
+            self.data.tables.iter().map(|t| t.name.as_str()).collect();
+        let mut menu: Vec<WebMenuItem> = web
+            .menu
+            .iter()
+            .filter(|item| route_ok(&item.route))
+            .cloned()
+            .collect();
+        menu.sort_by_key(|item| item.order.unwrap_or(i64::MAX));
+        let pages = web
+            .pages
+            .iter()
+            .filter(|page| route_ok(&page.route))
+            .filter(|page| {
+                page.entity
+                    .as_deref()
+                    .is_none_or(|entity| owned.contains(entity))
+            })
+            .cloned()
+            .collect();
+        WebUi { menu, pages }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Dependencies {
     #[serde(default)]
@@ -172,10 +258,10 @@ pub struct Runtime {
     pub api_prefix: String,
     #[serde(default)]
     pub service: Option<String>,
-    /// Rute yang dilayani modul ini; sumber tabel rute gerbang (T-217).
+    /// Rute yang dilayani modul ini; sumber tabel rute gerbang.
     #[serde(default)]
     pub routes: Vec<RuntimeRoute>,
-    /// Aturan isolasi/data/sumber daya tingkat kepercayaan (T-297).
+    /// Aturan isolasi/data/sumber daya tingkat kepercayaan.
     #[serde(default)]
     pub isolation: Option<String>,
     #[serde(default)]
@@ -459,5 +545,65 @@ mod tests {
             .map(|service| (*service).to_string())
             .collect();
         assert_eq!(declared, expected);
+    }
+    /// Audit 1797561512 Fase 3: setiap modul domain bawaan membawa `ui.web`
+    /// (menu beranda + layar) dan semuanya lolos penyaring keamanan.
+    #[test]
+    fn builtin_domain_modules_declare_safe_web_ui() {
+        for manifest in builtin().iter().filter(|m| m.kind != "platform") {
+            let declared = manifest
+                .ui
+                .as_ref()
+                .and_then(|ui| ui.web.as_ref())
+                .unwrap_or_else(|| panic!("{} tanpa ui.web", manifest.id));
+            let safe = manifest.safe_web_ui();
+            assert_eq!(safe.menu.len(), declared.menu.len(), "menu {}", manifest.id);
+            assert_eq!(
+                safe.pages.len(),
+                declared.pages.len(),
+                "pages {}",
+                manifest.id
+            );
+            assert_eq!(
+                safe.menu.first().map(|item| item.route.clone()),
+                Some(format!("/modules/{}", manifest.id)),
+                "menu pertama = beranda {}",
+                manifest.id
+            );
+        }
+    }
+
+    #[test]
+    fn safe_web_ui_drops_foreign_routes_and_entities() {
+        let manifest: CatalogManifest = serde_json::from_value(serde_json::json!({
+            "id": "kantin",
+            "version": "0.1.0",
+            "kind": "domain",
+            "publisher": "pihak-ketiga",
+            "category": "operations",
+            "name": { "id": "Kantin" },
+            "summary": { "id": "Kantin" },
+            "runtime": { "model": "sidecar" },
+            "data": { "schema": "m_kantin", "tables": [{ "name": "kantin_menu" }] },
+            "ui": { "web": {
+                "menu": [
+                    { "id": "b", "label": { "id": "Menu" }, "route": "/modules/kantin/menu", "order": 2 },
+                    { "id": "a", "label": { "id": "Kantin" }, "route": "/modules/kantin", "order": 1 },
+                    { "id": "x", "label": { "id": "Pengguna" }, "route": "/users" },
+                    { "id": "y", "label": { "id": "Mirip" }, "route": "/modules/kantinx" },
+                    { "id": "z", "label": { "id": "Skrip" }, "route": "/modules/kantin/a?b=javascript:" }
+                ],
+                "pages": [
+                    { "id": "menu", "type": "list", "entity": "kantin_menu", "route": "/modules/kantin/menu" },
+                    { "id": "gaji", "type": "list", "entity": "mod_payslips", "route": "/modules/kantin/gaji" }
+                ]
+            } }
+        }))
+        .expect("manifest uji");
+        let safe = manifest.safe_web_ui();
+        let routes: Vec<&str> = safe.menu.iter().map(|item| item.route.as_str()).collect();
+        assert_eq!(routes, ["/modules/kantin", "/modules/kantin/menu"]);
+        let pages: Vec<&str> = safe.pages.iter().map(|page| page.id.as_str()).collect();
+        assert_eq!(pages, ["menu"]);
     }
 }

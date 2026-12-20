@@ -1,6 +1,8 @@
-//! WP-2.4: denda tanpa `f64` (T-100), paginasi keyset (T-103), dan duplikat nota
-//! berdasarkan hash server (T-105). Uji memakai database sungguhan; dilewati bila
+//! Denda tanpa `f64`, paginasi keyset, dan duplikat nota
+//! berdasarkan hash server. Uji memakai database sungguhan; dilewati bila
 //! `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use std::collections::HashSet;
 
@@ -41,16 +43,13 @@ fn admin(scope: Uuid, user: Uuid) -> AuthContext {
 async fn setup() -> Option<(AppState, PgPool)> {
     let _ = dotenvy::from_filename("../../.env");
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("uji WP-2.4 dilewati: DATABASE_URL tidak di-set");
+        eprintln!("uji dilewati: DATABASE_URL tidak di-set");
         return None;
     };
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -73,7 +72,7 @@ async fn user(pool: &PgPool, person: Option<Uuid>) -> Uuid {
     id
 }
 
-/// T-100: denda Rp1.500,50 tersimpan dan terbaca tepat (150050 sen), dan kolom
+/// Denda Rp1.500,50 tersimpan dan terbaca tepat (150050 sen), dan kolom
 /// lama `NUMERIC` tetap terisi selama tahap expand.
 #[tokio::test]
 async fn denda_perpustakaan_tepat_tanpa_float() {
@@ -155,7 +154,7 @@ async fn denda_perpustakaan_tepat_tanpa_float() {
     assert_eq!(legacy, "1500.50");
 }
 
-/// T-103: 230 pegawai ditelusuri lengkap dengan halaman 100 tanpa OFFSET.
+/// 230 pegawai ditelusuri lengkap dengan halaman 100 tanpa OFFSET.
 #[tokio::test]
 async fn paginasi_keyset_menelusuri_lebih_dari_200_baris() {
     let Some((state, pool)) = setup().await else {
@@ -223,7 +222,7 @@ async fn paginasi_keyset_menelusuri_lebih_dari_200_baris() {
     assert!(default_page.0.meta.has_more);
 }
 
-/// T-105: nota sama (hash berkas atau nomor) pada bulan yang sama ditandai
+/// Nota sama (hash berkas atau nomor) pada bulan yang sama ditandai
 /// duplikat dan tetap tersimpan untuk diperiksa.
 #[tokio::test]
 async fn nota_sama_ditandai_duplikat_bukan_ditolak() {

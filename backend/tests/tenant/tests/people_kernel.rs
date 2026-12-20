@@ -1,6 +1,8 @@
-//! T-223/T-102/T-101: kernel orang (peran, `person_id` wajib, aliran identitas)
+//! Kernel orang (peran, `person_id` wajib, aliran identitas)
 //! dan kelas siswa dari rombel induk. Uji memakai database sungguhan; dilewati
 //! bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{Json, extract::State};
 use edutren_core::config::AppConfig;
@@ -30,10 +32,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -272,7 +271,7 @@ async fn pembaruan_identitas_mengalir_ke_core_persons() {
     assert_eq!(name, "Nama Baru");
 }
 
-/// T-101: kelas mengikuti rombel induk; teks bebas ditolak modul.
+/// Kelas mengikuti rombel induk; teks bebas ditolak modul.
 #[tokio::test]
 async fn kelas_mengikuti_rombel_dan_teks_bebas_ditolak() {
     let Some((state, pool)) = setup().await else {

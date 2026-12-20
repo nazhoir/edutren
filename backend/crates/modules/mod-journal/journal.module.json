@@ -49,6 +49,10 @@
       {
         "prefix": "journal",
         "guard": "journal"
+      },
+      {
+        "prefix": "journals",
+        "public": true
       }
     ],
     "isolation": "none",
@@ -109,6 +113,94 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Publikasi Ilmiah"
+          },
+          "route": "/modules/journal",
+          "order": 0,
+          "icon": "book"
+        },
+        {
+          "id": "naskah-papan",
+          "label": {
+            "id": "Papan naskah"
+          },
+          "route": "/modules/journal/submission-board",
+          "order": 1,
+          "permission": "journal.read"
+        },
+        {
+          "id": "naskah",
+          "label": {
+            "id": "Naskah"
+          },
+          "route": "/modules/journal/submissions",
+          "order": 2,
+          "permission": "journal.read"
+        },
+        {
+          "id": "jurnal",
+          "label": {
+            "id": "Daftar jurnal ilmiah"
+          },
+          "route": "/modules/journal/journals",
+          "order": 4,
+          "permission": "journal.read"
+        },
+        {
+          "id": "terbitan",
+          "label": {
+            "id": "Terbitan"
+          },
+          "route": "/modules/journal/issues",
+          "order": 5,
+          "permission": "journal.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "naskah-papan",
+          "type": "list",
+          "route": "/modules/journal/submission-board",
+          "entity": "jrn_submissions",
+          "permission": "journal.read"
+        },
+        {
+          "id": "naskah",
+          "type": "list",
+          "route": "/modules/journal/submissions",
+          "entity": "jrn_submissions",
+          "permission": "journal.read"
+        },
+        {
+          "id": "review",
+          "type": "list",
+          "route": "/modules/journal/reviews",
+          "entity": "jrn_peer_reviews",
+          "permission": "journal.read"
+        },
+        {
+          "id": "jurnal",
+          "type": "list",
+          "route": "/modules/journal/journals",
+          "entity": "jrn_journals",
+          "permission": "journal.read"
+        },
+        {
+          "id": "terbitan",
+          "type": "list",
+          "route": "/modules/journal/issues",
+          "entity": "jrn_issues",
+          "permission": "journal.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

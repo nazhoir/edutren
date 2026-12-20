@@ -1,4 +1,4 @@
-//! T-297: aturan tingkat kepercayaan manifest modul.
+//! Aturan tingkat kepercayaan manifest modul.
 //!
 //! Level 0 = resmi Edutren (boleh embedded), 1 = mitra terverifikasi (harus
 //! sidecar berisolasi), 2 = tidak tepercaya (wajib container, tanpa kredensial
@@ -91,7 +91,7 @@ pub fn database_credentials_allowed(manifest: &CatalogManifest) -> bool {
 }
 
 /// Manifest dengan `runtime.isolation: container` hanya boleh berjalan di
-/// container, bukan proses lokal gateway (T-295/T-297).
+/// container, bukan proses lokal gateway.
 pub fn requires_container(manifest: &CatalogManifest) -> bool {
     manifest.runtime.isolation.as_deref() == Some("container")
 }

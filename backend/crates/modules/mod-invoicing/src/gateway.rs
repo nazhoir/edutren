@@ -1,4 +1,4 @@
-//! T-045: port penyedia pembayaran netral + adapter HMAC sandbox.
+//! Port penyedia pembayaran netral + adapter HMAC sandbox.
 //!
 //! Modul memanggil [`PaymentGateway`] untuk membuat tagihan VA/QRIS dan
 //! memverifikasi callback. Tagihan disimpan di `mod_invoice_payment_charges`;
@@ -128,7 +128,7 @@ pub fn public_router() -> Router<AppState> {
     Router::new().route("/payments/webhook", post(payment_webhook))
 }
 
-/// T-045: membuat tagihan VA/QRIS; mensyaratkan kapabilitas `payments.gateway`.
+/// Membuat tagihan VA/QRIS; mensyaratkan kapabilitas `payments.gateway`.
 pub async fn create_gateway_charge(
     State(state): State<AppState>,
     auth: AuthContext,

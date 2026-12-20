@@ -1,7 +1,9 @@
-//! WP-2.3: CBT dinilai server (T-050), E-Vote terikat identitas (T-051), dan
-//! kerahasiaan kasus BK (T-052, K-19) diuji lewat handler sungguhan.
+//! CBT dinilai server, E-Vote terikat identitas, dan
+//! kerahasiaan kasus BK (K-19) diuji lewat handler sungguhan.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{
     Json,
@@ -25,6 +27,7 @@ fn auth(scope_id: Uuid, user_id: Uuid, role: &str, ctx: Option<ContextScopeType>
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some(role.to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -59,16 +62,13 @@ fn err_code<T>(result: &Result<T, AppError>) -> String {
 async fn setup() -> Option<(AppState, PgPool)> {
     let _ = dotenvy::from_filename("../../.env");
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("uji WP-2.3 dilewati: DATABASE_URL tidak di-set");
+        eprintln!("uji dilewati: DATABASE_URL tidak di-set");
         return None;
     };
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -222,7 +222,7 @@ async fn world(pool: &PgPool) -> World {
     .await
 }
 
-/// T-050: kunci jawaban tidak sampai ke siswa, skor dari klien diabaikan, dan
+/// Kunci jawaban tidak sampai ke siswa, skor dari klien diabaikan, dan
 /// siswa tidak dapat bertindak atas percobaan siswa lain.
 #[tokio::test]
 async fn cbt_dinilai_server_dan_terikat_identitas() {
@@ -290,7 +290,12 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     // Endpoint penyusun (dengan answer_key) menolak token siswa.
     let staff_list = tenant::scope(
         t,
-        mod_cbt::list_questions(State(state.clone()), student_a.clone(), Path(bank)),
+        mod_cbt::list_questions(
+            State(state.clone()),
+            student_a.clone(),
+            Path(bank),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await;
     assert!(
@@ -312,7 +317,12 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     // Soal peserta tanpa answer_key.
     let questions = tenant::scope(
         t,
-        mod_cbt::participant_questions(State(state.clone()), student_a.clone(), Path(session)),
+        mod_cbt::participant_questions(
+            State(state.clone()),
+            student_a.clone(),
+            Path(session),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("soal peserta");
@@ -353,7 +363,12 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     // Siswa B tidak melihat soal tanpa percobaan miliknya sendiri.
     let b_questions = tenant::scope(
         t,
-        mod_cbt::participant_questions(State(state.clone()), student_b.clone(), Path(session)),
+        mod_cbt::participant_questions(
+            State(state.clone()),
+            student_b.clone(),
+            Path(session),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await;
     assert!(err_code(&b_questions).contains("CBT_ATTEMPT_NOT_OPEN"));
@@ -405,7 +420,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     assert!(err_code(&again).contains("CBT_ATTEMPT_NOT_OPEN"));
 }
 
-/// T-051: siswa A tidak dapat memilih atas nama B; hasil tersegel saat OPEN.
+/// Siswa A tidak dapat memilih atas nama B; hasil tersegel saat OPEN.
 #[tokio::test]
 async fn evote_terikat_token_dan_hasil_tersegel() {
     let Some((state, pool)) = setup().await else {
@@ -443,11 +458,11 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
 
     let sealed = tenant::scope(
         t,
-        mod_student_affairs::results(State(state.clone()), admin.clone(), Path(election)),
+        mod_evote::results(State(state.clone()), admin.clone(), Path(election)),
     )
     .await;
     assert!(
-        err_code(&sealed).contains("SAF_RESULTS_SEALED"),
+        err_code(&sealed).contains("EVT_RESULTS_SEALED"),
         "{}",
         err_code(&sealed)
     );
@@ -455,7 +470,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     // Konteks staf tidak dapat memberi suara.
     let staff_vote = tenant::scope(
         t,
-        mod_student_affairs::cast_ballot(
+        mod_evote::cast_ballot(
             State(state.clone()),
             admin.clone(),
             Path(election),
@@ -468,7 +483,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     // A menyebut student_id B di body: tetap tercatat sebagai A.
     let _ = tenant::scope(
         t,
-        mod_student_affairs::cast_ballot(
+        mod_evote::cast_ballot(
             State(state.clone()),
             student_a.clone(),
             Path(election),
@@ -495,7 +510,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     }
     let twice = tenant::scope(
         t,
-        mod_student_affairs::cast_ballot(
+        mod_evote::cast_ballot(
             State(state.clone()),
             student_a.clone(),
             Path(election),
@@ -503,7 +518,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
         ),
     )
     .await;
-    assert!(err_code(&twice).contains("SAF_ALREADY_VOTED"));
+    assert!(err_code(&twice).contains("EVT_ALREADY_VOTED"));
 
     // Surat suara tidak membawa waktu presisi: UUIDv4 dan cast_at tengah malam.
     let (ballot_id, midnight): (Uuid, bool) = tenant::scope(
@@ -529,7 +544,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     .unwrap();
     let opened = tenant::scope(
         t,
-        mod_student_affairs::results(State(state.clone()), admin.clone(), Path(election)),
+        mod_evote::results(State(state.clone()), admin.clone(), Path(election)),
     )
     .await
     .expect("hasil setelah tutup");
@@ -537,7 +552,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     assert_eq!(opened.0.data[0].votes, 1);
 }
 
-/// T-052 / K-19: guru mapel ditolak, konselor hanya kasusnya, wali hanya catatan
+/// K-19: guru mapel ditolak, konselor hanya kasusnya, wali hanya catatan
 /// yang dibagikan untuk anaknya, wali kelas hanya status, dan baca tercatat audit.
 #[tokio::test]
 async fn kasus_bk_hanya_untuk_yang_berhak() {
@@ -595,7 +610,11 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     // Guru mapel ditolak.
     let denied = tenant::scope(
         t,
-        mod_counseling::list_cases(State(state.clone()), teacher.clone()),
+        mod_counseling::list_cases(
+            State(state.clone()),
+            teacher.clone(),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await;
     assert!(
@@ -607,7 +626,11 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     // Konselor lain tidak melihat kasus yang bukan miliknya.
     let other = tenant::scope(
         t,
-        mod_counseling::list_cases(State(state.clone()), bk_b.clone()),
+        mod_counseling::list_cases(
+            State(state.clone()),
+            bk_b.clone(),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("daftar konselor B");
@@ -653,7 +676,11 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     // Koordinator melihat semua kasus.
     let all = tenant::scope(
         t,
-        mod_counseling::list_cases(State(state.clone()), coord.clone()),
+        mod_counseling::list_cases(
+            State(state.clone()),
+            coord.clone(),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("daftar koordinator");
@@ -662,7 +689,11 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     // Wali: hanya kasus yang dibagikan untuk anaknya (A), bukan milik B.
     let shared = tenant::scope(
         t,
-        mod_counseling::portal_cases(State(state.clone()), guardian.clone()),
+        mod_counseling::portal_cases(
+            State(state.clone()),
+            guardian.clone(),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("portal wali");
@@ -672,7 +703,11 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     // Wali kelas: status rujukan siswa rombelnya tanpa ringkasan.
     let homeroom = tenant::scope(
         t,
-        mod_counseling::homeroom_cases(State(state.clone()), teacher.clone()),
+        mod_counseling::homeroom_cases(
+            State(state.clone()),
+            teacher.clone(),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("wali kelas");

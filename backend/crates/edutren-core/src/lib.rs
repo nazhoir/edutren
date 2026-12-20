@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod apps;
 pub mod archive;
+pub mod artifact_trust;
 pub mod auth;
 pub mod binding;
 pub mod config;
@@ -8,8 +9,11 @@ pub mod db;
 pub mod documents;
 pub mod domains;
 pub mod export;
+pub mod files;
+pub mod foundation_basic;
 pub mod generic_crud;
 pub mod idempotency;
+pub mod license;
 pub mod lifecycle;
 pub mod mfa;
 pub mod middleware;
@@ -17,6 +21,7 @@ pub mod migrate;
 pub mod mobile;
 pub mod module_artifacts;
 pub mod module_catalog;
+pub mod module_db;
 pub mod module_host;
 pub mod module_openapi;
 pub mod module_placement;
@@ -24,16 +29,25 @@ pub mod module_trust;
 pub mod notifications;
 pub mod numbering;
 pub mod org;
+pub mod org_archive;
+pub mod org_join;
+pub mod org_units;
+pub mod outbound;
 pub mod outbox;
 pub mod people;
 pub mod permissions;
 pub mod portal_self;
+pub mod ports;
+pub mod public_site;
 pub mod rbac;
+pub mod readiness;
 pub mod refs;
 pub mod registry;
 pub mod runner;
 pub mod scheduler;
+pub mod security;
 pub mod service_accounts;
+pub mod settings;
 pub mod sharing;
 pub mod sso;
 pub mod state;
@@ -78,26 +92,24 @@ impl Modify for BearerSecurityAddon {
         auth::setup_status,
         auth::setup,
         auth::activate,
+        auth::change_password,
         auth::login,
         auth::refresh_token,
         auth::switch_context,
         auth::ppdb_register,
         auth::invite_user,
         auth::list_users,
+        auth::add_membership_role,
         auth::update_membership_role,
+        auth::remove_membership,
         auth::reissue_activation,
         auth::me,
         org::create_foundation,
         org::create_institution,
-        org::create_integration_token,
-        org::verify_integration,
         org::list_foundation_institutions,
-        org::invite_link,
-        org::respond_link,
-        org::reconcile::preflight,
-        org::reconcile::reconcile,
         org::lookup_nik,
         apps::list_apps,
+        apps::list_module_ui,
         apps::install_app,
         apps::disable_app,
         apps::archive_app,
@@ -167,6 +179,7 @@ impl Modify for BearerSecurityAddon {
         module_artifacts::restart_server,
         module_placement::list_placements,
         module_placement::update_placements,
+        readiness::readiness,
     )
 )]
 pub struct CoreApiDoc;
@@ -181,14 +194,17 @@ pub fn api_v1_router() -> Router<AppState> {
         .nest("/approval-policies", rbac::approval_policies_router())
         .nest("/number-formats", numbering::router())
         .nest("/persons", documents::router())
+        .nest("/files", files::router())
+        .nest("/org-archive", org_archive::router())
         .nest("/notifications", notifications::notifications_router())
         .nest("/announcements", notifications::announcements_router())
-        .nest("/settings", notifications::settings_router())
+        .nest("/settings", settings::settings_router())
         .nest("/setup", auth::setup_router())
         .nest("/apps", apps::router().merge(lifecycle::router()))
         .nest("/audit-logs", write_audit::router())
         .nest("/rows", generic_crud::router())
         .nest("/refs", refs::router())
+        .nest("/org-units", org_units::router())
         .merge(domains::router())
         .nest("/mobile", mobile::router())
         .merge(service_accounts::router())
@@ -198,7 +214,11 @@ pub fn api_v1_router() -> Router<AppState> {
         .merge(apps::branding_router())
         .nest(
             "/system",
-            module_artifacts::router().merge(module_placement::router()),
+            module_artifacts::router()
+                .merge(module_placement::router())
+                .merge(readiness::router())
+                .merge(security::router())
+                .merge(settings::status_router()),
         )
         .merge(org::router())
 }

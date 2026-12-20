@@ -9,10 +9,15 @@ use axum::{
 use chrono::Utc;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
-    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    notifications::{module_label, stage_label},
+    registry::ScopeType,
+    state::AppState,
 };
 use edutren_shared::{
-    ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder, ModuleCode,
+    ApiResponse, AppError, ApprovalBridge, ApprovalEnvelope, AuditEntry, AuditRecorder,
+    KeysetQuery, ModuleCode, PaginatedResponse,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -20,7 +25,7 @@ use uuid::Uuid;
 
 pub mod crud_effects;
 
-/// Port baca (T-222c): status permintaan persetujuan pada ruang kerja itu.
+/// Port baca: status permintaan persetujuan pada ruang kerja itu.
 /// Modul lain tidak membaca `mod_approval_requests` langsung.
 pub async fn request_status<'e, E>(
     executor: E,
@@ -83,6 +88,44 @@ pub struct ApprovalRow {
     pub status: String,
     pub decision_note: Option<String>,
     pub created_at: chrono::DateTime<Utc>,
+}
+
+/// Baris daftar dengan peran penyetuju langkah aktif (dihitung dari kategori).
+#[derive(Debug, Serialize, FromRow)]
+pub struct ApprovalListRow {
+    pub id: Uuid,
+    pub module_code: String,
+    pub entity_id: Uuid,
+    pub stage: String,
+    pub status: String,
+    pub decision_note: Option<String>,
+    pub created_at: chrono::DateTime<Utc>,
+    pub current_step: i32,
+    pub approver_role: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ApprovalDetailRow {
+    pub id: Uuid,
+    pub scope_type: String,
+    pub scope_id: Uuid,
+    pub module_code: String,
+    pub entity_id: Uuid,
+    pub stage: String,
+    pub status: String,
+    pub decision_note: Option<String>,
+    pub requester_id: Uuid,
+    pub decided_by: Option<Uuid>,
+    pub decided_at: Option<chrono::DateTime<Utc>>,
+    pub created_at: chrono::DateTime<Utc>,
+    pub category_id: Option<Uuid>,
+    pub current_step: i32,
+    pub feature_key: Option<String>,
+    pub action: Option<String>,
+    pub payload: Option<serde_json::Value>,
+    pub title: Option<String>,
+    /// Peran penyetuju pada langkah aktif (dihitung dari kategori).
+    pub approver_role: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -182,12 +225,13 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
         .route("/categories", get(list_categories).post(create_category))
+        .route("/{id}", get(get_one))
         .route("/{id}/decide", post(decide))
         .route("/{id}/cancel", post(cancel))
         .route("/{id}/resubmit", post(resubmit))
 }
 
-/// Kategori approval default per modul (T-032). Dibuat otomatis saat dipakai,
+/// Kategori approval default per modul. Dibuat otomatis saat dipakai,
 /// sehingga ruang kerja baru tidak membutuhkan seed terpisah.
 pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
     (
@@ -221,6 +265,18 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
         &["INSTITUTION_ADMIN"],
     ),
 ];
+
+/// Label Indonesia untuk status permintaan pada notifikasi keputusan.
+pub fn status_label(status: &str) -> String {
+    match status.trim().to_uppercase().as_str() {
+        "APPROVED" => "disetujui".to_string(),
+        "REJECTED" => "ditolak".to_string(),
+        "REVISION_REQUESTED" => "dikembalikan untuk revisi".to_string(),
+        // Tahap antara: permintaan masih berjalan menuju penyetuju berikutnya.
+        "PENDING" => "disetujui sebagian".to_string(),
+        other => other.to_lowercase().replace('_', " "),
+    }
+}
 
 /// Kategori default untuk `module_code`, bila ada.
 pub fn default_category(
@@ -275,24 +331,32 @@ async fn ensure_default_category(
     Ok(Some(category_id))
 }
 
-/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
 /// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
-) -> Result<Json<edutren_shared::PaginatedResponse<ApprovalRow>>, AppError> {
+) -> Result<Json<edutren_shared::PaginatedResponse<ApprovalListRow>>, AppError> {
     require_read_permission(&auth, &[Permission::SelfService])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let rows = sqlx::query_as::<_, ApprovalRow>(
+    let rows = sqlx::query_as::<_, ApprovalListRow>(
         r#"
-        SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM m_approvals.mod_approval_requests
-        WHERE scope_type = $1 AND scope_id = $2
-        AND ($3::uuid IS NULL OR id < $3)
-        ORDER BY id DESC LIMIT $4
+        SELECT r.id, r.module_code, r.entity_id, r.stage, r.status, r.decision_note,
+               r.created_at, r.current_step, s.approver_role
+        FROM m_approvals.mod_approval_requests r
+        LEFT JOIN LATERAL (
+            SELECT step.approver_role
+            FROM m_approvals.mod_approval_steps step
+            WHERE step.category_id = r.category_id
+              AND step.step_order = r.current_step
+            LIMIT 1
+        ) s ON TRUE
+        WHERE r.scope_type = $1 AND r.scope_id = $2
+        AND ($3::uuid IS NULL OR r.id < $3)
+        ORDER BY r.id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
@@ -308,23 +372,70 @@ pub async fn list(
     )))
 }
 
-pub async fn list_categories(
+/// Detail satu permintaan persetujuan; dipakai halaman detail `/modules/approvals/...`.
+pub async fn get_one(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CategoryWithSteps>>>, AppError> {
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ApprovalDetailRow>>, AppError> {
     require_read_permission(&auth, &[Permission::SelfService])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let row = sqlx::query_as::<_, ApprovalDetailRow>(
+        r#"
+        SELECT r.id, r.scope_type, r.scope_id, r.module_code, r.entity_id, r.stage,
+               r.status, r.decision_note, r.requester_id, r.decided_by, r.decided_at,
+               r.created_at, r.category_id, r.current_step, r.feature_key, r.action,
+               r.payload, r.title, s.approver_role
+        FROM m_approvals.mod_approval_requests r
+        LEFT JOIN LATERAL (
+            SELECT step.approver_role
+            FROM m_approvals.mod_approval_steps step
+            WHERE step.category_id = r.category_id
+              AND step.step_order = r.current_step
+            LIMIT 1
+        ) s ON TRUE
+        WHERE r.id = $1 AND r.scope_type = $2 AND r.scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "APPROVAL_NOT_FOUND",
+            "Permintaan persetujuan tidak ditemukan pada ruang kerja ini.",
+        )
+    })?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn list_categories(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    axum::extract::Query(page): axum::extract::Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CategoryWithSteps>>, AppError> {
+    require_read_permission(&auth, &[Permission::SelfService])?;
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let categories = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, scope_type, scope_id, code, name, min_amount_minor
         FROM m_approvals.mod_approval_categories
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY code LIMIT 200
+        AND ($3::uuid IS NULL OR (code, id) > (
+              SELECT code, id FROM m_approvals.mod_approval_categories WHERE id = $3))
+        ORDER BY code, id
+        LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
     let steps = sqlx::query_as::<_, StepRow>(
@@ -352,7 +463,9 @@ pub async fn list_categories(
             category,
         })
         .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.category.id
+    })))
 }
 
 pub async fn create_category(
@@ -470,6 +583,33 @@ pub async fn issue_request(
     issue_request_with_category(state, auth, module_code, entity_id, stage, None, None).await
 }
 
+/// Peran penyetuju sebuah permintaan pada ruang kerja aktif, urut tahap.
+///
+/// Dipakai modul sumber (mis. `mod-employees`) untuk menyebut tujuan persetujuan
+/// pada balasan `202` tanpa membaca tabel approval milik modul ini langsung.
+pub async fn approver_roles(
+    state: &AppState,
+    auth: &AuthContext,
+    request_id: Uuid,
+) -> Result<Vec<String>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let roles = sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT step.approver_role
+        FROM m_approvals.mod_approval_requests req
+        JOIN m_approvals.mod_approval_steps step ON step.category_id = req.category_id
+        WHERE req.id = $1 AND req.scope_type = $2 AND req.scope_id = $3
+        ORDER BY step.step_order
+        "#,
+    )
+    .bind(request_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(roles)
+}
+
 /// Creates a request bound to a workflow category, if one is given.
 pub async fn issue_request_with_category(
     state: &AppState,
@@ -527,7 +667,7 @@ pub async fn issue_request_with_category(
             }
             Some(category_id)
         }
-        // Tanpa kategori eksplisit: pakai kategori default modul (T-032).
+        // Tanpa kategori eksplisit: pakai kategori default modul.
         None => ensure_default_category(&mut tx, scope_type, scope_id, module_code).await?,
     };
 
@@ -564,7 +704,7 @@ pub async fn issue_request_with_category(
     )
     .await?;
 
-    // T-081: approver tahap pertama menerima notifikasi (in-app/email/push).
+    // Approver tahap pertama menerima notifikasi (in-app/email/push).
     let approver_role: Option<String> = sqlx::query_scalar(
         "SELECT approver_role FROM m_approvals.mod_approval_steps
          WHERE category_id = $1 ORDER BY step_order LIMIT 1",
@@ -573,9 +713,13 @@ pub async fn issue_request_with_category(
     .fetch_optional(&mut *tx)
     .await?;
     let mut vars = serde_json::Map::new();
-    vars.insert("stage".into(), serde_json::json!(stage.trim()));
-    vars.insert("module".into(), serde_json::json!(module_code));
+    vars.insert("stage".into(), serde_json::json!(stage_label(stage)));
+    vars.insert(
+        "module".into(),
+        serde_json::json!(module_label(module_code)),
+    );
     edutren_core::notifications::publish(
+        state,
         &mut tx,
         edutren_core::notifications::NotifyEvent {
             scope_type,
@@ -585,7 +729,7 @@ pub async fn issue_request_with_category(
             audience: "admin",
             kind: "ACTION",
             event_code: "approval.request.created",
-            link: Some(&format!("/approvals/{id}")),
+            link: Some(&format!("/modules/approvals/inbox/{id}")),
             dedupe_key: Some(&format!("approval-created:{id}")),
             vars,
         },
@@ -602,6 +746,7 @@ pub async fn create(
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = issue_request_with_category(
         &state,
         &auth,
@@ -615,10 +760,12 @@ pub async fn create(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM m_approvals.mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -646,7 +793,7 @@ pub fn validate_decision(decision: &str) -> Result<String, AppError> {
     Ok(decision)
 }
 
-/// Inti keputusan approval. Dipakai endpoint dan modul sumber (T-035) agar aturan
+/// Inti keputusan approval. Dipakai endpoint dan modul sumber agar aturan
 /// urutan langkah/peran tidak terduplikasi. Efek pada modul sumber diantrekan ke
 /// outbox hanya saat keputusan sudah final (APPROVED/REJECTED).
 pub async fn decide_request(
@@ -763,7 +910,7 @@ pub async fn decide_request(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or(false);
-    // Hanya hasil akhir yang diberitahukan ke modul sumber (T-031).
+    // Hanya hasil akhir yang diberitahukan ke modul sumber.
     if !staged && (status == "APPROVED" || status == "REJECTED") {
         ApprovalBridge::enqueue(
             &mut tx,
@@ -781,12 +928,19 @@ pub async fn decide_request(
         .await?;
     }
 
-    // T-081: pemohon menerima notifikasi setiap keputusan tahap.
+    // Pemohon menerima notifikasi setiap keputusan tahap.
     let mut vars = serde_json::Map::new();
-    vars.insert("stage".into(), serde_json::json!(approval.stage));
-    vars.insert("module".into(), serde_json::json!(approval.module_code));
-    vars.insert("status".into(), serde_json::json!(status));
+    vars.insert(
+        "stage".into(),
+        serde_json::json!(stage_label(&approval.stage)),
+    );
+    vars.insert(
+        "module".into(),
+        serde_json::json!(module_label(&approval.module_code)),
+    );
+    vars.insert("status".into(), serde_json::json!(status_label(status)));
     edutren_core::notifications::publish(
+        state,
         &mut tx,
         edutren_core::notifications::NotifyEvent {
             scope_type,
@@ -796,7 +950,7 @@ pub async fn decide_request(
             audience: "admin",
             kind: "INFO",
             event_code: "approval.request.decided",
-            link: Some(&format!("/approvals/{id}")),
+            link: Some(&format!("/modules/approvals/requests/{id}")),
             dedupe_key: Some(&format!("approval-decided:{id}:{status}:{current_step}")),
             vars,
         },
@@ -816,10 +970,12 @@ pub async fn decide_request(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM m_approvals.mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(row)
@@ -884,7 +1040,7 @@ async fn apply_crud_effect(
     Ok(Some(applied))
 }
 
-/// T-034: pemohon membatalkan permintaan yang belum diputuskan.
+/// Pemohon membatalkan permintaan yang belum diputuskan.
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1028,10 +1184,12 @@ pub async fn resubmit(
     let row = sqlx::query_as::<_, ApprovalRow>(
         r#"
         SELECT id, module_code, entity_id, stage, status, decision_note, created_at
-        FROM m_approvals.mod_approval_requests WHERE id = $1
+        FROM m_approvals.mod_approval_requests WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1098,5 +1256,25 @@ mod tests {
             ("REVISION_REQUESTED", 1)
         );
         assert_eq!(resolve_decision("APPROVED", 1, None), ("APPROVED", 1));
+    }
+
+    #[test]
+    fn stage_and_module_labels_replace_raw_codes() {
+        assert_eq!(stage_label("SK_REVIEW"), "SK pegawai");
+        assert_eq!(stage_label(" sk_review "), "SK pegawai");
+        assert_eq!(stage_label("EDIT"), "perubahan data");
+        assert_eq!(module_label("employees"), "Pegawai");
+        assert_eq!(module_label("time_off"), "Cuti");
+    }
+
+    #[test]
+    fn status_label_reads_as_a_sentence() {
+        assert_eq!(status_label("APPROVED"), "disetujui");
+        assert_eq!(status_label(" rejected "), "ditolak");
+        assert_eq!(
+            status_label("REVISION_REQUESTED"),
+            "dikembalikan untuk revisi"
+        );
+        assert_eq!(status_label("PENDING"), "disetujui sebagian");
     }
 }

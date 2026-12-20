@@ -1,7 +1,7 @@
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use edutren_shared::{ApiResponse, AppError, ModuleCode, ModuleTier};
 use serde::{Deserialize, Serialize};
@@ -29,13 +29,45 @@ pub struct AppCatalogItemDto {
     pub tier: ModuleTier,
     pub depends_on: Vec<String>,
     pub is_enabled: bool,
-    /// T-211/T-281: `required`, `recommended`, `optional`, atau `hidden`.
+    /// `required`, `recommended`, `optional`, atau `hidden`.
     pub fit: String,
     /// Kebutuhan kapabilitas lembaga yang belum dipenuhi (modul tidak dapat dipasang).
     pub unavailable_reason: Option<String>,
-    /// T-282: paket yang disarankan untuk kategori lembaga ini.
+    /// Paket yang disarankan untuk kategori lembaga ini.
     #[serde(default)]
     pub in_bundle: bool,
+}
+
+/// Satu entri menu web modul (`ui.web.menu` manifest).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModuleMenuItemDto {
+    pub id: String,
+    pub label: String,
+    pub icon: Option<String>,
+    pub route: String,
+    /// Kunci izin manifest (`<modul>.<aksi>`); kosong = terbuka bagi staf.
+    pub permission: Option<String>,
+}
+
+/// Satu halaman web modul (`ui.web.pages` manifest).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModulePageDto {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub page_type: String,
+    pub entity: Option<String>,
+    pub route: String,
+    pub permission: Option<String>,
+}
+
+/// Menu dan halaman web satu modul aktif (audit 1797561512 Fase 3).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModuleUiDto {
+    pub code: String,
+    pub name: String,
+    pub category: String,
+    pub menu: Vec<ModuleMenuItemDto>,
+    pub pages: Vec<ModulePageDto>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -73,9 +105,11 @@ fn category_rank(category: &str) -> u8 {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_apps))
+        .route("/ui", get(list_module_ui))
         .route("/bundle", get(get_bundle))
         .route("/bundle/install", post(install_bundle))
         .route("/{code}/install", post(install_app))
+        .route("/{code}", delete(uninstall_app))
         .route("/{code}/disable", post(disable_app))
         .route("/{code}/archive", post(archive_app))
         .route("/{code}/purge", post(purge_app))
@@ -107,9 +141,9 @@ pub async fn list_apps(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let active = state.modules.enabled_ids(scope_type, scope_id).await?;
 
-    // T-210: katalog dibaca dari tabel registri (diisi dari manifest) sehingga
+    // Katalog dibaca dari tabel registri (diisi dari manifest) sehingga
     // modul baru muncul tanpa kompilasi ulang; manifest tertanam jadi fallback.
-    // T-211/T-281: modul yang tidak berlaku untuk kategori/jenis/kapabilitas
+    // Modul yang tidak berlaku untuk kategori/jenis/kapabilitas
     // lembaga tidak ditampilkan; sisanya diberi label `fit`.
     let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
     let bundle = facts
@@ -157,6 +191,66 @@ pub async fn list_apps(
             .then(a.name.cmp(&b.name))
     });
 
+    Ok(Json(ApiResponse::new(items)))
+}
+
+/// Menu web modul yang **aktif** pada ruang kerja token, dari manifest katalog
+/// (bawaan maupun paket `.pmod`). Web menggabungkannya dengan registri layar
+/// lokal: modul tanpa konfigurasi lokal tetap mendapat menu dan halaman generik.
+#[utoipa::path(
+    get,
+    path = "/api/v1/apps/ui",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Vec<ModuleUiDto>>))
+)]
+pub async fn list_module_ui(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ModuleUiDto>>>, AppError> {
+    // Akun pendaftar PPDB tidak memakai modul ERP (lihat `authorize_module`).
+    if crate::middleware::has_restricted_role(&auth) {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let active = state.modules.enabled_ids(scope_type, scope_id).await?;
+    let items = state
+        .modules
+        .catalog()
+        .await?
+        .into_iter()
+        .filter(|manifest| active.contains(&manifest.id))
+        .map(|manifest| {
+            let web = manifest.safe_web_ui();
+            ModuleUiDto {
+                menu: web
+                    .menu
+                    .into_iter()
+                    .map(|item| ModuleMenuItemDto {
+                        id: item.id,
+                        label: item.label.id,
+                        icon: item.icon,
+                        route: item.route,
+                        permission: item.permission,
+                    })
+                    .collect(),
+                pages: web
+                    .pages
+                    .into_iter()
+                    .map(|page| ModulePageDto {
+                        id: page.id,
+                        page_type: page.page_type,
+                        entity: page.entity,
+                        route: page.route,
+                        permission: page.permission,
+                    })
+                    .collect(),
+                code: manifest.id,
+                name: manifest.name.id,
+                category: manifest.category,
+            }
+        })
+        .collect();
     Ok(Json(ApiResponse::new(items)))
 }
 
@@ -259,6 +353,61 @@ pub async fn disable_app(
     }))))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/apps/{code}",
+    tag = "Apps Manager",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+/// Copot modul dari ruang kerja (F2.01). Hanya modul tanpa data; modul berdata
+/// wajib dinonaktifkan (`/disable`), atau diarsipkan lalu dihapus permanen.
+pub async fn uninstall_app(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(code): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_module_admin(&auth, "mencopot")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let counts = crate::archive::data_counts(&state.pool, scope_type, scope_id, &code).await?;
+    if !counts.is_empty() {
+        let total: i64 = counts.iter().map(|(_, rows)| rows).sum();
+        return Err(AppError::conflict(
+            "MODULE_HAS_DATA",
+            Some("K-67"),
+            format!(
+                "Modul '{code}' masih memiliki {total} baris data. Nonaktifkan modul, atau arsipkan lalu hapus permanen sebelum mencopot."
+            ),
+        ));
+    }
+    state
+        .modules
+        .uninstall_module(scope_type, scope_id, &code)
+        .await?;
+
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    edutren_shared::AuditRecorder::record(
+        &mut tx,
+        edutren_shared::AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_workspace_modules",
+            entity_id: scope_id,
+            action: "UNINSTALL",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "module": code })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "uninstalled": code
+    }))))
+}
+
 /// Hanya Admin Yayasan/Lembaga yang boleh mengelola siklus hidup modul.
 fn require_module_admin(auth: &AuthContext, action: &str) -> Result<(), AppError> {
     if auth
@@ -330,7 +479,7 @@ pub struct ImportResponse {
     pub imported: Vec<(String, i64)>,
 }
 
-/// T-225/T-214: arsipkan seluruh data modul pada ruang kerja aktif (NDJSON
+/// Arsipkan seluruh data modul pada ruang kerja aktif (NDJSON
 /// berversi + checksum). Data tidak dihapus; arsip dipakai sebelum purge dan
 /// untuk memasang ulang.
 #[utoipa::path(
@@ -386,7 +535,7 @@ pub async fn archive_app(
     })))
 }
 
-/// T-214: hapus permanen data modul. Wajib ada arsip lebih dulu, dan hanya
+/// Hapus permanen data modul. Wajib ada arsip lebih dulu, dan hanya
 /// boleh dijalankan dari konteks yayasan/superadmin (persetujuan admin yayasan).
 #[utoipa::path(
     post,
@@ -442,7 +591,7 @@ pub async fn purge_app(
     })))
 }
 
-/// T-225: pulihkan data modul dari arsip (aman diulang, `ON CONFLICT DO NOTHING`).
+/// Pulihkan data modul dari arsip (aman diulang, `ON CONFLICT DO NOTHING`).
 #[utoipa::path(
     post,
     path = "/api/v1/apps/{code}/import",
@@ -497,7 +646,7 @@ pub struct BundleDto {
     pub modules: Vec<String>,
 }
 
-/// T-282: saran paket untuk kategori lembaga ruang kerja aktif.
+/// Saran paket untuk kategori lembaga ruang kerja aktif.
 #[utoipa::path(
     get,
     path = "/api/v1/apps/bundle",
@@ -523,7 +672,7 @@ pub async fn get_bundle(
     Ok(Json(ApiResponse::new(bundle)))
 }
 
-/// T-282: pasang paket yang disetujui admin dalam satu operasi. Modul yang
+/// Pasang paket yang disetujui admin dalam satu operasi. Modul yang
 /// tidak berlaku untuk lembaga dilewati beserta alasannya.
 #[utoipa::path(
     post,
@@ -739,6 +888,8 @@ pub async fn update_mobile_branding(
     let latest_android_version = clean_brand_text(req.latest_android_version, 20)?;
     let latest_ios_version = clean_brand_text(req.latest_ios_version, 20)?;
 
+    // Cek slug lintas ruang kerja: sengaja memakai transaksi sistem (F1.04).
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let taken: Option<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id FROM core_mobile_brand_configs
@@ -748,7 +899,7 @@ pub async fn update_mobile_branding(
     .bind(&brand_slug)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *sys_tx)
     .await?;
     if taken.is_some() {
         return Err(AppError::conflict(
@@ -758,6 +909,14 @@ pub async fn update_mobile_branding(
         ));
     }
 
+    let mut tx = match scope_type {
+        ScopeType::Foundation => {
+            crate::db::begin_tenant_tx(&state.pool, Some(scope_id), None).await?
+        }
+        ScopeType::Institution => {
+            crate::db::begin_tenant_tx(&state.pool, None, Some(scope_id)).await?
+        }
+    };
     let row = sqlx::query_as::<_, MobileBrandDto>(&format!(
         r#"
         INSERT INTO core_mobile_brand_configs
@@ -791,8 +950,13 @@ pub async fn update_mobile_branding(
     .bind(splash_asset_key)
     .bind(latest_android_version)
     .bind(latest_ios_version)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
+
+    // Merek berlaku seketika: buang cache slug merek (F1.08). Slug lembaga bisa
+    // berasal dari yayasan induk, sehingga seluruh cache dibersihkan.
+    state.brand_slugs.invalidate_all();
 
     Ok(Json(ApiResponse::new(row)))
 }

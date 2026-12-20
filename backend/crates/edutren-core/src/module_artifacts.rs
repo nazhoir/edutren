@@ -60,7 +60,7 @@ pub struct ModuleBinaryDto {
     pub port: u16,
     /// Basis URL bila modul ditempatkan di node lain; `null` berarti lokal.
     pub remote: Option<String>,
-    /// Driver runtime hasil penempatan (T-292).
+    /// Driver runtime hasil penempatan.
     pub runner: String,
     /// Status pengawasan: `RUNNING`, `STARTING`, `FAILED`, `STOPPED`, `UNKNOWN`.
     pub status: String,
@@ -80,7 +80,7 @@ pub struct RestartResponse {
     pub restarting: bool,
 }
 
-/// Hasil pasang/copot paket `.pmod` (T-217).
+/// Hasil pasang/copot paket `.pmod`.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModulePackageDto {
     pub module_id: String,
@@ -192,7 +192,7 @@ pub async fn install_module_binary(
     let runtime = state.runtime().await?;
     let service = validate_service(&runtime, &service)?;
     require_sidecar(&state.config)?;
-    // Dengan agen (T-304) paket diambil dari repositori offline dan unit
+    // Dengan agen paket diambil dari repositori offline dan unit
     // dijalankan systemd, jadi gateway tidak perlu restart.
     let restart_required = match crate::agent::AgentClient::from_config(&state.config) {
         Some(agent) => {
@@ -279,7 +279,7 @@ pub async fn remove_module_binary(
     })))
 }
 
-/// Validasi bentuk manifest paket tanpa bergantung kode modul (T-217).
+/// Validasi bentuk manifest paket tanpa bergantung kode modul.
 fn validate_package_manifest(manifest: &CatalogManifest) -> Result<(), AppError> {
     let invalid = |field: &str, message: &str| {
         AppError::bad_request(
@@ -454,32 +454,37 @@ fn read_package_manifest(bytes: &[u8]) -> Result<CatalogManifest, AppError> {
     })
 }
 
-/// Tanda tangan `.pmod`: Ed25519 atas digest SHA-256 mentah (32 byte) paket.
+/// Tanda tangan `.pmod`: Ed25519 atas digest SHA-256 mentah (32 byte) paket. Kunci dicari di daftar
+/// tepercaya (F3.08); kunci yang dicabut ditolak dengan kode tersendiri.
+fn verify_package_trust(
+    trust: &crate::artifact_trust::ArtifactTrust,
+    digest: &[u8],
+    signature_hex: &str,
+) -> Result<String, AppError> {
+    use crate::artifact_trust::TrustOutcome;
+    match trust.check(digest, signature_hex) {
+        TrustOutcome::Trusted(key_id) => Ok(key_id),
+        TrustOutcome::Revoked(_) => Err(AppError::bad_request(
+            "MODULE_SIGNING_KEY_REVOKED",
+            "Paket .pmod ditandatangani dengan kunci yang sudah dicabut.",
+        )),
+        TrustOutcome::Invalid => Err(AppError::bad_request(
+            "MODULE_PACKAGE_SIGNATURE_INVALID",
+            "Tanda tangan paket .pmod tidak cocok dengan kunci tepercaya.",
+        )),
+    }
+}
+
+/// Uji: verifikasi dengan satu kunci publik hex (jalur lama).
+#[cfg(test)]
 fn verify_package_signature(
     public_key_hex: &str,
     digest: &[u8],
     signature_hex: &str,
 ) -> Result<(), AppError> {
-    let public_key = decode_hex(public_key_hex).ok_or_else(|| {
-        AppError::bad_request(
-            "MODULE_ARTIFACT_KEY_INVALID",
-            "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY bukan hex Ed25519 yang sah.",
-        )
-    })?;
-    let signature = decode_hex(signature_hex).ok_or_else(|| {
-        AppError::bad_request(
-            "MODULE_PACKAGE_SIGNATURE_INVALID",
-            "Header x-module-signature tidak berisi hex yang sah.",
-        )
-    })?;
-    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public_key)
-        .verify(digest, &signature)
-        .map_err(|_| {
-            AppError::bad_request(
-                "MODULE_PACKAGE_SIGNATURE_INVALID",
-                "Tanda tangan paket .pmod tidak cocok dengan kunci publisher.",
-            )
-        })
+    let trust = crate::artifact_trust::ArtifactTrust::single(public_key_hex)
+        .map_err(|_| AppError::bad_request("MODULE_ARTIFACT_KEY_INVALID", "kunci uji tidak sah"))?;
+    verify_package_trust(&trust, digest, signature_hex).map(|_| ())
 }
 
 #[utoipa::path(
@@ -513,19 +518,9 @@ pub async fn install_module_package(
             format!("Paket .pmod wajib 1-{MAX_PACKAGE_BYTES} byte."),
         ));
     }
-    // T-201: kunci publisher yang sama dengan index artefak; checksum tanpa
+    // Kunci publisher yang sama dengan index artefak; checksum tanpa
     // tanda tangan tidak pernah dipercaya.
-    let public_key = state
-        .config
-        .module_artifact_public_key
-        .as_deref()
-        .ok_or_else(|| {
-            AppError::conflict(
-                "MODULE_ARTIFACT_PUBLIC_KEY_MISSING",
-                None,
-                "Pemasangan paket butuh EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY (hex Ed25519).",
-            )
-        })?;
+    let trust = artifact_trust_of(&state.config)?;
     let signature = headers
         .get("x-module-signature")
         .and_then(|value| value.to_str().ok())
@@ -538,7 +533,7 @@ pub async fn install_module_package(
             )
         })?;
     let digest = Sha256::digest(&body);
-    verify_package_signature(public_key, &digest, signature)?;
+    verify_package_trust(&trust, &digest, signature)?;
     let digest_hex = format!("{digest:x}");
 
     let manifest = read_package_manifest(&body)?;
@@ -868,20 +863,10 @@ pub async fn ensure_binary(
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|err| edutren_shared::AppError::Internal(format!("HTTP client: {err}")))?;
-    // T-125: hanya `index.json` bertanda tangan yang dipercaya. Checksum dari
+    // Hanya `index.json` bertanda tangan yang dipercaya. Checksum dari
     // origin yang sama tidak membuktikan apa pun bila origin itu disusupi.
-    let public_key = config
-        .module_artifact_public_key
-        .as_deref()
-        .ok_or_else(|| {
-            edutren_shared::AppError::conflict(
-                "MODULE_ARTIFACT_PUBLIC_KEY_MISSING",
-                None,
-                "Pemasangan modul butuh EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY (hex Ed25519); \
-             checksum tanpa tanda tangan publisher ditolak.",
-            )
-        })?;
-    let checksum = fetch_index_checksum(&client, base, &artifact, public_key).await?;
+    let trust = artifact_trust_of(config)?;
+    let checksum = fetch_index_checksum(&client, base, &artifact, &trust).await?;
     let response = client.get(&url).send().await.map_err(|err| {
         edutren_shared::AppError::bad_request(
             "MODULE_ARTIFACT_FETCH_FAILED",
@@ -930,7 +915,7 @@ pub async fn ensure_binary(
     Ok(())
 }
 
-/// Katalog artefak bertanda tangan publisher (T-201): `index.json` + `.sig`.
+/// Katalog artefak bertanda tangan publisher: `index.json` + `.sig`.
 #[derive(Debug, serde::Deserialize)]
 struct ModuleIndex {
     format: u32,
@@ -943,43 +928,55 @@ struct ModuleIndexEntry {
     sha256: String,
 }
 
-fn decode_hex(value: &str) -> Option<Vec<u8>> {
-    let value = value.trim();
-    if !value.len().is_multiple_of(2) || !value.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
+/// Verifikasi tanda tangan publisher atas isi `index.json` apa adanya, dengan daftar kunci tepercaya.
+fn verify_index_trust(
+    trust: &crate::artifact_trust::ArtifactTrust,
+    message: &[u8],
+    signature_hex: &str,
+) -> Result<(), edutren_shared::AppError> {
+    use crate::artifact_trust::TrustOutcome;
+    match trust.check(message, signature_hex) {
+        TrustOutcome::Trusted(_) => Ok(()),
+        TrustOutcome::Revoked(_) => Err(edutren_shared::AppError::bad_request(
+            "MODULE_SIGNING_KEY_REVOKED",
+            "index.json ditandatangani dengan kunci yang sudah dicabut.",
+        )),
+        TrustOutcome::Invalid => Err(edutren_shared::AppError::bad_request(
+            "MODULE_INDEX_SIGNATURE_INVALID",
+            "Tanda tangan index.json tidak cocok dengan kunci tepercaya.",
+        )),
     }
-    (0..value.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&value[i..i + 2], 16).ok())
-        .collect()
 }
 
-/// Verifikasi tanda tangan Ed25519 publisher atas isi `index.json` apa adanya.
+/// Uji: verifikasi index dengan satu kunci publik hex (jalur lama).
+#[cfg(test)]
 fn verify_index_signature(
     public_key_hex: &str,
     message: &[u8],
     signature_hex: &str,
 ) -> Result<(), edutren_shared::AppError> {
-    let public_key = decode_hex(public_key_hex).ok_or_else(|| {
-        edutren_shared::AppError::bad_request(
-            "MODULE_ARTIFACT_KEY_INVALID",
-            "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY bukan hex Ed25519 yang sah.",
-        )
+    let trust = crate::artifact_trust::ArtifactTrust::single(public_key_hex).map_err(|_| {
+        edutren_shared::AppError::bad_request("MODULE_ARTIFACT_KEY_INVALID", "kunci uji tidak sah")
     })?;
-    let signature = decode_hex(signature_hex).ok_or_else(|| {
-        edutren_shared::AppError::bad_request(
-            "MODULE_INDEX_SIGNATURE_INVALID",
-            "Berkas tanda tangan index.json tidak berisi hex yang sah.",
+    verify_index_trust(&trust, message, signature_hex)
+}
+
+/// Daftar kunci tepercaya dari konfigurasi; tanpa kunci, pemasangan ditolak.
+pub(crate) fn artifact_trust_of(
+    config: &crate::config::AppConfig,
+) -> Result<crate::artifact_trust::ArtifactTrust, edutren_shared::AppError> {
+    crate::artifact_trust::from_config(
+        config.module_artifact_keys.as_deref(),
+        config.module_artifact_revoked_keys.as_deref(),
+        config.module_artifact_public_key.as_deref(),
+    )?
+    .ok_or_else(|| {
+        edutren_shared::AppError::conflict(
+            "MODULE_ARTIFACT_PUBLIC_KEY_MISSING",
+            None,
+            "Pemasangan butuh EDUTREN_MODULE_ARTIFACT_KEYS (key_id:hex) atau EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY.",
         )
-    })?;
-    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public_key)
-        .verify(message, &signature)
-        .map_err(|_| {
-            edutren_shared::AppError::bad_request(
-                "MODULE_INDEX_SIGNATURE_INVALID",
-                "Tanda tangan index.json tidak cocok dengan kunci publisher.",
-            )
-        })
+    })
 }
 
 fn parse_index(bytes: &[u8]) -> Result<ModuleIndex, edutren_shared::AppError> {
@@ -1043,7 +1040,7 @@ async fn fetch_index_checksum(
     client: &reqwest::Client,
     base: &str,
     artifact: &str,
-    public_key: &str,
+    trust: &crate::artifact_trust::ArtifactTrust,
 ) -> Result<String, edutren_shared::AppError> {
     let body = fetch_text(
         client,
@@ -1058,7 +1055,7 @@ async fn fetch_index_checksum(
     )
     .await?;
     let signature = String::from_utf8_lossy(&signature);
-    verify_index_signature(public_key, &body, signature.trim())?;
+    verify_index_trust(trust, &body, signature.trim())?;
     let index = parse_index(&body).map_err(|err| {
         edutren_shared::AppError::bad_request(
             "MODULE_INDEX_INVALID",
@@ -1072,9 +1069,12 @@ async fn fetch_index_checksum(
 mod tests {
     use super::*;
 
-    /// Vektor Ed25519 tetap (pola dokumen 09 §5): kunci publisher + index contoh.
-    const PUBLIC_KEY: &str = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8";
-    const SIGNATURE: &str = "1c084986c4d70aae3cc765402d2c5cb0ef254bb8323cb44faf189eb3770a5d844771c6d81e281fa44622d41d4471dfd7681e2020256bd05d4ac96b09d673ec03";
+    /// Vektor Ed25519 tetap atas `BODY` di bawah (pola dokumen 09 §5).
+    /// Dibangkitkan ulang 2026-12-16: vektor lama tidak memverifikasi badannya
+    /// sendiri (signature tidak cocok, terbukti independen lewat `openssl
+    /// pkeyutl -verify`), sehingga uji ini selalu gagal sejak rename merek.
+    const PUBLIC_KEY: &str = "6327ee78cf223d75450effd70a8c0e5c0566de3650f7043a0eacccda19eea39a";
+    const SIGNATURE: &str = "48b95dac16ad7f5203796b1203999755b0680cdfb25e244e546103034387c0f19e4c9a7a9e0c8669c837752bc7bb4582e251bc15078a436d0558785d800c7b09";
     const BODY: &str = r#"{"format":1,"publisher":"edutren","artifacts":[{"name":"edutren-mod-academic-x86_64-linux","module":"academic","version":"0.1.0","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#;
 
     #[test]
@@ -1105,7 +1105,7 @@ mod tests {
         assert!(parse_index(b"bukan json").is_err());
     }
 
-    /// T-125: artefak dengan checksum benar tetapi tanpa `index.json.sig`
+    /// Artefak dengan checksum benar tetapi tanpa `index.json.sig`
     /// ditolak. Server uji hanya menyajikan katalog, bukan tanda tangannya.
     fn package_manifest(id: &str, prefix: &str) -> String {
         format!(
@@ -1225,7 +1225,7 @@ mod tests {
         bad_route.runtime.routes[0].prefix = "Huruf-Besar".into();
         assert!(validate_package_manifest(&bad_route).is_err());
 
-        // T-297: paket tingkat 2 tanpa isolasi container/digest ditolak preflight.
+        // Paket tingkat 2 tanpa isolasi container/digest ditolak preflight.
         let tier2 = package_manifest("contoh_paket", "contoh").replace(
             "\"trust_tier\": 0",
             "\"trust_tier\": 2,\n                \"sharing\": {\"datasets\": []}",
@@ -1249,14 +1249,11 @@ mod tests {
 
         let client = reqwest::Client::new();
         let base = format!("http://{addr}");
-        let error = fetch_index_checksum(
-            &client,
-            &base,
-            "edutren-mod-academic-x86_64-linux",
-            PUBLIC_KEY,
-        )
-        .await
-        .expect_err("tanpa tanda tangan harus ditolak");
+        let trust = crate::artifact_trust::ArtifactTrust::single(PUBLIC_KEY).expect("kunci uji");
+        let error =
+            fetch_index_checksum(&client, &base, "edutren-mod-academic-x86_64-linux", &trust)
+                .await
+                .expect_err("tanpa tanda tangan harus ditolak");
         match error {
             edutren_shared::AppError::BadRequest { code, .. } => {
                 assert_eq!(code, "MODULE_INDEX_SIGNATURE_MISSING")

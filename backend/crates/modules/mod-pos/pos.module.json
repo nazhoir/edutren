@@ -15,7 +15,6 @@
   "category": "operations",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -33,16 +32,17 @@
     ]
   },
   "dependencies": {
-    "requires": [],
-    "recommends": [
-      {
-        "module": "inventory"
-      },
-      {
-        "module": "wallet"
-      },
+    "requires": [
       {
         "module": "invoicing"
+      },
+      {
+        "module": "inventory"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "wallet"
       },
       {
         "module": "accounting"
@@ -148,6 +148,206 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Toko & Koperasi"
+          },
+          "route": "/modules/pos",
+          "order": 0,
+          "icon": "store"
+        },
+        {
+          "id": "kasir",
+          "label": {
+            "id": "Layar kasir"
+          },
+          "route": "/modules/pos/cashier",
+          "order": 1,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "shift",
+          "label": {
+            "id": "Shift kasir & setoran"
+          },
+          "route": "/modules/pos/shifts",
+          "order": 2,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "penjualan",
+          "label": {
+            "id": "Riwayat penjualan"
+          },
+          "route": "/modules/pos/sales",
+          "order": 3,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "produk",
+          "label": {
+            "id": "Produk & harga"
+          },
+          "route": "/modules/pos/products",
+          "order": 4,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "stok",
+          "label": {
+            "id": "Stok & opname"
+          },
+          "route": "/modules/pos/stock",
+          "order": 5,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "mutasi-stok",
+          "label": {
+            "id": "Mutasi stok"
+          },
+          "route": "/modules/pos/stock-moves",
+          "order": 6,
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "kategori",
+          "label": {
+            "id": "Kategori produk"
+          },
+          "route": "/modules/pos/categories",
+          "order": 7,
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "pembelian",
+          "label": {
+            "id": "Pembelian / restok"
+          },
+          "route": "/modules/pos/purchases",
+          "order": 8,
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "pemasok",
+          "label": {
+            "id": "Pemasok"
+          },
+          "route": "/modules/pos/suppliers",
+          "order": 10,
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "outlet",
+          "label": {
+            "id": "Outlet"
+          },
+          "route": "/modules/pos/outlets",
+          "order": 11,
+          "permission": "pos.sell"
+        },
+        {
+          "id": "laporan",
+          "label": {
+            "id": "Laporan toko"
+          },
+          "route": "/modules/pos/reports",
+          "order": 12,
+          "permission": "pos.store_manage"
+        }
+      ],
+      "pages": [
+        {
+          "id": "kasir",
+          "type": "list",
+          "route": "/modules/pos/cashier",
+          "entity": "mod_pos_sales",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "shift",
+          "type": "list",
+          "route": "/modules/pos/shifts",
+          "entity": "pos_shifts",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "penjualan",
+          "type": "list",
+          "route": "/modules/pos/sales",
+          "entity": "mod_pos_sales",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "produk",
+          "type": "list",
+          "route": "/modules/pos/products",
+          "entity": "pos_products",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "stok",
+          "type": "list",
+          "route": "/modules/pos/stock",
+          "entity": "pos_products",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "mutasi-stok",
+          "type": "list",
+          "route": "/modules/pos/stock-moves",
+          "entity": "pos_stock_moves",
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "kategori",
+          "type": "list",
+          "route": "/modules/pos/categories",
+          "entity": "pos_categories",
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "pembelian",
+          "type": "list",
+          "route": "/modules/pos/purchases",
+          "entity": "pos_purchases",
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "item-pembelian",
+          "type": "list",
+          "route": "/modules/pos/purchase-items",
+          "entity": "pos_purchase_items",
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "pemasok",
+          "type": "list",
+          "route": "/modules/pos/suppliers",
+          "entity": "pos_suppliers",
+          "permission": "pos.store_manage"
+        },
+        {
+          "id": "outlet",
+          "type": "list",
+          "route": "/modules/pos/outlets",
+          "entity": "pos_outlets",
+          "permission": "pos.sell"
+        },
+        {
+          "id": "laporan",
+          "type": "list",
+          "route": "/modules/pos/reports",
+          "entity": "mod_pos_sales",
+          "permission": "pos.store_manage"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

@@ -1,0 +1,470 @@
+//! Penomoran dokumen (K-51): satu mesin render token dan satu penerbit
+//! (`core_number_formats` + `core_sequences`). Dipakai pratinjau
+//! `/api/v1/number-formats/preview` dan semua penerbit nomor (faktur, jurnal, POS, surat).
+//!
+//! Token yang dikenali (diproses berurutan): `{TAHUN}`, `{TAHUN_MASUK}`, `{TAHUN_HIJRIAH}`, `{YY}`, `{BULAN}`, `{BULAN_ROMAWI}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}`, `{KODE_LEMBAGA}`, `{SEQ}`, `{SEQ:n}`, `{SEQ5}`.
+use chrono::{DateTime, Datelike, Utc};
+use sqlx::{PgConnection, Row};
+use uuid::Uuid;
+
+use crate::AppError;
+
+const ROMAN: [&str; 12] = [
+    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
+];
+
+/// Nilai token non-urutan untuk satu kali render.
+#[derive(Debug, Clone, Default)]
+pub struct PatternContext<'a> {
+    pub classification: Option<&'a str>,
+    pub prodi_code: Option<&'a str>,
+    pub program: Option<&'a str>,
+    pub institution_code: Option<&'a str>,
+}
+
+/// Subjek format untuk satu jenis dokumen. Jenis dikenal → subjeknya; kosong atau
+/// tidak dikenal → `LETTER` (perilaku lama: semua surat memakai subjek surat).
+pub fn subject_for_kind(kind: &str) -> &'static str {
+    match kind.trim().to_ascii_uppercase().as_str() {
+        "INVOICE" | "INVOICES" => "INVOICE",
+        "JOURNAL" => "JOURNAL",
+        "POS_SALE" | "POS" => "POS_SALE",
+        "STUDENT" | "NIS" | "NIM" => "STUDENT",
+        "EMPLOYEE" | "NIP" => "EMPLOYEE",
+        "FOUNDATION_PERSON" | "NIY" => "FOUNDATION_PERSON",
+        "CERTIFICATE" => "CERTIFICATE",
+        "TRANSFER" => "TRANSFER",
+        _ => "LETTER",
+    }
+}
+
+/// Normalisasi jenis dokumen: huruf besar, tanpa spasi tepi; kosong → `None`.
+pub fn normalize_kind(raw: Option<&str>) -> Option<String> {
+    raw.map(|k| k.trim().to_ascii_uppercase())
+        .filter(|k| !k.is_empty())
+}
+
+/// Render pola nomor bertoken tanpa menaikkan urutan.
+pub fn render_pattern_at(
+    pattern: &str,
+    seq: i64,
+    padding: usize,
+    ctx: &PatternContext<'_>,
+    now: DateTime<Utc>,
+) -> String {
+    let year = now.year();
+    let yy = format!("{:02}", year % 100);
+    let hijri = year - 578; // perkiraan tahun Hijriah untuk penomoran cepat
+    let month_roman = ROMAN[(now.month() as usize).saturating_sub(1).min(11)];
+
+    let out = pattern
+        .replace("{TAHUN_MASUK}", &year.to_string())
+        .replace("{TAHUN_HIJRIAH}", &hijri.to_string())
+        .replace("{TAHUN}", &year.to_string())
+        .replace("{YY}", &yy)
+        .replace("{BULAN}", &format!("{:02}", now.month()))
+        .replace("{BULAN_ROMAWI}", month_roman)
+        .replace("{KLASIFIKASI}", ctx.classification.unwrap_or("PP.03"))
+        .replace("{KODE_PRODI}", ctx.prodi_code.unwrap_or("101"))
+        .replace("{PROGRAM}", ctx.program.unwrap_or("UMUM"))
+        .replace("{KODE_LEMBAGA}", ctx.institution_code.unwrap_or("LEMBAGA"));
+
+    let out = replace_seq_tokens(&out, seq, padding);
+    out.replace(
+        "{SEQ}",
+        &format!("{seq:0width$}", width = padding.clamp(1, 10)),
+    )
+}
+
+/// Ganti `{SEQ:n}` dan `{SEQn}`; token tak dikenal dibiarkan apa adanya.
+fn replace_seq_tokens(input: &str, seq: i64, padding: usize) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(rel) = input[cursor..].find("{SEQ") {
+        let start = cursor + rel;
+        let Some(close_rel) = input[start..].find('}') else {
+            break;
+        };
+        let end = start + close_rel;
+        let token = &input[start + 4..end];
+        out.push_str(&input[cursor..start]);
+        let width = if let Some(rest) = token.strip_prefix(':') {
+            rest.parse::<usize>().ok().map(|w| w.clamp(1, 10))
+        } else if token.is_empty() {
+            Some(padding.clamp(1, 10))
+        } else {
+            token.parse::<usize>().ok().map(|w| w.clamp(1, 10))
+        };
+        match width {
+            Some(w) => out.push_str(&format!("{seq:0w$}")),
+            None => out.push_str(&input[start..=end]),
+        }
+        cursor = end + 1;
+    }
+    out.push_str(&input[cursor..]);
+    out
+}
+
+/// Render untuk waktu sekarang.
+pub fn render_pattern(
+    pattern: &str,
+    seq: i32,
+    padding: usize,
+    classification: Option<&str>,
+    prodi_code: Option<&str>,
+    program: Option<&str>,
+) -> String {
+    render_pattern_at(
+        pattern,
+        seq as i64,
+        padding,
+        &PatternContext {
+            classification,
+            prodi_code,
+            program,
+            institution_code: None,
+        },
+        Utc::now(),
+    )
+}
+
+/// Format bawaan bila pola (subject, kind) belum diatur (perilaku lama dipertahankan).
+pub fn default_pattern(subject: &str) -> &'static str {
+    match subject {
+        "JOURNAL" => "JRN/{TAHUN}/{BULAN}/{SEQ:5}",
+        "POS_SALE" => "POS/{TAHUN}/{BULAN}/{SEQ:5}",
+        "INVOICE" => "INV/{TAHUN}/{BULAN}/{SEQ:5}",
+        "LETTER" => "SURAT/{TAHUN}/{BULAN}/{SEQ:5}",
+        _ => "{SEQ:5}",
+    }
+}
+
+/// Format yang berlaku untuk `(subject, kind)` dalam satu transaksi: format khusus
+/// jenis (kind) di scope aktif → bawaan subjek di scope aktif → format yayasan →
+/// `default_pattern(subject)`. Urutan scope: ruang kerja aktif lalu yayasan.
+async fn resolve_format_tx(
+    conn: &mut PgConnection,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    subject: &str,
+    kind: Option<&str>,
+) -> Result<(String, String, i16), AppError> {
+    let mut ids = vec![scope_id];
+    if let Some(foundation) = foundation_id
+        && foundation != scope_id
+    {
+        ids.push(foundation);
+    }
+    let row: Option<(String, String, i16)> = sqlx::query_as(
+        r#"
+        SELECT pattern, reset_period, padding FROM core_number_formats
+        WHERE subject = $1 AND scope_id = ANY($2)
+          AND (kind = $3 OR kind IS NULL)
+        ORDER BY (scope_id = $4) DESC, (kind IS NOT NULL) DESC, updated_at DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(subject)
+    .bind(&ids)
+    .bind(kind)
+    .bind(scope_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.unwrap_or_else(|| {
+        (
+            default_pattern(subject).to_string(),
+            "MONTHLY".to_string(),
+            5,
+        )
+    }))
+}
+
+/// Seperti `next_number`, tetapi memilih format khusus `kind` bila ada (fallback
+/// ke format subjek). Kunci urutan `(scope, subject, periode)`.
+pub async fn next_number_with_kind(
+    conn: &mut PgConnection,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    subject: &str,
+    kind: Option<&str>,
+    ctx: &PatternContext<'_>,
+) -> Result<String, AppError> {
+    let kind = normalize_kind(kind);
+    let kind = kind.as_deref();
+    let now = Utc::now();
+    let (pattern, reset_period, padding) =
+        resolve_format_tx(&mut *conn, scope_id, foundation_id, subject, kind).await?;
+    let bucket = period_key(&reset_period, now);
+    // Satu sumber urutan per subjek (K-51): jenis berbeda memakai nomor urut
+    // berikutnya pada kantong yang sama, hanya polanya yang berbeda.
+    let sequence_key = subject.to_ascii_lowercase();
+    let row = sqlx::query(
+        r#"
+        INSERT INTO core_sequences (id, scope_id, sequence_key, period_key, current_value)
+        VALUES ($1, $2, $3, $4, 1)
+        ON CONFLICT (scope_id, sequence_key, period_key)
+        DO UPDATE SET current_value = core_sequences.current_value + 1, updated_at = NOW()
+        RETURNING current_value
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_id)
+    .bind(&sequence_key)
+    .bind(&bucket)
+    .fetch_one(&mut *conn)
+    .await?;
+    let seq: i64 = row.get("current_value");
+    Ok(render_pattern_at(&pattern, seq, padding as usize, ctx, now))
+}
+
+/// Render nomor berikutnya untuk `(scope_id, subject)` + naikkan `next_value` secara
+/// atomik dalam transaksi pemanggil. Format diambil dari `core_number_formats`
+/// (scope ini atau yayasan); bila belum diatur memakai `default_pattern(subject)`.
+pub async fn next_number(
+    conn: &mut PgConnection,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    subject: &str,
+    ctx: &PatternContext<'_>,
+) -> Result<String, AppError> {
+    let now = Utc::now();
+    let mut ids = vec![scope_id];
+    if let Some(foundation) = foundation_id
+        && foundation != scope_id
+    {
+        ids.push(foundation);
+    }
+    let configured: Option<(String, String, i16, i32)> = sqlx::query_as(
+        r#"
+        SELECT pattern, reset_period, padding, next_value FROM core_number_formats
+        WHERE subject = $1 AND scope_id = ANY($2) AND kind IS NULL
+        ORDER BY (scope_id = $3) DESC, updated_at DESC
+        LIMIT 1
+        FOR UPDATE
+        "#,
+    )
+    .bind(subject)
+    .bind(&ids)
+    .bind(scope_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (pattern, reset_period, padding, configured_next) = match configured {
+        Some((pattern, reset, padding, next)) => (pattern, reset, padding, Some(next)),
+        None => (
+            default_pattern(subject).to_string(),
+            "MONTHLY".to_string(),
+            5,
+            None,
+        ),
+    };
+    let bucket = period_key(&reset_period, now);
+    let row = sqlx::query(
+        r#"
+        INSERT INTO core_sequences (id, scope_id, sequence_key, period_key, current_value)
+        VALUES ($1, $2, $3, $4, 1)
+        ON CONFLICT (scope_id, sequence_key, period_key)
+        DO UPDATE SET current_value = core_sequences.current_value + 1, updated_at = NOW()
+        RETURNING current_value
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_id)
+    .bind(subject.to_ascii_lowercase())
+    .bind(&bucket)
+    .fetch_one(&mut *conn)
+    .await?;
+    let mut seq: i64 = row.get("current_value");
+    if let Some(next) = configured_next {
+        // `next_value` manual lebih tinggi menang; lebih rendah diabaikan agar tidak ganda.
+        if next as i64 > seq {
+            seq = next as i64;
+            sqlx::query("UPDATE core_sequences SET current_value = $1 WHERE scope_id = $2 AND sequence_key = $3 AND period_key = $4")
+                .bind(seq)
+                .bind(scope_id)
+                .bind(subject.to_ascii_lowercase())
+                .bind(&bucket)
+                .execute(&mut *conn)
+                .await?;
+        }
+        sqlx::query(
+            "UPDATE core_number_formats SET next_value = $1, updated_at = NOW()
+             WHERE subject = $2 AND scope_id = ANY($3) AND kind IS NULL",
+        )
+        .bind((seq + 1) as i32)
+        .bind(subject)
+        .bind(&ids)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(render_pattern_at(&pattern, seq, padding as usize, ctx, now))
+}
+
+/// Subjek yang dikenali di seluruh sistem (tabel `core_number_formats`).
+pub const SUBJECTS: [&str; 9] = [
+    "FOUNDATION_PERSON",
+    "STUDENT",
+    "EMPLOYEE",
+    "LETTER",
+    "CERTIFICATE",
+    "TRANSFER",
+    "INVOICE",
+    "JOURNAL",
+    "POS_SALE",
+];
+
+/// `sequence_key` di `core_sequences` → subjek `core_number_formats`.
+pub fn subject_for_key(sequence_key: &str) -> &'static str {
+    match sequence_key {
+        "invoice" => "INVOICE",
+        "journal" => "JOURNAL",
+        "pos_sale" => "POS_SALE",
+        "letter" => "LETTER",
+        "student" => "STUDENT",
+        "employee" => "EMPLOYEE",
+        "foundation_person" => "FOUNDATION_PERSON",
+        "certificate" => "CERTIFICATE",
+        "transfer" => "TRANSFER",
+        _ => "LETTER",
+    }
+}
+
+/// Kunci periode untuk reset urutan (`NEVER` → satu kantong, `YEARLY`, `MONTHLY`).
+pub fn period_key(reset_period: &str, now: DateTime<Utc>) -> String {
+    match reset_period {
+        "MONTHLY" => format!("{:04}-{:02}", now.year(), now.month()),
+        "YEARLY" => format!("{:04}", now.year()),
+        _ => "ALL".to_string(),
+    }
+}
+
+/// Shared auto-numbering engine used by Letters, Sign, Invoicing, POS, Certificates, and SIAKAD.
+pub struct SequenceNumberEngine;
+
+impl SequenceNumberEngine {
+    /// Atomically increments the counter for `(scope_id, sequence_key, period_key)` inside
+    /// a DB transaction, then renders the number with the pattern stored in
+    /// `core_number_formats` for this scope (fallback: `{prefix}/{YYYY}/{MM}/{seq:05}`).
+    ///
+    /// `reset_period` determines the `period_key`: `NEVER` → `ALL`, `YEARLY` → `YYYY`,
+    /// `MONTHLY` → `YYYY-MM`. When no row exists the legacy monthly key is used.
+    pub async fn next_formatted(
+        conn: &mut PgConnection,
+        scope_id: Uuid,
+        sequence_key: &str,
+        prefix: &str,
+    ) -> Result<String, AppError> {
+        let subject = subject_for_key(sequence_key);
+        let now = Utc::now();
+        let configured: Option<(String, String, i16)> = sqlx::query_as(
+            "SELECT pattern, reset_period, padding FROM core_number_formats
+             WHERE subject = $1 AND scope_id = $2
+             FOR UPDATE",
+        )
+        .bind(subject)
+        .bind(scope_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+
+        let bucket = match configured.as_ref() {
+            Some((_, reset, _)) => period_key(reset, now),
+            None => format!("{:04}-{:02}", now.year(), now.month()),
+        };
+        let row = sqlx::query(
+            r#"
+            INSERT INTO core_sequences (id, scope_id, sequence_key, period_key, current_value)
+            VALUES ($1, $2, $3, $4, 1)
+            ON CONFLICT (scope_id, sequence_key, period_key)
+            DO UPDATE SET current_value = core_sequences.current_value + 1,
+                          updated_at = NOW()
+            RETURNING current_value
+            "#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope_id)
+        .bind(sequence_key)
+        .bind(&bucket)
+        .fetch_one(&mut *conn)
+        .await?;
+        let seq: i64 = row.get("current_value");
+
+        match configured {
+            Some((pattern, _, padding)) => Ok(render_pattern_at(
+                &pattern,
+                seq,
+                padding as usize,
+                &PatternContext::default(),
+                now,
+            )),
+            None => Ok(format!(
+                "{}/{}/{:02}/{:05}",
+                prefix,
+                now.year(),
+                now.month(),
+                seq
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(year: i32, month: u32) -> DateTime<Utc> {
+        chrono::TimeZone::with_ymd_and_hms(&Utc, year, month, 5, 0, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn renders_all_tokens() {
+        let ctx = PatternContext {
+            classification: Some("PP.03"),
+            prodi_code: Some("101"),
+            program: Some("SMA"),
+            institution_code: Some("LK-01"),
+        };
+        let out = render_pattern_at(
+            "{SEQ:3}/{KLASIFIKASI}/SMAAH/{BULAN_ROMAWI}/{TAHUN}/{BULAN}/{YY}/{KODE_PRODI}/{PROGRAM}/{KODE_LEMBAGA}",
+            7,
+            4,
+            &ctx,
+            at(2026, 3),
+        );
+        assert_eq!(out, "007/PP.03/SMAAH/III/2026/03/26/101/SMA/LK-01");
+    }
+
+    #[test]
+    fn seq_variants_and_unknown_tokens_survive() {
+        let ctx = PatternContext::default();
+        assert_eq!(
+            render_pattern_at("A-{SEQ5}-{SEQ}-{SEQ:2}-{SEQ:x}", 12, 4, &ctx, at(2026, 1)),
+            "A-00012-0012-12-{SEQ:x}"
+        );
+        assert_eq!(
+            render_pattern_at("INV/{TAHUN}/{BULAN}/{SEQ:5}", 42, 4, &ctx, at(2026, 9)),
+            "INV/2026/09/00042"
+        );
+    }
+
+    #[test]
+    fn period_buckets_and_defaults() {
+        let now = at(2026, 11);
+        assert_eq!(period_key("NEVER", now), "ALL");
+        assert_eq!(period_key("YEARLY", now), "2026");
+        assert_eq!(period_key("MONTHLY", now), "2026-11");
+        assert_eq!(default_pattern("INVOICE"), "INV/{TAHUN}/{BULAN}/{SEQ:5}");
+        assert_eq!(default_pattern("STUDENT"), "{SEQ:5}");
+        assert_eq!(subject_for_key("invoice"), "INVOICE");
+        assert_eq!(subject_for_key("pos_sale"), "POS_SALE");
+        assert_eq!(subject_for_key("letter"), "LETTER");
+    }
+
+    #[test]
+    fn kind_selects_subject_and_is_normalized() {
+        assert_eq!(subject_for_kind("UNDANGAN"), "LETTER");
+        assert_eq!(subject_for_kind("invoice"), "INVOICE");
+        assert_eq!(subject_for_kind(""), "LETTER");
+        assert_eq!(normalize_kind(Some(" undangan ")), Some("UNDANGAN".into()));
+        assert_eq!(normalize_kind(Some("  ")), None);
+        assert_eq!(normalize_kind(None), None);
+    }
+}

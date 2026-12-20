@@ -6,11 +6,12 @@ use axum::{
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca (T-222c): sudah ada presensi orang itu pada rentang tanggal.
+/// Port baca: sudah ada presensi orang itu pada rentang tanggal.
 pub async fn has_attendance_between<'e, E>(
     executor: E,
     scope_id: Uuid,
@@ -35,7 +36,7 @@ where
     .is_some())
 }
 
-/// Port tulis (T-222c): catat presensi `LEAVE` untuk setiap hari pada rentang
+/// Port tulis: catat presensi `LEAVE` untuk setiap hari pada rentang
 /// (BR-HR-04), melewati hari yang sudah punya presensi.
 pub async fn record_leave_days(
     conn: &mut sqlx::PgConnection,
@@ -147,29 +148,39 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_attendance(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     // `mod_attendance.person_id` memuat id siswa untuk baris STUDENT, jadi daftar
     // siswa milik pelaku diambil dari port kernel (tanpa join `mod_students`).
     let student_ids = edutren_core::portal_self::owned_student_ids(&state, &actor).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(a) AS row
         FROM m_attendance.mod_attendance a
         WHERE a.scope_type = $1 AND a.scope_id = $2
           AND a.person_type = 'STUDENT' AND a.person_id = ANY($3)
-        ORDER BY a.attendance_date DESC LIMIT 500
+        AND ($4::uuid IS NULL OR (a.attendance_date, a.id) < (SELECT attendance_date, id FROM m_attendance.mod_attendance WHERE id = $4))
+        ORDER BY a.attendance_date DESC, a.id DESC LIMIT $5
         "#,
     )
     .bind(actor.scope_type.as_str())
     .bind(actor.scope_id)
     .bind(&student_ids)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 fn valid_method(method: &str) -> bool {
@@ -193,27 +204,34 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<DateQuery>,
-) -> Result<Json<ApiResponse<Vec<AttendanceRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AttendanceRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead, Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let date = query
         .date
         .unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AttendanceRow>(
         r#"
         SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
         FROM m_attendance.mod_attendance
         WHERE scope_type = $1 AND scope_id = $2 AND attendance_date = $3::date
-        ORDER BY check_in DESC LIMIT 500
+        AND ($4::uuid IS NULL OR (check_in, id) < (SELECT check_in, id FROM m_attendance.mod_attendance WHERE id = $4))
+        ORDER BY check_in DESC, id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(date)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create(
@@ -305,10 +323,12 @@ pub async fn create(
     let row = sqlx::query_as::<_, AttendanceRow>(
         r#"
         SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
-        FROM m_attendance.mod_attendance WHERE id = $1
+        FROM m_attendance.mod_attendance WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

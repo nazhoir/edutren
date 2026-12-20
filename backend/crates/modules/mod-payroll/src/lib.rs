@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -12,6 +12,7 @@ use edutren_core::permissions::{
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::audit::{AuditEntry, AuditRecorder};
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -395,7 +396,7 @@ async fn lock_claims(
     period: &str,
     cutoff_date: Option<NaiveDate>,
 ) -> Result<(Vec<Uuid>, i64), AppError> {
-    // T-033: klaim yang masuk slip ditandai agar tidak dibayar dua kali. Baris
+    // Klaim yang masuk slip ditandai agar tidak dibayar dua kali. Baris
     // dikunci sebelum dijumlah supaya slip paralel tidak memakai klaim yang sama.
     let claims = mod_expenses::claims_for_payroll(
         conn,
@@ -544,7 +545,7 @@ pub async fn create_run(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// T-090: DRAFT → POSTED; slip terkunci dan cutoff dicatat.
+/// DRAFT → POSTED; slip terkunci dan cutoff dicatat.
 pub async fn post_run(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -588,7 +589,7 @@ pub async fn post_run(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    // T-092: posting gaji mencatat beban gaji, utang gaji, dan potongan pajak.
+    // Posting gaji mencatat beban gaji, utang gaji, dan potongan pajak.
     let totals: Option<(i64, i64)> = sqlx::query_as(
         "SELECT COALESCE(SUM(gross_minor), 0)::int8, COALESCE(SUM(net_minor), 0)::int8
          FROM m_payroll.mod_payslips WHERE run_id = $1",
@@ -694,9 +695,12 @@ pub async fn list_payslips(
 pub async fn list_all_payslips(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PayslipRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<PayslipRow>>, AppError> {
     require_permission(&auth, Permission::FinanceRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    // period DESC, created_at ASC, id ASC: kursor dibandingkan per bagian.
     let rows = sqlx::query_as::<_, PayslipRow>(
         r#"
         SELECT p.id, p.run_id, p.employee_id, p.base_minor, p.teaching_hours, p.substitute_hours,
@@ -705,26 +709,46 @@ pub async fn list_all_payslips(
         FROM m_payroll.mod_payslips p
         JOIN m_payroll.mod_payroll_runs r ON r.id = p.run_id
         WHERE r.scope_type = $1 AND r.scope_id = $2
-        ORDER BY r.period DESC, p.created_at LIMIT 1000
+          AND ($3::uuid IS NULL OR r.period < (
+                SELECT r2.period FROM m_payroll.mod_payslips p2
+                JOIN m_payroll.mod_payroll_runs r2 ON r2.id = p2.run_id WHERE p2.id = $3)
+              OR (r.period = (
+                    SELECT r2.period FROM m_payroll.mod_payslips p2
+                    JOIN m_payroll.mod_payroll_runs r2 ON r2.id = p2.run_id WHERE p2.id = $3)
+                  AND (p.created_at, p.id) > (
+                    SELECT p2.created_at, p2.id FROM m_payroll.mod_payslips p2 WHERE p2.id = $3)))
+        ORDER BY r.period DESC, p.created_at, p.id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
-/// Slip gaji milik pegawai pada token (T-050).
+/// Slip gaji milik pegawai pada token.
 pub async fn portal_payslips(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PayslipRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PayslipRow>>, AppError> {
     require_any_permission(&auth, &[Permission::PortalSelf, Permission::SelfService])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let Some(employee_id) = auth.current_employee(&state.pool).await? else {
-        return Ok(Json(ApiResponse::new(Vec::new())));
+        return Ok(Json(PaginatedResponse::from_keyset(
+            Vec::new(),
+            page.clamped_limit(),
+            |row: &PayslipRow| row.id,
+        )));
     };
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, PayslipRow>(
         r#"
         SELECT p.id, p.run_id, p.employee_id, p.base_minor, p.teaching_hours, p.substitute_hours,
@@ -733,15 +757,20 @@ pub async fn portal_payslips(
         FROM m_payroll.mod_payslips p
         JOIN m_payroll.mod_payroll_runs r ON r.id = p.run_id
         WHERE r.scope_type = $1 AND r.scope_id = $2 AND p.employee_id = $3
-        ORDER BY r.period DESC LIMIT 120
+        AND ($4::uuid IS NULL OR (r.period, r.id) < (SELECT period, id FROM m_payroll.mod_payslips WHERE id = $4))
+        ORDER BY r.period DESC, r.id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(employee_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_payslip(

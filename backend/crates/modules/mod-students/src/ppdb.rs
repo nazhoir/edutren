@@ -2,7 +2,7 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
 use chrono::NaiveDate;
@@ -13,6 +13,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -164,22 +165,29 @@ async fn create_wave(
 async fn list_apps(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PpdbApplicationRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PpdbApplicationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, PpdbApplicationRow>(
         "SELECT id, wave_id, registration_number, nik, full_name, birth_date, gender, origin_school, status
          FROM m_students.ppdb_applications
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.ppdb_applications WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_app(
@@ -244,23 +252,30 @@ async fn update_app_status(
 async fn list_transfers(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<TransferRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<TransferRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, TransferRow>(
         "SELECT id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
                 school_name, reason, effective_on, status
          FROM m_students.stu_transfers
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.stu_transfers WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_transfer(

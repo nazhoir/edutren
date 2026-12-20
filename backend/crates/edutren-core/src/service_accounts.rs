@@ -1,4 +1,4 @@
-//! T-244: akun layanan dan API key untuk integrasi.
+//! Akun layanan dan API key untuk integrasi.
 //!
 //! Kunci berbentuk `pk_<24 byte heksadesimal>`, hanya hash SHA-256-nya yang
 //! disimpan; nilai mentah muncul sekali saat dibuat atau dirotasi. Izin mengikuti

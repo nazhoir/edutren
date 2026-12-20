@@ -6,13 +6,13 @@
 //! tempat sehingga tidak ada endpoint portal yang lupa menyaring dan membocorkan data
 //! siswa lain.
 use axum::Json;
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde_json::Value;
 use sqlx::Row;
 
 use crate::{
     middleware::AuthContext,
-    permissions::{Permission, require_permission},
+    permissions::{Permission, require_any_permission, require_permission},
     state::AppState,
 };
 
@@ -27,6 +27,18 @@ pub struct PortalActor {
 /// Periksa izin portal dan ambil scope + identitas pelaku dari token.
 pub async fn actor(state: &AppState, auth: &AuthContext) -> Result<PortalActor, AppError> {
     require_permission(auth, Permission::PortalSelf)?;
+    actor_from_token(state, auth).await
+}
+
+/// Pelaku portal untuk pegawai: peran staf memakai `SelfService`, sedangkan
+/// portal wali/siswa memakai `PortalSelf`. Keduanya tetap dibatasi pada orang
+/// yang terhubung ke akun (`core_users.person_id`).
+pub async fn staff_actor(state: &AppState, auth: &AuthContext) -> Result<PortalActor, AppError> {
+    require_any_permission(auth, &[Permission::PortalSelf, Permission::SelfService])?;
+    actor_from_token(state, auth).await
+}
+
+async fn actor_from_token(state: &AppState, auth: &AuthContext) -> Result<PortalActor, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let person_id = auth.current_person(&state.pool).await?;
     Ok(PortalActor {
@@ -58,6 +70,33 @@ pub async fn rows(
     Ok(Json(ApiResponse::new(rows)))
 }
 
+/// Versi berhalaman dari [`rows`]. `sql` wajib memakai `$4` (kursor) dan `$5` (limit + 1).
+pub async fn rows_paged(
+    state: &AppState,
+    actor: &PortalActor,
+    sql: &str,
+    page: &KeysetQuery,
+) -> Result<Json<PaginatedResponse<Value>>, AppError> {
+    let limit = page.clamped_limit();
+    let rows: Vec<Value> = sqlx::query(sql)
+        .bind(actor.scope_type.as_str())
+        .bind(actor.scope_id)
+        .bind(actor.person_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
+        .fetch_all(&state.pool)
+        .await?
+        .into_iter()
+        .map(|row| row.get::<Value, _>("row"))
+        .collect();
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
+}
+
 /// Predikat siswa milik pelaku: dirinya sendiri (konteks siswa) atau anaknya (konteks wali).
 /// `s` adalah alias `mod_students`.
 pub const OWNED_STUDENT: &str = "(s.person_id = $3 OR s.person_id IN (
@@ -68,7 +107,7 @@ pub const OWNED_STUDENT: &str = "(s.person_id = $3 OR s.person_id IN (
 pub const OWNED_EMPLOYEE: &str = "e.person_id = $3";
 
 /// Predikat baris milik pelaku pada tabel yang sudah memuat `person_id` sendiri
-/// (diisi trigger kernel, T-222c): tabel tidak perlu join ke `mod_students`.
+/// (diisi trigger kernel): tabel tidak perlu join ke `mod_students`.
 /// `alias` adalah alias tabel modul pada kueri pemanggil.
 pub fn owned_person(alias: &str) -> String {
     format!(

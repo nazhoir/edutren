@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -155,6 +154,217 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Asrama & Pesantren"
+          },
+          "route": "/modules/boarding",
+          "order": 0,
+          "icon": "home"
+        },
+        {
+          "id": "hunian",
+          "label": {
+            "id": "Hunian asrama"
+          },
+          "route": "/modules/boarding/occupancy",
+          "order": 1
+        },
+        {
+          "id": "asrama",
+          "label": {
+            "id": "Asrama"
+          },
+          "route": "/modules/boarding/dormitories",
+          "order": 2
+        },
+        {
+          "id": "penempatan",
+          "label": {
+            "id": "Penempatan kamar"
+          },
+          "route": "/modules/boarding/placements",
+          "order": 3
+        },
+        {
+          "id": "kebersihan",
+          "label": {
+            "id": "Kebersihan kamar"
+          },
+          "route": "/modules/boarding/inspections",
+          "order": 4
+        },
+        {
+          "id": "tahfidz",
+          "label": {
+            "id": "Rekap hafalan"
+          },
+          "route": "/modules/boarding/memorization",
+          "order": 5
+        },
+        {
+          "id": "halaqah",
+          "label": {
+            "id": "Halaqah"
+          },
+          "route": "/modules/boarding/halaqah",
+          "order": 6
+        },
+        {
+          "id": "setoran",
+          "label": {
+            "id": "Setoran tahfidz"
+          },
+          "route": "/modules/boarding/recitations",
+          "order": 8
+        },
+        {
+          "id": "ujian-tahfidz",
+          "label": {
+            "id": "Ujian tahfidz & syahadah"
+          },
+          "route": "/modules/boarding/memorization-exams",
+          "order": 9
+        },
+        {
+          "id": "ibadah",
+          "label": {
+            "id": "Absensi ibadah"
+          },
+          "route": "/modules/boarding/prayer",
+          "order": 10
+        },
+        {
+          "id": "pelanggaran",
+          "label": {
+            "id": "Pelanggaran & takzir"
+          },
+          "route": "/modules/boarding/violations",
+          "order": 12
+        },
+        {
+          "id": "izin",
+          "label": {
+            "id": "Izin keluar & pulang"
+          },
+          "route": "/modules/boarding/leave-permits",
+          "order": 13
+        },
+        {
+          "id": "sambang",
+          "label": {
+            "id": "Sambang wali"
+          },
+          "route": "/modules/boarding/visits",
+          "order": 14
+        },
+        {
+          "id": "kesehatan",
+          "label": {
+            "id": "Poskestren"
+          },
+          "route": "/modules/boarding/health-visits",
+          "order": 15
+        }
+      ],
+      "pages": [
+        {
+          "id": "hunian",
+          "type": "list",
+          "route": "/modules/boarding/occupancy",
+          "entity": "edu_dormitories"
+        },
+        {
+          "id": "asrama",
+          "type": "list",
+          "route": "/modules/boarding/dormitories",
+          "entity": "edu_dormitories"
+        },
+        {
+          "id": "penempatan",
+          "type": "list",
+          "route": "/modules/boarding/placements",
+          "entity": "edu_dorm_placements"
+        },
+        {
+          "id": "kebersihan",
+          "type": "list",
+          "route": "/modules/boarding/inspections",
+          "entity": "pst_room_inspections"
+        },
+        {
+          "id": "tahfidz",
+          "type": "list",
+          "route": "/modules/boarding/memorization",
+          "entity": "edu_tahfidz_logs"
+        },
+        {
+          "id": "halaqah",
+          "type": "list",
+          "route": "/modules/boarding/halaqah",
+          "entity": "pst_halaqahs"
+        },
+        {
+          "id": "anggota-halaqah",
+          "type": "list",
+          "route": "/modules/boarding/halaqah-members",
+          "entity": "pst_halaqah_members"
+        },
+        {
+          "id": "setoran",
+          "type": "list",
+          "route": "/modules/boarding/recitations",
+          "entity": "edu_tahfidz_logs"
+        },
+        {
+          "id": "ujian-tahfidz",
+          "type": "list",
+          "route": "/modules/boarding/memorization-exams",
+          "entity": "pst_tahfidz_exams"
+        },
+        {
+          "id": "ibadah",
+          "type": "list",
+          "route": "/modules/boarding/prayer",
+          "entity": "pst_prayer_attendance"
+        },
+        {
+          "id": "catatan-ibadah",
+          "type": "list",
+          "route": "/modules/boarding/prayer-records",
+          "entity": "pst_prayer_attendance"
+        },
+        {
+          "id": "pelanggaran",
+          "type": "list",
+          "route": "/modules/boarding/violations",
+          "entity": "pst_violations"
+        },
+        {
+          "id": "izin",
+          "type": "list",
+          "route": "/modules/boarding/leave-permits",
+          "entity": "edu_leave_permits"
+        },
+        {
+          "id": "sambang",
+          "type": "list",
+          "route": "/modules/boarding/visits",
+          "entity": "pst_visits"
+        },
+        {
+          "id": "kesehatan",
+          "type": "list",
+          "route": "/modules/boarding/health-visits",
+          "entity": "edu_health_visits"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

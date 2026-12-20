@@ -1,7 +1,7 @@
-﻿use axum::{Json, Router, extract::State, routing::get};
+use axum::{Json, Router, extract::State, routing::get};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -131,9 +131,11 @@ pub async fn create_cycle(
         ));
     }
     let row = sqlx::query_as::<_, CycleRow>(
-        "SELECT id, name, period, created_at FROM m_appraisals.mod_appraisal_cycles WHERE id = $1",
+        "SELECT id, name, period, created_at FROM m_appraisals.mod_appraisal_cycles WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -142,24 +144,33 @@ pub async fn create_cycle(
 pub async fn list_appraisals(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AppraisalRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AppraisalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AppraisalRow>(
         r#"
         SELECT a.id, a.cycle_id, a.employee_id, a.kpi_score, a.supervision_note, a.created_at
         FROM m_appraisals.mod_appraisals a
         JOIN m_appraisals.mod_appraisal_cycles c ON c.id = a.cycle_id
         WHERE c.scope_type = $1 AND c.scope_id = $2
-        ORDER BY a.created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (a.created_at, a.id) < (
+              SELECT created_at, id FROM m_appraisals.mod_appraisals WHERE id = $3))
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_appraisal(

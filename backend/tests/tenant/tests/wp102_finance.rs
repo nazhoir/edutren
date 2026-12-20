@@ -1,7 +1,9 @@
-//! WP-10.2: jurnal otomatis, tagihan induk yayasan, adapter gateway pembayaran,
+//! Jurnal otomatis, tagihan induk yayasan, adapter gateway pembayaran,
 //! dan harga/void POS.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{
     Json, Router,
@@ -29,6 +31,7 @@ fn auth_for(scope_id: Uuid, user_id: Uuid, role: &str) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some(role.to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -46,6 +49,7 @@ fn foundation_auth(foundation_id: Uuid, user_id: Uuid) -> AuthContext {
         foundation_id: Some(foundation_id),
         institution_id: None,
         role_code: Some("FOUNDATION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -87,10 +91,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -155,38 +156,44 @@ async fn seed_accounts(
     let mut accounts = Vec::new();
     for (key, code) in keys {
         let id = Uuid::now_v7();
-        sqlx::query(
-            "INSERT INTO mod_accounts (id, scope_type, scope_id, code, name, category)
+        tenant::scope(
+            bypass(),
+            sqlx::query(
+                "INSERT INTO mod_accounts (id, scope_type, scope_id, code, name, category)
              VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(id)
+            .bind(scope_type)
+            .bind(scope_id)
+            .bind(format!("{code}-{}", &id.simple().to_string()[..6]))
+            .bind(code)
+            .bind(if key.contains("REVENUE") {
+                "REVENUE"
+            } else if *key == "EXPENSE" || *key == "SALARY_EXPENSE" {
+                "EXPENSE"
+            } else if *key == "CASH" {
+                "ASSET"
+            } else {
+                "LIABILITY"
+            })
+            .execute(pool),
         )
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .bind(format!("{code}-{}", &id.simple().to_string()[..6]))
-        .bind(code)
-        .bind(if key.contains("REVENUE") {
-            "REVENUE"
-        } else if *key == "EXPENSE" || *key == "SALARY_EXPENSE" {
-            "EXPENSE"
-        } else if *key == "CASH" {
-            "ASSET"
-        } else {
-            "LIABILITY"
-        })
-        .execute(pool)
         .await
         .expect("akun uji");
-        sqlx::query(
-            "INSERT INTO mod_journal_account_mappings
-                (id, scope_type, scope_id, mapping_key, account_id)
-             VALUES ($1, $2, $3, $4, $5)",
+        tenant::scope(
+            bypass(),
+            sqlx::query(
+                "INSERT INTO mod_journal_account_mappings
+                    (id, scope_type, scope_id, mapping_key, account_id)
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(scope_type)
+            .bind(scope_id)
+            .bind(key)
+            .bind(id)
+            .execute(pool),
         )
-        .bind(Uuid::now_v7())
-        .bind(scope_type)
-        .bind(scope_id)
-        .bind(key)
-        .bind(id)
-        .execute(pool)
         .await
         .expect("pemetaan akun");
         accounts.push((key.to_string(), id));
@@ -208,7 +215,7 @@ async fn journal_totals(pool: &PgPool, journal_id: Uuid) -> (i64, i64) {
     .expect("total jurnal")
 }
 
-/// T-092: satu sumber menghasilkan tepat satu jurnal seimbang; balik membuat
+/// Satu sumber menghasilkan tepat satu jurnal seimbang; balik membuat
 /// jurnal balik dan menandai yang asli REVERSED.
 #[tokio::test]
 async fn jurnal_otomatis_idempoten_dan_balik() {
@@ -349,7 +356,7 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
     assert_eq!(journal_totals(&pool, reversal).await, (120_000, 120_000));
 }
 
-/// T-044: tagihan induk yayasan dipecah ke tagihan anak tiap unit; pembayaran
+/// Tagihan induk yayasan dipecah ke tagihan anak tiap unit; pembayaran
 /// induk idempoten dan menjurnal bagian tiap unit.
 #[tokio::test]
 async fn tagihan_induk_terpecah_dan_idempoten() {
@@ -564,7 +571,7 @@ fn sign(secret: &[u8], body: &[u8]) -> String {
     hex::encode(hmac::sign(&key, body).as_ref())
 }
 
-/// T-045: tanda tangan salah ditolak, callback sah mencatat sekali, callback
+/// Tanda tangan salah ditolak, callback sah mencatat sekali, callback
 /// ulang ditandai duplikat, dan job rekonsiliasi mengkedaluwarsakan charge lama.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
@@ -745,7 +752,7 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     }
 }
 
-/// T-045: endpoint charge VA/QRIS mensyaratkan kapabilitas `payments.gateway`.
+/// Endpoint charge VA/QRIS mensyaratkan kapabilitas `payments.gateway`.
 #[tokio::test]
 async fn gateway_charge_wajib_kapabilitas() {
     let Some((state, pool)) = setup().await else {
@@ -822,7 +829,7 @@ async fn gateway_charge_wajib_kapabilitas() {
     );
 }
 
-/// T-046: harga POS dari master, override hanya `StoreManage`, dan void lewat
+/// Harga POS dari master, override hanya `StoreManage`, dan void lewat
 /// approval mengembalikan stok + dompet + membalik jurnal dalam satu transaksi.
 #[tokio::test]
 async fn pos_harga_master_dan_void_approval() {

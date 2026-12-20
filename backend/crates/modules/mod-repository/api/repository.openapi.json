@@ -26,6 +26,30 @@
     }
   ],
   "paths": {
+    "/api/v1/public/repository/items": {
+      "get": {
+        "operationId": "get_repository_public_items",
+        "summary": "public items",
+        "tags": [
+          "repository"
+        ],
+        "x-edutren-module": "repository",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    },
     "/api/v1/public/repository/oai": {
       "get": {
         "operationId": "get_repository_oai",

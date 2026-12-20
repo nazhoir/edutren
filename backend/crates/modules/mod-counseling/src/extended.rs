@@ -1,6 +1,10 @@
 //! ACT-20: perluasan penuh modul BK (`bk_programs`, `bk_referrals`, `bk_requests`).
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
@@ -9,6 +13,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -108,20 +113,27 @@ async fn create_program(
 async fn list_requests(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BkRequestRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BkRequestRow>>, AppError> {
     require_permission(&auth, Permission::CounselingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, BkRequestRow>(
         "SELECT id, student_id, requested_by, topic, description, preferred_on, status FROM m_counseling.bk_requests
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC LIMIT 200",
+         WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_counseling.bk_requests WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_request(

@@ -1,12 +1,14 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::http_helpers::{clean_text, invalid};
 use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
@@ -18,26 +20,6 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/submit", post(submit))
         .route("/{id}/approve", post(approve))
         .route("/{id}/publish", post(publish))
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        "TEACHING_MODULE_INVALID",
-        Some("FR-EDU-07"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,24 +49,31 @@ pub struct TeachingModuleRow {
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<TeachingModuleRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<TeachingModuleRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, TeachingModuleRow>(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
                published_lesson_id, created_at, updated_at
         FROM m_teaching_modules.cur_teaching_modules
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 300
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_teaching_modules.cur_teaching_modules WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create(
@@ -96,6 +85,8 @@ pub async fn create(
     let subject = clean_text(&req.subject, 80).ok_or_else(|| {
         invalid(
             "subject",
+            "TEACHING_MODULE_INVALID",
+            Some("FR-EDU-07"),
             "Mapel wajib diisi, maksimal 80 karakter.",
             &req.subject,
         )
@@ -103,6 +94,8 @@ pub async fn create(
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
+            "TEACHING_MODULE_INVALID",
+            Some("FR-EDU-07"),
             "Judul wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -111,6 +104,8 @@ pub async fn create(
     if !content.is_object() {
         return Err(invalid(
             "content",
+            "TEACHING_MODULE_INVALID",
+            Some("FR-EDU-07"),
             "Isi modul harus objek JSON.",
             &content.to_string(),
         ));

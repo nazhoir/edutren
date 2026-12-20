@@ -2,7 +2,7 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
 use chrono::{DateTime, Utc};
@@ -13,6 +13,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -57,23 +58,30 @@ pub fn router() -> Router<AppState> {
 async fn list_submissions(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<SubmissionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SubmissionRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, SubmissionRow>(
         "SELECT id, assignment_id, student_id, answer_text, file_key,
                 score::float8 AS score, feedback, status, submitted_at
          FROM m_elearning.lms_submissions
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_submissions WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn submit_assignment(

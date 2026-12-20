@@ -1,7 +1,7 @@
-//! T-292/T-291: driver runtime modul dipilih dari penempatan, bukan dari kode
+//! Driver runtime modul dipilih dari penempatan, bukan dari kode
 //! modul. `Embedded` berjalan di dalam proses inti, `Process` adalah anak proses
 //! yang diawasi gateway (restart + backoff + status `FAILED`), `Container`
-//! dijalankan `edutren-agent` (T-295), `Remote` adalah node lain lewat
+//! dijalankan `edutren-agent`, `Remote` adalah node lain lewat
 //! `base_url`.
 
 use std::{
@@ -10,7 +10,7 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use edutren_shared::AppError;
@@ -93,13 +93,21 @@ pub struct UnitSpec {
     pub port: u16,
 }
 
-/// Kebijakan pengawasan anak proses (T-291).
+/// Kebijakan pengawasan anak proses.
 #[derive(Debug, Clone, Copy)]
 pub struct Supervision {
+    /// Jumlah restart berturut-turut sebelum unit ditandai `FAILED`.
     pub max_attempts: u32,
     pub backoff: Duration,
     pub backoff_max: Duration,
+    /// Interval pengecekan keluar proses.
     pub poll: Duration,
+    /// Proses yang hidup selama ini dianggap stabil: hitungan restart direset.
+    pub stable_after: Duration,
+    /// Interval pemeriksaan `/health/live` (hanya bila `UnitSpec.port` > 0).
+    pub health_interval: Duration,
+    /// Pemeriksaan berturut-turut yang gagal sebelum proses dimatikan lalu dihidupkan ulang.
+    pub health_failures: u32,
 }
 
 impl Default for Supervision {
@@ -109,6 +117,9 @@ impl Default for Supervision {
             backoff: Duration::from_secs(1),
             backoff_max: Duration::from_secs(60),
             poll: Duration::from_millis(250),
+            stable_after: Duration::from_secs(30),
+            health_interval: Duration::from_secs(10),
+            health_failures: 3,
         }
     }
 }
@@ -195,7 +206,7 @@ impl Runner for RemoteRunner {
     }
 }
 
-/// Container Podman rootless: dijalankan `edutren-agent` (T-295).
+/// Container Podman rootless: dijalankan `edutren-agent`.
 pub struct ContainerRunner;
 
 impl Runner for ContainerRunner {
@@ -207,7 +218,7 @@ impl Runner for ContainerRunner {
         Box::pin(async {
             Err(AppError::bad_request(
                 "MODULE_RUNNER_UNSUPPORTED",
-                "Driver container baru tersedia setelah edutren-agent (T-295) dipasang.",
+                "Driver container baru tersedia setelah edutren-agent dipasang.",
             ))
         })
     }
@@ -230,7 +241,7 @@ struct ProcessState {
 }
 
 /// Anak proses dengan pengawasan: hidupkan ulang saat keluar, backoff
-/// eksponensial, dan tandai `FAILED` setelah percobaan habis (T-291).
+/// eksponensial, dan tandai `FAILED` setelah percobaan habis.
 pub struct ProcessRunner {
     supervision: Supervision,
     states: Mutex<HashMap<String, Arc<AsyncMutex<ProcessState>>>>,
@@ -389,28 +400,96 @@ fn spawn_process(spec: &UnitSpec) -> Result<Child, AppError> {
     })
 }
 
+/// Pemeriksaan `GET /health/live` pada port lokal unit. `false` bila tidak terhubung,
+/// bukan 2xx, atau melewati batas waktu.
+async fn probe_health(port: u16) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+    else {
+        return false;
+    };
+    match client
+        .get(format!("http://127.0.0.1:{port}/health/live"))
+        .send()
+        .await
+    {
+        Ok(response) => response.status().is_success(),
+        Err(_) => false,
+    }
+}
+
 async fn supervise(state: Arc<AsyncMutex<ProcessState>>, spec: UnitSpec, cfg: Supervision) {
     // shortcut: keluar proses dipantau tiap `poll`, bukan sinyal SIGCHLD;
     // ganti bila jumlah unit besar atau butuh deteksi seketika.
+    let mut started = Instant::now();
+    let mut last_probe = Instant::now();
+    let mut health_fails: u32 = 0;
     loop {
         tokio::time::sleep(cfg.poll).await;
+        // Probe dijalankan sebelum mengunci status agar `status` tidak menunggu jaringan.
+        let probe = if spec.port != 0 && last_probe.elapsed() >= cfg.health_interval {
+            last_probe = Instant::now();
+            Some(probe_health(spec.port).await)
+        } else {
+            None
+        };
         let mut guard = state.lock().await;
         if guard.stopping {
             guard.status = RunnerStatus::Stopped;
             guard.reason = None;
             return;
         }
-        let exit = match guard.child.as_mut() {
-            Some(child) => match child.try_wait() {
-                Ok(Some(exit)) => exit,
-                Ok(None) => continue,
-                Err(err) => {
-                    guard.status = RunnerStatus::Failed;
-                    guard.reason = Some(format!("status proses tidak terbaca: {err}"));
-                    return;
-                }
-            },
+        let polled = match guard.child.as_mut() {
+            Some(child) => child.try_wait(),
             None => return,
+        };
+        let exit = match polled {
+            Ok(Some(exit)) => exit,
+            Ok(None) => {
+                if guard.attempts > 0 && started.elapsed() >= cfg.stable_after {
+                    guard.attempts = 0;
+                }
+                match probe {
+                    Some(true) => {
+                        if health_fails > 0 {
+                            health_fails = 0;
+                            guard.reason = None;
+                        }
+                        continue;
+                    }
+                    Some(false) => {
+                        health_fails += 1;
+                        if health_fails < cfg.health_failures {
+                            guard.reason = Some(format!(
+                                "pemeriksaan kesehatan gagal ({health_fails}/{})",
+                                cfg.health_failures
+                            ));
+                            continue;
+                        }
+                        tracing::warn!(unit = %spec.unit, "Modul sidecar tidak sehat; dimatikan untuk dihidupkan ulang");
+                        health_fails = 0;
+                        let Some(child) = guard.child.as_mut() else {
+                            return;
+                        };
+                        let _ = child.start_kill();
+                        match child.wait().await {
+                            Ok(exit) => exit,
+                            Err(err) => {
+                                guard.status = RunnerStatus::Failed;
+                                guard.reason = Some(format!("status proses tidak terbaca: {err}"));
+                                return;
+                            }
+                        }
+                    }
+                    None => continue,
+                }
+            }
+            Err(err) => {
+                guard.status = RunnerStatus::Failed;
+                guard.reason = Some(format!("status proses tidak terbaca: {err}"));
+                return;
+            }
         };
         guard.child = None;
         guard.attempts += 1;
@@ -447,6 +526,8 @@ async fn supervise(state: Arc<AsyncMutex<ProcessState>>, spec: UnitSpec, cfg: Su
                 guard.child = Some(child);
                 guard.status = RunnerStatus::Running;
                 guard.reason = None;
+                started = Instant::now();
+                last_probe = Instant::now();
             }
             Err(err) => {
                 guard.status = RunnerStatus::Failed;
@@ -502,6 +583,29 @@ mod tests {
             backoff: Duration::from_millis(10),
             backoff_max: Duration::from_millis(20),
             poll: Duration::from_millis(10),
+            stable_after: Duration::from_secs(60),
+            health_interval: Duration::from_secs(3600),
+            health_failures: 3,
+        }
+    }
+
+    async fn pid_of(state: &Arc<AsyncMutex<ProcessState>>) -> Option<u32> {
+        state
+            .lock()
+            .await
+            .child
+            .as_ref()
+            .and_then(|child| child.id())
+    }
+
+    async fn tunggu_pid_berubah(state: &Arc<AsyncMutex<ProcessState>>, dari: u32) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if pid_of(state).await.is_some_and(|pid| pid != dari) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "proses tidak dihidupkan ulang");
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
 
@@ -579,6 +683,68 @@ mod tests {
         assert_eq!(status, RunnerStatus::Running);
         runner.stop(&unit).await.expect("proses dihentikan");
         assert_eq!(runner.status(&unit).await, RunnerStatus::Stopped);
+    }
+
+    #[tokio::test]
+    async fn proses_dibunuh_hidup_kembali_dan_hitungan_direset() {
+        let runner = ProcessRunner::new(Supervision {
+            stable_after: Duration::from_millis(50),
+            ..fast()
+        });
+        let unit = long_running();
+        runner.start(&unit).await.expect("proses dijalankan");
+        let state = runner.state_for(&unit.unit);
+        let first = pid_of(&state).await.expect("pid awal");
+
+        // Dibunuh dari luar (SIGKILL): supervisor harus menghidupkannya lagi.
+        let status = std::process::Command::new("sh")
+            .args(["-c", &format!("kill -9 {first}")])
+            .status()
+            .expect("kirim sinyal");
+        assert!(status.success());
+        tunggu_pid_berubah(&state, first).await;
+        assert_eq!(
+            wait_status(
+                &runner,
+                &unit,
+                RunnerStatus::Running,
+                Duration::from_secs(5)
+            )
+            .await,
+            RunnerStatus::Running
+        );
+
+        // Setelah berjalan stabil, hitungan restart kembali nol.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while state.lock().await.attempts != 0 {
+            assert!(Instant::now() < deadline, "hitungan restart tidak direset");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        runner.stop(&unit).await.expect("proses dihentikan");
+    }
+
+    #[tokio::test]
+    async fn health_gagal_memicu_restart() {
+        // Port tanpa pendengar: pemeriksaan `/health/live` selalu gagal.
+        let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+            .expect("port uji")
+            .local_addr()
+            .expect("alamat uji")
+            .port();
+        let runner = ProcessRunner::new(Supervision {
+            health_interval: Duration::from_millis(20),
+            health_failures: 2,
+            max_attempts: 50,
+            ..fast()
+        });
+        let mut unit = long_running();
+        unit.port = port;
+        runner.start(&unit).await.expect("proses dijalankan");
+        let state = runner.state_for(&unit.unit);
+        let first = pid_of(&state).await.expect("pid awal");
+
+        tunggu_pid_berubah(&state, first).await;
+        runner.stop(&unit).await.expect("proses dihentikan");
     }
 
     #[tokio::test]

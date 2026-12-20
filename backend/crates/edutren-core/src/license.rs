@@ -1,0 +1,915 @@
+//! Verifikasi token lisensi yang diterbitkan `edutren-console`.
+//!
+//! Dua lapis, sesuai kontrak `edutren-console/docs/LICENSE-TOKEN.md`:
+//!
+//! 1. **Luring** — tanda tangan Ed25519 atas `EDT1.<payload>` diperiksa dengan
+//!    `EDUTREN_LICENSE_PUBLIC_KEY`; tidak ada I/O jaringan. Ini yang menjaga
+//!    platform tetap bisa start tanpa console hidup.
+//! 2. **Daring** — job harian menanyakan status (VALID/EXPIRED/REVOKED) ke
+//!    `EDUTREN_LICENSE_VERIFY_URL`; hasilnya disimpan di `core_license_status`.
+//!
+//! Bila `EDUTREN_LICENSE_PUBLIC_KEY` kosong, mode lama dipertahankan: token
+//! hanya dicek panjangnya (>= 8) supaya instalasi lama dan uji tidak putus.
+//! Mode longgar ini dicatat sebagai peringatan saat start.
+
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Utc};
+use edutren_shared::AppError;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, PgPool};
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::sync::OnceLock;
+
+use crate::state::AppState;
+
+pub const TOKEN_PREFIX: &str = "EDT1";
+pub const TOKEN_VERSION: u8 = 1;
+pub const DEFAULT_ISSUER: &str = "edutren-console";
+/// Toleransi jam antara console dan platform (detik).
+const CLOCK_SKEW_SECS: i64 = 120;
+/// Batas panjang token; token sah ±300–500 karakter.
+const MAX_TOKEN_LEN: usize = 4096;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LicenseLimits {
+    pub workspaces: i64,
+    pub institutions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LicenseClaims {
+    pub v: u8,
+    pub iss: String,
+    pub sub: String,
+    pub org_name: String,
+    pub org_type: String,
+    pub iat: i64,
+    pub exp: i64,
+    pub limits: LicenseLimits,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LicenseError {
+    Malformed,
+    InvalidSignature,
+    UnsupportedVersion,
+    Expired,
+    WrongIssuer,
+    InvalidPublicKey,
+}
+
+impl LicenseError {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Malformed => "LICENSE_TOKEN_MALFORMED",
+            Self::InvalidSignature => "LICENSE_SIGNATURE_INVALID",
+            Self::UnsupportedVersion => "LICENSE_VERSION_UNSUPPORTED",
+            Self::Expired => "LICENSE_EXPIRED",
+            Self::WrongIssuer => "LICENSE_ISSUER_MISMATCH",
+            Self::InvalidPublicKey => "LICENSE_PUBLIC_KEY_INVALID",
+        }
+    }
+
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Malformed => "Token lisensi tidak dikenali.",
+            Self::InvalidSignature => "Tanda tangan token lisensi tidak sah.",
+            Self::UnsupportedVersion => "Versi token lisensi tidak didukung.",
+            Self::Expired => "Token lisensi sudah kedaluwarsa.",
+            Self::WrongIssuer => "Token lisensi diterbitkan pihak lain.",
+            Self::InvalidPublicKey => "Kunci publik console tidak valid.",
+        }
+    }
+
+    pub fn app_error(self) -> AppError {
+        AppError::bad_request(self.code(), self.message())
+    }
+}
+
+impl std::fmt::Display for LicenseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+
+/// Verifikasi luring penuh: bentuk, tanda tangan, versi, penerbit, kedaluwarsa.
+///
+/// `public_key` menerima base64url tanpa padding atau hex 32 byte.
+pub fn verify_offline(
+    token: &str,
+    public_key: &str,
+    issuer: &str,
+    now: DateTime<Utc>,
+) -> Result<LicenseClaims, LicenseError> {
+    let token = token.trim();
+    if token.is_empty() || token.len() > MAX_TOKEN_LEN {
+        return Err(LicenseError::Malformed);
+    }
+    let mut parts = token.split('.');
+    let (Some(prefix), Some(payload_b64), Some(signature_b64), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(LicenseError::Malformed);
+    };
+    if prefix != TOKEN_PREFIX || payload_b64.is_empty() || signature_b64.is_empty() {
+        return Err(LicenseError::Malformed);
+    }
+
+    let key = decode_public_key(public_key)?;
+    let signature = decode_base64(signature_b64).ok_or(LicenseError::Malformed)?;
+    let signing_input = &token[..TOKEN_PREFIX.len() + 1 + payload_b64.len()];
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+        .verify(signing_input.as_bytes(), &signature)
+        .map_err(|_| LicenseError::InvalidSignature)?;
+
+    let payload = decode_base64(payload_b64).ok_or(LicenseError::Malformed)?;
+    let claims: LicenseClaims =
+        serde_json::from_slice(&payload).map_err(|_| LicenseError::Malformed)?;
+
+    if claims.v != TOKEN_VERSION {
+        return Err(LicenseError::UnsupportedVersion);
+    }
+    if claims.iss != issuer {
+        return Err(LicenseError::WrongIssuer);
+    }
+    if !matches!(claims.org_type.as_str(), "FOUNDATION" | "INSTITUTION")
+        || claims.sub.trim().is_empty()
+        || claims.org_name.trim().is_empty()
+        || claims.limits.workspaces < 0
+        || claims.limits.institutions < 0
+    {
+        return Err(LicenseError::Malformed);
+    }
+    if claims.exp + CLOCK_SKEW_SECS < now.timestamp() {
+        return Err(LicenseError::Expired);
+    }
+    Ok(claims)
+}
+
+/// Apakah instalasi menegakkan verifikasi kriptografis (`EDUTREN_LICENSE_PUBLIC_KEY`).
+pub fn enforced(config: &crate::config::AppConfig) -> bool {
+    config.license_public_key.is_some()
+}
+
+/// Hasil aktivasi lisensi di console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activation {
+    /// `BOUND` (pertama kali) atau `ALREADY_BOUND` (IP sama).
+    pub status: String,
+    pub bound_ip: Option<String>,
+}
+
+/// URL aktivasi: `EDUTREN_LICENSE_ACTIVATE_URL`, atau turunan dari URL verify.
+pub fn activation_url(config: &crate::config::AppConfig) -> Option<String> {
+    if let Some(url) = config.license_activate_url.as_deref() {
+        let url = url.trim();
+        if !url.is_empty() {
+            return Some(url.to_string());
+        }
+    }
+    config
+        .license_verify_url
+        .as_deref()
+        .and_then(derive_activate_url)
+}
+
+/// `https://console/…/licenses/verify` → `https://console/…/licenses/activate`.
+fn derive_activate_url(verify_url: &str) -> Option<String> {
+    let verify_url = verify_url.trim().trim_end_matches('/');
+    verify_url
+        .strip_suffix("/verify")
+        .map(|base| format!("{base}/activate"))
+}
+
+/// IP server yang dikirim saat aktivasi/cek status.
+///
+/// Urutan: `EDUTREN_LICENSE_SERVER_IP` (eksplisit, untuk server di balik NAT),
+/// lalu alamat keluar antarmuka utama. Bila keduanya gagal, console memakai IP
+/// yang terlihat dari sisi console pada aktivasi pertama.
+pub fn server_ip(config: &crate::config::AppConfig) -> Option<IpAddr> {
+    if let Some(raw) = config.license_server_ip.as_deref() {
+        if let Some(ip) = parse_declared_ip(raw) {
+            return Some(ip);
+        }
+        tracing::warn!(
+            "EDUTREN_LICENSE_SERVER_IP bukan alamat IP yang sah; memakai deteksi otomatis"
+        );
+    }
+    static DETECTED: OnceLock<Option<IpAddr>> = OnceLock::new();
+    *DETECTED.get_or_init(detect_outbound_ip)
+}
+
+fn parse_declared_ip(raw: &str) -> Option<IpAddr> {
+    raw.trim().parse::<IpAddr>().ok()
+}
+
+/// Alamat keluar tanpa mengirim paket: `connect` UDP hanya memilih rute.
+fn detect_outbound_ip() -> Option<IpAddr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(1, 1, 1, 1), 80)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        ip if ip.is_unspecified() || ip.is_loopback() => None,
+        ip => Some(ip),
+    }
+}
+
+/// Nama host untuk jejak admin; bukan dasar keamanan.
+pub fn hostname() -> Option<String> {
+    std::env::var("HOSTNAME")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            std::fs::read_to_string("/proc/sys/kernel/hostname")
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
+}
+
+/// Klien HTTP untuk aktivasi lisensi.
+pub fn activation_client() -> Result<reqwest::Client, AppError> {
+    reqwest::Client::builder()
+        .user_agent("edutren-platform/license-activate")
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|err| AppError::Internal(format!("HTTP client lisensi: {err}")))
+}
+
+/// Ikat token ke IP server ini sebelum ruang kerja dibuat.
+///
+/// Tanpa kunci publik atau tanpa URL aktivasi, pemeriksaan dilewati (mode
+/// luring). Bila console tidak dapat dihubungi, pembuatan ruang kerja ditolak
+/// dengan 503 agar token tidak sempat dipakai tanpa ikatan IP.
+pub async fn claim_activation(
+    client: &reqwest::Client,
+    config: &crate::config::AppConfig,
+    token: &str,
+) -> Result<Activation, AppError> {
+    if !enforced(config) {
+        return Ok(Activation {
+            status: "SKIPPED".to_string(),
+            bound_ip: None,
+        });
+    }
+    let Some(url) = activation_url(config) else {
+        tracing::warn!(
+            "EDUTREN_LICENSE_VERIFY_URL/ACTIVATE_URL kosong; ikatan token ke IP server tidak ditegakkan"
+        );
+        return Ok(Activation {
+            status: "SKIPPED".to_string(),
+            bound_ip: None,
+        });
+    };
+
+    let payload = serde_json::json!({
+        "token": token,
+        "server_ip": server_ip(config).map(|ip| ip.to_string()),
+        "hostname": hostname(),
+    });
+    let response = client
+        .post(&url)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|err| {
+            AppError::service_unavailable(
+                "LICENSE_ACTIVATION_UNAVAILABLE",
+                format!(
+                    "Edutren tidak dapat dihubungi untuk mengikat token lisensi ke IP server ({}). Coba lagi.",
+                    err.without_url()
+                ),
+            )
+        })?;
+
+    let status = response.status();
+    let body: serde_json::Value = response.json().await.map_err(|_| {
+        AppError::service_unavailable(
+            "LICENSE_ACTIVATION_BAD_RESPONSE",
+            "Respons aktivasi lisensi dari Edutren tidak dapat dibaca.",
+        )
+    })?;
+    map_activation_response(status, &body)
+}
+
+fn map_activation_response(
+    status: reqwest::StatusCode,
+    body: &serde_json::Value,
+) -> Result<Activation, AppError> {
+    if status.is_success() {
+        let data = body.get("data").ok_or_else(|| {
+            AppError::service_unavailable(
+                "LICENSE_ACTIVATION_BAD_RESPONSE",
+                "Respons aktivasi lisensi dari Edutren tanpa data.",
+            )
+        })?;
+        return Ok(Activation {
+            status: data
+                .get("status")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("BOUND")
+                .to_string(),
+            bound_ip: data
+                .get("bound_ip")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
+        });
+    }
+
+    let code = body
+        .pointer("/error/code")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("LICENSE_ACTIVATION_REJECTED");
+    let message = body
+        .pointer("/error/message")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("Aktivasi lisensi ditolak oleh Edutren.");
+
+    if status == reqwest::StatusCode::CONFLICT {
+        return Err(AppError::forbidden(
+            "LICENSE_IP_MISMATCH",
+            None,
+            "Token lisensi sudah diaktifkan di server lain. Satu token hanya boleh dipakai pada satu IP server. Hubungi Edutren bila server dipindahkan.",
+        ));
+    }
+    if status.is_client_error() {
+        return Err(AppError::forbidden(
+            static_license_code(code),
+            None,
+            message,
+        ));
+    }
+    Err(AppError::service_unavailable(
+        "LICENSE_ACTIVATION_REJECTED",
+        format!("Aktivasi lisensi gagal ({status}): {message}"),
+    ))
+}
+
+/// Kode galat console yang dikenal; `AppError` membutuhkan `&'static str`.
+fn static_license_code(code: &str) -> &'static str {
+    match code {
+        "LICENSE_REVOKED" => "LICENSE_REVOKED",
+        "LICENSE_EXPIRED" => "LICENSE_EXPIRED",
+        "LICENSE_NOT_REGISTERED" => "LICENSE_NOT_REGISTERED",
+        "LICENSE_TOKEN_MALFORMED" => "LICENSE_TOKEN_MALFORMED",
+        "LICENSE_SIGNATURE_INVALID" => "LICENSE_SIGNATURE_INVALID",
+        "LICENSE_VERSION_UNSUPPORTED" => "LICENSE_VERSION_UNSUPPORTED",
+        "LICENSE_ISSUER_MISMATCH" => "LICENSE_ISSUER_MISMATCH",
+        "LICENSE_IP_INVALID" => "LICENSE_IP_INVALID",
+        "LICENSE_IP_MISMATCH" => "LICENSE_IP_MISMATCH",
+        _ => "LICENSE_ACTIVATION_REJECTED",
+    }
+}
+
+/// Periksa token saat ruang kerja dibuat.
+///
+/// Tanpa kunci publik (mode lama) hanya panjang token yang diperiksa dan
+/// `Ok(None)` dikembalikan: tidak ada klaim yang bisa dicatat.
+pub fn verify_for_creation(
+    config: &crate::config::AppConfig,
+    token: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<LicenseClaims>, AppError> {
+    let Some(public_key) = config.license_public_key.as_deref() else {
+        missing_key_policy(config.is_production())?;
+        return Ok(None);
+    };
+    let claims = verify_offline(token, public_key, config.license_issuer.as_str(), now)
+        .map_err(LicenseError::app_error)?;
+    if claims.org_type != "FOUNDATION" && claims.org_type != "INSTITUTION" {
+        return Err(AppError::bad_request(
+            "LICENSE_ORG_TYPE_INVALID",
+            "Jenis organisasi pada token lisensi tidak dikenal.",
+        ));
+    }
+    Ok(Some(claims))
+}
+
+/// K-C: tanpa `EDUTREN_LICENSE_PUBLIC_KEY` token tidak dapat diverifikasi.
+/// Dev/uji tetap menerima token ≥ 8 karakter (perilaku lama); produksi menolak
+/// pembuatan ruang kerja sampai kunci diisi pengelola server.
+pub fn missing_key_policy(is_production: bool) -> Result<(), AppError> {
+    if is_production {
+        return Err(AppError::service_unavailable(
+            "LICENSE_KEY_NOT_CONFIGURED",
+            "Server belum dikonfigurasi untuk memverifikasi token lisensi (EDUTREN_LICENSE_PUBLIC_KEY kosong). Hubungi pengelola server.",
+        ));
+    }
+    Ok(())
+}
+
+/// Catat token yang dipakai ruang kerja; idempoten per hash token.
+pub async fn record_token(
+    tx: &mut PgConnection,
+    token: &str,
+    claims: Option<&LicenseClaims>,
+    org_name: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO core_license_status
+            (id, token_hash, license_id, org_name, org_type, status, expires_at)
+        VALUES ($1, $2, $3, $4, $5, 'PENDING', $6)
+        ON CONFLICT (token_hash) DO UPDATE
+            SET license_id = COALESCE(EXCLUDED.license_id, core_license_status.license_id),
+                org_name = COALESCE(core_license_status.org_name, EXCLUDED.org_name),
+                org_type = COALESCE(core_license_status.org_type, EXCLUDED.org_type),
+                expires_at = COALESCE(EXCLUDED.expires_at, core_license_status.expires_at),
+                updated_at = NOW()
+        "#,
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(token_hash(token))
+    .bind(claims.map(|claims| claims.sub.as_str()))
+    .bind(org_name.trim())
+    .bind(claims.map(|claims| claims.org_type.as_str()))
+    .bind(claims.and_then(|claims| DateTime::<Utc>::from_timestamp(claims.exp, 0)))
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// SHA-256 heksadesimal token; bukan token mentah.
+pub fn token_hash(token: &str) -> String {
+    hex::encode(Sha256::digest(token.trim().as_bytes()))
+}
+
+/// Status efektif: `UNVERIFIED` bila cek sukses terakhir lebih tua dari masa tenggang.
+pub fn effective_status(
+    status: &str,
+    checked_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+    grace_days: i64,
+) -> &'static str {
+    if status == "REVOKED" || status == "EXPIRED" {
+        return if status == "REVOKED" {
+            "REVOKED"
+        } else {
+            "EXPIRED"
+        };
+    }
+    match checked_at {
+        Some(at) if now - at <= chrono::Duration::days(grace_days.max(0)) => "VALID",
+        _ => "UNVERIFIED",
+    }
+}
+
+/// Respons `POST /api/v1/licenses/verify` di console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteStatus {
+    pub status: String,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub revoked_reason: Option<String>,
+}
+
+/// Tanya status lisensi ke console. Galat dikembalikan sebagai teks pendek
+/// (tanpa token) agar aman dicatat di `last_error`.
+pub async fn fetch_remote_status(
+    client: &reqwest::Client,
+    verify_url: &str,
+    token: &str,
+    server_ip: Option<IpAddr>,
+) -> Result<RemoteStatus, String> {
+    let mut payload = serde_json::json!({ "token": token });
+    if let Some(ip) = server_ip {
+        payload["server_ip"] = serde_json::json!(ip.to_string());
+    }
+    let response = client
+        .post(verify_url)
+        .json(&payload)
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|err| format!("jaringan: {}", err.without_url()))?;
+
+    let status_code = response.status();
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|_| format!("respons bukan JSON ({status_code})"))?;
+
+    if !status_code.is_success() {
+        let code = body
+            .pointer("/error/code")
+            .and_then(|value| value.as_str())
+            .unwrap_or("LICENSE_VERIFY_FAILED");
+        return Err(format!("{code} ({status_code})"));
+    }
+
+    let data = body
+        .get("data")
+        .ok_or_else(|| "respons tanpa data".to_string())?;
+    let status = data
+        .get("status")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "respons tanpa status".to_string())?;
+    let status = status.to_uppercase();
+    if !matches!(status.as_str(), "VALID" | "EXPIRED" | "REVOKED") {
+        return Err(format!("status tidak dikenal: {status}"));
+    }
+    // `expires_at` dikirim console sebagai detik UNIX; terima juga RFC 3339.
+    let expires_at = data.get("expires_at").and_then(|value| {
+        if let Some(seconds) = value.as_i64() {
+            DateTime::<Utc>::from_timestamp(seconds, 0)
+        } else {
+            value
+                .as_str()
+                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                .map(|dt| dt.with_timezone(&Utc))
+        }
+    });
+    let revoked_reason = data
+        .get("revoked_reason")
+        .and_then(|value| value.as_str())
+        .map(str::to_string);
+
+    Ok(RemoteStatus {
+        status,
+        expires_at,
+        revoked_reason,
+    })
+}
+
+/// Token unik yang dipakai ruang kerja aktif (yayasan + lembaga).
+pub async fn active_tokens(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        r#"
+        SELECT edutren_license_token FROM core_foundations
+        WHERE deleted_at IS NULL AND edutren_license_token IS NOT NULL
+          AND length(edutren_license_token) >= 8
+        UNION
+        SELECT edutren_license_token FROM core_institutions
+        WHERE deleted_at IS NULL AND edutren_license_token IS NOT NULL
+          AND length(edutren_license_token) >= 8
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(token,)| token).collect())
+}
+
+/// Job harian: perbarui `core_license_status` dari console.
+///
+/// Tanpa `EDUTREN_LICENSE_VERIFY_URL` job tidak melakukan apa pun (`Ok(0)`) —
+/// instalasi tanpa jaringan tetap jalan dengan verifikasi luring.
+pub async fn license_status_check(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
+    let Some(verify_url) = state.config.license_verify_url.as_deref() else {
+        return Ok(0);
+    };
+    let tokens = active_tokens(&state.pool).await?;
+    if tokens.is_empty() {
+        return Ok(0);
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("edutren-platform/license-check")
+        .build()
+        .map_err(|err| AppError::bad_request("LICENSE_CLIENT_FAILED", err.to_string()))?;
+    let server_ip = server_ip(&state.config);
+
+    let mut updated = 0usize;
+    for token in tokens {
+        let hash = token_hash(&token);
+        match fetch_remote_status(&client, verify_url, &token, server_ip).await {
+            Ok(remote) => {
+                let new_status = if remote.status == "VALID" {
+                    "VALID"
+                } else if remote.status == "EXPIRED" {
+                    "EXPIRED"
+                } else {
+                    "REVOKED"
+                };
+                sqlx::query(
+                    r#"
+                    INSERT INTO core_license_status
+                        (id, token_hash, status, expires_at, checked_at, last_attempt_at,
+                         last_error, revoked_reason)
+                    VALUES ($1, $2, $3, $4, $5, $5, NULL, $6)
+                    ON CONFLICT (token_hash) DO UPDATE
+                        SET status = EXCLUDED.status,
+                            expires_at = COALESCE(EXCLUDED.expires_at,
+                                                  core_license_status.expires_at),
+                            checked_at = EXCLUDED.checked_at,
+                            last_attempt_at = EXCLUDED.last_attempt_at,
+                            last_error = NULL,
+                            revoked_reason = EXCLUDED.revoked_reason,
+                            updated_at = NOW()
+                    "#,
+                )
+                .bind(uuid::Uuid::now_v7())
+                .bind(&hash)
+                .bind(new_status)
+                .bind(remote.expires_at)
+                .bind(now)
+                .bind(remote.revoked_reason)
+                .execute(&state.pool)
+                .await?;
+                updated += 1;
+            }
+            Err(error) => {
+                // Status terakhir dipertahankan; hanya jejak galat yang dicatat.
+                sqlx::query(
+                    r#"
+                    UPDATE core_license_status
+                    SET last_attempt_at = $2, last_error = $3, updated_at = NOW()
+                    WHERE token_hash = $1
+                    "#,
+                )
+                .bind(&hash)
+                .bind(now)
+                .bind(error.chars().take(300).collect::<String>())
+                .execute(&state.pool)
+                .await?;
+                tracing::warn!(%hash, "cek status lisensi gagal");
+            }
+        }
+    }
+    Ok(updated)
+}
+
+fn decode_public_key(raw: &str) -> Result<Vec<u8>, LicenseError> {
+    let raw = raw.trim();
+    // Hex 64 karakter juga sah sebagai base64url, jadi panjang hasil yang
+    // menentukan: hanya 32 byte yang diterima.
+    decode_base64(raw)
+        .filter(|bytes| bytes.len() == 32)
+        .or_else(|| decode_hex(raw).filter(|bytes| bytes.len() == 32))
+        .ok_or(LicenseError::InvalidPublicKey)
+}
+
+fn decode_base64(value: &str) -> Option<Vec<u8>> {
+    URL_SAFE_NO_PAD
+        .decode(value)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(value))
+        .ok()
+}
+
+fn decode_hex(value: &str) -> Option<Vec<u8>> {
+    let value = value.trim();
+    if !value.len().is_multiple_of(2) || !value.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&value[i..i + 2], 16).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use chrono::TimeZone;
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    struct TestSigner {
+        pair: Ed25519KeyPair,
+        public_base64: String,
+    }
+
+    #[test]
+    fn kunci_kosong_hanya_ditolak_di_produksi() {
+        assert!(missing_key_policy(false).is_ok());
+        let err = missing_key_policy(true).expect_err("produksi menolak");
+        assert!(format!("{err:?}").contains("LICENSE_KEY_NOT_CONFIGURED"));
+    }
+
+    fn signer() -> TestSigner {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("kunci uji");
+        let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("pkcs8 valid");
+        let public_base64 = URL_SAFE_NO_PAD.encode(pair.public_key().as_ref());
+        TestSigner {
+            pair,
+            public_base64,
+        }
+    }
+
+    fn token_with(signer: &TestSigner, claims: serde_json::Value) -> String {
+        let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).unwrap());
+        let signing_input = format!("{TOKEN_PREFIX}.{payload}");
+        let signature = signer.pair.sign(signing_input.as_bytes());
+        format!(
+            "{signing_input}.{}",
+            URL_SAFE_NO_PAD.encode(signature.as_ref())
+        )
+    }
+
+    fn claims(exp: i64) -> serde_json::Value {
+        serde_json::json!({
+            "v": 1,
+            "iss": DEFAULT_ISSUER,
+            "sub": "01930c9e-5a4f-7f0e-9d33-1a2b3c4d5e6f",
+            "org_name": "Yayasan Al-Hikmah",
+            "org_type": "FOUNDATION",
+            "iat": 1797420000,
+            "exp": exp,
+            "limits": { "workspaces": 1, "institutions": 25 }
+        })
+    }
+
+    fn now() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 17, 0, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn token_sah_lulus_dan_klaim_terbaca() {
+        let signer = signer();
+        let token = token_with(&signer, claims(now().timestamp() + 3600));
+        let parsed = verify_offline(&token, &signer.public_base64, DEFAULT_ISSUER, now())
+            .expect("token sah");
+        assert_eq!(parsed.org_name, "Yayasan Al-Hikmah");
+        assert_eq!(parsed.limits.institutions, 25);
+    }
+
+    #[test]
+    fn kunci_hex_juga_diterima() {
+        let signer = signer();
+        let token = token_with(&signer, claims(now().timestamp() + 3600));
+        let hex_key = hex::encode(signer.pair.public_key().as_ref());
+        assert!(
+            verify_offline(&token, &hex_key, DEFAULT_ISSUER, now()).is_ok(),
+            "kunci hex 32 byte harus diterima"
+        );
+    }
+
+    #[test]
+    fn payload_diubah_ditolak() {
+        let signer = signer();
+        let token = token_with(&signer, claims(now().timestamp() + 3600));
+        let mut parts: Vec<&str> = token.split('.').collect();
+        let forged = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims(9999999999)).unwrap());
+        parts[1] = &forged;
+        assert_eq!(
+            verify_offline(
+                &parts.join("."),
+                &signer.public_base64,
+                DEFAULT_ISSUER,
+                now()
+            ),
+            Err(LicenseError::InvalidSignature)
+        );
+    }
+
+    #[test]
+    fn kunci_lain_ditolak() {
+        let signer = signer();
+        let other = super::tests::signer();
+        let token = token_with(&signer, claims(now().timestamp() + 3600));
+        assert_eq!(
+            verify_offline(&token, &other.public_base64, DEFAULT_ISSUER, now()),
+            Err(LicenseError::InvalidSignature)
+        );
+    }
+
+    #[test]
+    fn penerbit_lain_ditolak() {
+        let signer = signer();
+        let mut value = claims(now().timestamp() + 3600);
+        value["iss"] = serde_json::json!("console-palsu");
+        let token = token_with(&signer, value);
+        assert_eq!(
+            verify_offline(&token, &signer.public_base64, DEFAULT_ISSUER, now()),
+            Err(LicenseError::WrongIssuer)
+        );
+    }
+
+    #[test]
+    fn token_kedaluwarsa_ditolak_dengan_toleransi_jam() {
+        let signer = signer();
+        let exact = token_with(&signer, claims(now().timestamp()));
+        assert!(
+            verify_offline(&exact, &signer.public_base64, DEFAULT_ISSUER, now()).is_ok(),
+            "toleransi jam menerima exp == sekarang"
+        );
+        let stale = token_with(&signer, claims(now().timestamp() - CLOCK_SKEW_SECS - 5));
+        assert_eq!(
+            verify_offline(&stale, &signer.public_base64, DEFAULT_ISSUER, now()),
+            Err(LicenseError::Expired)
+        );
+    }
+
+    #[test]
+    fn versi_lain_ditolak() {
+        let signer = signer();
+        let mut value = claims(now().timestamp() + 3600);
+        value["v"] = serde_json::json!(2);
+        let token = token_with(&signer, value);
+        assert_eq!(
+            verify_offline(&token, &signer.public_base64, DEFAULT_ISSUER, now()),
+            Err(LicenseError::UnsupportedVersion)
+        );
+    }
+
+    #[test]
+    fn bentuk_rusak_dan_kunci_rusak_ditolak() {
+        assert_eq!(
+            verify_offline("bukan-token", "abc", DEFAULT_ISSUER, now()),
+            Err(LicenseError::Malformed)
+        );
+        assert_eq!(
+            verify_offline("EDT1.a.b", "abc", DEFAULT_ISSUER, now()),
+            Err(LicenseError::InvalidPublicKey)
+        );
+        let signer = signer();
+        let token = token_with(&signer, claims(now().timestamp() + 3600));
+        assert_eq!(
+            verify_offline(&token, "pendek", DEFAULT_ISSUER, now()),
+            Err(LicenseError::InvalidPublicKey)
+        );
+    }
+
+    #[test]
+    fn jenis_organisasi_aneh_ditolak() {
+        let signer = signer();
+        let mut value = claims(now().timestamp() + 3600);
+        value["org_type"] = serde_json::json!("SEKOLAH");
+        let token = token_with(&signer, value);
+        assert_eq!(
+            verify_offline(&token, &signer.public_base64, DEFAULT_ISSUER, now()),
+            Err(LicenseError::Malformed)
+        );
+    }
+
+    #[test]
+    fn hash_token_stabil() {
+        assert_eq!(token_hash("EDT1.a.b"), token_hash(" EDT1.a.b\n"));
+        assert_eq!(token_hash("EDT1.a.b").len(), 64);
+    }
+
+    #[test]
+    fn status_efektif_menghormati_masa_tenggang() {
+        let checked = now() - chrono::Duration::days(10);
+        assert_eq!(effective_status("VALID", Some(checked), now(), 30), "VALID");
+        let old = now() - chrono::Duration::days(31);
+        assert_eq!(
+            effective_status("VALID", Some(old), now(), 30),
+            "UNVERIFIED"
+        );
+        assert_eq!(effective_status("REVOKED", None, now(), 30), "REVOKED");
+        assert_eq!(effective_status("VALID", None, now(), 30), "UNVERIFIED");
+    }
+
+    #[test]
+    fn url_aktivasi_diturunkan_dari_verify() {
+        assert_eq!(
+            derive_activate_url("https://console.contoh.id/api/v1/licenses/verify").as_deref(),
+            Some("https://console.contoh.id/api/v1/licenses/activate")
+        );
+        assert_eq!(
+            derive_activate_url("https://console.contoh.id/custom/verify/").as_deref(),
+            Some("https://console.contoh.id/custom/activate")
+        );
+        assert_eq!(derive_activate_url("https://console.contoh.id/lain"), None);
+    }
+
+    #[test]
+    fn ip_server_eksplisit_divalidasi() {
+        assert_eq!(
+            parse_declared_ip(" 203.0.113.9 "),
+            Some("203.0.113.9".parse().unwrap())
+        );
+        assert_eq!(
+            parse_declared_ip("2001:db8::1"),
+            Some("2001:db8::1".parse().unwrap())
+        );
+        assert_eq!(parse_declared_ip("bukan-ip"), None);
+    }
+
+    #[test]
+    fn respons_aktivasi_dipetakan() {
+        let bound = map_activation_response(
+            reqwest::StatusCode::OK,
+            &serde_json::json!({
+                "data": { "status": "BOUND", "bound_ip": "203.0.113.9" }
+            }),
+        )
+        .expect("aktivasi pertama diterima");
+        assert_eq!(bound.status, "BOUND");
+        assert_eq!(bound.bound_ip.as_deref(), Some("203.0.113.9"));
+
+        let mismatch = map_activation_response(
+            reqwest::StatusCode::CONFLICT,
+            &serde_json::json!({
+                "error": { "code": "LICENSE_IP_MISMATCH", "message": "IP lain" }
+            }),
+        );
+        assert!(
+            matches!(mismatch, Err(AppError::Forbidden { code, .. }) if code == "LICENSE_IP_MISMATCH"),
+            "409 harus menjadi LICENSE_IP_MISMATCH"
+        );
+
+        let revoked = map_activation_response(
+            reqwest::StatusCode::FORBIDDEN,
+            &serde_json::json!({
+                "error": { "code": "LICENSE_REVOKED", "message": "dicabut" }
+            }),
+        );
+        assert!(
+            matches!(revoked, Err(AppError::Forbidden { code, .. }) if code == "LICENSE_REVOKED")
+        );
+    }
+}

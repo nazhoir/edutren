@@ -102,6 +102,46 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Repositori"
+          },
+          "route": "/modules/repository",
+          "order": 0,
+          "icon": "archive"
+        },
+        {
+          "id": "karya",
+          "label": {
+            "id": "Karya ilmiah"
+          },
+          "route": "/modules/repository/works",
+          "order": 1,
+          "permission": "repository.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "karya",
+          "type": "list",
+          "route": "/modules/repository/works",
+          "entity": "repo_items",
+          "permission": "repository.read"
+        },
+        {
+          "id": "berkas",
+          "type": "list",
+          "route": "/modules/repository/files",
+          "entity": "repo_item_files",
+          "permission": "repository.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

@@ -1,4 +1,4 @@
-//! `edutren-agent` — daemon root operasi modul (T-304).
+//! `edutren-agent` — daemon root operasi modul.
 //!
 //! Gateway (pengguna `edutren`) menghubungi soket Unix; agen memeriksa UID
 //! peer dengan `SO_PEERCRED`, memvalidasi permintaan, lalu menjalankan operasi

@@ -1,11 +1,11 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -119,24 +119,31 @@ pub async fn create_warehouse(
 pub async fn list_items(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<StockRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<StockRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead, Permission::StoreManage])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, StockRow>(
         r#"
         SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
         FROM m_inventory.mod_inventory_items i
         LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id
         WHERE i.scope_type = $1 AND i.scope_id = $2
-        ORDER BY i.name LIMIT 200
+          AND ($3::uuid IS NULL OR (i.name, i.id) > (SELECT name, id FROM m_inventory.mod_inventory_items WHERE id = $3))
+        ORDER BY i.name, i.id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_item(
@@ -198,10 +205,12 @@ pub async fn create_item(
     let row = sqlx::query_as::<_, StockRow>(
         r#"
         SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
-        FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1
+        FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -247,10 +256,12 @@ pub async fn adjust(
     let row = sqlx::query_as::<_, StockRow>(
         r#"
         SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
-        FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1
+        FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -316,7 +327,7 @@ pub async fn deduct_stock_tx(
     Ok(())
 }
 
-/// T-046: harga master barang hanya diubah pengelola stok/keuangan.
+/// Harga master barang hanya diubah pengelola stok/keuangan.
 pub async fn set_price(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -362,7 +373,7 @@ pub async fn set_price(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// T-046: nama dan harga master barang untuk POS di dalam transaksi pemanggil.
+/// Nama dan harga master barang untuk POS di dalam transaksi pemanggil.
 pub async fn item_price_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -381,7 +392,7 @@ pub async fn item_price_tx(
     .ok_or_else(|| AppError::not_found("ITEM_NOT_FOUND", "Barang tidak ditemukan."))
 }
 
-/// T-046: mengembalikan stok saat penjualan di-void, di transaksi pemanggil.
+/// Mengembalikan stok saat penjualan di-void, di transaksi pemanggil.
 pub async fn restore_stock_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,

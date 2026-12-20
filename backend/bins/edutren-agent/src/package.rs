@@ -1,4 +1,4 @@
-//! Verifikasi paket modul (T-201/T-304): katalog `index.json` bertanda tangan
+//! Verifikasi paket modul: katalog `index.json` bertanda tangan
 //! Ed25519 publisher, lalu checksum SHA-256 artefak `edutren-mod-*`.
 
 use ring::signature::{ED25519, UnparsedPublicKey};

@@ -1,4 +1,4 @@
-//! Konsumen `core_integration_outbox` (T-030).
+//! Konsumen `core_integration_outbox`.
 //!
 //! Klaim memakai `FOR UPDATE SKIP LOCKED` sehingga dua worker tidak memproses
 //! event yang sama. Kegagalan dicoba ulang dengan backoff eksponensial; setelah

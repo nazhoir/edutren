@@ -86,6 +86,7 @@ pub fn sign_internal_token(config: &AppConfig, auth: &AuthContext) -> Option<Str
         role_code: auth.role_code.clone(),
         is_superadmin: auth.is_superadmin,
         token_version: auth.token_version,
+        permissions: None,
         exp: (now + 60) as usize,
         iat: now as usize,
     };
@@ -97,23 +98,31 @@ pub fn sign_internal_token(config: &AppConfig, auth: &AuthContext) -> Option<Str
     .ok()
 }
 
-/// Environment minimum untuk proses modul (T-290). Rahasia JWT gateway tidak
+/// Environment minimum untuk proses modul. Rahasia JWT gateway tidak
 /// pernah diteruskan; `EDUTREN_NO_DOTENV` mencegah modul memuat `.env` lain.
 fn sidecar_env(
     config: &AppConfig,
     port: u16,
     socket: Option<&std::path::Path>,
     include_database: bool,
-) -> Vec<(String, String)> {
+    service: &str,
+) -> Result<Vec<(String, String)>, String> {
     let mut env = vec![
         ("APP_HOST".to_string(), "127.0.0.1".to_string()),
         ("APP_PORT".to_string(), port.to_string()),
         ("APP_ENV".to_string(), config.env.clone()),
         ("EDUTREN_NO_DOTENV".to_string(), "1".to_string()),
     ];
-    // T-297: modul tingkat 2 / api_only tidak menerima kredensial DB.
+    // Modul tingkat 2 / api_only tidak menerima kredensial DB.
     if include_database {
-        env.push(("DATABASE_URL".to_string(), config.database_url.clone()));
+        // F3.05: dengan rahasia induk, modul hanya menerima peran `edutren_mod_<modul>`.
+        let url = match config.module_db_secret.as_deref() {
+            Some(secret) => {
+                crate::module_db::module_database_url(&config.database_url, service, secret)?
+            }
+            None => config.database_url.clone(),
+        };
+        env.push(("DATABASE_URL".to_string(), url));
         env.push(("DATABASE_MAX_CONNECTIONS".to_string(), "4".to_string()));
     }
     if let Some(public_key) = config.module_identity_public_key.as_deref() {
@@ -138,13 +147,13 @@ fn sidecar_env(
             env.push((key.to_string(), value));
         }
     }
-    env
+    Ok(env)
 }
 
 /// Jalankan binary modul yang sudah ada di `EDUTREN_MODULES_DIR`.
 ///
 /// Hanya layanan dengan runner `PROCESS` yang dijalankan di sini; layanan
-/// `REMOTE` hidup di node lain, `CONTAINER` dijalankan `edutren-agent` (T-295),
+/// `REMOTE` hidup di node lain, `CONTAINER` dijalankan `edutren-agent`,
 /// dan `EMBEDDED` ikut proses inti. Binary yang belum diunduh dilewati;
 /// permintaannya dijawab 503 oleh proxy sampai admin memasang binary.
 pub async fn start_sidecars(state: &AppState, runtime: &ModuleRuntime) -> Sidecars {
@@ -177,7 +186,7 @@ pub async fn start_sidecars(state: &AppState, runtime: &ModuleRuntime) -> Sideca
     }
 }
 
-/// Nyalakan satu layanan yang baru ditambahkan saat runtime (T-217). Tanpa
+/// Nyalakan satu layanan yang baru ditambahkan saat runtime. Tanpa
 /// binary lokal/agen, layanan dibiarkan `503 MODULE_SIDECAR_DOWN` oleh proxy.
 pub async fn start_runtime_service(
     state: &AppState,
@@ -193,7 +202,7 @@ pub async fn start_runtime_service(
         .is_some()
 }
 
-/// Hentikan proses lokal layanan yang dicopot saat runtime (T-217).
+/// Hentikan proses lokal layanan yang dicopot saat runtime.
 pub async fn stop_runtime_service(state: &AppState, runtime: &ModuleRuntime, service: &str) {
     if !runtime.targets.is_local(service) {
         return;
@@ -242,17 +251,24 @@ async fn spawn_service(
         services: vec![service.to_string()],
         program: binary,
         args: Vec::new(),
-        env: sidecar_env(
+        env: match sidecar_env(
             config,
             port,
             socket.as_deref(),
             !runtime.no_database_services.contains(service),
-        ),
+            service,
+        ) {
+            Ok(env) => env,
+            Err(err) => {
+                tracing::error!(service, error = %err, "modul tidak dijalankan: kredensial DB modul tidak valid");
+                return None;
+            }
+        },
         current_dir: Some(config.modules_dir.clone()),
         socket: socket.clone(),
         port,
     };
-    // T-291/T-304: unit systemd yang mengawasi restart dan cgroup; gateway
+    // Unit systemd yang mengawasi restart dan cgroup; gateway
     // tidak lagi menjadi induk proses modul saat agen tersedia.
     if let Some(agent) = agent {
         match agent
@@ -295,7 +311,7 @@ fn module_socket(config: &AppConfig, service: &str) -> Option<std::path::PathBuf
 #[cfg(unix)]
 fn gateway_uid() -> u32 {
     // Gateway dan sidecar berjalan sebagai pengguna yang sama; hanya proses itu
-    // yang boleh menghubungi soket modul (T-290).
+    // yang boleh menghubungi soket modul.
     unsafe { libc::geteuid() }
 }
 
@@ -368,7 +384,7 @@ async fn wait_ready(runner: &ProcessRunner, specs: &[UnitSpec]) {
     }
 }
 
-/// Satu rute modul hasil baca manifest di registri (T-217).
+/// Satu rute modul hasil baca manifest di registri.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeRoute {
     pub prefix: String,
@@ -387,7 +403,7 @@ pub struct ModuleRuntime {
     pub ports: HashMap<String, u16>,
     pub routes: Vec<RuntimeRoute>,
     /// Layanan yang modulnya `api_only`/tingkat 2: gateway tidak boleh
-    /// menyuntikkan `DATABASE_URL` ke prosesnya (T-297).
+    /// menyuntikkan `DATABASE_URL` ke prosesnya.
     pub no_database_services: std::collections::HashSet<String>,
 }
 
@@ -653,7 +669,7 @@ impl ModuleTargets {
     }
 
     /// Layanan yang manifest-nya berisolation container tidak boleh dijalankan
-    /// sebagai proses lokal meski belum ada baris penempatan (T-297).
+    /// sebagai proses lokal meski belum ada baris penempatan.
     pub fn require_container(&mut self, service: &str, port: u16) {
         self.local.retain(|candidate| candidate != service);
         self.kinds
@@ -685,7 +701,7 @@ fn proxy_client() -> reqwest::Client {
 
 /// Dispatcher rute modul ber-guard (mode sidecar): prefix dicari di tabel
 /// runtime yang dibaca dari manifest, jadi modul paket baru langsung dilayani
-/// dan yang dicopot langsung 404 tanpa restart gerbang (T-217).
+/// dan yang dicopot langsung 404 tanpa restart gerbang.
 pub async fn staff_fallback(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -888,7 +904,6 @@ fn unavailable(code: &'static str, message: &'static str) -> Response {
 mod tests {
     use std::path::PathBuf;
 
-    use edutren_shared::RuntimeProfile;
     use jsonwebtoken::{DecodingKey, Validation, decode};
     use uuid::Uuid;
 
@@ -904,7 +919,6 @@ mod tests {
             port: 0,
             env: "test".to_string(),
             mode: AppMode::Api,
-            profile: RuntimeProfile::Lite,
             database_url: "postgres://uji".to_string(),
             migration_database_url: None,
             database_max_connections: 1,
@@ -919,10 +933,16 @@ mod tests {
             trusted_proxies: Vec::new(),
             modules_mode: ModulesMode::Sidecar,
             modules_dir: PathBuf::from("."),
+            private_storage_dir: std::env::temp_dir(),
+            archive_signing_key: None,
+            archive_public_key: None,
             module_port_base: 8100,
             module_socket_dir: None,
             module_artifact_base: None,
             module_artifact_public_key: None,
+            module_artifact_keys: None,
+            module_artifact_revoked_keys: None,
+            module_db_secret: None,
             module_nodes: Default::default(),
             agent_socket: None,
             module_package_version: None,
@@ -944,6 +964,12 @@ mod tests {
             sso_microsoft_client_secret: None,
             sso_microsoft_tenant: "common".to_string(),
             sso_upstream_base_url: None,
+            license_public_key: None,
+            license_issuer: crate::license::DEFAULT_ISSUER.to_string(),
+            license_verify_url: None,
+            license_activate_url: None,
+            license_server_ip: None,
+            license_grace_days: 30,
         }
     }
 
@@ -955,6 +981,7 @@ mod tests {
             foundation_id: None,
             institution_id: Some(Uuid::now_v7()),
             role_code: Some("INSTITUTION_ADMIN".to_string()),
+            permissions: None,
             is_superadmin: false,
             token_version: 0,
             client_platform: ClientPlatform::Web,
@@ -1003,7 +1030,7 @@ mod tests {
         assert!(!container.is_local(service));
         assert_eq!(container.base_for(service), Some(base_lokal.as_str()));
 
-        // T-297: manifest berisolation container tidak pernah jadi proses lokal,
+        // Manifest berisolation container tidak pernah jadi proses lokal,
         // termasuk saat belum ada baris penempatan.
         let mut wajib_container = ModuleTargets::resolve(&cfg, &std::collections::HashMap::new());
         assert!(wajib_container.is_local(service));
@@ -1020,13 +1047,13 @@ mod tests {
         let (private_key, public_key) = generate_identity().expect("kunci identitas");
         let mut cfg = config(Some(public_key.clone()));
         cfg.module_identity_private_key = Some(private_key);
-        let env = sidecar_env(&cfg, 8100, None, true);
+        let env = sidecar_env(&cfg, 8100, None, true, "academic").expect("env");
         assert!(
             !env.iter().any(|(key, _)| key.starts_with("JWT_")),
             "modul tidak boleh mewarisi rahasia JWT gateway"
         );
         assert!(env.iter().any(|(key, _)| key == "DATABASE_URL"));
-        let api_only = sidecar_env(&cfg, 8100, None, false);
+        let api_only = sidecar_env(&cfg, 8100, None, false, "academic").expect("env");
         assert!(!api_only.iter().any(|(key, _)| key == "DATABASE_URL"));
         assert!(
             !api_only

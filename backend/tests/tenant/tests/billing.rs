@@ -1,7 +1,9 @@
-//! T-040/T-042/T-043/T-033: pembayaran tagihan atomik dan idempoten, mandat
+//! Pembayaran tagihan atomik dan idempoten, mandat
 //! auto-debit, koreksi tagihan, dan klaim biaya yang diganti lewat slip gaji.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{
     Json,
@@ -24,6 +26,7 @@ fn auth_for(scope_id: Uuid, user_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -57,14 +60,13 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
     );
+    // Port dompet (F3.02) harus terdaftar seperti saat startup server.
+    mod_wallet::register_ports();
     Some((state, pool))
 }
 
@@ -141,7 +143,7 @@ async fn cleanup_scope(pool: &PgPool, scope_id: Uuid) {
     .await;
 }
 
-/// T-040: 20 pembayaran paralel yang totalnya pas melunasi tagihan.
+/// 20 pembayaran paralel yang totalnya pas melunasi tagihan.
 #[tokio::test]
 async fn pembayaran_paralel_melunasi_tanpa_selisih() {
     let Some((state, pool)) = setup().await else {
@@ -194,7 +196,7 @@ async fn pembayaran_paralel_melunasi_tanpa_selisih() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// T-040: key idempotensi yang sama tidak menagih dua kali.
+/// Key idempotensi yang sama tidak menagih dua kali.
 #[tokio::test]
 async fn pembayaran_ulang_dengan_key_sama_tidak_menggandakan() {
     let Some((_state, pool)) = setup().await else {
@@ -283,7 +285,7 @@ async fn insert_person(pool: &PgPool) -> Uuid {
     id
 }
 
-/// T-042: tanpa mandat auto-debit ditolak; dengan mandat debit + pencatatan
+/// Tanpa mandat auto-debit ditolak; dengan mandat debit + pencatatan
 /// pembayaran terjadi dalam satu transaksi.
 #[tokio::test]
 async fn auto_debit_wajib_mandat_dan_atomik() {
@@ -393,7 +395,7 @@ async fn auto_debit_wajib_mandat_dan_atomik() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// T-043: credit note yang disetujui mengurangi pembayaran dan mengembalikan
+/// Credit note yang disetujui mengurangi pembayaran dan mengembalikan
 /// dana ke dompet lewat transaksi REVERSAL.
 #[tokio::test]
 async fn credit_note_mengembalikan_dana_dan_mencatat_reversal() {
@@ -495,7 +497,7 @@ async fn credit_note_mengembalikan_dana_dan_mencatat_reversal() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// T-033: klaim yang masuk slip ditandai dan tidak dapat dibayar manual lagi.
+/// Klaim yang masuk slip ditandai dan tidak dapat dibayar manual lagi.
 #[tokio::test]
 async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
     let Some((state, pool)) = setup().await else {
@@ -648,7 +650,7 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
     .await;
 }
 
-/// T-043: endpoint credit note membuat penyesuaian `PENDING` beserta permintaan
+/// Endpoint credit note membuat penyesuaian `PENDING` beserta permintaan
 /// approval kategori `INVOICE_ADJUSTMENT`; setelah diputuskan, tagihan terkoreksi.
 #[tokio::test]
 async fn credit_note_meminta_approval_lalu_mengoreksi_tagihan() {

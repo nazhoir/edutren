@@ -7,7 +7,9 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -47,63 +49,6 @@ pub fn lppm_router() -> Router<AppState> {
         .route("/activities/{id}/status", post(set_activity_status))
 }
 
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-PT-04"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| invalid(field, "QA_VALUE_INVALID", "Nilai tidak dikenal.", value))
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "QA_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
-}
-
 #[derive(Debug, Deserialize)]
 pub struct CreateStandardRequest {
     pub doc_type: String,
@@ -127,23 +72,31 @@ pub struct StandardRow {
 pub async fn list_standards(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<StandardRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<StandardRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, StandardRow>(
         r#"
         SELECT id, doc_type, title, version, file_key, approved_on, created_at
         FROM m_quality_assurance.qa_spmi_standards
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY doc_type, title LIMIT 200
+          AND ($3::uuid IS NULL OR (doc_type, title, id) > (
+              SELECT doc_type, title, id FROM m_quality_assurance.qa_spmi_standards WHERE id = $3))
+        ORDER BY doc_type, title, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_standard(
@@ -156,11 +109,15 @@ pub async fn create_standard(
         &req.doc_type,
         &["KEBIJAKAN", "MANUAL", "STANDAR"],
         "doc_type",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let title = clean_text(&req.title, 200).ok_or_else(|| {
         invalid(
             "title",
             "QA_TITLE_INVALID",
+            Some("FR-PT-04"),
             "Judul dokumen wajib diisi, maksimal 200 karakter.",
             &req.title,
         )
@@ -169,12 +126,13 @@ pub async fn create_standard(
         invalid(
             "version",
             "QA_VERSION_INVALID",
+            Some("FR-PT-04"),
             "Versi wajib diisi, maksimal 20 karakter.",
             &req.version,
         )
     })?;
     let approved_on = match req.approved_on.as_deref() {
-        Some(value) => Some(parse_date(value, "approved_on")?),
+        Some(value) => Some(parse_date(value, "approved_on", "QA_DATE_INVALID", None)?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -207,10 +165,12 @@ pub async fn create_standard(
     let row = sqlx::query_as::<_, StandardRow>(
         r#"
         SELECT id, doc_type, title, version, file_key, approved_on, created_at
-        FROM m_quality_assurance.qa_spmi_standards WHERE id = $1
+        FROM m_quality_assurance.qa_spmi_standards WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -243,23 +203,30 @@ pub struct CycleRow {
 pub async fn list_cycles(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CycleRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CycleRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
         FROM m_quality_assurance.qa_ami_cycles
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY starts_on DESC LIMIT 100
+        AND ($3::uuid IS NULL OR (starts_on, id) < (SELECT starts_on, id FROM m_quality_assurance.qa_ami_cycles WHERE id = $3))
+        ORDER BY starts_on DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_cycle(
@@ -272,16 +239,18 @@ pub async fn create_cycle(
         invalid(
             "name",
             "QA_NAME_INVALID",
+            Some("FR-PT-04"),
             "Nama siklus wajib diisi, maksimal 160 karakter.",
             &req.name,
         )
     })?;
-    let starts_on = parse_date(&req.starts_on, "starts_on")?;
-    let ends_on = parse_date(&req.ends_on, "ends_on")?;
+    let starts_on = parse_date(&req.starts_on, "starts_on", "QA_DATE_INVALID", None)?;
+    let ends_on = parse_date(&req.ends_on, "ends_on", "QA_DATE_INVALID", None)?;
     if ends_on < starts_on {
         return Err(invalid(
             "ends_on",
             "QA_RANGE_INVALID",
+            Some("FR-PT-04"),
             "ends_on harus setelah starts_on.",
             &req.ends_on,
         ));
@@ -305,10 +274,12 @@ pub async fn create_cycle(
     let row = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
-        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1
+        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -326,7 +297,14 @@ pub async fn set_cycle_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<CycleRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["PLANNED", "RUNNING", "CLOSED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["PLANNED", "RUNNING", "CLOSED"],
+        "status",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_quality_assurance.qa_ami_cycles SET status = $1
@@ -344,10 +322,12 @@ pub async fn set_cycle_status(
     let row = sqlx::query_as::<_, CycleRow>(
         r#"
         SELECT id, name, starts_on, ends_on, status, created_at
-        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1
+        FROM m_quality_assurance.qa_ami_cycles WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -393,23 +373,30 @@ pub async fn list_findings(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<CycleQuery>,
-) -> Result<Json<ApiResponse<Vec<FindingRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<FindingRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR cycle_id = $3)
-         ORDER BY created_at DESC LIMIT 300"
+         AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_quality_assurance.qa_ami_findings WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5"
     );
     let rows = sqlx::query_as::<_, FindingRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.cycle_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_finding(
@@ -418,18 +405,26 @@ pub async fn create_finding(
     Json(req): Json<CreateFindingRequest>,
 ) -> Result<Json<ApiResponse<FindingRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let finding_type = allowed(&req.finding_type, &["KTS", "OB"], "finding_type")?;
+    let finding_type = allowed(
+        &req.finding_type,
+        &["KTS", "OB"],
+        "finding_type",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let description = clean_text(&req.description, 4000).ok_or_else(|| {
         invalid(
             "description",
             "QA_DESCRIPTION_INVALID",
+            Some("FR-PT-04"),
             "Deskripsi temuan wajib diisi.",
             &req.description,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_quality_assurance.qa_ami_cycles",
         req.cycle_id,
         scope_type.as_str(),
@@ -441,7 +436,7 @@ pub async fn create_finding(
     }
     if let Some(standard_id) = req.standard_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_quality_assurance.qa_spmi_standards",
             standard_id,
             scope_type.as_str(),
@@ -472,10 +467,13 @@ pub async fn create_finding(
     .bind(optional_text(req.root_cause.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql =
-        format!("SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1");
+    let sql = format!(
+        "SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, FindingRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -488,7 +486,14 @@ pub async fn set_finding_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<FindingRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["OPEN", "IN_PROGRESS", "CLOSED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["OPEN", "IN_PROGRESS", "CLOSED"],
+        "status",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_quality_assurance.qa_ami_findings SET status = $1
@@ -503,10 +508,13 @@ pub async fn set_finding_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_finding());
     }
-    let sql =
-        format!("SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1");
+    let sql = format!(
+        "SELECT {FINDING_COLUMNS} FROM m_quality_assurance.qa_ami_findings WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, FindingRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -543,22 +551,29 @@ pub async fn list_ptk(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(finding_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<PtkRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PtkRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions
          WHERE finding_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY created_at LIMIT 100"
+         AND ($4::uuid IS NULL OR (created_at, id) > (SELECT created_at, id FROM m_quality_assurance.qa_ptk_actions WHERE id = $4))
+        ORDER BY created_at, id LIMIT $5"
     );
     let rows = sqlx::query_as::<_, PtkRow>(&sql)
         .bind(finding_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_ptk(
@@ -572,13 +587,14 @@ pub async fn create_ptk(
         invalid(
             "action",
             "QA_ACTION_INVALID",
+            Some("FR-PT-04"),
             "Tindakan koreksi wajib diisi.",
             &req.action,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_quality_assurance.qa_ami_findings",
         finding_id,
         scope_type.as_str(),
@@ -603,9 +619,13 @@ pub async fn create_ptk(
     .bind(optional_text(req.evidence_key.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1");
+    let sql = format!(
+        "SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PtkRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -627,6 +647,7 @@ pub async fn verify_ptk(
         invalid(
             "verified_by",
             "QA_VERIFIER_INVALID",
+            Some("FR-PT-04"),
             "Nama auditor wajib diisi.",
             &req.verified_by,
         )
@@ -650,9 +671,13 @@ pub async fn verify_ptk(
             "Tindakan tidak ditemukan atau sudah diverifikasi.",
         ));
     }
-    let sql = format!("SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1");
+    let sql = format!(
+        "SELECT {PTK_COLUMNS} FROM m_quality_assurance.qa_ptk_actions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PtkRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -679,23 +704,30 @@ pub struct RtmRow {
 pub async fn list_rtm(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<RtmRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<RtmRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, RtmRow>(
         r#"
         SELECT id, cycle_id, held_on, minutes, attendees, created_at
         FROM m_quality_assurance.qa_rtm_minutes
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY held_on DESC LIMIT 100
+        AND ($3::uuid IS NULL OR (held_on, id) < (SELECT held_on, id FROM m_quality_assurance.qa_rtm_minutes WHERE id = $3))
+        ORDER BY held_on DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_rtm(
@@ -708,15 +740,16 @@ pub async fn create_rtm(
         invalid(
             "minutes",
             "QA_MINUTES_INVALID",
+            Some("FR-PT-04"),
             "Notulen wajib diisi.",
             &req.minutes,
         )
     })?;
-    let held_on = parse_date(&req.held_on, "held_on")?;
+    let held_on = parse_date(&req.held_on, "held_on", "QA_DATE_INVALID", None)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(cycle_id) = req.cycle_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_quality_assurance.qa_ami_cycles",
             cycle_id,
             scope_type.as_str(),
@@ -745,10 +778,12 @@ pub async fn create_rtm(
     let row = sqlx::query_as::<_, RtmRow>(
         r#"
         SELECT id, cycle_id, held_on, minutes, attendees, created_at
-        FROM m_quality_assurance.qa_rtm_minutes WHERE id = $1
+        FROM m_quality_assurance.qa_rtm_minutes WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -775,20 +810,27 @@ const ACCREDITATION_COLUMNS: &str =
 pub async fn list_accreditations(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AccreditationRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AccreditationRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC LIMIT 50"
+         WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_quality_assurance.qa_spme_accreditations WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, AccreditationRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_accreditation(
@@ -801,6 +843,9 @@ pub async fn create_accreditation(
         &req.instrument,
         &["BAN_PT", "LAMDIK", "LAMEMBA", "LAM_INFOKOM"],
         "instrument",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
@@ -817,10 +862,12 @@ pub async fn create_accreditation(
     .execute(&state.pool)
     .await?;
     let sql = format!(
-        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1"
+        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, AccreditationRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -833,7 +880,14 @@ pub async fn set_accreditation_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<AccreditationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["DRAFT", "SUBMITTED", "ASSESSED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "SUBMITTED", "ASSESSED"],
+        "status",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_quality_assurance.qa_spme_accreditations SET status = $1
@@ -849,10 +903,12 @@ pub async fn set_accreditation_status(
         return Err(not_found_accreditation());
     }
     let sql = format!(
-        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1"
+        "SELECT {ACCREDITATION_COLUMNS} FROM m_quality_assurance.qa_spme_accreditations WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, AccreditationRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -896,6 +952,9 @@ pub async fn generate_lkps(
             "COURSES",
         ],
         "table_code",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (table, source) = match code {
         "STUDENTS" => ("m_students.mod_students", "students"),
@@ -907,7 +966,7 @@ pub async fn generate_lkps(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_quality_assurance.qa_spme_accreditations",
         id,
         scope_type.as_str(),
@@ -982,21 +1041,28 @@ const GRANT_COLUMNS: &str = "id, title, scheme, leader_employee_id, members, bud
 pub async fn list_grants(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<GrantRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<GrantRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_lppm_activities.lppm_grants WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, GrantRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_grant(
@@ -1009,23 +1075,32 @@ pub async fn create_grant(
         invalid(
             "title",
             "LPPM_TITLE_INVALID",
+            Some("FR-PT-04"),
             "Judul usulan wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
     })?;
-    let scheme = allowed(&req.scheme, &["PENELITIAN", "PKM"], "scheme")?;
+    let scheme = allowed(
+        &req.scheme,
+        &["PENELITIAN", "PKM"],
+        "scheme",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let budget = req.budget.unwrap_or(0.0);
     if !budget.is_finite() || budget < 0.0 {
         return Err(invalid(
             "budget",
             "LPPM_BUDGET_INVALID",
+            Some("FR-PT-04"),
             "Budget tidak boleh negatif.",
             &budget.to_string(),
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_employees.mod_employees",
         req.leader_employee_id,
         scope_type.as_str(),
@@ -1039,11 +1114,11 @@ pub async fn create_grant(
         ));
     }
     let starts_on = match req.starts_on.as_deref() {
-        Some(value) => Some(parse_date(value, "starts_on")?),
+        Some(value) => Some(parse_date(value, "starts_on", "QA_DATE_INVALID", None)?),
         None => None,
     };
     let ends_on = match req.ends_on.as_deref() {
-        Some(value) => Some(parse_date(value, "ends_on")?),
+        Some(value) => Some(parse_date(value, "ends_on", "QA_DATE_INVALID", None)?),
         None => None,
     };
     if let (Some(start), Some(end)) = (starts_on, ends_on)
@@ -1052,6 +1127,7 @@ pub async fn create_grant(
         return Err(invalid(
             "ends_on",
             "LPPM_RANGE_INVALID",
+            Some("FR-PT-04"),
             "ends_on harus setelah starts_on.",
             &req.ends_on.unwrap_or_default(),
         ));
@@ -1077,9 +1153,13 @@ pub async fn create_grant(
     .bind(ends_on)
     .execute(&state.pool)
     .await?;
-    let sql = format!("SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1");
+    let sql = format!(
+        "SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, GrantRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1110,6 +1190,9 @@ pub async fn set_grant_status(
             "REJECTED",
         ],
         "status",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -1127,9 +1210,13 @@ pub async fn set_grant_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_grant());
     }
-    let sql = format!("SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1");
+    let sql = format!(
+        "SELECT {GRANT_COLUMNS} FROM m_lppm_activities.lppm_grants WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, GrantRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1167,23 +1254,30 @@ pub struct OutputRow {
 pub async fn list_outputs(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<OutputRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<OutputRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, OutputRow>(
         r#"
         SELECT id, grant_id, output_type, title, identifier, published_on, evidence_key, created_at
         FROM m_lppm_activities.lppm_outputs_hki
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 300
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_lppm_activities.lppm_outputs_hki WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_output(
@@ -1196,11 +1290,15 @@ pub async fn create_output(
         &req.output_type,
         &["PUBLIKASI", "BUKU", "PATEN", "HKI"],
         "output_type",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let title = clean_text(&req.title, 300).ok_or_else(|| {
         invalid(
             "title",
             "LPPM_TITLE_INVALID",
+            Some("FR-PT-04"),
             "Judul luaran wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
@@ -1208,7 +1306,7 @@ pub async fn create_output(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(grant_id) = req.grant_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_lppm_activities.lppm_grants",
             grant_id,
             scope_type.as_str(),
@@ -1219,7 +1317,7 @@ pub async fn create_output(
         return Err(not_found_grant());
     }
     let published_on = match req.published_on.as_deref() {
-        Some(value) => Some(parse_date(value, "published_on")?),
+        Some(value) => Some(parse_date(value, "published_on", "QA_DATE_INVALID", None)?),
         None => None,
     };
     let id = Uuid::now_v7();
@@ -1244,10 +1342,12 @@ pub async fn create_output(
     let row = sqlx::query_as::<_, OutputRow>(
         r#"
         SELECT id, grant_id, output_type, title, identifier, published_on, evidence_key, created_at
-        FROM m_lppm_activities.lppm_outputs_hki WHERE id = $1
+        FROM m_lppm_activities.lppm_outputs_hki WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1283,6 +1383,7 @@ fn valid_sks(value: f64, field: &'static str) -> Result<String, AppError> {
         return Err(invalid(
             field,
             "LPPM_SKS_INVALID",
+            Some("FR-PT-04"),
             "SKS harus 0-100.",
             &value.to_string(),
         ));
@@ -1293,21 +1394,34 @@ fn valid_sks(value: f64, field: &'static str) -> Result<String, AppError> {
 pub async fn list_bkd(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BkdRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BkdRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    // Urutan campuran (period_label DESC, employee_id ASC): kursor dibandingkan per bagian.
     let sql = format!(
         "SELECT {BKD_COLUMNS} FROM m_lppm_activities.lppm_bkd_summaries
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY period_label DESC, employee_id LIMIT 200"
+           AND ($3::uuid IS NULL OR period_label < (
+                  SELECT period_label FROM m_lppm_activities.lppm_bkd_summaries WHERE id = $3)
+                OR (period_label = (
+                      SELECT period_label FROM m_lppm_activities.lppm_bkd_summaries WHERE id = $3)
+                    AND (employee_id, id) > (
+                      SELECT employee_id, id FROM m_lppm_activities.lppm_bkd_summaries WHERE id = $3)))
+         ORDER BY period_label DESC, employee_id, id LIMIT $4"
     );
     let rows = sqlx::query_as::<_, BkdRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn upsert_bkd(
@@ -1320,6 +1434,7 @@ pub async fn upsert_bkd(
         invalid(
             "period_label",
             "LPPM_PERIOD_INVALID",
+            Some("FR-PT-04"),
             "Periode BKD wajib diisi, maksimal 40 karakter.",
             &req.period_label,
         )
@@ -1330,7 +1445,7 @@ pub async fn upsert_bkd(
     let penunjang = valid_sks(req.penunjang_sks.unwrap_or(0.0), "penunjang_sks")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_employees.mod_employees",
         req.employee_id,
         scope_type.as_str(),
@@ -1408,21 +1523,28 @@ const ACTIVITY_COLUMNS: &str = "id, title, activity_date, budget::float8 AS budg
 pub async fn list_activities(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ActivityRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ActivityRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY activity_date DESC LIMIT 200"
+         AND ($3::uuid IS NULL OR (activity_date, id) < (SELECT activity_date, id FROM m_lppm_activities.lppm_campus_activities WHERE id = $3))
+        ORDER BY activity_date DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, ActivityRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_activity(
@@ -1435,16 +1557,18 @@ pub async fn create_activity(
         invalid(
             "title",
             "LPPM_TITLE_INVALID",
+            Some("FR-PT-04"),
             "Judul kegiatan wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
     })?;
-    let activity_date = parse_date(&req.activity_date, "activity_date")?;
+    let activity_date = parse_date(&req.activity_date, "activity_date", "QA_DATE_INVALID", None)?;
     let budget = req.budget.unwrap_or(0.0);
     if !budget.is_finite() || budget < 0.0 {
         return Err(invalid(
             "budget",
             "LPPM_BUDGET_INVALID",
+            Some("FR-PT-04"),
             "Budget tidak boleh negatif.",
             &budget.to_string(),
         ));
@@ -1452,7 +1576,7 @@ pub async fn create_activity(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(standard_id) = req.evidence_standard_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_quality_assurance.qa_spmi_standards",
             standard_id,
             scope_type.as_str(),
@@ -1484,10 +1608,12 @@ pub async fn create_activity(
     .execute(&state.pool)
     .await?;
     let sql = format!(
-        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1"
+        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, ActivityRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1500,7 +1626,14 @@ pub async fn set_activity_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<ActivityRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["PROPOSED", "APPROVED", "DONE"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["PROPOSED", "APPROVED", "DONE"],
+        "status",
+        "QA_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_lppm_activities.lppm_campus_activities SET status = $1
@@ -1519,10 +1652,12 @@ pub async fn set_activity_status(
         ));
     }
     let sql = format!(
-        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1"
+        "SELECT {ACTIVITY_COLUMNS} FROM m_lppm_activities.lppm_campus_activities WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
     let row = sqlx::query_as::<_, ActivityRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1544,9 +1679,27 @@ mod tests {
     #[test]
     fn normalizes_finding_types() {
         assert_eq!(
-            allowed("kts", &["KTS", "OB"], "finding_type").unwrap(),
+            allowed(
+                "kts",
+                &["KTS", "OB"],
+                "finding_type",
+                "QA_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
             "KTS"
         );
-        assert!(allowed("MAYOR", &["KTS", "OB"], "finding_type").is_err());
+        assert!(
+            allowed(
+                "MAYOR",
+                &["KTS", "OB"],
+                "finding_type",
+                "QA_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .is_err()
+        );
     }
 }

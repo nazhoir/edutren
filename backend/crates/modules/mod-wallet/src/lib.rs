@@ -4,7 +4,7 @@ use argon2::{
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
@@ -14,6 +14,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -29,6 +30,8 @@ pub struct CreateRequest {
     pub person_id: Uuid,
     pub person_type: String,
     pub card_uid: Option<String>,
+    /// Reader enrollment identifier (K-68); `fingerprint_id` is the preferred name.
+    #[serde(alias = "fingerprint_id")]
     pub fingerprint_template: Option<String>,
 }
 
@@ -46,6 +49,7 @@ pub struct PinRequest {
 pub struct DebitRequest {
     pub amount_minor: i64,
     pub card_uid: Option<String>,
+    #[serde(alias = "fingerprint_id")]
     pub fingerprint_template: Option<String>,
     pub pin: Option<String>,
 }
@@ -138,8 +142,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_wallets(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(w) AS row
@@ -149,18 +155,26 @@ pub async fn portal_wallets(
                OR w.person_id IN (
                    SELECT student_person_id FROM core_guardianships
                    WHERE guardian_person_id = $3))
-        ORDER BY w.created_at DESC LIMIT 10
+        AND ($4::uuid IS NULL OR (w.created_at, w.id) < (SELECT created_at, id FROM m_wallet.mod_wallets WHERE id = $4))
+        ORDER BY w.created_at DESC, w.id DESC LIMIT $5
         "#,
     )
     .bind(actor.scope_type.as_str())
     .bind(actor.scope_id)
     .bind(actor.person_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 pub fn router() -> Router<AppState> {
@@ -188,23 +202,26 @@ pub fn router() -> Router<AppState> {
 pub async fn export_wallets(
     State(state): State<AppState>,
     auth: AuthContext,
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    edutren_core::export::export_csv(
+    edutren_core::export::export_csv_page(
         &state,
         &auth,
         "dompet.csv",
         &["jenis_pemilik", "saldo", "kartu_masked", "status"],
         r#"
-        SELECT person_type,
+        SELECT id, person_type,
                (balance_minor / 100)::text AS balance,
                CASE WHEN card_uid IS NULL THEN NULL
                     ELSE '****' || right(card_uid, 4) END AS card_masked,
                status
         FROM m_wallet.mod_wallets
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 10000
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_wallet.mod_wallets WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
+        &page,
     )
     .await
 }
@@ -212,22 +229,29 @@ pub async fn export_wallets(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<WalletRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<WalletRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, WalletRow>(
         r#"
         SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
         FROM m_wallet.mod_wallets WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_wallet.mod_wallets WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create(
@@ -258,7 +282,8 @@ pub async fn create(
     let fingerprint_hash = req
         .fingerprint_template
         .filter(|value| !value.trim().is_empty())
-        .map(|value| HardwareBridge::fingerprint_hash(value.as_bytes()));
+        .map(|value| HardwareBridge::fingerprint_reference_hash(value.as_bytes()))
+        .transpose()?;
     let result = sqlx::query(
         r#"
         INSERT INTO m_wallet.mod_wallets
@@ -354,7 +379,7 @@ pub async fn topup(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-/// T-070: setiap mutasi saldo menyimpan pelaku (`actor_user_id`).
+/// Setiap mutasi saldo menyimpan pelaku (`actor_user_id`).
 async fn record_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     actor: Uuid,
@@ -380,7 +405,7 @@ async fn record_tx(
     Ok(tx_id)
 }
 
-/// T-046: mengembalikan saldo dompet di dalam transaksi pemanggil (void POS).
+/// Mengembalikan saldo dompet di dalam transaksi pemanggil (void POS).
 pub async fn refund_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -388,20 +413,42 @@ pub async fn refund_tx(
     amount_minor: i64,
     reference: &str,
 ) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    credit_reversal_in_scope(
+        tx,
+        scope_type.as_str(),
+        scope_id,
+        wallet_id,
+        amount_minor,
+        reference,
+        auth.user_id,
+    )
+    .await
+}
+
+/// Inti pengembalian dana dompet: dipakai `refund_tx` dan port `WalletLedgerPort` (F3.02).
+async fn credit_reversal_in_scope(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    wallet_id: Uuid,
+    amount_minor: i64,
+    reference: &str,
+    actor: Uuid,
+) -> Result<(), AppError> {
     if amount_minor <= 0 {
         return Err(AppError::bad_request(
             "INVALID_AMOUNT",
             "Jumlah harus positif.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'",
     )
     .bind(amount_minor)
     .bind(wallet_id)
-    .bind(scope_type.as_str())
+    .bind(scope_type)
     .bind(scope_id)
     .execute(&mut **tx)
     .await?;
@@ -413,7 +460,7 @@ pub async fn refund_tx(
     }
     record_tx(
         tx,
-        auth.user_id,
+        actor,
         wallet_id,
         "REVERSAL",
         amount_minor,
@@ -421,6 +468,61 @@ pub async fn refund_tx(
     )
     .await?;
     Ok(())
+}
+
+/// Implementasi port dompet untuk modul lain (mis. credit note `mod-invoicing`).
+struct WalletLedger;
+
+impl edutren_core::ports::WalletLedgerPort for WalletLedger {
+    fn wallet_in_scope<'a>(
+        &'a self,
+        pool: &'a sqlx::PgPool,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        wallet_id: Uuid,
+    ) -> edutren_core::ports::PortFuture<'a, bool> {
+        Box::pin(async move {
+            let found: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            )
+            .bind(wallet_id)
+            .bind(scope_type)
+            .bind(scope_id)
+            .fetch_optional(pool)
+            .await?;
+            Ok(found.is_some())
+        })
+    }
+
+    fn credit_reversal<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut sqlx::Transaction<'b, sqlx::Postgres>,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        wallet_id: Uuid,
+        amount_minor: i64,
+        reference: &'a str,
+        actor: Uuid,
+    ) -> edutren_core::ports::PortFuture<'a, ()> {
+        Box::pin(async move {
+            credit_reversal_in_scope(
+                tx,
+                scope_type,
+                scope_id,
+                wallet_id,
+                amount_minor,
+                reference,
+                actor,
+            )
+            .await
+        })
+    }
+}
+
+/// Mendaftarkan port dompet. Dipanggil sekali saat startup server dan di setup uji yang memakai dompet
+/// dari modul lain.
+pub fn register_ports() {
+    edutren_core::ports::register_wallet_ledger(std::sync::Arc::new(WalletLedger));
 }
 
 #[derive(sqlx::FromRow)]
@@ -593,7 +695,7 @@ fn authorize_debit(
 const PIN_MAX_FAILURES: i32 = 5;
 const PIN_LOCK_MINUTES: i64 = 15;
 
-/// PIN salah berulang membekukan dompet (T-062). Hitungan dan kunci ditulis lewat
+/// PIN salah berulang membekukan dompet. Hitungan dan kunci ditulis lewat
 /// pool sendiri agar tetap tersimpan walau transaksi pemanggil dibatalkan.
 async fn authorize_debit_checked(
     state: &AppState,
@@ -1085,25 +1187,32 @@ pub async fn list_withdrawals(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<WithdrawalRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<WithdrawalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, WithdrawalRow>(
         r#"
         SELECT w.id, w.savings_id, w.wallet_id, w.amount_minor, w.status, w.authorized_by, w.created_at
         FROM m_wallet.mod_savings_withdrawals w
         JOIN m_wallet.mod_wallets mw ON mw.id = w.wallet_id
         WHERE w.wallet_id = $1 AND mw.scope_type = $2 AND mw.scope_id = $3
-        ORDER BY w.created_at DESC LIMIT 200
+        AND ($4::uuid IS NULL OR (w.created_at, w.id) < (SELECT created_at, id FROM m_wallet.mod_savings_withdrawals WHERE id = $4))
+        ORDER BY w.created_at DESC, w.id DESC LIMIT $5
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn auto_debit(
@@ -1184,7 +1293,7 @@ pub async fn auto_debit(
     }))))
 }
 
-/// T-042: mendaftarkan mandat debit otomatis. Wali yang menyetujui diambil dari
+/// Mendaftarkan mandat debit otomatis. Wali yang menyetujui diambil dari
 /// body atau, bila kosong, dari orang yang terikat pada akun pemanggil.
 pub async fn create_mandate(
     State(state): State<AppState>,
@@ -1244,7 +1353,7 @@ pub async fn create_mandate(
     }))))
 }
 
-/// T-042: mencabut mandat; auto-debit berikutnya ditolak `MANDATE_REQUIRED`.
+/// Mencabut mandat; auto-debit berikutnya ditolak `MANDATE_REQUIRED`.
 pub async fn revoke_mandate(
     State(state): State<AppState>,
     auth: AuthContext,

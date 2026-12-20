@@ -31,6 +31,9 @@ pub struct KeysetPageMeta {
     pub limit: i64,
     pub next_cursor: Option<Uuid>,
     pub has_more: bool,
+    /// Jumlah seluruh baris untuk filter yang sama (bila dihitung pemanggil).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -40,7 +43,19 @@ pub struct PaginatedResponse<T: Serialize> {
 }
 
 impl<T: Serialize> PaginatedResponse<T> {
-    pub fn from_keyset<F>(mut items: Vec<T>, limit: i64, id_of: F) -> Self
+    pub fn from_keyset<F>(items: Vec<T>, limit: i64, id_of: F) -> Self
+    where
+        F: Fn(&T) -> Uuid,
+    {
+        Self::from_keyset_with_total(items, limit, None, id_of)
+    }
+
+    pub fn from_keyset_with_total<F>(
+        mut items: Vec<T>,
+        limit: i64,
+        total: Option<i64>,
+        id_of: F,
+    ) -> Self
     where
         F: Fn(&T) -> Uuid,
     {
@@ -60,6 +75,7 @@ impl<T: Serialize> PaginatedResponse<T> {
                 limit,
                 next_cursor,
                 has_more,
+                total,
             },
         }
     }

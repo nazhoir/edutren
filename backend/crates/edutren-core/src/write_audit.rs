@@ -1,4 +1,4 @@
-//! T-070: audit gateway untuk setiap endpoint tulis modul.
+//! Audit gateway untuk setiap endpoint tulis modul.
 //!
 //! `module_guard` memanggil [`audit_write`] untuk setiap rute modul (embedded maupun
 //! proxy sidecar), sehingga endpoint tulis baru tidak bisa lupa dicatat. Handler
@@ -259,7 +259,7 @@ pub fn router() -> axum::Router<AppState> {
     axum::Router::new().route("/", axum::routing::get(list_audit_logs))
 }
 
-/// T-070: jejak audit ruang kerja aktif untuk ADMIN (`Manage`), terbaru dulu,
+/// Jejak audit ruang kerja aktif untuk ADMIN (`Manage`), terbaru dulu,
 /// paginasi keyset `cursor=<id>`. Tabel audit tidak ber-RLS, jadi tenant
 /// difilter eksplisit dari token.
 pub async fn list_audit_logs(

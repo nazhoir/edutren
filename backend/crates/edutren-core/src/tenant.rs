@@ -1,4 +1,4 @@
-//! Konteks tenant per request untuk RLS (T-020/T-021).
+//! Konteks tenant per request untuk RLS.
 //!
 //! Middleware HTTP mengisi task-local ini dari klaim JWT; `create_pg_pool`
 //! menyalinnya ke GUC `app.current_*` pada setiap koneksi yang diambil dari

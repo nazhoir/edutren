@@ -3,16 +3,18 @@ pub mod approval;
 pub mod audit;
 pub mod bundles;
 pub mod error;
+pub mod http_helpers;
 pub mod journal;
 pub mod module_resolver;
 pub mod module_routes;
 pub mod modules;
 pub mod money;
+pub mod numbering;
 pub mod pdf_qr;
-pub mod profile;
+pub mod pii;
 pub mod response;
 pub mod roles;
-pub mod sequence;
+
 pub mod tabular;
 
 pub use applicability::{Applicability, AppliesTo, WorkspaceFacts, evaluate};
@@ -32,11 +34,13 @@ pub use modules::{
     ALL_MODULES, ModuleCategory, ModuleCode, ModuleManifest, ModuleTier, all_manifests,
 };
 pub use money::Money;
+pub use numbering::{
+    PatternContext, SequenceNumberEngine, default_pattern, normalize_kind, render_pattern,
+    subject_for_kind,
+};
 pub use pdf_qr::DocumentPdfQrEngine;
-pub use profile::{ProfileSettings, RuntimeProfile};
 pub use response::{
     ApiResponse, BulkResultDto, BulkRowErrorDto, KeysetPageMeta, KeysetQuery, ListQuery,
     PaginatedResponse, PendingChangeDto,
 };
-pub use sequence::SequenceNumberEngine;
 pub use tabular::TabularStreamEngine;

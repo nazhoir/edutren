@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -111,6 +110,79 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Hubungan Industri & PKL"
+          },
+          "route": "/modules/industry",
+          "order": 0,
+          "icon": "briefcase"
+        },
+        {
+          "id": "mitra",
+          "label": {
+            "id": "Mitra DU/DI"
+          },
+          "route": "/modules/industry/partners",
+          "order": 1
+        },
+        {
+          "id": "pkl",
+          "label": {
+            "id": "Penempatan PKL"
+          },
+          "route": "/modules/industry/internships",
+          "order": 2
+        },
+        {
+          "id": "jurnal-pkl",
+          "label": {
+            "id": "Jurnal PKL"
+          },
+          "route": "/modules/industry/internship-journals",
+          "order": 3
+        },
+        {
+          "id": "bkk",
+          "label": {
+            "id": "Bursa kerja (BKK)"
+          },
+          "route": "/modules/industry/job-board",
+          "order": 4
+        }
+      ],
+      "pages": [
+        {
+          "id": "mitra",
+          "type": "list",
+          "route": "/modules/industry/partners",
+          "entity": "ind_partners_dudi"
+        },
+        {
+          "id": "pkl",
+          "type": "list",
+          "route": "/modules/industry/internships",
+          "entity": "ind_pkl_placements"
+        },
+        {
+          "id": "jurnal-pkl",
+          "type": "list",
+          "route": "/modules/industry/internship-journals",
+          "entity": "ind_pkl_daily_journals"
+        },
+        {
+          "id": "bkk",
+          "type": "list",
+          "route": "/modules/industry/job-board",
+          "entity": "ind_bkk_jobs"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

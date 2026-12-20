@@ -1,7 +1,9 @@
-//! T-213/T-216: pratinjau operasi, log operasi modul, dan grup modul
+//! Pratinjau operasi, log operasi modul, dan grup modul
 //! (pasang all-or-nothing, copot yang melewati dependen aktif).
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+
+mod common;
 
 use axum::{
     Json,
@@ -24,6 +26,7 @@ fn auth_for(scope_id: Uuid, user_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -49,10 +52,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -124,7 +124,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     let user_id = insert_user(&pool).await;
     let auth = auth_for(scope_id, user_id);
 
-    // T-213: pratinjau tidak menulis apa pun.
+    // Pratinjau tidak menulis apa pun.
     let preview = lifecycle::preview_operation(
         State(state.clone()),
         auth.clone(),
@@ -150,7 +150,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     .expect("hitung modul");
     assert_eq!(written, 0, "pratinjau tidak boleh menulis");
 
-    // T-216: pasang grup wajib sekaligus.
+    // Pasang grup wajib sekaligus.
     let installed = lifecycle::install_group(
         State(state.clone()),
         auth.clone(),
@@ -186,7 +186,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     .expect("grup terpasang");
     assert_eq!(group_row, 1);
 
-    // T-216: copot grup melewati anggota yang masih dibutuhkan.
+    // Copot grup melewati anggota yang masih dibutuhkan.
     let disabled = lifecycle::disable_group(
         State(state.clone()),
         auth.clone(),
@@ -210,7 +210,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
         disabled.skipped
     );
 
-    // T-213: kedua operasi tercatat.
+    // Kedua operasi tercatat.
     let operations = lifecycle::list_operations(State(state.clone()), auth)
         .await
         .expect("riwayat operasi")
@@ -238,7 +238,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     cleanup(&pool, scope_id, user_id).await;
 }
 
-/// T-282 → T-216: paket statis dan grup di database tidak boleh menyimpang.
+/// Paket statis dan grup di database tidak boleh menyimpang.
 #[tokio::test]
 async fn group_seed_covers_bundle_recommendations() {
     let Some((_state, pool)) = setup().await else {

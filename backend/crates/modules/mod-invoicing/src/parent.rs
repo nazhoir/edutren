@@ -1,4 +1,4 @@
-//! T-044: tagihan induk yayasan + alokasi per lembaga.
+//! Tagihan induk yayasan + alokasi per lembaga.
 //!
 //! Tagihan induk dimiliki yayasan; tagihan anak tetap milik masing-masing
 //! lembaga (`scope_type = INSTITUTION`). Satu pembayaran induk yang idempoten
@@ -256,7 +256,7 @@ pub async fn create_parent_invoice(
     })))
 }
 
-/// T-044: pembayaran tunggal pada tagihan induk, idempoten di tingkat induk,
+/// Pembayaran tunggal pada tagihan induk, idempoten di tingkat induk,
 /// memecah penerimaan ke tagihan anak dan buku tiap unit dalam satu transaksi.
 pub async fn pay_parent_invoice(
     State(state): State<AppState>,

@@ -1,4 +1,4 @@
-//! Kecocokan modul dengan jenis lembaga (T-211/T-281).
+//! Kecocokan modul dengan jenis lembaga.
 //!
 //! Fungsi murni: registri mengumpulkan fakta ruang kerja (kategori, jenis,
 //! kapabilitas) lalu memanggil `evaluate` dengan `applies_to` dari manifest.

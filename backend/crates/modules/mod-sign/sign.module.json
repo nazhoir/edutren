@@ -45,6 +45,10 @@
       {
         "prefix": "sign",
         "guard": "sign"
+      },
+      {
+        "prefix": "verify",
+        "public": true
       }
     ],
     "isolation": "none",
@@ -90,6 +94,39 @@
       "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Tanda Tangan Elektronik"
+          },
+          "route": "/modules/sign",
+          "order": 0,
+          "icon": "pen"
+        },
+        {
+          "id": "dokumen",
+          "label": {
+            "id": "Dokumen bertanda tangan"
+          },
+          "route": "/modules/sign/documents",
+          "order": 1,
+          "permission": "sign.letter_process"
+        }
+      ],
+      "pages": [
+        {
+          "id": "dokumen",
+          "type": "list",
+          "route": "/modules/sign/documents",
+          "entity": "mod_sign_documents",
+          "permission": "sign.letter_process"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

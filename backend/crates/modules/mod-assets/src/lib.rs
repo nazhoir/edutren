@@ -6,7 +6,7 @@ use axum::{
 use chrono::{Datelike, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -72,22 +72,31 @@ fn months_since(acquired: chrono::NaiveDate) -> i32 {
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AssetRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AssetRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead, Permission::AssetManage])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AssetRow>(
         r#"
         SELECT id, asset_code, name, purchase_minor, useful_life_months, acquired_at, status
         FROM m_assets.mod_assets WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY asset_code LIMIT 200
+        AND ($3::uuid IS NULL OR (asset_code, id) > (
+              SELECT asset_code, id FROM m_assets.mod_assets WHERE id = $3))
+        ORDER BY asset_code, id
+        LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn fetch_asset(

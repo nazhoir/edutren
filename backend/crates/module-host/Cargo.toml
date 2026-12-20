@@ -40,7 +40,7 @@ mod-students = { path = "../modules/mod-students" }
 mod-teaching-modules = { path = "../modules/mod-teaching-modules" }
 mod-time-off = { path = "../modules/mod-time-off" }
 mod-wallet = { path = "../modules/mod-wallet" }
-mod-federation = { path = "../modules/mod-federation" }
+mod-evote = { path = "../modules/mod-evote" }
 mod-website = { path = "../modules/mod-website" }
 edutren-core.workspace = true
 edutren-shared.workspace = true

@@ -1,4 +1,4 @@
-//! T-304: operasi tetap yang boleh diminta gateway. Semua masukan divalidasi
+//! Operasi tetap yang boleh diminta gateway. Semua masukan divalidasi
 //! di sini, sebelum menyentuh berkas atau perintah sistem.
 
 use std::fmt;

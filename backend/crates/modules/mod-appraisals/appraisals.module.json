@@ -97,6 +97,55 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Penilaian Kinerja"
+          },
+          "route": "/modules/appraisals",
+          "order": 0,
+          "icon": "award"
+        },
+        {
+          "id": "siklus",
+          "label": {
+            "id": "Siklus penilaian"
+          },
+          "route": "/modules/appraisals/cycles",
+          "order": 1,
+          "permission": "appraisals.read"
+        },
+        {
+          "id": "penilaian",
+          "label": {
+            "id": "Penilaian"
+          },
+          "route": "/modules/appraisals/appraisals",
+          "order": 2,
+          "permission": "appraisals.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "siklus",
+          "type": "list",
+          "route": "/modules/appraisals/cycles",
+          "entity": "mod_appraisal_cycles",
+          "permission": "appraisals.read"
+        },
+        {
+          "id": "penilaian",
+          "type": "list",
+          "route": "/modules/appraisals/appraisals",
+          "entity": "mod_appraisals",
+          "permission": "appraisals.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

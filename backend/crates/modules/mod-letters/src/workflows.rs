@@ -1,6 +1,10 @@
 //! ACT-14: templat surat, ajuan surat, surat masuk, dan disposisi.
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
@@ -9,6 +13,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -170,22 +175,29 @@ async fn create_template(
 async fn list_requests(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<RequestRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<RequestRow>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, RequestRow>(
         "SELECT id, request_number, template_id, requester_kind, requester_name,
                 purpose, needed_by, status
          FROM m_letters.ltr_requests
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.ltr_requests WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_request(
@@ -224,22 +236,29 @@ async fn create_request(
 async fn list_incoming(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<IncomingRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<IncomingRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrRead])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, IncomingRow>(
         "SELECT id, agenda_number, received_on, letter_number, sender, subject, nature, status
          FROM m_letters.ltr_incoming
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY received_on DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (received_on, id) < (SELECT received_on, id FROM m_letters.ltr_incoming WHERE id = $3))
+        ORDER BY received_on DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_incoming(
@@ -281,22 +300,29 @@ async fn create_incoming(
 async fn list_dispositions(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<DispositionRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<DispositionRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrRead])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, DispositionRow>(
         "SELECT id, incoming_id, to_employee_id, instruction, note, due_on, status
          FROM m_letters.ltr_dispositions
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.ltr_dispositions WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_disposition(

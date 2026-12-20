@@ -1,6 +1,8 @@
-//! T-230/T-231/T-232: pengikatan domain ber-target, prioritas resolusi Host,
+//! Pengikatan domain ber-target, prioritas resolusi Host,
 //! keunikan hostname global, dan verifikasi TLS. Uji memakai database sungguhan;
 //! dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use edutren_core::db::create_pg_pool;
 use edutren_core::domains::{host_modules, lookup, tls_allowed};
@@ -24,10 +26,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -365,6 +364,7 @@ async fn http_menolak_token_pada_domain_ruang_kerja_lain() {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -562,11 +562,14 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
         )
     };
     let tls_status = |pool: PgPool, domain: String| async move {
-        sqlx::query_scalar::<_, String>(
-            "SELECT tls_status FROM core_domain_bindings WHERE hostname = $1",
+        tenant::scope(
+            bypass(),
+            sqlx::query_scalar::<_, String>(
+                "SELECT tls_status FROM core_domain_bindings WHERE hostname = $1",
+            )
+            .bind(domain)
+            .fetch_one(&pool),
         )
-        .bind(domain)
-        .fetch_one(&pool)
         .await
         .expect("status TLS")
     };

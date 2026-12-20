@@ -1,4 +1,4 @@
-//! T-092: mesin jurnal otomatis lintas modul.
+//! Mesin jurnal otomatis lintas modul.
 //!
 //! Modul sumber memanggil [`post_journal_in_tx`] di dalam transaksi tenant yang
 //! sama dengan transaksi bisnisnya. Akun ditentukan dari pemetaan per ruang kerja

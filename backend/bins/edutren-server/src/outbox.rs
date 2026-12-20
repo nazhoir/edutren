@@ -1,4 +1,4 @@
-//! Worker outbox gateway (T-030/T-031).
+//! Worker outbox gateway.
 //!
 //! Klaim/backoff/dead-letter ada di `edutren_core::outbox`; berkas ini hanya
 //! merutekan event keputusan approval ke handler modul sumber. Handler dijalankan

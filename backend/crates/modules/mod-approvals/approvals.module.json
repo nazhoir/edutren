@@ -112,6 +112,76 @@
       "description": "Aksi swalayan staf/portal atas identitas token."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Persetujuan"
+          },
+          "route": "/modules/approvals",
+          "order": 0,
+          "icon": "check-circle"
+        },
+        {
+          "id": "kotak-masuk",
+          "label": {
+            "id": "Kotak masuk"
+          },
+          "route": "/modules/approvals/inbox",
+          "order": 1
+        },
+        {
+          "id": "permintaan",
+          "label": {
+            "id": "Semua permintaan"
+          },
+          "route": "/modules/approvals/requests",
+          "order": 2,
+          "permission": "approvals.self_service"
+        },
+        {
+          "id": "kategori",
+          "label": {
+            "id": "Kategori & langkah"
+          },
+          "route": "/modules/approvals/categories",
+          "order": 3,
+          "permission": "approvals.manage"
+        }
+      ],
+      "pages": [
+        {
+          "id": "kotak-masuk",
+          "type": "list",
+          "route": "/modules/approvals/inbox",
+          "entity": "mod_approval_requests"
+        },
+        {
+          "id": "permintaan",
+          "type": "list",
+          "route": "/modules/approvals/requests",
+          "entity": "mod_approval_requests",
+          "permission": "approvals.self_service"
+        },
+        {
+          "id": "kategori",
+          "type": "list",
+          "route": "/modules/approvals/categories",
+          "entity": "mod_approval_categories",
+          "permission": "approvals.manage"
+        },
+        {
+          "id": "langkah",
+          "type": "list",
+          "route": "/modules/approvals/steps",
+          "entity": "mod_approval_steps",
+          "permission": "approvals.manage"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

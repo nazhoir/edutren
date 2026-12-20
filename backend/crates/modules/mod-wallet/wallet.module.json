@@ -33,11 +33,12 @@
     ]
   },
   "dependencies": {
-    "requires": [],
-    "recommends": [
+    "requires": [
       {
         "module": "id_cards"
-      },
+      }
+    ],
+    "recommends": [
       {
         "module": "pos"
       },
@@ -141,6 +142,119 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Dompet & Tabungan"
+          },
+          "route": "/modules/wallet",
+          "order": 0,
+          "icon": "wallet"
+        },
+        {
+          "id": "dompet",
+          "label": {
+            "id": "Dompet"
+          },
+          "route": "/modules/wallet/wallets",
+          "order": 1,
+          "permission": "wallet.read"
+        },
+        {
+          "id": "loket",
+          "label": {
+            "id": "Loket isi saldo"
+          },
+          "route": "/modules/wallet/counter",
+          "order": 2,
+          "permission": "wallet.read"
+        },
+        {
+          "id": "transaksi",
+          "label": {
+            "id": "Transaksi"
+          },
+          "route": "/modules/wallet/transactions",
+          "order": 3,
+          "permission": "wallet.read"
+        },
+        {
+          "id": "tabungan",
+          "label": {
+            "id": "Tabungan"
+          },
+          "route": "/modules/wallet/savings",
+          "order": 4,
+          "permission": "wallet.read"
+        },
+        {
+          "id": "penarikan",
+          "label": {
+            "id": "Penarikan tabungan"
+          },
+          "route": "/modules/wallet/withdrawals",
+          "order": 5,
+          "permission": "wallet.read"
+        },
+        {
+          "id": "mandat",
+          "label": {
+            "id": "Mandat auto-debit"
+          },
+          "route": "/modules/wallet/mandates",
+          "order": 6,
+          "permission": "wallet.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "dompet",
+          "type": "list",
+          "route": "/modules/wallet/wallets",
+          "entity": "mod_wallets",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "loket",
+          "type": "list",
+          "route": "/modules/wallet/counter",
+          "entity": "mod_wallets",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "transaksi",
+          "type": "list",
+          "route": "/modules/wallet/transactions",
+          "entity": "mod_wallet_transactions",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "tabungan",
+          "type": "list",
+          "route": "/modules/wallet/savings",
+          "entity": "mod_savings",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "penarikan",
+          "type": "list",
+          "route": "/modules/wallet/withdrawals",
+          "entity": "mod_savings_withdrawals",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "mandat",
+          "type": "list",
+          "route": "/modules/wallet/mandates",
+          "entity": "mod_wallet_mandates",
+          "permission": "wallet.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

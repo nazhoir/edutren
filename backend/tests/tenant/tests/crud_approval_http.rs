@@ -1,6 +1,8 @@
 //! Jalur HTTP kebijakan approval CRUD generik: `202` saat ditahan, lalu perubahan
 //! diterapkan setelah permintaan disetujui. Database sungguhan; dilewati tanpa
 //! `DATABASE_URL`.
+mod common;
+
 use std::net::SocketAddr;
 
 use axum::{
@@ -38,10 +40,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let mut config = AppConfig::from_env().expect("konfigurasi uji");
     config.module_identity_public_key = None;
     let state = AppState::new(pool.clone(), config);
@@ -81,6 +80,7 @@ fn token(state: &AppState, user: Uuid, scope: Uuid, role: &str) -> String {
         role_code: Some(role.into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -245,6 +245,40 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
         .as_str()
         .expect("id permintaan")
         .to_string();
+    // Penyetuju tahap pertama menerima notifikasi dengan label Indonesia, bukan
+    // kode tahap mentah (`edit`) atau kode modul (`academic`).
+    let notification: Option<(String, String)> = tenant::scope(
+        TenantContext {
+            foundation_id: None,
+            institution_id: Some(fx.scope),
+            bypass: false,
+        },
+        async {
+            sqlx::query_as(
+                "SELECT title, body FROM core_notifications
+                 WHERE scope_id = $1 AND event_code = 'approval.request.created'
+                 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(fx.scope)
+            .fetch_optional(&pool)
+            .await
+            .expect("baca notifikasi approval")
+        },
+    )
+    .await;
+    let (_, notification_body) = notification.expect("notifikasi approval terkirim");
+    assert!(
+        notification_body.contains("perubahan data"),
+        "label tahap harus Indonesia: {notification_body}"
+    );
+    assert!(
+        notification_body.contains("Akademik"),
+        "label modul harus Indonesia: {notification_body}"
+    );
+    assert!(
+        !notification_body.contains("edit"),
+        "kode tahap mentah tidak boleh tampil: {notification_body}"
+    );
     // Baris belum berubah sebelum disetujui.
     assert_eq!(
         room_name(&pool, fx.scope, fx.room).await.as_deref(),
@@ -260,12 +294,20 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
         role_code: Some("KEPALA".into()),
         ..AuthContext::system(fx.approver, None, Some(fx.scope))
     };
-    mod_approvals::decide_request(
-        &state,
-        &approver_auth,
-        request_id.parse().expect("uuid permintaan"),
-        "APPROVED",
-        None,
+    // Di produksi endpoint approve berjalan di bawah `tenant_scope` milik approver.
+    tenant::scope(
+        TenantContext {
+            foundation_id: None,
+            institution_id: Some(fx.scope),
+            bypass: false,
+        },
+        mod_approvals::decide_request(
+            &state,
+            &approver_auth,
+            request_id.parse().expect("uuid permintaan"),
+            "APPROVED",
+            None,
+        ),
     )
     .await
     .expect("keputusan approval");
@@ -286,6 +328,56 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
     })
     .await;
     assert_eq!(remaining, 0);
+}
+
+#[tokio::test]
+async fn akses_fitur_menolak_aksi_yang_dicabut() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let fx = seed(&pool).await;
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO core_role_feature_grants
+                 (id, scope_type, scope_id, role_code, feature_key, can_view, can_create, can_edit, can_delete)
+             VALUES ($1, 'INSTITUTION', $2, 'INSTITUTION_ADMIN', 'academic/edu_rooms', TRUE, TRUE, FALSE, TRUE)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(fx.scope)
+        .execute(&pool)
+        .await
+        .expect("override akses fitur");
+    })
+    .await;
+    let router = app(&state);
+    let admin = token(&state, fx.requester, fx.scope, "INSTITUTION_ADMIN");
+
+    // `can_edit = false` menang atas izin MANAGE yang dimiliki admin.
+    let (status, body) = call(
+        &router,
+        &admin,
+        "PATCH",
+        &format!("/api/v1/rows/academic/edu_rooms/{}", fx.room),
+        Some(json!({ "name": "Ruang 09" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"]["code"], json!("FEATURE_FORBIDDEN"));
+    assert_eq!(
+        room_name(&pool, fx.scope, fx.room).await.as_deref(),
+        Some("Ruang 01")
+    );
+
+    // Aksi yang masih `true` tetap berjalan.
+    let (status, body) = call(
+        &router,
+        &admin,
+        "GET",
+        "/api/v1/rows/academic/edu_rooms",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[tokio::test]

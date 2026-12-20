@@ -3,10 +3,10 @@
   "manifest_version": 1,
   "id": "student_affairs",
   "name": {
-    "id": "Kesiswaan & E-Vote"
+    "id": "Kesiswaan"
   },
   "summary": {
-    "id": "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim"
+    "id": "Poin, SP, ekstrakurikuler/SKPI, & OSIS/OPPM/BEM"
   },
   "version": "0.1.0",
   "kind": "domain",
@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -37,12 +36,12 @@
     "requires": [
       {
         "module": "students"
+      },
+      {
+        "module": "employees"
       }
     ],
     "recommends": [
-      {
-        "module": "employees"
-      },
       {
         "module": "sign"
       }
@@ -69,18 +68,6 @@
     "tables": [
       {
         "name": "saf_discipline_points",
-        "pii": "personal"
-      },
-      {
-        "name": "saf_evote_ballots",
-        "pii": "none"
-      },
-      {
-        "name": "saf_evote_elections",
-        "pii": "none"
-      },
-      {
-        "name": "saf_evote_voter_roll",
         "pii": "personal"
       },
       {
@@ -123,14 +110,83 @@
       "description": "Membaca data akademik modul."
     },
     {
-      "key": "student_affairs.self_service",
-      "description": "Aksi swalayan staf/portal atas identitas token."
-    },
-    {
       "key": "student_affairs.write",
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Kesiswaan"
+          },
+          "route": "/modules/student_affairs",
+          "order": 0,
+          "icon": "flag"
+        },
+        {
+          "id": "poin",
+          "label": {
+            "id": "Poin disiplin"
+          },
+          "route": "/modules/student_affairs/points",
+          "order": 1
+        },
+        {
+          "id": "sp",
+          "label": {
+            "id": "Surat peringatan"
+          },
+          "route": "/modules/student_affairs/warning-letters",
+          "order": 2
+        },
+        {
+          "id": "ekskul",
+          "label": {
+            "id": "Ekstrakurikuler"
+          },
+          "route": "/modules/student_affairs/extracurriculars",
+          "order": 3
+        },
+        {
+          "id": "organisasi",
+          "label": {
+            "id": "Organisasi"
+          },
+          "route": "/modules/student_affairs/organizations",
+          "order": 4
+        }
+      ],
+      "pages": [
+        {
+          "id": "poin",
+          "type": "list",
+          "route": "/modules/student_affairs/points",
+          "entity": "saf_discipline_points"
+        },
+        {
+          "id": "sp",
+          "type": "list",
+          "route": "/modules/student_affairs/warning-letters",
+          "entity": "saf_warning_letters"
+        },
+        {
+          "id": "ekskul",
+          "type": "list",
+          "route": "/modules/student_affairs/extracurriculars",
+          "entity": "saf_extracurriculars"
+        },
+        {
+          "id": "organisasi",
+          "type": "list",
+          "route": "/modules/student_affairs/organizations",
+          "entity": "saf_student_orgs"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

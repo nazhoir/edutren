@@ -52,6 +52,8 @@ pub enum AppError {
     #[error("{message}")]
     TooManyRequests { code: &'static str, message: String },
     #[error("{message}")]
+    ServiceUnavailable { code: &'static str, message: String },
+    #[error("{message}")]
     Conflict {
         code: &'static str,
         rule_ref: Option<&'static str>,
@@ -123,6 +125,13 @@ impl AppError {
         }
     }
 
+    pub fn service_unavailable(code: &'static str, message: impl Into<String>) -> Self {
+        Self::ServiceUnavailable {
+            code,
+            message: message.into(),
+        }
+    }
+
     pub fn conflict(
         code: &'static str,
         rule_ref: Option<&'static str>,
@@ -159,6 +168,7 @@ impl AppError {
             Self::Forbidden { code, rule_ref, .. } => (StatusCode::FORBIDDEN, code, *rule_ref),
             Self::NotFound { code, .. } => (StatusCode::NOT_FOUND, code, None),
             Self::TooManyRequests { code, .. } => (StatusCode::TOO_MANY_REQUESTS, code, None),
+            Self::ServiceUnavailable { code, .. } => (StatusCode::SERVICE_UNAVAILABLE, code, None),
             Self::Conflict { code, rule_ref, .. } => (StatusCode::CONFLICT, code, *rule_ref),
             Self::Unprocessable { code, rule_ref, .. } => {
                 (StatusCode::UNPROCESSABLE_ENTITY, code, *rule_ref)

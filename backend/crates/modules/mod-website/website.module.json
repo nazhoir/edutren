@@ -92,6 +92,62 @@
       "description": "Menerbitkan konten publik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Website"
+          },
+          "route": "/modules/website",
+          "order": 0,
+          "icon": "globe"
+        },
+        {
+          "id": "situs",
+          "label": {
+            "id": "Situs"
+          },
+          "route": "/modules/website/websites",
+          "order": 1,
+          "permission": "website.publish"
+        },
+        {
+          "id": "halaman",
+          "label": {
+            "id": "Halaman"
+          },
+          "route": "/modules/website/pages",
+          "order": 2,
+          "permission": "website.publish"
+        }
+      ],
+      "pages": [
+        {
+          "id": "situs",
+          "type": "list",
+          "route": "/modules/website/websites",
+          "entity": "cms_websites",
+          "permission": "website.publish"
+        },
+        {
+          "id": "halaman",
+          "type": "list",
+          "route": "/modules/website/pages",
+          "entity": "cms_pages",
+          "permission": "website.publish"
+        },
+        {
+          "id": "blok",
+          "type": "list",
+          "route": "/modules/website/blocks",
+          "entity": "cms_page_blocks",
+          "permission": "website.publish"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

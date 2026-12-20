@@ -1,4 +1,4 @@
-//! T-082: job inti. Logika memakai parameter `now` agar uji memakai jam yang
+//! Job inti. Logika memakai parameter `now` agar uji memakai jam yang
 //! dapat dikendalikan; handler registri hanya meneruskan `Utc::now()`.
 //!
 //! Semua job berjalan dengan RLS dilewati (`tenant::scope` + `bypass`) karena
@@ -76,6 +76,30 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: "core.license_status",
+            name: "Cek status lisensi Edutren ke console",
+            module_code: None,
+            cron: "40 18 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(
+                    async move { crate::license::license_status_check(&state, Utc::now()).await },
+                ) as JobFuture
+            }),
+        },
+        JobDefinition {
+            code: "core.data_retention",
+            name: "Retensi data pribadi dan log audit (UU PDP)",
+            module_code: None,
+            cron: "30 2 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move {
+                    data_retention(&state, Utc::now())
+                        .await
+                        .map(|report| usize::try_from(report.total()).unwrap_or(usize::MAX))
+                }) as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "core.idempotency_cleanup",
             name: "Pembersihan kunci idempotensi kedaluwarsa",
             module_code: None,
@@ -94,7 +118,7 @@ fn bypass() -> TenantContext {
     }
 }
 
-/// T-082: buat satu notifikasi per tagihan yang jatuh tempo dalam tiga hari.
+/// Buat satu notifikasi per tagihan yang jatuh tempo dalam tiga hari.
 /// `dedupe_key` mencegah pengingat berulang pada hari yang sama.
 pub async fn invoicing_due_reminders(
     state: &AppState,
@@ -133,7 +157,7 @@ pub async fn invoicing_due_reminders(
     .await
 }
 
-/// T-082: `mod_invoice_payments` adalah sumber kebenaran; status tagihan yang
+/// `mod_invoice_payments` adalah sumber kebenaran; status tagihan yang
 /// menyimpang (mis. proses terputus) dikembalikan ke nilai yang benar.
 pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     tenant::scope(bypass(), async {
@@ -168,7 +192,7 @@ pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result
     .await
 }
 
-/// T-045: tagihan gateway yang masih PENDING lebih dari 24 jam kedaluwarsa.
+/// Tagihan gateway yang masih PENDING lebih dari 24 jam kedaluwarsa.
 pub async fn invoicing_gateway_reconcile(
     state: &AppState,
     now: DateTime<Utc>,
@@ -187,7 +211,7 @@ pub async fn invoicing_gateway_reconcile(
     .await
 }
 
-/// T-082: `spent_today_minor` dihitung ulang saat dibaca memakai `spending_date`,
+/// `spent_today_minor` dihitung ulang saat dibaca memakai `spending_date`,
 /// jadi job hanya memverifikasi tidak ada dompet yang menyimpan angka harian
 /// basi (indikasi jalur tulis baru yang melewatkan kolom tanggal).
 pub async fn wallet_daily_reset(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
@@ -212,7 +236,7 @@ pub async fn wallet_daily_reset(state: &AppState, now: DateTime<Utc>) -> Result<
     .await
 }
 
-/// T-082: catat penyusutan garis lurus bulan sebelumnya, dibatasi sisa nilai
+/// Catat penyusutan garis lurus bulan sebelumnya, dibatasi sisa nilai
 /// perolehan. Idempoten lewat `UNIQUE (asset_id, period)`.
 pub async fn assets_depreciation(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     let period = previous_month(local_date(now));
@@ -253,7 +277,7 @@ fn previous_month(date: NaiveDate) -> NaiveDate {
     last_of_previous.with_day(1).expect("tanggal 1 valid")
 }
 
-/// T-082: kunci idempotensi lebih tua dari retensi tidak dipakai lagi.
+/// Kunci idempotensi lebih tua dari retensi tidak dipakai lagi.
 pub async fn idempotency_cleanup(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     let cutoff = now - chrono::Duration::hours(IDEMPOTENCY_RETENTION_HOURS);
     let result = sqlx::query("DELETE FROM core_idempotency_keys WHERE created_at < $1")
@@ -261,6 +285,121 @@ pub async fn idempotency_cleanup(state: &AppState, now: DateTime<Utc>) -> Result
         .execute(&state.pool)
         .await?;
     Ok(usize::try_from(result.rows_affected()).unwrap_or(usize::MAX))
+}
+
+/// Token sesi/aktivasi dan hitungan login yang sudah tidak berlaku disimpan
+/// sebentar untuk investigasi, lalu dihapus.
+const AUTH_ARTIFACT_RETENTION_DAYS: i64 = 30;
+
+/// Penanda nama pada data orang yang sudah dianonimkan.
+pub const ANONYMIZED_NAME: &str = "(data dihapus)";
+
+/// Ringkasan satu putaran retensi (F1.06).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RetentionReport {
+    pub audit_logs: u64,
+    pub refresh_tokens: u64,
+    pub activation_tokens: u64,
+    pub login_attempts: u64,
+    pub persons_anonymized: u64,
+}
+
+impl RetentionReport {
+    pub fn total(&self) -> u64 {
+        self.audit_logs
+            + self.refresh_tokens
+            + self.activation_tokens
+            + self.login_attempts
+            + self.persons_anonymized
+    }
+}
+
+/// F1.06 (UU PDP): terapkan kebijakan retensi dari `core_security_settings`.
+///
+/// - Log audit lebih tua dari `audit_retention_days` dihapus. Trigger append-only hanya
+///   mengizinkan ini bila `edutren.audit_purge` menyala di transaksi yang sama dan baris
+///   berumur > 365 hari (batas bawah keras, migrasi 097).
+/// - Refresh token kedaluwarsa/dicabut, token aktivasi terpakai/kedaluwarsa, dan hitungan
+///   login usang lebih dari 30 hari dihapus.
+/// - Data orang yang dihapus (`deleted_at`) lebih lama dari
+///   `deleted_person_retention_days` dianonimkan: identitas dan kontak dikosongkan,
+///   baris tetap ada agar referensi riwayat (nilai, transaksi) tidak rusak.
+pub async fn data_retention(
+    state: &AppState,
+    now: DateTime<Utc>,
+) -> Result<RetentionReport, AppError> {
+    let settings = crate::security::load(&state.pool).await?;
+    let audit_cutoff = now - chrono::Duration::days(i64::from(settings.audit_retention_days));
+    let auth_cutoff = now - chrono::Duration::days(AUTH_ARTIFACT_RETENTION_DAYS);
+    let person_cutoff =
+        now - chrono::Duration::days(i64::from(settings.deleted_person_retention_days));
+
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    sqlx::query("SELECT set_config('edutren.audit_purge', 'on', true)")
+        .execute(&mut *tx)
+        .await?;
+    let audit_logs = sqlx::query("DELETE FROM core_audit_logs WHERE created_at < $1")
+        .bind(audit_cutoff)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    sqlx::query("SELECT set_config('edutren.audit_purge', 'off', true)")
+        .execute(&mut *tx)
+        .await?;
+    let refresh_tokens =
+        sqlx::query("DELETE FROM core_refresh_tokens WHERE expires_at < $1 OR revoked_at < $1")
+            .bind(auth_cutoff)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+    let activation_tokens =
+        sqlx::query("DELETE FROM core_activation_tokens WHERE expires_at < $1 OR used_at < $1")
+            .bind(auth_cutoff)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+    let login_attempts = sqlx::query(
+        "DELETE FROM core_login_attempts
+          WHERE updated_at < $1 AND (locked_until IS NULL OR locked_until < $2)",
+    )
+    .bind(auth_cutoff)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    let persons_anonymized = sqlx::query(
+        "UPDATE core_persons SET
+             nik = 'X' || substr(replace(id::text, '-', ''), 1, 19),
+             kk_number = NULL,
+             full_name = $2,
+             birth_place = '-',
+             birth_date = DATE '1900-01-01',
+             religion = NULL,
+             blood_type = NULL,
+             email = NULL,
+             phone = NULL,
+             address_line = NULL,
+             mother_name = NULL,
+             father_name = NULL,
+             marital_status = NULL,
+             spouse_name = NULL,
+             photo_key = NULL,
+             updated_at = NOW()
+          WHERE deleted_at IS NOT NULL AND deleted_at < $1 AND full_name <> $2",
+    )
+    .bind(person_cutoff)
+    .bind(ANONYMIZED_NAME)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(RetentionReport {
+        audit_logs,
+        refresh_tokens,
+        activation_tokens,
+        login_attempts,
+        persons_anonymized,
+    })
 }
 
 #[cfg(test)]

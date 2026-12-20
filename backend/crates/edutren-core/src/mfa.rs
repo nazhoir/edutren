@@ -1,4 +1,4 @@
-//! T-246: MFA opsional — TOTP (RFC 6238, SHA-1, 6 digit, langkah 30 dtk) plus
+//! MFA opsional — TOTP (RFC 6238, SHA-1, 6 digit, langkah 30 dtk) plus
 //! kode pemulihan sekali pakai, dengan kebijakan wajib per peran.
 //!
 //! Alur login: kata sandi benar → bila pengguna sudah mengaktifkan MFA atau
@@ -14,8 +14,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
-    Json, Router,
-    extract::State,
+    Extension, Json, Router,
+    extract::{ConnectInfo, State},
     http::HeaderMap,
     routing::{get, post},
 };
@@ -228,6 +228,8 @@ fn decode_challenge(state: &AppState, token: &str) -> Result<Uuid, AppError> {
 
 /// Apakah pengguna wajib MFA karena salah satu peran aktifnya mewajibkannya.
 async fn required_by_policy(pool: &PgPool, user_id: Uuid) -> Result<bool, AppError> {
+    // Keanggotaan milik pengguna lintas ruang kerja: transaksi sistem (F1.04).
+    let mut tx = crate::db::begin_system_tx(pool).await?;
     let row: Option<i32> = sqlx::query_scalar(
         "SELECT 1
            FROM core_context_memberships m
@@ -239,8 +241,9 @@ async fn required_by_policy(pool: &PgPool, user_id: Uuid) -> Result<bool, AppErr
           LIMIT 1",
     )
     .bind(user_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(row.is_some())
 }
 
@@ -433,6 +436,7 @@ pub struct MfaVerifyRequest {
 pub async fn verify(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
     auth: Option<AuthContext>,
     Json(payload): Json<MfaVerifyRequest>,
 ) -> Result<Json<ApiResponse<AuthTokenResponse>>, AppError> {
@@ -440,6 +444,13 @@ pub async fn verify(
         Some(auth) => auth.user_id,
         None => decode_challenge(&state, &payload.challenge)?,
     };
+    // F1.07: kode 6 digit hanya aman bila tebakan dibatasi. Kegagalan dihitung
+    // per akun (kunci `mfa:<user_id>`, terpisah dari identifier login) dan per IP
+    // memakai ambang `core_security_settings` yang sama dengan login.
+    let attempt_key = format!("mfa:{user_id}");
+    let ip =
+        crate::middleware::client_ip(&state.config, &headers, peer.map(|Extension(info)| info.0));
+    crate::auth::ensure_login_allowed(&state, &attempt_key, ip.as_deref()).await?;
     let row: Option<(String, bool)> = sqlx::query_as(
         "SELECT secret, confirmed_at IS NOT NULL FROM core_user_mfa WHERE user_id = $1",
     )
@@ -477,11 +488,13 @@ pub async fn verify(
     };
     if !verified {
         tx.rollback().await.ok();
+        crate::auth::record_login_failure(&state, &attempt_key, ip.as_deref()).await;
         return Err(AppError::unauthorized(
             "MFA_CODE_INVALID",
             "Kode MFA salah atau kode pemulihan sudah dipakai.",
         ));
     }
+    crate::auth::clear_login_failures(&state, &attempt_key).await;
     let action = if confirmed {
         "MFA_LOGIN_VERIFIED"
     } else {

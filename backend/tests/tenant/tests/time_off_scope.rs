@@ -1,6 +1,8 @@
-//! Pemulihan gate WP-2.1: `create_request` cuti menautkan `approval_id` dan membaca
+//! Pemulihan gate: `create_request` cuti menautkan `approval_id` dan membaca
 //! hasil hanya di ruang kerja aktif. Uji memakai database sungguhan; dilewati bila
 //! `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{Json, extract::State};
 use edutren_core::config::AppConfig;
@@ -28,10 +30,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),

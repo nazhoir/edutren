@@ -1,9 +1,11 @@
-//! T-070: setiap request tulis modul yang lewat `module_guard` tercatat di
+//! Setiap request tulis modul yang lewat `module_guard` tercatat di
 //! `core_audit_logs` dengan pelaku, IP, payload tersensor, dan data sesudah.
 //!
 //! Jalur penuh: JWT asli → `tenant_scope` → ekstraktor `AuthContext` (cek akun di
 //! DB) → `module_guard` → handler `mod-wallet`. Uji memakai database sungguhan;
 //! dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use std::net::SocketAddr;
 
@@ -52,10 +54,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let mut config = AppConfig::from_env().expect("konfigurasi uji");
     // Token uji ditandatangani HMAC; jalur kunci publik sidecar tidak dipakai di sini.
     config.module_identity_public_key = None;
@@ -95,6 +94,7 @@ fn token(state: &AppState, user: Uuid, scope: Uuid) -> String {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };

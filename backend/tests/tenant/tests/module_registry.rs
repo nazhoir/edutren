@@ -1,14 +1,24 @@
-//! T-210/T-212/T-121: katalog registri dari manifest, resolver dependensi,
+//! Katalog registri dari manifest, resolver dependensi,
 //! dan invalidasi cache lintas instance lewat `LISTEN/NOTIFY`.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
 
+mod common;
+
+use edutren_core::tenant::{self, TenantContext};
 use std::time::{Duration, Instant};
 
 use edutren_core::db::create_pg_pool;
 use edutren_core::registry::{ModuleRegistry, ScopeType};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+fn bypass() -> TenantContext {
+    TenantContext {
+        bypass: true,
+        ..TenantContext::default()
+    }
+}
 
 async fn setup() -> Option<PgPool> {
     let _ = dotenvy::from_filename("../../.env");
@@ -17,10 +27,7 @@ async fn setup() -> Option<PgPool> {
         return None;
     };
     let pool = create_pg_pool(&url, 4).await.expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -174,17 +181,20 @@ async fn install_follows_institution_applicability_and_capabilities() {
     .execute(&pool)
     .await
     .expect("lembaga uji");
-    sqlx::query(
-        "INSERT INTO core_institution_capabilities (id, scope_type, scope_id, capability)
+    tenant::scope(
+        bypass(),
+        sqlx::query(
+            "INSERT INTO core_institution_capabilities (id, scope_type, scope_id, capability)
          VALUES ($1, 'INSTITUTION', $2, 'boarding')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(institution_id)
+        .execute(&pool),
     )
-    .bind(Uuid::now_v7())
-    .bind(institution_id)
-    .execute(&pool)
     .await
     .expect("kapabilitas boarding");
 
-    // T-280: fakta ruang kerja terbaca oleh mesin kecocokan.
+    // Fakta ruang kerja terbaca oleh mesin kecocokan.
     let facts = registry
         .workspace_facts(ScopeType::Institution, institution_id)
         .await
@@ -193,7 +203,7 @@ async fn install_follows_institution_applicability_and_capabilities() {
     assert_eq!(facts.institution_type.as_deref(), Some("SMA"));
     assert_eq!(facts.capabilities, vec!["boarding".to_string()]);
 
-    // T-211/T-281: modul PT tidak dapat dipasang di sekolah formal.
+    // Modul PT tidak dapat dipasang di sekolah formal.
     let err = registry
         .install_module(
             ScopeType::Institution,

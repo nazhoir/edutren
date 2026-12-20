@@ -121,6 +121,39 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Klaim Biaya"
+          },
+          "route": "/modules/expenses",
+          "order": 0,
+          "icon": "wallet-card"
+        },
+        {
+          "id": "klaim",
+          "label": {
+            "id": "Klaim biaya"
+          },
+          "route": "/modules/expenses/claims",
+          "order": 1,
+          "permission": "expenses.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "klaim",
+          "type": "list",
+          "route": "/modules/expenses/claims",
+          "entity": "mod_expense_claims",
+          "permission": "expenses.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

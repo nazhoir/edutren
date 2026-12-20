@@ -150,6 +150,36 @@ async fn upsert_document(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // F1.06: dokumen identitas (KTP, KK, akta, ijazah) wajib disimpan sebagai berkas
+    // privat (`file:<uuid>`, lihat `files.rs`); hanya foto profil yang boleh data URL.
+    let file_key = req.file_key.trim();
+    match crate::files::parse_file_ref(file_key) {
+        Some(file_id) => {
+            let owned: Option<i32> = sqlx::query_scalar(
+                "SELECT 1 FROM core_private_files
+                  WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+                    AND purpose = 'PERSON_DOCUMENT'",
+            )
+            .bind(file_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if owned.is_none() {
+                return Err(AppError::bad_request(
+                    "PRIVATE_FILE_NOT_FOUND",
+                    "Berkas privat tidak ditemukan pada ruang kerja ini.",
+                ));
+            }
+        }
+        None if kind != "PHOTO" => {
+            return Err(AppError::bad_request(
+                "PRIVATE_FILE_REQUIRED",
+                "Dokumen identitas wajib diunggah sebagai berkas privat (POST /api/v1/files).",
+            ));
+        }
+        None => {}
+    }
     let r = sqlx::query(
         "INSERT INTO core_person_documents
             (id, scope_type, scope_id, person_id, kind, file_key, file_name, mime_type, size_bytes, status)
@@ -172,7 +202,7 @@ async fn upsert_document(
     .bind(scope_id)
     .bind(person_id)
     .bind(&kind)
-    .bind(req.file_key.trim())
+    .bind(file_key)
     .bind(req.file_name.trim())
     .bind(req.mime_type.trim())
     .bind(req.size_bytes)

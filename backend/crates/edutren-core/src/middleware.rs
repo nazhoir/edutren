@@ -10,10 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{
-    registry::ScopeType,
-    state::{AppState, WorkspaceEntitlement},
-};
+use crate::{registry::ScopeType, state::AppState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -32,9 +29,13 @@ pub struct JwtClaims {
     pub foundation_id: Option<Uuid>,
     pub institution_id: Option<Uuid>,
     pub role_code: Option<String>,
+    /// Izin efektif hasil resolusi saat token diterbitkan: peran bawaan dari
+    /// `ROLE_GRANTS`, peran kustom dari `core_custom_role_permissions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<Vec<String>>,
     #[serde(default)]
     pub is_superadmin: bool,
-    /// Versi token akun; token dengan versi lama ditolak (T-061).
+    /// Versi token akun; token dengan versi lama ditolak.
     #[serde(default)]
     pub token_version: i64,
     pub exp: usize,
@@ -49,9 +50,12 @@ pub struct AuthContext {
     pub foundation_id: Option<Uuid>,
     pub institution_id: Option<Uuid>,
     pub role_code: Option<String>,
+    /// Izin efektif yang dibawa token (peran bawaan maupun kustom). `None` membuat
+    /// pemeriksaan jatuh ke katalog statis `ROLE_GRANTS` (token lama).
+    pub permissions: Option<Vec<String>>,
     /// Admin global instalasi (pemilik instance open-source).
     pub is_superadmin: bool,
-    /// Versi token akun saat token diterbitkan; naik saat logout/pemaksaan cabut (T-061).
+    /// Versi token akun saat token diterbitkan; naik saat logout/pemaksaan cabut.
     pub token_version: i64,
     pub client_platform: ClientPlatform,
     pub brand_app_id: Option<String>,
@@ -73,7 +77,7 @@ impl AuthContext {
         ))
     }
 
-    /// Identitas sistem untuk worker outbox (T-030): bukan sesi pengguna, tetapi
+    /// Identitas sistem untuk worker outbox: bukan sesi pengguna, tetapi
     /// memakai ruang kerja sumber event agar RLS dan audit tetap terikat.
     pub fn system(
         user_id: Uuid,
@@ -89,6 +93,7 @@ impl AuthContext {
             foundation_id,
             institution_id,
             role_code: None,
+            permissions: None,
             is_superadmin: false,
             token_version: 0,
             client_platform: ClientPlatform::Web,
@@ -96,6 +101,12 @@ impl AuthContext {
             client_ip: None,
             user_agent: None,
         }
+    }
+
+    /// Lembaga yang bernaung di bawah Yayasan. Data dasar akademik dikelola
+    /// Yayasan, jadi konteks ini hanya membaca (K-61).
+    pub fn is_foundation_managed_institution(&self) -> bool {
+        self.institution_id.is_some() && self.foundation_id.is_some()
     }
 
     pub fn active_module_scope(&self) -> Result<(ScopeType, Uuid), AppError> {
@@ -171,7 +182,7 @@ pub async fn public_scope(req: Request, next: Next) -> Response {
     .await
 }
 
-/// IP klien untuk audit/tanda tangan (T-063). Header `X-Forwarded-For` hanya
+/// IP klien untuk audit/tanda tangan. Header `X-Forwarded-For` hanya
 /// dipercaya bila koneksi berasal dari proxy terdaftar; selain itu alamat soket.
 pub fn client_ip(
     config: &crate::config::AppConfig,
@@ -236,7 +247,7 @@ impl FromRequestParts<AppState> for AuthContext {
             AppError::unauthorized("INVALID_AUTH_SCHEME", "Format Authorization harus Bearer.")
         })?;
 
-        // T-244: kunci API akun layanan (`pk_...`) diautentikasi lewat hash di
+        // Kunci API akun layanan (`pk_...`) diautentikasi lewat hash di
         // database, bukan JWT. Izin mengikuti peran akun (tanpa hak admin).
         if token.starts_with("pk_") {
             let identity = crate::service_accounts::authenticate(&state.pool, token)
@@ -266,6 +277,7 @@ impl FromRequestParts<AppState> for AuthContext {
                 foundation_id,
                 institution_id,
                 role_code: Some(identity.role_code),
+                permissions: None,
                 is_superadmin: false,
                 token_version: 0,
                 client_platform: ClientPlatform::from_headers(&parts.headers),
@@ -282,7 +294,7 @@ impl FromRequestParts<AppState> for AuthContext {
             )
         })?;
 
-        // Revokasi (T-061): akun nonaktif dan token versi lama langsung mati tanpa
+        // Revokasi: akun nonaktif dan token versi lama langsung mati tanpa
         // menunggu TTL access. `core_users` tidak ber-RLS sehingga aman tanpa konteks.
         if state.config.revalidate_sessions {
             let account =
@@ -320,7 +332,7 @@ impl FromRequestParts<AppState> for AuthContext {
             .map(str::to_string);
 
         // IP klien untuk audit (BR-GOV-02, NFR-INT-04). Header proxy hanya dipercaya
-        // bila soket berasal dari proxy terdaftar (T-063); selain itu alamat soket.
+        // bila soket berasal dari proxy terdaftar; selain itu alamat soket.
         let peer = parts
             .extensions
             .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
@@ -339,6 +351,7 @@ impl FromRequestParts<AppState> for AuthContext {
             foundation_id: claims.foundation_id,
             institution_id: claims.institution_id,
             role_code: claims.role_code,
+            permissions: claims.permissions,
             is_superadmin: claims.is_superadmin,
             token_version: claims.token_version,
             client_platform,
@@ -347,31 +360,23 @@ impl FromRequestParts<AppState> for AuthContext {
             user_agent,
         };
 
-        // Enforce paid Mobile App & Custom Branding lock when accessing from Android/iOS (BR-MOD-04, BR-MOD-05)
+        // Aplikasi mobile resmi bebas dipakai; aplikasi white-label hanya untuk
+        // ruang kerja pemilik mereknya (BR-MOD-05).
         if ctx.client_platform.is_mobile()
+            && let Some(ref req_brand) = ctx.brand_app_id
             && let Ok((scope_type, scope_id)) = ctx.active_module_scope()
         {
-            let ent = load_entitlement(state, scope_type, scope_id).await?;
-            if !ent.mobile_app_enabled {
+            let brand = load_brand_slug(state, scope_type, scope_id).await?;
+            if brand.as_deref() != Some(req_brand.as_str()) {
                 return Err(AppError::forbidden(
-                    "MOBILE_SUBSCRIPTION_REQUIRED",
-                    Some("BR-MOD-04"),
-                    "Organisasi ini belum mengaktifkan langganan Mobile App. Silakan gunakan Desktop Web Browser (Gratis).",
+                    "BRAND_TENANT_MISMATCH",
+                    Some("BR-MOD-05"),
+                    "Aplikasi bermerek ini terkunci untuk ruang kerja pemiliknya.",
                 ));
-            }
-            if let Some(ref req_brand) = ctx.brand_app_id {
-                let matched = ent.brand_slug.as_deref() == Some(req_brand.as_str());
-                if !matched {
-                    return Err(AppError::forbidden(
-                        "BRAND_TENANT_MISMATCH",
-                        Some("BR-MOD-05"),
-                        "Aplikasi Custom Branding ini terkunci untuk institusi pemiliknya.",
-                    ));
-                }
             }
         }
 
-        // T-231: token hanya sah pada domain milik ruang kerjanya. Host tak
+        // Token hanya sah pada domain milik ruang kerjanya. Host tak
         // dikenal (IP, localhost, domain API) tidak mengikat konteks.
         if let Some(host) = parts
             .headers
@@ -391,7 +396,7 @@ impl FromRequestParts<AppState> for AuthContext {
     }
 }
 
-/// T-246: sebagian handler MFA menerima sesi aktif *atau* tantangan login, jadi
+/// Sebagian handler MFA menerima sesi aktif *atau* tantangan login, jadi
 /// autentikasi opsional diperlukan tanpa menggandakan pemeriksaan token.
 impl OptionalFromRequestParts<AppState> for AuthContext {
     type Rejection = std::convert::Infallible;
@@ -410,6 +415,39 @@ impl OptionalFromRequestParts<AppState> for AuthContext {
 
 /// Role tokens for sensitive actions (FR-CORE-01). A role code matches when it contains
 /// any listed token, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` both satisfy `ADMIN`.
+/// Apakah daftar `allowed` adalah salah satu grup peran kanonik (dibandingkan utuh,
+/// bukan substring, karena tiap grup juga memuat token `ADMIN`).
+fn same_roles(allowed: &[&str], group: &[&str]) -> bool {
+    allowed.len() == group.len() && allowed.iter().all(|token| group.contains(token))
+}
+
+/// Peran kustom tidak punya token nama; grup peran kanonik diterjemahkan ke izin
+/// setara agar peran kustom ber-`MANAGE`/keuangan/SDM tetap bisa memakai endpoint yang
+/// masih memakai `require_roles` alih-alih `require_permission`.
+fn custom_role_matches(auth: &AuthContext, allowed: &[&str]) -> bool {
+    let Some(permissions) = auth.permissions.as_deref() else {
+        return false;
+    };
+    let has = |permission: &str| {
+        permissions
+            .iter()
+            .any(|granted| granted.eq_ignore_ascii_case(permission))
+    };
+    if same_roles(allowed, ADMIN_ROLES) {
+        return has("MANAGE");
+    }
+    if same_roles(allowed, FINANCE_ROLES) {
+        return has("FINANCE_READ") || has("FINANCE_WRITE");
+    }
+    if same_roles(allowed, HR_ROLES) {
+        return has("HR_READ") || has("HR_WRITE");
+    }
+    if same_roles(allowed, ACADEMIC_ROLES) {
+        return has("ACADEMIC_READ") || has("ACADEMIC_WRITE");
+    }
+    false
+}
+
 pub const ADMIN_ROLES: &[&str] = &["ADMIN"];
 pub const FINANCE_ROLES: &[&str] = &[
     "ADMIN",
@@ -434,7 +472,7 @@ pub fn has_restricted_role(auth: &AuthContext) -> bool {
 }
 
 /// Siapa yang boleh memakai satu rute modul. Rute staf menolak konteks wali/siswa
-/// (FR-CORE-01, T-011), rute portal hanya melayani data milik sendiri.
+/// (FR-CORE-01), rute portal hanya melayani data milik sendiri.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteAudience {
     Staff,
@@ -475,7 +513,16 @@ pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppErro
         .as_deref()
         .unwrap_or_default()
         .to_ascii_uppercase();
-    if allowed.iter().any(|token| role.contains(token)) {
+    let is_builtin = edutren_shared::roles::ROLE_SPECS
+        .iter()
+        .any(|spec| spec.code == role)
+        || crate::permissions::role_is_static_token(&role);
+    // Peran bawaan: token pada kode peran (mis. `INSTITUTION_ADMIN` memenuhi `ADMIN`).
+    if is_builtin && allowed.iter().any(|token| role.contains(token)) {
+        return Ok(());
+    }
+    // Peran kustom: kode tidak membawa arti, jadi izin tokenlah yang menentukan.
+    if !is_builtin && custom_role_matches(auth, allowed) {
         return Ok(());
     }
     Err(AppError::forbidden(
@@ -485,65 +532,38 @@ pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppErro
     ))
 }
 
-async fn fetch_entitlement_row(
+async fn fetch_brand_slug(
     state: &AppState,
     scope_type: ScopeType,
     scope_id: Uuid,
-) -> Result<Option<WorkspaceEntitlement>, AppError> {
-    let row = sqlx::query(
-        r#"
-        SELECT e.mobile_app_enabled, e.custom_branding_enabled, e.plan_type,
-               e.max_paid_modules, e.valid_until, b.brand_slug
-        FROM core_workspace_entitlements e
-        LEFT JOIN core_mobile_brand_configs b
-            ON b.scope_type = e.scope_type AND b.scope_id = e.scope_id
-        WHERE e.scope_type = $1 AND e.scope_id = $2
-        "#,
+) -> Result<Option<String>, AppError> {
+    // Pembacaan lintas ruang kerja (penentuan merek sebelum scope diketahui): transaksi sistem.
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
+    let slug = sqlx::query_scalar(
+        "SELECT brand_slug FROM core_mobile_brand_configs WHERE scope_type = $1 AND scope_id = $2",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
-
-    Ok(row.map(|r| {
-        let valid_until: Option<chrono::DateTime<chrono::Utc>> = r.get("valid_until");
-        let plan_type: String = r.get("plan_type");
-        let expired = valid_until.is_some_and(|until| until < chrono::Utc::now())
-            && !matches!(plan_type.as_str(), "ONE_APP_FREE" | "SELF_HOSTED_CE");
-        if expired {
-            // An expired paid plan falls back to the free tier (BR-MOD-03).
-            return WorkspaceEntitlement {
-                mobile_app_enabled: false,
-                custom_branding_enabled: false,
-                plan_type: "ONE_APP_FREE".to_string(),
-                max_paid_modules: 1,
-                brand_slug: r.get("brand_slug"),
-            };
-        }
-        WorkspaceEntitlement {
-            mobile_app_enabled: r.get("mobile_app_enabled"),
-            custom_branding_enabled: r.get("custom_branding_enabled"),
-            plan_type,
-            max_paid_modules: r.get("max_paid_modules"),
-            brand_slug: r.get("brand_slug"),
-        }
-    }))
+    .fetch_optional(&mut *sys_tx)
+    .await?
+    .flatten();
+    sys_tx.commit().await?;
+    Ok(slug)
 }
 
-pub async fn load_entitlement(
+/// Merek white-label yang berlaku untuk ruang kerja. Lembaga MANAGED mewarisi merek
+/// Yayasan bila tidak punya merek sendiri, sehingga aplikasi Yayasan dapat membuka
+/// lembaganya (BR-MOD-05).
+pub async fn load_brand_slug(
     state: &AppState,
     scope_type: ScopeType,
     scope_id: Uuid,
-) -> Result<WorkspaceEntitlement, AppError> {
-    if let Some(cached) = state.entitlements.get(&(scope_type, scope_id)).await {
+) -> Result<Option<String>, AppError> {
+    if let Some(cached) = state.brand_slugs.get(&(scope_type, scope_id)).await {
         return Ok(cached);
     }
-
-    let own = fetch_entitlement_row(state, scope_type, scope_id).await?;
-
-    // A MANAGED unit inherits the Yayasan subscription and white-label brand, so the
-    // brand lock never rejects the unit's own parent app (BR-MOD-05, TC-MOD-04).
-    let parent = if scope_type == ScopeType::Institution {
+    let mut slug = fetch_brand_slug(state, scope_type, scope_id).await?;
+    if slug.is_none() && scope_type == ScopeType::Institution {
         let foundation_id: Option<Uuid> = sqlx::query_scalar(
             "SELECT foundation_id FROM core_institutions WHERE id = $1 AND governance_mode = 'MANAGED'",
         )
@@ -551,40 +571,18 @@ pub async fn load_entitlement(
         .fetch_optional(&state.pool)
         .await?
         .flatten();
-        match foundation_id {
-            Some(fid) => fetch_entitlement_row(state, ScopeType::Foundation, fid).await?,
-            None => None,
+        if let Some(fid) = foundation_id {
+            slug = fetch_brand_slug(state, ScopeType::Foundation, fid).await?;
         }
-    } else {
-        None
-    };
-
-    let ent = match (own, parent) {
-        (Some(mut own), Some(parent)) => {
-            if own.brand_slug.is_none() {
-                own.brand_slug = parent.brand_slug;
-            }
-            own
-        }
-        (Some(own), None) => own,
-        (None, Some(parent)) => parent,
-        (None, None) => WorkspaceEntitlement {
-            mobile_app_enabled: false,
-            custom_branding_enabled: false,
-            plan_type: "ONE_APP_FREE".to_string(),
-            max_paid_modules: 1,
-            brand_slug: None,
-        },
-    };
-
+    }
     state
-        .entitlements
-        .insert((scope_type, scope_id), ent.clone())
+        .brand_slugs
+        .insert((scope_type, scope_id), slug.clone())
         .await;
-    Ok(ent)
+    Ok(slug)
 }
 
-/// Pemeriksaan akses modul berdasarkan kode mentah (T-217: modul dinamis dari
+/// Pemeriksaan akses modul berdasarkan kode mentah (modul dinamis dari
 /// paket tidak punya varian `ModuleCode`). Dipakai guard statis dan dispatcher
 /// rute dinamis.
 pub async fn authorize_module(
@@ -635,7 +633,7 @@ pub async fn module_guard(
     authorize_module(&state, &auth, audience, module.as_str()).await?;
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
-    // T-070: setiap endpoint tulis modul tercatat di `core_audit_logs`.
+    // Setiap endpoint tulis modul tercatat di `core_audit_logs`.
     Ok(crate::write_audit::audit_write(&state, &auth, module.as_str(), req, next).await)
 }
 
@@ -651,6 +649,7 @@ mod tests {
             foundation_id: None,
             institution_id: None,
             role_code: Some("GUARDIAN".to_string()),
+            permissions: None,
             is_superadmin: false,
             token_version: 0,
             client_platform: ClientPlatform::Web,
@@ -672,5 +671,33 @@ mod tests {
     fn staff_audience_admits_institution_contexts() {
         assert!(RouteAudience::Staff.admits(&auth(Some(ContextScopeType::Institution))));
         assert!(RouteAudience::Staff.admits(&auth(None)));
+    }
+
+    #[test]
+    fn builtin_role_tokens_still_match_by_substring() {
+        let mut admin = auth(Some(ContextScopeType::Institution));
+        admin.role_code = Some("INSTITUTION_ADMIN".to_string());
+        assert!(require_roles(&admin, ADMIN_ROLES).is_ok());
+
+        let mut head = auth(Some(ContextScopeType::Institution));
+        head.role_code = Some("KEPALA".to_string());
+        assert!(require_roles(&head, HR_ROLES).is_ok());
+        assert!(require_roles(&head, FINANCE_ROLES).is_err());
+    }
+
+    #[test]
+    fn custom_role_guards_follow_permissions_not_name() {
+        let mut auditor = auth(Some(ContextScopeType::Institution));
+        auditor.role_code = Some("AUDITOR".to_string());
+        auditor.permissions = Some(vec!["MANAGE".to_string()]);
+        assert!(require_roles(&auditor, ADMIN_ROLES).is_ok());
+        assert!(require_roles(&auditor, FINANCE_ROLES).is_err());
+
+        // Nama yang mengandung ADMIN/FINANCE tidak otomatis lolos: izin yang menilai.
+        let mut fake_admin = auth(Some(ContextScopeType::Institution));
+        fake_admin.role_code = Some("FINANCE_ADMIN".to_string());
+        fake_admin.permissions = Some(vec!["FINANCE_READ".to_string()]);
+        assert!(require_roles(&fake_admin, ADMIN_ROLES).is_err());
+        assert!(require_roles(&fake_admin, FINANCE_ROLES).is_ok());
     }
 }

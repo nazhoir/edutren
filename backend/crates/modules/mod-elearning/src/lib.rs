@@ -2,19 +2,21 @@ pub mod submissions;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{clean_text, in_scope, invalid};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca (T-222c): mapel kursus LMS pada ruang kerja itu; `None` bila tidak ada.
+/// Port baca: mapel kursus LMS pada ruang kerja itu; `None` bila tidak ada.
 pub async fn course_subject<'e, E>(
     executor: E,
     scope_type: &str,
@@ -35,7 +37,7 @@ where
     .await?)
 }
 
-/// Port tulis (T-222c): modul ajar lain menerbitkan pelajaran LMS lewat pemilik
+/// Port tulis: modul ajar lain menerbitkan pelajaran LMS lewat pemilik
 /// tabel. Mengembalikan `lms_lessons.id` yang baru.
 pub async fn publish_lesson(
     conn: &mut sqlx::PgConnection,
@@ -92,9 +94,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_courses(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -105,32 +108,14 @@ pub async fn portal_courses(
             WHERE c.scope_type = $1 AND c.scope_id = $2
               AND e.scope_type = $1 AND e.scope_id = $2
               AND {}
-            ORDER BY c.id LIMIT 100
+              AND ($4::uuid IS NULL OR c.id > $4)
+            ORDER BY c.id LIMIT $5
             "#,
             edutren_core::portal_self::owned_person("e")
         ),
+        &page,
     )
     .await
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-EDU-07"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
 }
 
 fn parse_json_object(value: Option<Value>, field: &'static str) -> Result<Value, AppError> {
@@ -139,29 +124,12 @@ fn parse_json_object(value: Option<Value>, field: &'static str) -> Result<Value,
         return Err(invalid(
             field,
             "LMS_JSON_OBJECT_REQUIRED",
+            Some("FR-EDU-07"),
             "Nilai harus berupa objek JSON.",
             &value.to_string(),
         ));
     }
     Ok(value)
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -186,23 +154,30 @@ pub struct CourseRow {
 pub async fn list_courses(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CourseRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CourseRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CourseRow>(
         r#"
         SELECT id, study_group_id, subject, title, description, status, created_at
         FROM m_elearning.lms_courses
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 300
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_courses WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_course(
@@ -215,6 +190,7 @@ pub async fn create_course(
         invalid(
             "subject",
             "LMS_SUBJECT_INVALID",
+            Some("FR-EDU-07"),
             "Mapel wajib diisi, maksimal 80 karakter.",
             &req.subject,
         )
@@ -223,6 +199,7 @@ pub async fn create_course(
         invalid(
             "title",
             "LMS_TITLE_INVALID",
+            Some("FR-EDU-07"),
             "Judul wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -236,7 +213,7 @@ pub async fn create_course(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_academic.edu_study_groups",
         req.study_group_id,
         scope_type.as_str(),
@@ -278,10 +255,12 @@ pub async fn create_course(
     let row = sqlx::query_as::<_, CourseRow>(
         r#"
         SELECT id, study_group_id, subject, title, description, status, created_at
-        FROM m_elearning.lms_courses WHERE id = $1
+        FROM m_elearning.lms_courses WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -303,7 +282,7 @@ pub async fn enroll(
     auth.require_self_student(&state.pool, req.student_id)
         .await?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
@@ -370,24 +349,31 @@ pub async fn list_announcements(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<AnnouncementRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AnnouncementRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AnnouncementRow>(
         r#"
         SELECT id, course_id, title, body, created_at
         FROM m_elearning.lms_class_announcements
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY created_at DESC LIMIT 100
+        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_class_announcements WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5
         "#,
     )
     .bind(course_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_announcement(
@@ -401,6 +387,7 @@ pub async fn create_announcement(
         invalid(
             "title",
             "LMS_TITLE_INVALID",
+            Some("FR-EDU-07"),
             "Judul wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -409,13 +396,14 @@ pub async fn create_announcement(
         invalid(
             "body",
             "LMS_BODY_INVALID",
+            Some("FR-EDU-07"),
             "Isi pengumuman wajib diisi, maksimal 4000 karakter.",
             &req.body,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
@@ -444,9 +432,11 @@ pub async fn create_announcement(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, AnnouncementRow>(
-        "SELECT id, course_id, title, body, created_at FROM m_elearning.lms_class_announcements WHERE id = $1",
+        "SELECT id, course_id, title, body, created_at FROM m_elearning.lms_class_announcements WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -476,24 +466,31 @@ pub async fn list_lessons(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<LessonRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<LessonRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, LessonRow>(
         r#"
         SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
         FROM m_elearning.lms_lessons
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY position, created_at LIMIT 300
+        AND ($4::uuid IS NULL OR (position, created_at, id) > (SELECT position, created_at, id FROM m_elearning.lms_lessons WHERE id = $4))
+        ORDER BY position, created_at, id LIMIT $5
         "#,
     )
     .bind(course_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_lesson(
@@ -507,6 +504,7 @@ pub async fn create_lesson(
         invalid(
             "title",
             "LMS_TITLE_INVALID",
+            Some("FR-EDU-07"),
             "Judul materi wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -514,7 +512,7 @@ pub async fn create_lesson(
     let content = parse_json_object(req.content, "content")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
@@ -546,10 +544,12 @@ pub async fn create_lesson(
     let row = sqlx::query_as::<_, LessonRow>(
         r#"
         SELECT id, course_id, teaching_module_id, title, content, position, published_at, created_at
-        FROM m_elearning.lms_lessons WHERE id = $1
+        FROM m_elearning.lms_lessons WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -578,24 +578,31 @@ pub async fn list_assignments(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<AssignmentRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AssignmentRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AssignmentRow>(
         r#"
         SELECT id, course_id, title, instructions, due_at, max_score, created_at
         FROM m_elearning.lms_assignments
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY created_at DESC LIMIT 200
+        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_assignments WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5
         "#,
     )
     .bind(course_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_assignment(
@@ -609,6 +616,7 @@ pub async fn create_assignment(
         invalid(
             "title",
             "LMS_TITLE_INVALID",
+            Some("FR-EDU-07"),
             "Judul tugas wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -618,6 +626,7 @@ pub async fn create_assignment(
         return Err(invalid(
             "max_score",
             "LMS_MAX_SCORE_INVALID",
+            Some("FR-EDU-07"),
             "max_score harus 1-1000.",
             &max_score.to_string(),
         ));
@@ -634,6 +643,7 @@ pub async fn create_assignment(
                     invalid(
                         "due_at",
                         "LMS_DUE_AT_INVALID",
+                        Some("FR-EDU-07"),
                         "due_at harus RFC 3339, mis. 2026-07-10T17:00:00+07:00.",
                         value,
                     )
@@ -650,7 +660,7 @@ pub async fn create_assignment(
         .map(|s| s.chars().take(4000).collect::<String>());
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
@@ -684,10 +694,12 @@ pub async fn create_assignment(
     let row = sqlx::query_as::<_, AssignmentRow>(
         r#"
         SELECT id, course_id, title, instructions, due_at, max_score, created_at
-        FROM m_elearning.lms_assignments WHERE id = $1
+        FROM m_elearning.lms_assignments WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -716,24 +728,31 @@ pub async fn list_quizzes(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(course_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<QuizRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<QuizRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, QuizRow>(
         r#"
         SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
         FROM m_elearning.lms_quizzes
         WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY created_at DESC LIMIT 200
+        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_quizzes WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5
         "#,
     )
     .bind(course_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_quiz(
@@ -747,6 +766,7 @@ pub async fn create_quiz(
         invalid(
             "title",
             "LMS_TITLE_INVALID",
+            Some("FR-EDU-07"),
             "Judul kuis wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -759,6 +779,7 @@ pub async fn create_quiz(
             return Err(invalid(
                 "quiz_type",
                 "LMS_QUIZ_TYPE_INVALID",
+                Some("FR-EDU-07"),
                 "quiz_type harus QUIZ atau REMEDIAL.",
                 value,
             ));
@@ -769,6 +790,7 @@ pub async fn create_quiz(
         return Err(invalid(
             "kktp",
             "LMS_KKTP_INVALID",
+            Some("FR-EDU-07"),
             "kktp harus 0-100.",
             &kktp.to_string(),
         ));
@@ -778,13 +800,14 @@ pub async fn create_quiz(
         return Err(invalid(
             "question_count",
             "LMS_QUESTION_COUNT_INVALID",
+            Some("FR-EDU-07"),
             "question_count tidak boleh negatif.",
             &question_count.to_string(),
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_elearning.lms_courses",
         course_id,
         scope_type.as_str(),
@@ -818,10 +841,12 @@ pub async fn create_quiz(
     let row = sqlx::query_as::<_, QuizRow>(
         r#"
         SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
-        FROM m_elearning.lms_quizzes WHERE id = $1
+        FROM m_elearning.lms_quizzes WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

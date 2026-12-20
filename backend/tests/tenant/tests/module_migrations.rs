@@ -1,7 +1,9 @@
-//! T-221: runner migrasi per modul — pencatatan checksum, kunci per modul,
+//! Runner migrasi per modul — pencatatan checksum, kunci per modul,
 //! transaksi per berkas, pemetaan migrasi lama (`legacy`), dan folder modul
 //! terpasang. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
 //! tidak tersedia.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
@@ -17,11 +19,13 @@ async fn setup() -> Option<PgPool> {
         eprintln!("uji migrasi modul dilewati: DATABASE_URL tidak di-set");
         return None;
     };
-    let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
+    // Runner migrasi modul berjalan sebagai peran migrasi (MIGRATION_DATABASE_URL di
+    // produksi), bukan peran aplikasi: uji ini memakai URL yang sama dengan `common::migrate`.
+    let migrate_url = std::env::var("EDUTREN_TEST_MIGRATE_URL").unwrap_or_else(|_| url.clone());
+    let pool = create_pg_pool(&migrate_url, 5)
         .await
-        .expect("migrasi database uji");
+        .expect("koneksi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 

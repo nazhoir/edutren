@@ -26,6 +26,30 @@
     }
   ],
   "paths": {
+    "/api/v1/public/websites": {
+      "get": {
+        "operationId": "get_website_public_website_for_host",
+        "summary": "public website for host",
+        "tags": [
+          "website"
+        ],
+        "x-edutren-module": "website",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    },
     "/api/v1/public/websites/{slug}": {
       "get": {
         "operationId": "get_website_public_website",

@@ -15,7 +15,6 @@
   "category": "web_learning",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -131,6 +130,99 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "E-Learning"
+          },
+          "route": "/modules/elearning",
+          "order": 0,
+          "icon": "monitor"
+        },
+        {
+          "id": "kelas",
+          "label": {
+            "id": "Kelas daring"
+          },
+          "route": "/modules/elearning/classes",
+          "order": 1,
+          "permission": "elearning.read"
+        },
+        {
+          "id": "tugas",
+          "label": {
+            "id": "Tugas"
+          },
+          "route": "/modules/elearning/assignments",
+          "order": 3,
+          "permission": "elearning.read"
+        },
+        {
+          "id": "pengumpulan",
+          "label": {
+            "id": "Pengumpulan tugas"
+          },
+          "route": "/modules/elearning/submissions",
+          "order": 4,
+          "permission": "elearning.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "kelas",
+          "type": "list",
+          "route": "/modules/elearning/classes",
+          "entity": "lms_courses",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "materi",
+          "type": "list",
+          "route": "/modules/elearning/lessons",
+          "entity": "lms_lessons",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "tugas",
+          "type": "list",
+          "route": "/modules/elearning/assignments",
+          "entity": "lms_assignments",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "pengumpulan",
+          "type": "list",
+          "route": "/modules/elearning/submissions",
+          "entity": "lms_submissions",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "kuis",
+          "type": "list",
+          "route": "/modules/elearning/quizzes",
+          "entity": "lms_quizzes",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "pengumuman",
+          "type": "list",
+          "route": "/modules/elearning/announcements",
+          "entity": "lms_class_announcements",
+          "permission": "elearning.read"
+        },
+        {
+          "id": "peserta",
+          "type": "list",
+          "route": "/modules/elearning/participants",
+          "entity": "lms_enrollments",
+          "permission": "elearning.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

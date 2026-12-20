@@ -1,5 +1,7 @@
-//! T-250/T-251/T-252: kebijakan berbagi dua sisi dan Sharing Gateway.
+//! Kebijakan berbagi dua sisi dan Sharing Gateway.
 //! Dilewati tanpa `DATABASE_URL`.
+mod common;
+
 use axum::{
     Router,
     body::Body,
@@ -37,10 +39,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -90,27 +89,6 @@ async fn new_institution(pool: &PgPool, foundation: Uuid) -> Uuid {
     id
 }
 
-async fn link(pool: &PgPool, foundation: Uuid, institution: Uuid) {
-    tenant::scope(
-        bypass(),
-        sqlx::query(
-            "INSERT INTO core_foundation_institution_links
-                 (id, foundation_id, institution_id, proposed_mode, status,
-                  sharing_policy, initiated_by_user_id, approved_by_user_id, linked_at)
-             VALUES ($1, $2, $3, 'MANAGED', 'ACTIVE',
-                     '{\"share_person_directory\": false, \"share_finance_reports\": false}'::jsonb,
-                     $4, $4, NOW())",
-        )
-        .bind(Uuid::now_v7())
-        .bind(foundation)
-        .bind(institution)
-        .bind(Uuid::now_v7())
-        .execute(pool),
-    )
-    .await
-    .expect("relasi yayasan–lembaga");
-}
-
 fn token(
     state: &AppState,
     user: Uuid,
@@ -127,6 +105,7 @@ fn token(
         role_code: Some(role.to_string()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -143,8 +122,6 @@ async fn fixture() -> Option<Fixture> {
     let foundation = new_foundation(&pool).await;
     let institution_a = new_institution(&pool, foundation).await;
     let institution_b = new_institution(&pool, foundation).await;
-    link(&pool, foundation, institution_a).await;
-    link(&pool, foundation, institution_b).await;
 
     for (institution, full_name) in [
         (institution_a, "Siswa Satu A"),

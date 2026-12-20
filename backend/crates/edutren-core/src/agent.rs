@@ -1,4 +1,4 @@
-//! Klien `edutren-agent` (T-304): satu permintaan JSON per baris di soket Unix.
+//! Klien `edutren-agent`: satu permintaan JSON per baris di soket Unix.
 //!
 //! Gateway hanya bisa meminta operasi tetap; nama modul divalidasi agen. Tanpa
 //! `EDUTREN_AGENT_SOCKET` (mode pengembangan), operasi modul tetap dikerjakan
@@ -73,7 +73,7 @@ impl AgentClient {
 
     #[cfg(unix)]
     async fn exchange(&self, body: &[u8]) -> Result<AgentReply, AppError> {
-        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
         let mut stream = tokio::net::UnixStream::connect(&self.socket)
             .await

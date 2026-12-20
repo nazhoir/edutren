@@ -1,8 +1,10 @@
-//! T-023: ruang kerja A tidak dapat membaca atau mengubah data ruang kerja B.
-//! T-020: role aplikasi tanpa konteks tenant tidak melihat baris apa pun.
+//! Ruang kerja A tidak dapat membaca atau mengubah data ruang kerja B.
+//! Role aplikasi tanpa konteks tenant tidak melihat baris apa pun.
 //!
 //! Uji ini memakai database sungguhan. Bila `DATABASE_URL` tidak tersedia
 //! (mis. `cargo test` tanpa Postgres), uji dilewati dengan pesan, bukan gagal.
+
+mod common;
 
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
@@ -21,6 +23,7 @@ fn auth_for_scope(institution_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(institution_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -48,14 +51,11 @@ fn bypass() -> TenantContext {
 async fn setup() -> Option<(AppState, PgPool)> {
     let _ = dotenvy::from_filename("../../.env");
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("T-023 dilewati: DATABASE_URL tidak di-set");
+        eprintln!("uji dilewati: DATABASE_URL tidak di-set");
         return None;
     };
     let pool = create_pg_pool(&url, 2).await.expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -224,7 +224,7 @@ async fn stok_tenant_lain_tidak_terpotong() {
     .await;
 }
 
-/// T-020: role aplikasi (bukan pemilik, tanpa BYPASSRLS) tidak melihat baris
+/// Role aplikasi (bukan pemilik, tanpa BYPASSRLS) tidak melihat baris
 /// bila konteks tenant belum diisi, dan melihatnya setelah konteks diisi.
 #[tokio::test]
 async fn role_aplikasi_tanpa_konteks_melihat_nol_baris() {

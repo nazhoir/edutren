@@ -4,14 +4,14 @@ use edutren_shared::AppError;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use uuid::Uuid;
 
-/// Skema modul yang sudah dipisah (T-222d). Kueri modul sengaja tetap tanpa
+/// Skema modul yang sudah dipisah. Kueri modul sengaja tetap tanpa
 /// kualifikasi; `search_path` setiap koneksi pool menyertakan skema-skema ini.
 /// Tambahkan di sini saat migrasi memindahkan tabel modul berikutnya.
-pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cbt, m_counseling, m_courses, m_elearning, m_employees, m_expenses, m_federation, m_id_cards, m_industry, m_inventory, m_invoicing, m_journal, m_letters, m_library, m_lppm_activities, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_wallet, m_website";
+pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cbt, m_counseling, m_courses, m_elearning, m_employees, m_evote, m_expenses, m_id_cards, m_industry, m_inventory, m_invoicing, m_journal, m_letters, m_library, m_lppm_activities, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_wallet, m_website";
 
 /// Menyalin konteks tenant task ini ke GUC koneksi. Dipakai hook pool: RLS
-/// (T-020/T-021) butuh `app.current_*`, dan kueri modul butuh `search_path`
-/// (T-222d).
+/// butuh `app.current_*`, dan kueri modul butuh `search_path`
+///.
 async fn apply_connection_gucs(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     let ctx = crate::tenant::current().unwrap_or_default();
     let foundation = ctx
@@ -35,6 +35,30 @@ async fn apply_connection_gucs(conn: &mut PgConnection) -> Result<(), sqlx::Erro
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// F1.01: atribut peran `DATABASE_URL` yang menggugurkan RLS (D-09). Peran aplikasi
+/// produksi wajib non-superuser dan tanpa `BYPASSRLS`; pemeriksaan nama pengguna di
+/// `config.rs` tidak menangkap superuser bernama lain. Pesan hanya menyebut nama
+/// variabel, bukan nama peran atau sandinya.
+pub async fn app_role_privilege_issues(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    let (superuser, bypass_rls): (bool, bool) =
+        sqlx::query_as("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            .fetch_one(pool)
+            .await?;
+    let mut issues = Vec::new();
+    if superuser {
+        issues.push(
+            "DATABASE_URL memakai peran superuser; gunakan peran aplikasi non-owner.".to_string(),
+        );
+    }
+    if bypass_rls {
+        issues.push(
+            "DATABASE_URL memakai peran dengan BYPASSRLS; isolasi tenant tidak berlaku."
+                .to_string(),
+        );
+    }
+    Ok(issues)
 }
 
 pub async fn create_pg_pool(

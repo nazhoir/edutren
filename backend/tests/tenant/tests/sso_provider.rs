@@ -1,6 +1,8 @@
-//! T-240/T-241: alur OIDC lengkap di atas database sungguhan — klien otomatis
+//! Alur OIDC lengkap di atas database sungguhan — klien otomatis
 //! dari binding domain, authorization code + PKCE, token `aud` per klien,
 //! userinfo, dan logout back-channel. Dilewati tanpa `DATABASE_URL`.
+mod common;
+
 use axum::{
     Router,
     body::Body,
@@ -39,10 +41,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -119,6 +118,7 @@ async fn fixture() -> Option<Fixture> {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -141,7 +141,7 @@ async fn fixture() -> Option<Fixture> {
 fn api(state: &AppState) -> Router {
     sso::router()
         // Rute publik dipasang di `/public` seperti di gateway, agar tidak
-        // bertabrakan dengan `/upstreams` milik rute admin (T-242).
+        // bertabrakan dengan `/upstreams` milik rute admin.
         .merge(Router::new().nest("/public", sso::public_router()))
         .with_state(state.clone())
 }
@@ -257,7 +257,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     let app = api(&fx.state);
     let host = format!("sso-{}.test", suffix());
 
-    // T-241: binding domain terverifikasi otomatis menjadi klien OIDC.
+    // Binding domain terverifikasi otomatis menjadi klien OIDC.
     tenant::scope(
         bypass(),
         sqlx::query(
@@ -519,6 +519,7 @@ async fn klien_ruang_kerja_lain_dan_secret_salah_ditolak() {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -578,14 +579,20 @@ async fn klien_ruang_kerja_lain_dan_secret_salah_ditolak() {
     assert_eq!(invalid["error"]["code"], "SSO_CLIENT_SECRET_INVALID");
 }
 
-/// T-241: mendaftarkan domain lewat `domains::create_binding` langsung membuat
+/// Mendaftarkan domain lewat `domains::create_binding` langsung membuat
 /// klien OIDC untuk target tersebut pada transaksi yang sama.
 #[tokio::test]
 async fn domain_baru_otomatis_menjadi_klien_oidc() {
     let Some(fx) = fixture().await else {
         return;
     };
-    let app = edutren_core::domains::router().with_state(fx.state.clone());
+    // Seperti produksi: rute /api/v1 berjalan di bawah `tenant_scope` (konteks dari token).
+    let app = edutren_core::domains::router()
+        .layer(axum::middleware::from_fn_with_state(
+            fx.state.clone(),
+            edutren_core::middleware::tenant_scope,
+        ))
+        .with_state(fx.state.clone());
     let host = format!("otomatis-{}.test", suffix());
     let (status, created) = call(
         &app,
@@ -620,7 +627,7 @@ async fn domain_baru_otomatis_menjadi_klien_oidc() {
     assert_eq!(redirect_uris, vec![format!("https://{host}/auth/callback")]);
 }
 
-/// T-243: klien publik (aplikasi mobile) memakai `edutren://` + PKCE S256,
+/// Klien publik (aplikasi mobile) memakai `edutren://` + PKCE S256,
 /// authorize membalas 302 ke redirect terdaftar, dan token tanpa secret.
 #[tokio::test]
 async fn klien_publik_mobile_dengan_pkce_s256() {
@@ -729,7 +736,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "response_mode: {mode}");
     assert_eq!(mode["error"]["code"], "SSO_RESPONSE_MODE_UNSUPPORTED");
 
-    // T-243: kode SSO ditukar menjadi sesi platform (access + refresh 30 hari).
+    // Kode SSO ditukar menjadi sesi platform (access + refresh 30 hari).
     let (verifier, challenge) = pkce_pair();
     let (_, authorized) = call(
         &app,

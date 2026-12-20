@@ -36,12 +36,12 @@
     "requires": [
       {
         "module": "employees"
+      },
+      {
+        "module": "attendance"
       }
     ],
     "recommends": [
-      {
-        "module": "attendance"
-      },
       {
         "module": "payroll"
       }
@@ -133,6 +133,87 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Cuti & Izin"
+          },
+          "route": "/modules/time_off",
+          "order": 0,
+          "icon": "calendar-off"
+        },
+        {
+          "id": "permohonan",
+          "label": {
+            "id": "Permohonan cuti"
+          },
+          "route": "/modules/time_off/requests",
+          "order": 1,
+          "permission": "time_off.read"
+        },
+        {
+          "id": "kalender",
+          "label": {
+            "id": "Kalender cuti"
+          },
+          "route": "/modules/time_off/calendar",
+          "order": 2,
+          "permission": "time_off.read"
+        },
+        {
+          "id": "saldo",
+          "label": {
+            "id": "Saldo cuti"
+          },
+          "route": "/modules/time_off/balances",
+          "order": 3,
+          "permission": "time_off.read"
+        },
+        {
+          "id": "pengganti",
+          "label": {
+            "id": "Pemicu guru pengganti"
+          },
+          "route": "/modules/time_off/substitute-triggers",
+          "order": 4,
+          "permission": "time_off.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "permohonan",
+          "type": "list",
+          "route": "/modules/time_off/requests",
+          "entity": "mod_leave_requests",
+          "permission": "time_off.read"
+        },
+        {
+          "id": "kalender",
+          "type": "list",
+          "route": "/modules/time_off/calendar",
+          "entity": "mod_leave_requests",
+          "permission": "time_off.read"
+        },
+        {
+          "id": "saldo",
+          "type": "list",
+          "route": "/modules/time_off/balances",
+          "entity": "mod_time_off_balances",
+          "permission": "time_off.read"
+        },
+        {
+          "id": "pengganti",
+          "type": "list",
+          "route": "/modules/time_off/substitute-triggers",
+          "entity": "mod_substitute_triggers",
+          "permission": "time_off.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

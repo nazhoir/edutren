@@ -90,6 +90,87 @@
       "description": "Mengelola konfigurasi, pengguna, dan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Konektor PDDIKTI"
+          },
+          "route": "/modules/pddikti_connector",
+          "order": 0,
+          "icon": "refresh"
+        },
+        {
+          "id": "sinkronisasi",
+          "label": {
+            "id": "Dasbor sinkron"
+          },
+          "route": "/modules/pddikti_connector/sync",
+          "order": 1,
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "job",
+          "label": {
+            "id": "Job sinkron"
+          },
+          "route": "/modules/pddikti_connector/jobs",
+          "order": 2,
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "konfigurasi",
+          "label": {
+            "id": "Konfigurasi bridge"
+          },
+          "route": "/modules/pddikti_connector/configuration",
+          "order": 3,
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "pemetaan",
+          "label": {
+            "id": "Pemetaan ID"
+          },
+          "route": "/modules/pddikti_connector/mappings",
+          "order": 4,
+          "permission": "pddikti_connector.manage"
+        }
+      ],
+      "pages": [
+        {
+          "id": "sinkronisasi",
+          "type": "list",
+          "route": "/modules/pddikti_connector/sync",
+          "entity": "pddikti_sync_jobs",
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "job",
+          "type": "list",
+          "route": "/modules/pddikti_connector/jobs",
+          "entity": "pddikti_sync_jobs",
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "konfigurasi",
+          "type": "list",
+          "route": "/modules/pddikti_connector/configuration",
+          "entity": "pddikti_sync_configs",
+          "permission": "pddikti_connector.manage"
+        },
+        {
+          "id": "pemetaan",
+          "type": "list",
+          "route": "/modules/pddikti_connector/mappings",
+          "entity": "pddikti_entity_mappings",
+          "permission": "pddikti_connector.manage"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

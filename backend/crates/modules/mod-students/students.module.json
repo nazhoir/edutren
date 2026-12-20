@@ -111,6 +111,112 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Peserta Didik"
+          },
+          "route": "/modules/students",
+          "order": 0,
+          "icon": "graduation"
+        },
+        {
+          "id": "siswa",
+          "label": {
+            "id": "Peserta didik"
+          },
+          "route": "/modules/students/students",
+          "order": 1
+        },
+        {
+          "id": "pindah-lembaga",
+          "label": {
+            "id": "Pindah lembaga & mutasi"
+          },
+          "route": "/modules/students/institution-transfers",
+          "order": 3
+        },
+        {
+          "id": "mutasi",
+          "label": {
+            "id": "Daftar mutasi"
+          },
+          "route": "/modules/students/transfers",
+          "order": 4
+        },
+        {
+          "id": "alumni",
+          "label": {
+            "id": "Alumni & lulusan"
+          },
+          "route": "/modules/students/alumni",
+          "order": 5
+        },
+        {
+          "id": "ppdb-gelombang",
+          "label": {
+            "id": "Gelombang SPMB"
+          },
+          "route": "/modules/students/admission-waves",
+          "order": 6
+        },
+        {
+          "id": "ppdb-pendaftar",
+          "label": {
+            "id": "Pendaftar SPMB"
+          },
+          "route": "/modules/students/admission-applicants",
+          "order": 7
+        }
+      ],
+      "pages": [
+        {
+          "id": "siswa",
+          "type": "list",
+          "route": "/modules/students/students",
+          "entity": "mod_students"
+        },
+        {
+          "id": "wali",
+          "type": "list",
+          "route": "/modules/students/guardians"
+        },
+        {
+          "id": "pindah-lembaga",
+          "type": "list",
+          "route": "/modules/students/institution-transfers",
+          "entity": "stu_transfers"
+        },
+        {
+          "id": "mutasi",
+          "type": "list",
+          "route": "/modules/students/transfers",
+          "entity": "stu_transfers"
+        },
+        {
+          "id": "alumni",
+          "type": "list",
+          "route": "/modules/students/alumni",
+          "entity": "mod_students"
+        },
+        {
+          "id": "ppdb-gelombang",
+          "type": "list",
+          "route": "/modules/students/admission-waves",
+          "entity": "ppdb_waves"
+        },
+        {
+          "id": "ppdb-pendaftar",
+          "type": "list",
+          "route": "/modules/students/admission-applicants",
+          "entity": "ppdb_applications"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

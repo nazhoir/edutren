@@ -1,0 +1,48 @@
+# Gerbang dependensi (F1.09). Jalankan: infra/dev-rust.sh cargo deny check
+# Hanya target produksi Linux (D-11) yang dinilai.
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = false
+
+[advisories]
+# Advisori kerentanan selalu menggagalkan; yanked juga.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = [
+    # chrono tidak terpelihara tanpa versi perbaikan; dipakai lintas workspace dan sqlx.
+    # Ditinjau ulang di F1.09 berikutnya bila ada pengganti/versi baru.
+    { id = "RUSTSEC-2026-0543", reason = "belum ada versi perbaikan; tidak ada kerentanan, hanya status pemeliharaan" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    "0BSD",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+# Semua `*` di workspace adalah dependensi path antar-crate internal (tidak dipublikasikan);
+# versi crate pihak ketiga dikunci di [workspace.dependencies].
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

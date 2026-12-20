@@ -142,6 +142,36 @@
         ]
       }
     },
+    "/api/v1/approvals/{id}": {
+      "get": {
+        "operationId": "get_approvals_get_one",
+        "summary": "get one",
+        "tags": [
+          "approvals"
+        ],
+        "x-edutren-module": "approvals",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "approvals.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/approvals/{id}/cancel": {
       "post": {
         "operationId": "post_approvals_cancel",

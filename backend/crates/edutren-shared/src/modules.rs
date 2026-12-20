@@ -47,7 +47,7 @@ impl ModuleTier {
     }
 }
 
-/// All 35 independent Edutren modules that can be installed or disabled per workspace.
+/// All 36 independent Edutren modules that can be installed or disabled per workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleCode {
@@ -78,6 +78,7 @@ pub enum ModuleCode {
     TeachingModules,
     Counseling,
     StudentAffairs,
+    Evote,
     Industry,
     Boarding,
     Courses,
@@ -86,7 +87,6 @@ pub enum ModuleCode {
     Journal,
     QualityAssurance,
     LppmActivities,
-    Federation,
 }
 
 impl ModuleCode {
@@ -119,6 +119,7 @@ impl ModuleCode {
             Self::TeachingModules => "teaching_modules",
             Self::Counseling => "counseling",
             Self::StudentAffairs => "student_affairs",
+            Self::Evote => "evote",
             Self::Industry => "industry",
             Self::Boarding => "boarding",
             Self::Courses => "courses",
@@ -127,7 +128,6 @@ impl ModuleCode {
             Self::Journal => "journal",
             Self::QualityAssurance => "quality_assurance",
             Self::LppmActivities => "lppm_activities",
-            Self::Federation => "federation",
         }
     }
 
@@ -154,6 +154,7 @@ impl ModuleCode {
             Self::TeachingModules => &[Self::Academic, Self::Elearning],
             Self::Counseling => &[Self::Students, Self::Employees],
             Self::StudentAffairs => &[Self::Students, Self::Employees],
+            Self::Evote => &[Self::Students],
             Self::Industry => &[Self::Students],
             Self::Boarding => &[Self::Students],
             Self::Courses => &[Self::Students],
@@ -317,8 +318,13 @@ impl ModuleCode {
                 ModuleCategory::Education,
             ),
             Self::StudentAffairs => (
-                "Kesiswaan & E-Vote",
-                "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim",
+                "Kesiswaan",
+                "Poin, SP, ekstrakurikuler/SKPI, & OSIS/OPPM/BEM",
+                ModuleCategory::Education,
+            ),
+            Self::Evote => (
+                "E-Vote",
+                "Pemilihan elektronik anonim: DPT, surat suara, & hasil tersegel",
                 ModuleCategory::Education,
             ),
             Self::Industry => (
@@ -360,11 +366,6 @@ impl ModuleCode {
                 "Kursus / LKP",
                 "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran",
                 ModuleCategory::Education,
-            ),
-            Self::Federation => (
-                "Federasi Lintas Instance",
-                "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses",
-                ModuleCategory::Governance,
             ),
         };
 
@@ -417,6 +418,7 @@ pub const ALL_MODULES: [ModuleCode; 36] = [
     ModuleCode::TeachingModules,
     ModuleCode::Counseling,
     ModuleCode::StudentAffairs,
+    ModuleCode::Evote,
     ModuleCode::Industry,
     ModuleCode::Boarding,
     ModuleCode::Courses,
@@ -425,7 +427,6 @@ pub const ALL_MODULES: [ModuleCode; 36] = [
     ModuleCode::Journal,
     ModuleCode::QualityAssurance,
     ModuleCode::LppmActivities,
-    ModuleCode::Federation,
 ];
 
 pub fn all_manifests() -> Vec<ModuleManifest> {
@@ -448,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_all_34_module_codes() {
+    fn parses_all_module_codes() {
         assert_eq!(ALL_MODULES.len(), 36);
         for m in ALL_MODULES {
             assert_eq!(ModuleCode::parse(m.as_str()), Some(m));

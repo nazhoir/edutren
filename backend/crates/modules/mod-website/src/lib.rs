@@ -7,7 +7,9 @@ use axum::{
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -33,29 +35,10 @@ pub fn blog_router() -> Router<AppState> {
 /// Tanpa autentikasi: hanya konten berstatus LIVE/PUBLISHED yang disajikan.
 pub fn public_router() -> Router<AppState> {
     Router::new()
+        .route("/websites", get(public_website_for_host))
         .route("/websites/{slug}", get(public_website))
         .route("/websites/{slug}/posts", get(public_posts))
         .route("/websites/{slug}/posts/{post_slug}", get(public_post))
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-WEB-01"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 fn valid_slug(value: &str) -> bool {
@@ -65,32 +48,6 @@ fn valid_slug(value: &str) -> bool {
         && value
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| invalid(field, "WEB_VALUE_INVALID", "Nilai tidak dikenal.", value))
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,20 +76,27 @@ const WEBSITE_COLUMNS: &str =
 pub async fn list_websites(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<WebsiteRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<WebsiteRow>>, AppError> {
     require_read_permission(&auth, &[Permission::ContentPublish])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name LIMIT 50"
+         WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_website.cms_websites WHERE id = $3))
+        ORDER BY name, id LIMIT $4"
     );
     let rows = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_website(
@@ -145,6 +109,7 @@ pub async fn create_website(
         invalid(
             "name",
             "WEB_NAME_INVALID",
+            Some("FR-WEB-01"),
             "Nama website wajib diisi, maksimal 120 karakter.",
             &req.name,
         )
@@ -153,6 +118,7 @@ pub async fn create_website(
         return Err(invalid(
             "slug",
             "WEB_SLUG_INVALID",
+            Some("FR-WEB-01"),
             "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
             &req.slug,
         ));
@@ -183,9 +149,13 @@ pub async fn create_website(
             "Slug website sudah dipakai lembaga lain.",
         ));
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -210,7 +180,14 @@ pub async fn set_website_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
-    let status = allowed(&req.status, &["DRAFT", "LIVE"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "LIVE"],
+        "status",
+        "WEB_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "LIVE" {
         let published: Option<Uuid> = sqlx::query_scalar(
@@ -244,9 +221,13 @@ pub async fn set_website_status(
     if updated.rows_affected() == 0 {
         return Err(not_found_website());
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -276,12 +257,20 @@ pub async fn set_domain(
         invalid(
             "custom_domain",
             "WEB_DOMAIN_INVALID",
+            Some("FR-WEB-01"),
             "Domain wajib diisi, maksimal 160 karakter.",
             &req.custom_domain,
         )
     })?;
     let ssl = match req.ssl_status.as_deref() {
-        Some(value) => allowed(value, &["PENDING", "ACTIVE", "FAILED"], "ssl_status")?,
+        Some(value) => allowed(
+            value,
+            &["PENDING", "ACTIVE", "FAILED"],
+            "ssl_status",
+            "WEB_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
+        )?,
         None => "PENDING",
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -310,9 +299,13 @@ pub async fn set_domain(
     if updated.rows_affected() == 0 {
         return Err(not_found_website());
     }
-    let sql = format!("SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1");
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, WebsiteRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -343,22 +336,29 @@ pub async fn list_pages(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(website_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<PageRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PageRow>>, AppError> {
     require_read_permission(&auth, &[Permission::ContentPublish])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {PAGE_COLUMNS} FROM m_website.cms_pages
          WHERE website_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY title LIMIT 200"
+         AND ($4::uuid IS NULL OR (title, id) > (SELECT title, id FROM m_website.cms_pages WHERE id = $4))
+        ORDER BY title, id LIMIT $5"
     );
     let rows = sqlx::query_as::<_, PageRow>(&sql)
         .bind(website_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_page(
@@ -372,6 +372,7 @@ pub async fn create_page(
         return Err(invalid(
             "slug",
             "WEB_SLUG_INVALID",
+            Some("FR-WEB-01"),
             "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
             &req.slug,
         ));
@@ -380,13 +381,14 @@ pub async fn create_page(
         invalid(
             "title",
             "WEB_TITLE_INVALID",
+            Some("FR-WEB-01"),
             "Judul halaman wajib diisi, maksimal 200 karakter.",
             &req.title,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_website.cms_websites",
         website_id,
         scope_type.as_str(),
@@ -420,9 +422,13 @@ pub async fn create_page(
             "Slug halaman sudah dipakai pada website ini.",
         ));
     }
-    let sql = format!("SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1");
+    let sql = format!(
+        "SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PageRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -435,7 +441,14 @@ pub async fn set_page_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<PageRow>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
-    let status = allowed(&req.status, &["DRAFT", "PUBLISHED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "PUBLISHED"],
+        "status",
+        "WEB_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_website.cms_pages
@@ -454,9 +467,13 @@ pub async fn set_page_status(
             "Halaman tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1");
+    let sql = format!(
+        "SELECT {PAGE_COLUMNS} FROM m_website.cms_pages WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PageRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -483,24 +500,32 @@ pub async fn list_blocks(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(page_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<BlockRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BlockRow>>, AppError> {
     require_read_permission(&auth, &[Permission::ContentPublish])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, BlockRow>(
         r#"
         SELECT id, page_id, block_type, content, position, created_at
         FROM m_website.cms_page_blocks
         WHERE page_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY position, created_at LIMIT 200
+          AND ($4::uuid IS NULL OR (position, created_at, id) > (
+              SELECT position, created_at, id FROM m_website.cms_page_blocks WHERE id = $4))
+        ORDER BY position, created_at, id LIMIT $5
         "#,
     )
     .bind(page_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_block(
@@ -514,13 +539,14 @@ pub async fn create_block(
         invalid(
             "block_type",
             "WEB_BLOCK_INVALID",
+            Some("FR-WEB-01"),
             "Tipe blok wajib diisi, maksimal 40 karakter.",
             &req.block_type,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_website.cms_pages",
         page_id,
         scope_type.as_str(),
@@ -555,10 +581,12 @@ pub async fn create_block(
     let row = sqlx::query_as::<_, BlockRow>(
         r#"
         SELECT id, page_id, block_type, content, position, created_at
-        FROM m_website.cms_page_blocks WHERE id = $1
+        FROM m_website.cms_page_blocks WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -589,25 +617,32 @@ pub async fn list_categories(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<BlogQuery>,
-) -> Result<Json<ApiResponse<Vec<CategoryRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CategoryRow>>, AppError> {
     require_read_permission(&auth, &[Permission::ContentPublish])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, website_id, name, slug, created_at
         FROM m_blog.cms_blog_categories
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR website_id = $3)
-        ORDER BY name LIMIT 100
+        AND ($4::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_blog.cms_blog_categories WHERE id = $4))
+        ORDER BY name, id LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(query.website_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_category(
@@ -620,6 +655,7 @@ pub async fn create_category(
         invalid(
             "name",
             "WEB_NAME_INVALID",
+            Some("FR-WEB-01"),
             "Nama kategori wajib diisi, maksimal 80 karakter.",
             &req.name,
         )
@@ -628,13 +664,14 @@ pub async fn create_category(
         return Err(invalid(
             "slug",
             "WEB_SLUG_INVALID",
+            Some("FR-WEB-01"),
             "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
             &req.slug,
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_website.cms_websites",
         req.website_id,
         scope_type.as_str(),
@@ -670,10 +707,12 @@ pub async fn create_category(
     let row = sqlx::query_as::<_, CategoryRow>(
         r#"
         SELECT id, website_id, name, slug, created_at
-        FROM m_blog.cms_blog_categories WHERE id = $1
+        FROM m_blog.cms_blog_categories WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -716,7 +755,8 @@ pub async fn list_posts(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<PostQuery>,
-) -> Result<Json<ApiResponse<Vec<PostRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PostRow>>, AppError> {
     require_read_permission(&auth, &[Permission::ContentPublish])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -725,24 +765,33 @@ pub async fn list_posts(
             value,
             &["DRAFT", "PUBLISHED", "ARCHIVED"],
             "status",
+            "WEB_VALUE_INVALID",
+            None,
+            "Nilai tidak dikenal.",
         )?),
         None => None,
     };
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR website_id = $3)
            AND ($4::text IS NULL OR status = $4)
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_blog.cms_blog_posts WHERE id = $5))
+        ORDER BY created_at DESC, id DESC LIMIT $6"
     );
     let rows = sqlx::query_as::<_, PostRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.website_id)
         .bind(status)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_post(
@@ -755,6 +804,7 @@ pub async fn create_post(
         invalid(
             "title",
             "WEB_TITLE_INVALID",
+            Some("FR-WEB-01"),
             "Judul artikel wajib diisi, maksimal 200 karakter.",
             &req.title,
         )
@@ -763,6 +813,7 @@ pub async fn create_post(
         return Err(invalid(
             "slug",
             "WEB_SLUG_INVALID",
+            Some("FR-WEB-01"),
             "Slug hanya huruf kecil, angka, dan tanda hubung (maks 60).",
             &req.slug,
         ));
@@ -771,13 +822,14 @@ pub async fn create_post(
         invalid(
             "body",
             "WEB_BODY_INVALID",
+            Some("FR-WEB-01"),
             "Isi artikel wajib diisi.",
             &req.body,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_website.cms_websites",
         req.website_id,
         scope_type.as_str(),
@@ -789,7 +841,7 @@ pub async fn create_post(
     }
     if let Some(category_id) = req.category_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_blog.cms_blog_categories",
             category_id,
             scope_type.as_str(),
@@ -829,9 +881,13 @@ pub async fn create_post(
             "Slug artikel sudah dipakai pada website ini.",
         ));
     }
-    let sql = format!("SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1");
+    let sql = format!(
+        "SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PostRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -844,7 +900,14 @@ pub async fn set_post_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<PostRow>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
-    let status = allowed(&req.status, &["DRAFT", "PUBLISHED", "ARCHIVED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["DRAFT", "PUBLISHED", "ARCHIVED"],
+        "status",
+        "WEB_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         "UPDATE m_blog.cms_blog_posts
@@ -863,9 +926,13 @@ pub async fn set_post_status(
             "Artikel tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1");
+    let sql = format!(
+        "SELECT {POST_COLUMNS} FROM m_blog.cms_blog_posts WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, PostRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -885,6 +952,42 @@ struct PublicWebsiteRow {
     name: String,
     slug: String,
     theme: Value,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HostQuery {
+    pub host: String,
+}
+
+/// Situs lembaga untuk Host halaman publik (Fase 4): situs LIVE ruang kerja
+/// pemilik Host, utamakan yang `custom_domain`-nya sama dengan Host. 404 bila
+/// Host tidak terikat atau modul `website` tidak aktif di ruang kerjanya.
+pub async fn public_website_for_host(
+    State(state): State<AppState>,
+    Query(query): Query<HostQuery>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    let host = query.host.trim().to_ascii_lowercase();
+    let tenant = edutren_core::public_site::tenant_for_host(
+        &state,
+        &host,
+        edutren_shared::ModuleCode::Website,
+    )
+    .await?;
+    let (slug, name): (String, String) = sqlx::query_as(
+        "SELECT slug, name FROM m_website.cms_websites
+         WHERE scope_type = $1 AND scope_id = $2 AND status = 'LIVE'
+         ORDER BY (custom_domain = $3) DESC NULLS LAST, created_at
+         LIMIT 1",
+    )
+    .bind(tenant.scope_type.as_str())
+    .bind(tenant.scope_id)
+    .bind(&host)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(not_found_website)?;
+    Ok(Json(ApiResponse::new(
+        json!({ "slug": slug, "name": name }),
+    )))
 }
 
 pub async fn public_website(

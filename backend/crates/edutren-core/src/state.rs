@@ -11,15 +11,6 @@ use crate::{
     scheduler::{self, JobRegistry},
 };
 
-#[derive(Debug, Clone)]
-pub struct WorkspaceEntitlement {
-    pub mobile_app_enabled: bool,
-    pub custom_branding_enabled: bool,
-    pub plan_type: String,
-    pub max_paid_modules: i16,
-    pub brand_slug: Option<String>,
-}
-
 /// Cuplikan runtime gerbang beserta waktu pembacaan untuk cache TTL singkat.
 pub type RuntimeSnapshot = (
     std::time::Instant,
@@ -31,24 +22,25 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: AppConfig,
     pub modules: ModuleRegistry,
-    pub entitlements: Cache<(ScopeType, Uuid), WorkspaceEntitlement>,
-    /// T-080: registri job terjadwal; gateway boleh menambah job modul saat startup.
+    /// Merek aplikasi white-label milik ruang kerja (`None` = tanpa white-label).
+    pub brand_slugs: Cache<(ScopeType, Uuid), Option<String>>,
+    /// Registri job terjadwal; gateway boleh menambah job modul saat startup.
     pub jobs: JobRegistry,
-    /// T-291/T-292: pengawas anak proses modul; statusnya dibaca panel modul.
+    /// Pengawas anak proses modul; statusnya dibaca panel modul.
     pub runners: std::sync::Arc<ProcessRunner>,
     /// Pemegang kunci job (`locked_by`) untuk instance proses ini.
     pub instance_id: String,
-    /// T-231: pemetaan `Host` + path → target domain; TTL 5 detik = batas atas
+    /// Pemetaan `Host` + path → target domain; TTL 5 detik = batas atas
     /// keterlambatan setelah binding diubah instance lain.
     pub host_bindings: Cache<(String, String), Option<crate::domains::HostBinding>>,
-    /// T-217: tabel rute/layanan/port runtime dari manifest di registri.
+    /// Tabel rute/layanan/port runtime dari manifest di registri.
     pub runtime_cache: std::sync::Arc<tokio::sync::RwLock<Option<RuntimeSnapshot>>>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool, config: AppConfig) -> Self {
         let modules = ModuleRegistry::new(pool.clone());
-        let entitlements = Cache::builder()
+        let brand_slugs = Cache::builder()
             .max_capacity(10_000)
             .time_to_live(Duration::from_secs(60))
             .build();
@@ -60,7 +52,7 @@ impl AppState {
             pool,
             config,
             modules,
-            entitlements,
+            brand_slugs,
             host_bindings,
             runtime_cache: std::sync::Arc::new(tokio::sync::RwLock::new(None)),
             jobs: scheduler::jobs::core_registry(),

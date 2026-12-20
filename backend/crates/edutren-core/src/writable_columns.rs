@@ -157,7 +157,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "cbt_student_attempts",
-        &["person_id", "score", "session_id", "student_id"],
+        &["person_id", "session_id", "student_id"],
     ),
     ("cms_blog_categories", &["name", "slug", "website_id"]),
     (
@@ -206,8 +206,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "ends_on",
             "foundation_id",
             "institution_id",
-            "is_active",
-            "is_primary",
             "member_number",
             "position_label",
             "role_code",
@@ -216,30 +214,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("core_custom_role_permissions", &["permission", "role_id"]),
-    (
-        "core_custom_roles",
-        &["code", "description", "is_active", "label"],
-    ),
+    ("core_custom_roles", &["code", "description", "label"]),
     (
         "core_domain_bindings",
         &[
             "hostname",
-            "is_primary",
             "kind",
             "path_prefix",
             "sso_mode",
             "target_code",
             "target_type",
             "tls_status",
-        ],
-    ),
-    (
-        "core_foundation_institution_links",
-        &[
-            "foundation_id",
-            "institution_id",
-            "proposed_mode",
-            "sharing_policy",
         ],
     ),
     (
@@ -251,7 +236,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "logo_key",
             "name",
             "npwp",
-            "subscription_tier",
         ],
     ),
     (
@@ -294,9 +278,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "geofence_radius_m",
             "governance_mode",
             "latitude",
-            "linked_foundation_code",
-            "linked_foundation_name",
-            "linked_foundation_url",
             "longitude",
             "name",
             "npsn",
@@ -322,6 +303,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("core_job_runs", &["duration_ms", "error", "job_id"]),
+    (
+        "core_license_status",
+        &[
+            "last_error",
+            "license_id",
+            "org_name",
+            "org_type",
+            "revoked_reason",
+        ],
+    ),
     (
         "core_login_attempts",
         &["failed_count", "key_kind", "key_value", "locked_until"],
@@ -375,14 +366,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("core_module_groups", &["category", "code", "label", "sort"]),
     (
         "core_module_migrations",
-        &[
-            "checksum",
-            "execution_ms",
-            "legacy",
-            "module_id",
-            "name",
-            "version",
-        ],
+        &["checksum", "execution_ms", "legacy", "module_id", "name"],
     ),
     (
         "core_module_operations",
@@ -409,7 +393,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("core_module_ports", &["port", "service"]),
     (
         "core_module_versions",
-        &["manifest", "module_id", "signature", "version"],
+        &["manifest", "module_id", "signature"],
     ),
     (
         "core_notification_preferences",
@@ -438,11 +422,24 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_number_formats",
         &[
             "description",
+            "kind",
             "next_value",
             "padding",
             "pattern",
             "reset_period",
             "subject",
+        ],
+    ),
+    (
+        "core_org_units",
+        &[
+            "code",
+            "foundation_id",
+            "kind",
+            "name",
+            "notes",
+            "parent_id",
+            "sort_order",
         ],
     ),
     (
@@ -536,10 +533,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_sequences",
         &["current_value", "period_key", "sequence_key"],
     ),
-    (
-        "core_service_accounts",
-        &["code", "description", "is_active", "name"],
-    ),
+    ("core_service_accounts", &["code", "description", "name"]),
     ("core_settings", &["setting_key", "value"]),
     (
         "core_sharing_access_log",
@@ -585,7 +579,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "core_sso_clients",
         &[
-            "is_active",
             "name",
             "post_logout_redirect_uris",
             "redirect_uris",
@@ -609,25 +602,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &[
             "email",
             "full_name",
-            "is_active",
             "is_superadmin",
             "nik",
             "person_id",
             "phone",
-        ],
-    ),
-    (
-        "core_workspace_domains",
-        &["hostname", "module_code", "subdomain"],
-    ),
-    (
-        "core_workspace_entitlements",
-        &[
-            "custom_branding_enabled",
-            "max_paid_modules",
-            "mobile_app_enabled",
-            "plan_type",
-            "valid_until",
         ],
     ),
     ("core_workspace_groups", &["group_code"]),
@@ -643,7 +621,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "crs_assessments",
-        &["assessed_on", "enrollment_id", "result", "score", "unit_id"],
+        &["assessed_on", "enrollment_id", "result", "unit_id"],
     ),
     (
         "crs_batches",
@@ -653,7 +631,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "name",
             "person_id",
             "program_id",
-            "quota",
             "starts_on",
         ],
     ),
@@ -661,10 +638,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "crs_certificates",
         &["certificate_number", "enrollment_id", "issued_on"],
     ),
-    (
-        "crs_competency_units",
-        &["code", "min_score", "program_id", "title"],
-    ),
+    ("crs_competency_units", &["code", "program_id", "title"]),
     (
         "crs_enrollments",
         &["batch_id", "enrolled_on", "person_id", "student_id"],
@@ -685,7 +659,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "crs_ratings",
-        &["batch_id", "comment", "person_id", "score", "student_id"],
+        &["batch_id", "comment", "person_id", "student_id"],
     ),
     (
         "crs_session_attendance",
@@ -715,7 +689,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &[
             "academic_year_id",
             "ends_on",
-            "is_active",
             "name",
             "semester",
             "starts_on",
@@ -777,7 +750,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "edu_promotion_items",
         &[
             "attendance_pct",
-            "average_score",
             "batch_id",
             "below_kktp_count",
             "certificate_number",
@@ -841,7 +813,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "name",
             "period_id",
             "person_id",
-            "quota",
             "specialization_id",
         ],
     ),
@@ -899,32 +870,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "fed_access_log",
-        &[
-            "dataset_id",
-            "grant_id",
-            "ip_address",
-            "masked_columns",
-            "mode",
-            "owner_scope_id",
-            "owner_scope_type",
-            "peer_id",
-            "row_count",
-        ],
-    ),
-    (
-        "fed_dataset_grants",
-        &[
-            "dataset_id",
-            "mask_columns",
-            "mode",
-            "owner_scope_id",
-            "owner_scope_type",
-            "peer_id",
-        ],
-    ),
-    ("fed_peers", &["base_url", "name"]),
-    (
         "grd_components",
         &[
             "assessed_on",
@@ -951,7 +896,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "grd_remedial_logs",
-        &["new_score", "note", "previous_score", "score_id"],
+        &["note", "score_id", "source_id", "source_type"],
     ),
     (
         "grd_scores",
@@ -961,23 +906,69 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "mark",
             "narrative",
             "person_id",
-            "score",
             "student_id",
         ],
     ),
     (
+        "hr_employment_status_history",
+        &["effective_on", "employee_id", "ends_on", "reason", "sk_id"],
+    ),
+    (
+        "hr_employment_statuses",
+        &["category", "code", "label", "sort_order"],
+    ),
+    (
+        "hr_functional_roles",
+        &["code", "label", "sort_order", "workforce_category"],
+    ),
+    (
         "hr_position_assignments",
         &[
+            "assignment_kind",
+            "decided_on",
             "employee_id",
+            "employment_status",
             "ends_on",
+            "notes",
             "position_id",
+            "sk_id",
             "sk_number",
             "starts_on",
+            "tmt",
+            "unit_id",
+            "unit_label",
+            "unit_type",
+            "workforce_category",
         ],
     ),
     (
         "hr_positions",
         &["description", "equivalent_hours", "kind", "level", "name"],
+    ),
+    (
+        "hr_sk_documents",
+        &[
+            "approval_request_id",
+            "decree_kind",
+            "effective_on",
+            "employee_id",
+            "ends_on",
+            "file_key",
+            "file_name",
+            "issued_on",
+            "issuer_name",
+            "issuer_type",
+            "metadata",
+            "mime_type",
+            "notes",
+            "number",
+            "purpose",
+            "revocation_reason",
+            "sign_document_id",
+            "size_bytes",
+            "supersedes_id",
+            "title",
+        ],
     ),
     (
         "hr_transfers",
@@ -1076,7 +1067,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "borrowed_on",
             "copy_id",
             "due_on",
-            "fine_amount",
             "person_id",
             "returned_on",
             "student_id",
@@ -1087,10 +1077,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &["ebook_id", "person_id", "student_id"],
     ),
     ("lib_ebooks", &["book_id", "file_key", "format", "title"]),
-    (
-        "lms_assignments",
-        &["course_id", "instructions", "max_score", "title"],
-    ),
+    ("lms_assignments", &["course_id", "instructions", "title"]),
     ("lms_class_announcements", &["body", "course_id", "title"]),
     (
         "lms_courses",
@@ -1122,28 +1109,18 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "feedback",
             "file_key",
             "person_id",
-            "score",
             "student_id",
         ],
     ),
     (
         "lppm_bkd_summaries",
-        &[
-            "employee_id",
-            "pendidikan_sks",
-            "penelitian_sks",
-            "pengabdian_sks",
-            "penunjang_sks",
-            "period_label",
-            "sister_payload",
-        ],
+        &["employee_id", "period_label", "sister_payload"],
     ),
     (
         "lppm_campus_activities",
         &[
             "activity_date",
             "approval_id",
-            "budget",
             "evidence_standard_id",
             "journal_id",
             "photo_key",
@@ -1154,7 +1131,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "lppm_grants",
         &[
-            "budget",
             "contract_file_key",
             "ends_on",
             "leader_employee_id",
@@ -1254,18 +1230,12 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("mod_appraisal_cycles", &["name", "period"]),
     (
         "mod_appraisals",
-        &[
-            "cycle_id",
-            "employee_id",
-            "kpi_score",
-            "person_id",
-            "supervision_note",
-        ],
+        &["cycle_id", "employee_id", "person_id", "supervision_note"],
     ),
     ("mod_approval_categories", &["code", "name"]),
     (
         "mod_approval_policies",
-        &["actions", "approver_roles", "feature_key", "is_active"],
+        &["actions", "approver_roles", "feature_key"],
     ),
     (
         "mod_approval_requests",
@@ -1319,26 +1289,39 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "mod_employees",
         &[
+            "appointed_on",
             "birth_date",
             "birth_place",
+            "data_verification_status",
             "education",
             "email",
+            "employee_class",
+            "employment_status",
             "employment_type",
             "full_name",
             "functional_position",
+            "functional_role",
             "gender",
+            "gtk_type",
             "marital_status",
             "member_number",
+            "nidk",
             "nidn",
             "nik",
             "nip",
+            "nup",
             "nuptk",
             "person_id",
             "phone",
             "position",
+            "satminkal_id",
+            "satminkal_name",
+            "satminkal_type",
             "sk_letter_id",
             "spouse_name",
+            "started_on",
             "ter_category",
+            "workforce_category",
         ],
     ),
     (
@@ -1373,7 +1356,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "mod_inventory_items",
         &["name", "sku", "unit", "warehouse_id"],
     ),
-    ("mod_inventory_stock", &["item_id", "quantity"]),
+    ("mod_inventory_stock", &["item_id"]),
     ("mod_inventory_warehouses", &["code", "name"]),
     (
         "mod_invoice_adjustments",
@@ -1385,7 +1368,21 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "refund_wallet_id",
         ],
     ),
+    (
+        "mod_invoice_allocations",
+        &["child_invoice_id", "institution_id", "parent_invoice_id"],
+    ),
     ("mod_invoice_ledgers", &["invoice_id", "label"]),
+    (
+        "mod_invoice_payment_charges",
+        &[
+            "channel",
+            "idempotency_key",
+            "invoice_id",
+            "provider",
+            "provider_ref",
+        ],
+    ),
     (
         "mod_invoice_payments",
         &["channel", "idempotency_key", "invoice_id", "reference"],
@@ -1397,13 +1394,22 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "due_date",
             "due_on",
             "invoice_number",
+            "parent_invoice_id",
             "person_id",
             "student_id",
             "title",
             "void_reason",
         ],
     ),
+    (
+        "mod_journal_account_mappings",
+        &["account_id", "mapping_key"],
+    ),
     ("mod_journal_lines", &["account_id", "journal_id"]),
+    (
+        "mod_journal_sources",
+        &["journal_id", "source_id", "source_type"],
+    ),
     (
         "mod_journals",
         &[
@@ -1464,7 +1470,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "mod_payslips",
         &[
-            "alpha_days",
             "employee_id",
             "person_id",
             "rate_snapshot",
@@ -1475,7 +1480,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "mod_pos_sale_items",
-        &["item_id", "item_name", "product_id", "quantity", "sale_id"],
+        &["item_id", "item_name", "product_id", "sale_id"],
     ),
     (
         "mod_pos_sales",
@@ -1486,7 +1491,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "payment_method",
             "sale_number",
             "shift_id",
+            "void_reason",
+            "wallet_id",
         ],
+    ),
+    (
+        "mod_pos_void_requests",
+        &["approval_id", "reason", "sale_id"],
     ),
     ("mod_savings", &["name", "wallet_id"]),
     ("mod_savings_withdrawals", &["savings_id", "wallet_id"]),
@@ -1535,14 +1546,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "mod_time_off_balances",
-        &[
-            "employee_id",
-            "leave_type",
-            "period",
-            "person_id",
-            "quota_days",
-            "used_days",
-        ],
+        &["employee_id", "leave_type", "period", "person_id"],
     ),
     (
         "mod_wallet_mandates",
@@ -1569,7 +1573,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "pddikti_sync_configs",
-        &["endpoint_url", "entity", "feeder_mode", "is_active"],
+        &["endpoint_url", "entity", "feeder_mode"],
     ),
     (
         "pddikti_sync_jobs",
@@ -1612,10 +1616,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "unit",
         ],
     ),
-    (
-        "pos_purchase_items",
-        &["product_id", "purchase_id", "quantity"],
-    ),
+    ("pos_purchase_items", &["product_id", "purchase_id"]),
     (
         "pos_purchases",
         &[
@@ -1631,7 +1632,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("pos_shifts", &["cashier_user_id", "outlet_id"]),
     (
         "pos_stock_moves",
-        &["kind", "note", "product_id", "quantity", "reference"],
+        &["kind", "note", "product_id", "reference"],
     ),
     (
         "pos_suppliers",
@@ -1650,14 +1651,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "origin_school",
             "registration_number",
             "study_program_id",
-            "test_score",
             "wave_id",
         ],
     ),
-    (
-        "ppdb_waves",
-        &["closes_on", "name", "opens_on", "quota", "track"],
-    ),
+    ("ppdb_waves", &["closes_on", "name", "opens_on", "track"]),
     (
         "pst_halaqah_members",
         &["halaqah_id", "joined_on", "person_id", "student_id"],
@@ -1687,13 +1684,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "pst_room_inspections",
-        &[
-            "dormitory_id",
-            "inspected_on",
-            "inspector_name",
-            "note",
-            "score",
-        ],
+        &["dormitory_id", "inspected_on", "inspector_name", "note"],
     ),
     (
         "pst_tahfidz_exams",
@@ -1701,14 +1692,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "certificate_number",
             "examined_on",
             "examiner_employee_id",
-            "fashahah_score",
-            "fluency_score",
             "juz",
             "person_id",
             "result",
             "student_id",
-            "tajwid_score",
-            "total_score",
         ],
     ),
     (
@@ -1747,7 +1734,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "topic",
         ],
     ),
-    ("pt_ceremonies", &["held_on", "location", "name", "quota"]),
+    ("pt_ceremonies", &["held_on", "location", "name"]),
     (
         "pt_class_offerings",
         &[
@@ -1767,7 +1754,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &[
             "code",
             "credits",
-            "is_active",
             "name",
             "prerequisite_course_id",
             "semester_no",
@@ -1782,7 +1768,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "grade_point",
             "krs_item_id",
             "letter_grade",
-            "numeric_score",
             "person_id",
             "student_id",
         ],
@@ -1802,18 +1787,12 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("pt_kkn_groups", &["batch_id", "dpl_employee_id", "village"]),
     (
         "pt_krs_entries",
-        &[
-            "period_id",
-            "semester",
-            "student_id",
-            "study_program_id",
-            "total_sks",
-        ],
+        &["period_id", "semester", "student_id", "study_program_id"],
     ),
     ("pt_krs_items", &["offering_id", "person_id", "student_id"]),
     (
         "pt_mbkm_rpl_conversions",
-        &["activity", "evidence_key", "sks", "student_id"],
+        &["activity", "evidence_key", "student_id"],
     ),
     (
         "pt_student_semesters",
@@ -1900,10 +1879,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "qa_rtm_minutes",
         &["attendees", "cycle_id", "held_on", "minutes"],
     ),
-    ("qa_spme_accreditations", &["instrument", "ledger", "score"]),
+    ("qa_spme_accreditations", &["instrument", "ledger"]),
     (
         "qa_spmi_standards",
-        &["approved_on", "doc_type", "file_key", "title", "version"],
+        &["approved_on", "doc_type", "file_key", "title"],
     ),
     (
         "repo_item_files",

@@ -30,7 +30,7 @@ pub enum Permission {
     /// Hanya data milik sendiri (portal wali/siswa).
     PortalSelf,
     /// Aksi swalayan staf maupun portal: mengajukan cuti/klaim, mengikuti ujian,
-    /// memilih, mencatat bacaan. Identitas pelaku tetap dari token (T-016).
+    /// memilih, mencatat bacaan. Identitas pelaku tetap dari token.
     SelfService,
     /// Memproses persuratan (templat, ajuan, surat masuk/keluar, disposisi).
     LetterProcess,
@@ -332,6 +332,36 @@ pub fn role_grants(role_code: Option<&str>, permission: Permission) -> bool {
         .any(|(_, grants)| grants.contains(&permission))
 }
 
+/// Kode peran yang punya baris `ROLE_GRANTS` persis (termasuk alias lama seperti
+/// `KEPALA`). Peran kustom yang kebetulan mengandung token itu tidak dianggap bawaan.
+pub fn role_is_static_token(role_code: &str) -> bool {
+    let role = role_code.to_ascii_uppercase();
+    ROLE_GRANTS.iter().any(|(token, _)| *token == role)
+}
+
+/// Izin yang dibawa katalog statis untuk sebuah peran bawaan.
+pub fn static_role_permissions(role_code: &str) -> Vec<String> {
+    Permission::ALL
+        .iter()
+        .filter(|permission| role_grants(Some(role_code), **permission))
+        .map(|permission| permission.as_str().to_string())
+        .collect()
+}
+
+/// Izin efektif permintaan: klaim token menang, katalog statis sebagai cadangan.
+///
+/// Token membawa hasil resolusi saat login (peran bawaan *atau* kustom pada ruang
+/// kerja aktif). `None` hanya terjadi pada token lama/sebelum resolusi, dan saat itu
+/// pencocokan statis mempertahankan perilaku sebelumnya.
+pub fn auth_grants(auth: &AuthContext, permission: Permission) -> bool {
+    match auth.permissions.as_deref() {
+        Some(permissions) => permissions
+            .iter()
+            .any(|granted| granted.eq_ignore_ascii_case(permission.as_str())),
+        None => role_grants(auth.role_code.as_deref(), permission),
+    }
+}
+
 /// Gerbang baca daftar/detail: cukup salah satu izin pada `permissions`.
 ///
 /// Padanan `require_any_permission` untuk GET, dengan dua beda yang disengaja:
@@ -353,7 +383,7 @@ pub fn require_read_permission(
     }
     if permissions
         .iter()
-        .any(|permission| role_grants(auth.role_code.as_deref(), *permission))
+        .any(|permission| auth_grants(auth, *permission))
     {
         return Ok(());
     }
@@ -385,7 +415,7 @@ pub fn require_permission(auth: &AuthContext, permission: Permission) -> Result<
             "Konteks wali atau siswa hanya dapat mengakses data miliknya sendiri.",
         ));
     }
-    if role_grants(auth.role_code.as_deref(), permission) {
+    if auth_grants(auth, permission) {
         return Ok(());
     }
     Err(AppError::forbidden(
@@ -413,7 +443,7 @@ pub fn require_any_permission(
     }
     if permissions
         .iter()
-        .any(|permission| role_grants(auth.role_code.as_deref(), *permission))
+        .any(|permission| auth_grants(auth, *permission))
     {
         return Ok(());
     }
@@ -523,6 +553,34 @@ mod tests {
         for permission in Permission::ALL {
             assert!(!role_grants(Some("PPDB_APPLICANT"), *permission));
         }
+    }
+
+    #[test]
+    fn token_permissions_replace_static_grants() {
+        let mut auth = crate::middleware::AuthContext::system(
+            uuid::Uuid::now_v7(),
+            None,
+            Some(uuid::Uuid::now_v7()),
+        );
+        auth.role_code = Some("AUDITOR_INTERNAL".to_string());
+        // Peran kustom: izin datang dari klaim token, bukan dari substring kode.
+        auth.permissions = Some(vec!["ACADEMIC_READ".to_string()]);
+        assert!(auth_grants(&auth, Permission::AcademicRead));
+        assert!(!auth_grants(&auth, Permission::Manage));
+
+        // Token lama tanpa klaim izin jatuh ke katalog statis.
+        auth.role_code = Some("TEACHER".to_string());
+        auth.permissions = None;
+        assert!(auth_grants(&auth, Permission::AcademicRead));
+        assert!(!auth_grants(&auth, Permission::Manage));
+    }
+
+    #[test]
+    fn static_permissions_cover_custom_role_cardinality() {
+        let teacher = static_role_permissions("TEACHER");
+        assert!(teacher.contains(&"ACADEMIC_READ".to_string()));
+        assert!(!teacher.contains(&"MANAGE".to_string()));
+        assert!(static_role_permissions("AUDITOR_INTERNAL").is_empty());
     }
 
     #[test]

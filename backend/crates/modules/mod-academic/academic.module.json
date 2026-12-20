@@ -299,6 +299,741 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Akademik"
+          },
+          "route": "/modules/academic",
+          "order": 0,
+          "icon": "school"
+        },
+        {
+          "id": "pengaturan",
+          "label": {
+            "id": "Pengaturan akademik"
+          },
+          "route": "/modules/academic/settings",
+          "order": 1
+        },
+        {
+          "id": "tahun-ajaran",
+          "label": {
+            "id": "Tahun ajaran"
+          },
+          "route": "/modules/academic/academic-years",
+          "order": 2
+        },
+        {
+          "id": "periode",
+          "label": {
+            "id": "Semester & periode"
+          },
+          "route": "/modules/academic/terms",
+          "order": 3
+        },
+        {
+          "id": "mapel",
+          "label": {
+            "id": "Mata pelajaran"
+          },
+          "route": "/modules/academic/subjects",
+          "order": 4
+        },
+        {
+          "id": "penugasan",
+          "label": {
+            "id": "Penugasan mengajar"
+          },
+          "route": "/modules/academic/teaching-assignments",
+          "order": 5
+        },
+        {
+          "id": "beban-mengajar",
+          "label": {
+            "id": "Beban mengajar"
+          },
+          "route": "/modules/academic/teaching-load",
+          "order": 7
+        },
+        {
+          "id": "jam-pelajaran",
+          "label": {
+            "id": "Jam pelajaran"
+          },
+          "route": "/modules/academic/time-slots",
+          "order": 8
+        },
+        {
+          "id": "ruang",
+          "label": {
+            "id": "Ruang"
+          },
+          "route": "/modules/academic/rooms",
+          "order": 9
+        },
+        {
+          "id": "kalender",
+          "label": {
+            "id": "Kalender akademik"
+          },
+          "route": "/modules/academic/calendar",
+          "order": 10
+        },
+        {
+          "id": "kebijakan-penilaian",
+          "label": {
+            "id": "Kebijakan penilaian"
+          },
+          "route": "/modules/academic/grading-policy",
+          "order": 12
+        },
+        {
+          "id": "rombel",
+          "label": {
+            "id": "Rombel"
+          },
+          "route": "/modules/academic/study-groups",
+          "order": 13
+        },
+        {
+          "id": "tingkat",
+          "label": {
+            "id": "Tingkat"
+          },
+          "route": "/modules/academic/grade-levels",
+          "order": 15
+        },
+        {
+          "id": "peminatan",
+          "label": {
+            "id": "Peminatan"
+          },
+          "route": "/modules/academic/specializations",
+          "order": 16
+        },
+        {
+          "id": "kurikulum",
+          "label": {
+            "id": "Kurikulum"
+          },
+          "route": "/modules/academic/curricula",
+          "order": 17
+        },
+        {
+          "id": "tujuan-pembelajaran",
+          "label": {
+            "id": "Tujuan pembelajaran (TP)"
+          },
+          "route": "/modules/academic/learning-objectives",
+          "order": 18
+        },
+        {
+          "id": "jadwal-pekanan",
+          "label": {
+            "id": "Jadwal pekanan"
+          },
+          "route": "/modules/academic/weekly-schedules",
+          "order": 19
+        },
+        {
+          "id": "jadwal",
+          "label": {
+            "id": "Daftar jadwal"
+          },
+          "route": "/modules/academic/schedules",
+          "order": 20
+        },
+        {
+          "id": "pengganti",
+          "label": {
+            "id": "Guru pengganti"
+          },
+          "route": "/modules/academic/substitutions",
+          "order": 21
+        },
+        {
+          "id": "penilaian",
+          "label": {
+            "id": "Penilaian per mapel"
+          },
+          "route": "/modules/academic/assessments",
+          "order": 22
+        },
+        {
+          "id": "buku-nilai",
+          "label": {
+            "id": "Buku nilai"
+          },
+          "route": "/modules/academic/gradebook",
+          "order": 23
+        },
+        {
+          "id": "komponen",
+          "label": {
+            "id": "Asesmen & komponen"
+          },
+          "route": "/modules/academic/components",
+          "order": 24
+        },
+        {
+          "id": "nilai",
+          "label": {
+            "id": "Nilai"
+          },
+          "route": "/modules/academic/grades",
+          "order": 25
+        },
+        {
+          "id": "remedial",
+          "label": {
+            "id": "Log remedial"
+          },
+          "route": "/modules/academic/remedial",
+          "order": 26,
+          "permission": "academic.read"
+        },
+        {
+          "id": "kokurikuler",
+          "label": {
+            "id": "Kokurikuler"
+          },
+          "route": "/modules/academic/cocurricular",
+          "order": 27
+        },
+        {
+          "id": "nilai-ekskul",
+          "label": {
+            "id": "Nilai ekstrakurikuler"
+          },
+          "route": "/modules/academic/extracurricular-grades",
+          "order": 28
+        },
+        {
+          "id": "rapor",
+          "label": {
+            "id": "Rapor"
+          },
+          "route": "/modules/academic/report-cards",
+          "order": 30
+        },
+        {
+          "id": "templat-rapor",
+          "label": {
+            "id": "Templat rapor"
+          },
+          "route": "/modules/academic/report-templates",
+          "order": 31
+        },
+        {
+          "id": "kenaikan",
+          "label": {
+            "id": "Kenaikan kelas & kelulusan"
+          },
+          "route": "/modules/academic/promotions",
+          "order": 33
+        },
+        {
+          "id": "proses-kenaikan",
+          "label": {
+            "id": "Riwayat proses kenaikan"
+          },
+          "route": "/modules/academic/promotion-process",
+          "order": 34
+        },
+        {
+          "id": "kitab",
+          "label": {
+            "id": "Daftar kitab"
+          },
+          "route": "/modules/academic/kitab",
+          "order": 36
+        },
+        {
+          "id": "progres-kitab",
+          "label": {
+            "id": "Progres kitab & sorogan"
+          },
+          "route": "/modules/academic/kitab-progress",
+          "order": 37
+        },
+        {
+          "id": "fakultas",
+          "label": {
+            "id": "Fakultas"
+          },
+          "route": "/modules/academic/faculties",
+          "order": 38
+        },
+        {
+          "id": "prodi",
+          "label": {
+            "id": "Program studi"
+          },
+          "route": "/modules/academic/study-programs",
+          "order": 39
+        },
+        {
+          "id": "mata-kuliah",
+          "label": {
+            "id": "Mata kuliah"
+          },
+          "route": "/modules/academic/courses",
+          "order": 41
+        },
+        {
+          "id": "kelas-kuliah",
+          "label": {
+            "id": "Kelas kuliah"
+          },
+          "route": "/modules/academic/class-offerings",
+          "order": 42
+        },
+        {
+          "id": "krs",
+          "label": {
+            "id": "KRS & perwalian"
+          },
+          "route": "/modules/academic/study-plans",
+          "order": 43
+        },
+        {
+          "id": "nilai-mk",
+          "label": {
+            "id": "Nilai mata kuliah"
+          },
+          "route": "/modules/academic/course-grades",
+          "order": 45
+        },
+        {
+          "id": "khs",
+          "label": {
+            "id": "KHS & transkrip"
+          },
+          "route": "/modules/academic/transcripts",
+          "order": 46
+        },
+        {
+          "id": "status-semester",
+          "label": {
+            "id": "Status & IPK mahasiswa"
+          },
+          "route": "/modules/academic/semester-status",
+          "order": 47
+        },
+        {
+          "id": "cuti-akademik",
+          "label": {
+            "id": "Cuti akademik"
+          },
+          "route": "/modules/academic/academic-leaves",
+          "order": 48
+        },
+        {
+          "id": "tugas-akhir",
+          "label": {
+            "id": "Tugas akhir"
+          },
+          "route": "/modules/academic/theses",
+          "order": 49
+        },
+        {
+          "id": "yudisium",
+          "label": {
+            "id": "Yudisium"
+          },
+          "route": "/modules/academic/yudisium",
+          "order": 50
+        },
+        {
+          "id": "wisuda",
+          "label": {
+            "id": "Wisuda"
+          },
+          "route": "/modules/academic/graduation-ceremonies",
+          "order": 51
+        },
+        {
+          "id": "tracer-study",
+          "label": {
+            "id": "Tracer study"
+          },
+          "route": "/modules/academic/tracer-study",
+          "order": 52
+        },
+        {
+          "id": "mbkm",
+          "label": {
+            "id": "Konversi MBKM/RPL"
+          },
+          "route": "/modules/academic/independent-learning",
+          "order": 53
+        },
+        {
+          "id": "kkn",
+          "label": {
+            "id": "KKN"
+          },
+          "route": "/modules/academic/community-service",
+          "order": 54
+        },
+        {
+          "id": "bap",
+          "label": {
+            "id": "Berita acara perkuliahan"
+          },
+          "route": "/modules/academic/lecture-records",
+          "order": 57
+        }
+      ],
+      "pages": [
+        {
+          "id": "pengaturan",
+          "type": "list",
+          "route": "/modules/academic/settings",
+          "entity": "edu_academic_years"
+        },
+        {
+          "id": "tahun-ajaran",
+          "type": "list",
+          "route": "/modules/academic/academic-years",
+          "entity": "edu_academic_years"
+        },
+        {
+          "id": "periode",
+          "type": "list",
+          "route": "/modules/academic/terms",
+          "entity": "edu_academic_periods"
+        },
+        {
+          "id": "mapel",
+          "type": "list",
+          "route": "/modules/academic/subjects",
+          "entity": "edu_subjects"
+        },
+        {
+          "id": "penugasan",
+          "type": "list",
+          "route": "/modules/academic/teaching-assignments",
+          "entity": "edu_teaching_assignments"
+        },
+        {
+          "id": "anggota-penugasan",
+          "type": "list",
+          "route": "/modules/academic/assignment-members",
+          "entity": "edu_teaching_group_members"
+        },
+        {
+          "id": "beban-mengajar",
+          "type": "list",
+          "route": "/modules/academic/teaching-load",
+          "entity": "edu_teaching_assignments"
+        },
+        {
+          "id": "jam-pelajaran",
+          "type": "list",
+          "route": "/modules/academic/time-slots",
+          "entity": "edu_time_slots"
+        },
+        {
+          "id": "ruang",
+          "type": "list",
+          "route": "/modules/academic/rooms",
+          "entity": "edu_rooms"
+        },
+        {
+          "id": "kalender",
+          "type": "list",
+          "route": "/modules/academic/calendar",
+          "entity": "edu_calendar_events"
+        },
+        {
+          "id": "agenda",
+          "type": "list",
+          "route": "/modules/academic/agenda",
+          "entity": "edu_calendar_events"
+        },
+        {
+          "id": "kebijakan-penilaian",
+          "type": "list",
+          "route": "/modules/academic/grading-policy",
+          "entity": "cur_curricula"
+        },
+        {
+          "id": "rombel",
+          "type": "list",
+          "route": "/modules/academic/study-groups",
+          "entity": "edu_study_groups"
+        },
+        {
+          "id": "anggota-rombel",
+          "type": "list",
+          "route": "/modules/academic/class-members",
+          "entity": "edu_study_group_memberships"
+        },
+        {
+          "id": "tingkat",
+          "type": "list",
+          "route": "/modules/academic/grade-levels",
+          "entity": "edu_grade_levels"
+        },
+        {
+          "id": "peminatan",
+          "type": "list",
+          "route": "/modules/academic/specializations",
+          "entity": "edu_specializations"
+        },
+        {
+          "id": "kurikulum",
+          "type": "list",
+          "route": "/modules/academic/curricula",
+          "entity": "cur_curricula"
+        },
+        {
+          "id": "tujuan-pembelajaran",
+          "type": "list",
+          "route": "/modules/academic/learning-objectives",
+          "entity": "grd_learning_objectives"
+        },
+        {
+          "id": "jadwal-pekanan",
+          "type": "list",
+          "route": "/modules/academic/weekly-schedules",
+          "entity": "edu_schedules"
+        },
+        {
+          "id": "jadwal",
+          "type": "list",
+          "route": "/modules/academic/schedules",
+          "entity": "edu_schedules"
+        },
+        {
+          "id": "pengganti",
+          "type": "list",
+          "route": "/modules/academic/substitutions",
+          "entity": "edu_schedule_substitutions"
+        },
+        {
+          "id": "penilaian",
+          "type": "list",
+          "route": "/modules/academic/assessments",
+          "entity": "grd_components"
+        },
+        {
+          "id": "buku-nilai",
+          "type": "list",
+          "route": "/modules/academic/gradebook",
+          "entity": "grd_scores"
+        },
+        {
+          "id": "komponen",
+          "type": "list",
+          "route": "/modules/academic/components",
+          "entity": "grd_components"
+        },
+        {
+          "id": "nilai",
+          "type": "list",
+          "route": "/modules/academic/grades",
+          "entity": "grd_scores"
+        },
+        {
+          "id": "remedial",
+          "type": "list",
+          "route": "/modules/academic/remedial",
+          "entity": "grd_remedial_logs",
+          "permission": "academic.read"
+        },
+        {
+          "id": "kokurikuler",
+          "type": "list",
+          "route": "/modules/academic/cocurricular",
+          "entity": "rpt_cocurricular"
+        },
+        {
+          "id": "nilai-ekskul",
+          "type": "list",
+          "route": "/modules/academic/extracurricular-grades",
+          "entity": "rpt_extracurricular_grades"
+        },
+        {
+          "id": "periode-rapor",
+          "type": "list",
+          "route": "/modules/academic/report-periods",
+          "entity": "rpt_report_periods"
+        },
+        {
+          "id": "rapor",
+          "type": "list",
+          "route": "/modules/academic/report-cards",
+          "entity": "rpt_cards"
+        },
+        {
+          "id": "templat-rapor",
+          "type": "list",
+          "route": "/modules/academic/report-templates",
+          "entity": "rpt_templates"
+        },
+        {
+          "id": "dispensasi",
+          "type": "list",
+          "route": "/modules/academic/dispensations",
+          "entity": "rpt_dispensations"
+        },
+        {
+          "id": "kenaikan",
+          "type": "list",
+          "route": "/modules/academic/promotions",
+          "entity": "edu_promotion_batches"
+        },
+        {
+          "id": "proses-kenaikan",
+          "type": "list",
+          "route": "/modules/academic/promotion-process",
+          "entity": "edu_promotion_batches"
+        },
+        {
+          "id": "keputusan-kenaikan",
+          "type": "list",
+          "route": "/modules/academic/promotion-decisions",
+          "entity": "edu_promotion_items"
+        },
+        {
+          "id": "kitab",
+          "type": "list",
+          "route": "/modules/academic/kitab"
+        },
+        {
+          "id": "progres-kitab",
+          "type": "list",
+          "route": "/modules/academic/kitab-progress"
+        },
+        {
+          "id": "fakultas",
+          "type": "list",
+          "route": "/modules/academic/faculties",
+          "entity": "pt_faculties"
+        },
+        {
+          "id": "prodi",
+          "type": "list",
+          "route": "/modules/academic/study-programs",
+          "entity": "pt_study_programs"
+        },
+        {
+          "id": "konsentrasi",
+          "type": "list",
+          "route": "/modules/academic/concentrations",
+          "entity": "pt_concentrations"
+        },
+        {
+          "id": "mata-kuliah",
+          "type": "list",
+          "route": "/modules/academic/courses",
+          "entity": "pt_courses"
+        },
+        {
+          "id": "kelas-kuliah",
+          "type": "list",
+          "route": "/modules/academic/class-offerings",
+          "entity": "pt_class_offerings"
+        },
+        {
+          "id": "krs",
+          "type": "list",
+          "route": "/modules/academic/study-plans",
+          "entity": "pt_krs_entries"
+        },
+        {
+          "id": "krs-item",
+          "type": "list",
+          "route": "/modules/academic/study-plan-items",
+          "entity": "pt_krs_items"
+        },
+        {
+          "id": "nilai-mk",
+          "type": "list",
+          "route": "/modules/academic/course-grades",
+          "entity": "pt_grades"
+        },
+        {
+          "id": "khs",
+          "type": "list",
+          "route": "/modules/academic/transcripts",
+          "entity": "pt_student_semesters"
+        },
+        {
+          "id": "status-semester",
+          "type": "list",
+          "route": "/modules/academic/semester-status",
+          "entity": "pt_student_semesters"
+        },
+        {
+          "id": "cuti-akademik",
+          "type": "list",
+          "route": "/modules/academic/academic-leaves",
+          "entity": "pt_academic_leaves"
+        },
+        {
+          "id": "tugas-akhir",
+          "type": "list",
+          "route": "/modules/academic/theses",
+          "entity": "pt_theses"
+        },
+        {
+          "id": "yudisium",
+          "type": "list",
+          "route": "/modules/academic/yudisium",
+          "entity": "pt_yudisium_graduations"
+        },
+        {
+          "id": "wisuda",
+          "type": "list",
+          "route": "/modules/academic/graduation-ceremonies",
+          "entity": "pt_ceremonies"
+        },
+        {
+          "id": "tracer-study",
+          "type": "list",
+          "route": "/modules/academic/tracer-study",
+          "entity": "pt_tracer_studies"
+        },
+        {
+          "id": "mbkm",
+          "type": "list",
+          "route": "/modules/academic/independent-learning",
+          "entity": "pt_mbkm_rpl_conversions"
+        },
+        {
+          "id": "kkn",
+          "type": "list",
+          "route": "/modules/academic/community-service",
+          "entity": "pt_kkn_batches"
+        },
+        {
+          "id": "kkn-kelompok",
+          "type": "list",
+          "route": "/modules/academic/community-service-groups",
+          "entity": "pt_kkn_groups"
+        },
+        {
+          "id": "kkn-log",
+          "type": "list",
+          "route": "/modules/academic/community-service-logs",
+          "entity": "pt_kkn_daily_logs"
+        },
+        {
+          "id": "bap",
+          "type": "list",
+          "route": "/modules/academic/lecture-records",
+          "entity": "pt_bap_logs"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

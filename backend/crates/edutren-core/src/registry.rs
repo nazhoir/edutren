@@ -1,8 +1,8 @@
-//! Registri modul per ruang kerja (T-210/T-121).
+//! Registri modul per ruang kerja.
 //!
 //! Katalog dibaca dari `core_module_catalog`/`core_module_versions` (diisi dari
 //! manifest saat start); konstanta manifest menjadi fallback bila tabel kosong.
-//! Rencana pasang/copot dihitung resolver dependensi (T-212). Perubahan
+//! Rencana pasang/copot dihitung resolver dependensi. Perubahan
 //! disiarkan lewat `pg_notify` sehingga instance lain membuang cache ≤ 5 detik.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -52,6 +52,22 @@ impl ModuleRegistry {
     }
 
     /// Modul aktif sebagai kode mentah (termasuk modul platform tanpa rute).
+    /// Transaksi dengan konteks tenant untuk satu ruang kerja (F1.04).
+    async fn scope_tx(
+        &self,
+        scope_type: ScopeType,
+        scope_id: Uuid,
+    ) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, AppError> {
+        match scope_type {
+            ScopeType::Foundation => {
+                crate::db::begin_tenant_tx(&self.pool, Some(scope_id), None).await
+            }
+            ScopeType::Institution => {
+                crate::db::begin_tenant_tx(&self.pool, None, Some(scope_id)).await
+            }
+        }
+    }
+
     pub async fn enabled_ids(
         &self,
         scope_type: ScopeType,
@@ -62,6 +78,8 @@ impl ModuleRegistry {
             return Ok(cached);
         }
 
+        // Dibaca dalam konteks tenant ruang kerja itu (F1.04), agar siap untuk RLS.
+        let mut tx = self.scope_tx(scope_type, scope_id).await?;
         let rows = sqlx::query(
             r#"
             SELECT module_code
@@ -71,13 +89,46 @@ impl ModuleRegistry {
         )
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
 
-        let set: HashSet<String> = rows.iter().map(|row| row.get("module_code")).collect();
+        let mut set: HashSet<String> = rows.iter().map(|row| row.get("module_code")).collect();
+        // K-51: modul yang manifest-nya hanya berlaku di skala lembaga tidak pernah
+        // ikut sebagai aktif di ruang kerja yayasan (sisa aktivasi lama atau data
+        // uji). Katalog tertanam dipakai bila tabel versi masih kosong.
+        if scope_type == ScopeType::Foundation {
+            let catalog = self.catalog().await?;
+            for manifest in &catalog {
+                if manifest.applies_to.scopes.len() == 1
+                    && manifest.applies_to.scopes[0] == "institution"
+                {
+                    set.remove(&manifest.id);
+                }
+            }
+        }
         let set = Arc::new(set);
         self.cache.insert(key, set.clone()).await;
         Ok(set)
+    }
+
+    /// K-51: apakah modul berlaku untuk skala ruang kerja ini menurut manifest
+    /// (`applies_to.scopes`). Modul tak dikenal → `true` (diserahkan ke validasi lain).
+    pub async fn module_applies_to_scope(
+        &self,
+        scope_type: ScopeType,
+        module_code: &str,
+    ) -> Result<bool, AppError> {
+        let catalog = self.catalog().await?;
+        let Some(manifest) = catalog.iter().find(|m| m.id == module_code) else {
+            return Ok(true);
+        };
+        let scope = match scope_type {
+            ScopeType::Foundation => "foundation",
+            ScopeType::Institution => "institution",
+        };
+        Ok(manifest.applies_to.scopes.is_empty()
+            || manifest.applies_to.scopes.iter().any(|s| s == scope))
     }
 
     pub async fn get_enabled_modules(
@@ -131,7 +182,7 @@ impl ModuleRegistry {
         Ok(catalog)
     }
 
-    /// T-210: isi katalog/versi/instance dari manifest tertanam (idempoten).
+    /// Isi katalog/versi/instance dari manifest tertanam (idempoten).
     pub async fn sync_catalog(&self) -> Result<(), AppError> {
         for manifest in crate::module_catalog::builtin() {
             sqlx::query(
@@ -167,6 +218,20 @@ impl ModuleRegistry {
             .execute(&self.pool)
             .await?;
 
+            // K-51: modul yang manifest barunya dibatasi ke skala lembaga tidak boleh
+            // tetap aktif di ruang kerja yayasan (data lama sebelum batas scope).
+            if manifest.applies_to.scopes.len() == 1
+                && manifest.applies_to.scopes[0] == "institution"
+            {
+                sqlx::query(
+                    "UPDATE core_workspace_modules
+                     SET is_enabled = FALSE, state = 'INACTIVE', updated_at = NOW()
+                     WHERE scope_type = 'FOUNDATION' AND module_code = $1 AND is_enabled = TRUE",
+                )
+                .bind(&manifest.id)
+                .execute(&self.pool)
+                .await?;
+            }
             sqlx::query(
                 r#"
                 INSERT INTO core_instance_modules
@@ -188,7 +253,7 @@ impl ModuleRegistry {
         Ok(())
     }
 
-    /// Fakta ruang kerja untuk mesin kecocokan (T-211): kategori, jenis, dan
+    /// Fakta ruang kerja untuk mesin kecocokan: kategori, jenis, dan
     /// kapabilitas lembaga. Yayasan tidak punya kategori sehingga aturan
     /// kategori/jenis dilewati.
     pub async fn workspace_facts(
@@ -215,18 +280,21 @@ impl ModuleRegistry {
                 facts.category = row.try_get("category").ok();
                 facts.institution_type = row.try_get("sub_type").ok().flatten();
             }
+            // Tabel ber-RLS: dibaca dalam konteks tenant ruang kerja itu sendiri.
+            let mut tx = self.scope_tx(scope_type, scope_id).await?;
             facts.capabilities = sqlx::query_scalar(
                 "SELECT capability FROM core_institution_capabilities
                  WHERE scope_type = 'INSTITUTION' AND scope_id = $1",
             )
             .bind(scope_id)
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
             .await?;
+            tx.commit().await?;
         }
         Ok(facts)
     }
 
-    /// T-211: pastikan setiap modul dalam rencana berlaku untuk ruang kerja ini.
+    /// Pastikan setiap modul dalam rencana berlaku untuk ruang kerja ini.
     async fn ensure_applicable(
         &self,
         scope_type: ScopeType,
@@ -262,7 +330,7 @@ impl ModuleRegistry {
         ))
     }
 
-    /// T-212/BR-MOD-01: pasang target beserta prasyarat kerasnya.
+    /// BR-MOD-01: pasang target beserta prasyarat kerasnya.
     pub async fn install_module(
         &self,
         scope_type: ScopeType,
@@ -276,7 +344,7 @@ impl ModuleRegistry {
     }
 
     /// Rencana pasang untuk satu/beberapa target tanpa menulis apa pun
-    /// (dipakai pratinjau T-213). Urutan langkah = urutan eksekusi.
+    /// (dipakai pratinjau). Urutan langkah = urutan eksekusi.
     pub async fn plan_install(
         &self,
         scope_type: ScopeType,
@@ -326,7 +394,7 @@ impl ModuleRegistry {
         Ok(plan)
     }
 
-    /// Pasang satu/beberapa target dalam satu transaksi (T-216: grup
+    /// Pasang satu/beberapa target dalam satu transaksi (grup
     /// all-or-nothing). Gagal satu langkah = tidak ada yang ditulis.
     pub async fn install_many(
         &self,
@@ -344,7 +412,7 @@ impl ModuleRegistry {
             .iter()
             .map(|manifest| (manifest.id.as_str(), manifest.version.as_str()))
             .collect();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.scope_tx(scope_type, scope_id).await?;
         for module in &plan.steps {
             sqlx::query(
                 r#"
@@ -382,7 +450,58 @@ impl ModuleRegistry {
         Ok(plan.steps)
     }
 
-    /// Dependen yang menghalangi copot (dipakai pratinjau T-213).
+    /// K-56: lembaga baru di bawah Yayasan mewarisi modul Yayasan yang berlaku
+    /// untuk jenis lembaganya. Berjalan dalam transaksi pembuatan lembaga agar
+    /// lembaga tidak pernah tampil tanpa modul bila pewarisan gagal.
+    pub async fn inherit_from_foundation(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        institution_id: Uuid,
+        foundation_id: Uuid,
+        facts: &edutren_shared::WorkspaceFacts,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<String>, AppError> {
+        let foundation_modules: Vec<String> = sqlx::query_scalar(
+            "SELECT module_code
+               FROM core_workspace_modules
+              WHERE scope_type = 'FOUNDATION' AND scope_id = $1 AND is_enabled = TRUE
+              ORDER BY module_code",
+        )
+        .bind(foundation_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        if foundation_modules.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let catalog = self.catalog().await?;
+        let inherited = modules_applicable_for(&catalog, facts, &foundation_modules);
+        let versions: std::collections::HashMap<&str, &str> = catalog
+            .iter()
+            .map(|manifest| (manifest.id.as_str(), manifest.version.as_str()))
+            .collect();
+        for module in &inherited {
+            sqlx::query(
+                r#"
+                INSERT INTO core_workspace_modules
+                    (id, scope_type, scope_id, module_code, is_enabled,
+                     installed_by_user_id, installed_version, state)
+                VALUES ($1, 'INSTITUTION', $2, $3, TRUE, $4, $5, 'ACTIVE')
+                ON CONFLICT (scope_type, scope_id, module_code) DO NOTHING
+                "#,
+            )
+            .bind(Uuid::now_v7())
+            .bind(institution_id)
+            .bind(module)
+            .bind(actor_user_id)
+            .bind(versions.get(module.as_str()).copied())
+            .execute(&mut **tx)
+            .await?;
+        }
+        Ok(inherited)
+    }
+
+    /// Dependen yang menghalangi copot (dipakai pratinjau).
     pub async fn plan_disable(
         &self,
         scope_type: ScopeType,
@@ -404,7 +523,7 @@ impl ModuleRegistry {
             .map_err(resolve_error)
     }
 
-    /// T-212/BR-MOD-02: tolak copot selama ada dependen keras yang aktif.
+    /// BR-MOD-02: tolak copot selama ada dependen keras yang aktif.
     pub async fn disable_module(
         &self,
         scope_type: ScopeType,
@@ -413,6 +532,7 @@ impl ModuleRegistry {
     ) -> Result<(), AppError> {
         self.plan_disable(scope_type, scope_id, target).await?;
 
+        let mut tx = self.scope_tx(scope_type, scope_id).await?;
         sqlx::query(
             r#"
             UPDATE core_workspace_modules
@@ -423,14 +543,49 @@ impl ModuleRegistry {
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(target)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
 
         self.changed(scope_type, scope_id).await;
         Ok(())
     }
 
-    /// T-216: copot anggota grup; anggota yang masih dibutuhkan modul aktif
+    /// Copot modul dari ruang kerja: baris registri dihapus. Pemanggil wajib
+    /// memastikan tidak ada data (`archive::data_counts`) lebih dulu. Dependen
+    /// keras yang masih aktif tetap menolak (BR-MOD-02).
+    pub async fn uninstall_module(
+        &self,
+        scope_type: ScopeType,
+        scope_id: Uuid,
+        target: &str,
+    ) -> Result<(), AppError> {
+        self.plan_disable(scope_type, scope_id, target).await?;
+
+        let mut tx = self.scope_tx(scope_type, scope_id).await?;
+        let removed = sqlx::query(
+            "DELETE FROM core_workspace_modules
+             WHERE scope_type = $1 AND scope_id = $2 AND module_code = $3",
+        )
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(target)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if removed == 0 {
+            return Err(AppError::not_found(
+                "MODULE_NOT_INSTALLED",
+                format!("Modul '{target}' tidak terpasang pada ruang kerja ini."),
+            ));
+        }
+        tx.commit().await?;
+
+        self.changed(scope_type, scope_id).await;
+        Ok(())
+    }
+
+    /// Copot anggota grup; anggota yang masih dibutuhkan modul aktif
     /// lain dilewati dan dilaporkan, bukan menggagalkan seluruh operasi.
     pub async fn disable_many(
         &self,
@@ -455,7 +610,7 @@ impl ModuleRegistry {
         (disabled, skipped)
     }
 
-    /// T-121: beri tahu instance lain setelah perubahan status modul.
+    /// Beri tahu instance lain setelah perubahan status modul.
     async fn changed(&self, scope_type: ScopeType, scope_id: Uuid) {
         self.cache.invalidate(&(scope_type, scope_id)).await;
         let payload = format!("{}:{scope_id}", scope_type.as_str());
@@ -469,7 +624,7 @@ impl ModuleRegistry {
         }
     }
 
-    /// T-121: buang cache lokal saat instance lain mengubah registri.
+    /// Buang cache lokal saat instance lain mengubah registri.
     ///
     /// Koneksi `LISTEN` dibuat sebelum fungsi kembali, jadi perubahan setelah
     /// startup tidak terlewat. Bila koneksi putus, listener disambung ulang di
@@ -525,6 +680,26 @@ fn installed(
         .collect()
 }
 
+/// K-56: saring kandidat modul dengan aturan kecocokan ruang kerja.
+/// Modul yang tidak berlaku untuk kategori/jenis/kapabilitas lembaga dilewati,
+/// bukan menggagalkan pewarisan.
+pub fn modules_applicable_for(
+    catalog: &[CatalogManifest],
+    facts: &edutren_shared::WorkspaceFacts,
+    candidates: &[String],
+) -> Vec<String> {
+    candidates
+        .iter()
+        .filter(|code| {
+            catalog
+                .iter()
+                .find(|manifest| &manifest.id == *code)
+                .is_some_and(|manifest| manifest.applies_to.verdict(facts).installable)
+        })
+        .cloned()
+        .collect()
+}
+
 fn resolve_error(problems: Vec<ResolveProblem>) -> AppError {
     let message = problems
         .iter()
@@ -540,5 +715,55 @@ fn resolve_error(problems: Vec<ResolveProblem>) -> AppError {
         }
         "MODULE_NOT_FOUND" => AppError::not_found(first.code(), message),
         code => AppError::bad_request(code, message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn institution_facts(category: &str, capabilities: &[&str]) -> edutren_shared::WorkspaceFacts {
+        edutren_shared::WorkspaceFacts {
+            scope: "institution".to_string(),
+            category: Some(category.to_string()),
+            institution_type: None,
+            capabilities: capabilities.iter().map(|value| value.to_string()).collect(),
+        }
+    }
+
+    fn candidates() -> Vec<String> {
+        ["boarding", "invoicing", "journal"]
+            .into_iter()
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn inherited_modules_follow_institution_category_and_capabilities() {
+        let catalog = crate::module_catalog::builtin();
+        let formal =
+            modules_applicable_for(catalog, &institution_facts("FORMAL", &[]), &candidates());
+        assert!(formal.contains(&"invoicing".to_string()));
+        assert!(!formal.contains(&"journal".to_string()));
+        assert!(!formal.contains(&"boarding".to_string()));
+
+        let higher_ed = modules_applicable_for(
+            catalog,
+            &institution_facts("HIGHER_ED", &["boarding"]),
+            &candidates(),
+        );
+        assert!(higher_ed.contains(&"journal".to_string()));
+        assert!(higher_ed.contains(&"boarding".to_string()));
+    }
+
+    #[test]
+    fn inherited_modules_skip_unknown_codes() {
+        let catalog = crate::module_catalog::builtin();
+        let selected = modules_applicable_for(
+            catalog,
+            &institution_facts("FORMAL", &[]),
+            &["tidak_ada".to_string()],
+        );
+        assert!(selected.is_empty());
     }
 }

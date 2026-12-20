@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{Datelike, NaiveDate};
@@ -9,6 +9,7 @@ use edutren_core::permissions::{
 };
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -73,9 +74,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_requests(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -83,10 +85,12 @@ pub async fn portal_requests(
             SELECT to_jsonb(l) AS row
             FROM m_time_off.mod_leave_requests l
             WHERE l.scope_type = $1 AND l.scope_id = $2 AND {}
-            ORDER BY l.created_at DESC LIMIT 200
+            AND ($4::uuid IS NULL OR (l.created_at, l.id) < (SELECT created_at, id FROM m_time_off.mod_leave_requests WHERE id = $4))
+            ORDER BY l.created_at DESC, l.id DESC LIMIT $5
             "#,
             edutren_core::portal_self::owned_employee_person("l")
         ),
+    &page,
     )
     .await
 }
@@ -101,22 +105,29 @@ pub fn requested_days(start: NaiveDate, end: NaiveDate) -> i32 {
 pub async fn list_balances(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BalanceRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BalanceRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, BalanceRow>(
         r#"
         SELECT id, employee_id, leave_type, period, quota_days, used_days
         FROM m_time_off.mod_time_off_balances WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY period DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (period, id) < (SELECT period, id FROM m_time_off.mod_time_off_balances WHERE id = $3))
+        ORDER BY period DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_balance(
@@ -158,9 +169,11 @@ pub async fn create_balance(
         ));
     }
     let row = sqlx::query_as::<_, BalanceRow>(
-        "SELECT id, employee_id, leave_type, period, quota_days, used_days FROM m_time_off.mod_time_off_balances WHERE id = $1",
+        "SELECT id, employee_id, leave_type, period, quota_days, used_days FROM m_time_off.mod_time_off_balances WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -169,22 +182,29 @@ pub async fn create_balance(
 pub async fn list_requests(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<LeaveRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<LeaveRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, LeaveRow>(
         r#"
         SELECT id, employee_id, leave_type, start_date, end_date, reason, status, created_at
         FROM m_time_off.mod_leave_requests WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_time_off.mod_leave_requests WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_request(
@@ -275,7 +295,7 @@ pub async fn create_request(
     .execute(&state.pool)
     .await?;
 
-    // T-035: cuti masuk alur approval kategori LEAVE agar approver/urutan peran
+    // Cuti masuk alur approval kategori LEAVE agar approver/urutan peran
     // konsisten dengan modul lain.
     let approval_id = mod_approvals::issue_request_with_category(
         &state, &auth, "time_off", id, "LEAVE", None, None,
@@ -312,7 +332,7 @@ pub async fn decide(
     Path(id): Path<Uuid>,
     Json(req): Json<DecisionRequest>,
 ) -> Result<Json<ApiResponse<LeaveRow>>, AppError> {
-    // T-035: SDM (HrWrite) dan atasan (Approve) sama-sama berwenang.
+    // SDM (HrWrite) dan atasan (Approve) sama-sama berwenang.
     require_any_permission(&auth, &[Permission::Approve, Permission::HrWrite])?;
     let decision = mod_approvals::validate_decision(&req.decision)?;
     if decision == "REVISE" {
@@ -380,7 +400,7 @@ pub async fn decide(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// T-035: satu-satunya tempat saldo cuti, presensi LEAVE, dan pemicu pengganti
+/// Satu-satunya tempat saldo cuti, presensi LEAVE, dan pemicu pengganti
 /// diterapkan. Aman diulang: baris dikunci dan status diubah bersyarat
 /// `PENDING`, jadi dua keputusan serentak hanya satu yang berlaku.
 pub async fn apply_decision(

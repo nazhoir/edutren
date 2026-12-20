@@ -1,14 +1,18 @@
 //! ACT-24: toko/koperasi multi-outlet (`pos_outlets`, `pos_products`, `pos_shifts`).
 //! Memakai izin terpisah: `StoreSell` (kasir), `StoreManage` (pengelola toko).
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_any_permission, require_permission},
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -121,20 +125,28 @@ async fn create_outlet(
 async fn list_products(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ProductRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ProductRow>>, AppError> {
     require_any_permission(&auth, &[Permission::StoreSell, Permission::StoreManage])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ProductRow>(
         "SELECT id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status FROM m_pos.pos_products
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name LIMIT 200",
+         WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_pos.pos_products WHERE id = $3))
+         ORDER BY name, id LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_product(
@@ -168,7 +180,8 @@ async fn create_product(
 async fn list_shifts(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ShiftRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ShiftRow>>, AppError> {
     require_any_permission(
         &auth,
         &[
@@ -178,17 +191,23 @@ async fn list_shifts(
         ],
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ShiftRow>(
         "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status FROM m_pos.pos_shifts
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY opened_at DESC LIMIT 100",
+         WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (opened_at, id) < (SELECT opened_at, id FROM m_pos.pos_shifts WHERE id = $3))
+        ORDER BY opened_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn open_shift(

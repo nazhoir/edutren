@@ -1,4 +1,4 @@
-//! Arsip, impor, dan hapus permanen data modul per ruang kerja (T-225/T-214).
+//! Arsip, impor, dan hapus permanen data modul per ruang kerja.
 //!
 //! Format arsip mengikuti dokumen 09 §7: NDJSON berversi. Baris pertama manifest
 //! (`edutren-archive/1`) memuat daftar tabel, jumlah baris, dan checksum SHA-256
@@ -320,6 +320,31 @@ pub async fn import(pool: &PgPool, ndjson: &str) -> Result<Vec<(String, i64)>, A
     }
     tx.commit().await?;
     Ok(report)
+}
+
+/// Jumlah baris data modul yang masih ada pada satu ruang kerja (tabel kosong
+/// dilewati). Modul yang berdata hanya dapat dinonaktifkan, tidak dicopot (K-67).
+pub async fn data_counts(
+    pool: &PgPool,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    module: &str,
+) -> Result<Vec<(String, i64)>, AppError> {
+    let schema = format!("m_{module}");
+    let mut counts = Vec::new();
+    for table in scoped_tables(pool, module).await? {
+        let rows: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {schema}.{table} WHERE scope_type = $1 AND scope_id = $2"
+        ))
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(pool)
+        .await?;
+        if rows > 0 {
+            counts.push((table, rows));
+        }
+    }
+    Ok(counts)
 }
 
 /// Hapus permanen data modul pada satu ruang kerja, anak sebelum induk.

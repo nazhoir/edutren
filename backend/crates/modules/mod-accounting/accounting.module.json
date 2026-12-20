@@ -33,11 +33,12 @@
     ]
   },
   "dependencies": {
-    "requires": [],
-    "recommends": [
+    "requires": [
       {
         "module": "invoicing"
-      },
+      }
+    ],
+    "recommends": [
       {
         "module": "expenses"
       },
@@ -124,6 +125,94 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Akuntansi"
+          },
+          "route": "/modules/accounting",
+          "order": 0,
+          "icon": "book"
+        },
+        {
+          "id": "jurnal",
+          "label": {
+            "id": "Jurnal umum"
+          },
+          "route": "/modules/accounting/journals",
+          "order": 1,
+          "permission": "accounting.read"
+        },
+        {
+          "id": "akun",
+          "label": {
+            "id": "Bagan akun"
+          },
+          "route": "/modules/accounting/accounts",
+          "order": 2,
+          "permission": "accounting.read"
+        },
+        {
+          "id": "anggaran",
+          "label": {
+            "id": "Anggaran (RAPBS)"
+          },
+          "route": "/modules/accounting/budgets",
+          "order": 3,
+          "permission": "accounting.read"
+        },
+        {
+          "id": "laporan",
+          "label": {
+            "id": "Laporan keuangan"
+          },
+          "route": "/modules/accounting/reports",
+          "order": 4,
+          "permission": "accounting.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "jurnal",
+          "type": "list",
+          "route": "/modules/accounting/journals",
+          "entity": "mod_journals",
+          "permission": "accounting.read"
+        },
+        {
+          "id": "akun",
+          "type": "list",
+          "route": "/modules/accounting/accounts",
+          "entity": "mod_accounts",
+          "permission": "accounting.read"
+        },
+        {
+          "id": "anggaran",
+          "type": "list",
+          "route": "/modules/accounting/budgets",
+          "entity": "mod_budgets",
+          "permission": "accounting.read"
+        },
+        {
+          "id": "laporan",
+          "type": "list",
+          "route": "/modules/accounting/reports",
+          "entity": "mod_journals",
+          "permission": "accounting.read"
+        },
+        {
+          "id": "baris-jurnal",
+          "type": "list",
+          "route": "/modules/accounting/journal-lines",
+          "entity": "mod_journal_lines",
+          "permission": "accounting.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

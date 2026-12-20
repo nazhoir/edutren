@@ -7,6 +7,8 @@
 //! (DATABASE_URL sebaiknya database sementara). Bila sudah ada ruang kerja, uji
 //! dilewati dengan pesan jelas, bukan diam-diam dianggap lulus.
 
+mod common;
+
 use axum::{Json, extract::State};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
@@ -28,6 +30,7 @@ fn auth(user: Uuid, foundation: Option<Uuid>) -> AuthContext {
         foundation_id: foundation,
         institution_id: None,
         role_code: Some("FOUNDATION_ADMIN".into()),
+        permissions: None,
         is_superadmin: true,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -44,10 +47,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
         return None;
     };
     let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -223,4 +223,91 @@ async fn yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas() {
         .data;
     assert!(o.can_create_institution_under_foundation);
     assert!(!o.can_create_foundation && !o.can_create_standalone_institution);
+}
+
+/// K-56: lembaga baru mewarisi modul Yayasan, tetapi hanya yang berlaku untuk
+/// kategori/jenis/kapabilitas lembaga itu sendiri.
+#[tokio::test]
+async fn lembaga_baru_mewarisi_modul_yayasan_sesuai_jenis() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let empty: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM core_foundations) + (SELECT count(*) FROM core_institutions)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    if empty != 0 {
+        eprintln!("uji warisan modul dilewati: instalasi sudah berisi ruang kerja");
+        return;
+    }
+    let user = seed_user(&pool).await;
+    let (_, Json(foundation)) = create_foundation(
+        State(state.clone()),
+        auth(user, None),
+        Json(foundation_req("YYS-MODUL")),
+    )
+    .await
+    .expect("yayasan uji modul");
+    let yayasan = foundation.data.id;
+
+    // `journal` hanya berlaku untuk perguruan tinggi; `invoicing` berlaku umum.
+    for code in ["invoicing", "journal"] {
+        sqlx::query(
+            "INSERT INTO core_workspace_modules
+                 (id, scope_type, scope_id, module_code, is_enabled, installed_version, state)
+             VALUES ($1, 'FOUNDATION', $2, $3, TRUE, '0.1.0', 'ACTIVE')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(yayasan)
+        .bind(code)
+        .execute(&pool)
+        .await
+        .expect("modul yayasan uji");
+    }
+
+    let create = |code: &'static str, category: &'static str| {
+        let state = state.clone();
+        async move {
+            let req: CreateInstitutionRequest = serde_json::from_value(serde_json::json!({
+                "code": code,
+                "name": format!("Lembaga {code}"),
+                "category": category,
+            }))
+            .unwrap();
+            create_institution(State(state), auth(user, Some(yayasan)), Json(req))
+                .await
+                .expect("lembaga di bawah yayasan")
+                .1
+                .0
+                .data
+                .id
+        }
+    };
+
+    let modules_of = |institution: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT module_code FROM core_workspace_modules
+                  WHERE scope_type = 'INSTITUTION' AND scope_id = $1 AND is_enabled = TRUE
+                  ORDER BY module_code",
+            )
+            .bind(institution)
+            .fetch_all(&pool)
+            .await
+            .expect("modul lembaga")
+        }
+    };
+
+    let formal = create("UNIT-FORMAL", "FORMAL").await;
+    let formal_modules = modules_of(formal).await;
+    assert!(formal_modules.contains(&"invoicing".to_string()));
+    assert!(!formal_modules.contains(&"journal".to_string()));
+
+    let higher = create("UNIT-PT", "HIGHER_ED").await;
+    let higher_modules = modules_of(higher).await;
+    assert!(higher_modules.contains(&"invoicing".to_string()));
+    assert!(higher_modules.contains(&"journal".to_string()));
 }

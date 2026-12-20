@@ -102,6 +102,94 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "LPPM & Kegiatan"
+          },
+          "route": "/modules/lppm_activities",
+          "order": 0,
+          "icon": "flask"
+        },
+        {
+          "id": "hibah",
+          "label": {
+            "id": "Hibah"
+          },
+          "route": "/modules/lppm_activities/research-grants",
+          "order": 1,
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "luaran",
+          "label": {
+            "id": "Luaran & HKI"
+          },
+          "route": "/modules/lppm_activities/outputs",
+          "order": 2,
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "bkd",
+          "label": {
+            "id": "BKD dosen"
+          },
+          "route": "/modules/lppm_activities/lecturer-workload",
+          "order": 3,
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "kegiatan",
+          "label": {
+            "id": "Kegiatan kampus"
+          },
+          "route": "/modules/lppm_activities/activities",
+          "order": 5,
+          "permission": "lppm_activities.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "hibah",
+          "type": "list",
+          "route": "/modules/lppm_activities/research-grants",
+          "entity": "lppm_grants",
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "luaran",
+          "type": "list",
+          "route": "/modules/lppm_activities/outputs",
+          "entity": "lppm_outputs_hki",
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "bkd",
+          "type": "list",
+          "route": "/modules/lppm_activities/lecturer-workload",
+          "entity": "lppm_bkd_summaries",
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "bkd-data",
+          "type": "list",
+          "route": "/modules/lppm_activities/lecturer-workload-data",
+          "entity": "lppm_bkd_summaries",
+          "permission": "lppm_activities.read"
+        },
+        {
+          "id": "kegiatan",
+          "type": "list",
+          "route": "/modules/lppm_activities/activities",
+          "entity": "lppm_campus_activities",
+          "permission": "lppm_activities.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

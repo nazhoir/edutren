@@ -1,6 +1,8 @@
-//! T-030: antrean outbox diproses tepat sekali, dicoba ulang, lalu dead-letter.
+//! Antrean outbox diproses tepat sekali, dicoba ulang, lalu dead-letter.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use edutren_core::db::create_pg_pool;
 use edutren_core::outbox::{MAX_ATTEMPTS, claim, fail};
@@ -15,14 +17,11 @@ static QUEUE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 async fn setup() -> Option<PgPool> {
     let _ = dotenvy::from_filename("../../.env");
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("T-030 dilewati: DATABASE_URL tidak di-set");
+        eprintln!("uji dilewati: DATABASE_URL tidak di-set");
         return None;
     };
     let pool = create_pg_pool(&url, 2).await.expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -51,8 +50,13 @@ async fn cleanup(pool: &PgPool, id: Uuid) {
         .ok();
 }
 
+/// Tabel kunci/tugas/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
+/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn claim_is_exclusive_for_concurrent_workers() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(pool) = setup().await else {
         return;
     };
@@ -91,6 +95,7 @@ async fn claim_is_exclusive_for_concurrent_workers() {
 
 #[tokio::test]
 async fn claim_skips_event_scheduled_in_the_future() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(pool) = setup().await else {
         return;
     };
@@ -108,6 +113,7 @@ async fn claim_skips_event_scheduled_in_the_future() {
 
 #[tokio::test]
 async fn repeated_failures_end_in_dead_letter() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some(pool) = setup().await else {
         return;
     };

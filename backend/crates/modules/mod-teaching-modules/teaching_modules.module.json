@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -38,12 +37,12 @@
     "requires": [
       {
         "module": "academic"
+      },
+      {
+        "module": "elearning"
       }
     ],
     "recommends": [
-      {
-        "module": "elearning"
-      },
       {
         "module": "cbt"
       }
@@ -103,6 +102,51 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Modul Ajar"
+          },
+          "route": "/modules/teaching_modules",
+          "order": 0,
+          "icon": "sparkles"
+        },
+        {
+          "id": "modul",
+          "label": {
+            "id": "Modul ajar"
+          },
+          "route": "/modules/teaching_modules/teaching-modules",
+          "order": 1
+        },
+        {
+          "id": "generator-ai",
+          "label": {
+            "id": "Generator AI"
+          },
+          "route": "/modules/teaching_modules/ai-generator",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "modul",
+          "type": "list",
+          "route": "/modules/teaching_modules/teaching-modules",
+          "entity": "cur_teaching_modules"
+        },
+        {
+          "id": "generator-ai",
+          "type": "list",
+          "route": "/modules/teaching_modules/ai-generator",
+          "entity": "cur_teaching_modules"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

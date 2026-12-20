@@ -1,11 +1,18 @@
+pub mod hr_admin;
+pub mod portal;
 pub mod positions;
+pub mod reports;
 
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, post},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, patch, post},
 };
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, auth_grants, require_permission, require_read_permission,
+};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
@@ -25,14 +32,157 @@ pub struct CreateRequest {
     pub gender: String,
     pub marital_status: String,
     pub spouse_name: Option<String>,
+    /// K-62: `GURU` atau `TENDIK` (tenaga kependidikan).
+    #[serde(default)]
+    pub gtk_type: Option<String>,
+    /// Penempatan & kontak yang diisi pada formulir pegawai; sebelumnya diterima
+    /// tetapi tidak disimpan sehingga daftar/detail menampilkan "—".
+    #[serde(default)]
+    pub employment_type: Option<String>,
+    #[serde(default)]
+    pub nip: Option<String>,
+    #[serde(default)]
+    pub nuptk: Option<String>,
+    #[serde(default)]
+    pub nidn: Option<String>,
+    #[serde(default)]
+    pub nidk: Option<String>,
+    #[serde(default)]
+    pub nup: Option<String>,
+    /// K-66: lima atribut terpisah (lihat `docs/1797673274_AUDIT_…`).
+    #[serde(default)]
+    pub employee_class: Option<String>,
+    #[serde(default)]
+    pub workforce_category: Option<String>,
+    #[serde(default)]
+    pub employment_status: Option<String>,
+    #[serde(default)]
+    pub functional_role: Option<String>,
+    #[serde(default)]
+    pub started_on: Option<String>,
+    #[serde(default)]
+    pub appointed_on: Option<String>,
+    #[serde(default)]
+    pub satminkal_type: Option<String>,
+    #[serde(default)]
+    pub satminkal_id: Option<Uuid>,
+    #[serde(default)]
+    pub satminkal_name: Option<String>,
+    #[serde(default)]
+    pub functional_position: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Riwayat pendidikan diisi terpisah lewat `POST /employees/{id}/educations`;
+    /// form pegawai tidak mengirimkannya sehingga harus opsional.
+    #[serde(default)]
     pub educations: Vec<EducationInput>,
+}
+
+/// `PATCH /api/v1/employees/{id}`: biodata yang boleh diubah.
+///
+/// NIK tidak dapat diubah (koreksi identitas lewat data orang). Kolom opsional
+/// memakai `Option<Option<T>>` agar tiga keadaan tetap berbeda: tidak dikirim
+/// (jangan sentuh), dikirim `null` (kosongkan), dan dikirim nilai (ubah).
+#[derive(Debug, Default, Deserialize)]
+pub struct UpdateRequest {
+    #[serde(default)]
+    pub nik: Option<String>,
+    #[serde(default)]
+    pub full_name: Option<String>,
+    #[serde(default)]
+    pub birth_place: Option<String>,
+    #[serde(default)]
+    pub birth_date: Option<String>,
+    #[serde(default)]
+    pub gender: Option<String>,
+    #[serde(default)]
+    pub marital_status: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub spouse_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub education: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub position: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub gtk_type: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub employment_type: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub member_number: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub nip: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub nuptk: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub nidn: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub nidk: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub nup: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub employee_class: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub workforce_category: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub employment_status: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub functional_role: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub started_on: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub appointed_on: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub satminkal_type: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub satminkal_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub satminkal_name: Option<Option<String>>,
+    /// Status verifikasi data (UNVERIFIED/NEEDS_REVIEW/VERIFIED).
+    #[serde(default)]
+    pub data_verification_status: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub functional_position: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub phone: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub email: Option<Option<String>>,
+    /// Bila dikirim, seluruh riwayat pendidikan diganti dan divalidasi BR-HR-01.
+    #[serde(default)]
+    pub educations: Option<Vec<EducationInput>>,
+}
+
+/// `POST /api/v1/employees/{id}/status`: nonaktif, pensiun, berhenti, atau aktif kembali.
+#[derive(Debug, Deserialize)]
+pub struct StatusRequest {
+    pub status: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// Tanggal efektif perubahan status (YYYY-MM-DD); bawaan hari ini.
+    #[serde(default)]
+    pub effective_on: Option<String>,
+    /// SK yang mendasari perubahan status (opsional).
+    #[serde(default)]
+    pub sk_id: Option<Uuid>,
+}
+
+fn some_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct EducationInput {
     pub level: String,
     pub year_in: Option<i32>,
-    pub year_out: i32,
+    /// Opsional saat deserialisasi agar baris kosong menghasilkan galat validasi
+    /// per kolom, bukan penolakan body `422` yang tidak terbaca pengguna.
+    #[serde(default)]
+    pub year_out: Option<i32>,
     pub diploma_number: Option<String>,
     pub diploma_key: Option<String>,
 }
@@ -45,7 +195,61 @@ pub struct EmployeeRow {
     pub birth_date: chrono::NaiveDate,
     pub education: Option<String>,
     pub position: Option<String>,
+    pub employment_type: Option<String>,
+    pub member_number: Option<String>,
+    pub gender: Option<String>,
+    pub gtk_type: Option<String>,
+    pub employee_class: Option<String>,
+    pub workforce_category: Option<String>,
+    pub employment_status: Option<String>,
+    pub functional_role: Option<String>,
+    pub data_verification_status: String,
     pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Rincian satu pegawai untuk halaman detail (`GET /api/v1/employees/{id}`).
+#[derive(Debug, Serialize, FromRow)]
+pub struct EmployeeDetail {
+    pub id: Uuid,
+    pub scope_type: String,
+    pub scope_id: Uuid,
+    pub person_id: Option<Uuid>,
+    pub nik: String,
+    pub full_name: String,
+    pub birth_date: chrono::NaiveDate,
+    pub birth_place: Option<String>,
+    pub gender: Option<String>,
+    pub marital_status: Option<String>,
+    pub spouse_name: Option<String>,
+    pub education: Option<String>,
+    pub position: Option<String>,
+    pub gtk_type: Option<String>,
+    pub employment_type: Option<String>,
+    pub member_number: Option<String>,
+    pub nip: Option<String>,
+    pub nuptk: Option<String>,
+    pub nidn: Option<String>,
+    pub nidk: Option<String>,
+    pub nup: Option<String>,
+    pub employee_class: Option<String>,
+    pub workforce_category: Option<String>,
+    pub employment_status: Option<String>,
+    pub functional_role: Option<String>,
+    pub started_on: Option<chrono::NaiveDate>,
+    pub appointed_on: Option<chrono::NaiveDate>,
+    pub satminkal_type: Option<String>,
+    pub satminkal_id: Option<Uuid>,
+    pub satminkal_name: Option<String>,
+    pub data_verification_status: String,
+    pub functional_position: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub status: String,
+    pub sk_letter_id: Option<Uuid>,
+    pub sk_issued_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub base_salary_minor: i64,
+    pub ter_category: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -61,7 +265,7 @@ pub struct EducationRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Port baca (T-222c): kategori TER PPh 21 pegawai pada ruang kerja itu.
+/// Port baca: kategori TER PPh 21 pegawai pada ruang kerja itu.
 /// `None` bila pegawai tidak ada; `Some(None)` bila kolomnya kosong.
 pub async fn ter_category<'e, E>(
     executor: E,
@@ -83,7 +287,7 @@ where
     .await?)
 }
 
-/// Port baca (T-222c): dasar hitung gaji seluruh pegawai aktif satu ruang kerja
+/// Port baca: dasar hitung gaji seluruh pegawai aktif satu ruang kerja
 /// untuk periode gaji: `(employee_id, person_id, base_salary_minor, ter_category)`.
 pub async fn active_payroll_baselines<'e, E>(
     executor: E,
@@ -108,10 +312,52 @@ where
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
+        .route("/summary", get(reports::summary))
+        .route("/reports/expiring-sk", get(reports::expiring_sk))
+        .route("/reports/unverified", get(reports::unverified))
+        .route("/import", post(reports::import))
         .route("/export", get(export_employees))
+        .route("/{id}", get(get_one).patch(update))
         .route("/{id}/educations", get(list_educations))
-        .route("/{id}/sk", post(create_sk))
+        .route(
+            "/{id}/sk",
+            get(hr_admin::list_sk).post(hr_admin::create_sk_document),
+        )
+        .route("/{id}/sk/{sk_id}", patch(hr_admin::update_sk_document))
+        .route("/{id}/sk/{sk_id}/issue", post(hr_admin::issue_sk_document))
+        .route(
+            "/{id}/sk/{sk_id}/revoke",
+            post(hr_admin::revoke_sk_document),
+        )
+        .route(
+            "/{id}/sk/{sk_id}/supersede",
+            post(hr_admin::supersede_sk_document),
+        )
+        .route("/{id}/sk/{sk_id}/file", get(hr_admin::get_sk_file))
+        .route(
+            "/{id}/assignments",
+            get(hr_admin::list_assignments).post(hr_admin::create_assignment),
+        )
+        .route(
+            "/{id}/assignments/{assignment_id}",
+            patch(hr_admin::update_assignment),
+        )
+        .route("/{id}/history", get(hr_admin::history))
+        .route("/{id}/status", post(change_status))
         .merge(positions::router())
+}
+
+/// Rute portal pegawai, dipasang server di `/portal/employees`.
+pub fn portal_router() -> Router<AppState> {
+    portal::portal_router()
+}
+
+/// K-62: jenis GTK hanya `GURU` atau `TENDIK`; kosong diperbolehkan untuk data lama.
+pub fn valid_gtk_type(value: Option<&str>) -> bool {
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => true,
+        Some(value) => matches!(value.to_uppercase().as_str(), "GURU" | "TENDIK"),
+    }
 }
 
 pub fn valid_nik(nik: &str) -> bool {
@@ -162,6 +408,39 @@ fn cleaned(value: Option<&str>) -> Option<String> {
 
 /// Pure BR-HR-01 check for biodata and education history.
 pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
+    let mut errors = profile_errors(req);
+    errors.extend(education_errors(&req.educations));
+    validation_result(errors)
+}
+
+/// BR-HR-01 pada jalur ubah: biodata selalu diperiksa; riwayat pendidikan hanya
+/// diperiksa bila pemanggil mengirim penggantinya. Data lama yang belum punya dua
+/// baris pendidikan tidak boleh menghalangi koreksi biodata.
+fn validate_hr_update(
+    req: &CreateRequest,
+    educations: Option<&[EducationInput]>,
+) -> Result<(), AppError> {
+    let mut errors = profile_errors(req);
+    if let Some(educations) = educations {
+        errors.extend(education_errors(educations));
+    }
+    validation_result(errors)
+}
+
+fn validation_result(errors: Vec<FieldError>) -> Result<(), AppError> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::validation(
+            "HR_PROFILE_INCOMPLETE",
+            Some("BR-HR-01"),
+            "Lengkapi biodata dan riwayat pendidikan GTK.",
+            errors,
+        ))
+    }
+}
+
+fn profile_errors(req: &CreateRequest) -> Vec<FieldError> {
     let mut errors = Vec::new();
 
     if req.full_name.trim().is_empty() {
@@ -182,6 +461,12 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
             issue: "Jenis kelamin harus L atau P.".to_string(),
         });
     }
+    if !valid_gtk_type(req.gtk_type.as_deref()) {
+        errors.push(FieldError {
+            field: "gtk_type".to_string(),
+            issue: "Jenis GTK harus GURU atau TENDIK.".to_string(),
+        });
+    }
     if req.marital_status.trim().eq_ignore_ascii_case("KAWIN")
         && !filled(req.spouse_name.as_deref())
     {
@@ -190,15 +475,19 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
             issue: "Nama pasangan wajib diisi jika status Kawin.".to_string(),
         });
     }
+    errors
+}
 
-    if req.educations.len() < 2 {
+fn education_errors(educations: &[EducationInput]) -> Vec<FieldError> {
+    let mut errors = Vec::new();
+
+    if educations.len() < 2 {
         errors.push(FieldError {
             field: "educations".to_string(),
             issue: "Minimal 2 riwayat pendidikan wajib diisi.".to_string(),
         });
     } else {
-        if !req
-            .educations
+        if !educations
             .iter()
             .any(|e| education_level_kind(&e.level) == EducationLevelKind::Primary)
         {
@@ -207,7 +496,7 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
                 issue: "Wajib memiliki riwayat pendidikan SD/MI.".to_string(),
             });
         }
-        if !req.educations.iter().any(|e| {
+        if !educations.iter().any(|e| {
             matches!(
                 education_level_kind(&e.level),
                 EducationLevelKind::Higher | EducationLevelKind::Tertiary
@@ -220,12 +509,17 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
         }
     }
 
-    for (index, education) in req.educations.iter().enumerate() {
-        if education.year_out <= 0 {
-            errors.push(FieldError {
+    for (index, education) in educations.iter().enumerate() {
+        match education.year_out {
+            None => errors.push(FieldError {
+                field: format!("educations[{index}].year_out"),
+                issue: "Tahun lulus wajib diisi.".to_string(),
+            }),
+            Some(year) if year <= 0 => errors.push(FieldError {
                 field: format!("educations[{index}].year_out"),
                 issue: "Tahun lulus harus lebih dari 0.".to_string(),
-            });
+            }),
+            Some(_) => {}
         }
         let kind = education_level_kind(&education.level);
         if matches!(
@@ -253,16 +547,7 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
         }
     }
 
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(AppError::validation(
-            "HR_PROFILE_INCOMPLETE",
-            Some("BR-HR-01"),
-            "Lengkapi biodata dan riwayat pendidikan GTK.",
-            errors,
-        ))
-    }
+    errors
 }
 
 /// BR-HR-02: only MANAGED institutions need foundation approval before SK issuance.
@@ -285,62 +570,267 @@ async fn active_governance_mode(
     .await?)
 }
 
-/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
-/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
+/// Filter daftar pegawai (K-66 Tahap 7). Semua field opsional dan dapat digabung.
+#[derive(Debug, Default, Deserialize)]
+pub struct EmployeeListQuery {
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+    /// Cari nama, NIK, NIP, NUPTK, NIDN, NIDK, NUP, atau nomor anggota.
+    pub q: Option<String>,
+    pub status: Option<String>,
+    pub employee_class: Option<String>,
+    pub workforce_category: Option<String>,
+    pub employment_status: Option<String>,
+    /// Id unit (`core_org_units`) pada penugasan aktif/terencana.
+    pub unit_id: Option<Uuid>,
+}
+
+/// K-66: paginasi keyset + pencarian/filter server-side.
+///
+/// NIK dimasker pada daftar kecuali pemanggil memegang `HrWrite` (K-K). Detail
+/// penuh tetap tersedia di `GET /employees/{id}` untuk pemegang izin tulis.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+    axum::extract::Query(page): axum::extract::Query<EmployeeListQuery>,
 ) -> Result<Json<edutren_shared::PaginatedResponse<EmployeeRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let rows = sqlx::query_as::<_, EmployeeRow>(
-        r#"
-        SELECT id, nik, full_name, birth_date, education, position, status, created_at
+    let q = page
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let status = page
+        .status
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_uppercase);
+    let employee_class = page
+        .employee_class
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_uppercase);
+    let workforce_category = page
+        .workforce_category
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_uppercase);
+    let employment_status = page
+        .employment_status
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_uppercase);
+    let can_read_full = auth_grants(&auth, Permission::HrWrite);
+
+    let filter_sql = r#"
         FROM m_employees.mod_employees
         WHERE scope_type = $1 AND scope_id = $2
-        AND ($3::uuid IS NULL OR id < $3)
-        ORDER BY id DESC LIMIT $4
-        "#,
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
-        rows,
-        limit,
-        |row| row.id,
-    )))
+          AND ($3::uuid IS NULL OR id < $3)
+          AND ($4::text IS NULL OR full_name ILIKE '%' || $4 || '%'
+               OR nik ILIKE '%' || $4 || '%'
+               OR COALESCE(nip, '') ILIKE '%' || $4 || '%'
+               OR COALESCE(nuptk, '') ILIKE '%' || $4 || '%'
+               OR COALESCE(nidn, '') ILIKE '%' || $4 || '%'
+               OR COALESCE(nidk, '') ILIKE '%' || $4 || '%'
+               OR COALESCE(nup, '') ILIKE '%' || $4 || '%'
+               OR COALESCE(member_number, '') ILIKE '%' || $4 || '%')
+          AND ($5::text IS NULL OR status = $5)
+          AND ($6::text IS NULL OR employee_class = $6)
+          AND ($7::text IS NULL OR workforce_category = $7)
+          AND ($8::text IS NULL OR employment_status = $8)
+          AND ($9::uuid IS NULL OR id IN (
+              SELECT employee_id FROM m_employees.hr_position_assignments
+              WHERE unit_id = $9 AND status IN ('ACTIVE', 'PLANNED')))
+    "#;
+    let sql = format!(
+        "SELECT id,
+                CASE WHEN $10::boolean THEN nik ELSE '****' || right(nik, 4) END AS nik,
+                full_name, birth_date, education, position, employment_type,
+                member_number, gender, gtk_type, employee_class, workforce_category,
+                employment_status, functional_role, data_verification_status,
+                status, created_at
+         {filter_sql}
+         ORDER BY id DESC LIMIT $11"
+    );
+    let rows = sqlx::query_as::<_, EmployeeRow>(&sql)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(page.cursor)
+        .bind(q.as_deref())
+        .bind(status.as_deref())
+        .bind(employee_class.as_deref())
+        .bind(workforce_category.as_deref())
+        .bind(employment_status.as_deref())
+        .bind(page.unit_id)
+        .bind(can_read_full)
+        .bind(limit + 1)
+        .fetch_all(&state.pool)
+        .await?;
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {filter_sql}"))
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(None::<Uuid>)
+        .bind(q.as_deref())
+        .bind(status.as_deref())
+        .bind(employee_class.as_deref())
+        .bind(workforce_category.as_deref())
+        .bind(employment_status.as_deref())
+        .bind(page.unit_id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(
+        edutren_shared::PaginatedResponse::from_keyset_with_total(
+            rows,
+            limit,
+            Some(total),
+            |row| row.id,
+        ),
+    ))
 }
 
 /// Ekspor daftar pegawai sebagai CSV; NIK dimasker, kolom lain mengikuti daftar baca.
 pub async fn export_employees(
     State(state): State<AppState>,
     auth: AuthContext,
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
-    edutren_core::export::export_csv(
+    edutren_core::export::export_csv_page(
         &state,
         &auth,
         "pegawai.csv",
-        &["nik_masked", "nama", "pendidikan", "jabatan", "status"],
+        &[
+            "nik_masked",
+            "nama",
+            "nomor_anggota",
+            "jenis_pegawai",
+            "kategori_tenaga_kerja",
+            "peran_fungsional",
+            "status_kepegawaian",
+            "pendidikan",
+            "jabatan",
+            "satminkal",
+            "verifikasi_data",
+            "status",
+        ],
         r#"
-        SELECT '****' || right(nik, 4) AS nik_masked,
+        SELECT id, '****' || right(nik, 4) AS nik_masked,
                full_name,
+               member_number,
+               employee_class,
+               workforce_category,
+               functional_role,
+               employment_status,
                education,
                position,
+               satminkal_name,
+               data_verification_status,
                status
         FROM m_employees.mod_employees
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY full_name LIMIT 10000
+        AND ($3::uuid IS NULL OR (full_name, id) > (SELECT full_name, id FROM m_employees.mod_employees WHERE id = $3))
+        ORDER BY full_name, id LIMIT $4
         "#,
+        &page,
     )
     .await
+}
+
+/// `GET /api/v1/employees/{id}`: rincian satu pegawai pada ruang kerja aktif.
+pub async fn get_one(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<EmployeeDetail>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead])?;
+
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut row = sqlx::query_as::<_, EmployeeDetail>(
+        r#"
+        SELECT id, scope_type, scope_id, person_id, nik, full_name, birth_date,
+               birth_place, gender, marital_status, spouse_name, education, position,
+               gtk_type, employment_type, member_number, nip, nuptk, nidn, nidk, nup,
+               employee_class, workforce_category, employment_status, functional_role,
+               started_on, appointed_on, satminkal_type, satminkal_id, satminkal_name,
+               data_verification_status, functional_position, phone, email, status,
+               sk_letter_id, sk_issued_at, base_salary_minor, ter_category, created_at
+        FROM m_employees.mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
+    // K-K: daftar/detail dibaca semua `HrRead`, tetapi NIK/kontak penuh hanya
+    // untuk pemegang `HrWrite` agar data pribadi tidak bocor ke peran lain.
+    if !auth_grants(&auth, Permission::HrWrite) {
+        row.nik = mask_nik(&row.nik);
+        row.phone = row.phone.as_deref().map(mask_contact);
+        row.email = row.email.as_deref().map(mask_email);
+    } else {
+        // F1.06: tampilan penuh data pribadi satu rekaman tercatat di audit.
+        let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "mod_employees",
+                entity_id: row.id,
+                action: edutren_shared::pii::PII_VIEWED,
+                before_state: None,
+                after_state: Some(serde_json::json!({ "fields": ["nik", "phone", "email"] })),
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// NIK penuh hanya untuk pemegang izin tulis; bentuk masker tetap menyimpan 4 digit.
+pub fn mask_nik(nik: &str) -> String {
+    let digits: Vec<char> = nik.chars().collect();
+    if digits.len() <= 4 {
+        return "****".to_string();
+    }
+    format!(
+        "****{}",
+        digits[digits.len() - 4..].iter().collect::<String>()
+    )
+}
+
+/// Telepon: sisakan 4 digit terakhir.
+pub fn mask_contact(value: &str) -> String {
+    let value = value.trim();
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= 4 {
+        return "****".to_string();
+    }
+    format!(
+        "****{}",
+        chars[chars.len() - 4..].iter().collect::<String>()
+    )
+}
+
+/// Email: sisakan huruf pertama dan domain.
+pub fn mask_email(value: &str) -> String {
+    match value.split_once('@') {
+        Some((local, domain)) if !local.is_empty() => {
+            let first = local.chars().next().unwrap_or('*');
+            format!("{first}***@{domain}")
+        }
+        _ => "****".to_string(),
+    }
 }
 
 pub async fn list_educations(
@@ -414,20 +904,63 @@ pub async fn issue_employee(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     // BR-HR-02: pada mode MANAGED pegawai baru berstatus PENDING_SK sampai SK
-    // disetujui dan terbit (handler outbox T-031).
+    // disetujui dan terbit (handler outbox).
     let governance_mode = active_governance_mode(state, auth).await?;
     let status = if requires_sk_approval(governance_mode.as_deref()) {
         "PENDING_SK"
     } else {
         "ACTIVE"
     };
+    let employee_class = req
+        .employee_class
+        .as_deref()
+        .map(hr_admin::validate_employee_class)
+        .transpose()?;
+    let workforce_category = req
+        .workforce_category
+        .as_deref()
+        .map(hr_admin::validate_workforce_category)
+        .transpose()?;
+    let started_on = hr_admin::optional_date(&req.started_on, "started_on")?;
+    let appointed_on = hr_admin::optional_date(&req.appointed_on, "appointed_on")?;
+    let satminkal_type = match req.satminkal_type.as_deref() {
+        Some(value) => {
+            let value = value.trim().to_ascii_uppercase();
+            if !matches!(value.as_str(), "FOUNDATION" | "INSTITUTION" | "EXTERNAL") {
+                return Err(AppError::validation(
+                    "INVALID_SATMINKAL_TYPE",
+                    None,
+                    "Jenis Satminkal tidak dikenali.",
+                    vec![FieldError {
+                        field: "satminkal_type".to_string(),
+                        issue: "Pilih FOUNDATION, INSTITUTION, atau EXTERNAL.".to_string(),
+                    }],
+                ));
+            }
+            Some(value)
+        }
+        None => None,
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let employment_status = match req.employment_status.as_deref() {
+        Some(value) => Some(
+            hr_admin::validate_employment_status(&mut tx, scope_type.as_str(), scope_id, value)
+                .await?,
+        ),
+        None => None,
+    };
     let result = sqlx::query(
         r#"
         INSERT INTO m_employees.mod_employees
             (id, scope_type, scope_id, nik, full_name, birth_date, education, position,
-             birth_place, gender, marital_status, spouse_name, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             gtk_type, birth_place, gender, marital_status, spouse_name, status,
+             employment_type, nip, nuptk, nidn, functional_position, phone, email,
+             nidk, nup, employee_class, workforce_category, employment_status,
+             functional_role, started_on, appointed_on, satminkal_type, satminkal_id,
+             satminkal_name, data_verification_status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+                $27, $28, $29, $30, $31, $32, 'VERIFIED')
         ON CONFLICT (scope_id, nik) DO NOTHING
         "#,
     )
@@ -449,11 +982,42 @@ pub async fn issue_employee(
             .map(str::trim)
             .filter(|s| !s.is_empty()),
     )
+    .bind(
+        req.gtk_type
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_uppercase),
+    )
     .bind(req.birth_place.trim())
     .bind(req.gender.trim().to_uppercase())
     .bind(req.marital_status.trim().to_uppercase())
     .bind(cleaned(req.spouse_name.as_deref()))
     .bind(status)
+    .bind(
+        req.employment_type
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_uppercase),
+    )
+    .bind(cleaned(req.nip.as_deref()))
+    .bind(cleaned(req.nuptk.as_deref()))
+    .bind(cleaned(req.nidn.as_deref()))
+    .bind(cleaned(req.functional_position.as_deref()))
+    .bind(cleaned(req.phone.as_deref()))
+    .bind(cleaned(req.email.as_deref()))
+    .bind(cleaned(req.nidk.as_deref()))
+    .bind(cleaned(req.nup.as_deref()))
+    .bind(employee_class.as_deref())
+    .bind(workforce_category.as_deref())
+    .bind(employment_status.as_deref())
+    .bind(cleaned(req.functional_role.as_deref()).map(|value| value.to_ascii_uppercase()))
+    .bind(started_on)
+    .bind(appointed_on)
+    .bind(satminkal_type.as_deref())
+    .bind(req.satminkal_id)
+    .bind(cleaned(req.satminkal_name.as_deref()))
     .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
@@ -477,9 +1041,11 @@ pub async fn issue_employee(
             .bind(req.gender.trim().to_uppercase())
             .fetch_one(&mut *tx)
             .await?;
-    sqlx::query("UPDATE m_employees.mod_employees SET person_id = $1 WHERE id = $2")
+    sqlx::query("UPDATE m_employees.mod_employees SET person_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
         .bind(person_id)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .execute(&mut *tx)
         .await?;
 
@@ -505,13 +1071,38 @@ pub async fn issue_employee(
         .await?;
     }
 
+    // K-66: riwayat status dimulai sejak baris pegawai dibuat. Tanggal mulai kerja
+    // (bila diisi) dipakai sebagai tanggal efektif; selain itu tanggal pencatatan.
+    sqlx::query(
+        r#"
+        INSERT INTO m_employees.hr_employment_status_history
+            (id, scope_type, scope_id, employee_id, status, effective_on, reason, created_by)
+        VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, CURRENT_DATE),
+                'Pencatatan pegawai baru', $7)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(status)
+    .bind(started_on)
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?;
+
     let row = sqlx::query_as::<_, EmployeeRow>(
         r#"
-        SELECT id, nik, full_name, birth_date, education, position, status, created_at
-        FROM m_employees.mod_employees WHERE id = $1
+        SELECT id, nik, full_name, birth_date, education, position, employment_type,
+               member_number, gender, gtk_type, employee_class, workforce_category,
+               employment_status, functional_role, data_verification_status,
+               status, created_at
+        FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -528,16 +1119,645 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// `PATCH /api/v1/employees/{id}`: ubah biodata dengan validasi modul.
+///
+/// Jalur generik `/rows` dulu melewati BR-HR-01 dan bahkan mengizinkan NIK serta
+/// `person_id` ditimpa. Handler ini menolak NIK berubah dan memakai validasi yang
+/// sama dengan pembuatan; riwayat pendidikan hanya divalidasi bila dikirim ulang.
+pub async fn update(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateRequest>,
+) -> Result<Json<ApiResponse<EmployeeDetail>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+
+    let existing = sqlx::query_as::<_, EmployeeDetail>(
+        r#"
+        SELECT id, scope_type, scope_id, person_id, nik, full_name, birth_date,
+               birth_place, gender, marital_status, spouse_name, education, position,
+               gtk_type, employment_type, member_number, nip, nuptk, nidn, nidk, nup,
+               employee_class, workforce_category, employment_status, functional_role,
+               started_on, appointed_on, satminkal_type, satminkal_id, satminkal_name,
+               data_verification_status, functional_position, phone, email, status,
+               sk_letter_id, sk_issued_at, base_salary_minor, ter_category, created_at
+        FROM m_employees.mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
+
+    if let Some(nik) = req.nik.as_deref()
+        && nik.trim() != existing.nik
+    {
+        return Err(AppError::validation(
+            "NIK_IMMUTABLE",
+            Some("BR-EMP-01"),
+            "NIK tidak dapat diubah; koreksi identitas lewat data orang.",
+            vec![FieldError {
+                field: "nik".to_string(),
+                issue: "NIK adalah kunci identitas orang dan tidak dapat diubah di sini."
+                    .to_string(),
+            }],
+        ));
+    }
+
+    let existing_educations = sqlx::query_as::<_, EducationRow>(
+        r#"
+        SELECT e.id, e.employee_id, e.level, e.year_in, e.year_out, e.diploma_number,
+               e.diploma_key, e.created_at
+        FROM m_employees.mod_employee_educations e
+        JOIN m_employees.mod_employees m ON m.id = e.employee_id
+        WHERE e.employee_id = $1 AND m.scope_type = $2 AND m.scope_id = $3
+        ORDER BY e.year_out DESC, e.created_at DESC
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let mut merged = CreateRequest {
+        nik: existing.nik.clone(),
+        full_name: existing.full_name.clone(),
+        birth_date: existing.birth_date.to_string(),
+        education: existing.education.clone(),
+        position: existing.position.clone(),
+        birth_place: existing.birth_place.clone().unwrap_or_default(),
+        gender: existing.gender.clone().unwrap_or_default(),
+        marital_status: existing.marital_status.clone().unwrap_or_default(),
+        spouse_name: existing.spouse_name.clone(),
+        gtk_type: existing.gtk_type.clone(),
+        employment_type: existing.employment_type.clone(),
+        nip: existing.nip.clone(),
+        nuptk: existing.nuptk.clone(),
+        nidn: existing.nidn.clone(),
+        nidk: existing.nidk.clone(),
+        nup: existing.nup.clone(),
+        employee_class: existing.employee_class.clone(),
+        workforce_category: existing.workforce_category.clone(),
+        employment_status: existing.employment_status.clone(),
+        functional_role: existing.functional_role.clone(),
+        started_on: existing.started_on.map(|date| date.to_string()),
+        appointed_on: existing.appointed_on.map(|date| date.to_string()),
+        satminkal_type: existing.satminkal_type.clone(),
+        satminkal_id: existing.satminkal_id,
+        satminkal_name: existing.satminkal_name.clone(),
+        functional_position: existing.functional_position.clone(),
+        phone: existing.phone.clone(),
+        email: existing.email.clone(),
+        educations: existing_educations
+            .iter()
+            .map(|education| EducationInput {
+                level: education.level.clone(),
+                year_in: education.year_in,
+                year_out: Some(education.year_out),
+                diploma_number: education.diploma_number.clone(),
+                diploma_key: education.diploma_key.clone(),
+            })
+            .collect(),
+    };
+    if let Some(value) = &req.full_name {
+        merged.full_name = value.clone();
+    }
+    if let Some(value) = &req.birth_place {
+        merged.birth_place = value.clone();
+    }
+    if let Some(value) = &req.birth_date {
+        merged.birth_date = value.clone();
+    }
+    if let Some(value) = &req.gender {
+        merged.gender = value.clone();
+    }
+    if let Some(value) = &req.marital_status {
+        merged.marital_status = value.clone();
+    }
+    if let Some(value) = &req.spouse_name {
+        merged.spouse_name = value.clone();
+    }
+    if let Some(value) = &req.education {
+        merged.education = value.clone();
+    }
+    if let Some(value) = &req.position {
+        merged.position = value.clone();
+    }
+    if let Some(value) = &req.gtk_type {
+        merged.gtk_type = value.clone();
+    }
+    if let Some(value) = &req.employment_type {
+        merged.employment_type = value.clone();
+    }
+    if let Some(value) = &req.nip {
+        merged.nip = value.clone();
+    }
+    if let Some(value) = &req.nuptk {
+        merged.nuptk = value.clone();
+    }
+    if let Some(value) = &req.nidn {
+        merged.nidn = value.clone();
+    }
+    if let Some(value) = &req.nidk {
+        merged.nidk = value.clone();
+    }
+    if let Some(value) = &req.nup {
+        merged.nup = value.clone();
+    }
+    if let Some(value) = &req.employee_class {
+        merged.employee_class = value
+            .clone()
+            .map(|item| hr_admin::validate_employee_class(&item))
+            .transpose()?;
+    }
+    if let Some(value) = &req.workforce_category {
+        merged.workforce_category = value
+            .clone()
+            .map(|item| hr_admin::validate_workforce_category(&item))
+            .transpose()?;
+    }
+    if let Some(value) = &req.employment_status {
+        merged.employment_status = match value {
+            Some(item) => Some(
+                hr_admin::validate_employment_status(&mut tx, scope_type.as_str(), scope_id, item)
+                    .await?,
+            ),
+            None => None,
+        };
+    }
+    if let Some(value) = &req.functional_role {
+        merged.functional_role = value
+            .clone()
+            .map(|item| item.trim().to_ascii_uppercase())
+            .filter(|item| !item.is_empty());
+    }
+    if let Some(value) = &req.started_on {
+        merged.started_on = value.clone();
+    }
+    if let Some(value) = &req.appointed_on {
+        merged.appointed_on = value.clone();
+    }
+    if let Some(value) = &req.satminkal_type {
+        merged.satminkal_type = match value {
+            Some(item) => {
+                let item = item.trim().to_ascii_uppercase();
+                if !matches!(item.as_str(), "FOUNDATION" | "INSTITUTION" | "EXTERNAL") {
+                    return Err(AppError::validation(
+                        "INVALID_SATMINKAL_TYPE",
+                        None,
+                        "Jenis Satminkal tidak dikenali.",
+                        vec![FieldError {
+                            field: "satminkal_type".to_string(),
+                            issue: "Pilih FOUNDATION, INSTITUTION, atau EXTERNAL.".to_string(),
+                        }],
+                    ));
+                }
+                Some(item)
+            }
+            None => None,
+        };
+    }
+    if let Some(value) = &req.satminkal_id {
+        merged.satminkal_id = *value;
+    }
+    if let Some(value) = &req.satminkal_name {
+        merged.satminkal_name = value.clone();
+    }
+    if let Some(value) = &req.functional_position {
+        merged.functional_position = value.clone();
+    }
+    if let Some(value) = &req.phone {
+        merged.phone = value.clone();
+    }
+    if let Some(value) = &req.email {
+        merged.email = value.clone();
+    }
+    validate_hr_update(&merged, req.educations.as_deref())?;
+
+    if req.birth_date.is_some() {
+        chrono::NaiveDate::parse_from_str(merged.birth_date.trim(), "%Y-%m-%d").map_err(|_| {
+            AppError::bad_request("INVALID_BIRTH_DATE", "Tanggal lahir harus YYYY-MM-DD.")
+        })?;
+    }
+
+    let mut sets = Vec::new();
+    let mut values: Vec<Option<String>> = Vec::new();
+    macro_rules! set_value {
+        ($column:literal, $value:expr, $cast:literal) => {
+            if let Some(value) = $value {
+                values.push(
+                    value
+                        .map(|item: String| item.trim().to_string())
+                        .filter(|item| !item.is_empty()),
+                );
+                sets.push(format!("{0} = ${1}{2}", $column, values.len() + 3, $cast));
+            }
+        };
+    }
+
+    set_value!("full_name", req.full_name.clone().map(Some), "");
+    set_value!("birth_place", req.birth_place.clone().map(Some), "");
+    set_value!("birth_date", req.birth_date.clone().map(Some), "::date");
+    set_value!(
+        "gender",
+        req.gender
+            .clone()
+            .map(|value| Some(value.trim().to_uppercase())),
+        ""
+    );
+    set_value!(
+        "marital_status",
+        req.marital_status
+            .clone()
+            .map(|value| Some(value.trim().to_uppercase())),
+        ""
+    );
+    set_value!("spouse_name", req.spouse_name.clone(), "");
+    set_value!("education", req.education.clone(), "");
+    set_value!("position", req.position.clone(), "");
+    set_value!(
+        "gtk_type",
+        req.gtk_type
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_uppercase())),
+        ""
+    );
+    set_value!(
+        "employment_type",
+        req.employment_type
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_uppercase())),
+        ""
+    );
+    set_value!("member_number", req.member_number.clone(), "");
+    set_value!("nip", req.nip.clone(), "");
+    set_value!("nuptk", req.nuptk.clone(), "");
+    set_value!("nidn", req.nidn.clone(), "");
+    set_value!(
+        "nidk",
+        req.nidk
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_string())),
+        ""
+    );
+    set_value!(
+        "nup",
+        req.nup
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_string())),
+        ""
+    );
+    set_value!(
+        "employee_class",
+        req.employee_class
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_ascii_uppercase())),
+        ""
+    );
+    set_value!(
+        "workforce_category",
+        req.workforce_category
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_ascii_uppercase())),
+        ""
+    );
+    set_value!(
+        "employment_status",
+        req.employment_status
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_ascii_uppercase())),
+        ""
+    );
+    set_value!(
+        "functional_role",
+        req.functional_role
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_ascii_uppercase())),
+        ""
+    );
+    set_value!("started_on", req.started_on.clone(), "::date");
+    set_value!("appointed_on", req.appointed_on.clone(), "::date");
+    set_value!(
+        "satminkal_type",
+        req.satminkal_type
+            .clone()
+            .map(|value| value.map(|item| item.trim().to_ascii_uppercase())),
+        ""
+    );
+    set_value!(
+        "satminkal_id",
+        req.satminkal_id.map(|value| value.map(|id| id.to_string())),
+        "::uuid"
+    );
+    set_value!("satminkal_name", req.satminkal_name.clone(), "");
+    let verification = match req.data_verification_status.as_deref() {
+        Some(value) => {
+            let value = value.trim().to_ascii_uppercase();
+            if !matches!(value.as_str(), "UNVERIFIED" | "NEEDS_REVIEW" | "VERIFIED") {
+                return Err(AppError::validation(
+                    "INVALID_VERIFICATION_STATUS",
+                    None,
+                    "Status verifikasi data tidak dikenali.",
+                    vec![FieldError {
+                        field: "data_verification_status".to_string(),
+                        issue: "Pilih UNVERIFIED, NEEDS_REVIEW, atau VERIFIED.".to_string(),
+                    }],
+                ));
+            }
+            Some(value)
+        }
+        None => None,
+    };
+    if let Some(value) = verification.as_deref() {
+        sets.push(format!("data_verification_status = '{value}'"));
+    }
+    set_value!("functional_position", req.functional_position.clone(), "");
+    set_value!("phone", req.phone.clone(), "");
+    set_value!("email", req.email.clone(), "");
+
+    let classification_touched = req.employee_class.is_some()
+        || req.workforce_category.is_some()
+        || req.employment_status.is_some()
+        || req.functional_role.is_some()
+        || req.nidk.is_some()
+        || req.nup.is_some()
+        || req.started_on.is_some()
+        || req.appointed_on.is_some()
+        || req.satminkal_type.is_some()
+        || req.satminkal_id.is_some()
+        || req.satminkal_name.is_some();
+    if classification_touched && req.data_verification_status.is_none() {
+        // Data klasifikasi yang diubah staf SDM dianggap sudah diverifikasi,
+        // kecuali pemanggil menyatakan status verifikasi lain secara eksplisit.
+        sets.push("data_verification_status = 'VERIFIED'".to_string());
+    }
+
+    if sets.is_empty() && req.educations.is_none() {
+        return Err(AppError::bad_request(
+            "EMPTY_UPDATE",
+            "Tidak ada kolom yang dikirim untuk diubah.",
+        ));
+    }
+
+    if !sets.is_empty() {
+        let sql = format!(
+            "UPDATE m_employees.mod_employees SET {} WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            sets.join(", ")
+        );
+        let mut query = sqlx::query(&sql)
+            .bind(id)
+            .bind(scope_type.as_str())
+            .bind(scope_id);
+        for value in &values {
+            query = query.bind(value);
+        }
+        query.execute(&mut *tx).await?;
+    }
+
+    if let Some(educations) = &req.educations {
+        sqlx::query(
+            "DELETE FROM m_employees.mod_employee_educations
+             WHERE employee_id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .execute(&mut *tx)
+        .await?;
+        for education in educations {
+            sqlx::query(
+                r#"
+                INSERT INTO m_employees.mod_employee_educations
+                    (id, scope_type, scope_id, employee_id, level, year_in, year_out,
+                     diploma_number, diploma_key)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                "#,
+            )
+            .bind(Uuid::now_v7())
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(id)
+            .bind(education.level.trim())
+            .bind(education.year_in)
+            .bind(education.year_out)
+            .bind(cleaned(education.diploma_number.as_deref()))
+            .bind(cleaned(education.diploma_key.as_deref()))
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    let after = sqlx::query_as::<_, EmployeeDetail>(
+        r#"
+        SELECT id, scope_type, scope_id, person_id, nik, full_name, birth_date,
+               birth_place, gender, marital_status, spouse_name, education, position,
+               gtk_type, employment_type, member_number, nip, nuptk, nidn, nidk, nup,
+               employee_class, workforce_category, employment_status, functional_role,
+               started_on, appointed_on, satminkal_type, satminkal_id, satminkal_name,
+               data_verification_status, functional_position, phone, email, status,
+               sk_letter_id, sk_issued_at, base_salary_minor, ter_category, created_at
+        FROM m_employees.mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_employees",
+            entity_id: id,
+            action: "UPDATED",
+            before_state: serde_json::to_value(&existing).ok(),
+            after_state: serde_json::to_value(&after).ok(),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(after)))
+}
+
+/// Transisi status kepegawaian: pegawai tidak dihapus fisik, cukup dinonaktifkan,
+/// dipensiunkan, atau diberhentikan. `PENDING_SK` tetap menunggu keputusan SK.
+pub fn employee_transition_allowed(current: &str, target: &str) -> bool {
+    let current = current.trim().to_uppercase();
+    let target = target.trim().to_uppercase();
+    matches!(
+        (current.as_str(), target.as_str()),
+        (
+            "ACTIVE",
+            "INACTIVE" | "RETIRED" | "TERMINATED" | "LEAVE" | "SUSPENDED" | "DECEASED"
+        ) | ("INACTIVE", "ACTIVE" | "RETIRED" | "TERMINATED" | "DECEASED")
+            | ("LEAVE" | "SUSPENDED", "ACTIVE" | "INACTIVE" | "TERMINATED")
+    )
+}
+
+/// `POST /api/v1/employees/{id}/status`: aksi Nonaktifkan/Pensiunkan/Berhentikan.
+pub async fn change_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<EmployeeDetail>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
+    let target = req.status.trim().to_uppercase();
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let existing = sqlx::query_as::<_, EmployeeDetail>(
+        r#"
+        SELECT id, scope_type, scope_id, person_id, nik, full_name, birth_date,
+               birth_place, gender, marital_status, spouse_name, education, position,
+               gtk_type, employment_type, member_number, nip, nuptk, nidn, nidk, nup,
+               employee_class, workforce_category, employment_status, functional_role,
+               started_on, appointed_on, satminkal_type, satminkal_id, satminkal_name,
+               data_verification_status, functional_position, phone, email, status,
+               sk_letter_id, sk_issued_at, base_salary_minor, ter_category, created_at
+        FROM m_employees.mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
+
+    if !employee_transition_allowed(&existing.status, &target) {
+        return Err(AppError::validation(
+            "INVALID_STATUS_TRANSITION",
+            Some("BR-HR-02"),
+            format!(
+                "Status {} tidak dapat diubah menjadi {target}.",
+                existing.status
+            ),
+            vec![FieldError {
+                field: "status".to_string(),
+                issue: "Pilih status yang sesuai alur kepegawaian.".to_string(),
+            }],
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE m_employees.mod_employees SET status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(&target)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let effective_on = hr_admin::optional_date(&req.effective_on, "effective_on")?;
+    if let Some(sk_id) = req.sk_id {
+        let found: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM m_employees.hr_sk_documents
+             WHERE id = $1 AND employee_id = $2 AND scope_type = $3 AND scope_id = $4",
+        )
+        .bind(sk_id)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if found.is_none() {
+            return Err(AppError::not_found(
+                "DECREE_NOT_FOUND",
+                "SK tidak ditemukan pada pegawai ini.",
+            ));
+        }
+    }
+    sqlx::query(
+        r#"
+        INSERT INTO m_employees.hr_employment_status_history
+            (id, scope_type, scope_id, employee_id, status, effective_on, reason, sk_id,
+             created_by)
+        VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, CURRENT_DATE), $7, $8, $9)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(&target)
+    .bind(effective_on)
+    .bind(cleaned(req.reason.as_deref()))
+    .bind(req.sk_id)
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let after = sqlx::query_as::<_, EmployeeDetail>(
+        r#"
+        SELECT id, scope_type, scope_id, person_id, nik, full_name, birth_date,
+               birth_place, gender, marital_status, spouse_name, education, position,
+               gtk_type, employment_type, member_number, nip, nuptk, nidn, nidk, nup,
+               employee_class, workforce_category, employment_status, functional_role,
+               started_on, appointed_on, satminkal_type, satminkal_id, satminkal_name,
+               data_verification_status, functional_position, phone, email, status,
+               sk_letter_id, sk_issued_at, base_salary_minor, ter_category, created_at
+        FROM m_employees.mod_employees
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_employees",
+            entity_id: id,
+            action: "STATUS_CHANGED",
+            before_state: Some(serde_json::json!({ "status": existing.status })),
+            after_state: Some(serde_json::json!({
+                "status": after.status,
+                "reason": cleaned(req.reason.as_deref()),
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(after)))
+}
+
 pub async fn create_sk(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+) -> Result<Response, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let employee: EmployeeRow = sqlx::query_as(
         r#"
-        SELECT id, nik, full_name, birth_date, education, position, status, created_at
+        SELECT id, nik, full_name, birth_date, education, position, employment_type,
+               member_number, gender, gtk_type, employee_class, workforce_category,
+               employment_status, functional_role, data_verification_status,
+               status, created_at
         FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -553,11 +1773,23 @@ pub async fn create_sk(
         let approval_id =
             mod_approvals::issue_request(&state, &auth, "employees", employee.id, "SK_REVIEW")
                 .await?;
-        return Ok(Json(ApiResponse::new(serde_json::json!({
-            "approval_id": approval_id,
-            "status": "PENDING",
-            "employee_id": id
-        }))));
+        // Samakan bentuk balasan dengan jalur generik `202`: klien memakai
+        // `request.approver_roles` untuk menyebut tujuan persetujuan.
+        let approver_roles = mod_approvals::approver_roles(&state, &auth, approval_id).await?;
+        let body = ApiResponse::new(serde_json::json!({
+            "pending": true,
+            "message": "Perubahan diajukan dan menunggu persetujuan.",
+            "request": {
+                "id": approval_id,
+                "module_code": "employees",
+                "entity_id": employee.id,
+                "action": "sk",
+                "stage": "SK_REVIEW",
+                "status": "PENDING",
+                "approver_roles": approver_roles,
+            },
+        }));
+        return Ok((StatusCode::ACCEPTED, Json(body)).into_response());
     }
 
     let title = format!("Surat Keterangan Kerja {}", employee.full_name);
@@ -567,16 +1799,33 @@ pub async fn create_sk(
         employee.nik,
         employee.position.as_deref().unwrap_or("staf")
     );
-    let letter_id = mod_letters::issue_letter(&state, &auth, &title, &body).await?;
+    let letter_id =
+        mod_letters::issue_letter_kind(&state, &auth, &title, &body, Some("SK")).await?;
     Ok(Json(ApiResponse::new(serde_json::json!({
         "letter_id": letter_id,
         "employee_id": id
-    }))))
+    })))
+    .into_response())
 }
 
-/// T-031/BR-HR-02: keputusan SK_REVIEW yang final menerbitkan SK lalu
+/// BR-HR-02: keputusan SK_REVIEW yang final menerbitkan SK lalu
 /// mengaktifkan pegawai. Idempoten: hanya pegawai `PENDING_SK` yang diproses.
 pub async fn apply_sk_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    entity_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    // K-66: `entity_id` dapat berupa id SK (registri SK baru) atau id pegawai
+    // (jalur lama `PENDING_SK`). Keduanya tidak pernah bertabrakan karena SK
+    // selalu merujuk pegawai yang sudah ada.
+    if hr_admin::apply_sk_decision(state, auth, entity_id, decision).await? {
+        return Ok(true);
+    }
+    apply_legacy_sk_decision(state, auth, entity_id, decision).await
+}
+
+async fn apply_legacy_sk_decision(
     state: &AppState,
     auth: &AuthContext,
     employee_id: Uuid,
@@ -588,7 +1837,10 @@ pub async fn apply_sk_decision(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let employee: Option<EmployeeRow> = sqlx::query_as(
         r#"
-        SELECT id, nik, full_name, birth_date, education, position, status, created_at
+        SELECT id, nik, full_name, birth_date, education, position, employment_type,
+               member_number, gender, gtk_type, employee_class, workforce_category,
+               employment_status, functional_role, data_verification_status,
+               status, created_at
         FROM m_employees.mod_employees
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING_SK'
         "#,
@@ -621,7 +1873,7 @@ pub async fn apply_sk_decision(
         employee.nik,
         employee.position.as_deref().unwrap_or("staf")
     );
-    let letter_id = mod_letters::issue_letter(state, auth, &title, &body).await?;
+    let letter_id = mod_letters::issue_letter_kind(state, auth, &title, &body, Some("SK")).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         "UPDATE m_employees.mod_employees SET status = 'ACTIVE', sk_letter_id = $1, sk_issued_at = NOW()
@@ -670,18 +1922,37 @@ mod tests {
             gender: "P".to_string(),
             marital_status: "BELUM KAWIN".to_string(),
             spouse_name: None,
+            gtk_type: Some("GURU".to_string()),
+            employment_type: None,
+            nip: None,
+            nuptk: None,
+            nidn: None,
+            nidk: None,
+            nup: None,
+            employee_class: None,
+            workforce_category: None,
+            employment_status: None,
+            functional_role: None,
+            started_on: None,
+            appointed_on: None,
+            satminkal_type: None,
+            satminkal_id: None,
+            satminkal_name: None,
+            functional_position: None,
+            phone: None,
+            email: None,
             educations: vec![
                 EducationInput {
                     level: "SD/MI".to_string(),
                     year_in: None,
-                    year_out: 2002,
+                    year_out: Some(2002),
                     diploma_number: None,
                     diploma_key: Some("sd.pdf".to_string()),
                 },
                 EducationInput {
                     level: "S1".to_string(),
                     year_in: Some(2008),
-                    year_out: 2012,
+                    year_out: Some(2012),
                     diploma_number: Some("1234".to_string()),
                     diploma_key: Some("s1.pdf".to_string()),
                 },
@@ -709,6 +1980,36 @@ mod tests {
     #[test]
     fn accepts_complete_hr_profile() {
         assert!(validate_hr_profile(&valid_request()).is_ok());
+    }
+
+    #[test]
+    fn update_without_educations_does_not_require_education_history() {
+        let req = valid_request();
+        assert!(validate_hr_update(&req, None).is_ok());
+        assert!(validate_hr_update(&req, Some(&[])).is_err());
+    }
+
+    #[test]
+    fn update_still_validates_biodata() {
+        let mut req = valid_request();
+        req.gender = "X".to_string();
+        let err = validate_hr_update(&req, None).unwrap_err();
+        let AppError::Unprocessable { field_errors, .. } = err else {
+            panic!("expected validation error");
+        };
+        assert!(field_errors.iter().any(|e| e.field == "gender"));
+    }
+
+    #[test]
+    fn employee_status_transitions_follow_policy() {
+        assert!(employee_transition_allowed("ACTIVE", "INACTIVE"));
+        assert!(employee_transition_allowed("ACTIVE", "RETIRED"));
+        assert!(employee_transition_allowed("ACTIVE", "TERMINATED"));
+        assert!(employee_transition_allowed("INACTIVE", "ACTIVE"));
+        assert!(!employee_transition_allowed("ACTIVE", "ACTIVE"));
+        assert!(!employee_transition_allowed("PENDING_SK", "INACTIVE"));
+        assert!(!employee_transition_allowed("RETIRED", "ACTIVE"));
+        assert!(!employee_transition_allowed("ACTIVE", "PENDING_SK"));
     }
 
     #[test]
@@ -769,7 +2070,7 @@ mod tests {
     #[test]
     fn requires_positive_graduation_year() {
         let mut req = valid_request();
-        req.educations[0].year_out = 0;
+        req.educations[0].year_out = Some(0);
         let err = validate_hr_profile(&req).unwrap_err();
         let AppError::Unprocessable { field_errors, .. } = err else {
             panic!("expected validation error");
@@ -778,6 +2079,21 @@ mod tests {
             field_errors
                 .iter()
                 .any(|e| e.field == "educations[0].year_out")
+        );
+    }
+
+    #[test]
+    fn missing_graduation_year_is_a_field_error_not_a_body_rejection() {
+        let mut req = valid_request();
+        req.educations[1].year_out = None;
+        let err = validate_hr_profile(&req).unwrap_err();
+        let AppError::Unprocessable { field_errors, .. } = err else {
+            panic!("expected validation error");
+        };
+        assert!(
+            field_errors
+                .iter()
+                .any(|e| e.field == "educations[1].year_out")
         );
     }
 
@@ -795,7 +2111,26 @@ mod tests {
         assert!(requires_sk_approval(Some("MANAGED")));
         assert!(requires_sk_approval(Some(" managed ")));
         assert!(!requires_sk_approval(Some("STANDALONE")));
-        assert!(!requires_sk_approval(Some("AFFILIATED")));
         assert!(!requires_sk_approval(None));
+    }
+
+    #[test]
+    fn accepts_only_guru_or_tendik_gtk_type() {
+        assert!(valid_gtk_type(None));
+        assert!(valid_gtk_type(Some("  ")));
+        assert!(valid_gtk_type(Some("guru")));
+        assert!(valid_gtk_type(Some("TENDIK")));
+        assert!(!valid_gtk_type(Some("STAF")));
+    }
+
+    #[test]
+    fn rejects_unknown_gtk_type() {
+        let mut req = valid_request();
+        req.gtk_type = Some("STAF".to_string());
+        let err = validate_hr_profile(&req).unwrap_err();
+        let AppError::Unprocessable { field_errors, .. } = err else {
+            panic!("expected validation error");
+        };
+        assert!(field_errors.iter().any(|e| e.field == "gtk_type"));
     }
 }

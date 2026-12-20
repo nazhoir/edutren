@@ -300,6 +300,741 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Akademik"
+            },
+            "route": "/modules/academic",
+            "order": 0,
+            "icon": "school"
+          },
+          {
+            "id": "pengaturan",
+            "label": {
+              "id": "Pengaturan akademik"
+            },
+            "route": "/modules/academic/settings",
+            "order": 1
+          },
+          {
+            "id": "tahun-ajaran",
+            "label": {
+              "id": "Tahun ajaran"
+            },
+            "route": "/modules/academic/academic-years",
+            "order": 2
+          },
+          {
+            "id": "periode",
+            "label": {
+              "id": "Semester & periode"
+            },
+            "route": "/modules/academic/terms",
+            "order": 3
+          },
+          {
+            "id": "mapel",
+            "label": {
+              "id": "Mata pelajaran"
+            },
+            "route": "/modules/academic/subjects",
+            "order": 4
+          },
+          {
+            "id": "penugasan",
+            "label": {
+              "id": "Penugasan mengajar"
+            },
+            "route": "/modules/academic/teaching-assignments",
+            "order": 5
+          },
+          {
+            "id": "beban-mengajar",
+            "label": {
+              "id": "Beban mengajar"
+            },
+            "route": "/modules/academic/teaching-load",
+            "order": 7
+          },
+          {
+            "id": "jam-pelajaran",
+            "label": {
+              "id": "Jam pelajaran"
+            },
+            "route": "/modules/academic/time-slots",
+            "order": 8
+          },
+          {
+            "id": "ruang",
+            "label": {
+              "id": "Ruang"
+            },
+            "route": "/modules/academic/rooms",
+            "order": 9
+          },
+          {
+            "id": "kalender",
+            "label": {
+              "id": "Kalender akademik"
+            },
+            "route": "/modules/academic/calendar",
+            "order": 10
+          },
+          {
+            "id": "kebijakan-penilaian",
+            "label": {
+              "id": "Kebijakan penilaian"
+            },
+            "route": "/modules/academic/grading-policy",
+            "order": 12
+          },
+          {
+            "id": "rombel",
+            "label": {
+              "id": "Rombel"
+            },
+            "route": "/modules/academic/study-groups",
+            "order": 13
+          },
+          {
+            "id": "tingkat",
+            "label": {
+              "id": "Tingkat"
+            },
+            "route": "/modules/academic/grade-levels",
+            "order": 15
+          },
+          {
+            "id": "peminatan",
+            "label": {
+              "id": "Peminatan"
+            },
+            "route": "/modules/academic/specializations",
+            "order": 16
+          },
+          {
+            "id": "kurikulum",
+            "label": {
+              "id": "Kurikulum"
+            },
+            "route": "/modules/academic/curricula",
+            "order": 17
+          },
+          {
+            "id": "tujuan-pembelajaran",
+            "label": {
+              "id": "Tujuan pembelajaran (TP)"
+            },
+            "route": "/modules/academic/learning-objectives",
+            "order": 18
+          },
+          {
+            "id": "jadwal-pekanan",
+            "label": {
+              "id": "Jadwal pekanan"
+            },
+            "route": "/modules/academic/weekly-schedules",
+            "order": 19
+          },
+          {
+            "id": "jadwal",
+            "label": {
+              "id": "Daftar jadwal"
+            },
+            "route": "/modules/academic/schedules",
+            "order": 20
+          },
+          {
+            "id": "pengganti",
+            "label": {
+              "id": "Guru pengganti"
+            },
+            "route": "/modules/academic/substitutions",
+            "order": 21
+          },
+          {
+            "id": "penilaian",
+            "label": {
+              "id": "Penilaian per mapel"
+            },
+            "route": "/modules/academic/assessments",
+            "order": 22
+          },
+          {
+            "id": "buku-nilai",
+            "label": {
+              "id": "Buku nilai"
+            },
+            "route": "/modules/academic/gradebook",
+            "order": 23
+          },
+          {
+            "id": "komponen",
+            "label": {
+              "id": "Asesmen & komponen"
+            },
+            "route": "/modules/academic/components",
+            "order": 24
+          },
+          {
+            "id": "nilai",
+            "label": {
+              "id": "Nilai"
+            },
+            "route": "/modules/academic/grades",
+            "order": 25
+          },
+          {
+            "id": "remedial",
+            "label": {
+              "id": "Log remedial"
+            },
+            "route": "/modules/academic/remedial",
+            "order": 26,
+            "permission": "academic.read"
+          },
+          {
+            "id": "kokurikuler",
+            "label": {
+              "id": "Kokurikuler"
+            },
+            "route": "/modules/academic/cocurricular",
+            "order": 27
+          },
+          {
+            "id": "nilai-ekskul",
+            "label": {
+              "id": "Nilai ekstrakurikuler"
+            },
+            "route": "/modules/academic/extracurricular-grades",
+            "order": 28
+          },
+          {
+            "id": "rapor",
+            "label": {
+              "id": "Rapor"
+            },
+            "route": "/modules/academic/report-cards",
+            "order": 30
+          },
+          {
+            "id": "templat-rapor",
+            "label": {
+              "id": "Templat rapor"
+            },
+            "route": "/modules/academic/report-templates",
+            "order": 31
+          },
+          {
+            "id": "kenaikan",
+            "label": {
+              "id": "Kenaikan kelas & kelulusan"
+            },
+            "route": "/modules/academic/promotions",
+            "order": 33
+          },
+          {
+            "id": "proses-kenaikan",
+            "label": {
+              "id": "Riwayat proses kenaikan"
+            },
+            "route": "/modules/academic/promotion-process",
+            "order": 34
+          },
+          {
+            "id": "kitab",
+            "label": {
+              "id": "Daftar kitab"
+            },
+            "route": "/modules/academic/kitab",
+            "order": 36
+          },
+          {
+            "id": "progres-kitab",
+            "label": {
+              "id": "Progres kitab & sorogan"
+            },
+            "route": "/modules/academic/kitab-progress",
+            "order": 37
+          },
+          {
+            "id": "fakultas",
+            "label": {
+              "id": "Fakultas"
+            },
+            "route": "/modules/academic/faculties",
+            "order": 38
+          },
+          {
+            "id": "prodi",
+            "label": {
+              "id": "Program studi"
+            },
+            "route": "/modules/academic/study-programs",
+            "order": 39
+          },
+          {
+            "id": "mata-kuliah",
+            "label": {
+              "id": "Mata kuliah"
+            },
+            "route": "/modules/academic/courses",
+            "order": 41
+          },
+          {
+            "id": "kelas-kuliah",
+            "label": {
+              "id": "Kelas kuliah"
+            },
+            "route": "/modules/academic/class-offerings",
+            "order": 42
+          },
+          {
+            "id": "krs",
+            "label": {
+              "id": "KRS & perwalian"
+            },
+            "route": "/modules/academic/study-plans",
+            "order": 43
+          },
+          {
+            "id": "nilai-mk",
+            "label": {
+              "id": "Nilai mata kuliah"
+            },
+            "route": "/modules/academic/course-grades",
+            "order": 45
+          },
+          {
+            "id": "khs",
+            "label": {
+              "id": "KHS & transkrip"
+            },
+            "route": "/modules/academic/transcripts",
+            "order": 46
+          },
+          {
+            "id": "status-semester",
+            "label": {
+              "id": "Status & IPK mahasiswa"
+            },
+            "route": "/modules/academic/semester-status",
+            "order": 47
+          },
+          {
+            "id": "cuti-akademik",
+            "label": {
+              "id": "Cuti akademik"
+            },
+            "route": "/modules/academic/academic-leaves",
+            "order": 48
+          },
+          {
+            "id": "tugas-akhir",
+            "label": {
+              "id": "Tugas akhir"
+            },
+            "route": "/modules/academic/theses",
+            "order": 49
+          },
+          {
+            "id": "yudisium",
+            "label": {
+              "id": "Yudisium"
+            },
+            "route": "/modules/academic/yudisium",
+            "order": 50
+          },
+          {
+            "id": "wisuda",
+            "label": {
+              "id": "Wisuda"
+            },
+            "route": "/modules/academic/graduation-ceremonies",
+            "order": 51
+          },
+          {
+            "id": "tracer-study",
+            "label": {
+              "id": "Tracer study"
+            },
+            "route": "/modules/academic/tracer-study",
+            "order": 52
+          },
+          {
+            "id": "mbkm",
+            "label": {
+              "id": "Konversi MBKM/RPL"
+            },
+            "route": "/modules/academic/independent-learning",
+            "order": 53
+          },
+          {
+            "id": "kkn",
+            "label": {
+              "id": "KKN"
+            },
+            "route": "/modules/academic/community-service",
+            "order": 54
+          },
+          {
+            "id": "bap",
+            "label": {
+              "id": "Berita acara perkuliahan"
+            },
+            "route": "/modules/academic/lecture-records",
+            "order": 57
+          }
+        ],
+        "pages": [
+          {
+            "id": "pengaturan",
+            "type": "list",
+            "route": "/modules/academic/settings",
+            "entity": "edu_academic_years"
+          },
+          {
+            "id": "tahun-ajaran",
+            "type": "list",
+            "route": "/modules/academic/academic-years",
+            "entity": "edu_academic_years"
+          },
+          {
+            "id": "periode",
+            "type": "list",
+            "route": "/modules/academic/terms",
+            "entity": "edu_academic_periods"
+          },
+          {
+            "id": "mapel",
+            "type": "list",
+            "route": "/modules/academic/subjects",
+            "entity": "edu_subjects"
+          },
+          {
+            "id": "penugasan",
+            "type": "list",
+            "route": "/modules/academic/teaching-assignments",
+            "entity": "edu_teaching_assignments"
+          },
+          {
+            "id": "anggota-penugasan",
+            "type": "list",
+            "route": "/modules/academic/assignment-members",
+            "entity": "edu_teaching_group_members"
+          },
+          {
+            "id": "beban-mengajar",
+            "type": "list",
+            "route": "/modules/academic/teaching-load",
+            "entity": "edu_teaching_assignments"
+          },
+          {
+            "id": "jam-pelajaran",
+            "type": "list",
+            "route": "/modules/academic/time-slots",
+            "entity": "edu_time_slots"
+          },
+          {
+            "id": "ruang",
+            "type": "list",
+            "route": "/modules/academic/rooms",
+            "entity": "edu_rooms"
+          },
+          {
+            "id": "kalender",
+            "type": "list",
+            "route": "/modules/academic/calendar",
+            "entity": "edu_calendar_events"
+          },
+          {
+            "id": "agenda",
+            "type": "list",
+            "route": "/modules/academic/agenda",
+            "entity": "edu_calendar_events"
+          },
+          {
+            "id": "kebijakan-penilaian",
+            "type": "list",
+            "route": "/modules/academic/grading-policy",
+            "entity": "cur_curricula"
+          },
+          {
+            "id": "rombel",
+            "type": "list",
+            "route": "/modules/academic/study-groups",
+            "entity": "edu_study_groups"
+          },
+          {
+            "id": "anggota-rombel",
+            "type": "list",
+            "route": "/modules/academic/class-members",
+            "entity": "edu_study_group_memberships"
+          },
+          {
+            "id": "tingkat",
+            "type": "list",
+            "route": "/modules/academic/grade-levels",
+            "entity": "edu_grade_levels"
+          },
+          {
+            "id": "peminatan",
+            "type": "list",
+            "route": "/modules/academic/specializations",
+            "entity": "edu_specializations"
+          },
+          {
+            "id": "kurikulum",
+            "type": "list",
+            "route": "/modules/academic/curricula",
+            "entity": "cur_curricula"
+          },
+          {
+            "id": "tujuan-pembelajaran",
+            "type": "list",
+            "route": "/modules/academic/learning-objectives",
+            "entity": "grd_learning_objectives"
+          },
+          {
+            "id": "jadwal-pekanan",
+            "type": "list",
+            "route": "/modules/academic/weekly-schedules",
+            "entity": "edu_schedules"
+          },
+          {
+            "id": "jadwal",
+            "type": "list",
+            "route": "/modules/academic/schedules",
+            "entity": "edu_schedules"
+          },
+          {
+            "id": "pengganti",
+            "type": "list",
+            "route": "/modules/academic/substitutions",
+            "entity": "edu_schedule_substitutions"
+          },
+          {
+            "id": "penilaian",
+            "type": "list",
+            "route": "/modules/academic/assessments",
+            "entity": "grd_components"
+          },
+          {
+            "id": "buku-nilai",
+            "type": "list",
+            "route": "/modules/academic/gradebook",
+            "entity": "grd_scores"
+          },
+          {
+            "id": "komponen",
+            "type": "list",
+            "route": "/modules/academic/components",
+            "entity": "grd_components"
+          },
+          {
+            "id": "nilai",
+            "type": "list",
+            "route": "/modules/academic/grades",
+            "entity": "grd_scores"
+          },
+          {
+            "id": "remedial",
+            "type": "list",
+            "route": "/modules/academic/remedial",
+            "entity": "grd_remedial_logs",
+            "permission": "academic.read"
+          },
+          {
+            "id": "kokurikuler",
+            "type": "list",
+            "route": "/modules/academic/cocurricular",
+            "entity": "rpt_cocurricular"
+          },
+          {
+            "id": "nilai-ekskul",
+            "type": "list",
+            "route": "/modules/academic/extracurricular-grades",
+            "entity": "rpt_extracurricular_grades"
+          },
+          {
+            "id": "periode-rapor",
+            "type": "list",
+            "route": "/modules/academic/report-periods",
+            "entity": "rpt_report_periods"
+          },
+          {
+            "id": "rapor",
+            "type": "list",
+            "route": "/modules/academic/report-cards",
+            "entity": "rpt_cards"
+          },
+          {
+            "id": "templat-rapor",
+            "type": "list",
+            "route": "/modules/academic/report-templates",
+            "entity": "rpt_templates"
+          },
+          {
+            "id": "dispensasi",
+            "type": "list",
+            "route": "/modules/academic/dispensations",
+            "entity": "rpt_dispensations"
+          },
+          {
+            "id": "kenaikan",
+            "type": "list",
+            "route": "/modules/academic/promotions",
+            "entity": "edu_promotion_batches"
+          },
+          {
+            "id": "proses-kenaikan",
+            "type": "list",
+            "route": "/modules/academic/promotion-process",
+            "entity": "edu_promotion_batches"
+          },
+          {
+            "id": "keputusan-kenaikan",
+            "type": "list",
+            "route": "/modules/academic/promotion-decisions",
+            "entity": "edu_promotion_items"
+          },
+          {
+            "id": "kitab",
+            "type": "list",
+            "route": "/modules/academic/kitab"
+          },
+          {
+            "id": "progres-kitab",
+            "type": "list",
+            "route": "/modules/academic/kitab-progress"
+          },
+          {
+            "id": "fakultas",
+            "type": "list",
+            "route": "/modules/academic/faculties",
+            "entity": "pt_faculties"
+          },
+          {
+            "id": "prodi",
+            "type": "list",
+            "route": "/modules/academic/study-programs",
+            "entity": "pt_study_programs"
+          },
+          {
+            "id": "konsentrasi",
+            "type": "list",
+            "route": "/modules/academic/concentrations",
+            "entity": "pt_concentrations"
+          },
+          {
+            "id": "mata-kuliah",
+            "type": "list",
+            "route": "/modules/academic/courses",
+            "entity": "pt_courses"
+          },
+          {
+            "id": "kelas-kuliah",
+            "type": "list",
+            "route": "/modules/academic/class-offerings",
+            "entity": "pt_class_offerings"
+          },
+          {
+            "id": "krs",
+            "type": "list",
+            "route": "/modules/academic/study-plans",
+            "entity": "pt_krs_entries"
+          },
+          {
+            "id": "krs-item",
+            "type": "list",
+            "route": "/modules/academic/study-plan-items",
+            "entity": "pt_krs_items"
+          },
+          {
+            "id": "nilai-mk",
+            "type": "list",
+            "route": "/modules/academic/course-grades",
+            "entity": "pt_grades"
+          },
+          {
+            "id": "khs",
+            "type": "list",
+            "route": "/modules/academic/transcripts",
+            "entity": "pt_student_semesters"
+          },
+          {
+            "id": "status-semester",
+            "type": "list",
+            "route": "/modules/academic/semester-status",
+            "entity": "pt_student_semesters"
+          },
+          {
+            "id": "cuti-akademik",
+            "type": "list",
+            "route": "/modules/academic/academic-leaves",
+            "entity": "pt_academic_leaves"
+          },
+          {
+            "id": "tugas-akhir",
+            "type": "list",
+            "route": "/modules/academic/theses",
+            "entity": "pt_theses"
+          },
+          {
+            "id": "yudisium",
+            "type": "list",
+            "route": "/modules/academic/yudisium",
+            "entity": "pt_yudisium_graduations"
+          },
+          {
+            "id": "wisuda",
+            "type": "list",
+            "route": "/modules/academic/graduation-ceremonies",
+            "entity": "pt_ceremonies"
+          },
+          {
+            "id": "tracer-study",
+            "type": "list",
+            "route": "/modules/academic/tracer-study",
+            "entity": "pt_tracer_studies"
+          },
+          {
+            "id": "mbkm",
+            "type": "list",
+            "route": "/modules/academic/independent-learning",
+            "entity": "pt_mbkm_rpl_conversions"
+          },
+          {
+            "id": "kkn",
+            "type": "list",
+            "route": "/modules/academic/community-service",
+            "entity": "pt_kkn_batches"
+          },
+          {
+            "id": "kkn-kelompok",
+            "type": "list",
+            "route": "/modules/academic/community-service-groups",
+            "entity": "pt_kkn_groups"
+          },
+          {
+            "id": "kkn-log",
+            "type": "list",
+            "route": "/modules/academic/community-service-logs",
+            "entity": "pt_kkn_daily_logs"
+          },
+          {
+            "id": "bap",
+            "type": "list",
+            "route": "/modules/academic/lecture-records",
+            "entity": "pt_bap_logs"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -339,11 +1074,12 @@
       ]
     },
     "dependencies": {
-      "requires": [],
-      "recommends": [
+      "requires": [
         {
           "module": "invoicing"
-        },
+        }
+      ],
+      "recommends": [
         {
           "module": "expenses"
         },
@@ -430,6 +1166,94 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Akuntansi"
+            },
+            "route": "/modules/accounting",
+            "order": 0,
+            "icon": "book"
+          },
+          {
+            "id": "jurnal",
+            "label": {
+              "id": "Jurnal umum"
+            },
+            "route": "/modules/accounting/journals",
+            "order": 1,
+            "permission": "accounting.read"
+          },
+          {
+            "id": "akun",
+            "label": {
+              "id": "Bagan akun"
+            },
+            "route": "/modules/accounting/accounts",
+            "order": 2,
+            "permission": "accounting.read"
+          },
+          {
+            "id": "anggaran",
+            "label": {
+              "id": "Anggaran (RAPBS)"
+            },
+            "route": "/modules/accounting/budgets",
+            "order": 3,
+            "permission": "accounting.read"
+          },
+          {
+            "id": "laporan",
+            "label": {
+              "id": "Laporan keuangan"
+            },
+            "route": "/modules/accounting/reports",
+            "order": 4,
+            "permission": "accounting.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "jurnal",
+            "type": "list",
+            "route": "/modules/accounting/journals",
+            "entity": "mod_journals",
+            "permission": "accounting.read"
+          },
+          {
+            "id": "akun",
+            "type": "list",
+            "route": "/modules/accounting/accounts",
+            "entity": "mod_accounts",
+            "permission": "accounting.read"
+          },
+          {
+            "id": "anggaran",
+            "type": "list",
+            "route": "/modules/accounting/budgets",
+            "entity": "mod_budgets",
+            "permission": "accounting.read"
+          },
+          {
+            "id": "laporan",
+            "type": "list",
+            "route": "/modules/accounting/reports",
+            "entity": "mod_journals",
+            "permission": "accounting.read"
+          },
+          {
+            "id": "baris-jurnal",
+            "type": "list",
+            "route": "/modules/accounting/journal-lines",
+            "entity": "mod_journal_lines",
+            "permission": "accounting.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -533,6 +1357,55 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Penilaian Kinerja"
+            },
+            "route": "/modules/appraisals",
+            "order": 0,
+            "icon": "award"
+          },
+          {
+            "id": "siklus",
+            "label": {
+              "id": "Siklus penilaian"
+            },
+            "route": "/modules/appraisals/cycles",
+            "order": 1,
+            "permission": "appraisals.read"
+          },
+          {
+            "id": "penilaian",
+            "label": {
+              "id": "Penilaian"
+            },
+            "route": "/modules/appraisals/appraisals",
+            "order": 2,
+            "permission": "appraisals.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "siklus",
+            "type": "list",
+            "route": "/modules/appraisals/cycles",
+            "entity": "mod_appraisal_cycles",
+            "permission": "appraisals.read"
+          },
+          {
+            "id": "penilaian",
+            "type": "list",
+            "route": "/modules/appraisals/appraisals",
+            "entity": "mod_appraisals",
+            "permission": "appraisals.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -651,6 +1524,76 @@
         "description": "Aksi swalayan staf/portal atas identitas token."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Persetujuan"
+            },
+            "route": "/modules/approvals",
+            "order": 0,
+            "icon": "check-circle"
+          },
+          {
+            "id": "kotak-masuk",
+            "label": {
+              "id": "Kotak masuk"
+            },
+            "route": "/modules/approvals/inbox",
+            "order": 1
+          },
+          {
+            "id": "permintaan",
+            "label": {
+              "id": "Semua permintaan"
+            },
+            "route": "/modules/approvals/requests",
+            "order": 2,
+            "permission": "approvals.self_service"
+          },
+          {
+            "id": "kategori",
+            "label": {
+              "id": "Kategori & langkah"
+            },
+            "route": "/modules/approvals/categories",
+            "order": 3,
+            "permission": "approvals.manage"
+          }
+        ],
+        "pages": [
+          {
+            "id": "kotak-masuk",
+            "type": "list",
+            "route": "/modules/approvals/inbox",
+            "entity": "mod_approval_requests"
+          },
+          {
+            "id": "permintaan",
+            "type": "list",
+            "route": "/modules/approvals/requests",
+            "entity": "mod_approval_requests",
+            "permission": "approvals.self_service"
+          },
+          {
+            "id": "kategori",
+            "type": "list",
+            "route": "/modules/approvals/categories",
+            "entity": "mod_approval_categories",
+            "permission": "approvals.manage"
+          },
+          {
+            "id": "langkah",
+            "type": "list",
+            "route": "/modules/approvals/steps",
+            "entity": "mod_approval_steps",
+            "permission": "approvals.manage"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -672,7 +1615,6 @@
     "category": "operations",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -759,6 +1701,71 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Aset & Pemeliharaan"
+            },
+            "route": "/modules/assets",
+            "order": 0,
+            "icon": "building"
+          },
+          {
+            "id": "aset",
+            "label": {
+              "id": "Daftar aset"
+            },
+            "route": "/modules/assets/assets",
+            "order": 1,
+            "permission": "assets.asset_manage"
+          },
+          {
+            "id": "tiket",
+            "label": {
+              "id": "Tiket pemeliharaan"
+            },
+            "route": "/modules/assets/tickets",
+            "order": 2,
+            "permission": "assets.asset_manage"
+          },
+          {
+            "id": "peminjaman",
+            "label": {
+              "id": "Peminjaman aset"
+            },
+            "route": "/modules/assets/loans",
+            "order": 3,
+            "permission": "assets.asset_manage"
+          }
+        ],
+        "pages": [
+          {
+            "id": "aset",
+            "type": "list",
+            "route": "/modules/assets/assets",
+            "entity": "mod_assets",
+            "permission": "assets.asset_manage"
+          },
+          {
+            "id": "tiket",
+            "type": "list",
+            "route": "/modules/assets/tickets",
+            "entity": "mod_asset_tickets",
+            "permission": "assets.asset_manage"
+          },
+          {
+            "id": "peminjaman",
+            "type": "list",
+            "route": "/modules/assets/loans",
+            "entity": "mod_asset_loans",
+            "permission": "assets.asset_manage"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -780,7 +1787,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -862,6 +1868,51 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Presensi"
+            },
+            "route": "/modules/attendance",
+            "order": 0,
+            "icon": "clock"
+          },
+          {
+            "id": "rekap",
+            "label": {
+              "id": "Rekap harian"
+            },
+            "route": "/modules/attendance/summary",
+            "order": 1
+          },
+          {
+            "id": "catatan",
+            "label": {
+              "id": "Catatan presensi"
+            },
+            "route": "/modules/attendance/records",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "rekap",
+            "type": "list",
+            "route": "/modules/attendance/summary",
+            "entity": "mod_attendance"
+          },
+          {
+            "id": "catatan",
+            "type": "list",
+            "route": "/modules/attendance/records",
+            "entity": "mod_attendance"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -956,6 +2007,55 @@
         "description": "Menerbitkan konten publik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Berita & Artikel"
+            },
+            "route": "/modules/blog",
+            "order": 0,
+            "icon": "newspaper"
+          },
+          {
+            "id": "artikel",
+            "label": {
+              "id": "Artikel"
+            },
+            "route": "/modules/blog/articles",
+            "order": 1,
+            "permission": "blog.publish"
+          },
+          {
+            "id": "kategori",
+            "label": {
+              "id": "Kategori"
+            },
+            "route": "/modules/blog/categories",
+            "order": 2,
+            "permission": "blog.publish"
+          }
+        ],
+        "pages": [
+          {
+            "id": "artikel",
+            "type": "list",
+            "route": "/modules/blog/articles",
+            "entity": "cms_blog_posts",
+            "permission": "blog.publish"
+          },
+          {
+            "id": "kategori",
+            "type": "list",
+            "route": "/modules/blog/categories",
+            "entity": "cms_blog_categories",
+            "permission": "blog.publish"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -977,7 +2077,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -1117,6 +2216,217 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Asrama & Pesantren"
+            },
+            "route": "/modules/boarding",
+            "order": 0,
+            "icon": "home"
+          },
+          {
+            "id": "hunian",
+            "label": {
+              "id": "Hunian asrama"
+            },
+            "route": "/modules/boarding/occupancy",
+            "order": 1
+          },
+          {
+            "id": "asrama",
+            "label": {
+              "id": "Asrama"
+            },
+            "route": "/modules/boarding/dormitories",
+            "order": 2
+          },
+          {
+            "id": "penempatan",
+            "label": {
+              "id": "Penempatan kamar"
+            },
+            "route": "/modules/boarding/placements",
+            "order": 3
+          },
+          {
+            "id": "kebersihan",
+            "label": {
+              "id": "Kebersihan kamar"
+            },
+            "route": "/modules/boarding/inspections",
+            "order": 4
+          },
+          {
+            "id": "tahfidz",
+            "label": {
+              "id": "Rekap hafalan"
+            },
+            "route": "/modules/boarding/memorization",
+            "order": 5
+          },
+          {
+            "id": "halaqah",
+            "label": {
+              "id": "Halaqah"
+            },
+            "route": "/modules/boarding/halaqah",
+            "order": 6
+          },
+          {
+            "id": "setoran",
+            "label": {
+              "id": "Setoran tahfidz"
+            },
+            "route": "/modules/boarding/recitations",
+            "order": 8
+          },
+          {
+            "id": "ujian-tahfidz",
+            "label": {
+              "id": "Ujian tahfidz & syahadah"
+            },
+            "route": "/modules/boarding/memorization-exams",
+            "order": 9
+          },
+          {
+            "id": "ibadah",
+            "label": {
+              "id": "Absensi ibadah"
+            },
+            "route": "/modules/boarding/prayer",
+            "order": 10
+          },
+          {
+            "id": "pelanggaran",
+            "label": {
+              "id": "Pelanggaran & takzir"
+            },
+            "route": "/modules/boarding/violations",
+            "order": 12
+          },
+          {
+            "id": "izin",
+            "label": {
+              "id": "Izin keluar & pulang"
+            },
+            "route": "/modules/boarding/leave-permits",
+            "order": 13
+          },
+          {
+            "id": "sambang",
+            "label": {
+              "id": "Sambang wali"
+            },
+            "route": "/modules/boarding/visits",
+            "order": 14
+          },
+          {
+            "id": "kesehatan",
+            "label": {
+              "id": "Poskestren"
+            },
+            "route": "/modules/boarding/health-visits",
+            "order": 15
+          }
+        ],
+        "pages": [
+          {
+            "id": "hunian",
+            "type": "list",
+            "route": "/modules/boarding/occupancy",
+            "entity": "edu_dormitories"
+          },
+          {
+            "id": "asrama",
+            "type": "list",
+            "route": "/modules/boarding/dormitories",
+            "entity": "edu_dormitories"
+          },
+          {
+            "id": "penempatan",
+            "type": "list",
+            "route": "/modules/boarding/placements",
+            "entity": "edu_dorm_placements"
+          },
+          {
+            "id": "kebersihan",
+            "type": "list",
+            "route": "/modules/boarding/inspections",
+            "entity": "pst_room_inspections"
+          },
+          {
+            "id": "tahfidz",
+            "type": "list",
+            "route": "/modules/boarding/memorization",
+            "entity": "edu_tahfidz_logs"
+          },
+          {
+            "id": "halaqah",
+            "type": "list",
+            "route": "/modules/boarding/halaqah",
+            "entity": "pst_halaqahs"
+          },
+          {
+            "id": "anggota-halaqah",
+            "type": "list",
+            "route": "/modules/boarding/halaqah-members",
+            "entity": "pst_halaqah_members"
+          },
+          {
+            "id": "setoran",
+            "type": "list",
+            "route": "/modules/boarding/recitations",
+            "entity": "edu_tahfidz_logs"
+          },
+          {
+            "id": "ujian-tahfidz",
+            "type": "list",
+            "route": "/modules/boarding/memorization-exams",
+            "entity": "pst_tahfidz_exams"
+          },
+          {
+            "id": "ibadah",
+            "type": "list",
+            "route": "/modules/boarding/prayer",
+            "entity": "pst_prayer_attendance"
+          },
+          {
+            "id": "catatan-ibadah",
+            "type": "list",
+            "route": "/modules/boarding/prayer-records",
+            "entity": "pst_prayer_attendance"
+          },
+          {
+            "id": "pelanggaran",
+            "type": "list",
+            "route": "/modules/boarding/violations",
+            "entity": "pst_violations"
+          },
+          {
+            "id": "izin",
+            "type": "list",
+            "route": "/modules/boarding/leave-permits",
+            "entity": "edu_leave_permits"
+          },
+          {
+            "id": "sambang",
+            "type": "list",
+            "route": "/modules/boarding/visits",
+            "entity": "pst_visits"
+          },
+          {
+            "id": "kesehatan",
+            "type": "list",
+            "route": "/modules/boarding/health-visits",
+            "entity": "edu_health_visits"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1138,7 +2448,6 @@
     "category": "web_learning",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -1258,6 +2567,101 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Ujian (CBT)"
+            },
+            "route": "/modules/cbt",
+            "order": 0,
+            "icon": "clipboard-check"
+          },
+          {
+            "id": "bank-soal",
+            "label": {
+              "id": "Bank soal"
+            },
+            "route": "/modules/cbt/question-banks",
+            "order": 1,
+            "permission": "cbt.read"
+          },
+          {
+            "id": "ujian",
+            "label": {
+              "id": "Ujian"
+            },
+            "route": "/modules/cbt/exams",
+            "order": 3,
+            "permission": "cbt.read"
+          },
+          {
+            "id": "sesi",
+            "label": {
+              "id": "Sesi & pengawasan"
+            },
+            "route": "/modules/cbt/exam-sessions",
+            "order": 4,
+            "permission": "cbt.read"
+          },
+          {
+            "id": "percobaan",
+            "label": {
+              "id": "Hasil ujian"
+            },
+            "route": "/modules/cbt/attempts",
+            "order": 5,
+            "permission": "cbt.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "bank-soal",
+            "type": "list",
+            "route": "/modules/cbt/question-banks",
+            "entity": "cbt_question_banks",
+            "permission": "cbt.read"
+          },
+          {
+            "id": "soal",
+            "type": "list",
+            "route": "/modules/cbt/questions",
+            "entity": "cbt_questions",
+            "permission": "cbt.read"
+          },
+          {
+            "id": "ujian",
+            "type": "list",
+            "route": "/modules/cbt/exams",
+            "entity": "cbt_exams",
+            "permission": "cbt.read"
+          },
+          {
+            "id": "sesi",
+            "type": "list",
+            "route": "/modules/cbt/exam-sessions",
+            "entity": "cbt_exam_sessions",
+            "permission": "cbt.read"
+          },
+          {
+            "id": "percobaan",
+            "type": "list",
+            "route": "/modules/cbt/attempts",
+            "entity": "cbt_student_attempts",
+            "permission": "cbt.read"
+          },
+          {
+            "id": "berita-acara",
+            "type": "list",
+            "route": "/modules/cbt/proctor-reports",
+            "entity": "cbt_proctor_reports",
+            "permission": "cbt.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1279,7 +2683,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -1421,6 +2824,211 @@
         "description": "Menulis data bimbingan konseling modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Bimbingan Konseling"
+            },
+            "route": "/modules/counseling",
+            "order": 0,
+            "icon": "heart"
+          },
+          {
+            "id": "beranda",
+            "label": {
+              "id": "Beranda BK"
+            },
+            "route": "/modules/counseling/overview",
+            "order": 1
+          },
+          {
+            "id": "permintaan",
+            "label": {
+              "id": "Permintaan konseling"
+            },
+            "route": "/modules/counseling/requests",
+            "order": 2
+          },
+          {
+            "id": "kasus",
+            "label": {
+              "id": "Kasus"
+            },
+            "route": "/modules/counseling/cases",
+            "order": 3
+          },
+          {
+            "id": "sesi",
+            "label": {
+              "id": "Sesi konseling"
+            },
+            "route": "/modules/counseling/sessions",
+            "order": 4
+          },
+          {
+            "id": "rujukan",
+            "label": {
+              "id": "Alih tangan kasus"
+            },
+            "route": "/modules/counseling/referrals",
+            "order": 6
+          },
+          {
+            "id": "kontrak",
+            "label": {
+              "id": "Kontrak perilaku"
+            },
+            "route": "/modules/counseling/behavior-contracts",
+            "order": 7
+          },
+          {
+            "id": "kunjungan-rumah",
+            "label": {
+              "id": "Kunjungan rumah"
+            },
+            "route": "/modules/counseling/home-visits",
+            "order": 8
+          },
+          {
+            "id": "panggilan",
+            "label": {
+              "id": "Panggilan orang tua"
+            },
+            "route": "/modules/counseling/summons",
+            "order": 9
+          },
+          {
+            "id": "program",
+            "label": {
+              "id": "Program BK"
+            },
+            "route": "/modules/counseling/programs",
+            "order": 10
+          },
+          {
+            "id": "klasikal",
+            "label": {
+              "id": "Layanan klasikal"
+            },
+            "route": "/modules/counseling/classical-services",
+            "order": 11
+          },
+          {
+            "id": "asesmen",
+            "label": {
+              "id": "Asesmen (AUM, DCM, minat)"
+            },
+            "route": "/modules/counseling/assessments",
+            "order": 12
+          },
+          {
+            "id": "anekdot",
+            "label": {
+              "id": "Catatan anekdot"
+            },
+            "route": "/modules/counseling/anecdotal-notes",
+            "order": 13
+          },
+          {
+            "id": "laporan",
+            "label": {
+              "id": "Laporan BK"
+            },
+            "route": "/modules/counseling/reports",
+            "order": 14
+          }
+        ],
+        "pages": [
+          {
+            "id": "beranda",
+            "type": "list",
+            "route": "/modules/counseling/overview",
+            "entity": "bk_cases"
+          },
+          {
+            "id": "permintaan",
+            "type": "list",
+            "route": "/modules/counseling/requests",
+            "entity": "bk_requests"
+          },
+          {
+            "id": "kasus",
+            "type": "list",
+            "route": "/modules/counseling/cases",
+            "entity": "bk_cases"
+          },
+          {
+            "id": "sesi",
+            "type": "list",
+            "route": "/modules/counseling/sessions",
+            "entity": "bk_sessions"
+          },
+          {
+            "id": "akses",
+            "type": "list",
+            "route": "/modules/counseling/case-access",
+            "entity": "bk_case_access"
+          },
+          {
+            "id": "rujukan",
+            "type": "list",
+            "route": "/modules/counseling/referrals",
+            "entity": "bk_referrals"
+          },
+          {
+            "id": "kontrak",
+            "type": "list",
+            "route": "/modules/counseling/behavior-contracts",
+            "entity": "bk_behavior_contracts"
+          },
+          {
+            "id": "kunjungan-rumah",
+            "type": "list",
+            "route": "/modules/counseling/home-visits",
+            "entity": "bk_home_visits"
+          },
+          {
+            "id": "panggilan",
+            "type": "list",
+            "route": "/modules/counseling/summons",
+            "entity": "bk_parent_summons"
+          },
+          {
+            "id": "program",
+            "type": "list",
+            "route": "/modules/counseling/programs",
+            "entity": "bk_programs"
+          },
+          {
+            "id": "klasikal",
+            "type": "list",
+            "route": "/modules/counseling/classical-services",
+            "entity": "bk_classical_services"
+          },
+          {
+            "id": "asesmen",
+            "type": "list",
+            "route": "/modules/counseling/assessments",
+            "entity": "bk_interest_assessments"
+          },
+          {
+            "id": "anekdot",
+            "type": "list",
+            "route": "/modules/counseling/anecdotal-notes",
+            "entity": "bk_anecdotal_notes"
+          },
+          {
+            "id": "laporan",
+            "type": "list",
+            "route": "/modules/counseling/reports",
+            "entity": "bk_sessions"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1442,7 +3050,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -1560,6 +3167,206 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kursus & Pelatihan"
+            },
+            "route": "/modules/courses",
+            "order": 0,
+            "icon": "award"
+          },
+          {
+            "id": "papan",
+            "label": {
+              "id": "Papan angkatan"
+            },
+            "route": "/modules/courses/board",
+            "order": 1,
+            "permission": "courses.read"
+          },
+          {
+            "id": "program",
+            "label": {
+              "id": "Program kursus"
+            },
+            "route": "/modules/courses/programs",
+            "order": 2,
+            "permission": "courses.read"
+          },
+          {
+            "id": "unit-kompetensi",
+            "label": {
+              "id": "Unit kompetensi"
+            },
+            "route": "/modules/courses/competency-units",
+            "order": 3,
+            "permission": "courses.read"
+          },
+          {
+            "id": "angkatan",
+            "label": {
+              "id": "Angkatan / gelombang"
+            },
+            "route": "/modules/courses/cohorts",
+            "order": 4,
+            "permission": "courses.read"
+          },
+          {
+            "id": "peserta",
+            "label": {
+              "id": "Pendaftaran peserta"
+            },
+            "route": "/modules/courses/participants",
+            "order": 5,
+            "permission": "courses.read"
+          },
+          {
+            "id": "sesi",
+            "label": {
+              "id": "Sesi & jurnal"
+            },
+            "route": "/modules/courses/sessions",
+            "order": 6,
+            "permission": "courses.read"
+          },
+          {
+            "id": "penilaian",
+            "label": {
+              "id": "Penilaian & uji kompetensi"
+            },
+            "route": "/modules/courses/assessments",
+            "order": 8,
+            "permission": "courses.read"
+          },
+          {
+            "id": "rekap-kompetensi",
+            "label": {
+              "id": "Rekap kompetensi"
+            },
+            "route": "/modules/courses/competency-summary",
+            "order": 9,
+            "permission": "courses.read"
+          },
+          {
+            "id": "sertifikat",
+            "label": {
+              "id": "Sertifikat"
+            },
+            "route": "/modules/courses/certificates",
+            "order": 10,
+            "permission": "courses.read"
+          },
+          {
+            "id": "penyaluran",
+            "label": {
+              "id": "Penyaluran kerja"
+            },
+            "route": "/modules/courses/placement",
+            "order": 11,
+            "permission": "courses.read"
+          },
+          {
+            "id": "evaluasi",
+            "label": {
+              "id": "Evaluasi instruktur"
+            },
+            "route": "/modules/courses/evaluations",
+            "order": 12,
+            "permission": "courses.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "papan",
+            "type": "list",
+            "route": "/modules/courses/board",
+            "entity": "crs_batches",
+            "permission": "courses.read"
+          },
+          {
+            "id": "program",
+            "type": "list",
+            "route": "/modules/courses/programs",
+            "entity": "crs_programs",
+            "permission": "courses.read"
+          },
+          {
+            "id": "unit-kompetensi",
+            "type": "list",
+            "route": "/modules/courses/competency-units",
+            "entity": "crs_competency_units",
+            "permission": "courses.read"
+          },
+          {
+            "id": "angkatan",
+            "type": "list",
+            "route": "/modules/courses/cohorts",
+            "entity": "crs_batches",
+            "permission": "courses.read"
+          },
+          {
+            "id": "peserta",
+            "type": "list",
+            "route": "/modules/courses/participants",
+            "entity": "crs_enrollments",
+            "permission": "courses.read"
+          },
+          {
+            "id": "sesi",
+            "type": "list",
+            "route": "/modules/courses/sessions",
+            "entity": "crs_sessions",
+            "permission": "courses.read"
+          },
+          {
+            "id": "presensi",
+            "type": "list",
+            "route": "/modules/courses/attendance",
+            "entity": "crs_session_attendance",
+            "permission": "courses.read"
+          },
+          {
+            "id": "penilaian",
+            "type": "list",
+            "route": "/modules/courses/assessments",
+            "entity": "crs_assessments",
+            "permission": "courses.read"
+          },
+          {
+            "id": "rekap-kompetensi",
+            "type": "list",
+            "route": "/modules/courses/competency-summary",
+            "entity": "crs_assessments",
+            "permission": "courses.read"
+          },
+          {
+            "id": "sertifikat",
+            "type": "list",
+            "route": "/modules/courses/certificates",
+            "entity": "crs_certificates",
+            "permission": "courses.read"
+          },
+          {
+            "id": "penyaluran",
+            "type": "list",
+            "route": "/modules/courses/placement",
+            "entity": "crs_placements",
+            "permission": "courses.read"
+          },
+          {
+            "id": "evaluasi",
+            "type": "list",
+            "route": "/modules/courses/evaluations",
+            "entity": "crs_ratings",
+            "permission": "courses.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1581,7 +3388,6 @@
     "category": "web_learning",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -1697,6 +3503,99 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "E-Learning"
+            },
+            "route": "/modules/elearning",
+            "order": 0,
+            "icon": "monitor"
+          },
+          {
+            "id": "kelas",
+            "label": {
+              "id": "Kelas daring"
+            },
+            "route": "/modules/elearning/classes",
+            "order": 1,
+            "permission": "elearning.read"
+          },
+          {
+            "id": "tugas",
+            "label": {
+              "id": "Tugas"
+            },
+            "route": "/modules/elearning/assignments",
+            "order": 3,
+            "permission": "elearning.read"
+          },
+          {
+            "id": "pengumpulan",
+            "label": {
+              "id": "Pengumpulan tugas"
+            },
+            "route": "/modules/elearning/submissions",
+            "order": 4,
+            "permission": "elearning.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "kelas",
+            "type": "list",
+            "route": "/modules/elearning/classes",
+            "entity": "lms_courses",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "materi",
+            "type": "list",
+            "route": "/modules/elearning/lessons",
+            "entity": "lms_lessons",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "tugas",
+            "type": "list",
+            "route": "/modules/elearning/assignments",
+            "entity": "lms_assignments",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "pengumpulan",
+            "type": "list",
+            "route": "/modules/elearning/submissions",
+            "entity": "lms_submissions",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "kuis",
+            "type": "list",
+            "route": "/modules/elearning/quizzes",
+            "entity": "lms_quizzes",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "pengumuman",
+            "type": "list",
+            "route": "/modules/elearning/announcements",
+            "entity": "lms_class_announcements",
+            "permission": "elearning.read"
+          },
+          {
+            "id": "peserta",
+            "type": "list",
+            "route": "/modules/elearning/participants",
+            "entity": "lms_enrollments",
+            "permission": "elearning.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1759,12 +3658,28 @@
       "migrations_dir": "../../migrations",
       "tables": [
         {
+          "name": "hr_employment_status_history",
+          "pii": "personal"
+        },
+        {
+          "name": "hr_employment_statuses",
+          "pii": "none"
+        },
+        {
+          "name": "hr_functional_roles",
+          "pii": "none"
+        },
+        {
           "name": "hr_position_assignments",
           "pii": "personal"
         },
         {
           "name": "hr_positions",
           "pii": "none"
+        },
+        {
+          "name": "hr_sk_documents",
+          "pii": "personal"
         },
         {
           "name": "hr_transfers",
@@ -1829,6 +3744,259 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Pegawai (GTK)"
+            },
+            "route": "/modules/employees",
+            "order": 0,
+            "icon": "users"
+          },
+          {
+            "id": "pegawai",
+            "label": {
+              "id": "Pegawai"
+            },
+            "route": "/modules/employees/employees",
+            "order": 1,
+            "permission": "employees.read"
+          },
+          {
+            "id": "lintas-lembaga",
+            "label": {
+              "id": "Penugasan lintas lembaga"
+            },
+            "route": "/modules/employees/cross-institution",
+            "order": 2,
+            "permission": "employees.read"
+          },
+          {
+            "id": "jabatan",
+            "label": {
+              "id": "Jabatan & tugas tambahan"
+            },
+            "route": "/modules/employees/positions",
+            "order": 3,
+            "permission": "employees.read"
+          },
+          {
+            "id": "penugasan-jabatan",
+            "label": {
+              "id": "Pemangku jabatan"
+            },
+            "route": "/modules/employees/position-assignments",
+            "order": 4,
+            "permission": "employees.read"
+          },
+          {
+            "id": "mutasi",
+            "label": {
+              "id": "Mutasi & tugas tambahan antar lembaga"
+            },
+            "route": "/modules/employees/transfers",
+            "order": 5,
+            "permission": "employees.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "pegawai",
+            "type": "list",
+            "route": "/modules/employees/employees",
+            "entity": "mod_employees",
+            "permission": "employees.read"
+          },
+          {
+            "id": "lintas-lembaga",
+            "type": "list",
+            "route": "/modules/employees/cross-institution",
+            "entity": "mod_employees",
+            "permission": "employees.read"
+          },
+          {
+            "id": "jabatan",
+            "type": "list",
+            "route": "/modules/employees/positions",
+            "entity": "hr_positions",
+            "permission": "employees.read"
+          },
+          {
+            "id": "penugasan-jabatan",
+            "type": "list",
+            "route": "/modules/employees/position-assignments",
+            "entity": "hr_position_assignments",
+            "permission": "employees.read"
+          },
+          {
+            "id": "mutasi",
+            "type": "list",
+            "route": "/modules/employees/transfers",
+            "entity": "hr_transfers",
+            "permission": "employees.read"
+          },
+          {
+            "id": "pendidikan",
+            "type": "list",
+            "route": "/modules/employees/education",
+            "entity": "mod_employee_educations",
+            "permission": "employees.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "evote",
+    "name": {
+      "id": "E-Vote"
+    },
+    "summary": {
+      "id": "Pemilihan elektronik anonim: DPT, surat suara, & hasil tersegel"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "FORMAL",
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "students"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "evote",
+      "service": "mod-evote",
+      "routes": [
+        {
+          "prefix": "evote",
+          "guard": "evote"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_evote",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "saf_evote_ballots",
+          "pii": "none"
+        },
+        {
+          "name": "saf_evote_elections",
+          "pii": "none"
+        },
+        {
+          "name": "saf_evote_voter_roll",
+          "pii": "personal"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "saf_evote_"
+    },
+    "contracts": {
+      "api": "api/evote.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "evote.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "evote.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "evote.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
+      },
+      {
+        "key": "evote.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "E-Vote"
+            },
+            "route": "/modules/evote",
+            "order": 0,
+            "icon": "vote"
+          },
+          {
+            "id": "pemilihan",
+            "label": {
+              "id": "Pemilihan"
+            },
+            "route": "/modules/evote/elections",
+            "order": 1
+          }
+        ],
+        "pages": [
+          {
+            "id": "pemilihan",
+            "type": "list",
+            "route": "/modules/evote/elections",
+            "entity": "saf_evote_elections"
+          },
+          {
+            "id": "dpt",
+            "type": "list",
+            "route": "/modules/evote/voter-roll",
+            "entity": "saf_evote_voter_roll",
+            "permission": "evote.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -1956,105 +4124,39 @@
         "description": "Menulis data keuangan modul."
       }
     ],
-    "license": {
-      "plan": "free"
-    }
-  },
-  {
-    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
-    "manifest_version": 1,
-    "id": "federation",
-    "name": {
-      "id": "Federasi Lintas Instance"
-    },
-    "summary": {
-      "id": "Tukar dataset berbagi antar instance Edutren: peer tepercaya, hibah dataset, log akses"
-    },
-    "version": "0.1.0",
-    "kind": "domain",
-    "publisher": "edutren",
-    "trust_tier": 0,
-    "category": "governance",
-    "applies_to": {
-      "scopes": [
-        "foundation",
-        "institution"
-      ],
-      "categories": [
-        "*"
-      ],
-      "fit": {
-        "FORMAL": "optional",
-        "PESANTREN": "optional",
-        "DINIYAH": "optional",
-        "NON_FORMAL": "optional",
-        "HIGHER_ED": "optional"
-      },
-      "platforms": [
-        "web"
-      ]
-    },
-    "dependencies": {
-      "requires": [],
-      "recommends": []
-    },
-    "runtime": {
-      "model": "embedded",
-      "min_core": ">=0.1.0",
-      "api_prefix": "federation",
-      "service": "mod-federation",
-      "routes": [
-        {
-          "prefix": "federation",
-          "guard": "federation"
-        },
-        {
-          "prefix": "federation",
-          "public": true
-        }
-      ],
-      "isolation": "none",
-      "idempotent_paths": []
-    },
-    "data": {
-      "schema": "m_federation",
-      "tenant_column": "scope",
-      "migrations_dir": "../../migrations",
-      "tables": [
-        {
-          "name": "fed_access_log",
-          "pii": "none",
-          "exportable": false
-        },
-        {
-          "name": "fed_dataset_grants",
-          "pii": "none"
-        },
-        {
-          "name": "fed_peers",
-          "pii": "none"
-        }
-      ],
-      "public_tables": [],
-      "core_references": [
-        "user"
-      ],
-      "uninstall": {
-        "default_policy": "archive",
-        "allow_purge": true,
-        "protected_tables": []
-      },
-      "legacy_prefix": "fed_"
-    },
-    "contracts": {
-      "api": "api/federation.openapi.json"
-    },
-    "permissions": [
-      {
-        "key": "federation.manage",
-        "description": "Mengelola konfigurasi, pengguna, dan modul."
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Klaim Biaya"
+            },
+            "route": "/modules/expenses",
+            "order": 0,
+            "icon": "wallet-card"
+          },
+          {
+            "id": "klaim",
+            "label": {
+              "id": "Klaim biaya"
+            },
+            "route": "/modules/expenses/claims",
+            "order": 1,
+            "permission": "expenses.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "klaim",
+            "type": "list",
+            "route": "/modules/expenses/claims",
+            "entity": "mod_expense_claims",
+            "permission": "expenses.read"
+          }
+        ]
       }
-    ],
+    },
     "license": {
       "plan": "free"
     }
@@ -2076,7 +4178,6 @@
     "category": "governance",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -2162,6 +4263,87 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kartu Identitas"
+            },
+            "route": "/modules/id_cards",
+            "order": 0,
+            "icon": "id-card"
+          },
+          {
+            "id": "kartu",
+            "label": {
+              "id": "Kartu terbit"
+            },
+            "route": "/modules/id_cards/cards",
+            "order": 1,
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "desainer",
+            "label": {
+              "id": "Desainer kartu"
+            },
+            "route": "/modules/id_cards/designer",
+            "order": 2,
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "cetak-massal",
+            "label": {
+              "id": "Cetak massal"
+            },
+            "route": "/modules/id_cards/bulk-print",
+            "order": 3,
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "templat",
+            "label": {
+              "id": "Templat"
+            },
+            "route": "/modules/id_cards/templates",
+            "order": 4,
+            "permission": "id_cards.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "kartu",
+            "type": "list",
+            "route": "/modules/id_cards/cards",
+            "entity": "mod_id_cards",
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "desainer",
+            "type": "list",
+            "route": "/modules/id_cards/designer",
+            "entity": "mod_id_card_templates",
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "cetak-massal",
+            "type": "list",
+            "route": "/modules/id_cards/bulk-print",
+            "entity": "mod_id_cards",
+            "permission": "id_cards.read"
+          },
+          {
+            "id": "templat",
+            "type": "list",
+            "route": "/modules/id_cards/templates",
+            "entity": "mod_id_card_templates",
+            "permission": "id_cards.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2183,7 +4365,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -2279,6 +4460,79 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Hubungan Industri & PKL"
+            },
+            "route": "/modules/industry",
+            "order": 0,
+            "icon": "briefcase"
+          },
+          {
+            "id": "mitra",
+            "label": {
+              "id": "Mitra DU/DI"
+            },
+            "route": "/modules/industry/partners",
+            "order": 1
+          },
+          {
+            "id": "pkl",
+            "label": {
+              "id": "Penempatan PKL"
+            },
+            "route": "/modules/industry/internships",
+            "order": 2
+          },
+          {
+            "id": "jurnal-pkl",
+            "label": {
+              "id": "Jurnal PKL"
+            },
+            "route": "/modules/industry/internship-journals",
+            "order": 3
+          },
+          {
+            "id": "bkk",
+            "label": {
+              "id": "Bursa kerja (BKK)"
+            },
+            "route": "/modules/industry/job-board",
+            "order": 4
+          }
+        ],
+        "pages": [
+          {
+            "id": "mitra",
+            "type": "list",
+            "route": "/modules/industry/partners",
+            "entity": "ind_partners_dudi"
+          },
+          {
+            "id": "pkl",
+            "type": "list",
+            "route": "/modules/industry/internships",
+            "entity": "ind_pkl_placements"
+          },
+          {
+            "id": "jurnal-pkl",
+            "type": "list",
+            "route": "/modules/industry/internship-journals",
+            "entity": "ind_pkl_daily_journals"
+          },
+          {
+            "id": "bkk",
+            "type": "list",
+            "route": "/modules/industry/job-board",
+            "entity": "ind_bkk_jobs"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2300,7 +4554,6 @@
     "category": "operations",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -2385,6 +4638,71 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Persediaan"
+            },
+            "route": "/modules/inventory",
+            "order": 0,
+            "icon": "box"
+          },
+          {
+            "id": "stok",
+            "label": {
+              "id": "Saldo stok"
+            },
+            "route": "/modules/inventory/stock",
+            "order": 1,
+            "permission": "inventory.store_manage"
+          },
+          {
+            "id": "barang",
+            "label": {
+              "id": "Barang"
+            },
+            "route": "/modules/inventory/items",
+            "order": 2,
+            "permission": "inventory.read"
+          },
+          {
+            "id": "gudang",
+            "label": {
+              "id": "Gudang"
+            },
+            "route": "/modules/inventory/warehouses",
+            "order": 3,
+            "permission": "inventory.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "stok",
+            "type": "list",
+            "route": "/modules/inventory/stock",
+            "entity": "mod_inventory_stock",
+            "permission": "inventory.store_manage"
+          },
+          {
+            "id": "barang",
+            "type": "list",
+            "route": "/modules/inventory/items",
+            "entity": "mod_inventory_items",
+            "permission": "inventory.read"
+          },
+          {
+            "id": "gudang",
+            "type": "list",
+            "route": "/modules/inventory/warehouses",
+            "entity": "mod_inventory_warehouses",
+            "permission": "inventory.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2554,6 +4872,94 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Tagihan"
+            },
+            "route": "/modules/invoicing",
+            "order": 0,
+            "icon": "receipt"
+          },
+          {
+            "id": "tagihan",
+            "label": {
+              "id": "Tagihan"
+            },
+            "route": "/modules/invoicing/invoices",
+            "order": 1,
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "tagihan-massal",
+            "label": {
+              "id": "Tagihan massal"
+            },
+            "route": "/modules/invoicing/bulk-invoices",
+            "order": 2,
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "pembayaran",
+            "label": {
+              "id": "Pembayaran"
+            },
+            "route": "/modules/invoicing/payments",
+            "order": 3,
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "penyesuaian",
+            "label": {
+              "id": "Void & credit note"
+            },
+            "route": "/modules/invoicing/adjustments",
+            "order": 4,
+            "permission": "invoicing.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "tagihan",
+            "type": "list",
+            "route": "/modules/invoicing/invoices",
+            "entity": "mod_invoices",
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "tagihan-massal",
+            "type": "list",
+            "route": "/modules/invoicing/bulk-invoices",
+            "entity": "mod_invoices",
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "pembayaran",
+            "type": "list",
+            "route": "/modules/invoicing/payments",
+            "entity": "mod_invoice_payments",
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "penyesuaian",
+            "type": "list",
+            "route": "/modules/invoicing/adjustments",
+            "entity": "mod_invoice_adjustments",
+            "permission": "invoicing.read"
+          },
+          {
+            "id": "rincian",
+            "type": "list",
+            "route": "/modules/invoicing/ledger",
+            "entity": "mod_invoice_ledgers",
+            "permission": "invoicing.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2609,6 +5015,10 @@
         {
           "prefix": "journal",
           "guard": "journal"
+        },
+        {
+          "prefix": "journals",
+          "public": true
         }
       ],
       "isolation": "none",
@@ -2669,6 +5079,94 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Publikasi Ilmiah"
+            },
+            "route": "/modules/journal",
+            "order": 0,
+            "icon": "book"
+          },
+          {
+            "id": "naskah-papan",
+            "label": {
+              "id": "Papan naskah"
+            },
+            "route": "/modules/journal/submission-board",
+            "order": 1,
+            "permission": "journal.read"
+          },
+          {
+            "id": "naskah",
+            "label": {
+              "id": "Naskah"
+            },
+            "route": "/modules/journal/submissions",
+            "order": 2,
+            "permission": "journal.read"
+          },
+          {
+            "id": "jurnal",
+            "label": {
+              "id": "Daftar jurnal ilmiah"
+            },
+            "route": "/modules/journal/journals",
+            "order": 4,
+            "permission": "journal.read"
+          },
+          {
+            "id": "terbitan",
+            "label": {
+              "id": "Terbitan"
+            },
+            "route": "/modules/journal/issues",
+            "order": 5,
+            "permission": "journal.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "naskah-papan",
+            "type": "list",
+            "route": "/modules/journal/submission-board",
+            "entity": "jrn_submissions",
+            "permission": "journal.read"
+          },
+          {
+            "id": "naskah",
+            "type": "list",
+            "route": "/modules/journal/submissions",
+            "entity": "jrn_submissions",
+            "permission": "journal.read"
+          },
+          {
+            "id": "review",
+            "type": "list",
+            "route": "/modules/journal/reviews",
+            "entity": "jrn_peer_reviews",
+            "permission": "journal.read"
+          },
+          {
+            "id": "jurnal",
+            "type": "list",
+            "route": "/modules/journal/journals",
+            "entity": "jrn_journals",
+            "permission": "journal.read"
+          },
+          {
+            "id": "terbitan",
+            "type": "list",
+            "route": "/modules/journal/issues",
+            "entity": "jrn_issues",
+            "permission": "journal.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2708,11 +5206,12 @@
       ]
     },
     "dependencies": {
-      "requires": [],
-      "recommends": [
+      "requires": [
         {
           "module": "sign"
-        },
+        }
+      ],
+      "recommends": [
         {
           "module": "approvals"
         }
@@ -2797,6 +5296,119 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Surat & Persuratan"
+            },
+            "route": "/modules/letters",
+            "order": 0,
+            "icon": "mail"
+          },
+          {
+            "id": "editor",
+            "label": {
+              "id": "Buat surat (editor)"
+            },
+            "route": "/modules/letters/editor",
+            "order": 1,
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "surat",
+            "label": {
+              "id": "Surat keluar"
+            },
+            "route": "/modules/letters/letters",
+            "order": 2,
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "templat",
+            "label": {
+              "id": "Templat surat"
+            },
+            "route": "/modules/letters/templates",
+            "order": 3,
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "ajuan",
+            "label": {
+              "id": "Ajuan surat"
+            },
+            "route": "/modules/letters/requests",
+            "order": 4,
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "surat-masuk",
+            "label": {
+              "id": "Surat masuk"
+            },
+            "route": "/modules/letters/incoming-letters",
+            "order": 5,
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "disposisi",
+            "label": {
+              "id": "Disposisi"
+            },
+            "route": "/modules/letters/dispositions",
+            "order": 6,
+            "permission": "letters.letter_process"
+          }
+        ],
+        "pages": [
+          {
+            "id": "editor",
+            "type": "list",
+            "route": "/modules/letters/editor",
+            "entity": "mod_letters",
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "surat",
+            "type": "list",
+            "route": "/modules/letters/letters",
+            "entity": "mod_letters",
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "templat",
+            "type": "list",
+            "route": "/modules/letters/templates",
+            "entity": "ltr_templates",
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "ajuan",
+            "type": "list",
+            "route": "/modules/letters/requests",
+            "entity": "ltr_requests",
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "surat-masuk",
+            "type": "list",
+            "route": "/modules/letters/incoming-letters",
+            "entity": "ltr_incoming",
+            "permission": "letters.letter_process"
+          },
+          {
+            "id": "disposisi",
+            "type": "list",
+            "route": "/modules/letters/dispositions",
+            "entity": "ltr_dispositions",
+            "permission": "letters.letter_process"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -2818,7 +5430,6 @@
     "category": "web_learning",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -2922,6 +5533,103 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Perpustakaan"
+            },
+            "route": "/modules/library",
+            "order": 0,
+            "icon": "library"
+          },
+          {
+            "id": "sirkulasi",
+            "label": {
+              "id": "Sirkulasi"
+            },
+            "route": "/modules/library/circulation",
+            "order": 1,
+            "permission": "library.read"
+          },
+          {
+            "id": "peminjaman",
+            "label": {
+              "id": "Riwayat peminjaman"
+            },
+            "route": "/modules/library/loans",
+            "order": 2,
+            "permission": "library.read"
+          },
+          {
+            "id": "katalog",
+            "label": {
+              "id": "Katalog"
+            },
+            "route": "/modules/library/catalog",
+            "order": 3,
+            "permission": "library.read"
+          },
+          {
+            "id": "eksemplar",
+            "label": {
+              "id": "Eksemplar"
+            },
+            "route": "/modules/library/copies",
+            "order": 4,
+            "permission": "library.read"
+          },
+          {
+            "id": "ebook",
+            "label": {
+              "id": "E-book"
+            },
+            "route": "/modules/library/ebooks",
+            "order": 5,
+            "permission": "library.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "sirkulasi",
+            "type": "list",
+            "route": "/modules/library/circulation",
+            "entity": "lib_circulations",
+            "permission": "library.read"
+          },
+          {
+            "id": "peminjaman",
+            "type": "list",
+            "route": "/modules/library/loans",
+            "entity": "lib_circulations",
+            "permission": "library.read"
+          },
+          {
+            "id": "katalog",
+            "type": "list",
+            "route": "/modules/library/catalog",
+            "entity": "lib_catalog_books",
+            "permission": "library.read"
+          },
+          {
+            "id": "eksemplar",
+            "type": "list",
+            "route": "/modules/library/copies",
+            "entity": "lib_book_copies",
+            "permission": "library.read"
+          },
+          {
+            "id": "ebook",
+            "type": "list",
+            "route": "/modules/library/ebooks",
+            "entity": "lib_ebooks",
+            "permission": "library.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3030,6 +5738,94 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "LPPM & Kegiatan"
+            },
+            "route": "/modules/lppm_activities",
+            "order": 0,
+            "icon": "flask"
+          },
+          {
+            "id": "hibah",
+            "label": {
+              "id": "Hibah"
+            },
+            "route": "/modules/lppm_activities/research-grants",
+            "order": 1,
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "luaran",
+            "label": {
+              "id": "Luaran & HKI"
+            },
+            "route": "/modules/lppm_activities/outputs",
+            "order": 2,
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "bkd",
+            "label": {
+              "id": "BKD dosen"
+            },
+            "route": "/modules/lppm_activities/lecturer-workload",
+            "order": 3,
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "kegiatan",
+            "label": {
+              "id": "Kegiatan kampus"
+            },
+            "route": "/modules/lppm_activities/activities",
+            "order": 5,
+            "permission": "lppm_activities.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "hibah",
+            "type": "list",
+            "route": "/modules/lppm_activities/research-grants",
+            "entity": "lppm_grants",
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "luaran",
+            "type": "list",
+            "route": "/modules/lppm_activities/outputs",
+            "entity": "lppm_outputs_hki",
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "bkd",
+            "type": "list",
+            "route": "/modules/lppm_activities/lecturer-workload",
+            "entity": "lppm_bkd_summaries",
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "bkd-data",
+            "type": "list",
+            "route": "/modules/lppm_activities/lecturer-workload-data",
+            "entity": "lppm_bkd_summaries",
+            "permission": "lppm_activities.read"
+          },
+          {
+            "id": "kegiatan",
+            "type": "list",
+            "route": "/modules/lppm_activities/activities",
+            "entity": "lppm_campus_activities",
+            "permission": "lppm_activities.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3072,9 +5868,7 @@
       "requires": [
         {
           "module": "employees"
-        }
-      ],
-      "recommends": [
+        },
         {
           "module": "attendance"
         },
@@ -3083,7 +5877,9 @@
         },
         {
           "module": "expenses"
-        },
+        }
+      ],
+      "recommends": [
         {
           "module": "accounting"
         }
@@ -3173,6 +5969,55 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Penggajian"
+            },
+            "route": "/modules/payroll",
+            "order": 0,
+            "icon": "banknote"
+          },
+          {
+            "id": "periode",
+            "label": {
+              "id": "Periode gaji"
+            },
+            "route": "/modules/payroll/payroll-runs",
+            "order": 1,
+            "permission": "payroll.read"
+          },
+          {
+            "id": "slip",
+            "label": {
+              "id": "Slip gaji"
+            },
+            "route": "/modules/payroll/payslips",
+            "order": 2,
+            "permission": "payroll.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "periode",
+            "type": "list",
+            "route": "/modules/payroll/payroll-runs",
+            "entity": "mod_payroll_runs",
+            "permission": "payroll.read"
+          },
+          {
+            "id": "slip",
+            "type": "list",
+            "route": "/modules/payroll/payslips",
+            "entity": "mod_payslips",
+            "permission": "payroll.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3269,6 +6114,87 @@
         "description": "Mengelola konfigurasi, pengguna, dan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Konektor PDDIKTI"
+            },
+            "route": "/modules/pddikti_connector",
+            "order": 0,
+            "icon": "refresh"
+          },
+          {
+            "id": "sinkronisasi",
+            "label": {
+              "id": "Dasbor sinkron"
+            },
+            "route": "/modules/pddikti_connector/sync",
+            "order": 1,
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "job",
+            "label": {
+              "id": "Job sinkron"
+            },
+            "route": "/modules/pddikti_connector/jobs",
+            "order": 2,
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "konfigurasi",
+            "label": {
+              "id": "Konfigurasi bridge"
+            },
+            "route": "/modules/pddikti_connector/configuration",
+            "order": 3,
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "pemetaan",
+            "label": {
+              "id": "Pemetaan ID"
+            },
+            "route": "/modules/pddikti_connector/mappings",
+            "order": 4,
+            "permission": "pddikti_connector.manage"
+          }
+        ],
+        "pages": [
+          {
+            "id": "sinkronisasi",
+            "type": "list",
+            "route": "/modules/pddikti_connector/sync",
+            "entity": "pddikti_sync_jobs",
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "job",
+            "type": "list",
+            "route": "/modules/pddikti_connector/jobs",
+            "entity": "pddikti_sync_jobs",
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "konfigurasi",
+            "type": "list",
+            "route": "/modules/pddikti_connector/configuration",
+            "entity": "pddikti_sync_configs",
+            "permission": "pddikti_connector.manage"
+          },
+          {
+            "id": "pemetaan",
+            "type": "list",
+            "route": "/modules/pddikti_connector/mappings",
+            "entity": "pddikti_entity_mappings",
+            "permission": "pddikti_connector.manage"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3290,7 +6216,6 @@
     "category": "operations",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -3308,16 +6233,17 @@
       ]
     },
     "dependencies": {
-      "requires": [],
-      "recommends": [
-        {
-          "module": "inventory"
-        },
-        {
-          "module": "wallet"
-        },
+      "requires": [
         {
           "module": "invoicing"
+        },
+        {
+          "module": "inventory"
+        }
+      ],
+      "recommends": [
+        {
+          "module": "wallet"
         },
         {
           "module": "accounting"
@@ -3423,6 +6349,206 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Toko & Koperasi"
+            },
+            "route": "/modules/pos",
+            "order": 0,
+            "icon": "store"
+          },
+          {
+            "id": "kasir",
+            "label": {
+              "id": "Layar kasir"
+            },
+            "route": "/modules/pos/cashier",
+            "order": 1,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "shift",
+            "label": {
+              "id": "Shift kasir & setoran"
+            },
+            "route": "/modules/pos/shifts",
+            "order": 2,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "penjualan",
+            "label": {
+              "id": "Riwayat penjualan"
+            },
+            "route": "/modules/pos/sales",
+            "order": 3,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "produk",
+            "label": {
+              "id": "Produk & harga"
+            },
+            "route": "/modules/pos/products",
+            "order": 4,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "stok",
+            "label": {
+              "id": "Stok & opname"
+            },
+            "route": "/modules/pos/stock",
+            "order": 5,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "mutasi-stok",
+            "label": {
+              "id": "Mutasi stok"
+            },
+            "route": "/modules/pos/stock-moves",
+            "order": 6,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "kategori",
+            "label": {
+              "id": "Kategori produk"
+            },
+            "route": "/modules/pos/categories",
+            "order": 7,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembelian",
+            "label": {
+              "id": "Pembelian / restok"
+            },
+            "route": "/modules/pos/purchases",
+            "order": 8,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pemasok",
+            "label": {
+              "id": "Pemasok"
+            },
+            "route": "/modules/pos/suppliers",
+            "order": 10,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "outlet",
+            "label": {
+              "id": "Outlet"
+            },
+            "route": "/modules/pos/outlets",
+            "order": 11,
+            "permission": "pos.sell"
+          },
+          {
+            "id": "laporan",
+            "label": {
+              "id": "Laporan toko"
+            },
+            "route": "/modules/pos/reports",
+            "order": 12,
+            "permission": "pos.store_manage"
+          }
+        ],
+        "pages": [
+          {
+            "id": "kasir",
+            "type": "list",
+            "route": "/modules/pos/cashier",
+            "entity": "mod_pos_sales",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "shift",
+            "type": "list",
+            "route": "/modules/pos/shifts",
+            "entity": "pos_shifts",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "penjualan",
+            "type": "list",
+            "route": "/modules/pos/sales",
+            "entity": "mod_pos_sales",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "produk",
+            "type": "list",
+            "route": "/modules/pos/products",
+            "entity": "pos_products",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "stok",
+            "type": "list",
+            "route": "/modules/pos/stock",
+            "entity": "pos_products",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "mutasi-stok",
+            "type": "list",
+            "route": "/modules/pos/stock-moves",
+            "entity": "pos_stock_moves",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "kategori",
+            "type": "list",
+            "route": "/modules/pos/categories",
+            "entity": "pos_categories",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembelian",
+            "type": "list",
+            "route": "/modules/pos/purchases",
+            "entity": "pos_purchases",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "item-pembelian",
+            "type": "list",
+            "route": "/modules/pos/purchase-items",
+            "entity": "pos_purchase_items",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pemasok",
+            "type": "list",
+            "route": "/modules/pos/suppliers",
+            "entity": "pos_suppliers",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "outlet",
+            "type": "list",
+            "route": "/modules/pos/outlets",
+            "entity": "pos_outlets",
+            "permission": "pos.sell"
+          },
+          {
+            "id": "laporan",
+            "type": "list",
+            "route": "/modules/pos/reports",
+            "entity": "mod_pos_sales",
+            "permission": "pos.store_manage"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3545,6 +6671,117 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "SPMI & SPME"
+            },
+            "route": "/modules/quality_assurance",
+            "order": 0,
+            "icon": "shield-check"
+          },
+          {
+            "id": "dokumen",
+            "label": {
+              "id": "Dokumen SPMI"
+            },
+            "route": "/modules/quality_assurance/documents",
+            "order": 1,
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "ami",
+            "label": {
+              "id": "Siklus AMI"
+            },
+            "route": "/modules/quality_assurance/internal-audits",
+            "order": 2,
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "temuan",
+            "label": {
+              "id": "Temuan"
+            },
+            "route": "/modules/quality_assurance/findings",
+            "order": 3,
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "rtm",
+            "label": {
+              "id": "RTM"
+            },
+            "route": "/modules/quality_assurance/management-review",
+            "order": 5,
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "akreditasi",
+            "label": {
+              "id": "Akreditasi"
+            },
+            "route": "/modules/quality_assurance/accreditations",
+            "order": 6,
+            "permission": "quality_assurance.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "dokumen",
+            "type": "list",
+            "route": "/modules/quality_assurance/documents",
+            "entity": "qa_spmi_standards",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "ami",
+            "type": "list",
+            "route": "/modules/quality_assurance/internal-audits",
+            "entity": "qa_ami_cycles",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "temuan",
+            "type": "list",
+            "route": "/modules/quality_assurance/findings",
+            "entity": "qa_ami_findings",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "ptk",
+            "type": "list",
+            "route": "/modules/quality_assurance/corrective-actions",
+            "entity": "qa_ptk_actions",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "rtm",
+            "type": "list",
+            "route": "/modules/quality_assurance/management-review",
+            "entity": "qa_rtm_minutes",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "akreditasi",
+            "type": "list",
+            "route": "/modules/quality_assurance/accreditations",
+            "entity": "qa_spme_accreditations",
+            "permission": "quality_assurance.read"
+          },
+          {
+            "id": "lkps",
+            "type": "list",
+            "route": "/modules/quality_assurance/accreditation-reports",
+            "entity": "qa_lkps_snapshots",
+            "permission": "quality_assurance.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3643,6 +6880,55 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Rekrutmen"
+            },
+            "route": "/modules/recruitment",
+            "order": 0,
+            "icon": "user-plus"
+          },
+          {
+            "id": "pipeline",
+            "label": {
+              "id": "Pipeline"
+            },
+            "route": "/modules/recruitment/pipeline",
+            "order": 1,
+            "permission": "recruitment.read"
+          },
+          {
+            "id": "pelamar",
+            "label": {
+              "id": "Pelamar"
+            },
+            "route": "/modules/recruitment/applicants",
+            "order": 2,
+            "permission": "recruitment.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "pipeline",
+            "type": "list",
+            "route": "/modules/recruitment/pipeline",
+            "entity": "mod_applicants",
+            "permission": "recruitment.read"
+          },
+          {
+            "id": "pelamar",
+            "type": "list",
+            "route": "/modules/recruitment/applicants",
+            "entity": "mod_applicants",
+            "permission": "recruitment.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3751,6 +7037,46 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Repositori"
+            },
+            "route": "/modules/repository",
+            "order": 0,
+            "icon": "archive"
+          },
+          {
+            "id": "karya",
+            "label": {
+              "id": "Karya ilmiah"
+            },
+            "route": "/modules/repository/works",
+            "order": 1,
+            "permission": "repository.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "karya",
+            "type": "list",
+            "route": "/modules/repository/works",
+            "entity": "repo_items",
+            "permission": "repository.read"
+          },
+          {
+            "id": "berkas",
+            "type": "list",
+            "route": "/modules/repository/files",
+            "entity": "repo_item_files",
+            "permission": "repository.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3802,6 +7128,10 @@
         {
           "prefix": "sign",
           "guard": "sign"
+        },
+        {
+          "prefix": "verify",
+          "public": true
         }
       ],
       "isolation": "none",
@@ -3847,6 +7177,39 @@
         "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Tanda Tangan Elektronik"
+            },
+            "route": "/modules/sign",
+            "order": 0,
+            "icon": "pen"
+          },
+          {
+            "id": "dokumen",
+            "label": {
+              "id": "Dokumen bertanda tangan"
+            },
+            "route": "/modules/sign/documents",
+            "order": 1,
+            "permission": "sign.letter_process"
+          }
+        ],
+        "pages": [
+          {
+            "id": "dokumen",
+            "type": "list",
+            "route": "/modules/sign/documents",
+            "entity": "mod_sign_documents",
+            "permission": "sign.letter_process"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -3856,10 +7219,10 @@
     "manifest_version": 1,
     "id": "student_affairs",
     "name": {
-      "id": "Kesiswaan & E-Vote"
+      "id": "Kesiswaan"
     },
     "summary": {
-      "id": "Poin, SP, ekstrakurikuler/SKPI, OSIS/OPPM/BEM, & E-Voting anonim"
+      "id": "Poin, SP, ekstrakurikuler/SKPI, & OSIS/OPPM/BEM"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -3868,7 +7231,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -3890,12 +7252,12 @@
       "requires": [
         {
           "module": "students"
+        },
+        {
+          "module": "employees"
         }
       ],
       "recommends": [
-        {
-          "module": "employees"
-        },
         {
           "module": "sign"
         }
@@ -3922,18 +7284,6 @@
       "tables": [
         {
           "name": "saf_discipline_points",
-          "pii": "personal"
-        },
-        {
-          "name": "saf_evote_ballots",
-          "pii": "none"
-        },
-        {
-          "name": "saf_evote_elections",
-          "pii": "none"
-        },
-        {
-          "name": "saf_evote_voter_roll",
           "pii": "personal"
         },
         {
@@ -3976,14 +7326,83 @@
         "description": "Membaca data akademik modul."
       },
       {
-        "key": "student_affairs.self_service",
-        "description": "Aksi swalayan staf/portal atas identitas token."
-      },
-      {
         "key": "student_affairs.write",
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kesiswaan"
+            },
+            "route": "/modules/student_affairs",
+            "order": 0,
+            "icon": "flag"
+          },
+          {
+            "id": "poin",
+            "label": {
+              "id": "Poin disiplin"
+            },
+            "route": "/modules/student_affairs/points",
+            "order": 1
+          },
+          {
+            "id": "sp",
+            "label": {
+              "id": "Surat peringatan"
+            },
+            "route": "/modules/student_affairs/warning-letters",
+            "order": 2
+          },
+          {
+            "id": "ekskul",
+            "label": {
+              "id": "Ekstrakurikuler"
+            },
+            "route": "/modules/student_affairs/extracurriculars",
+            "order": 3
+          },
+          {
+            "id": "organisasi",
+            "label": {
+              "id": "Organisasi"
+            },
+            "route": "/modules/student_affairs/organizations",
+            "order": 4
+          }
+        ],
+        "pages": [
+          {
+            "id": "poin",
+            "type": "list",
+            "route": "/modules/student_affairs/points",
+            "entity": "saf_discipline_points"
+          },
+          {
+            "id": "sp",
+            "type": "list",
+            "route": "/modules/student_affairs/warning-letters",
+            "entity": "saf_warning_letters"
+          },
+          {
+            "id": "ekskul",
+            "type": "list",
+            "route": "/modules/student_affairs/extracurriculars",
+            "entity": "saf_extracurriculars"
+          },
+          {
+            "id": "organisasi",
+            "type": "list",
+            "route": "/modules/student_affairs/organizations",
+            "entity": "saf_student_orgs"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -4101,6 +7520,112 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Peserta Didik"
+            },
+            "route": "/modules/students",
+            "order": 0,
+            "icon": "graduation"
+          },
+          {
+            "id": "siswa",
+            "label": {
+              "id": "Peserta didik"
+            },
+            "route": "/modules/students/students",
+            "order": 1
+          },
+          {
+            "id": "pindah-lembaga",
+            "label": {
+              "id": "Pindah lembaga & mutasi"
+            },
+            "route": "/modules/students/institution-transfers",
+            "order": 3
+          },
+          {
+            "id": "mutasi",
+            "label": {
+              "id": "Daftar mutasi"
+            },
+            "route": "/modules/students/transfers",
+            "order": 4
+          },
+          {
+            "id": "alumni",
+            "label": {
+              "id": "Alumni & lulusan"
+            },
+            "route": "/modules/students/alumni",
+            "order": 5
+          },
+          {
+            "id": "ppdb-gelombang",
+            "label": {
+              "id": "Gelombang SPMB"
+            },
+            "route": "/modules/students/admission-waves",
+            "order": 6
+          },
+          {
+            "id": "ppdb-pendaftar",
+            "label": {
+              "id": "Pendaftar SPMB"
+            },
+            "route": "/modules/students/admission-applicants",
+            "order": 7
+          }
+        ],
+        "pages": [
+          {
+            "id": "siswa",
+            "type": "list",
+            "route": "/modules/students/students",
+            "entity": "mod_students"
+          },
+          {
+            "id": "wali",
+            "type": "list",
+            "route": "/modules/students/guardians"
+          },
+          {
+            "id": "pindah-lembaga",
+            "type": "list",
+            "route": "/modules/students/institution-transfers",
+            "entity": "stu_transfers"
+          },
+          {
+            "id": "mutasi",
+            "type": "list",
+            "route": "/modules/students/transfers",
+            "entity": "stu_transfers"
+          },
+          {
+            "id": "alumni",
+            "type": "list",
+            "route": "/modules/students/alumni",
+            "entity": "mod_students"
+          },
+          {
+            "id": "ppdb-gelombang",
+            "type": "list",
+            "route": "/modules/students/admission-waves",
+            "entity": "ppdb_waves"
+          },
+          {
+            "id": "ppdb-pendaftar",
+            "type": "list",
+            "route": "/modules/students/admission-applicants",
+            "entity": "ppdb_applications"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -4122,7 +7647,6 @@
     "category": "education",
     "applies_to": {
       "scopes": [
-        "foundation",
         "institution"
       ],
       "categories": [
@@ -4145,12 +7669,12 @@
       "requires": [
         {
           "module": "academic"
+        },
+        {
+          "module": "elearning"
         }
       ],
       "recommends": [
-        {
-          "module": "elearning"
-        },
         {
           "module": "cbt"
         }
@@ -4210,6 +7734,51 @@
         "description": "Menulis data akademik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Modul Ajar"
+            },
+            "route": "/modules/teaching_modules",
+            "order": 0,
+            "icon": "sparkles"
+          },
+          {
+            "id": "modul",
+            "label": {
+              "id": "Modul ajar"
+            },
+            "route": "/modules/teaching_modules/teaching-modules",
+            "order": 1
+          },
+          {
+            "id": "generator-ai",
+            "label": {
+              "id": "Generator AI"
+            },
+            "route": "/modules/teaching_modules/ai-generator",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "modul",
+            "type": "list",
+            "route": "/modules/teaching_modules/teaching-modules",
+            "entity": "cur_teaching_modules"
+          },
+          {
+            "id": "generator-ai",
+            "type": "list",
+            "route": "/modules/teaching_modules/ai-generator",
+            "entity": "cur_teaching_modules"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -4252,12 +7821,12 @@
       "requires": [
         {
           "module": "employees"
+        },
+        {
+          "module": "attendance"
         }
       ],
       "recommends": [
-        {
-          "module": "attendance"
-        },
         {
           "module": "payroll"
         }
@@ -4349,6 +7918,87 @@
         "description": "Menulis data SDM modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Cuti & Izin"
+            },
+            "route": "/modules/time_off",
+            "order": 0,
+            "icon": "calendar-off"
+          },
+          {
+            "id": "permohonan",
+            "label": {
+              "id": "Permohonan cuti"
+            },
+            "route": "/modules/time_off/requests",
+            "order": 1,
+            "permission": "time_off.read"
+          },
+          {
+            "id": "kalender",
+            "label": {
+              "id": "Kalender cuti"
+            },
+            "route": "/modules/time_off/calendar",
+            "order": 2,
+            "permission": "time_off.read"
+          },
+          {
+            "id": "saldo",
+            "label": {
+              "id": "Saldo cuti"
+            },
+            "route": "/modules/time_off/balances",
+            "order": 3,
+            "permission": "time_off.read"
+          },
+          {
+            "id": "pengganti",
+            "label": {
+              "id": "Pemicu guru pengganti"
+            },
+            "route": "/modules/time_off/substitute-triggers",
+            "order": 4,
+            "permission": "time_off.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "permohonan",
+            "type": "list",
+            "route": "/modules/time_off/requests",
+            "entity": "mod_leave_requests",
+            "permission": "time_off.read"
+          },
+          {
+            "id": "kalender",
+            "type": "list",
+            "route": "/modules/time_off/calendar",
+            "entity": "mod_leave_requests",
+            "permission": "time_off.read"
+          },
+          {
+            "id": "saldo",
+            "type": "list",
+            "route": "/modules/time_off/balances",
+            "entity": "mod_time_off_balances",
+            "permission": "time_off.read"
+          },
+          {
+            "id": "pengganti",
+            "type": "list",
+            "route": "/modules/time_off/substitute-triggers",
+            "entity": "mod_substitute_triggers",
+            "permission": "time_off.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -4388,11 +8038,12 @@
       ]
     },
     "dependencies": {
-      "requires": [],
-      "recommends": [
+      "requires": [
         {
           "module": "id_cards"
-        },
+        }
+      ],
+      "recommends": [
         {
           "module": "pos"
         },
@@ -4496,6 +8147,119 @@
         "description": "Menulis data keuangan modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Dompet & Tabungan"
+            },
+            "route": "/modules/wallet",
+            "order": 0,
+            "icon": "wallet"
+          },
+          {
+            "id": "dompet",
+            "label": {
+              "id": "Dompet"
+            },
+            "route": "/modules/wallet/wallets",
+            "order": 1,
+            "permission": "wallet.read"
+          },
+          {
+            "id": "loket",
+            "label": {
+              "id": "Loket isi saldo"
+            },
+            "route": "/modules/wallet/counter",
+            "order": 2,
+            "permission": "wallet.read"
+          },
+          {
+            "id": "transaksi",
+            "label": {
+              "id": "Transaksi"
+            },
+            "route": "/modules/wallet/transactions",
+            "order": 3,
+            "permission": "wallet.read"
+          },
+          {
+            "id": "tabungan",
+            "label": {
+              "id": "Tabungan"
+            },
+            "route": "/modules/wallet/savings",
+            "order": 4,
+            "permission": "wallet.read"
+          },
+          {
+            "id": "penarikan",
+            "label": {
+              "id": "Penarikan tabungan"
+            },
+            "route": "/modules/wallet/withdrawals",
+            "order": 5,
+            "permission": "wallet.read"
+          },
+          {
+            "id": "mandat",
+            "label": {
+              "id": "Mandat auto-debit"
+            },
+            "route": "/modules/wallet/mandates",
+            "order": 6,
+            "permission": "wallet.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "dompet",
+            "type": "list",
+            "route": "/modules/wallet/wallets",
+            "entity": "mod_wallets",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "loket",
+            "type": "list",
+            "route": "/modules/wallet/counter",
+            "entity": "mod_wallets",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "transaksi",
+            "type": "list",
+            "route": "/modules/wallet/transactions",
+            "entity": "mod_wallet_transactions",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "tabungan",
+            "type": "list",
+            "route": "/modules/wallet/savings",
+            "entity": "mod_savings",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "penarikan",
+            "type": "list",
+            "route": "/modules/wallet/withdrawals",
+            "entity": "mod_savings_withdrawals",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "mandat",
+            "type": "list",
+            "route": "/modules/wallet/mandates",
+            "entity": "mod_wallet_mandates",
+            "permission": "wallet.read"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }
@@ -4594,6 +8358,62 @@
         "description": "Menerbitkan konten publik modul."
       }
     ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Website"
+            },
+            "route": "/modules/website",
+            "order": 0,
+            "icon": "globe"
+          },
+          {
+            "id": "situs",
+            "label": {
+              "id": "Situs"
+            },
+            "route": "/modules/website/websites",
+            "order": 1,
+            "permission": "website.publish"
+          },
+          {
+            "id": "halaman",
+            "label": {
+              "id": "Halaman"
+            },
+            "route": "/modules/website/pages",
+            "order": 2,
+            "permission": "website.publish"
+          }
+        ],
+        "pages": [
+          {
+            "id": "situs",
+            "type": "list",
+            "route": "/modules/website/websites",
+            "entity": "cms_websites",
+            "permission": "website.publish"
+          },
+          {
+            "id": "halaman",
+            "type": "list",
+            "route": "/modules/website/pages",
+            "entity": "cms_pages",
+            "permission": "website.publish"
+          },
+          {
+            "id": "blok",
+            "type": "list",
+            "route": "/modules/website/blocks",
+            "entity": "cms_page_blocks",
+            "permission": "website.publish"
+          }
+        ]
+      }
+    },
     "license": {
       "plan": "free"
     }

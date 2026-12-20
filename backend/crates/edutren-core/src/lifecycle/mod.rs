@@ -1,4 +1,4 @@
-//! T-213/T-216: manajer siklus hidup modul.
+//! Manajer siklus hidup modul.
 //!
 //! Setiap perubahan status modul dicatat sebagai **operasi** (`core_module_operations`):
 //! pratinjau (dry-run) yang menampilkan rencana, langkah yang dijalankan, modul yang
@@ -273,7 +273,7 @@ fn step_list(steps: &[String]) -> Value {
     )
 }
 
-/// T-213: riwayat operasi modul ruang kerja aktif (ADMIN).
+/// Riwayat operasi modul ruang kerja aktif (ADMIN).
 #[utoipa::path(
     get,
     path = "/api/v1/apps/operations",
@@ -308,7 +308,7 @@ pub async fn list_operations(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// T-213: pratinjau (dry-run) pasang/copot — tidak menulis apa pun.
+/// Pratinjau (dry-run) pasang/copot — tidak menulis apa pun.
 #[utoipa::path(
     post,
     path = "/api/v1/apps/operations/preview",
@@ -416,7 +416,7 @@ pub async fn preview_operation(
     Ok(Json(ApiResponse::new(preview)))
 }
 
-/// T-216: daftar grup modul beserta anggotanya dan status pemasangan.
+/// Daftar grup modul beserta anggotanya dan status pemasangan.
 #[utoipa::path(
     get,
     path = "/api/v1/apps/groups",
@@ -459,7 +459,7 @@ async fn group_members(
     Ok((group, members))
 }
 
-/// T-216: pasang anggota wajib grup dalam satu operasi. Gagal satu langkah =
+/// Pasang anggota wajib grup dalam satu operasi. Gagal satu langkah =
 /// tidak ada yang ditulis (kompensasi seluruh transaksi).
 #[utoipa::path(
     post,
@@ -567,7 +567,7 @@ pub async fn install_group(
     })))
 }
 
-/// T-216: copot anggota grup. Anggota yang masih dibutuhkan dilewati dan
+/// Copot anggota grup. Anggota yang masih dibutuhkan dilewati dan
 /// dilaporkan, bukan menggagalkan seluruh operasi.
 #[utoipa::path(
     post,

@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -157,6 +156,211 @@
       "description": "Menulis data bimbingan konseling modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Bimbingan Konseling"
+          },
+          "route": "/modules/counseling",
+          "order": 0,
+          "icon": "heart"
+        },
+        {
+          "id": "beranda",
+          "label": {
+            "id": "Beranda BK"
+          },
+          "route": "/modules/counseling/overview",
+          "order": 1
+        },
+        {
+          "id": "permintaan",
+          "label": {
+            "id": "Permintaan konseling"
+          },
+          "route": "/modules/counseling/requests",
+          "order": 2
+        },
+        {
+          "id": "kasus",
+          "label": {
+            "id": "Kasus"
+          },
+          "route": "/modules/counseling/cases",
+          "order": 3
+        },
+        {
+          "id": "sesi",
+          "label": {
+            "id": "Sesi konseling"
+          },
+          "route": "/modules/counseling/sessions",
+          "order": 4
+        },
+        {
+          "id": "rujukan",
+          "label": {
+            "id": "Alih tangan kasus"
+          },
+          "route": "/modules/counseling/referrals",
+          "order": 6
+        },
+        {
+          "id": "kontrak",
+          "label": {
+            "id": "Kontrak perilaku"
+          },
+          "route": "/modules/counseling/behavior-contracts",
+          "order": 7
+        },
+        {
+          "id": "kunjungan-rumah",
+          "label": {
+            "id": "Kunjungan rumah"
+          },
+          "route": "/modules/counseling/home-visits",
+          "order": 8
+        },
+        {
+          "id": "panggilan",
+          "label": {
+            "id": "Panggilan orang tua"
+          },
+          "route": "/modules/counseling/summons",
+          "order": 9
+        },
+        {
+          "id": "program",
+          "label": {
+            "id": "Program BK"
+          },
+          "route": "/modules/counseling/programs",
+          "order": 10
+        },
+        {
+          "id": "klasikal",
+          "label": {
+            "id": "Layanan klasikal"
+          },
+          "route": "/modules/counseling/classical-services",
+          "order": 11
+        },
+        {
+          "id": "asesmen",
+          "label": {
+            "id": "Asesmen (AUM, DCM, minat)"
+          },
+          "route": "/modules/counseling/assessments",
+          "order": 12
+        },
+        {
+          "id": "anekdot",
+          "label": {
+            "id": "Catatan anekdot"
+          },
+          "route": "/modules/counseling/anecdotal-notes",
+          "order": 13
+        },
+        {
+          "id": "laporan",
+          "label": {
+            "id": "Laporan BK"
+          },
+          "route": "/modules/counseling/reports",
+          "order": 14
+        }
+      ],
+      "pages": [
+        {
+          "id": "beranda",
+          "type": "list",
+          "route": "/modules/counseling/overview",
+          "entity": "bk_cases"
+        },
+        {
+          "id": "permintaan",
+          "type": "list",
+          "route": "/modules/counseling/requests",
+          "entity": "bk_requests"
+        },
+        {
+          "id": "kasus",
+          "type": "list",
+          "route": "/modules/counseling/cases",
+          "entity": "bk_cases"
+        },
+        {
+          "id": "sesi",
+          "type": "list",
+          "route": "/modules/counseling/sessions",
+          "entity": "bk_sessions"
+        },
+        {
+          "id": "akses",
+          "type": "list",
+          "route": "/modules/counseling/case-access",
+          "entity": "bk_case_access"
+        },
+        {
+          "id": "rujukan",
+          "type": "list",
+          "route": "/modules/counseling/referrals",
+          "entity": "bk_referrals"
+        },
+        {
+          "id": "kontrak",
+          "type": "list",
+          "route": "/modules/counseling/behavior-contracts",
+          "entity": "bk_behavior_contracts"
+        },
+        {
+          "id": "kunjungan-rumah",
+          "type": "list",
+          "route": "/modules/counseling/home-visits",
+          "entity": "bk_home_visits"
+        },
+        {
+          "id": "panggilan",
+          "type": "list",
+          "route": "/modules/counseling/summons",
+          "entity": "bk_parent_summons"
+        },
+        {
+          "id": "program",
+          "type": "list",
+          "route": "/modules/counseling/programs",
+          "entity": "bk_programs"
+        },
+        {
+          "id": "klasikal",
+          "type": "list",
+          "route": "/modules/counseling/classical-services",
+          "entity": "bk_classical_services"
+        },
+        {
+          "id": "asesmen",
+          "type": "list",
+          "route": "/modules/counseling/assessments",
+          "entity": "bk_interest_assessments"
+        },
+        {
+          "id": "anekdot",
+          "type": "list",
+          "route": "/modules/counseling/anecdotal-notes",
+          "entity": "bk_anecdotal_notes"
+        },
+        {
+          "id": "laporan",
+          "type": "list",
+          "route": "/modules/counseling/reports",
+          "entity": "bk_sessions"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

@@ -55,18 +55,6 @@ pub struct CreateAnnouncementRequest {
     pub pinned: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
-pub struct SettingDto {
-    pub setting_key: String,
-    pub value: Value,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpsertSettingRequest {
-    pub value: Value,
-}
-
 pub fn notifications_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_notifications))
@@ -80,12 +68,6 @@ pub fn announcements_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_announcements).post(create_announcement))
         .route("/{id}", delete(delete_announcement))
-}
-
-pub fn settings_router() -> Router<AppState> {
-    Router::new()
-        .route("/", get(list_settings))
-        .route("/{key}", get(get_setting).put(put_setting))
 }
 
 async fn list_notifications(
@@ -265,97 +247,13 @@ async fn delete_announcement(
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
-async fn list_settings(
-    State(state): State<AppState>,
-    auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<SettingDto>>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query(
-        "SELECT setting_key, value, updated_at FROM core_settings
-         WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY setting_key",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(
-        rows.into_iter()
-            .map(|r| SettingDto {
-                setting_key: r.get("setting_key"),
-                value: r.get("value"),
-                updated_at: r.get("updated_at"),
-            })
-            .collect(),
-    )))
-}
-
-async fn get_setting(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(key): Path<String>,
-) -> Result<Json<ApiResponse<SettingDto>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let r = sqlx::query(
-        "SELECT setting_key, value, updated_at FROM core_settings
-         WHERE scope_type = $1 AND scope_id = $2 AND setting_key = $3",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(&key)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Setelan tidak ditemukan."))?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(SettingDto {
-        setting_key: r.get("setting_key"),
-        value: r.get("value"),
-        updated_at: r.get("updated_at"),
-    })))
-}
-
-async fn put_setting(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(key): Path<String>,
-    Json(req): Json<UpsertSettingRequest>,
-) -> Result<Json<ApiResponse<SettingDto>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let r = sqlx::query(
-        "INSERT INTO core_settings (id, scope_type, scope_id, setting_key, value, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (scope_id, setting_key) DO UPDATE SET
-            value = EXCLUDED.value,
-            updated_by = EXCLUDED.updated_by,
-            updated_at = NOW()
-         RETURNING setting_key, value, updated_at",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(&key)
-    .bind(&req.value)
-    .bind(auth.user_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(SettingDto {
-        setting_key: r.get("setting_key"),
-        value: r.get("value"),
-        updated_at: r.get("updated_at"),
-    })))
+/// Ringkasan harian notifikasi untuk ruang kerja (pembaca kunci `notification_digest`).
+pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) -> bool {
+    crate::settings::digest_enabled(state, scope_type, scope_id).await
 }
 
 // ---------------------------------------------------------------------------
-// T-081: layanan notifikasi (kanal, preferensi, template, token push).
+// Layanan notifikasi (kanal, preferensi, template, token push).
 // ---------------------------------------------------------------------------
 
 /// Kanal pengiriman. `IN_APP` selalu tersedia; `EMAIL`/`PUSH` hanya bila
@@ -399,6 +297,43 @@ pub struct NotifyEvent<'a> {
     pub link: Option<&'a str>,
     pub dedupe_key: Option<&'a str>,
     pub vars: serde_json::Map<String, Value>,
+}
+
+/// Label Indonesia untuk kode tahap approval pada notifikasi, agar pengguna
+/// tidak membaca kode mentah seperti `SK_REVIEW` atau `edit`.
+pub fn stage_label(stage: &str) -> String {
+    match stage.trim().to_uppercase().as_str() {
+        "SK_REVIEW" => "SK pegawai".to_string(),
+        "EXPENSE_CLAIM" => "klaim biaya".to_string(),
+        "LEAVE" => "cuti".to_string(),
+        "INVOICE_ADJUSTMENT" => "penyesuaian tagihan".to_string(),
+        "POS_VOID" => "pembatalan penjualan".to_string(),
+        "CREATE" => "penambahan data".to_string(),
+        "EDIT" => "perubahan data".to_string(),
+        "DELETE" => "penghapusan data".to_string(),
+        other => other.to_lowercase().replace('_', " "),
+    }
+}
+
+/// Label modul untuk pesan notifikasi approval.
+pub fn module_label(module: &str) -> &'static str {
+    match module.trim().to_lowercase().as_str() {
+        "academic" => "Akademik",
+        "employees" => "Pegawai",
+        "students" => "Peserta Didik",
+        "expenses" => "Klaim Biaya",
+        "time_off" => "Cuti",
+        "invoicing" => "Tagihan",
+        "pos" => "POS",
+        "payroll" => "Gaji",
+        "assets" => "Aset",
+        "inventory" => "Inventori",
+        "library" => "Perpustakaan",
+        "website" => "Situs",
+        "blog" => "Blog",
+        "boarding" => "Asrama",
+        _ => "modul terkait",
+    }
 }
 
 /// Mengisi `{{kunci}}` dari `vars`; placeholder tanpa nilai dibiarkan agar
@@ -451,9 +386,10 @@ async fn enabled_channels(
 }
 
 /// Menerbitkan notifikasi: satu baris in-app (dengan `dedupe_key`), lalu antrean
-/// outbox untuk email/push sehingga kegagalan kirim dicoba ulang worker T-030.
+/// outbox untuk email/push sehingga kegagalan kirim dicoba ulang worker.
 /// `Ok(None)` berarti duplikat (dedupe) atau semua kanal dimatikan.
 pub async fn publish(
+    state: &AppState,
     conn: &mut PgConnection,
     event: NotifyEvent<'_>,
 ) -> Result<Option<Uuid>, AppError> {
@@ -508,7 +444,14 @@ pub async fn publish(
     }
 
     if let Some(user_id) = event.user_id {
-        if channels.contains(&Channel::Email) {
+        // `notification_digest` (K-51): bila ringkasan harian aktif untuk ruang kerja,
+        // notifikasi peristiwa tetap in-app tetapi email ditahan (dikirim dalam ringkasan).
+        let digest = if channels.contains(&Channel::Email) {
+            digest_enabled(state, event.scope_type.as_str(), event.scope_id).await
+        } else {
+            false
+        };
+        if channels.contains(&Channel::Email) && !digest {
             let email: Option<Option<String>> =
                 sqlx::query_scalar("SELECT email FROM core_users WHERE id = $1")
                     .bind(user_id)

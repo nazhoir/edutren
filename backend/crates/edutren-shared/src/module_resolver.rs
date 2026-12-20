@@ -1,4 +1,4 @@
-//! Resolver dependensi modul (T-212).
+//! Resolver dependensi modul.
 //!
 //! Fungsi murni tanpa database: registri memanggilnya dengan katalog manifest
 //! dan daftar modul terpasang. Mencakup `requires` (dengan rentang versi),

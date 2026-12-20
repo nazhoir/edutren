@@ -1,16 +1,17 @@
-﻿use axum::{
+use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca (T-222c): klaim disetujui milik pegawai pada bulan itu, terkunci
+/// Port baca: klaim disetujui milik pegawai pada bulan itu, terkunci
 /// (`FOR UPDATE`) agar slip gaji paralel tidak memakai klaim yang sama.
 pub async fn claims_for_payroll(
     conn: &mut sqlx::PgConnection,
@@ -39,7 +40,7 @@ pub async fn claims_for_payroll(
     .await?)
 }
 
-/// Port tulis (T-222c): klaim yang sudah masuk slip gaji ditandai terbayar.
+/// Port tulis: klaim yang sudah masuk slip gaji ditandai terbayar.
 pub async fn mark_claims_reimbursed(
     conn: &mut sqlx::PgConnection,
     claim_ids: &[Uuid],
@@ -79,7 +80,7 @@ pub struct ClaimRow {
     pub approval_id: Option<Uuid>,
     pub receipt_sha256: Option<String>,
     pub receipt_number: Option<String>,
-    /// T-105: klaim lain di bulan yang sama dengan hash atau nomor nota sama.
+    /// Klaim lain di bulan yang sama dengan hash atau nomor nota sama.
     /// Peringatan untuk pemeriksa, bukan penolakan (BR-FIN-04).
     pub duplicate_of_claim_id: Option<Uuid>,
     pub created_at: chrono::DateTime<chrono::Utc>,
@@ -122,9 +123,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_claims(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    edutren_core::portal_self::rows(
+    edutren_core::portal_self::rows_paged(
         &state,
         &actor,
         &format!(
@@ -132,10 +134,12 @@ pub async fn portal_claims(
             SELECT to_jsonb(c) AS row
             FROM m_expenses.mod_expense_claims c
             WHERE c.scope_type = $1 AND c.scope_id = $2 AND {}
-            ORDER BY c.created_at DESC LIMIT 200
+            AND ($4::uuid IS NULL OR (c.created_at, c.id) < (SELECT created_at, id FROM m_expenses.mod_expense_claims WHERE id = $4))
+            ORDER BY c.created_at DESC, c.id DESC LIMIT $5
             "#,
             edutren_core::portal_self::owned_employee_person("c")
         ),
+    &page,
     )
     .await
 }
@@ -143,21 +147,28 @@ pub async fn portal_claims(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ClaimRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ClaimRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {CLAIM_COLUMNS} FROM m_expenses.mod_expense_claims
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_expenses.mod_expense_claims WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, ClaimRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_claim(
@@ -190,6 +201,15 @@ pub async fn create_claim(
     }
 
     let receipt_key = req.receipt_key.trim();
+    // F1.06: nota disimpan sebagai berkas privat, bukan isi mentah di basis data.
+    edutren_core::files::ensure_private_ref(
+        &state.pool,
+        scope_type.as_str(),
+        scope_id,
+        receipt_key,
+        edutren_core::files::FilePurpose::ExpenseReceipt,
+    )
+    .await?;
     let duplicate: Option<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id FROM m_expenses.mod_expense_claims
@@ -224,7 +244,7 @@ pub async fn create_claim(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(80).collect::<String>());
-    // T-105 (BR-FIN-04): nota yang sama (hash atau nomor) pada bulan berjalan
+    // (BR-FIN-04): nota yang sama (hash atau nomor) pada bulan berjalan
     // ditandai duplikat untuk pemeriksa, tidak ditolak.
     let duplicate_of: Option<Uuid> = if receipt_sha256.is_some() || receipt_number.is_some() {
         sqlx::query_scalar(
@@ -271,9 +291,11 @@ pub async fn create_claim(
     .execute(&mut *tx)
     .await?;
     let approval_id = mod_approvals::issue_request(&state, &auth, "expenses", id, "REVIEW").await?;
-    sqlx::query("UPDATE m_expenses.mod_expense_claims SET approval_id = $1 WHERE id = $2")
+    sqlx::query("UPDATE m_expenses.mod_expense_claims SET approval_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
         .bind(approval_id)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -330,7 +352,7 @@ pub async fn pay(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    // T-092: pembayaran klaim biaya dibebankan ke akun beban dan mengurangi kas.
+    // Pembayaran klaim biaya dibebankan ke akun beban dan mengurangi kas.
     edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
@@ -373,7 +395,7 @@ pub async fn pay(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-/// T-031: menerapkan keputusan approval ke klaim biaya. Idempoten — hanya klaim
+/// Menerapkan keputusan approval ke klaim biaya. Idempoten — hanya klaim
 /// berstatus `PENDING` yang berubah, jadi worker boleh mengulang event.
 pub async fn apply_approval_decision(
     state: &AppState,

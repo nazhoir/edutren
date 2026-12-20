@@ -1,4 +1,4 @@
-//! Unit runtime gabungan (T-293): satu proses untuk beberapa modul dengan
+//! Unit runtime gabungan: satu proses untuk beberapa modul dengan
 //! tingkat kepercayaan sama. Daftar layanan dibaca dari `EDUTREN_MODULE_SERVICES`
 //! (dipisah koma), mis. `mod-accounting,mod-invoicing,mod-expenses`.
 

@@ -10,19 +10,23 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca (T-222c): baris semester mahasiswa/orang pada ruang kerja itu, agar
+/// Port baca: baris semester mahasiswa/orang pada ruang kerja itu, agar
 /// `mod-academic` tidak membaca `pt_student_semesters` langsung.
 pub async fn portal_semester_rows<'e, E>(
     executor: E,
     scope_type: &str,
     scope_id: Uuid,
     person_id: Uuid,
+    cursor: Option<Uuid>,
+    limit: i64,
 ) -> Result<Vec<Value>, AppError>
 where
     E: sqlx::PgExecutor<'e>,
@@ -35,22 +39,28 @@ where
                 OR t.person_id IN (
                     SELECT student_person_id FROM core_guardianships
                     WHERE guardian_person_id = $3))
-         ORDER BY t.semester_no DESC LIMIT 200",
+           AND ($4::uuid IS NULL OR (t.semester_no, t.id) < (
+                SELECT semester_no, id FROM m_academic.pt_student_semesters WHERE id = $4))
+         ORDER BY t.semester_no DESC, t.id DESC LIMIT $5",
     )
     .bind(scope_type)
     .bind(scope_id)
     .bind(person_id)
+    .bind(cursor)
+    .bind(limit + 1)
     .fetch_all(executor)
     .await?)
 }
 
-/// Port baca (T-222c): baris KRS milik daftar siswa pada ruang kerja itu, agar
+/// Port baca: baris KRS milik daftar siswa pada ruang kerja itu, agar
 /// `mod-academic` tidak membaca `pt_krs_entries` langsung.
 pub async fn portal_krs_rows<'e, E>(
     executor: E,
     scope_type: &str,
     scope_id: Uuid,
     student_ids: &[Uuid],
+    cursor: Option<Uuid>,
+    limit: i64,
 ) -> Result<Vec<Value>, AppError>
 where
     E: sqlx::PgExecutor<'e>,
@@ -60,16 +70,20 @@ where
          FROM m_academic.pt_krs_entries k
          WHERE k.scope_type = $1 AND k.scope_id = $2
            AND k.student_id = ANY($3)
-         ORDER BY k.semester DESC LIMIT 100",
+           AND ($4::uuid IS NULL OR (k.semester, k.id) < (
+                SELECT semester, id FROM m_academic.pt_krs_entries WHERE id = $4))
+         ORDER BY k.semester DESC, k.id DESC LIMIT $5",
     )
     .bind(scope_type)
     .bind(scope_id)
     .bind(student_ids)
+    .bind(cursor)
+    .bind(limit + 1)
     .fetch_all(executor)
     .await?)
 }
 
-/// Port baca (T-222c): judul dan pemilik (student_id) tugas akhir pada ruang
+/// Port baca: judul dan pemilik (student_id) tugas akhir pada ruang
 /// kerja itu; `None` bila tidak ada. Modul lain tidak membaca `pt_theses`.
 pub async fn thesis_source<'e, E>(
     executor: E,
@@ -115,68 +129,11 @@ pub fn router() -> Router<AppState> {
         .route("/kkn/logs", get(list_kkn_logs).post(create_kkn_log))
 }
 
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-EDU-01"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn allowed<'a>(value: &str, list: &[&'a str], field: &'static str) -> Result<&'a str, AppError> {
-    let normalized = value.trim().to_ascii_uppercase();
-    list.iter()
-        .copied()
-        .find(|item| *item == normalized)
-        .ok_or_else(|| invalid(field, "PT_VALUE_INVALID", "Nilai tidak dikenal.", value))
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "PT_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
-}
-
 fn optional_text(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 async fn require(
@@ -188,7 +145,7 @@ async fn require(
     code: &'static str,
     message: &'static str,
 ) -> Result<(), AppError> {
-    if in_scope(state, table, id, scope_type, scope_id).await? {
+    if in_scope(&state.pool, table, id, scope_type, scope_id).await? {
         return Ok(());
     }
     Err(AppError::not_found(code, message))
@@ -213,23 +170,30 @@ pub struct FacultyRow {
 pub async fn list_faculties(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<FacultyRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<FacultyRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, FacultyRow>(
         r#"
         SELECT id, name, code, dean_employee_id, created_at
         FROM m_academic.pt_faculties
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY name LIMIT 100
+        AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_academic.pt_faculties WHERE id = $3))
+        ORDER BY name, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_faculty(
@@ -242,6 +206,7 @@ pub async fn create_faculty(
         invalid(
             "name",
             "PT_NAME_INVALID",
+            Some("FR-EDU-01"),
             "Nama fakultas wajib diisi, maksimal 160 karakter.",
             &req.name,
         )
@@ -252,6 +217,7 @@ pub async fn create_faculty(
             invalid(
                 "code",
                 "PT_CODE_INVALID",
+                Some("FR-EDU-01"),
                 "Kode fakultas wajib diisi, maksimal 20 karakter.",
                 &req.code,
             )
@@ -293,9 +259,11 @@ pub async fn create_faculty(
         ));
     }
     let row = sqlx::query_as::<_, FacultyRow>(
-        "SELECT id, name, code, dean_employee_id, created_at FROM m_academic.pt_faculties WHERE id = $1",
+        "SELECT id, name, code, dean_employee_id, created_at FROM m_academic.pt_faculties WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -332,25 +300,32 @@ pub async fn list_programs(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<FacultyQuery>,
-) -> Result<Json<ApiResponse<Vec<ProgramRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ProgramRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ProgramRow>(
         r#"
         SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
         FROM m_academic.pt_study_programs
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR faculty_id = $3)
-        ORDER BY name LIMIT 200
+        AND ($4::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_academic.pt_study_programs WHERE id = $4))
+        ORDER BY name, id LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(query.faculty_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_program(
@@ -363,6 +338,7 @@ pub async fn create_program(
         invalid(
             "name",
             "PT_NAME_INVALID",
+            Some("FR-EDU-01"),
             "Nama prodi wajib diisi, maksimal 160 karakter.",
             &req.name,
         )
@@ -373,6 +349,7 @@ pub async fn create_program(
             invalid(
                 "code",
                 "PT_CODE_INVALID",
+                Some("FR-EDU-01"),
                 "Kode prodi wajib diisi, maksimal 20 karakter.",
                 &req.code,
             )
@@ -381,6 +358,9 @@ pub async fn create_program(
         &req.level,
         &["D3", "D4", "S1", "PROFESI", "S2", "S3", "MAHAD_ALY"],
         "level",
+        "PT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
@@ -435,10 +415,12 @@ pub async fn create_program(
     let row = sqlx::query_as::<_, ProgramRow>(
         r#"
         SELECT id, faculty_id, name, code, level, accreditation, head_employee_id, created_at
-        FROM m_academic.pt_study_programs WHERE id = $1
+        FROM m_academic.pt_study_programs WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -467,25 +449,32 @@ pub async fn list_concentrations(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<ProgramQuery>,
-) -> Result<Json<ApiResponse<Vec<ConcentrationRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ConcentrationRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ConcentrationRow>(
         r#"
         SELECT id, study_program_id, name, created_at
         FROM m_academic.pt_concentrations
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR study_program_id = $3)
-        ORDER BY name LIMIT 200
+        AND ($4::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_academic.pt_concentrations WHERE id = $4))
+        ORDER BY name, id LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(query.study_program_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_concentration(
@@ -498,6 +487,7 @@ pub async fn create_concentration(
         invalid(
             "name",
             "PT_NAME_INVALID",
+            Some("FR-EDU-01"),
             "Nama peminatan wajib diisi, maksimal 160 karakter.",
             &req.name,
         )
@@ -536,9 +526,11 @@ pub async fn create_concentration(
         ));
     }
     let row = sqlx::query_as::<_, ConcentrationRow>(
-        "SELECT id, study_program_id, name, created_at FROM m_academic.pt_concentrations WHERE id = $1",
+        "SELECT id, study_program_id, name, created_at FROM m_academic.pt_concentrations WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -586,23 +578,30 @@ pub struct StudentSemesterRow {
 pub async fn list_student_semesters(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<StudentSemesterRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<StudentSemesterRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, StudentSemesterRow>(
         r#"
         SELECT id, student_id, period_id, semester_no, ips::float8 AS ips, ipk::float8 AS ipk,
                credits_taken, credits_total, status, created_at
         FROM m_academic.pt_student_semesters
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY semester_no DESC LIMIT 500
+        AND ($3::uuid IS NULL OR (semester_no, id) < (SELECT semester_no, id FROM m_academic.pt_student_semesters WHERE id = $3))
+        ORDER BY semester_no DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -622,23 +621,30 @@ pub struct GradeRow {
 pub async fn list_grades(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<GradeRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<GradeRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, GradeRow>(
         r#"
         SELECT id, krs_item_id, student_id, course_id, numeric_score::float8 AS numeric_score,
                letter_grade, grade_point::float8 AS grade_point, status, created_at
         FROM m_academic.pt_grades
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 1000
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_grades WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -651,25 +657,32 @@ pub async fn list_krs(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<KrsQuery>,
-) -> Result<Json<ApiResponse<Vec<KrsRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<KrsRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
            AND ($4::uuid IS NULL OR period_id = $4)
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_krs_entries WHERE id = $5))
+        ORDER BY created_at DESC, id DESC LIMIT $6"
     );
     let rows = sqlx::query_as::<_, KrsRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.student_id)
         .bind(query.period_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_krs(
@@ -682,6 +695,7 @@ pub async fn create_krs(
         return Err(invalid(
             "semester",
             "PT_KRS_INVALID",
+            Some("FR-EDU-01"),
             "Semester 1-14 dan total SKS 1-30.",
             "krs",
         ));
@@ -748,9 +762,13 @@ pub async fn create_krs(
             "KRS mahasiswa untuk periode itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1");
+    let sql = format!(
+        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, KrsRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -772,6 +790,9 @@ pub async fn set_krs_status(
         &req.status,
         &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
         "status",
+        "PT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
@@ -790,9 +811,13 @@ pub async fn set_krs_status(
             "KRS tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1");
+    let sql = format!(
+        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, KrsRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -827,25 +852,32 @@ pub async fn list_bap(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<ScheduleQuery>,
-) -> Result<Json<ApiResponse<Vec<BapRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BapRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, BapRow>(
         r#"
         SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
         FROM m_academic.pt_bap_logs
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR schedule_id = $3)
-        ORDER BY held_on DESC LIMIT 300
+        AND ($4::uuid IS NULL OR (held_on, id) < (SELECT held_on, id FROM m_academic.pt_bap_logs WHERE id = $4))
+        ORDER BY held_on DESC, id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(query.schedule_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_bap(
@@ -854,11 +886,12 @@ pub async fn create_bap(
     Json(req): Json<CreateBapRequest>,
 ) -> Result<Json<ApiResponse<BapRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let held_on = parse_date(&req.held_on, "held_on")?;
+    let held_on = parse_date(&req.held_on, "held_on", "PT_DATE_INVALID", None)?;
     let topic = clean_text(&req.topic, 300).ok_or_else(|| {
         invalid(
             "topic",
             "PT_TOPIC_INVALID",
+            Some("FR-EDU-01"),
             "Topik perkuliahan wajib diisi, maksimal 300 karakter.",
             &req.topic,
         )
@@ -907,10 +940,12 @@ pub async fn create_bap(
     let row = sqlx::query_as::<_, BapRow>(
         r#"
         SELECT id, schedule_id, held_on, topic, attendance_summary, signed_document_key, created_at
-        FROM m_academic.pt_bap_logs WHERE id = $1
+        FROM m_academic.pt_bap_logs WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -946,23 +981,30 @@ pub async fn list_mbkm(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<StudentQuery>,
-) -> Result<Json<ApiResponse<Vec<MbkmRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<MbkmRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $4))
+        ORDER BY created_at DESC, id DESC LIMIT $5"
     );
     let rows = sqlx::query_as::<_, MbkmRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.student_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_mbkm(
@@ -975,6 +1017,7 @@ pub async fn create_mbkm(
         invalid(
             "activity",
             "PT_ACTIVITY_INVALID",
+            Some("FR-EDU-01"),
             "Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter.",
             &req.activity,
         )
@@ -983,6 +1026,7 @@ pub async fn create_mbkm(
         return Err(invalid(
             "sks",
             "PT_SKS_INVALID",
+            Some("FR-EDU-01"),
             "SKS konversi harus 1-30.",
             &req.sks.to_string(),
         ));
@@ -1015,10 +1059,13 @@ pub async fn create_mbkm(
     .bind(optional_text(req.evidence_key.as_deref()))
     .execute(&state.pool)
     .await?;
-    let sql =
-        format!("SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1");
+    let sql = format!(
+        "SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, MbkmRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1031,7 +1078,14 @@ pub async fn set_mbkm_status(
     Json(req): Json<StatusRequest>,
 ) -> Result<Json<ApiResponse<MbkmRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(&req.status, &["PROPOSED", "APPROVED", "REJECTED"], "status")?;
+    let status = allowed(
+        &req.status,
+        &["PROPOSED", "APPROVED", "REJECTED"],
+        "status",
+        "PT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if status == "APPROVED" {
         let evidence: Option<String> = sqlx::query_scalar(
@@ -1068,10 +1122,13 @@ pub async fn set_mbkm_status(
             "Konversi MBKM tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql =
-        format!("SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1");
+    let sql = format!(
+        "SELECT {MBKM_COLUMNS} FROM m_academic.pt_mbkm_rpl_conversions WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, MbkmRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1103,21 +1160,28 @@ const THESIS_COLUMNS: &str =
 pub async fn list_theses(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ThesisRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ThesisRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200"
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_theses WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, ThesisRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_thesis(
@@ -1130,6 +1194,7 @@ pub async fn create_thesis(
         invalid(
             "title",
             "PT_TITLE_INVALID",
+            Some("FR-EDU-01"),
             "Judul tugas akhir wajib diisi, maksimal 300 karakter.",
             &req.title,
         )
@@ -1192,9 +1257,13 @@ pub async fn create_thesis(
             "Mahasiswa itu sudah punya tugas akhir.",
         ));
     }
-    let sql = format!("SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1");
+    let sql = format!(
+        "SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, ThesisRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1211,6 +1280,9 @@ pub async fn set_thesis_stage(
         &req.status,
         &["PROPOSAL", "SEMINAR", "DEFENSE", "REVISION", "GRADUATED"],
         "status",
+        "PT_VALUE_INVALID",
+        None,
+        "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let decided_on = (stage == "GRADUATED").then(|| Utc::now().date_naive());
@@ -1231,9 +1303,13 @@ pub async fn set_thesis_stage(
             "Tugas akhir tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    let sql = format!("SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1");
+    let sql = format!(
+        "SELECT {THESIS_COLUMNS} FROM m_academic.pt_theses WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, ThesisRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1265,21 +1341,28 @@ const YUDISIUM_COLUMNS: &str =
 pub async fn list_yudisium(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<YudisiumRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<YudisiumRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {YUDISIUM_COLUMNS} FROM m_academic.pt_yudisium_graduations
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY graduated_on DESC LIMIT 300"
+         AND ($3::uuid IS NULL OR (graduated_on, id) < (SELECT graduated_on, id FROM m_academic.pt_yudisium_graduations WHERE id = $3))
+        ORDER BY graduated_on DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, YudisiumRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_yudisium(
@@ -1292,11 +1375,12 @@ pub async fn create_yudisium(
         return Err(invalid(
             "gpa",
             "PT_GPA_INVALID",
+            Some("FR-EDU-01"),
             "IPK harus 0-4.",
             &req.gpa.to_string(),
         ));
     }
-    let graduated_on = parse_date(&req.graduated_on, "graduated_on")?;
+    let graduated_on = parse_date(&req.graduated_on, "graduated_on", "PT_DATE_INVALID", None)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require(
         &state,
@@ -1359,10 +1443,13 @@ pub async fn create_yudisium(
             "Mahasiswa itu sudah diyudisium.",
         ));
     }
-    let sql =
-        format!("SELECT {YUDISIUM_COLUMNS} FROM m_academic.pt_yudisium_graduations WHERE id = $1");
+    let sql = format!(
+        "SELECT {YUDISIUM_COLUMNS} FROM m_academic.pt_yudisium_graduations WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, YudisiumRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1387,23 +1474,30 @@ pub struct BatchRow {
 pub async fn list_batches(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BatchRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BatchRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, BatchRow>(
         r#"
         SELECT id, name, starts_on, ends_on, created_at
         FROM m_academic.pt_kkn_batches
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY starts_on DESC LIMIT 100
+        AND ($3::uuid IS NULL OR (starts_on, id) < (SELECT starts_on, id FROM m_academic.pt_kkn_batches WHERE id = $3))
+        ORDER BY starts_on DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_batch(
@@ -1416,16 +1510,18 @@ pub async fn create_batch(
         invalid(
             "name",
             "PT_NAME_INVALID",
+            Some("FR-EDU-01"),
             "Nama batch KKN wajib diisi, maksimal 160 karakter.",
             &req.name,
         )
     })?;
-    let starts_on = parse_date(&req.starts_on, "starts_on")?;
-    let ends_on = parse_date(&req.ends_on, "ends_on")?;
+    let starts_on = parse_date(&req.starts_on, "starts_on", "PT_DATE_INVALID", None)?;
+    let ends_on = parse_date(&req.ends_on, "ends_on", "PT_DATE_INVALID", None)?;
     if ends_on < starts_on {
         return Err(invalid(
             "ends_on",
             "PT_RANGE_INVALID",
+            Some("FR-EDU-01"),
             "ends_on harus setelah starts_on.",
             &req.ends_on,
         ));
@@ -1447,9 +1543,11 @@ pub async fn create_batch(
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, BatchRow>(
-        "SELECT id, name, starts_on, ends_on, created_at FROM m_academic.pt_kkn_batches WHERE id = $1",
+        "SELECT id, name, starts_on, ends_on, created_at FROM m_academic.pt_kkn_batches WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1480,25 +1578,32 @@ pub async fn list_groups(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<BatchQuery>,
-) -> Result<Json<ApiResponse<Vec<GroupRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<GroupRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, GroupRow>(
         r#"
         SELECT id, batch_id, village, dpl_employee_id, created_at
         FROM m_academic.pt_kkn_groups
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR batch_id = $3)
-        ORDER BY village LIMIT 200
+        AND ($4::uuid IS NULL OR (village, id) > (SELECT village, id FROM m_academic.pt_kkn_groups WHERE id = $4))
+        ORDER BY village, id LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(query.batch_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_group(
@@ -1511,6 +1616,7 @@ pub async fn create_group(
         invalid(
             "village",
             "PT_VILLAGE_INVALID",
+            Some("FR-EDU-01"),
             "Desa posko wajib diisi, maksimal 160 karakter.",
             &req.village,
         )
@@ -1562,9 +1668,11 @@ pub async fn create_group(
         ));
     }
     let row = sqlx::query_as::<_, GroupRow>(
-        "SELECT id, batch_id, village, dpl_employee_id, created_at FROM m_academic.pt_kkn_groups WHERE id = $1",
+        "SELECT id, batch_id, village, dpl_employee_id, created_at FROM m_academic.pt_kkn_groups WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1610,6 +1718,7 @@ fn coordinate(
         Some(v) => Err(invalid(
             field,
             "PT_COORDINATE_INVALID",
+            Some("FR-EDU-01"),
             "Koordinat di luar batas.",
             &v.to_string(),
         )),
@@ -1620,23 +1729,30 @@ pub async fn list_kkn_logs(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(query): Query<GroupQuery>,
-) -> Result<Json<ApiResponse<Vec<KknLogRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<KknLogRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {KKN_COLUMNS} FROM m_academic.pt_kkn_daily_logs
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR group_id = $3)
-         ORDER BY log_date DESC LIMIT 300"
+         AND ($4::uuid IS NULL OR (log_date, id) < (SELECT log_date, id FROM m_academic.pt_kkn_daily_logs WHERE id = $4))
+        ORDER BY log_date DESC, id DESC LIMIT $5"
     );
     let rows = sqlx::query_as::<_, KknLogRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(query.group_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_kkn_log(
@@ -1645,11 +1761,12 @@ pub async fn create_kkn_log(
     Json(req): Json<CreateKknLogRequest>,
 ) -> Result<Json<ApiResponse<KknLogRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let log_date = parse_date(&req.log_date, "log_date")?;
+    let log_date = parse_date(&req.log_date, "log_date", "PT_DATE_INVALID", None)?;
     let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
         invalid(
             "activity",
             "PT_ACTIVITY_INVALID",
+            Some("FR-EDU-01"),
             "Aktivitas harian wajib diisi.",
             &req.activity,
         )
@@ -1694,9 +1811,13 @@ pub async fn create_kkn_log(
             "Log posko untuk tanggal itu sudah ada.",
         ));
     }
-    let sql = format!("SELECT {KKN_COLUMNS} FROM m_academic.pt_kkn_daily_logs WHERE id = $1");
+    let sql = format!(
+        "SELECT {KKN_COLUMNS} FROM m_academic.pt_kkn_daily_logs WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, KknLogRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -1718,9 +1839,27 @@ mod tests {
     #[test]
     fn normalizes_program_levels() {
         assert_eq!(
-            allowed("s1", &["D3", "D4", "S1", "S2", "S3"], "level").unwrap(),
+            allowed(
+                "s1",
+                &["D3", "D4", "S1", "S2", "S3"],
+                "level",
+                "PT_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .unwrap(),
             "S1"
         );
-        assert!(allowed("SMA", &["D3", "D4", "S1", "S2", "S3"], "level").is_err());
+        assert!(
+            allowed(
+                "SMA",
+                &["D3", "D4", "S1", "S2", "S3"],
+                "level",
+                "PT_VALUE_INVALID",
+                None,
+                "Nilai tidak dikenal."
+            )
+            .is_err()
+        );
     }
 }

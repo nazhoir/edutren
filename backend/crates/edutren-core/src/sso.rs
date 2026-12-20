@@ -1,4 +1,4 @@
-//! Penyedia OIDC `sso` (T-240) dan klien per domain (T-241).
+//! Penyedia OIDC `sso` dan klien per domain.
 //!
 //! Cakupan sengaja sempit: Authorization Code + PKCE (S256/plain), discovery,
 //! JWKS, token, userinfo, dan logout back-channel. Tanpa SAML/LDAP/refresh
@@ -95,7 +95,7 @@ pub struct CreateClientRequest {
     pub redirect_uris: Vec<String>,
     #[serde(default)]
     pub post_logout_redirect_uris: Vec<String>,
-    /// Klien publik (aplikasi mobile, T-243): tanpa `client_secret`, wajib PKCE S256.
+    /// Klien publik (aplikasi mobile): tanpa `client_secret`, wajib PKCE S256.
     #[serde(default)]
     pub public_client: Option<bool>,
 }
@@ -110,7 +110,7 @@ pub struct AuthorizeQuery {
     pub code_challenge: String,
     pub code_challenge_method: Option<String>,
     pub nonce: Option<String>,
-    /// `query` = balas 302 ke `redirect_uri` (klien OIDC/browser, T-243).
+    /// `query` = balas 302 ke `redirect_uri` (klien OIDC/browser).
     /// Kosong = balasan JSON untuk frontend yang memanggil dengan Bearer.
     pub response_mode: Option<String>,
 }
@@ -185,9 +185,9 @@ pub fn public_router() -> Router<AppState> {
         .route("/jwks", get(jwks))
         .route("/token", post(token))
         .route("/userinfo", get(userinfo))
-        // T-243: kode SSO ditukar menjadi sesi platform untuk aplikasi mobile.
+        // Kode SSO ditukar menjadi sesi platform untuk aplikasi mobile.
         .route("/session", post(exchange_session))
-        // T-242: login lewat IdP eksternal (Google/Microsoft).
+        // Login lewat IdP eksternal (Google/Microsoft).
         .route("/upstreams", get(upstream_providers))
         .route("/upstreams/redeem", post(redeem_login_ticket))
         .route("/upstream/{provider}/start", get(upstream_start))
@@ -269,7 +269,7 @@ pub fn generate_signing_key() -> Result<(String, String), AppError> {
     Ok((hex::encode(pkcs8.as_ref()), kid))
 }
 
-/// T-270: JWS compact untuk manifest layar mobile, kunci penanda tangan yang
+/// JWS compact untuk manifest layar mobile, kunci penanda tangan yang
 /// sama dengan IdP. `None` bila `EDUTREN_SSO_SIGNING_KEY` belum diatur.
 pub fn sign_jws(
     config: &crate::config::AppConfig,
@@ -555,7 +555,7 @@ pub async fn create_client(
     })))
 }
 
-/// T-241: setiap binding domain terverifikasi otomatis menjadi klien OIDC.
+/// Setiap binding domain terverifikasi otomatis menjadi klien OIDC.
 /// Dipanggil di dalam transaksi tenant milik `domains` sehingga domain baru
 /// langsung dapat memakai SSO tanpa pendaftaran manual.
 pub async fn ensure_client_for_binding(
@@ -713,7 +713,7 @@ pub async fn authorize(
     let mut tx =
         crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // Satu sesi aktif per (pengguna, ruang kerja) dipakai ulang lintas domain,
-    // sehingga logout di satu domain mematikan token domain lain (T-241).
+    // sehingga logout di satu domain mematikan token domain lain.
     let existing: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM core_sso_sessions
          WHERE user_id = $1 AND scope_type = $2 AND scope_id = $3
@@ -878,7 +878,7 @@ async fn authenticate_client(
                 ));
             }
         }
-        // Klien publik (aplikasi mobile, T-243): PKCE S256 satu-satunya bukti.
+        // Klien publik (aplikasi mobile): PKCE S256 satu-satunya bukti.
         None if secret.is_empty() => {}
         None => {
             return Err(AppError::unauthorized(
@@ -993,7 +993,7 @@ pub async fn token(
 ) -> Result<Json<ApiResponse<TokenResponseDto>>, AppError> {
     if payload.grant_type != "authorization_code" {
         // shortcut: hanya Authorization Code yang didukung; tambahkan refresh_token
-        // saat klien mobile butuh sesi panjang tanpa login ulang (T-241/T-243).
+        // saat klien mobile butuh sesi panjang tanpa login ulang.
         return Err(AppError::bad_request(
             "SSO_GRANT_UNSUPPORTED",
             "grant_type yang didukung: authorization_code.",
@@ -1101,7 +1101,7 @@ pub struct SessionExchangeRequest {
     pub code_verifier: String,
 }
 
-/// T-243: aplikasi mobile menukar kode SSO (PKCE S256) menjadi sesi platform
+/// Aplikasi mobile menukar kode SSO (PKCE S256) menjadi sesi platform
 /// biasa — access token 15 menit + refresh token 30 hari — sehingga API modul
 /// tetap memakai token platform, bukan token `aud` modul.
 #[utoipa::path(
@@ -1174,7 +1174,7 @@ pub struct AccessClaims {
 }
 
 /// Verifikasi tanda tangan + `aud`. Modul memanggil ini dengan `client_id`-nya
-/// sendiri sehingga token modul A tidak berlaku di modul B (T-240).
+/// sendiri sehingga token modul A tidak berlaku di modul B.
 pub fn verify_access_token(
     config: &crate::config::AppConfig,
     token: &str,
@@ -1360,7 +1360,7 @@ pub async fn logout(
     })))
 }
 
-// ------------------------------------------------ IdP eksternal (T-242)
+// ------------------------------------------------ IdP eksternal
 
 /// Masa berlaku `state` OAuth upstream dan tiket login sekali pakai.
 const UPSTREAM_STATE_TTL_SECS: i64 = 600;

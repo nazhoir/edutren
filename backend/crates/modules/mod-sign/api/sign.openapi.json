@@ -26,7 +26,7 @@
     }
   ],
   "paths": {
-    "/api/v1/public/sign/verify/{id}": {
+    "/api/v1/public/verify/{id}": {
       "get": {
         "operationId": "get_sign_public_verify",
         "summary": "public verify",
@@ -50,7 +50,7 @@
         }
       }
     },
-    "/api/v1/public/sign/verify/{id}/check-file": {
+    "/api/v1/public/verify/{id}/check-file": {
       "post": {
         "operationId": "post_sign_public_check_file",
         "summary": "public check file",

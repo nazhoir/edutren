@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -133,6 +132,206 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Kursus & Pelatihan"
+          },
+          "route": "/modules/courses",
+          "order": 0,
+          "icon": "award"
+        },
+        {
+          "id": "papan",
+          "label": {
+            "id": "Papan angkatan"
+          },
+          "route": "/modules/courses/board",
+          "order": 1,
+          "permission": "courses.read"
+        },
+        {
+          "id": "program",
+          "label": {
+            "id": "Program kursus"
+          },
+          "route": "/modules/courses/programs",
+          "order": 2,
+          "permission": "courses.read"
+        },
+        {
+          "id": "unit-kompetensi",
+          "label": {
+            "id": "Unit kompetensi"
+          },
+          "route": "/modules/courses/competency-units",
+          "order": 3,
+          "permission": "courses.read"
+        },
+        {
+          "id": "angkatan",
+          "label": {
+            "id": "Angkatan / gelombang"
+          },
+          "route": "/modules/courses/cohorts",
+          "order": 4,
+          "permission": "courses.read"
+        },
+        {
+          "id": "peserta",
+          "label": {
+            "id": "Pendaftaran peserta"
+          },
+          "route": "/modules/courses/participants",
+          "order": 5,
+          "permission": "courses.read"
+        },
+        {
+          "id": "sesi",
+          "label": {
+            "id": "Sesi & jurnal"
+          },
+          "route": "/modules/courses/sessions",
+          "order": 6,
+          "permission": "courses.read"
+        },
+        {
+          "id": "penilaian",
+          "label": {
+            "id": "Penilaian & uji kompetensi"
+          },
+          "route": "/modules/courses/assessments",
+          "order": 8,
+          "permission": "courses.read"
+        },
+        {
+          "id": "rekap-kompetensi",
+          "label": {
+            "id": "Rekap kompetensi"
+          },
+          "route": "/modules/courses/competency-summary",
+          "order": 9,
+          "permission": "courses.read"
+        },
+        {
+          "id": "sertifikat",
+          "label": {
+            "id": "Sertifikat"
+          },
+          "route": "/modules/courses/certificates",
+          "order": 10,
+          "permission": "courses.read"
+        },
+        {
+          "id": "penyaluran",
+          "label": {
+            "id": "Penyaluran kerja"
+          },
+          "route": "/modules/courses/placement",
+          "order": 11,
+          "permission": "courses.read"
+        },
+        {
+          "id": "evaluasi",
+          "label": {
+            "id": "Evaluasi instruktur"
+          },
+          "route": "/modules/courses/evaluations",
+          "order": 12,
+          "permission": "courses.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "papan",
+          "type": "list",
+          "route": "/modules/courses/board",
+          "entity": "crs_batches",
+          "permission": "courses.read"
+        },
+        {
+          "id": "program",
+          "type": "list",
+          "route": "/modules/courses/programs",
+          "entity": "crs_programs",
+          "permission": "courses.read"
+        },
+        {
+          "id": "unit-kompetensi",
+          "type": "list",
+          "route": "/modules/courses/competency-units",
+          "entity": "crs_competency_units",
+          "permission": "courses.read"
+        },
+        {
+          "id": "angkatan",
+          "type": "list",
+          "route": "/modules/courses/cohorts",
+          "entity": "crs_batches",
+          "permission": "courses.read"
+        },
+        {
+          "id": "peserta",
+          "type": "list",
+          "route": "/modules/courses/participants",
+          "entity": "crs_enrollments",
+          "permission": "courses.read"
+        },
+        {
+          "id": "sesi",
+          "type": "list",
+          "route": "/modules/courses/sessions",
+          "entity": "crs_sessions",
+          "permission": "courses.read"
+        },
+        {
+          "id": "presensi",
+          "type": "list",
+          "route": "/modules/courses/attendance",
+          "entity": "crs_session_attendance",
+          "permission": "courses.read"
+        },
+        {
+          "id": "penilaian",
+          "type": "list",
+          "route": "/modules/courses/assessments",
+          "entity": "crs_assessments",
+          "permission": "courses.read"
+        },
+        {
+          "id": "rekap-kompetensi",
+          "type": "list",
+          "route": "/modules/courses/competency-summary",
+          "entity": "crs_assessments",
+          "permission": "courses.read"
+        },
+        {
+          "id": "sertifikat",
+          "type": "list",
+          "route": "/modules/courses/certificates",
+          "entity": "crs_certificates",
+          "permission": "courses.read"
+        },
+        {
+          "id": "penyaluran",
+          "type": "list",
+          "route": "/modules/courses/placement",
+          "entity": "crs_placements",
+          "permission": "courses.read"
+        },
+        {
+          "id": "evaluasi",
+          "type": "list",
+          "route": "/modules/courses/evaluations",
+          "entity": "crs_ratings",
+          "permission": "courses.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

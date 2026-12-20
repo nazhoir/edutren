@@ -2,6 +2,8 @@
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
 
+mod common;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -24,6 +26,7 @@ fn auth(scope_id: Uuid, role: &str, ctx: Option<ContextScopeType>) -> AuthContex
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some(role.to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -64,10 +67,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -216,7 +216,12 @@ async fn report_period_crud_filter_status_pdf() {
     filter.semester = Some("GANJIL".to_string());
     let filtered = tenant::scope(
         t,
-        mod_academic::list_report_periods(State(state.clone()), teacher.clone(), Query(filter)),
+        mod_academic::list_report_periods(
+            State(state.clone()),
+            teacher.clone(),
+            Query(filter),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("daftar terfilter");
@@ -234,7 +239,12 @@ async fn report_period_crud_filter_status_pdf() {
     filter.q = Some("Kenaikan".to_string());
     let searched = tenant::scope(
         t,
-        mod_academic::list_report_periods(State(state.clone()), teacher.clone(), Query(filter)),
+        mod_academic::list_report_periods(
+            State(state.clone()),
+            teacher.clone(),
+            Query(filter),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("cari");
@@ -293,6 +303,7 @@ async fn report_period_crud_filter_status_pdf() {
             State(state.clone()),
             teacher.clone(),
             Query(empty_filter()),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
         ),
     )
     .await
@@ -347,7 +358,12 @@ async fn report_period_validation_and_tenant_scope() {
     let humas = auth(scope, "HUMAS", None);
     let denied = tenant::scope(
         t,
-        mod_academic::list_report_periods(State(state.clone()), humas, Query(empty_filter())),
+        mod_academic::list_report_periods(
+            State(state.clone()),
+            humas,
+            Query(empty_filter()),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await;
     assert!(err_code(&denied).contains("PERMISSION_DENIED"));
@@ -355,7 +371,12 @@ async fn report_period_validation_and_tenant_scope() {
     // Tidak ada baris dari percobaan lintas tenant.
     let rows = tenant::scope(
         t,
-        mod_academic::list_report_periods(State(state.clone()), teacher, Query(empty_filter())),
+        mod_academic::list_report_periods(
+            State(state.clone()),
+            teacher,
+            Query(empty_filter()),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
+        ),
     )
     .await
     .expect("daftar");

@@ -1,5 +1,5 @@
-//! Domain aplikasi: pengikatan per target (T-230), resolver Host (T-231), dan
-//! verifikasi domain kustom + TLS terdaftar (T-232).
+//! Domain aplikasi: pengikatan per target, resolver Host, dan
+//! verifikasi domain kustom + TLS terdaftar.
 use std::collections::HashMap;
 
 use axum::{
@@ -171,7 +171,7 @@ pub struct HostContextQuery {
     pub path: String,
 }
 
-/// Merek per domain (T-234): nama tampilan dan warna aksen milik ruang kerja
+/// Merek per domain: nama tampilan dan warna aksen milik ruang kerja
 /// pemilik Host. Dipakai halaman masuk dan shell sebelum sesi dimuat.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct HostBrandDto {
@@ -181,13 +181,24 @@ pub struct HostBrandDto {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HostContextDto {
-    /// `WORKSPACE`, `GROUP`, atau `MODULE`; null bila Host tidak terikat domain (T-233).
+    /// `WORKSPACE`, `GROUP`, atau `MODULE`; null bila Host tidak terikat domain.
     pub target_type: Option<String>,
     pub target_code: Option<String>,
     pub path_prefix: Option<String>,
     /// Modul yang tampil di menu domain ini; kosong = tidak membatasi.
     pub modules: Vec<String>,
     pub brand: Option<HostBrandDto>,
+    /// Nama ruang kerja pemilik Host untuk kepala halaman publik.
+    #[serde(default)]
+    pub workspace_name: Option<String>,
+    /// Modul aktif yang punya halaman publik (`website`, `students`, `repository`,
+    /// `journal`, `sign`); menu situs publik hanya menampilkan yang ada di sini.
+    #[serde(default)]
+    pub public_modules: Vec<String>,
+    /// Lembaga tujuan pendaftaran PPDB/PMB mandiri: hanya terisi bila Host milik
+    /// lembaga dan modul `students` aktif.
+    #[serde(default)]
+    pub admission_institution_id: Option<Uuid>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -202,7 +213,7 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Endpoint internal reverse proxy (on-demand TLS): hanya hostname terverifikasi
-/// yang dijawab 200 (T-232).
+/// yang dijawab 200.
 pub fn internal_router() -> Router<AppState> {
     Router::new()
         .route("/domain-ask", get(domain_ask))
@@ -231,7 +242,7 @@ pub struct HostBinding {
     pub parent_foundation: Option<Uuid>,
 }
 
-/// T-231: token hanya berlaku pada ruang kerja milik binding Host. Konteks
+/// Token hanya berlaku pada ruang kerja milik binding Host. Konteks
 /// yayasan induk boleh membuka domain lembaganya; lembaga lain ditolak.
 impl HostBinding {
     pub fn permits(
@@ -286,7 +297,7 @@ fn normalize_host(input: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// T-230/T-231: cari target untuk `Host` + path. Path terpanjang menang, lalu
+/// Cari target untuk `Host` + path. Path terpanjang menang, lalu
 /// target paling spesifik (MODULE > GROUP > WORKSPACE). Hanya binding VERIFIED
 /// yang dilayani. Query melewati RLS karena dipakai justru untuk menolak token
 /// ruang kerja lain (harus melihat binding tenant lain).
@@ -334,7 +345,7 @@ pub async fn lookup(
 }
 
 /// Versi ber-cache untuk middleware; TTL 5 detik membatasi keterlambatan
-/// perubahan binding di instance lain (kriteria T-231).
+/// perubahan binding di instance lain.
 pub async fn resolve(
     state: &AppState,
     host: &str,
@@ -428,7 +439,7 @@ pub async fn public_cookie_domain(
     Ok(Json(ApiResponse::new(CookieDomainDto { cookie_domain })))
 }
 
-/// T-233: modul yang tampil di menu untuk satu binding Host — modul tunggal,
+/// Modul yang tampil di menu untuk satu binding Host — modul tunggal,
 /// anggota grup modul, atau (untuk domain ruang kerja) tanpa batas.
 pub async fn host_modules(pool: &PgPool, binding: &HostBinding) -> Result<Vec<String>, AppError> {
     Ok(
@@ -448,7 +459,7 @@ pub async fn host_modules(pool: &PgPool, binding: &HostBinding) -> Result<Vec<St
     )
 }
 
-/// T-233/T-234: konteks Host untuk shell web — batas modul pada domain
+/// Konteks Host untuk shell web — batas modul pada domain
 /// modul/grup, dan merek ruang kerja. Hanya petunjuk tampilan; otorisasi tetap
 /// dari token dan middleware `HOST_CONTEXT_MISMATCH`.
 #[utoipa::path(
@@ -477,6 +488,9 @@ pub async fn host_context(
         path_prefix: None,
         modules: Vec::new(),
         brand: None,
+        workspace_name: None,
+        public_modules: Vec::new(),
+        admission_institution_id: None,
     });
     if host.is_empty() || host.len() > 253 {
         return Ok(Json(unresolvable));
@@ -485,25 +499,64 @@ pub async fn host_context(
         return Ok(Json(unresolvable));
     };
     let modules = host_modules(&state.pool, &binding).await?;
+    // Konteks host berjalan tanpa token: pembacaan merek memakai transaksi sistem (F1.04).
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let brand = sqlx::query_as::<_, (String, String)>(
         "SELECT app_display_name, primary_color_hex FROM core_mobile_brand_configs
          WHERE scope_type = $1 AND scope_id = $2",
     )
     .bind(&binding.scope_type)
     .bind(binding.scope_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *sys_tx)
     .await?
     .map(|(display_name, primary_color)| HostBrandDto {
         display_name,
         primary_color,
     });
+    let tenant = crate::public_site::scope_type_of(&binding.scope_type).map(|scope_type| {
+        crate::public_site::PublicTenant {
+            scope_type,
+            scope_id: binding.scope_id,
+        }
+    });
+    let (workspace_name, public_modules) = match tenant {
+        Some(tenant) => (
+            workspace_name(&state.pool, tenant).await?,
+            crate::public_site::public_modules(&state, tenant).await?,
+        ),
+        None => (None, Vec::new()),
+    };
+    let admission_institution_id = tenant
+        .filter(|tenant| tenant.scope_type == ScopeType::Institution)
+        .filter(|_| public_modules.iter().any(|code| code == "students"))
+        .map(|tenant| tenant.scope_id);
     Ok(Json(ApiResponse::new(HostContextDto {
         target_type: Some(binding.target_type),
         target_code: binding.target_code,
         path_prefix: Some(binding.path_prefix),
         modules,
         brand,
+        workspace_name,
+        public_modules,
+        admission_institution_id,
     })))
+}
+
+async fn workspace_name(
+    pool: &PgPool,
+    tenant: crate::public_site::PublicTenant,
+) -> Result<Option<String>, AppError> {
+    let sql = match tenant.scope_type {
+        ScopeType::Foundation => "SELECT name FROM core_foundations WHERE id = $1",
+        ScopeType::Institution => "SELECT name FROM core_institutions WHERE id = $1",
+    };
+    let mut tx = crate::db::begin_system_tx(pool).await?;
+    let name: Option<String> = sqlx::query_scalar(sql)
+        .bind(tenant.scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(name)
 }
 
 #[utoipa::path(
@@ -683,6 +736,8 @@ pub async fn update_domain_settings(
     }
 
     let hostnames: Vec<String> = hosts.iter().map(|(_, _, host)| host.clone()).collect();
+    // Konflik dengan ruang kerja lain hanya terlihat lewat transaksi sistem (RLS).
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let conflict: Option<String> = sqlx::query_scalar(
         "SELECT hostname FROM core_domain_bindings \
          WHERE hostname = ANY($1) AND NOT (scope_type = $2 AND scope_id = $3) LIMIT 1",
@@ -690,8 +745,9 @@ pub async fn update_domain_settings(
     .bind(&hostnames)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *sys_tx)
     .await?;
+    sys_tx.commit().await?;
     if let Some(hostname) = conflict {
         return Err(AppError::conflict(
             "DOMAIN_ALREADY_USED",
@@ -701,7 +757,7 @@ pub async fn update_domain_settings(
     }
 
     let mut tx = state.pool.begin().await?;
-    // Binding kustom (T-232) tidak ikut terhapus saat pola subdomain diubah.
+    // Binding kustom tidak ikut terhapus saat pola subdomain diubah.
     sqlx::query(
         "DELETE FROM core_domain_bindings
          WHERE scope_type = $1 AND scope_id = $2 AND kind = 'PLATFORM_SUBDOMAIN'",
@@ -771,8 +827,8 @@ pub async fn list_bindings(
     )))
 }
 
-/// T-230: tambah hostname kustom untuk satu target. Binding kustom mulai
-/// `PENDING` dan baru dilayani setelah verifikasi DNS (T-232).
+/// Tambah hostname kustom untuk satu target. Binding kustom mulai
+/// `PENDING` dan baru dilayani setelah verifikasi DNS.
 #[utoipa::path(
     post,
     path = "/api/v1/domains/bindings",
@@ -845,14 +901,18 @@ pub async fn create_binding(
 
     let hostname = normalize_domain(&payload.hostname)?;
     let path_prefix = normalize_path(&payload.path_prefix)?;
+    // Hostname unik di seluruh instalasi: pemeriksaan lintas ruang kerja lewat transaksi
+    // sistem (di bawah RLS konteks tenant hanya melihat binding miliknya sendiri).
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM core_domain_bindings
                        WHERE hostname = $1 AND path_prefix = $2)",
     )
     .bind(&hostname)
     .bind(&path_prefix)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *sys_tx)
     .await?;
+    sys_tx.commit().await?;
     if taken {
         return Err(AppError::conflict(
             "DOMAIN_ALREADY_USED",
@@ -893,7 +953,7 @@ pub async fn create_binding(
     .bind(&token)
     .execute(&mut *tx)
     .await?;
-    // T-241: domain baru langsung menjadi klien OIDC pada transaksi yang sama.
+    // Domain baru langsung menjadi klien OIDC pada transaksi yang sama.
     crate::sso::ensure_client_for_binding(
         &mut tx,
         scope_type.as_str(),
@@ -930,7 +990,7 @@ pub async fn create_binding(
     Ok(Json(ApiResponse::new(BindingDto::from(row))))
 }
 
-/// T-232: periksa DNS lalu tandai VERIFIED/FAILED. Hanya hostname VERIFIED yang
+/// Periksa DNS lalu tandai VERIFIED/FAILED. Hanya hostname VERIFIED yang
 /// dilayani resolver dan `domain-ask`.
 #[utoipa::path(
     post,
@@ -1013,7 +1073,7 @@ pub async fn verify_binding(
     })))
 }
 
-/// T-232: reverse proxy (Caddy `on_demand_tls.ask`) hanya boleh menerbitkan
+/// Reverse proxy (Caddy `on_demand_tls.ask`) hanya boleh menerbitkan
 /// sertifikat untuk hostname terdaftar dan terverifikasi.
 #[utoipa::path(
     get,
@@ -1036,7 +1096,7 @@ pub async fn domain_ask(
     Ok(Json(ApiResponse::new(DomainAskDto { allowed })))
 }
 
-/// T-232: reverse proxy melaporkan hasil penerbitan sertifikat ke
+/// Reverse proxy melaporkan hasil penerbitan sertifikat ke
 /// `core_domain_bindings.tls_status`. Dilindungi kunci bersama
 /// `EDUTREN_PROXY_SECRET`; kosong = callback mati (403).
 #[utoipa::path(
@@ -1149,7 +1209,7 @@ fn secret_matches(presented: &str, expected: &str) -> bool {
             == 0
 }
 
-/// T-232: hanya hostname terverifikasi yang boleh mendapat sertifikat.
+/// Hanya hostname terverifikasi yang boleh mendapat sertifikat.
 pub async fn tls_allowed(pool: &PgPool, host: &str) -> Result<bool, AppError> {
     let host = normalize_host(host);
     if host.is_empty() || host.len() > 253 {
@@ -1253,7 +1313,7 @@ fn validate_label(label: &str) -> Result<(), AppError> {
     }
 }
 
-/// T-232: TXT `_edutren-verify.<host>` bernilai token, atau CNAME
+/// TXT `_edutren-verify.<host>` bernilai token, atau CNAME
 /// `_edutren-verify.<host>` menuju `<token>.<tujuan>`.
 fn txt_matches(records: &[String], token: &str) -> bool {
     records.iter().any(|value| {

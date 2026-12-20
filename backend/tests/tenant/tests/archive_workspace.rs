@@ -1,6 +1,8 @@
-//! T-225/T-214: arsip NDJSON, hapus permanen, dan pemulihan data modul per
+//! Arsip NDJSON, hapus permanen, dan pemulihan data modul per
 //! ruang kerja. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
 //! tidak tersedia.
+
+mod common;
 
 use edutren_core::archive;
 use edutren_core::db::create_pg_pool;
@@ -8,6 +10,15 @@ use edutren_core::registry::ScopeType;
 use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+/// Konteks lembaga pemilik data: handler arsip berjalan di bawah `tenant_scope` admin.
+fn inst(scope: Uuid) -> TenantContext {
+    TenantContext {
+        foundation_id: None,
+        institution_id: Some(scope),
+        bypass: false,
+    }
+}
 
 fn bypass() -> TenantContext {
     TenantContext {
@@ -25,10 +36,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -87,9 +95,12 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
     let scope = workspace(&pool, 2).await;
     let other = workspace(&pool, 1).await;
 
-    let export = archive::export(&pool, ScopeType::Institution, scope, "students")
-        .await
-        .expect("ekspor modul students");
+    let export = tenant::scope(
+        inst(scope),
+        archive::export(&pool, ScopeType::Institution, scope, "students"),
+    )
+    .await
+    .expect("ekspor modul students");
     let students = export
         .manifest
         .tables
@@ -105,9 +116,12 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
             .starts_with("{\"format\":\"edutren-archive/1\"")
     );
 
-    let deleted = archive::purge(&pool, ScopeType::Institution, scope, "students")
-        .await
-        .expect("hapus permanen");
+    let deleted = tenant::scope(
+        inst(scope),
+        archive::purge(&pool, ScopeType::Institution, scope, "students"),
+    )
+    .await
+    .expect("hapus permanen");
     let removed: i64 = deleted
         .iter()
         .filter(|(table, _)| table == "mod_students")
@@ -121,7 +135,7 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
         "ruang kerja lain tidak tersentuh"
     );
 
-    let report = archive::import(&pool, &export.ndjson)
+    let report = tenant::scope(inst(scope), archive::import(&pool, &export.ndjson))
         .await
         .expect("impor arsip");
     assert_eq!(
@@ -135,9 +149,12 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
     assert_eq!(student_count(&pool, scope).await, 2);
 
     // Isi tabel identik dengan arsip: hash per tabel sama.
-    let restored = archive::export(&pool, ScopeType::Institution, scope, "students")
-        .await
-        .expect("ekspor ulang");
+    let restored = tenant::scope(
+        inst(scope),
+        archive::export(&pool, ScopeType::Institution, scope, "students"),
+    )
+    .await
+    .expect("ekspor ulang");
     for digest in &export.manifest.tables {
         let after = restored
             .manifest
@@ -150,7 +167,7 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
     }
 
     // Impor ulang tidak menggandakan data.
-    let again = archive::import(&pool, &export.ndjson)
+    let again = tenant::scope(inst(scope), archive::import(&pool, &export.ndjson))
         .await
         .expect("impor ulang");
     assert!(
@@ -167,9 +184,12 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
     };
     let scope = workspace(&pool, 1).await;
     let other = workspace(&pool, 0).await;
-    let export = archive::export(&pool, ScopeType::Institution, scope, "students")
-        .await
-        .expect("ekspor");
+    let export = tenant::scope(
+        inst(scope),
+        archive::export(&pool, ScopeType::Institution, scope, "students"),
+    )
+    .await
+    .expect("ekspor");
 
     // Manifest diubah ke ruang kerja lain: baris tetap milik ruang kerja asal.
     let mut lines = export.ndjson.lines();
@@ -178,7 +198,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .expect("manifest")
         .replace(&scope.to_string(), &other.to_string());
     let forged = format!("{manifest}\n{}\n", lines.collect::<Vec<_>>().join("\n"));
-    let error = archive::import(&pool, &forged)
+    let error = tenant::scope(inst(scope), archive::import(&pool, &forged))
         .await
         .expect_err("ruang kerja lain harus ditolak");
     assert!(
@@ -193,7 +213,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         "\"full_name\":\"Diubah\"",
         1,
     );
-    let error = archive::import(&pool, &ndjson)
+    let error = tenant::scope(inst(scope), archive::import(&pool, &ndjson))
         .await
         .expect_err("checksum berubah harus ditolak");
     assert!(
@@ -209,9 +229,12 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         .next()
         .expect("manifest")
         .replace("edutren-archive/1", "edutren-archive/2");
-    let error = archive::import(&pool, &format!("{manifest}\n"))
-        .await
-        .expect_err("format asing ditolak");
+    let error = tenant::scope(
+        inst(scope),
+        archive::import(&pool, &format!("{manifest}\n")),
+    )
+    .await
+    .expect_err("format asing ditolak");
     assert!(
         matches!(error, edutren_shared::AppError::BadRequest { code, .. }
         if code == "ARCHIVE_FORMAT_UNSUPPORTED"),
@@ -219,9 +242,12 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
     );
 
     // Modul tak dikenal tidak diekspor dan tidak menghapus apa pun.
-    let error = archive::export(&pool, ScopeType::Institution, scope, "tidak_ada")
-        .await
-        .expect_err("modul asing ditolak");
+    let error = tenant::scope(
+        inst(scope),
+        archive::export(&pool, ScopeType::Institution, scope, "tidak_ada"),
+    )
+    .await
+    .expect_err("modul asing ditolak");
     assert!(
         matches!(error, edutren_shared::AppError::NotFound { code, .. }
         if code == "MODULE_UNKNOWN")

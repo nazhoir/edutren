@@ -172,7 +172,7 @@ pub async fn update_placements(
         let service = validate_service(&runtime, &entry.service)?;
         let base = normalize_base(entry.base_url.as_deref())?;
         let runner = resolve_runner(entry.runner.as_deref(), base.is_some())?;
-        // T-297: runner harus cocok dengan tingkat kepercayaan modul layanan;
+        // Runner harus cocok dengan tingkat kepercayaan modul layanan;
         // modul tingkat 2 tidak boleh dijalankan sebagai proses lokal.
         for module_id in runtime.modules_for_service(service) {
             if let Some(manifest) = catalog.iter().find(|manifest| manifest.id == module_id) {

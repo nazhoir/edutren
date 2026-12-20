@@ -1,12 +1,19 @@
-//! ACT-06: format penomoran bertoken per yayasan/lembaga (`core_number_formats`).
-
+//! ACT-06 / K-51: format penomoran bertoken per yayasan/lembaga (`core_number_formats`).
+//!
+//! Satu sumber kebenaran penomoran:
+//! - Subjek = jenis dokumen utama (`LETTER`, `INVOICE`, `JOURNAL`, `POS_SALE`, …).
+//! - `kind` = jenis di dalam subjek (mis. `LETTER` + `UNDANGAN`), K-51. Format
+//!   `(subject, kind)` berlaku di atas format bawaan subjek (`kind = NULL`).
+//! - Penerbitan nomor: `edutren_shared::numbering::next_number` (memakai `core_sequences`
+//!   dan `next_value`), dirender oleh fungsi yang sama dengan pratinjau.
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, patch, post},
 };
-use chrono::{Datelike, Utc};
-use edutren_shared::{ApiResponse, AppError};
+
+use edutren_shared::numbering::{self, PatternContext, SUBJECTS, normalize_kind, subject_for_key};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
@@ -18,23 +25,25 @@ use crate::{
     state::AppState,
 };
 
-const ROMAN: [&str; 12] = [
-    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
-];
+const RESET_PERIODS: [&str; 3] = ["NEVER", "YEARLY", "MONTHLY"];
 
-const VALID_SUBJECTS: [&str; 6] = [
-    "FOUNDATION_PERSON",
-    "STUDENT",
-    "EMPLOYEE",
-    "LETTER",
-    "CERTIFICATE",
-    "TRANSFER",
-];
+/// Render pola nomor bertoken tanpa menaikkan urutan (sama dengan penerbitan).
+pub fn render_pattern(
+    pattern: &str,
+    seq: i32,
+    padding: usize,
+    classification: Option<&str>,
+    prodi_code: Option<&str>,
+    program: Option<&str>,
+) -> String {
+    numbering::render_pattern(pattern, seq, padding, classification, prodi_code, program)
+}
 
 #[derive(Debug, Serialize)]
 pub struct NumberFormatDto {
     pub id: Uuid,
     pub subject: String,
+    pub kind: Option<String>,
     pub pattern: String,
     pub reset_period: String,
     pub padding: i16,
@@ -45,6 +54,9 @@ pub struct NumberFormatDto {
 #[derive(Debug, Deserialize)]
 pub struct UpsertNumberFormatRequest {
     pub subject: String,
+    /// Jenis dokumen di dalam subjek (mis. `UNDANGAN` untuk `LETTER`). Kosong = bawaan subjek.
+    #[serde(default)]
+    pub kind: Option<String>,
     pub pattern: String,
     pub reset_period: Option<String>,
     pub padding: Option<i16>,
@@ -67,71 +79,96 @@ pub struct PreviewResponse {
     pub preview: String,
 }
 
-/// Render pola nomor bertoken tanpa menaikkan urutan.
-pub fn render_pattern(
-    pattern: &str,
-    seq: i32,
-    padding: usize,
-    classification: Option<&str>,
-    prodi_code: Option<&str>,
-    program: Option<&str>,
-) -> String {
-    let now = Utc::now();
-    let year = now.year();
-    let yy = format!("{:02}", year % 100);
-    let hijri = year - 578; // perkiraan tahun Hijriah untuk penomoran cepat
-    let month_roman = ROMAN[(now.month() as usize).saturating_sub(1).min(11)];
+#[derive(Debug, Default, Deserialize)]
+pub struct FormatQuery {
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+}
 
-    let mut out = pattern
-        .replace("{TAHUN_MASUK}", &year.to_string())
-        .replace("{TAHUN_HIJRIAH}", &hijri.to_string())
-        .replace("{TAHUN}", &year.to_string())
-        .replace("{YY}", &yy)
-        .replace("{BULAN_ROMAWI}", month_roman)
-        .replace("{KLASIFIKASI}", classification.unwrap_or("PP.03"))
-        .replace("{KODE_PRODI}", prodi_code.unwrap_or("101"))
-        .replace("{PROGRAM}", program.unwrap_or("UMUM"));
-
-    // Tangani token {SEQ:n}
-    while let Some(start) = out.find("{SEQ:") {
-        if let Some(end_rel) = out[start..].find('}') {
-            let end = start + end_rel;
-            let width = out[start + 5..end]
-                .parse::<usize>()
-                .unwrap_or(padding)
-                .clamp(1, 10);
-            let formatted = format!("{seq:0width$}");
-            out.replace_range(start..=end, &formatted);
-        } else {
-            break;
+/// Token nomor urut yang dikenali: `{SEQ}`, `{SEQ:n}`, `{SEQn}` (sama dengan
+/// `render_pattern_at` dan validasi UI `patternProblem`).
+fn has_sequence_token(pattern: &str) -> bool {
+    let mut rest = pattern;
+    while let Some(pos) = rest.find("{SEQ") {
+        let tail = &rest[pos + 4..];
+        if tail.starts_with('}') {
+            return true;
         }
+        if let Some(digits) = tail.strip_prefix(':') {
+            let len = digits.bytes().take_while(u8::is_ascii_digit).count();
+            if len > 0 && digits[len..].starts_with('}') {
+                return true;
+            }
+        }
+        let len = tail.bytes().take_while(u8::is_ascii_digit).count();
+        if len > 0 && tail[len..].starts_with('}') {
+            return true;
+        }
+        rest = tail;
     }
-    let default_seq = format!("{seq:0width$}", width = padding.clamp(1, 10));
-    out.replace("{SEQ}", &default_seq)
+    false
+}
+
+fn validate_pattern(raw: &str) -> Result<String, AppError> {
+    let pattern = raw.trim().to_string();
+    if pattern.is_empty() || pattern.len() > 120 {
+        return Err(AppError::bad_request(
+            "INVALID_PATTERN",
+            "Pola penomoran wajib 1–120 karakter.",
+        ));
+    }
+    if !has_sequence_token(&pattern) {
+        return Err(AppError::bad_request(
+            "INVALID_PATTERN",
+            "Pola wajib memuat {SEQ}, {SEQ:n}, atau {SEQn} agar setiap nomor unik.",
+        ));
+    }
+    Ok(pattern)
+}
+
+fn validate_reset(raw: Option<&str>, fallback: &str) -> Result<String, AppError> {
+    let value = raw.unwrap_or(fallback).trim().to_ascii_uppercase();
+    if !RESET_PERIODS.contains(&value.as_str()) {
+        return Err(AppError::bad_request(
+            "INVALID_RESET_PERIOD",
+            "Periode reset harus NEVER, YEARLY, atau MONTHLY.",
+        ));
+    }
+    Ok(value)
 }
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_formats).post(upsert_format))
         .route("/preview", post(preview_format))
-        .route("/{id}", patch(update_format))
+        .route("/{id}", patch(update_format).delete(delete_format))
 }
 
 async fn list_formats(
     State(state): State<AppState>,
     auth: AuthContext,
+    Query(query): Query<FormatQuery>,
 ) -> Result<Json<ApiResponse<Vec<NumberFormatDto>>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query(
-        "SELECT id, subject, pattern, reset_period, padding, next_value, description
+        "SELECT id, subject, kind, pattern, reset_period, padding, next_value, description
          FROM core_number_formats
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY subject",
+           AND ($3::text IS NULL OR subject = $3)
+         ORDER BY subject, kind NULLS FIRST",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(
+        query
+            .subject
+            .as_deref()
+            .map(|s| s.trim().to_ascii_uppercase()),
+    )
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -141,6 +178,7 @@ async fn list_formats(
         .map(|r| NumberFormatDto {
             id: r.get("id"),
             subject: r.get("subject"),
+            kind: r.get("kind"),
             pattern: r.get("pattern"),
             reset_period: r.get("reset_period"),
             padding: r.get("padding"),
@@ -151,6 +189,19 @@ async fn list_formats(
     Ok(Json(ApiResponse::new(items)))
 }
 
+fn dto(r: &sqlx::postgres::PgRow) -> NumberFormatDto {
+    NumberFormatDto {
+        id: r.get("id"),
+        subject: r.get("subject"),
+        kind: r.get("kind"),
+        pattern: r.get("pattern"),
+        reset_period: r.get("reset_period"),
+        padding: r.get("padding"),
+        next_value: r.get("next_value"),
+        description: r.get("description"),
+    }
+}
+
 async fn upsert_format(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -158,23 +209,23 @@ async fn upsert_format(
 ) -> Result<Json<ApiResponse<NumberFormatDto>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
     let subject = req.subject.trim().to_ascii_uppercase();
-    if !VALID_SUBJECTS.contains(&subject.as_str()) {
+    if !SUBJECTS.contains(&subject.as_str()) {
         return Err(AppError::bad_request(
             "INVALID_SUBJECT",
             "Jenis penomoran tidak dikenali.",
         ));
     }
-    let pattern = req.pattern.trim().to_string();
-    if pattern.is_empty() || pattern.len() > 120 {
+    let kind = normalize_kind(req.kind.as_deref());
+    if let Some(value) = &kind
+        && (value.len() > 40 || value.contains(' '))
+    {
         return Err(AppError::bad_request(
-            "INVALID_PATTERN",
-            "Pola penomoran wajib 1–120 karakter.",
+            "INVALID_KIND",
+            "Jenis dokumen maksimal 40 karakter tanpa spasi.",
         ));
     }
-    let reset_period = req
-        .reset_period
-        .unwrap_or_else(|| "YEARLY".into())
-        .to_ascii_uppercase();
+    let pattern = validate_pattern(&req.pattern)?;
+    let reset_period = validate_reset(req.reset_period.as_deref(), "YEARLY")?;
     let padding = req.padding.unwrap_or(4).clamp(1, 10);
     let next_value = req.next_value.unwrap_or(1).max(1);
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -183,21 +234,22 @@ async fn upsert_format(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let r = sqlx::query(
         "INSERT INTO core_number_formats
-            (id, scope_type, scope_id, subject, pattern, reset_period, padding, next_value, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         ON CONFLICT (scope_id, subject) DO UPDATE SET
+            (id, scope_type, scope_id, subject, kind, pattern, reset_period, padding, next_value, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (scope_id, subject, COALESCE(kind, '')) DO UPDATE SET
             pattern = EXCLUDED.pattern,
             reset_period = EXCLUDED.reset_period,
             padding = EXCLUDED.padding,
             next_value = EXCLUDED.next_value,
             description = EXCLUDED.description,
             updated_at = NOW()
-         RETURNING id, subject, pattern, reset_period, padding, next_value, description",
+         RETURNING id, subject, kind, pattern, reset_period, padding, next_value, description",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(&subject)
+    .bind(&kind)
     .bind(&pattern)
     .bind(&reset_period)
     .bind(padding)
@@ -206,16 +258,7 @@ async fn upsert_format(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-
-    Ok(Json(ApiResponse::new(NumberFormatDto {
-        id: r.get("id"),
-        subject: r.get("subject"),
-        pattern: r.get("pattern"),
-        reset_period: r.get("reset_period"),
-        padding: r.get("padding"),
-        next_value: r.get("next_value"),
-        description: r.get("description"),
-    })))
+    Ok(Json(ApiResponse::new(dto(&r))))
 }
 
 async fn update_format(
@@ -226,6 +269,11 @@ async fn update_format(
 ) -> Result<Json<ApiResponse<NumberFormatDto>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let pattern = validate_pattern(&req.pattern)?;
+    let reset_period = match req.reset_period.as_deref() {
+        Some(raw) => Some(validate_reset(Some(raw), "YEARLY")?),
+        None => None,
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let r = sqlx::query(
         "UPDATE core_number_formats SET
@@ -236,12 +284,12 @@ async fn update_format(
             description = COALESCE($5, description),
             updated_at = NOW()
          WHERE id = $6 AND scope_type = $7 AND scope_id = $8
-         RETURNING id, subject, pattern, reset_period, padding, next_value, description",
+         RETURNING id, subject, kind, pattern, reset_period, padding, next_value, description",
     )
-    .bind(req.pattern.trim())
-    .bind(req.reset_period.as_deref())
-    .bind(req.padding)
-    .bind(req.next_value)
+    .bind(&pattern)
+    .bind(reset_period.as_deref())
+    .bind(req.padding.map(|p| p.clamp(1, 10)))
+    .bind(req.next_value.map(|v| v.max(1)))
     .bind(req.description.as_deref())
     .bind(id)
     .bind(scope_type.as_str())
@@ -250,16 +298,46 @@ async fn update_format(
     .await?
     .ok_or_else(|| AppError::not_found("NOT_FOUND", "Format penomoran tidak ditemukan."))?;
     tx.commit().await?;
+    Ok(Json(ApiResponse::new(dto(&r))))
+}
 
-    Ok(Json(ApiResponse::new(NumberFormatDto {
-        id: r.get("id"),
-        subject: r.get("subject"),
-        pattern: r.get("pattern"),
-        reset_period: r.get("reset_period"),
-        padding: r.get("padding"),
-        next_value: r.get("next_value"),
-        description: r.get("description"),
-    })))
+async fn delete_format(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query(
+        "DELETE FROM core_number_formats WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         RETURNING subject, kind",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Format penomoran tidak ditemukan."))?;
+    let subject: String = row.get("subject");
+    let kind: Option<String> = row.get("kind");
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_number_formats",
+            entity_id: id,
+            action: "NUMBER_FORMAT_DELETED",
+            before_state: None,
+            after_state: Some(serde_json::json!({"subject": subject, "kind": kind})),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({"deleted": true}))))
 }
 
 async fn preview_format(
@@ -278,9 +356,37 @@ async fn preview_format(
     Ok(Json(ApiResponse::new(PreviewResponse { preview })))
 }
 
+/// Terbitkan nomor berikutnya untuk subjek (+ jenis dokumen) di scope aktif.
+/// Dipakai modul yang butuh nomor di luar `SequenceNumberEngine`.
+pub async fn issue_number(
+    tx: &mut sqlx::PgConnection,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    subject: &str,
+    kind: Option<&str>,
+) -> Result<String, AppError> {
+    let subject = subject.trim().to_ascii_uppercase();
+    let resolved_subject = if SUBJECTS.contains(&subject.as_str()) {
+        subject
+    } else {
+        subject_for_key(&subject.to_ascii_lowercase()).to_string()
+    };
+    let kind = normalize_kind(kind);
+    numbering::next_number_with_kind(
+        &mut *tx,
+        scope_id,
+        foundation_id,
+        &resolved_subject,
+        kind.as_deref(),
+        &PatternContext::default(),
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{Datelike, TimeZone};
 
     #[test]
     fn renders_seq_and_tokens() {
@@ -293,5 +399,31 @@ mod tests {
             None,
         );
         assert!(out.starts_with("007/PP.03/SMAAH/"));
+        assert!(out.ends_with(&format!("{}", chrono::Utc::now().year())));
+    }
+
+    #[test]
+    fn preview_and_issue_share_renderer() {
+        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 5, 0, 0, 0).unwrap();
+        let pattern = "INV/{TAHUN}/{BULAN}/{SEQ:5}";
+        let previewed =
+            numbering::render_pattern_at(pattern, 42, 4, &PatternContext::default(), now);
+        assert_eq!(previewed, "INV/2026/03/00042");
+        assert!(matches!(
+            validate_pattern("  "),
+            Err(AppError::BadRequest {
+                code: "INVALID_PATTERN",
+                ..
+            })
+        ));
+        assert!(matches!(
+            validate_reset(Some("weekly"), "YEARLY"),
+            Err(AppError::BadRequest {
+                code: "INVALID_RESET_PERIOD",
+                ..
+            })
+        ));
+        assert_eq!(validate_reset(None, "YEARLY").unwrap(), "YEARLY");
+        assert_eq!(normalize_kind(Some(" undangan ")), Some("UNDANGAN".into()));
     }
 }

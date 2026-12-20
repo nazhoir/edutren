@@ -15,7 +15,6 @@
   "category": "operations",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -102,6 +101,71 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Aset & Pemeliharaan"
+          },
+          "route": "/modules/assets",
+          "order": 0,
+          "icon": "building"
+        },
+        {
+          "id": "aset",
+          "label": {
+            "id": "Daftar aset"
+          },
+          "route": "/modules/assets/assets",
+          "order": 1,
+          "permission": "assets.asset_manage"
+        },
+        {
+          "id": "tiket",
+          "label": {
+            "id": "Tiket pemeliharaan"
+          },
+          "route": "/modules/assets/tickets",
+          "order": 2,
+          "permission": "assets.asset_manage"
+        },
+        {
+          "id": "peminjaman",
+          "label": {
+            "id": "Peminjaman aset"
+          },
+          "route": "/modules/assets/loans",
+          "order": 3,
+          "permission": "assets.asset_manage"
+        }
+      ],
+      "pages": [
+        {
+          "id": "aset",
+          "type": "list",
+          "route": "/modules/assets/assets",
+          "entity": "mod_assets",
+          "permission": "assets.asset_manage"
+        },
+        {
+          "id": "tiket",
+          "type": "list",
+          "route": "/modules/assets/tickets",
+          "entity": "mod_asset_tickets",
+          "permission": "assets.asset_manage"
+        },
+        {
+          "id": "peminjaman",
+          "type": "list",
+          "route": "/modules/assets/loans",
+          "entity": "mod_asset_loans",
+          "permission": "assets.asset_manage"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

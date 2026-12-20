@@ -76,7 +76,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-time-off",
     "mod-wallet",
     "mod-website",
-    "mod-federation",
+    "mod-evote",
 ];
 
 pub const MODULE_ROUTES: &[ModuleRoute] = &[
@@ -134,6 +134,7 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
         ModuleCode::StudentAffairs,
         false,
     ),
+    route("evote", "mod-evote", ModuleCode::Evote, false),
     route("industry", "mod-industry", ModuleCode::Industry, false),
     route("library", "mod-library", ModuleCode::Library, false),
     route("boarding", "mod-boarding", ModuleCode::Boarding, false),
@@ -155,18 +156,15 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     route("journal", "mod-journal", ModuleCode::Journal, false),
     route("qa", "mod-qa", ModuleCode::QualityAssurance, false),
     route("lppm", "mod-qa", ModuleCode::LppmActivities, false),
-    route(
-        "federation",
-        "mod-federation",
-        ModuleCode::Federation,
-        false,
-    ),
     // Modul PT memakai guard modul akademik karena tabelnya bergantung pada
     // akademik; tidak ada ModuleCode tersendiri untuk prefix ini.
     route("higher_ed", "mod-higher-ed", ModuleCode::Academic, false),
     public("websites", "mod-website"),
     public("repository", "mod-repository"),
-    public("federation", "mod-federation"),
+    // Verifikasi dokumen bertanda tangan dari QR (`/verify/{id}`), tanpa login.
+    public("verify", "mod-sign"),
+    // Halaman publik `/journals` (Fase 4 audit navigasi).
+    public("journals", "mod-journal"),
 ];
 
 /// Modul yang dilayani sebuah layanan (satu binary bisa memuat beberapa modul).

@@ -1,12 +1,14 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{clean_text, in_scope, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -49,59 +51,18 @@ pub async fn portal_placements(
     .await
 }
 
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        "IND_INVALID",
-        Some("FR-EDU-11"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
-        .map_err(|_| invalid(field, "Tanggal harus berformat YYYY-MM-DD.", value))
-}
-
 fn to_f64(value: Option<f64>, field: &'static str) -> Result<Option<String>, AppError> {
     match value {
         None => Ok(None),
         Some(v) if !v.is_finite() || !(-180.0..=180.0).contains(&v) => Err(invalid(
             field,
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Nilai harus angka derajat yang valid.",
             &v.to_string(),
         )),
         Some(v) => Ok(Some(v.to_string())),
     }
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,23 +88,30 @@ pub struct PartnerRow {
 pub async fn list_partners(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PartnerRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PartnerRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, PartnerRow>(
         r#"
         SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
         FROM m_industry.ind_partners_dudi
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY name LIMIT 300
+        AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_industry.ind_partners_dudi WHERE id = $3))
+        ORDER BY name, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_partner(
@@ -155,6 +123,8 @@ pub async fn create_partner(
     let name = clean_text(&req.name, 120).ok_or_else(|| {
         invalid(
             "name",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Nama mitra wajib diisi, maksimal 120 karakter.",
             &req.name,
         )
@@ -165,7 +135,7 @@ pub async fn create_partner(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(value) => Some(parse_date(value, "mou_signed_on")?),
+        Some(value) => Some(parse_date(value, "mou_signed_on", "IND_INVALID", None)?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -213,10 +183,12 @@ pub async fn create_partner(
     let row = sqlx::query_as::<_, PartnerRow>(
         r#"
         SELECT id, name, sector, mou_number, mou_signed_on, mou_document_key, created_at
-        FROM m_industry.ind_partners_dudi WHERE id = $1
+        FROM m_industry.ind_partners_dudi WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -246,23 +218,30 @@ pub struct PlacementRow {
 pub async fn list_placements(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PlacementRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<PlacementRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, PlacementRow>(
         r#"
         SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
         FROM m_industry.ind_pkl_placements
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY starts_on DESC LIMIT 300
+        AND ($3::uuid IS NULL OR (starts_on, id) < (SELECT starts_on, id FROM m_industry.ind_pkl_placements WHERE id = $3))
+        ORDER BY starts_on DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_placement(
@@ -271,11 +250,13 @@ pub async fn create_placement(
     Json(req): Json<CreatePlacementRequest>,
 ) -> Result<Json<ApiResponse<PlacementRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let starts_on = parse_date(&req.starts_on, "starts_on")?;
-    let ends_on = parse_date(&req.ends_on, "ends_on")?;
+    let starts_on = parse_date(&req.starts_on, "starts_on", "IND_INVALID", None)?;
+    let ends_on = parse_date(&req.ends_on, "ends_on", "IND_INVALID", None)?;
     if ends_on < starts_on {
         return Err(invalid(
             "ends_on",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "ends_on harus setelah starts_on.",
             &req.ends_on,
         ));
@@ -283,13 +264,15 @@ pub async fn create_placement(
     let mentor_name = clean_text(&req.mentor_name, 120).ok_or_else(|| {
         invalid(
             "mentor_name",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Nama pembimbing wajib diisi, maksimal 120 karakter.",
             &req.mentor_name,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_industry.ind_partners_dudi",
         req.partner_id,
         scope_type.as_str(),
@@ -302,7 +285,7 @@ pub async fn create_placement(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
@@ -350,10 +333,12 @@ pub async fn create_placement(
     let row = sqlx::query_as::<_, PlacementRow>(
         r#"
         SELECT id, partner_id, student_id, starts_on, ends_on, mentor_name, status, created_at
-        FROM m_industry.ind_pkl_placements WHERE id = $1
+        FROM m_industry.ind_pkl_placements WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -390,22 +375,29 @@ pub async fn list_journals(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(placement_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<JournalRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<JournalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals
          WHERE placement_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY journal_date DESC LIMIT 200"
+         AND ($4::uuid IS NULL OR (journal_date, id) < (SELECT journal_date, id FROM m_industry.ind_pkl_daily_journals WHERE id = $4))
+        ORDER BY journal_date DESC, id DESC LIMIT $5"
     );
     let rows = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(placement_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_journal(
@@ -415,10 +407,12 @@ pub async fn create_journal(
     Json(req): Json<CreateJournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let journal_date = parse_date(&req.journal_date, "journal_date")?;
+    let journal_date = parse_date(&req.journal_date, "journal_date", "IND_INVALID", None)?;
     let activity = clean_text(&req.activity, 4000).ok_or_else(|| {
         invalid(
             "activity",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Aktivitas wajib diisi, maksimal 4000 karakter.",
             &req.activity,
         )
@@ -427,7 +421,7 @@ pub async fn create_journal(
     let longitude = to_f64(req.longitude, "longitude")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_industry.ind_pkl_placements",
         placement_id,
         scope_type.as_str(),
@@ -474,10 +468,13 @@ pub async fn create_journal(
             "Jurnal untuk tanggal itu sudah ada.",
         ));
     }
-    let sql =
-        format!("SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1");
+    let sql = format!(
+        "SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -498,6 +495,8 @@ pub async fn validate_journal(
     let token = clean_text(&req.validation_token, 16).ok_or_else(|| {
         invalid(
             "validation_token",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Token validasi wajib diisi.",
             &req.validation_token,
         )
@@ -524,10 +523,13 @@ pub async fn validate_journal(
             "Token salah, jurnal tidak ditemukan, atau sudah divalidasi.",
         ));
     }
-    let sql =
-        format!("SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1");
+    let sql = format!(
+        "SELECT {JOURNAL_COLUMNS} FROM m_industry.ind_pkl_daily_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, JournalRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&state.pool)
         .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -555,23 +557,30 @@ pub struct JobRow {
 pub async fn list_jobs(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<JobRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<JobRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, JobRow>(
         r#"
         SELECT id, title, company, description, closes_on, status, created_at
         FROM m_industry.ind_bkk_jobs
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_industry.ind_bkk_jobs WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_job(
@@ -583,6 +592,8 @@ pub async fn create_job(
     let title = clean_text(&req.title, 120).ok_or_else(|| {
         invalid(
             "title",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Judul lowongan wajib diisi, maksimal 120 karakter.",
             &req.title,
         )
@@ -590,6 +601,8 @@ pub async fn create_job(
     let company = clean_text(&req.company, 120).ok_or_else(|| {
         invalid(
             "company",
+            "IND_INVALID",
+            Some("FR-EDU-11"),
             "Nama perusahaan wajib diisi, maksimal 120 karakter.",
             &req.company,
         )
@@ -600,7 +613,7 @@ pub async fn create_job(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(value) => Some(parse_date(value, "closes_on")?),
+        Some(value) => Some(parse_date(value, "closes_on", "IND_INVALID", None)?),
         None => None,
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -629,10 +642,12 @@ pub async fn create_job(
     let row = sqlx::query_as::<_, JobRow>(
         r#"
         SELECT id, title, company, description, closes_on, status, created_at
-        FROM m_industry.ind_bkk_jobs WHERE id = $1
+        FROM m_industry.ind_bkk_jobs WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -652,7 +667,7 @@ mod tests {
 
     #[test]
     fn parses_iso_dates() {
-        assert!(parse_date("2026-09-01", "starts_on").is_ok());
-        assert!(parse_date("01-09-2026", "starts_on").is_err());
+        assert!(parse_date("2026-09-01", "starts_on", "IND_INVALID", None).is_ok());
+        assert!(parse_date("01-09-2026", "starts_on", "IND_INVALID", None).is_err());
     }
 }

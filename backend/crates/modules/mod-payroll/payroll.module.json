@@ -36,9 +36,7 @@
     "requires": [
       {
         "module": "employees"
-      }
-    ],
-    "recommends": [
+      },
       {
         "module": "attendance"
       },
@@ -47,7 +45,9 @@
       },
       {
         "module": "expenses"
-      },
+      }
+    ],
+    "recommends": [
       {
         "module": "accounting"
       }
@@ -137,6 +137,55 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Penggajian"
+          },
+          "route": "/modules/payroll",
+          "order": 0,
+          "icon": "banknote"
+        },
+        {
+          "id": "periode",
+          "label": {
+            "id": "Periode gaji"
+          },
+          "route": "/modules/payroll/payroll-runs",
+          "order": 1,
+          "permission": "payroll.read"
+        },
+        {
+          "id": "slip",
+          "label": {
+            "id": "Slip gaji"
+          },
+          "route": "/modules/payroll/payslips",
+          "order": 2,
+          "permission": "payroll.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "periode",
+          "type": "list",
+          "route": "/modules/payroll/payroll-runs",
+          "entity": "mod_payroll_runs",
+          "permission": "payroll.read"
+        },
+        {
+          "id": "slip",
+          "type": "list",
+          "route": "/modules/payroll/payslips",
+          "entity": "mod_payslips",
+          "permission": "payroll.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

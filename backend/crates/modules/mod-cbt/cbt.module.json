@@ -15,7 +15,6 @@
   "category": "web_learning",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -135,6 +134,101 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Ujian (CBT)"
+          },
+          "route": "/modules/cbt",
+          "order": 0,
+          "icon": "clipboard-check"
+        },
+        {
+          "id": "bank-soal",
+          "label": {
+            "id": "Bank soal"
+          },
+          "route": "/modules/cbt/question-banks",
+          "order": 1,
+          "permission": "cbt.read"
+        },
+        {
+          "id": "ujian",
+          "label": {
+            "id": "Ujian"
+          },
+          "route": "/modules/cbt/exams",
+          "order": 3,
+          "permission": "cbt.read"
+        },
+        {
+          "id": "sesi",
+          "label": {
+            "id": "Sesi & pengawasan"
+          },
+          "route": "/modules/cbt/exam-sessions",
+          "order": 4,
+          "permission": "cbt.read"
+        },
+        {
+          "id": "percobaan",
+          "label": {
+            "id": "Hasil ujian"
+          },
+          "route": "/modules/cbt/attempts",
+          "order": 5,
+          "permission": "cbt.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "bank-soal",
+          "type": "list",
+          "route": "/modules/cbt/question-banks",
+          "entity": "cbt_question_banks",
+          "permission": "cbt.read"
+        },
+        {
+          "id": "soal",
+          "type": "list",
+          "route": "/modules/cbt/questions",
+          "entity": "cbt_questions",
+          "permission": "cbt.read"
+        },
+        {
+          "id": "ujian",
+          "type": "list",
+          "route": "/modules/cbt/exams",
+          "entity": "cbt_exams",
+          "permission": "cbt.read"
+        },
+        {
+          "id": "sesi",
+          "type": "list",
+          "route": "/modules/cbt/exam-sessions",
+          "entity": "cbt_exam_sessions",
+          "permission": "cbt.read"
+        },
+        {
+          "id": "percobaan",
+          "type": "list",
+          "route": "/modules/cbt/attempts",
+          "entity": "cbt_student_attempts",
+          "permission": "cbt.read"
+        },
+        {
+          "id": "berita-acara",
+          "type": "list",
+          "route": "/modules/cbt/proctor-reports",
+          "entity": "cbt_proctor_reports",
+          "permission": "cbt.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

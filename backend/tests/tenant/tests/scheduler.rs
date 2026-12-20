@@ -1,6 +1,8 @@
-//! T-080/T-081/T-082: scheduler ber-kunci DB, layanan notifikasi, dan job inti.
+//! Scheduler ber-kunci DB, layanan notifikasi, dan job inti.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+
+mod common;
 
 use std::sync::{
     Arc,
@@ -34,6 +36,7 @@ fn auth_for(scope_id: Uuid, user_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -52,10 +55,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -160,8 +160,13 @@ fn fixed_now() -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
+/// Tabel tugas/kunci/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
+/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn scheduler_runs_a_due_job_only_once_and_records_it() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -183,6 +188,10 @@ async fn scheduler_runs_a_due_job_only_once_and_records_it() {
                 future
             }),
         })
+        .await;
+    // Sisa uji sebelumnya dihapus dulu; `code` bersifat unik.
+    let _ = sqlx::query("DELETE FROM core_scheduled_jobs WHERE code = 'test.echo'")
+        .execute(&pool)
         .await;
     let now = fixed_now();
     tenant::scope(bypass(), async {
@@ -242,6 +251,7 @@ async fn scheduler_runs_a_due_job_only_once_and_records_it() {
 
 #[tokio::test]
 async fn failure_is_recorded_and_retried_with_backoff() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -260,6 +270,10 @@ async fn failure_is_recorded_and_retried_with_backoff() {
                 future
             }),
         })
+        .await;
+    // Sisa uji sebelumnya dihapus dulu; `code` bersifat unik.
+    let _ = sqlx::query("DELETE FROM core_scheduled_jobs WHERE code = 'test.fail'")
+        .execute(&pool)
         .await;
     let now = fixed_now();
     tenant::scope(bypass(), async {
@@ -316,7 +330,8 @@ async fn failure_is_recorded_and_retried_with_backoff() {
 
 #[tokio::test]
 async fn notification_preferences_gate_email_delivery() {
-    let Some((_state, pool)) = setup().await else {
+    let _catalog = CATALOG_LOCK.lock().await;
+    let Some((state, pool)) = setup().await else {
         return;
     };
     let (scope_id, user_id, student_id) = insert_workspace(&pool).await;
@@ -340,6 +355,7 @@ async fn notification_preferences_gate_email_delivery() {
     vars.insert("stage".into(), serde_json::json!("REVIEW"));
     vars.insert("module".into(), serde_json::json!("expenses"));
     let first = notifications::publish(
+        &state,
         &mut tx,
         NotifyEvent {
             scope_type: ScopeType::Institution,
@@ -378,6 +394,7 @@ async fn notification_preferences_gate_email_delivery() {
     .await
     .expect("preferensi email hidup");
     let second = notifications::publish(
+        &state,
         &mut tx,
         NotifyEvent {
             scope_type: ScopeType::Institution,
@@ -407,6 +424,7 @@ async fn notification_preferences_gate_email_delivery() {
 
     // Dedupe: kunci yang sama tidak menulis dua kali.
     let duplicate = notifications::publish(
+        &state,
         &mut tx,
         NotifyEvent {
             scope_type: ScopeType::Institution,
@@ -442,6 +460,7 @@ async fn notification_preferences_gate_email_delivery() {
 
 #[tokio::test]
 async fn core_jobs_act_on_their_due_data() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -525,14 +544,17 @@ async fn core_jobs_act_on_their_due_data() {
         .await
         .expect("pengingat");
     assert!(created >= 1);
-    let reminded: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM core_notifications
+    let reminded: bool = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM core_notifications
          WHERE scope_id = $1 AND event_code = 'invoicing.due_reminder'
            AND payload->>'invoice_id' = $2)",
+        )
+        .bind(scope_id)
+        .bind(invoice_id.to_string())
+        .fetch_one(&pool),
     )
-    .bind(scope_id)
-    .bind(invoice_id.to_string())
-    .fetch_one(&pool)
     .await
     .expect("pengingat tagihan uji");
     assert!(reminded, "tagihan uji harus mendapat pengingat");
@@ -546,12 +568,14 @@ async fn core_jobs_act_on_their_due_data() {
         .await
         .expect("rekonsiliasi");
     assert!(fixed >= 1);
-    let (status, paid): (String, i64) =
+    let (status, paid): (String, i64) = tenant::scope(
+        bypass(),
         sqlx::query_as("SELECT status, paid_minor FROM mod_invoices WHERE id = $1")
             .bind(invoice_id)
-            .fetch_one(&pool)
-            .await
-            .expect("tagihan setelah rekonsiliasi");
+            .fetch_one(&pool),
+    )
+    .await
+    .expect("tagihan setelah rekonsiliasi");
     assert_eq!(status, "PAID");
     assert_eq!(paid, 10_000);
 
@@ -568,11 +592,11 @@ async fn core_jobs_act_on_their_due_data() {
     jobs::assets_depreciation(&state, now)
         .await
         .expect("penyusutan ulang");
-    let rows: Vec<(i64, i64)> = sqlx::query_as(
+    let rows: Vec<(i64, i64)> = tenant::scope(bypass(), sqlx::query_as(
         "SELECT amount_minor, count(*) OVER () FROM mod_asset_depreciations WHERE asset_id = $1",
     )
     .bind(asset_id)
-    .fetch_all(&pool)
+    .fetch_all(&pool))
     .await
     .expect("nilai penyusutan");
     assert_eq!(rows.len(), 1, "periode yang sama tidak dicatat dua kali");
@@ -583,11 +607,11 @@ async fn core_jobs_act_on_their_due_data() {
         .await
         .expect("pembersihan");
     assert!(removed >= 1);
-    let left: i64 = sqlx::query_scalar(
+    let left: i64 = tenant::scope(bypass(), sqlx::query_scalar(
         "SELECT count(*) FROM core_idempotency_keys WHERE user_id = $1 AND idem_key = 'kunci-lama'",
     )
     .bind(user_id)
-    .fetch_one(&pool)
+    .fetch_one(&pool))
     .await
     .expect("sisa kunci");
     assert_eq!(left, 0);
@@ -608,6 +632,7 @@ async fn core_jobs_act_on_their_due_data() {
 
 #[tokio::test]
 async fn approval_notifies_approver_and_requester() {
+    let _catalog = CATALOG_LOCK.lock().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -634,28 +659,42 @@ async fn approval_notifies_approver_and_requester() {
     )
     .await
     .expect("permintaan approval");
-    let for_approver: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core_notifications
+    let for_approver: i64 = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT count(*) FROM core_notifications
          WHERE scope_id = $1 AND event_code = 'approval.request.created'
            AND role_code = 'INSTITUTION_ADMIN'",
+        )
+        .bind(scope_id)
+        .fetch_one(&pool),
     )
-    .bind(scope_id)
-    .fetch_one(&pool)
     .await
     .expect("notifikasi approver");
     assert_eq!(for_approver, 1);
 
-    mod_approvals::decide_request(&state, &approver, request_id, "APPROVED", None)
-        .await
-        .expect("keputusan approval");
-    let for_requester: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core_notifications
+    // Di produksi endpoint approve berjalan di bawah `tenant_scope` milik approver.
+    tenant::scope(
+        TenantContext {
+            foundation_id: None,
+            institution_id: Some(scope_id),
+            bypass: false,
+        },
+        mod_approvals::decide_request(&state, &approver, request_id, "APPROVED", None),
+    )
+    .await
+    .expect("keputusan approval");
+    let for_requester: i64 = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT count(*) FROM core_notifications
          WHERE scope_id = $1 AND event_code = 'approval.request.decided'
            AND user_id = $2",
+        )
+        .bind(scope_id)
+        .bind(requester_id)
+        .fetch_one(&pool),
     )
-    .bind(scope_id)
-    .bind(requester_id)
-    .fetch_one(&pool)
     .await
     .expect("notifikasi pemohon");
     assert_eq!(for_requester, 1);

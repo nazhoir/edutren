@@ -18,7 +18,7 @@ pub fn run(service: &'static str) {
     run_services(&[service]);
 }
 
-/// Jalankan satu proses untuk beberapa modul (T-293): unit runtime gabungan.
+/// Jalankan satu proses untuk beberapa modul: unit runtime gabungan.
 ///
 /// Hanya untuk modul dengan tingkat kepercayaan sama; satu pool DB dipakai
 /// bersama, karenanya role DB unit gabungan harus mencakup skema anggotanya.
@@ -128,6 +128,8 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
         .ok()
         .filter(|path| !path.trim().is_empty())
     {
+        use std::os::unix::fs::PermissionsExt;
+
         let allowed_uid: u32 = std::env::var("EDUTREN_ALLOWED_PEER_UID")
             .ok()
             .and_then(|value| value.parse().ok())
@@ -154,7 +156,7 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Listener soket Unix yang menolak koneksi dari UID selain gateway (T-290).
+/// Listener soket Unix yang menolak koneksi dari UID selain gateway.
 #[cfg(unix)]
 struct PeerCheckedUnix {
     listener: tokio::net::UnixListener,
@@ -196,8 +198,9 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         return match prefix {
             "websites" => Some(mod_website::public_router()),
             "repository" => Some(mod_repository::public_router()),
-            "federation" => Some(mod_federation::public_router()),
             "invoicing" => Some(mod_invoicing::public_router()),
+            "verify" => Some(mod_sign::public_router()),
+            "journals" => Some(mod_journal::public_router()),
             _ => None,
         };
     }
@@ -226,6 +229,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "cbt" => mod_cbt::router(),
         "counseling" => mod_counseling::router(),
         "student_affairs" => mod_student_affairs::router(),
+        "evote" => mod_evote::router(),
         "industry" => mod_industry::router(),
         "library" => mod_library::router(),
         "boarding" => mod_boarding::router(),
@@ -238,7 +242,6 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "qa" => mod_qa::spmi_router(),
         "lppm" => mod_qa::lppm_router(),
         "higher_ed" => mod_higher_ed::router(),
-        "federation" => mod_federation::router(),
         _ => return None,
     })
 }

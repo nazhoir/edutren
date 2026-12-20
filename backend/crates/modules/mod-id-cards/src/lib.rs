@@ -1,11 +1,12 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, Row};
@@ -41,7 +42,7 @@ pub struct CardRow {
     pub issued_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Port baca (T-222c): kartu ber-UID itu tidak aktif lagi pada ruang kerja itu.
+/// Port baca: kartu ber-UID itu tidak aktif lagi pada ruang kerja itu.
 /// `card_uid` sudah dinormalisasi pemanggil.
 pub async fn card_is_revoked<'e, E>(
     executor: E,
@@ -78,8 +79,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_cards(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(c) AS row
@@ -89,62 +92,87 @@ pub async fn portal_cards(
                OR c.person_id IN (
                    SELECT student_person_id FROM core_guardianships
                    WHERE guardian_person_id = $3))
-        ORDER BY c.issued_at DESC LIMIT 20
+        AND ($4::uuid IS NULL OR (c.issued_at, c.id) < (SELECT issued_at, id FROM m_id_cards.mod_id_cards WHERE id = $4))
+        ORDER BY c.issued_at DESC, c.id DESC LIMIT $5
         "#,
     )
     .bind(actor.scope_type.as_str())
     .bind(actor.scope_id)
     .bind(actor.person_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<Value, _>(&row, "row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CardRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CardRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CardRow>(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
                status, issued_at
         FROM m_id_cards.mod_id_cards WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY issued_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (issued_at, id) < (SELECT issued_at, id FROM m_id_cards.mod_id_cards WHERE id = $3))
+        ORDER BY issued_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 /// Template kartu satu ruang kerja — dipakai layar "Template kartu".
 pub async fn list_templates(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<Value>>, AppError> {
     require_permission(&auth, Permission::HrRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         "SELECT to_jsonb(t) AS row FROM m_id_cards.mod_id_card_templates t
          WHERE t.scope_type = $1 AND t.scope_id = $2
-         ORDER BY t.name LIMIT 200",
+         AND ($3::uuid IS NULL OR (t.name, t.id) > (SELECT name, id FROM m_id_cards.mod_id_card_templates WHERE id = $3))
+        ORDER BY t.name, t.id LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| row.get::<Value, _>("row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 pub async fn create_template(
@@ -269,10 +297,12 @@ pub async fn issue(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, card_version, valid_until,
                status, issued_at
-        FROM m_id_cards.mod_id_cards WHERE id = $1
+        FROM m_id_cards.mod_id_cards WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

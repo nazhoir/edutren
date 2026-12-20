@@ -110,7 +110,7 @@ pub async fn list_mappings(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// T-092: memetakan kunci akun (mis. `CASH`) ke akun buku besar ruang kerja.
+/// Memetakan kunci akun (mis. `CASH`) ke akun buku besar ruang kerja.
 pub async fn upsert_mapping(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -214,9 +214,11 @@ pub async fn create_account(
         ));
     }
     let row = sqlx::query_as::<_, AccountRow>(
-        "SELECT id, code, name, category FROM m_accounting.mod_accounts WHERE id = $1",
+        "SELECT id, code, name, category FROM m_accounting.mod_accounts WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -235,7 +237,7 @@ pub fn balanced(lines: &[JournalLine]) -> bool {
             .all(|line| line.debit_minor >= 0 && line.credit_minor >= 0)
 }
 
-/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
 /// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list_journals(
     State(state): State<AppState>,
@@ -321,9 +323,11 @@ pub async fn create_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1",
+        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -397,9 +401,11 @@ pub async fn reverse_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1",
+        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(reversal_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -455,9 +461,11 @@ pub async fn create_budget(
         ));
     }
     let row = sqlx::query_as::<_, BudgetRow>(
-        "SELECT id, name, period, amount_minor FROM m_accounting.mod_budgets WHERE id = $1",
+        "SELECT id, name, period, amount_minor FROM m_accounting.mod_budgets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

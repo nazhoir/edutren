@@ -1,19 +1,24 @@
-//! T-270/T-272/T-273: bootstrap mobile, kebijakan fitur per merek, dan kanal
+//! Bootstrap mobile, kebijakan fitur per merek, dan kanal
 //! OTA. Uji memakai database sungguhan; dilewati tanpa `DATABASE_URL`.
+mod common;
+
 use axum::{
     Router,
     body::Body,
     http::{HeaderMap, Request, StatusCode, header},
+    routing::put,
 };
 use base64::Engine as _;
+use edutren_core::apps;
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
-use edutren_core::middleware::JwtClaims;
+use edutren_core::middleware::{JwtClaims, load_brand_slug};
 use edutren_core::mobile;
+use edutren_core::registry::ScopeType;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -47,10 +52,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -148,6 +150,7 @@ fn token(state: &AppState, user: Uuid, institution: Uuid, role: &str) -> String 
         role_code: Some(role.to_string()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -303,7 +306,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     assert_eq!(feature(&disabled, "wallet")["reason"], "FEATURE_DISABLED");
     assert!(hidden(&disabled, "wallet").is_some());
 
-    // Merek lain pada lembaga yang sama tidak terpengaruh (kriteria T-270).
+    // Merek lain pada lembaga yang sama tidak terpengaruh.
     let (_, other) = call(
         &app,
         &fixture.admin_token,
@@ -521,7 +524,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
     assert_eq!(jws.split('.').nth(1), Some(expected.as_str()));
 
-    // T-271/T-274: manifest memuat definisi layar SDUI, termasuk layar baru
+    // Manifest memuat definisi layar SDUI, termasuk layar baru
     // `my_invoices` yang hanya muncul karena ditambahkan di manifest server.
     let parsed: Value = serde_json::from_str(payload).expect("payload manifest JSON");
     assert_eq!(parsed["renderer_version"], 1);
@@ -544,7 +547,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
             .any(|screen| screen["key"] == "ecard" && screen["renderer"] == "native")
     );
 
-    // T-275: ETag + 304 untuk manifest yang tidak berubah.
+    // ETag + 304 untuk manifest yang tidak berubah.
     let (status, headers, first) = call_with(
         &app,
         &fixture.admin_token,
@@ -599,4 +602,43 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
         "renderer tak dikenal: {body}"
     );
     assert_eq!(body["error"]["code"], "RENDERER_UNSUPPORTED");
+}
+
+/// F1.08: merek yang diubah lewat endpoint langsung berlaku pada pembacaan
+/// berikutnya, tanpa menunggu TTL cache.
+#[tokio::test]
+async fn merek_baru_berlaku_tanpa_menunggu_ttl() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let before = load_brand_slug(&fixture.state, ScopeType::Institution, fixture.institution)
+        .await
+        .expect("baca merek awal");
+    assert_eq!(before.as_deref(), Some(fixture.brand.as_str()));
+
+    let app = Router::new()
+        .route(
+            "/api/v1/settings/mobile-branding",
+            put(apps::update_mobile_branding),
+        )
+        .with_state(fixture.state.clone());
+    let new_brand = format!("baru-{}", suffix());
+    let (status, _, body) = call_with(
+        &app,
+        &fixture.admin_token,
+        "PUT",
+        "/api/v1/settings/mobile-branding",
+        Some(json!({
+            "brand_slug": new_brand,
+            "app_display_name": "Edutren Baru"
+        })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "ubah merek: {body}");
+
+    let after = load_brand_slug(&fixture.state, ScopeType::Institution, fixture.institution)
+        .await
+        .expect("baca merek setelah ubah");
+    assert_eq!(after.as_deref(), Some(new_brand.as_str()));
 }

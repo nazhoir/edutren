@@ -15,7 +15,6 @@
   "category": "web_learning",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -119,6 +118,103 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Perpustakaan"
+          },
+          "route": "/modules/library",
+          "order": 0,
+          "icon": "library"
+        },
+        {
+          "id": "sirkulasi",
+          "label": {
+            "id": "Sirkulasi"
+          },
+          "route": "/modules/library/circulation",
+          "order": 1,
+          "permission": "library.read"
+        },
+        {
+          "id": "peminjaman",
+          "label": {
+            "id": "Riwayat peminjaman"
+          },
+          "route": "/modules/library/loans",
+          "order": 2,
+          "permission": "library.read"
+        },
+        {
+          "id": "katalog",
+          "label": {
+            "id": "Katalog"
+          },
+          "route": "/modules/library/catalog",
+          "order": 3,
+          "permission": "library.read"
+        },
+        {
+          "id": "eksemplar",
+          "label": {
+            "id": "Eksemplar"
+          },
+          "route": "/modules/library/copies",
+          "order": 4,
+          "permission": "library.read"
+        },
+        {
+          "id": "ebook",
+          "label": {
+            "id": "E-book"
+          },
+          "route": "/modules/library/ebooks",
+          "order": 5,
+          "permission": "library.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "sirkulasi",
+          "type": "list",
+          "route": "/modules/library/circulation",
+          "entity": "lib_circulations",
+          "permission": "library.read"
+        },
+        {
+          "id": "peminjaman",
+          "type": "list",
+          "route": "/modules/library/loans",
+          "entity": "lib_circulations",
+          "permission": "library.read"
+        },
+        {
+          "id": "katalog",
+          "type": "list",
+          "route": "/modules/library/catalog",
+          "entity": "lib_catalog_books",
+          "permission": "library.read"
+        },
+        {
+          "id": "eksemplar",
+          "type": "list",
+          "route": "/modules/library/copies",
+          "entity": "lib_book_copies",
+          "permission": "library.read"
+        },
+        {
+          "id": "ebook",
+          "type": "list",
+          "route": "/modules/library/ebooks",
+          "entity": "lib_ebooks",
+          "permission": "library.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

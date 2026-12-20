@@ -1,5 +1,7 @@
-//! T-246: MFA TOTP + kode pemulihan + kebijakan per peran. Dilewati tanpa
+//! MFA TOTP + kode pemulihan + kebijakan per peran. Dilewati tanpa
 //! `DATABASE_URL`.
+mod common;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
@@ -39,10 +41,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -126,7 +125,13 @@ async fn fixture() -> Option<Fixture> {
 }
 
 fn api(state: &AppState) -> Router {
-    auth_router().with_state(state.clone())
+    // Seperti produksi: rute /api/v1 berjalan di bawah `tenant_scope` (konteks dari token).
+    auth_router()
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            edutren_core::middleware::tenant_scope,
+        ))
+        .with_state(state.clone())
 }
 
 async fn call(
@@ -510,4 +515,119 @@ async fn pendaftaran_sukarela_lewat_sesi_aktif() {
     assert_eq!(status, StatusCode::OK, "login setelah nonaktif: {session}");
     assert!(session["data"]["access_token"].as_str().is_some());
     assert!(session["data"]["mfa_challenge"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
+    let Some(fx) = fixture().await else {
+        return;
+    };
+    let app = api(&fx.state);
+
+    // Aktifkan MFA sukarela untuk staf keuangan.
+    let (status, session) = login(&app, &fx.finance_email).await;
+    assert_eq!(status, StatusCode::OK, "login: {session}");
+    let token = session["data"]["access_token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+    let (status, enrolled) = call(&app, Some(&token), "POST", "/mfa/enroll", Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "daftar: {enrolled}");
+    let secret = enrolled["data"]["secret"]
+        .as_str()
+        .expect("rahasia")
+        .to_string();
+    let (status, confirmed) = call(
+        &app,
+        Some(&token),
+        "POST",
+        "/mfa/verify",
+        Some(json!({ "code": totp(&secret) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "konfirmasi: {confirmed}");
+
+    let user_id: Uuid = tenant::scope(
+        bypass(),
+        sqlx::query_scalar("SELECT id FROM core_users WHERE email = $1")
+            .bind(&fx.finance_email)
+            .fetch_one(&fx.pool),
+    )
+    .await
+    .expect("id pengguna");
+    let max: i32 = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT login_max_failures_account FROM core_security_settings WHERE id = 1",
+        )
+        .fetch_one(&fx.pool),
+    )
+    .await
+    .expect("ambang gagal");
+
+    // Tebakan salah sampai ambang: setiap percobaan ditolak sebagai kode salah.
+    let challenge = challenge_of(&login(&app, &fx.finance_email).await.1);
+    for attempt in 1..=max {
+        let (status, wrong) = call(
+            &app,
+            None,
+            "POST",
+            "/mfa/verify",
+            Some(json!({ "challenge": challenge, "code": "000000" })),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "tebakan {attempt}: {wrong}"
+        );
+    }
+
+    // Setelah ambang, kode yang benar pun ditolak sampai masa kunci habis.
+    let (status, locked) = call(
+        &app,
+        None,
+        "POST",
+        "/mfa/verify",
+        Some(json!({ "challenge": challenge, "code": totp(&secret) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "terkunci: {locked}");
+    assert_eq!(locked["error"]["code"], "LOGIN_LOCKED");
+
+    // Kunci dilepas (mensimulasikan masa kunci habis): kode benar diterima
+    // dan hitungan kegagalan dibersihkan.
+    let key = format!("mfa:{user_id}");
+    tenant::scope(
+        bypass(),
+        sqlx::query(
+            "UPDATE core_login_attempts SET locked_until = NOW() - INTERVAL '1 second'
+              WHERE key_kind = 'ACCOUNT' AND key_value = $1",
+        )
+        .bind(&key)
+        .execute(&fx.pool),
+    )
+    .await
+    .expect("lepas kunci");
+    let (status, session) = call(
+        &app,
+        None,
+        "POST",
+        "/mfa/verify",
+        Some(json!({ "challenge": challenge, "code": totp(&secret) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "setelah kunci habis: {session}");
+    let left: i64 = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM core_login_attempts
+              WHERE key_kind = 'ACCOUNT' AND key_value = $1",
+        )
+        .bind(&key)
+        .fetch_one(&fx.pool),
+    )
+    .await
+    .expect("sisa hitungan");
+    assert_eq!(left, 0, "hitungan gagal MFA dibersihkan setelah berhasil");
 }

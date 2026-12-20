@@ -116,6 +116,117 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "SPMI & SPME"
+          },
+          "route": "/modules/quality_assurance",
+          "order": 0,
+          "icon": "shield-check"
+        },
+        {
+          "id": "dokumen",
+          "label": {
+            "id": "Dokumen SPMI"
+          },
+          "route": "/modules/quality_assurance/documents",
+          "order": 1,
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "ami",
+          "label": {
+            "id": "Siklus AMI"
+          },
+          "route": "/modules/quality_assurance/internal-audits",
+          "order": 2,
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "temuan",
+          "label": {
+            "id": "Temuan"
+          },
+          "route": "/modules/quality_assurance/findings",
+          "order": 3,
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "rtm",
+          "label": {
+            "id": "RTM"
+          },
+          "route": "/modules/quality_assurance/management-review",
+          "order": 5,
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "akreditasi",
+          "label": {
+            "id": "Akreditasi"
+          },
+          "route": "/modules/quality_assurance/accreditations",
+          "order": 6,
+          "permission": "quality_assurance.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "dokumen",
+          "type": "list",
+          "route": "/modules/quality_assurance/documents",
+          "entity": "qa_spmi_standards",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "ami",
+          "type": "list",
+          "route": "/modules/quality_assurance/internal-audits",
+          "entity": "qa_ami_cycles",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "temuan",
+          "type": "list",
+          "route": "/modules/quality_assurance/findings",
+          "entity": "qa_ami_findings",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "ptk",
+          "type": "list",
+          "route": "/modules/quality_assurance/corrective-actions",
+          "entity": "qa_ptk_actions",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "rtm",
+          "type": "list",
+          "route": "/modules/quality_assurance/management-review",
+          "entity": "qa_rtm_minutes",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "akreditasi",
+          "type": "list",
+          "route": "/modules/quality_assurance/accreditations",
+          "entity": "qa_spme_accreditations",
+          "permission": "quality_assurance.read"
+        },
+        {
+          "id": "lkps",
+          "type": "list",
+          "route": "/modules/quality_assurance/accreditation-reports",
+          "entity": "qa_lkps_snapshots",
+          "permission": "quality_assurance.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

@@ -1,4 +1,4 @@
-//! Uji otorisasi berbasis matriks (T-015).
+//! Uji otorisasi berbasis matriks.
 //!
 //! Token nyata ditandatangani dengan secret uji, didekode oleh ekstraktor
 //! `AuthContext` yang asli, lalu melewati `require_permission`. Harapan per peran
@@ -20,7 +20,7 @@ use edutren_core::{
     permissions::{Permission, require_permission},
     state::AppState,
 };
-use edutren_shared::{AppError, RuntimeProfile};
+use edutren_shared::AppError;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -40,7 +40,6 @@ fn test_state() -> AppState {
             port: 0,
             env: "test".to_string(),
             mode: AppMode::Api,
-            profile: RuntimeProfile::Lite,
             database_url: String::new(),
             migration_database_url: None,
             database_max_connections: 1,
@@ -55,10 +54,16 @@ fn test_state() -> AppState {
             trusted_proxies: Vec::new(),
             modules_mode: ModulesMode::Embedded,
             modules_dir: std::env::temp_dir(),
+            private_storage_dir: std::env::temp_dir(),
+            archive_signing_key: None,
+            archive_public_key: None,
             module_port_base: 8100,
             module_socket_dir: None,
             module_artifact_base: None,
             module_artifact_public_key: None,
+            module_artifact_keys: None,
+            module_artifact_revoked_keys: None,
+            module_db_secret: None,
             module_nodes: Default::default(),
             agent_socket: None,
             module_package_version: None,
@@ -80,6 +85,12 @@ fn test_state() -> AppState {
             sso_microsoft_client_secret: None,
             sso_microsoft_tenant: "common".to_string(),
             sso_upstream_base_url: None,
+            license_public_key: None,
+            license_issuer: "edutren-console".to_string(),
+            license_verify_url: None,
+            license_activate_url: None,
+            license_server_ip: None,
+            license_grace_days: 30,
         },
     )
 }
@@ -114,6 +125,7 @@ fn token(role: Option<&str>, ctx: Option<ContextScopeType>, superadmin: bool) ->
         role_code: role.map(str::to_string),
         is_superadmin: superadmin,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };

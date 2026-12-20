@@ -1,4 +1,4 @@
-//! Pengikatan user ↔ orang (T-016).
+//! Pengikatan user ↔ orang.
 //!
 //! Identitas pelaku pada endpoint swalayan selalu berasal dari token
 //! (`AuthContext::user_id` → `core_users.person_id`), bukan dari body. Helper di sini

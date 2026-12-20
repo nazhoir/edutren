@@ -1,7 +1,9 @@
-//! WP-10.3 (T-053, BR-GRD-01): kebijakan remedial (HIGHEST/CAPPED_KKM/AVERAGE),
+//! (BR-GRD-01): kebijakan remedial (HIGHEST/CAPPED_KKM/AVERAGE),
 //! jejak nilai asli di `grd_remedial_logs`, dan sinkron nilai CBT/LMS ke buku nilai.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{
     Json,
@@ -26,6 +28,7 @@ fn auth(scope_id: Uuid, user_id: Uuid, role: &str, ctx: Option<ContextScopeType>
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some(role.to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -53,16 +56,13 @@ fn bypass() -> TenantContext {
 async fn setup() -> Option<(AppState, PgPool)> {
     let _ = dotenvy::from_filename("../../.env");
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("uji WP-10.3 dilewati: DATABASE_URL tidak di-set");
+        eprintln!("uji dilewati: DATABASE_URL tidak di-set");
         return None;
     };
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),

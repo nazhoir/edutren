@@ -1,0 +1,643 @@
+//! F1.06 / NFR-SEC-04: penyimpanan berkas privat.
+//!
+//! Berkas data pribadi (KTP, KK, ijazah, SK, nota pengeluaran, lampiran pelamar)
+//! disimpan di `EDUTREN_PRIVATE_STORAGE_DIR`, terpisah dari aset publik website/blog
+//! dan dari basis data. Tabel `core_private_files` (RLS, migrasi 097) hanya memuat
+//! metadata. Unduhan memakai tautan bertanda tangan HMAC-SHA256 yang berlaku paling
+//! lama [`LINK_TTL_SECS`] detik; penerbitan tautan memeriksa izin per tujuan berkas dan
+//! dicatat di audit (`PRIVATE_FILE_LINK_ISSUED`).
+//!
+//! - `POST /api/v1/files` — unggah (base64), izin tulis sesuai tujuan.
+//! - `POST /api/v1/files/{id}/link` — terbitkan tautan unduh sementara.
+//! - `GET  /api/v1/files/download/{token}` — unduh; tanpa sesi, token yang membuktikan izin.
+
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Path, State},
+    http::{HeaderValue, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use base64::Engine;
+use chrono::Utc;
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::{
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    permissions::{Permission, require_any_permission},
+    state::AppState,
+};
+
+/// Umur maksimum tautan unduh (NFR-SEC-04: ≤ 10 menit).
+pub const LINK_TTL_SECS: i64 = 600;
+/// Ukuran berkas maksimum (setelah dekode base64).
+pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
+/// Batas body rute unggah: base64 menambah ±34% ditambah metadata JSON.
+const UPLOAD_BODY_LIMIT: usize = MAX_FILE_BYTES / 3 * 4 + 64 * 1024;
+const ALLOWED_MIME: &[&str] = &["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+/// The declared MIME must match the file signature (F1.10), so a HTML/SVG/script
+/// payload cannot be stored under an allowed type.
+fn content_matches_mime(mime: &str, bytes: &[u8]) -> bool {
+    match mime {
+        "application/pdf" => bytes.starts_with(b"%PDF-"),
+        "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/png" => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        _ => false,
+    }
+}
+
+/// Tujuan berkas menentukan izin unggah dan izin membuat tautan unduh.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilePurpose {
+    PersonDocument,
+    EmployeeDocument,
+    ExpenseReceipt,
+    ApplicantAttachment,
+}
+
+impl FilePurpose {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "PERSON_DOCUMENT" => Some(Self::PersonDocument),
+            "EMPLOYEE_DOCUMENT" => Some(Self::EmployeeDocument),
+            "EXPENSE_RECEIPT" => Some(Self::ExpenseReceipt),
+            "APPLICANT_ATTACHMENT" => Some(Self::ApplicantAttachment),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PersonDocument => "PERSON_DOCUMENT",
+            Self::EmployeeDocument => "EMPLOYEE_DOCUMENT",
+            Self::ExpenseReceipt => "EXPENSE_RECEIPT",
+            Self::ApplicantAttachment => "APPLICANT_ATTACHMENT",
+        }
+    }
+
+    /// Izin mengunggah.
+    pub fn write_permissions(self) -> &'static [Permission] {
+        match self {
+            Self::PersonDocument => &[
+                Permission::Manage,
+                Permission::HrWrite,
+                Permission::AcademicWrite,
+            ],
+            Self::EmployeeDocument | Self::ApplicantAttachment => {
+                &[Permission::Manage, Permission::HrWrite]
+            }
+            // Pegawai mengunggah nota klaimnya sendiri lewat layanan mandiri.
+            Self::ExpenseReceipt => &[
+                Permission::Manage,
+                Permission::FinanceWrite,
+                Permission::SelfService,
+            ],
+        }
+    }
+
+    /// Izin membuat tautan unduh (akses penuh berkas).
+    pub fn read_permissions(self) -> &'static [Permission] {
+        match self {
+            Self::PersonDocument => &[
+                Permission::Manage,
+                Permission::HrRead,
+                Permission::AcademicRead,
+                Permission::Approve,
+            ],
+            // SK sebelumnya sudah dapat diunduh pemegang `HR_READ`.
+            Self::EmployeeDocument => {
+                &[Permission::Manage, Permission::HrRead, Permission::HrWrite]
+            }
+            Self::ApplicantAttachment => &[Permission::Manage, Permission::HrWrite],
+            Self::ExpenseReceipt => &[
+                Permission::Manage,
+                Permission::FinanceRead,
+                Permission::Approve,
+            ],
+        }
+    }
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/",
+            post(upload).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT)),
+        )
+        .route("/{id}/link", post(issue_link))
+        .route("/download/{token}", get(download))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UploadRequest {
+    pub purpose: String,
+    pub file_name: String,
+    pub mime_type: String,
+    /// Isi berkas dalam base64 standar (boleh berawalan `data:<mime>;base64,`).
+    pub content_base64: String,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct PrivateFileDto {
+    pub id: Uuid,
+    pub purpose: String,
+    pub file_name: String,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    pub sha256: String,
+    pub created_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FileLinkDto {
+    pub url: String,
+    pub expires_at: chrono::DateTime<Utc>,
+}
+
+/// Rujukan berkas privat di kolom `*_file_key`: `file:<uuid>`.
+pub fn file_ref(id: Uuid) -> String {
+    format!("file:{id}")
+}
+
+pub fn parse_file_ref(value: &str) -> Option<Uuid> {
+    value
+        .trim()
+        .strip_prefix("file:")
+        .and_then(|id| Uuid::parse_str(id).ok())
+}
+
+/// Validasi kolom kunci berkas di modul (mis. `receipt_key`, `diploma_key`).
+///
+/// - `file:<uuid>` wajib menunjuk berkas privat pada ruang kerja ini dengan tujuan yang
+///   sesuai (`PRIVATE_FILE_NOT_FOUND`).
+/// - Isi berkas mentah (`data:...`) ditolak (`PRIVATE_FILE_REQUIRED`): dokumen pribadi
+///   tidak boleh tersimpan di basis data.
+/// - Kunci teks lama (nama/nomor nota) tetap diterima karena tidak memuat isi berkas.
+pub async fn ensure_private_ref(
+    pool: &sqlx::PgPool,
+    scope_type: &str,
+    scope_id: Uuid,
+    value: &str,
+    purpose: FilePurpose,
+) -> Result<(), AppError> {
+    let value = value.trim();
+    if let Some(file_id) = parse_file_ref(value) {
+        let found: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM core_private_files
+              WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND purpose = $4",
+        )
+        .bind(file_id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .bind(purpose.as_str())
+        .fetch_optional(pool)
+        .await?;
+        if found.is_none() {
+            return Err(AppError::bad_request(
+                "PRIVATE_FILE_NOT_FOUND",
+                "Berkas privat tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+        return Ok(());
+    }
+    if value.starts_with("data:") {
+        return Err(AppError::bad_request(
+            "PRIVATE_FILE_REQUIRED",
+            "Berkas wajib diunggah sebagai berkas privat (POST /api/v1/files).",
+        ));
+    }
+    Ok(())
+}
+
+fn sanitize_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | '"'))
+        .take(200)
+        .collect();
+    if cleaned.is_empty() {
+        "berkas".to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// Tanda tangan tautan: kunci diturunkan dari `JWT_ACCESS_SECRET` dengan label tujuan
+/// sehingga token akses tidak pernah sah sebagai tautan berkas dan sebaliknya.
+fn link_key(secret: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"edutren-private-file-link:v1:");
+    hasher.update(secret.as_bytes());
+    hasher.finalize().into()
+}
+
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut block = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    inner.update(block.map(|b| b ^ 0x36));
+    inner.update(message);
+    let inner = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(block.map(|b| b ^ 0x5c));
+    outer.update(inner);
+    outer.finalize().into()
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Token `<file_id>.<user_id>.<exp_unix>.<sig>`; `sig` = base64url(HMAC(file.user.exp)).
+pub fn sign_link(secret: &str, file_id: Uuid, user_id: Uuid, expires_unix: i64) -> String {
+    let payload = format!("{}.{}.{expires_unix}", file_id.simple(), user_id.simple());
+    let sig = hmac_sha256(&link_key(secret), payload.as_bytes());
+    let sig = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig);
+    format!("{payload}.{sig}")
+}
+
+/// Hasil verifikasi token tautan.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinkCheck {
+    Valid { file_id: Uuid, user_id: Uuid },
+    Expired,
+    Invalid,
+}
+
+pub fn verify_link(secret: &str, token: &str, now_unix: i64) -> LinkCheck {
+    let parts: Vec<&str> = token.split('.').collect();
+    let [file, user, exp, sig] = parts.as_slice() else {
+        return LinkCheck::Invalid;
+    };
+    let (Ok(file_id), Ok(user_id), Ok(expires)) = (
+        Uuid::parse_str(file),
+        Uuid::parse_str(user),
+        exp.parse::<i64>(),
+    ) else {
+        return LinkCheck::Invalid;
+    };
+    let Ok(sig) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(sig) else {
+        return LinkCheck::Invalid;
+    };
+    let payload = format!("{file}.{user}.{exp}");
+    let expected = hmac_sha256(&link_key(secret), payload.as_bytes());
+    if !constant_time_eq(&sig, &expected) {
+        return LinkCheck::Invalid;
+    }
+    // Token dengan umur lebih dari batas (mis. ditandatangani kunci lama dengan TTL
+    // berbeda) tetap ditolak walau tanda tangannya sah.
+    if expires <= now_unix || expires > now_unix + LINK_TTL_SECS {
+        return LinkCheck::Expired;
+    }
+    LinkCheck::Valid { file_id, user_id }
+}
+
+pub(crate) fn storage_path(state: &AppState, storage_key: &str) -> std::path::PathBuf {
+    state.config.private_storage_dir.join(storage_key)
+}
+
+async fn upload(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<UploadRequest>,
+) -> Result<Json<ApiResponse<PrivateFileDto>>, AppError> {
+    let purpose = FilePurpose::parse(&req.purpose).ok_or_else(|| {
+        AppError::bad_request(
+            "FILE_PURPOSE_INVALID",
+            "Tujuan berkas harus PERSON_DOCUMENT, EMPLOYEE_DOCUMENT, EXPENSE_RECEIPT, atau APPLICANT_ATTACHMENT.",
+        )
+    })?;
+    require_any_permission(&auth, purpose.write_permissions())?;
+    let saved = store_private(
+        &state,
+        &auth,
+        purpose,
+        &req.file_name,
+        &req.mime_type,
+        &req.content_base64,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(saved)))
+}
+
+/// Simpan isi berkas (base64, boleh berawalan `data:<mime>;base64,`) sebagai berkas
+/// privat pada ruang kerja aktif, catat metadata dan audit `PRIVATE_FILE_UPLOADED`.
+/// Pemanggil sudah memeriksa izin; dipakai juga modul yang menerima data URL lama
+/// (mis. SK pegawai) agar isinya tidak lagi tersimpan di basis data.
+pub async fn store_private(
+    state: &AppState,
+    auth: &AuthContext,
+    purpose: FilePurpose,
+    file_name: &str,
+    mime_type: &str,
+    content_base64: &str,
+) -> Result<PrivateFileDto, AppError> {
+    let mime = mime_type.trim().to_ascii_lowercase();
+    if !ALLOWED_MIME.contains(&mime.as_str()) {
+        return Err(AppError::bad_request(
+            "FILE_TYPE_NOT_ALLOWED",
+            "Jenis berkas harus PDF, JPEG, PNG, atau WebP.",
+        ));
+    }
+    let encoded = content_base64
+        .split_once(";base64,")
+        .map_or(content_base64, |(_, data)| data)
+        .trim();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|_| {
+            AppError::bad_request("FILE_CONTENT_INVALID", "Isi berkas bukan base64 sah.")
+        })?;
+    if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
+        return Err(AppError::bad_request(
+            "INVALID_FILE_SIZE",
+            "Ukuran berkas harus antara 1 byte dan 5 MiB.",
+        ));
+    }
+    if !content_matches_mime(&mime, &bytes) {
+        return Err(AppError::bad_request(
+            "FILE_CONTENT_MISMATCH",
+            "Isi berkas tidak sesuai dengan jenisnya.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let sha256 = hex::encode(Sha256::digest(&bytes));
+    // Kunci penyimpanan tidak memuat nama asli berkas (bisa berisi data pribadi).
+    let storage_key = format!("{}/{}", scope_id.simple(), id.simple());
+    let path = storage_path(state, &storage_key);
+    if let Some(dir) = path.parent() {
+        tokio::fs::create_dir_all(dir).await.map_err(|error| {
+            AppError::Internal(format!(
+                "Direktori berkas privat tidak dapat dibuat: {error}"
+            ))
+        })?;
+        // Hanya pengguna layanan yang boleh membaca berkas privat (Linux, 0700).
+        use std::os::unix::fs::PermissionsExt;
+        for restricted in [state.config.private_storage_dir.as_path(), dir] {
+            let _ = tokio::fs::set_permissions(restricted, std::fs::Permissions::from_mode(0o700))
+                .await;
+        }
+    }
+    tokio::fs::write(&path, &bytes).await.map_err(|error| {
+        AppError::Internal(format!("Berkas privat tidak dapat disimpan: {error}"))
+    })?;
+
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let saved = sqlx::query_as::<_, PrivateFileDto>(
+        "INSERT INTO core_private_files
+             (id, scope_type, scope_id, purpose, file_name, mime_type, size_bytes, sha256,
+              storage_key, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, purpose, file_name, mime_type, size_bytes, sha256, created_at",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(purpose.as_str())
+    .bind(sanitize_file_name(file_name))
+    .bind(&mime)
+    .bind(i64::try_from(bytes.len()).unwrap_or(i64::MAX))
+    .bind(&sha256)
+    .bind(&storage_key)
+    .bind(auth.user_id)
+    .fetch_one(&mut *tx)
+    .await;
+    let saved = match saved {
+        Ok(row) => row,
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            return Err(error.into());
+        }
+    };
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_private_files",
+            entity_id: id,
+            action: "PRIVATE_FILE_UPLOADED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "purpose": purpose.as_str(),
+                "mime_type": mime,
+                "size_bytes": saved.size_bytes,
+                "sha256": sha256,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+async fn issue_link(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<FileLinkDto>>, AppError> {
+    Ok(Json(ApiResponse::new(
+        issue_link_for(&state, &auth, id).await?,
+    )))
+}
+
+/// Terbitkan tautan unduh ≤ 10 menit untuk berkas pada ruang kerja aktif setelah
+/// memeriksa izin baca tujuan berkas; dicatat `PRIVATE_FILE_LINK_ISSUED`.
+pub async fn issue_link_for(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<FileLinkDto, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let purpose: Option<String> = sqlx::query_scalar(
+        "SELECT purpose FROM core_private_files
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let purpose = purpose
+        .as_deref()
+        .and_then(FilePurpose::parse)
+        .ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
+    require_any_permission(auth, purpose.read_permissions())?;
+
+    let expires_at = Utc::now() + chrono::Duration::seconds(LINK_TTL_SECS);
+    let token = sign_link(
+        &state.config.jwt_access_secret,
+        id,
+        auth.user_id,
+        expires_at.timestamp(),
+    );
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_private_files",
+            entity_id: id,
+            action: "PRIVATE_FILE_LINK_ISSUED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "purpose": purpose.as_str(),
+                "expires_at": expires_at,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(FileLinkDto {
+        url: format!("/api/v1/files/download/{token}"),
+        expires_at,
+    })
+}
+
+async fn download(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<Response, AppError> {
+    let file_id = match verify_link(
+        &state.config.jwt_access_secret,
+        &token,
+        Utc::now().timestamp(),
+    ) {
+        LinkCheck::Valid { file_id, .. } => file_id,
+        LinkCheck::Expired => {
+            return Err(AppError::forbidden(
+                "FILE_LINK_EXPIRED",
+                Some("NFR-SEC-04"),
+                "Tautan unduh sudah kedaluwarsa. Minta tautan baru.",
+            ));
+        }
+        LinkCheck::Invalid => {
+            return Err(AppError::forbidden(
+                "FILE_LINK_INVALID",
+                Some("NFR-SEC-04"),
+                "Tautan unduh tidak sah.",
+            ));
+        }
+    };
+    // Token sudah membuktikan izin pemohon; metadata dibaca lintas tenant.
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT storage_key, file_name, mime_type FROM core_private_files WHERE id = $1",
+    )
+    .bind(file_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let (storage_key, file_name, mime) =
+        row.ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
+    let bytes = tokio::fs::read(storage_path(&state, &storage_key))
+        .await
+        .map_err(|_| AppError::not_found("FILE_NOT_FOUND", "Isi berkas tidak ditemukan."))?;
+    let disposition = format!(
+        "attachment; filename=\"{}\"",
+        file_name.replace(|c: char| !c.is_ascii() || c == '"', "_")
+    );
+    let mut response = bytes.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&mime)
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &str = "rahasia-uji-yang-cukup-panjang-0123456789";
+
+    #[test]
+    fn content_signature_must_match_declared_type() {
+        assert!(content_matches_mime("application/pdf", b"%PDF-1.7 ..."));
+        assert!(content_matches_mime("image/png", b"\x89PNG\r\n\x1a\nIHDR"));
+        assert!(content_matches_mime("image/jpeg", b"\xFF\xD8\xFF\xE0"));
+        assert!(content_matches_mime("image/webp", b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!content_matches_mime("application/pdf", b"<html><script>"));
+        assert!(!content_matches_mime("image/png", b"<svg onload=alert(1)>"));
+        assert!(!content_matches_mime("image/webp", b"RIFF"));
+    }
+
+    #[test]
+    fn hmac_cocok_vektor_rfc4231() {
+        // RFC 4231 kasus 2.
+        let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(
+            hex::encode(mac),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
+
+    #[test]
+    fn tautan_sah_kedaluwarsa_dan_dirusak() {
+        let file = Uuid::now_v7();
+        let user = Uuid::now_v7();
+        let now = 1_800_000_000;
+        let token = sign_link(SECRET, file, user, now + LINK_TTL_SECS);
+        assert_eq!(
+            verify_link(SECRET, &token, now),
+            LinkCheck::Valid {
+                file_id: file,
+                user_id: user
+            }
+        );
+        // Tepat 10 menit + 1 detik kemudian: kedaluwarsa.
+        assert_eq!(
+            verify_link(SECRET, &token, now + LINK_TTL_SECS + 1),
+            LinkCheck::Expired
+        );
+        // Masa berlaku melebihi 10 menit ditolak walau bertanda tangan sah.
+        let long = sign_link(SECRET, file, user, now + LINK_TTL_SECS + 60);
+        assert_eq!(verify_link(SECRET, &long, now), LinkCheck::Expired);
+        // Kunci lain atau berkas lain: tidak sah.
+        assert_eq!(
+            verify_link("kunci-lain-yang-juga-panjang-0123456789", &token, now),
+            LinkCheck::Invalid
+        );
+        let other = Uuid::now_v7().simple().to_string();
+        let mut parts: Vec<String> = token.split('.').map(str::to_string).collect();
+        parts[0] = other;
+        assert_eq!(
+            verify_link(SECRET, &parts.join("."), now),
+            LinkCheck::Invalid
+        );
+        assert_eq!(verify_link(SECRET, "bukan-token", now), LinkCheck::Invalid);
+    }
+
+    #[test]
+    fn rujukan_berkas_dan_nama() {
+        let id = Uuid::now_v7();
+        assert_eq!(parse_file_ref(&file_ref(id)), Some(id));
+        assert_eq!(parse_file_ref("data:image/png;base64,xx"), None);
+        assert_eq!(sanitize_file_name("../KTP \"budi\".pdf"), "..KTP budi.pdf");
+        assert_eq!(sanitize_file_name("   "), "berkas");
+    }
+}

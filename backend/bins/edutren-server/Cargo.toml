@@ -20,7 +20,7 @@ embedded = [
     "dep:mod-elearning",
     "dep:mod-employees",
     "dep:mod-expenses",
-    "dep:mod-federation",
+    "dep:mod-evote",
     "dep:mod-higher-ed",
     "dep:mod-id-cards",
     "dep:mod-industry",
@@ -72,7 +72,7 @@ mod-higher-ed = { path = "../../crates/modules/mod-higher-ed" , optional = true 
 mod-elearning = { path = "../../crates/modules/mod-elearning" , optional = true }
 mod-teaching-modules = { path = "../../crates/modules/mod-teaching-modules" , optional = true }
 mod-expenses = { path = "../../crates/modules/mod-expenses" , optional = true }
-mod-federation = { path = "../../crates/modules/mod-federation" , optional = true }
+mod-evote = { path = "../../crates/modules/mod-evote" , optional = true }
 mod-id-cards = { path = "../../crates/modules/mod-id-cards" , optional = true }
 mod-inventory = { path = "../../crates/modules/mod-inventory" , optional = true }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" , optional = true }
@@ -98,3 +98,6 @@ tracing-subscriber.workspace = true
 utoipa.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+tower.workspace = true

@@ -20,12 +20,13 @@ use uuid::Uuid;
 use crate::{
     db::begin_system_tx,
     middleware::{
-        ADMIN_ROLES, AuthContext, ClientPlatform, ContextScopeType, JwtClaims, load_entitlement,
+        ADMIN_ROLES, AuthContext, ClientPlatform, ContextScopeType, JwtClaims, load_brand_slug,
         require_roles,
     },
     registry::ScopeType,
     state::AppState,
 };
+use edutren_shared::{AuditEntry, AuditRecorder};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SetupStatusResponse {
@@ -42,6 +43,13 @@ pub struct SetupRequest {
     pub password: String,
 }
 
+/// Ganti kata sandi akun sendiri (F1.07).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ActivateRequest {
     pub token: String,
@@ -52,6 +60,44 @@ pub struct ActivateRequest {
 pub struct LoginRequest {
     pub identifier: String,
     pub password: String,
+}
+
+/// Seconds during which a just-rotated refresh token may be presented again
+/// (parallel requests from several tabs) without being treated as reuse.
+const REFRESH_REUSE_GRACE_SECS: i64 = 30;
+
+async fn revoke_all_after_reuse(
+    state: &AppState,
+    user_id: Uuid,
+    token_id: Uuid,
+) -> Result<(), AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let revoked = sqlx::query(
+        "UPDATE core_refresh_tokens SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(user_id),
+            foundation_id: None,
+            institution_id: None,
+            entity_table: "core_refresh_tokens",
+            entity_id: token_id,
+            action: "REFRESH_TOKEN_REUSE",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "revoked_sessions": revoked })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::warn!(%user_id, revoked, "refresh token reuse detected; sessions revoked");
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -83,11 +129,11 @@ pub struct AuthTokenResponse {
     pub expires_in_secs: i64,
     pub active_context: Option<ContextMembershipDto>,
     pub available_contexts: Vec<ContextMembershipDto>,
-    /// T-246: terisi bila login masih butuh langkah MFA; tukar lewat
+    /// Terisi bila login masih butuh langkah MFA; tukar lewat
     /// `/auth/mfa/verify`. `access_token` kosong selama tantangan berlangsung.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mfa_challenge: Option<String>,
-    /// T-246: pengguna diwajibkan MFA oleh kebijakan peran tetapi belum mendaftar.
+    /// Pengguna diwajibkan MFA oleh kebijakan peran tetapi belum mendaftar.
     #[serde(skip_serializing_if = "crate::mfa::is_false")]
     pub mfa_enrollment_required: bool,
 }
@@ -101,15 +147,19 @@ pub struct MeResponse {
     pub active_context: Option<ContextMembershipDto>,
     pub available_contexts: Vec<ContextMembershipDto>,
     pub enabled_modules: Vec<ModuleCode>,
-    pub mobile_app_enabled: bool,
     pub is_superadmin: bool,
     pub terminology: serde_json::Value,
     /// Izin efektif peran pada ruang kerja aktif; dipakai UI untuk menyembunyikan aksi
     /// yang pasti ditolak server (`ROLE_GRANTS` adalah sumber kebenaran yang sama).
     pub permissions: Vec<String>,
+    /// Override akses fitur per layar untuk peran aktif (`module/table`). Kosong berarti
+    /// jatuh ke izin bawaan peran.
+    pub feature_grants: Vec<crate::rbac::FeatureGrantDto>,
 }
 
-/// Peran yang bisa diberikan di ruang kerja aktif: hanya yang modulnya aktif.
+/// Peran yang bisa diberikan di ruang kerja aktif: peran inti sesuai jenis ruang
+/// kerja. Peran milik modul (Guru, Staf, Keuangan, …) ditugaskan dari layar
+/// modulnya, bukan dari halaman pengguna.
 pub fn roles_router() -> Router<AppState> {
     Router::new().route("/", get(list_roles))
 }
@@ -122,22 +172,21 @@ pub fn roles_router() -> Router<AppState> {
     responses((status = 200, body = ApiResponse<Vec<edutren_shared::roles::RoleSpec>>))
 )]
 pub async fn list_roles(
-    State(state): State<AppState>,
+    State(_state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<edutren_shared::roles::RoleSpec>>>, AppError> {
     require_roles(&auth, ADMIN_ROLES)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let active = state
-        .modules
-        .get_enabled_modules(scope_type, scope_id)
-        .await?;
+    let (scope_type, _scope_id) = auth.active_module_scope()?;
     Ok(Json(ApiResponse::new(
-        edutren_shared::roles::available_roles(&active),
+        edutren_shared::roles::core_roles_for_scope(scope_type.as_str()),
     )))
 }
 
-/// Validasi peran undangan/perubahan peran: harus ada di katalog dan modulnya aktif.
-async fn ensure_role_available(
+/// Validasi peran undangan/perubahan peran.
+///
+/// Peran bawaan harus modulnya aktif; peran kustom diterima bila terdaftar aktif pada
+/// ruang kerja ini (`/roles` → Peran kustom).
+pub async fn ensure_role_available(
     state: &AppState,
     auth: &AuthContext,
     role_code: &str,
@@ -150,10 +199,47 @@ async fn ensure_role_available(
     if edutren_shared::roles::role_is_available(role_code, &active) {
         return Ok(());
     }
+    let mut tx =
+        crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let is_custom: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+             SELECT 1 FROM core_custom_roles
+             WHERE scope_type = $1 AND scope_id = $2 AND code = $3 AND is_active = TRUE
+         )",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(role_code)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if is_custom {
+        return Ok(());
+    }
     Err(AppError::bad_request(
         "ROLE_UNAVAILABLE",
-        format!("Peran {role_code} tidak tersedia; aktifkan modulnya terlebih dahulu."),
+        format!(
+            "Peran {role_code} tidak tersedia; aktifkan modulnya atau buat peran kustom di halaman Peran & izin."
+        ),
     ))
+}
+
+/// Kode peran dinormalkan ke huruf kapital dan dibatasi alfabet, angka, dan garis bawah.
+fn normalize_role_code(raw: &str) -> Result<String, AppError> {
+    let code = raw.trim().to_ascii_uppercase();
+    let valid = !code.is_empty()
+        && code.len() <= 50
+        && code
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    if valid {
+        Ok(code)
+    } else {
+        Err(AppError::bad_request(
+            "ROLE_INVALID",
+            "Kode peran tidak valid.",
+        ))
+    }
 }
 
 pub fn router() -> Router<AppState> {
@@ -163,12 +249,14 @@ pub fn router() -> Router<AppState> {
         .route("/refresh", post(refresh_token))
         .route("/switch-context", post(switch_context))
         .route("/activate", post(activate))
+        .route("/password", post(change_password))
         .route("/ppdb-register", post(ppdb_register))
         .route("/users", get(list_users).post(invite_user))
+        .route("/users/{user_id}/memberships", post(add_membership_role))
         .route("/users/{user_id}/activation", post(reissue_activation))
         .route(
             "/memberships/{membership_id}",
-            axum::routing::patch(update_membership_role),
+            axum::routing::patch(update_membership_role).delete(remove_membership),
         )
         .route("/me", get(me))
         .merge(crate::mfa::router())
@@ -220,9 +308,12 @@ const ADMIN_EXISTS_SQL: &str = r#"
 pub async fn setup_status(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<SetupStatusResponse>>, AppError> {
+    // Endpoint publik tanpa konteks: keanggotaan admin hanya terlihat lewat transaksi sistem.
+    let mut sys_tx = begin_system_tx(&state.pool).await?;
     let admin_exists: bool = sqlx::query_scalar(ADMIN_EXISTS_SQL)
-        .fetch_one(&state.pool)
+        .fetch_one(&mut *sys_tx)
         .await?;
+    sys_tx.commit().await?;
     Ok(Json(ApiResponse::new(SetupStatusResponse {
         needs_setup: !admin_exists,
     })))
@@ -254,12 +345,12 @@ pub async fn setup(
         ));
     }
     validate_nik(&req.nik)?;
-    if req.password.len() < 8 {
-        return Err(AppError::bad_request(
-            "PASSWORD_TOO_SHORT",
-            "Kata sandi minimal 8 karakter.",
-        ));
-    }
+    let policy = crate::security::load(&state.pool).await?;
+    crate::security::validate_password(
+        &policy,
+        &req.password,
+        &crate::security::identities(Some(req.email.trim()), Some(req.nik.trim())),
+    )?;
 
     let password_hash = hash_password(&req.password)?;
     let user_id = Uuid::now_v7();
@@ -307,6 +398,24 @@ pub async fn setup(
         AppError::Database(err)
     })?;
 
+    // Endpoint tulis wajib teraudit (GUIDELINE §5); ini satu-satunya catatan siapa
+    // menyiapkan instans dan kapan. Belum ada yayasan pada tahap ini.
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(user_id),
+            foundation_id: None,
+            institution_id: None,
+            entity_table: "core_users",
+            entity_id: user_id,
+            action: "SETUP",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "email": email, "is_superadmin": true })),
+            ip_address: None,
+        },
+    )
+    .await?;
+
     let (refresh_raw, refresh_hash) = generate_refresh_token();
     let refresh_expires = Utc::now() + Duration::days(state.config.jwt_refresh_ttl_days);
     sqlx::query(
@@ -324,7 +433,7 @@ pub async fn setup(
 
     tx.commit().await?;
 
-    let access_token = sign_access_token(&state, user_id, None, true, 0)?;
+    let access_token = sign_access_token(&state, user_id, None, true, 0).await?;
     Ok((
         axum::http::StatusCode::CREATED,
         Json(ApiResponse::new(AuthTokenResponse {
@@ -351,12 +460,8 @@ pub async fn activate(
     State(state): State<AppState>,
     Json(req): Json<ActivateRequest>,
 ) -> Result<Json<ApiResponse<AuthTokenResponse>>, AppError> {
-    if req.password.len() < 8 {
-        return Err(AppError::bad_request(
-            "PASSWORD_TOO_SHORT",
-            "Kata sandi minimal 8 karakter.",
-        ));
-    }
+    let policy = crate::security::load(&state.pool).await?;
+    crate::security::validate_password(&policy, &req.password, &[])?;
     let token_hash = hash_token(req.token.trim());
     let password_hash = hash_password(&req.password)?;
 
@@ -370,7 +475,8 @@ pub async fn activate(
     let mut tx = begin_system_tx(&state.pool).await?;
     let row = sqlx::query(
         r#"
-        SELECT t.id AS token_id, t.user_id, t.expires_at, t.used_at, u.is_superadmin
+        SELECT t.id AS token_id, t.user_id, t.expires_at, t.used_at, u.is_superadmin,
+               u.email, u.nik, u.token_version
         FROM core_activation_tokens t
         JOIN core_users u ON u.id = t.user_id
         WHERE t.token_hash = $1
@@ -390,6 +496,15 @@ pub async fn activate(
 
     let user_id: Uuid = row.get("user_id");
     let is_superadmin: bool = row.get("is_superadmin");
+    // Versi token bisa sudah naik bila peran diubah sebelum aktivasi (F1.08).
+    let token_version: i64 = row.get("token_version");
+    let email: Option<String> = row.get("email");
+    let nik: Option<String> = row.get("nik");
+    crate::security::validate_password(
+        &policy,
+        &req.password,
+        &crate::security::identities(email.as_deref(), nik.as_deref()),
+    )?;
 
     sqlx::query(
         r#"
@@ -430,7 +545,14 @@ pub async fn activate(
 
     let contexts = fetch_user_contexts(&state, user_id).await?;
     let active = contexts.first().cloned();
-    let access_token = sign_access_token(&state, user_id, active.as_ref(), is_superadmin, 0)?;
+    let access_token = sign_access_token(
+        &state,
+        user_id,
+        active.as_ref(),
+        is_superadmin,
+        token_version,
+    )
+    .await?;
 
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
@@ -680,7 +802,7 @@ pub async fn list_users(
           AND m.scope_type = $1
           AND ($2::uuid IS NULL OR m.foundation_id = $2)
           AND ($3::uuid IS NULL OR m.institution_id = $3)
-        ORDER BY u.full_name ASC
+        ORDER BY u.full_name ASC, m.created_at ASC, m.id ASC
         "#,
     )
     .bind(&scope_type)
@@ -706,6 +828,101 @@ pub async fn list_users(
     Ok(Json(ApiResponse::new(users)))
 }
 
+/// Ganti kata sandi sendiri. Sandi lama wajib benar; sandi baru mengikuti kebijakan
+/// `core_security_settings`. Semua sesi (refresh token dan token akses) dicabut,
+/// sehingga perangkat lain wajib masuk ulang (F1.07).
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/password",
+    tag = "Auth",
+    request_body = ChangePasswordRequest,
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn change_password(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let row = sqlx::query(
+        "SELECT password_hash, email, nik FROM core_users WHERE id = $1 AND is_active FOR UPDATE",
+    )
+    .bind(auth.user_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::unauthorized("USER_NOT_FOUND", "Pengguna tidak ditemukan."))?;
+    let stored: String = row.get("password_hash");
+    if !verify_password(&req.current_password, &stored) {
+        return Err(AppError::bad_request(
+            "CURRENT_PASSWORD_INVALID",
+            "Kata sandi saat ini salah.",
+        ));
+    }
+    if req.new_password == req.current_password {
+        return Err(AppError::bad_request(
+            "PASSWORD_UNCHANGED",
+            "Kata sandi baru harus berbeda dari kata sandi saat ini.",
+        ));
+    }
+    let email: Option<String> = row.get("email");
+    let nik: Option<String> = row.get("nik");
+    let policy = crate::security::load(&state.pool).await?;
+    crate::security::validate_password(
+        &policy,
+        &req.new_password,
+        &crate::security::identities(email.as_deref(), nik.as_deref()),
+    )?;
+    let password_hash = hash_password(&req.new_password)?;
+    sqlx::query("UPDATE core_users SET password_hash = $1, updated_at = NOW() WHERE id = $2")
+        .bind(&password_hash)
+        .bind(auth.user_id)
+        .execute(&mut *tx)
+        .await?;
+    let revoked = sqlx::query(
+        "UPDATE core_refresh_tokens SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    revoke_access_tokens(&mut tx, auth.user_id).await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_users",
+            entity_id: auth.user_id,
+            action: "PASSWORD_CHANGED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "sessions_revoked": revoked })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "changed": true,
+        "sessions_revoked": revoked,
+    }))))
+}
+
+/// Peran dan konteks dibawa token akses (15 menit). Saat peran anggota berubah atau
+/// dicabut, versi token pengguna itu dinaikkan supaya token lama langsung ditolak
+/// (`TOKEN_REVOKED`); klien me-refresh sekali dan menerima peran terbaru dari DB (F1.08).
+async fn revoke_access_tokens(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE core_users SET token_version = token_version + 1 WHERE id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Menaikkan/mengubah peran anggota pada ruang kerja aktif.
 #[utoipa::path(
     patch,
@@ -722,31 +939,25 @@ pub async fn update_membership_role(
 ) -> Result<Json<ApiResponse<ManagedUserDto>>, AppError> {
     require_roles(&auth, ADMIN_ROLES)?;
     let (scope_type, foundation_id, institution_id) = active_scope(&auth)?;
-    let role_code = req.role_code.trim().to_ascii_uppercase();
-    if role_code.is_empty() || role_code.len() > 50 {
-        return Err(AppError::bad_request(
-            "ROLE_INVALID",
-            "Kode peran tidak valid.",
-        ));
-    }
+    let role_code = normalize_role_code(&req.role_code)?;
     ensure_role_available(&state, &auth, &role_code).await?;
 
-    let row = sqlx::query(
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let current = sqlx::query(
         r#"
-        UPDATE core_context_memberships m
-        SET role_code = $1, updated_at = NOW()
-        WHERE m.id = $2 AND m.scope_type = $3
-          AND ($4::uuid IS NULL OR m.foundation_id = $4)
-          AND ($5::uuid IS NULL OR m.institution_id = $5)
-        RETURNING m.id AS membership_id, m.user_id, m.role_code
+        SELECT user_id, role_code
+        FROM core_context_memberships
+        WHERE id = $1 AND scope_type = $2 AND is_active = TRUE
+          AND ($3::uuid IS NULL OR foundation_id = $3)
+          AND ($4::uuid IS NULL OR institution_id = $4)
+        FOR UPDATE
         "#,
     )
-    .bind(&role_code)
     .bind(membership_id)
     .bind(&scope_type)
     .bind(foundation_id)
     .bind(institution_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| {
         AppError::not_found(
@@ -754,23 +965,329 @@ pub async fn update_membership_role(
             "Anggota tidak ada pada ruang kerja ini.",
         )
     })?;
+    let before_role: String = current.get("role_code");
 
-    let user_id: Uuid = row.get("user_id");
+    // Mengganti peran menjadi peran yang sudah dimiliki pengguna pada ruang kerja
+    // yang sama akan menggandakan penugasan; arahkan admin memakai "Tambah peran".
+    let user_id: Uuid = current.get("user_id");
+    let would_duplicate: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM core_context_memberships other
+            WHERE other.user_id = $1 AND other.scope_type = $2 AND other.is_active = TRUE
+              AND ($3::uuid IS NULL OR other.foundation_id = $3)
+              AND ($4::uuid IS NULL OR other.institution_id = $4)
+              AND other.role_code = $5
+              AND other.id <> $6
+        )
+        "#,
+    )
+    .bind(user_id)
+    .bind(&scope_type)
+    .bind(foundation_id)
+    .bind(institution_id)
+    .bind(&role_code)
+    .bind(membership_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if would_duplicate {
+        return Err(AppError::conflict(
+            "ROLE_ALREADY_ASSIGNED",
+            None,
+            "Pengguna sudah memiliki peran ini pada ruang kerja aktif.",
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE core_context_memberships SET role_code = $1, updated_at = NOW() WHERE id = $2",
+    )
+    .bind(&role_code)
+    .bind(membership_id)
+    .execute(&mut *tx)
+    .await?;
+    revoke_access_tokens(&mut tx, user_id).await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id,
+            institution_id,
+            entity_table: "core_context_memberships",
+            entity_id: membership_id,
+            action: "MEMBERSHIP_ROLE_CHANGED",
+            before_state: Some(serde_json::json!({
+                "user_id": user_id,
+                "role_code": before_role,
+            })),
+            after_state: Some(serde_json::json!({
+                "user_id": user_id,
+                "role_code": &role_code,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+
     let user = sqlx::query("SELECT full_name, nik, email, is_active FROM core_users WHERE id = $1")
         .bind(user_id)
-        .fetch_one(&state.pool)
+        .fetch_one(&mut *tx)
         .await?;
+    tx.commit().await?;
 
     Ok(Json(ApiResponse::new(ManagedUserDto {
         user_id,
-        membership_id: row.get("membership_id"),
+        membership_id,
         full_name: user.get("full_name"),
         nik: user.get("nik"),
         email: user.get("email"),
-        role_code: row.get("role_code"),
+        role_code,
         is_active: user.get("is_active"),
         has_pending_activation: false,
     })))
+}
+
+/// Tambah peran pada anggota yang sudah ada di ruang kerja aktif.
+///
+/// Berbeda dengan `PATCH /memberships/{id}` yang mengganti peran pada satu
+/// penugasan, endpoint ini menambah penugasan baru sehingga peran lama tetap
+/// berlaku. Satu akun boleh memegang beberapa peran sekaligus.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/users/{user_id}/memberships",
+    tag = "Auth",
+    request_body = UpdateRoleRequest,
+    responses((status = 201, body = ApiResponse<ManagedUserDto>))
+)]
+pub async fn add_membership_role(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    axum::extract::Path(user_id): axum::extract::Path<Uuid>,
+    Json(req): Json<UpdateRoleRequest>,
+) -> Result<(axum::http::StatusCode, Json<ApiResponse<ManagedUserDto>>), AppError> {
+    require_roles(&auth, ADMIN_ROLES)?;
+    let (scope_type, foundation_id, institution_id) = active_scope(&auth)?;
+    let role_code = normalize_role_code(&req.role_code)?;
+    ensure_role_available(&state, &auth, &role_code).await?;
+
+    let mut tx = begin_system_tx(&state.pool).await?;
+    // Hanya anggota yang sudah bertugas di ruang kerja ini yang boleh ditambah peran.
+    // Ini mencegah admin satu yayasan menempelkan peran ke pengguna tenant lain
+    // hanya berbekal id pengguna.
+    let member = sqlx::query(
+        r#"
+        SELECT u.full_name, u.nik, u.email, u.is_active
+        FROM core_users u
+        WHERE u.id = $1
+          AND EXISTS (
+              SELECT 1 FROM core_context_memberships m
+              WHERE m.user_id = u.id AND m.is_active = TRUE AND m.scope_type = $2
+                AND ($3::uuid IS NULL OR m.foundation_id = $3)
+                AND ($4::uuid IS NULL OR m.institution_id = $4)
+          )
+        "#,
+    )
+    .bind(user_id)
+    .bind(&scope_type)
+    .bind(foundation_id)
+    .bind(institution_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "USER_NOT_IN_WORKSPACE",
+            "Pengguna tidak memiliki penugasan pada ruang kerja ini; undang lewat e-mail.",
+        )
+    })?;
+
+    let existing = sqlx::query(
+        r#"
+        SELECT id, is_active FROM core_context_memberships
+        WHERE user_id = $1 AND scope_type = $2
+          AND ($3::uuid IS NULL OR foundation_id = $3)
+          AND ($4::uuid IS NULL OR institution_id = $4)
+          AND role_code = $5
+        ORDER BY is_active DESC, created_at ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(user_id)
+    .bind(&scope_type)
+    .bind(foundation_id)
+    .bind(institution_id)
+    .bind(&role_code)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let membership_id = match existing {
+        Some(row) if row.get::<bool, _>("is_active") => {
+            return Err(AppError::conflict(
+                "ROLE_ALREADY_ASSIGNED",
+                None,
+                "Pengguna sudah memiliki peran ini pada ruang kerja aktif.",
+            ));
+        }
+        Some(row) => {
+            // Penugasan lama yang pernah diakhiri diaktifkan kembali, bukan digandakan.
+            let id: Uuid = row.get("id");
+            sqlx::query(
+                "UPDATE core_context_memberships
+                 SET is_active = TRUE, ends_on = NULL, updated_at = NOW()
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            id
+        }
+        None => {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO core_context_memberships
+                     (id, user_id, scope_type, foundation_id, institution_id, role_code)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(id)
+            .bind(user_id)
+            .bind(&scope_type)
+            .bind(foundation_id)
+            .bind(institution_id)
+            .bind(&role_code)
+            .execute(&mut *tx)
+            .await?;
+            id
+        }
+    };
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id,
+            institution_id,
+            entity_table: "core_context_memberships",
+            entity_id: membership_id,
+            action: "MEMBERSHIP_CREATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "user_id": user_id,
+                "role_code": role_code,
+            })),
+            ip_address: None,
+        },
+    )
+    .await?;
+
+    let has_pending_activation: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+             SELECT 1 FROM core_activation_tokens t
+             WHERE t.user_id = $1 AND t.used_at IS NULL AND t.expires_at > NOW()
+         )",
+    )
+    .bind(user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(ApiResponse::new(ManagedUserDto {
+            user_id,
+            membership_id,
+            full_name: member.get("full_name"),
+            nik: member.get("nik"),
+            email: member.get("email"),
+            role_code,
+            is_active: member.get("is_active"),
+            has_pending_activation,
+        })),
+    ))
+}
+
+/// Akhiri satu penugasan peran pada ruang kerja aktif tanpa menghapus riwayatnya.
+///
+/// Baris tetap ada (`is_active = FALSE`, `ends_on` diisi), sehingga peran lain
+/// milik pengguna pada ruang kerja ini tidak tersentuh.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/memberships/{membership_id}",
+    tag = "Auth",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn remove_membership(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    axum::extract::Path(membership_id): axum::extract::Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_roles(&auth, ADMIN_ROLES)?;
+    let (scope_type, foundation_id, institution_id) = active_scope(&auth)?;
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let row = sqlx::query(
+        r#"
+        SELECT user_id, role_code
+        FROM core_context_memberships m
+        WHERE m.id = $1 AND m.is_active = TRUE AND m.scope_type = $2
+          AND ($3::uuid IS NULL OR m.foundation_id = $3)
+          AND ($4::uuid IS NULL OR m.institution_id = $4)
+        FOR UPDATE
+        "#,
+    )
+    .bind(membership_id)
+    .bind(&scope_type)
+    .bind(foundation_id)
+    .bind(institution_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "MEMBERSHIP_NOT_FOUND",
+            "Penugasan tidak ada pada ruang kerja ini.",
+        )
+    })?;
+    let member_user_id: Uuid = row.get("user_id");
+    if member_user_id == auth.user_id {
+        return Err(AppError::bad_request(
+            "CANNOT_REMOVE_SELF",
+            "Anda tidak dapat melepas peran Anda sendiri; minta admin lain mengubahnya.",
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE core_context_memberships
+         SET is_active = FALSE, ends_on = COALESCE(ends_on, CURRENT_DATE), updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(membership_id)
+    .execute(&mut *tx)
+    .await?;
+    revoke_access_tokens(&mut tx, member_user_id).await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id,
+            institution_id,
+            entity_table: "core_context_memberships",
+            entity_id: membership_id,
+            action: "MEMBERSHIP_ENDED",
+            before_state: Some(serde_json::json!({
+                "user_id": member_user_id,
+                "role_code": row.get::<String, _>("role_code"),
+            })),
+            after_state: None,
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "deleted": true,
+        "membership_id": membership_id,
+        "role_code": row.get::<String, _>("role_code"),
+    }))))
 }
 
 /// Kirim ulang tautan aktivasi (tautan lama langsung hangus).
@@ -846,12 +1363,6 @@ pub async fn ppdb_register(
     State(state): State<AppState>,
     Json(req): Json<PpdbRegisterRequest>,
 ) -> Result<(axum::http::StatusCode, Json<ApiResponse<AuthTokenResponse>>), AppError> {
-    if req.password.len() < 8 {
-        return Err(AppError::bad_request(
-            "PASSWORD_TOO_SHORT",
-            "Kata sandi minimal 8 karakter.",
-        ));
-    }
     let email = req.email.trim().to_lowercase();
     if !email.contains('@') {
         return Err(AppError::bad_request(
@@ -866,6 +1377,12 @@ pub async fn ppdb_register(
         ));
     }
     validate_nik(&req.nik)?;
+    let policy = crate::security::load(&state.pool).await?;
+    crate::security::validate_password(
+        &policy,
+        &req.password,
+        &crate::security::identities(Some(&email), Some(req.nik.trim())),
+    )?;
 
     let institution = sqlx::query("SELECT name FROM core_institutions WHERE id = $1")
         .bind(req.institution_id)
@@ -955,7 +1472,7 @@ pub async fn ppdb_register(
         governance_mode: None,
         role_code: "PPDB_APPLICANT".to_string(),
     };
-    let access_token = sign_access_token(&state, user_id, Some(&context), false, 0)?;
+    let access_token = sign_access_token(&state, user_id, Some(&context), false, 0).await?;
 
     Ok((
         axum::http::StatusCode::CREATED,
@@ -1031,7 +1548,7 @@ pub async fn login(
     clear_login_failures(&state, &identifier).await;
 
     let user_id: Uuid = row.get("id");
-    // T-246: kata sandi benar, tetapi MFA masih harus diselesaikan.
+    // Kata sandi benar, tetapi MFA masih harus diselesaikan.
     if let Some(challenge) = crate::mfa::challenge_if_required(&state, user_id).await? {
         let enrollment_required = crate::mfa::enrollment_pending(&state, user_id).await?;
         return Ok(Json(ApiResponse::new(AuthTokenResponse {
@@ -1051,7 +1568,7 @@ pub async fn login(
 /// Terbitkan sesi platform (access + refresh) untuk pengguna yang sudah
 /// terautentikasi: pemilihan ruang kerja mobile ber-merek (BR-MOD-04/05),
 /// refresh token 30 hari, dan token akses 15 menit. Dipakai login password
-/// maupun penukaran kode SSO (T-243).
+/// maupun penukaran kode SSO.
 pub async fn issue_session(
     state: &AppState,
     headers: &HeaderMap,
@@ -1076,43 +1593,32 @@ pub async fn issue_session(
     let contexts = fetch_user_contexts(state, user_id).await?;
     let mut active = contexts.first().cloned();
 
-    if ClientPlatform::from_headers(headers).is_mobile() {
-        let requested_brand = headers
+    // Aplikasi white-label membuka ruang kerja pertama yang mereknya cocok
+    // (BR-MOD-05); aplikasi resmi tanpa merek tidak dibatasi.
+    if ClientPlatform::from_headers(headers).is_mobile()
+        && let Some(requested_brand) = headers
             .get("x-tenant-brand-id")
             .or_else(|| headers.get("x-brand-app-id"))
-            .and_then(|value| value.to_str().ok());
-        // Pick the first workspace this app may open: subscribed to Mobile App and, for
-        // a white-label build, locked to its own tenant (BR-MOD-04, BR-MOD-05).
-        let mut subscribed = false;
+            .and_then(|value| value.to_str().ok())
+    {
         let mut chosen = None;
         for ctx in &contexts {
             let Some((scope_type, scope_id)) = default_scope_from_ctx(ctx) else {
                 continue;
             };
-            let entitlement = load_entitlement(state, scope_type, scope_id).await?;
-            if !entitlement.mobile_app_enabled {
-                continue;
-            }
-            subscribed = true;
-            if requested_brand.is_none() || entitlement.brand_slug.as_deref() == requested_brand {
+            let brand = load_brand_slug(state, scope_type, scope_id).await?;
+            if brand.as_deref() == Some(requested_brand) {
                 chosen = Some(ctx.clone());
                 break;
             }
         }
         match chosen {
             Some(ctx) => active = Some(ctx),
-            None if subscribed => {
+            None => {
                 return Err(AppError::forbidden(
                     "BRAND_TENANT_MISMATCH",
                     Some("BR-MOD-05"),
-                    "Aplikasi Custom Branding ini terkunci untuk institusi pemiliknya.",
-                ));
-            }
-            None => {
-                return Err(AppError::forbidden(
-                    "MOBILE_SUBSCRIPTION_REQUIRED",
-                    Some("BR-MOD-04"),
-                    "Organisasi ini belum mengaktifkan langganan Mobile App. Gunakan Desktop Web Browser.",
+                    "Aplikasi bermerek ini terkunci untuk ruang kerja pemiliknya.",
                 ));
             }
         }
@@ -1144,7 +1650,8 @@ pub async fn issue_session(
         active.as_ref(),
         is_superadmin,
         token_version,
-    )?;
+    )
+    .await?;
     Ok(AuthTokenResponse {
         access_token,
         refresh_token: refresh_raw,
@@ -1184,15 +1691,38 @@ pub async fn refresh_token(
 
     let revoked_at: Option<chrono::DateTime<Utc>> = row.get("revoked_at");
     let expires_at: chrono::DateTime<Utc> = row.get("expires_at");
-    if revoked_at.is_some() || expires_at < Utc::now() {
-        return Err(AppError::unauthorized(
-            "EXPIRED_REFRESH_TOKEN",
-            "Sesi telah berakhir, silakan login ulang.",
-        ));
-    }
-
     let token_id: Uuid = row.get("id");
     let user_id: Uuid = row.get("user_id");
+    let expired = || {
+        AppError::unauthorized(
+            "EXPIRED_REFRESH_TOKEN",
+            "Sesi telah berakhir, silakan login ulang.",
+        )
+    };
+    if expires_at < Utc::now() {
+        return Err(expired());
+    }
+    if let Some(revoked_at) = revoked_at {
+        // A rotated token presented again outside the short grace window used by
+        // parallel tabs is treated as stolen: every session of the user ends (F1.10).
+        if Utc::now() - revoked_at > Duration::seconds(REFRESH_REUSE_GRACE_SECS) {
+            revoke_all_after_reuse(&state, user_id, token_id).await?;
+        }
+        return Err(expired());
+    }
+
+    // Rotation is atomic: of two concurrent refreshes with one token, only one wins.
+    let claimed = sqlx::query(
+        "UPDATE core_refresh_tokens SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+    )
+    .bind(token_id)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    if claimed == 0 {
+        return Err(expired());
+    }
+
     let is_superadmin: bool = row.get("is_superadmin");
     let token_version: i64 = row.get("token_version");
     if !row.get::<bool, _>("is_active") {
@@ -1203,11 +1733,7 @@ pub async fn refresh_token(
         ));
     }
 
-    // Rotate refresh token (NFR-SEC-03)
-    sqlx::query("UPDATE core_refresh_tokens SET revoked_at = NOW() WHERE id = $1")
-        .bind(token_id)
-        .execute(&state.pool)
-        .await?;
+    // Old token already revoked above (NFR-SEC-03 rotation).
 
     let (new_raw, new_hash) = generate_refresh_token();
     let new_expires = Utc::now() + Duration::days(state.config.jwt_refresh_ttl_days);
@@ -1232,7 +1758,8 @@ pub async fn refresh_token(
         active.as_ref(),
         is_superadmin,
         token_version,
-    )?;
+    )
+    .await?;
 
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
@@ -1272,7 +1799,12 @@ pub async fn switch_context(
             )
         })?;
 
-    if auth.client_platform.is_mobile() {
+    if auth.client_platform.is_mobile()
+        && let Some(requested) = headers
+            .get("x-tenant-brand-id")
+            .or_else(|| headers.get("x-brand-app-id"))
+            .and_then(|value| value.to_str().ok())
+    {
         let scope = default_scope_from_ctx(&target).ok_or_else(|| {
             AppError::forbidden(
                 "CONTEXT_NOT_ACCESSIBLE",
@@ -1280,24 +1812,12 @@ pub async fn switch_context(
                 "Ruang kerja tujuan tidak memiliki Yayasan atau Lembaga aktif.",
             )
         })?;
-        let entitlement = load_entitlement(&state, scope.0, scope.1).await?;
-        if !entitlement.mobile_app_enabled {
-            return Err(AppError::forbidden(
-                "MOBILE_SUBSCRIPTION_REQUIRED",
-                Some("BR-MOD-04"),
-                "Ruang kerja tujuan belum mengaktifkan Mobile App.",
-            ));
-        }
-        if let Some(requested) = headers
-            .get("x-tenant-brand-id")
-            .or_else(|| headers.get("x-brand-app-id"))
-            .and_then(|value| value.to_str().ok())
-            && entitlement.brand_slug.as_deref() != Some(requested)
-        {
+        let brand = load_brand_slug(&state, scope.0, scope.1).await?;
+        if brand.as_deref() != Some(requested) {
             return Err(AppError::forbidden(
                 "BRAND_TENANT_MISMATCH",
                 Some("BR-MOD-05"),
-                "Aplikasi Custom Branding tidak dapat mengakses ruang kerja ini.",
+                "Aplikasi bermerek ini tidak dapat membuka ruang kerja tersebut.",
             ));
         }
     }
@@ -1308,7 +1828,8 @@ pub async fn switch_context(
         Some(&target),
         auth.is_superadmin,
         auth.token_version,
-    )?;
+    )
+    .await?;
     Ok(Json(ApiResponse::new(AuthTokenResponse {
         access_token,
         refresh_token: String::new(),
@@ -1357,14 +1878,6 @@ pub async fn me(
         Vec::new()
     };
 
-    let mobile_app_enabled = if let Ok((scope_type, scope_id)) = auth.active_module_scope() {
-        load_entitlement(&state, scope_type, scope_id)
-            .await?
-            .mobile_app_enabled
-    } else {
-        false
-    };
-
     let terminology = if let Some(institution_id) = auth.institution_id {
         let row = sqlx::query(
             "SELECT category, terminology_overrides FROM core_institutions WHERE id = $1",
@@ -1391,17 +1904,29 @@ pub async fn me(
         active_context,
         available_contexts: contexts,
         enabled_modules,
-        mobile_app_enabled,
         is_superadmin: auth.is_superadmin,
         terminology,
-        permissions: crate::permissions::Permission::ALL
-            .iter()
-            .filter(|permission| {
-                auth.is_superadmin
-                    || crate::permissions::role_grants(auth.role_code.as_deref(), **permission)
-            })
-            .map(|permission| permission.as_str().to_string())
-            .collect(),
+        permissions: if auth.is_superadmin {
+            crate::permissions::Permission::ALL
+                .iter()
+                .map(|permission| permission.as_str().to_string())
+                .collect()
+        } else {
+            match auth.permissions.clone() {
+                Some(permissions) => permissions,
+                None => crate::permissions::static_role_permissions(
+                    auth.role_code.as_deref().unwrap_or_default(),
+                ),
+            }
+        },
+        feature_grants: match auth.role_code.as_deref() {
+            Some(role_code) if auth.ctx_id.is_some() => {
+                crate::rbac::load_feature_grants(&state, &auth, role_code)
+                    .await
+                    .unwrap_or_default()
+            }
+            _ => Vec::new(),
+        },
     })))
 }
 
@@ -1468,6 +1993,9 @@ pub async fn fetch_user_contexts(
     state: &AppState,
     user_id: Uuid,
 ) -> Result<Vec<ContextMembershipDto>, AppError> {
+    // Keanggotaan milik pengguna sendiri di semua ruang kerja (login, pilih konteks):
+    // transaksi sistem, dibatasi `user_id` (keputusan F1.04).
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let rows = sqlx::query(
         r#"
         SELECT
@@ -1487,8 +2015,9 @@ pub async fn fetch_user_contexts(
         "#,
     )
     .bind(user_id)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *sys_tx)
     .await?;
+    sys_tx.commit().await?;
 
     Ok(rows
         .into_iter()
@@ -1523,7 +2052,7 @@ pub async fn logout(
     .bind(auth.user_id)
     .execute(&state.pool)
     .await?;
-    // Naikkan versi token: seluruh access token yang beredar langsung mati (T-061).
+    // Naikkan versi token: seluruh access token yang beredar langsung mati.
     sqlx::query("UPDATE core_users SET token_version = token_version + 1 WHERE id = $1")
         .bind(auth.user_id)
         .execute(&state.pool)
@@ -1531,13 +2060,10 @@ pub async fn logout(
     Ok(Json(ApiResponse::new(true)))
 }
 
-/// Lockout login (T-062): 5 kegagalan per akun atau 20 per IP membekukan login
-/// 15 menit. Hitungan disimpan di `core_login_attempts` agar bertahan saat restart.
-const LOGIN_MAX_FAILURES: i32 = 5;
-const LOGIN_IP_MAX_FAILURES: i32 = 20;
-const LOGIN_LOCK_MINUTES: i64 = 15;
-
-async fn ensure_login_allowed(
+/// Lockout login: ambang kegagalan per akun dan per IP serta lama pembekuan diambil
+/// dari `core_security_settings` (bawaan 5 / 20 / 15 menit, F1.07). Hitungan disimpan
+/// di `core_login_attempts` agar bertahan saat restart.
+pub(crate) async fn ensure_login_allowed(
     state: &AppState,
     identifier: &str,
     client_ip: Option<&str>,
@@ -1554,18 +2080,31 @@ async fn ensure_login_allowed(
     .fetch_optional(&state.pool)
     .await?;
     if locked.is_some() {
+        let minutes = crate::security::load(&state.pool)
+            .await
+            .map(|policy| policy.lockout_minutes)
+            .unwrap_or(15);
         return Err(AppError::too_many_requests(
             "LOGIN_LOCKED",
-            "Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.",
+            format!("Terlalu banyak percobaan gagal. Coba lagi dalam {minutes} menit."),
         ));
     }
     Ok(())
 }
 
-async fn record_login_failure(state: &AppState, identifier: &str, client_ip: Option<&str>) {
+pub(crate) async fn record_login_failure(
+    state: &AppState,
+    identifier: &str,
+    client_ip: Option<&str>,
+) {
+    let policy = crate::security::load(&state.pool).await.unwrap_or_default();
     let keys: [(&str, &str, i32); 2] = [
-        ("ACCOUNT", identifier, LOGIN_MAX_FAILURES),
-        ("IP", client_ip.unwrap_or_default(), LOGIN_IP_MAX_FAILURES),
+        ("ACCOUNT", identifier, policy.login_max_failures_account),
+        (
+            "IP",
+            client_ip.unwrap_or_default(),
+            policy.login_max_failures_ip,
+        ),
     ];
     for (kind, value, max) in keys {
         if value.is_empty() {
@@ -1593,13 +2132,13 @@ async fn record_login_failure(state: &AppState, identifier: &str, client_ip: Opt
         .bind(kind)
         .bind(value)
         .bind(max)
-        .bind(LOGIN_LOCK_MINUTES)
+        .bind(policy.lockout_minutes)
         .execute(&state.pool)
         .await;
     }
 }
 
-async fn clear_login_failures(state: &AppState, identifier: &str) {
+pub(crate) async fn clear_login_failures(state: &AppState, identifier: &str) {
     let _ = sqlx::query(
         "DELETE FROM core_login_attempts WHERE key_kind = 'ACCOUNT' AND key_value = $1",
     )
@@ -1608,7 +2147,46 @@ async fn clear_login_failures(state: &AppState, identifier: &str) {
     .await;
 }
 
-pub fn sign_access_token(
+/// Izin efektif sebuah peran pada ruang kerja aktif.
+///
+/// Peran kustom menang bila kodenya terdaftar aktif pada scope tersebut; selain itu
+/// katalog statis `ROLE_GRANTS` dipakai agar peran bawaan berperilaku sama seperti
+/// sebelumnya. Hasilnya ikut ditanam ke token supaya pemeriksaan izin di setiap
+/// request (termasuk di proses modul) tidak perlu query database.
+pub async fn resolve_role_permissions(
+    state: &AppState,
+    ctx: &ContextMembershipDto,
+) -> Result<Vec<String>, AppError> {
+    let scope = match ctx.scope_type.as_str() {
+        "FOUNDATION" => ctx.foundation_id.map(|id| ("FOUNDATION".to_string(), id)),
+        "INSTITUTION" => ctx.institution_id.map(|id| ("INSTITUTION".to_string(), id)),
+        _ => None,
+    };
+    if let Some((scope_type, scope_id)) = scope {
+        let mut tx =
+            crate::db::begin_tenant_tx(&state.pool, ctx.foundation_id, ctx.institution_id).await?;
+        let custom: Vec<String> = sqlx::query_scalar(
+            "SELECT p.permission
+             FROM core_custom_role_permissions p
+             JOIN core_custom_roles r ON r.id = p.role_id
+             WHERE r.scope_type = $1 AND r.scope_id = $2
+               AND r.code = $3 AND r.is_active = TRUE
+             ORDER BY p.permission",
+        )
+        .bind(&scope_type)
+        .bind(scope_id)
+        .bind(&ctx.role_code)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if !custom.is_empty() {
+            return Ok(custom);
+        }
+    }
+    Ok(crate::permissions::static_role_permissions(&ctx.role_code))
+}
+
+pub async fn sign_access_token(
     state: &AppState,
     user_id: Uuid,
     ctx: Option<&ContextMembershipDto>,
@@ -1626,6 +2204,11 @@ pub fn sign_access_token(
         _ => None,
     });
 
+    let permissions = match ctx {
+        Some(context) => Some(resolve_role_permissions(state, context).await?),
+        None => None,
+    };
+
     let claims = JwtClaims {
         sub: user_id,
         ctx_type,
@@ -1633,6 +2216,7 @@ pub fn sign_access_token(
         foundation_id: ctx.and_then(|c| c.foundation_id),
         institution_id: ctx.and_then(|c| c.institution_id),
         role_code: ctx.map(|c| c.role_code.clone()),
+        permissions,
         is_superadmin,
         token_version,
         exp,

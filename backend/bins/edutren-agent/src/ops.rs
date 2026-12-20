@@ -1,4 +1,4 @@
-//! Operasi tetap agen (T-304). Setiap operasi hanya menyentuh jalur yang
+//! Operasi tetap agen. Setiap operasi hanya menyentuh jalur yang
 //! diturunkan dari nama modul tervalidasi dan menjalankan perintah dengan
 //! argumen tetap (tanpa shell).
 
@@ -111,10 +111,10 @@ async fn remove(module: &str, config: &Config) -> Response {
     let _ = systemctl(config, &["disable", &unit]).await;
 
     let binary = config.paths.binary(module);
-    if let Err(error) = tokio::fs::remove_file(&binary).await {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            return Response::error("AGENT_IO", error.to_string());
-        }
+    if let Err(error) = tokio::fs::remove_file(&binary).await
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Response::error("AGENT_IO", error.to_string());
     }
     let _ = tokio::fs::remove_dir_all(config.paths.dropin_dir(module)).await;
     let _ = tokio::fs::remove_file(config.paths.credential(module)).await;

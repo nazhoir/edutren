@@ -92,6 +92,55 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Rekrutmen"
+          },
+          "route": "/modules/recruitment",
+          "order": 0,
+          "icon": "user-plus"
+        },
+        {
+          "id": "pipeline",
+          "label": {
+            "id": "Pipeline"
+          },
+          "route": "/modules/recruitment/pipeline",
+          "order": 1,
+          "permission": "recruitment.read"
+        },
+        {
+          "id": "pelamar",
+          "label": {
+            "id": "Pelamar"
+          },
+          "route": "/modules/recruitment/applicants",
+          "order": 2,
+          "permission": "recruitment.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "pipeline",
+          "type": "list",
+          "route": "/modules/recruitment/pipeline",
+          "entity": "mod_applicants",
+          "permission": "recruitment.read"
+        },
+        {
+          "id": "pelamar",
+          "type": "list",
+          "route": "/modules/recruitment/applicants",
+          "entity": "mod_applicants",
+          "permission": "recruitment.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

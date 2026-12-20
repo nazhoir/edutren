@@ -57,9 +57,9 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
 
     // 1. Foundation
     sqlx::query(
-        "INSERT INTO core_foundations (id, code, name, legal_deed_no, address, subscription_tier)
+        "INSERT INTO core_foundations (id, code, name, legal_deed_no, address)
          VALUES ($1, 'YPAH', 'Yayasan Pendidikan Al-Hikmah', 'AHU-0012345.AH.01.04.Tahun 2015',
-                 'Jl. Pesantren No. 1, Cibiru, Bandung', 'ENTERPRISE')
+                 'Jl. Pesantren No. 1, Cibiru, Bandung')
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(fdn_id)
@@ -171,7 +171,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
             None,
             None,
             "MASEHI",
-            "AFFILIATED",
+            "MANAGED",
         ),
         (
             lkp_id,
@@ -477,10 +477,10 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     }
 
-    // 6. Approval Policy (2-step for students/siswa)
+    // 6. Approval Policy (2 langkah untuk layar students/mod_students)
     sqlx::query(
         "INSERT INTO m_approvals.mod_approval_policies (id, scope_type, scope_id, feature_key, actions, approver_roles, is_active)
-         VALUES ($1, 'INSTITUTION', $2, 'students/siswa', ARRAY['create','edit','delete'], ARRAY['PRINCIPAL','FOUNDATION_ADMIN'], TRUE)
+         VALUES ($1, 'INSTITUTION', $2, 'students/mod_students', ARRAY['create','edit','delete'], ARRAY['PRINCIPAL','FOUNDATION_ADMIN'], TRUE)
          ON CONFLICT (scope_id, feature_key) DO NOTHING",
     )
     .bind(u(501))

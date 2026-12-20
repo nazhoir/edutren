@@ -10,6 +10,7 @@ use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -37,7 +38,7 @@ pub struct CreateCustomRoleRequest {
     pub permissions: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct FeatureGrantDto {
     pub feature_key: String,
     pub can_view: bool,
@@ -169,6 +170,12 @@ async fn create_custom_role(
     let mut clean_perms = Vec::new();
     for p in &req.permissions {
         let perm = p.trim().to_ascii_uppercase();
+        if perm.parse::<Permission>().is_err() {
+            return Err(AppError::bad_request(
+                "INVALID_PERMISSION",
+                format!("Izin {perm} tidak dikenal."),
+            ));
+        }
         sqlx::query(
             "INSERT INTO core_custom_role_permissions (id, scope_type, scope_id, role_id, permission)
              VALUES ($1, $2, $3, $4, $5)
@@ -231,6 +238,17 @@ async fn delete_custom_role(
         ));
     }
 
+    // Override akses fitur ikut dibuang agar kode peran yang dipakai ulang tidak
+    // mewarisi izin layar lama.
+    sqlx::query(
+        "DELETE FROM core_role_feature_grants
+         WHERE scope_type = $1 AND scope_id = $2 AND role_code = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&role_code)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM core_custom_roles WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)
@@ -239,12 +257,15 @@ async fn delete_custom_role(
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
-async fn get_feature_grants(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(code): Path<String>,
-) -> Result<Json<ApiResponse<Vec<FeatureGrantDto>>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+/// Override akses fitur untuk satu peran pada ruang kerja aktif.
+///
+/// Dipakai endpoint `/roles/{code}/features` (admin) dan `/auth/me` (UI menyembunyikan
+/// tombol yang pasti ditolak server).
+pub async fn load_feature_grants(
+    state: &AppState,
+    auth: &AuthContext,
+    role_code: &str,
+) -> Result<Vec<FeatureGrantDto>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query(
@@ -255,20 +276,30 @@ async fn get_feature_grants(
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(code.trim().to_ascii_uppercase())
+    .bind(role_code.trim().to_ascii_uppercase())
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| FeatureGrantDto {
+            feature_key: r.get("feature_key"),
+            can_view: r.get("can_view"),
+            can_create: r.get("can_create"),
+            can_edit: r.get("can_edit"),
+            can_delete: r.get("can_delete"),
+        })
+        .collect())
+}
+
+async fn get_feature_grants(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(code): Path<String>,
+) -> Result<Json<ApiResponse<Vec<FeatureGrantDto>>>, AppError> {
+    require_permission(&auth, Permission::Manage)?;
     Ok(Json(ApiResponse::new(
-        rows.into_iter()
-            .map(|r| FeatureGrantDto {
-                feature_key: r.get("feature_key"),
-                can_view: r.get("can_view"),
-                can_create: r.get("can_create"),
-                can_edit: r.get("can_edit"),
-                can_delete: r.get("can_delete"),
-            })
-            .collect(),
+        load_feature_grants(&state, &auth, &code).await?,
     )))
 }
 

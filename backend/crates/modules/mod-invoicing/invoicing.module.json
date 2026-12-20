@@ -163,6 +163,94 @@
       "description": "Menulis data keuangan modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Tagihan"
+          },
+          "route": "/modules/invoicing",
+          "order": 0,
+          "icon": "receipt"
+        },
+        {
+          "id": "tagihan",
+          "label": {
+            "id": "Tagihan"
+          },
+          "route": "/modules/invoicing/invoices",
+          "order": 1,
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "tagihan-massal",
+          "label": {
+            "id": "Tagihan massal"
+          },
+          "route": "/modules/invoicing/bulk-invoices",
+          "order": 2,
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "pembayaran",
+          "label": {
+            "id": "Pembayaran"
+          },
+          "route": "/modules/invoicing/payments",
+          "order": 3,
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "penyesuaian",
+          "label": {
+            "id": "Void & credit note"
+          },
+          "route": "/modules/invoicing/adjustments",
+          "order": 4,
+          "permission": "invoicing.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "tagihan",
+          "type": "list",
+          "route": "/modules/invoicing/invoices",
+          "entity": "mod_invoices",
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "tagihan-massal",
+          "type": "list",
+          "route": "/modules/invoicing/bulk-invoices",
+          "entity": "mod_invoices",
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "pembayaran",
+          "type": "list",
+          "route": "/modules/invoicing/payments",
+          "entity": "mod_invoice_payments",
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "penyesuaian",
+          "type": "list",
+          "route": "/modules/invoicing/adjustments",
+          "entity": "mod_invoice_adjustments",
+          "permission": "invoicing.read"
+        },
+        {
+          "id": "rincian",
+          "type": "list",
+          "route": "/modules/invoicing/ledger",
+          "entity": "mod_invoice_ledgers",
+          "permission": "invoicing.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

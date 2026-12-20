@@ -1,12 +1,15 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::Datelike;
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, auth_grants, require_permission, require_read_permission,
+};
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -113,22 +116,41 @@ fn required_conversion_data(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<ApplicantRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<ApplicantRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ApplicantRow>(
         r#"
         SELECT id, full_name, email, phone, position, stage, source, converted_employee_id, created_at
         FROM m_recruitment.mod_applicants WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_recruitment.mod_applicants WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    // F1.06: kontak pelamar penuh hanya untuk `HrWrite`.
+    let rows = if auth_grants(&auth, Permission::HrWrite) {
+        rows
+    } else {
+        rows.into_iter()
+            .map(|mut row| {
+                row.email = row.email.as_deref().map(edutren_shared::pii::mask_email);
+                row.phone = row.phone.as_deref().map(edutren_shared::pii::mask_phone);
+                row
+            })
+            .collect()
+    };
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn fetch_applicant(
@@ -164,6 +186,20 @@ pub async fn create(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    // F1.06: scan ijazah pelamar disimpan sebagai berkas privat.
+    for key in [req.diploma_key.as_deref(), req.sd_diploma_key.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        edutren_core::files::ensure_private_ref(
+            &state.pool,
+            scope_type.as_str(),
+            scope_id,
+            key,
+            edutren_core::files::FilePurpose::ApplicantAttachment,
+        )
+        .await?;
+    }
     let nik = req.nik.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let birth_date = req
         .birth_date
@@ -268,9 +304,11 @@ pub async fn create(
                 .bind(req.gender.as_deref().unwrap_or(""))
                 .fetch_one(&state.pool)
                 .await?;
-        sqlx::query("UPDATE m_recruitment.mod_applicants SET person_id = $1 WHERE id = $2")
+        sqlx::query("UPDATE m_recruitment.mod_applicants SET person_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
             .bind(person_id)
             .bind(id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
             .execute(&state.pool)
             .await?;
     }
@@ -416,18 +454,37 @@ pub async fn convert(
                 .marital_status
                 .unwrap_or_else(|| "BELUM KAWIN".to_string()),
             spouse_name: details.spouse_name,
+            gtk_type: None,
+            employment_type: None,
+            nip: None,
+            nuptk: None,
+            nidn: None,
+            nidk: None,
+            nup: None,
+            employee_class: None,
+            workforce_category: None,
+            employment_status: None,
+            functional_role: None,
+            started_on: None,
+            appointed_on: None,
+            satminkal_type: None,
+            satminkal_id: None,
+            satminkal_name: None,
+            functional_position: None,
+            phone: None,
+            email: None,
             educations: vec![
                 mod_employees::EducationInput {
                     level: "SD/MI".to_string(),
                     year_in: None,
-                    year_out: graduation_year - 12,
+                    year_out: Some(graduation_year - 12),
                     diploma_number: None,
                     diploma_key: details.sd_diploma_key,
                 },
                 mod_employees::EducationInput {
                     level: highest_education,
                     year_in: Some(graduation_year - 4),
-                    year_out: graduation_year,
+                    year_out: Some(graduation_year),
                     diploma_number: details.diploma_number,
                     diploma_key: details.diploma_key,
                 },

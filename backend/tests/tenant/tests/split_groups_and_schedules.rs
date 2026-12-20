@@ -3,6 +3,8 @@
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
 
+mod common;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -28,6 +30,7 @@ fn auth(scope_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some("ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -61,10 +64,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -448,6 +448,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
                 employee_id: None,
                 date: Some(NaiveDate::from_ymd_opt(2026, 7, 17).unwrap()),
             }),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
         )
         .await
         .map_err(|e| format!("{e:?}"))?
@@ -466,6 +467,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
                 employee_id: None,
                 date: Some(NaiveDate::from_ymd_opt(2026, 7, 24).unwrap()),
             }),
+            axum::extract::Query(serde_json::from_value(serde_json::json!({})).unwrap()),
         )
         .await
         .map_err(|e| format!("{e:?}"))?

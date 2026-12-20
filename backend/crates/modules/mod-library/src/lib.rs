@@ -1,12 +1,13 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, FieldError};
+use edutren_shared::http_helpers::{clean_text, in_scope, invalid, parse_date};
+use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row};
 use uuid::Uuid;
@@ -29,56 +30,35 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_catalog(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     // Katalog bukan data pribadi, tetapi tetap hanya untuk konteks portal.
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(b) AS row
         FROM m_library.lib_catalog_books b
         WHERE b.scope_type = $1 AND b.scope_id = $2
-        ORDER BY b.title LIMIT 500
+        AND ($3::uuid IS NULL OR (b.title, b.id) > (SELECT title, id FROM m_library.lib_catalog_books WHERE id = $3))
+        ORDER BY b.title, b.id LIMIT $4
         "#,
     )
     .bind(actor.scope_type.as_str())
     .bind(actor.scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| row.get::<serde_json::Value, _>("row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
-}
-
-fn clean_text(value: &str, max: usize) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn invalid(field: &'static str, code: &'static str, message: &'static str, raw: &str) -> AppError {
-    AppError::validation(
-        code,
-        Some("FR-EDU-12"),
-        message,
-        vec![FieldError {
-            field: field.to_string(),
-            issue: raw.to_string(),
-        }],
-    )
-}
-
-fn parse_date(value: &str, field: &'static str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").map_err(|_| {
-        invalid(
-            field,
-            "LIB_DATE_INVALID",
-            "Tanggal harus berformat YYYY-MM-DD.",
-            value,
-        )
-    })
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 fn parse_format(value: &str) -> Result<&'static str, AppError> {
@@ -88,6 +68,7 @@ fn parse_format(value: &str) -> Result<&'static str, AppError> {
         other => Err(invalid(
             "format",
             "LIB_FORMAT_INVALID",
+            Some("FR-EDU-12"),
             "format harus PDF atau EPUB.",
             other,
         )),
@@ -101,29 +82,12 @@ fn parse_fine(value: Option<i64>) -> Result<i64, AppError> {
         return Err(invalid(
             "fine_amount_minor",
             "LIB_FINE_INVALID",
+            Some("FR-EDU-12"),
             "fine_amount_minor tidak boleh negatif.",
             &fine.to_string(),
         ));
     }
     Ok(fine)
-}
-
-async fn in_scope(
-    state: &AppState,
-    table: &str,
-    id: Uuid,
-    scope_type: &str,
-    scope_id: Uuid,
-) -> Result<bool, AppError> {
-    // table names are internal constants, never user input.
-    let sql = format!("SELECT 1 FROM {table} WHERE id = $1 AND scope_type = $2 AND scope_id = $3");
-    let found: Option<i32> = sqlx::query_scalar(&sql)
-        .bind(id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    Ok(found.is_some())
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,23 +115,30 @@ pub struct BookRow {
 pub async fn list_books(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BookRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<BookRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, BookRow>(
         r#"
         SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
         FROM m_library.lib_catalog_books
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY title LIMIT 500
+        AND ($3::uuid IS NULL OR (title, id) > (SELECT title, id FROM m_library.lib_catalog_books WHERE id = $3))
+        ORDER BY title, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_book(
@@ -180,6 +151,7 @@ pub async fn create_book(
         invalid(
             "title",
             "LIB_TITLE_INVALID",
+            Some("FR-EDU-12"),
             "Judul buku wajib diisi, maksimal 200 karakter.",
             &req.title,
         )
@@ -190,6 +162,7 @@ pub async fn create_book(
         return Err(invalid(
             "published_year",
             "LIB_YEAR_INVALID",
+            Some("FR-EDU-12"),
             "published_year harus 1400-2200.",
             &year.to_string(),
         ));
@@ -236,10 +209,12 @@ pub async fn create_book(
     let row = sqlx::query_as::<_, BookRow>(
         r#"
         SELECT id, title, author, publisher, published_year, isbn, ddc, created_at
-        FROM m_library.lib_catalog_books WHERE id = $1
+        FROM m_library.lib_catalog_books WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -263,24 +238,31 @@ pub async fn list_copies(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(book_id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Vec<CopyRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CopyRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CopyRow>(
         r#"
         SELECT id, book_id, barcode, status, created_at
         FROM m_library.lib_book_copies
         WHERE book_id = $1 AND scope_type = $2 AND scope_id = $3
-        ORDER BY barcode LIMIT 200
+          AND ($4::uuid IS NULL OR (barcode, id) > (SELECT barcode, id FROM m_library.lib_book_copies WHERE id = $4))
+        ORDER BY barcode, id LIMIT $5
         "#,
     )
     .bind(book_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_copy(
@@ -294,13 +276,14 @@ pub async fn create_copy(
         invalid(
             "barcode",
             "LIB_BARCODE_INVALID",
+            Some("FR-EDU-12"),
             "Barcode wajib diisi, maksimal 40 karakter.",
             &req.barcode,
         )
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
-        &state,
+        &state.pool,
         "m_library.lib_catalog_books",
         book_id,
         scope_type.as_str(),
@@ -336,9 +319,11 @@ pub async fn create_copy(
         ));
     }
     let row = sqlx::query_as::<_, CopyRow>(
-        "SELECT id, book_id, barcode, status, created_at FROM m_library.lib_book_copies WHERE id = $1",
+        "SELECT id, book_id, barcode, status, created_at FROM m_library.lib_book_copies WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -371,21 +356,28 @@ const CIRCULATION_COLUMNS: &str = r#"
 pub async fn list_circulations(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CirculationRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CirculationRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let sql = format!(
         "SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 300"
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_library.lib_circulations WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, CirculationRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn borrow(
@@ -394,9 +386,9 @@ pub async fn borrow(
     Json(req): Json<BorrowRequest>,
 ) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let due_on = parse_date(&req.due_on, "due_on")?;
+    let due_on = parse_date(&req.due_on, "due_on", "LIB_DATE_INVALID", None)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
@@ -448,9 +440,13 @@ pub async fn borrow(
     .bind(due_on)
     .execute(&mut *tx)
     .await?;
-    let sql = format!("SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations WHERE id = $1");
+    let sql = format!(
+        "SELECT {CIRCULATION_COLUMNS} FROM m_library.lib_circulations WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
     let row = sqlx::query_as::<_, CirculationRow>(&sql)
         .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -476,7 +472,7 @@ pub async fn return_copy(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(value) => parse_date(value, "returned_on")?,
+        Some(value) => parse_date(value, "returned_on", "LIB_DATE_INVALID", None)?,
         None => Utc::now().date_naive(),
     };
     let fine = parse_fine(req.fine_amount_minor)?;
@@ -550,23 +546,30 @@ pub struct EbookRow {
 pub async fn list_ebooks(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<EbookRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<EbookRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, EbookRow>(
         r#"
         SELECT id, book_id, title, format, file_key, created_at
         FROM m_library.lib_ebooks
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY title LIMIT 300
+        AND ($3::uuid IS NULL OR (title, id) > (SELECT title, id FROM m_library.lib_ebooks WHERE id = $3))
+        ORDER BY title, id LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_ebook(
@@ -579,6 +582,7 @@ pub async fn create_ebook(
         invalid(
             "title",
             "LIB_TITLE_INVALID",
+            Some("FR-EDU-12"),
             "Judul e-book wajib diisi, maksimal 200 karakter.",
             &req.title,
         )
@@ -588,6 +592,7 @@ pub async fn create_ebook(
         invalid(
             "file_key",
             "LIB_FILE_KEY_INVALID",
+            Some("FR-EDU-12"),
             "file_key wajib diisi, maksimal 200 karakter.",
             &req.file_key,
         )
@@ -595,7 +600,7 @@ pub async fn create_ebook(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(book_id) = req.book_id
         && !in_scope(
-            &state,
+            &state.pool,
             "m_library.lib_catalog_books",
             book_id,
             scope_type.as_str(),
@@ -627,10 +632,12 @@ pub async fn create_ebook(
     let row = sqlx::query_as::<_, EbookRow>(
         r#"
         SELECT id, book_id, title, format, file_key, created_at
-        FROM m_library.lib_ebooks WHERE id = $1
+        FROM m_library.lib_ebooks WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
@@ -659,7 +666,7 @@ pub async fn log_read(
             "LIB_STUDENT_NOT_FOUND",
         ),
     ] {
-        if !in_scope(&state, table, ref_id, scope_type.as_str(), scope_id).await? {
+        if !in_scope(&state.pool, table, ref_id, scope_type.as_str(), scope_id).await? {
             return Err(AppError::not_found(
                 code,
                 "Data tidak ditemukan pada ruang kerja ini.",

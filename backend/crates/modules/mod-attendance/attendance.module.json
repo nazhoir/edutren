@@ -15,7 +15,6 @@
   "category": "education",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -97,6 +96,51 @@
       "description": "Menulis data akademik modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Presensi"
+          },
+          "route": "/modules/attendance",
+          "order": 0,
+          "icon": "clock"
+        },
+        {
+          "id": "rekap",
+          "label": {
+            "id": "Rekap harian"
+          },
+          "route": "/modules/attendance/summary",
+          "order": 1
+        },
+        {
+          "id": "catatan",
+          "label": {
+            "id": "Catatan presensi"
+          },
+          "route": "/modules/attendance/records",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "rekap",
+          "type": "list",
+          "route": "/modules/attendance/summary",
+          "entity": "mod_attendance"
+        },
+        {
+          "id": "catatan",
+          "type": "list",
+          "route": "/modules/attendance/records",
+          "entity": "mod_attendance"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

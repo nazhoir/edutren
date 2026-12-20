@@ -1,7 +1,7 @@
-//! T-081: adapter kanal email (SMTP) dan push (FCM HTTP) untuk notifikasi.
+//! Adapter kanal email (SMTP) dan push (FCM HTTP) untuk notifikasi.
 //!
 //! Worker outbox memanggil [`deliver`]; kegagalan transport dikembalikan sebagai
-//! `AppError` sehingga mekanisme retry/dead-letter T-030 berlaku. Bila kanal
+//! `AppError` sehingga mekanisme retry/dead-letter berlaku. Bila kanal
 //! belum dikonfigurasi (SMTP/FCM kosong), pengiriman dilewati tanpa galat agar
 //! instalasi tanpa email/push tetap berjalan.
 
@@ -43,7 +43,10 @@ pub async fn deliver(state: &AppState, payload: serde_json::Value) -> Result<(),
 
 async fn send_email(state: &AppState, to: &str, title: &str, body: &str) -> Result<(), AppError> {
     let Some(host) = state.config.smtp_host.as_deref() else {
-        tracing::debug!(%to, "notifications: SMTP belum dikonfigurasi, email dilewati");
+        tracing::debug!(
+            to = %edutren_shared::pii::mask_email(to),
+            "notifications: SMTP belum dikonfigurasi, email dilewati"
+        );
         return Ok(());
     };
     let from: Mailbox = state.config.smtp_from.parse().map_err(|error| {

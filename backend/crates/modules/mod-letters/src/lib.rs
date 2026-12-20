@@ -2,12 +2,13 @@ pub mod workflows;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, SequenceNumberEngine};
+use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -16,6 +17,9 @@ use uuid::Uuid;
 pub struct CreateRequest {
     pub title: String,
     pub body: String,
+    /// Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51).
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -43,8 +47,10 @@ pub fn portal_router() -> Router<AppState> {
 pub async fn portal_requests(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(r) AS row
@@ -55,41 +61,56 @@ pub async fn portal_requests(
                OR r.person_id IN (
                    SELECT student_person_id FROM core_guardianships
                    WHERE guardian_person_id = $4))
-        ORDER BY r.created_at DESC LIMIT 200
+        AND ($5::uuid IS NULL OR (r.created_at, r.id) < (SELECT created_at, id FROM m_letters.ltr_requests WHERE id = $5))
+        ORDER BY r.created_at DESC, r.id DESC LIMIT $6
         "#,
     )
     .bind(actor.scope_type.as_str())
     .bind(actor.scope_id)
     .bind(auth.user_id)
     .bind(actor.person_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<LetterRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<LetterRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, LetterRow>(
         r#"
         SELECT id, letter_number, title, body, sign_document_id, created_at
         FROM m_letters.mod_letters
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.mod_letters WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 /// Creates a numbered letter and returns its id. Reused by other modules for SK generation.
@@ -99,6 +120,30 @@ pub async fn issue_letter(
     title: &str,
     body: &str,
 ) -> Result<Uuid, AppError> {
+    issue_letter_kind(state, auth, title, body, None).await
+}
+
+/// Terbitkan surat dengan jenis dokumen (K-51): `kind` memilih format
+/// `(LETTER, kind)` bila ada, lalu format bawaan subjek `LETTER`, lalu pola bawaan.
+pub async fn issue_letter_kind(
+    state: &AppState,
+    auth: &AuthContext,
+    title: &str,
+    body: &str,
+    kind: Option<&str>,
+) -> Result<Uuid, AppError> {
+    Ok(issue_letter_number(state, auth, title, body, kind).await?.0)
+}
+
+/// Seperti [`issue_letter_kind`], mengembalikan id surat dan nomor yang diterbitkan
+/// (dipakai uji e2e & pemanggil yang menampilkan nomor surat).
+pub async fn issue_letter_number(
+    state: &AppState,
+    auth: &AuthContext,
+    title: &str,
+    body: &str,
+    kind: Option<&str>,
+) -> Result<(Uuid, String), AppError> {
     if title.trim().is_empty() || body.trim().is_empty() {
         return Err(AppError::bad_request(
             "LETTER_INCOMPLETE",
@@ -107,10 +152,18 @@ pub async fn issue_letter(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let kind = edutren_shared::normalize_kind(kind);
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let letter_number =
-        SequenceNumberEngine::next_formatted(&mut tx, scope_id, "letter", "SURAT").await?;
+    let letter_number = edutren_shared::numbering::next_number_with_kind(
+        &mut tx,
+        scope_id,
+        auth.foundation_id,
+        "LETTER",
+        kind.as_deref(),
+        &edutren_shared::PatternContext::default(),
+    )
+    .await?;
 
     sqlx::query(
         r#"
@@ -129,7 +182,7 @@ pub async fn issue_letter(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(id)
+    Ok((id, letter_number))
 }
 
 pub async fn create(
@@ -138,14 +191,18 @@ pub async fn create(
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<LetterRow>>, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
-    let id = issue_letter(&state, &auth, &req.title, &req.body).await?;
+    // Scope diambil dari token (bukan body) sebelum surat diterbitkan (F1.02).
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = issue_letter_kind(&state, &auth, &req.title, &req.body, req.kind.as_deref()).await?;
     let row = sqlx::query_as::<_, LetterRow>(
         r#"
         SELECT id, letter_number, title, body, sign_document_id, created_at
-        FROM m_letters.mod_letters WHERE id = $1
+        FROM m_letters.mod_letters WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

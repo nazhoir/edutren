@@ -1,12 +1,18 @@
 //! ACT-16 & ACT-18: pengaturan akademik (tahun ajaran, mapel, ruang, slot jam, kalender)
 //! serta batch kenaikan kelas/kelulusan.
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
+    foundation_basic::ensure_foundation_basic_writable,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
+    registry::ScopeType,
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
@@ -21,6 +27,7 @@ pub struct AcademicYearRow {
     pub starts_on: NaiveDate,
     pub ends_on: NaiveDate,
     pub status: String,
+    pub scope_type: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,6 +46,7 @@ pub struct SubjectRow {
     pub weekly_hours: i32,
     pub kktp_default: i32,
     pub status: String,
+    pub scope_type: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +67,7 @@ pub struct RoomRow {
     pub capacity: Option<i32>,
     pub building: Option<String>,
     pub status: String,
+    pub scope_type: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +87,7 @@ pub struct CalendarEventRow {
     pub starts_on: NaiveDate,
     pub ends_on: NaiveDate,
     pub audience: String,
+    pub scope_type: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,9 +117,28 @@ pub struct CreatePromotionBatchRequest {
     pub academic_year_to: String,
 }
 
+/// Skala baca data dasar akademik: ruang kerja aktif + yayasan induknya (bila lembaga).
+/// Baris Yayasan diwarisi ke lembaga sebagai **baca saja**; penulisan tetap ber-scope aktif.
+pub(crate) fn basic_read_scopes(
+    auth: &AuthContext,
+) -> Result<(ScopeType, Uuid, Option<Uuid>), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let foundation_id = if scope_type == ScopeType::Institution {
+        auth.foundation_id
+    } else {
+        None
+    };
+    Ok((scope_type, scope_id, foundation_id))
+}
+
+/// Predikat SQL warisan: baris milik ruang kerja aktif, atau baris Yayasan induk.
+/// Parameter: `$1` scope_type, `$2` scope_id, `$3` foundation_id (boleh NULL).
+pub(crate) const INHERITED_SCOPE_FILTER: &str = "((scope_type = $1 AND scope_id = $2) OR ($3::uuid IS NOT NULL AND scope_type = 'FOUNDATION' AND scope_id = $3))";
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/years", get(list_years).post(create_year))
+        .route("/years/{id}/activate", post(activate_year))
         .route("/subjects", get(list_subjects).post(create_subject))
         .route("/rooms", get(list_rooms).post(create_room))
         .route("/calendar-events", get(list_events).post(create_event))
@@ -121,14 +150,15 @@ async fn list_years(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AcademicYearRow>>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, AcademicYearRow>(
-        "SELECT id, name, starts_on, ends_on, status FROM m_academic.edu_academic_years
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY starts_on DESC",
-    )
+    let rows = sqlx::query_as::<_, AcademicYearRow>(&format!(
+        "SELECT id, name, starts_on, ends_on, status, scope_type FROM m_academic.edu_academic_years
+         WHERE {INHERITED_SCOPE_FILTER} ORDER BY starts_on DESC"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -141,6 +171,14 @@ async fn create_year(
     Json(req): Json<CreateAcademicYearRequest>,
 ) -> Result<Json<ApiResponse<AcademicYearRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    ensure_foundation_basic_writable(&auth, "academic", "edu_academic_years")?;
+    let name = req.name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(AppError::bad_request(
+            "ACADEMIC_YEAR_NAME_INVALID",
+            "Nama tahun ajaran wajib diisi, maksimal 40 karakter.",
+        ));
+    }
     if req.ends_on < req.starts_on {
         return Err(AppError::bad_request(
             "INVALID_DATE_RANGE",
@@ -152,14 +190,100 @@ async fn create_year(
     let row = sqlx::query_as::<_, AcademicYearRow>(
         "INSERT INTO m_academic.edu_academic_years (id, scope_type, scope_id, name, starts_on, ends_on)
          VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, name, starts_on, ends_on, status",
+         ON CONFLICT (scope_id, name) DO NOTHING
+         RETURNING id, name, starts_on, ends_on, status, scope_type",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.name.trim())
+    .bind(name)
     .bind(req.starts_on)
     .bind(req.ends_on)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(AppError::conflict(
+            "ACADEMIC_YEAR_DUPLICATE",
+            None,
+            "Tahun ajaran dengan nama itu sudah ada.",
+        ));
+    };
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// Jadikan satu tahun ajaran aktif; tahun aktif sebelumnya diarsipkan dan semester aktif
+/// milik tahun lain dinonaktifkan (satu tahun dan satu semester aktif per ruang kerja).
+pub(crate) async fn activate_year_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    year_id: Uuid,
+) -> Result<(), AppError> {
+    // Nonaktifkan dulu: indeks unik parsial diperiksa per baris.
+    sqlx::query(
+        "UPDATE m_academic.edu_academic_years SET status = 'ARCHIVED', updated_at = NOW()
+         WHERE scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE' AND id <> $3",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(year_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE m_academic.edu_academic_periods SET is_active = FALSE
+         WHERE scope_type = $1 AND scope_id = $2 AND is_active
+           AND academic_year_id IS NOT NULL AND academic_year_id <> $3",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(year_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE m_academic.edu_academic_years SET status = 'ACTIVE', updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(year_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn activate_year(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<AcademicYearRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    ensure_foundation_basic_writable(&auth, "academic", "edu_academic_years")?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let found: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_academic.edu_academic_years
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if found.is_none() {
+        return Err(AppError::not_found(
+            "ACADEMIC_YEAR_NOT_FOUND",
+            "Tahun ajaran tidak ditemukan.",
+        ));
+    }
+    activate_year_tx(&mut tx, scope_type.as_str(), scope_id, id).await?;
+    let row = sqlx::query_as::<_, AcademicYearRow>(
+        "SELECT id, name, starts_on, ends_on, status, scope_type FROM m_academic.edu_academic_years
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -171,14 +295,16 @@ async fn list_subjects(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<SubjectRow>>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, SubjectRow>(
-        "SELECT id, code, name, category, weekly_hours, kktp_default, status FROM m_academic.edu_subjects
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY name",
-    )
+    let rows = sqlx::query_as::<_, SubjectRow>(&format!(
+        "SELECT id, code, name, category, weekly_hours, kktp_default, status, scope_type
+         FROM m_academic.edu_subjects
+         WHERE {INHERITED_SCOPE_FILTER} ORDER BY name"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -191,12 +317,13 @@ async fn create_subject(
     Json(req): Json<CreateSubjectRequest>,
 ) -> Result<Json<ApiResponse<SubjectRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    ensure_foundation_basic_writable(&auth, "academic", "edu_subjects")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, SubjectRow>(
         "INSERT INTO m_academic.edu_subjects (id, scope_type, scope_id, code, name, category, weekly_hours, kktp_default)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, code, name, category, weekly_hours, kktp_default, status",
+         RETURNING id, code, name, category, weekly_hours, kktp_default, status, scope_type",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -217,14 +344,16 @@ async fn list_rooms(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<RoomRow>>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, RoomRow>(
-        "SELECT id, code, name, kind, capacity, building, status FROM m_academic.edu_rooms
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY code",
-    )
+    let rows = sqlx::query_as::<_, RoomRow>(&format!(
+        "SELECT id, code, name, kind, capacity, building, status, scope_type
+         FROM m_academic.edu_rooms
+         WHERE {INHERITED_SCOPE_FILTER} ORDER BY code"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -242,7 +371,7 @@ async fn create_room(
     let row = sqlx::query_as::<_, RoomRow>(
         "INSERT INTO m_academic.edu_rooms (id, scope_type, scope_id, code, name, kind, capacity, building)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, code, name, kind, capacity, building, status",
+         RETURNING id, code, name, kind, capacity, building, status, scope_type",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -263,14 +392,16 @@ async fn list_events(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<CalendarEventRow>>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, CalendarEventRow>(
-        "SELECT id, title, kind, starts_on, ends_on, audience FROM m_academic.edu_calendar_events
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY starts_on",
-    )
+    let rows = sqlx::query_as::<_, CalendarEventRow>(&format!(
+        "SELECT id, title, kind, starts_on, ends_on, audience, scope_type
+         FROM m_academic.edu_calendar_events
+         WHERE {INHERITED_SCOPE_FILTER} ORDER BY starts_on"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -283,12 +414,13 @@ async fn create_event(
     Json(req): Json<CreateCalendarEventRequest>,
 ) -> Result<Json<ApiResponse<CalendarEventRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    ensure_foundation_basic_writable(&auth, "academic", "edu_calendar_events")?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, CalendarEventRow>(
         "INSERT INTO m_academic.edu_calendar_events (id, scope_type, scope_id, title, kind, starts_on, ends_on, audience)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, title, kind, starts_on, ends_on, audience",
+         RETURNING id, title, kind, starts_on, ends_on, audience, scope_type",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())

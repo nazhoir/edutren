@@ -1,7 +1,9 @@
-//! T-242: IdP eksternal (Google Workspace / Microsoft Entra) diuji terhadap
+//! IdP eksternal (Google Workspace / Microsoft Entra) diuji terhadap
 //! server IdP palsu di localhost (`EDUTREN_SSO_UPSTREAM_BASE_URL`), sehingga
 //! alur start → callback → tukar tiket berjalan tanpa internet. Dilewati bila
 //! `DATABASE_URL` tidak ada.
+mod common;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -47,10 +49,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -266,6 +265,7 @@ async fn fixture() -> Option<Fixture> {
         role_code: Some("INSTITUTION_ADMIN".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };
@@ -701,6 +701,7 @@ async fn provider_wajib_diaktifkan_admin_ruang_kerja() {
         role_code: Some("TEACHER".into()),
         is_superadmin: false,
         token_version: 0,
+        permissions: None,
         exp: 4_000_000_000,
         iat: 0,
     };

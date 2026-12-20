@@ -1,4 +1,4 @@
-//! Port `people.*` (T-223/K-23): modul lain membaca identitas minimal dan
+//! Port `people.*` (K-23): modul lain membaca identitas minimal dan
 //! memeriksa peran orang lewat fungsi di sini, bukan dengan membaca tabel modul
 //! lain. `lookup` sengaja tidak mengembalikan NIK, KK, telepon, atau alamat
 //! (BR-CARD-02).
@@ -41,7 +41,7 @@ impl PersonRole {
 }
 
 /// Pegawai ada pada ruang kerja itu. Pengganti pembacaan `mod_employees` oleh
-/// modul lain (T-222c); kolom identitas tetap lewat `lookup`.
+/// modul lain; kolom identitas tetap lewat `lookup`.
 pub async fn employee_in_scope<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -153,7 +153,7 @@ where
     .flatten())
 }
 
-/// T-044: siswa milik salah satu lembaga di bawah yayasan (untuk tagihan induk
+/// Siswa milik salah satu lembaga di bawah yayasan (untuk tagihan induk
 /// lintas unit). Mengembalikan `(person_id, institution_id)` bila cocok.
 pub async fn student_person_in_foundation<'e, E>(
     executor: E,
@@ -235,7 +235,7 @@ where
     ))
 }
 
-/// Port baca (T-222c): siswa tercatat pada rombel induknya (`mod_students.study_group_id`,
+/// Port baca: siswa tercatat pada rombel induknya (`mod_students.study_group_id`,
 /// data lama sebelum tabel keanggotaan dipakai).
 pub async fn student_homeroom_is<'e, E>(
     executor: E,
@@ -260,7 +260,7 @@ where
     Ok(found.is_some())
 }
 
-/// Port baca (T-222c): label siswa (`full_name`, `nis`) untuk daftar id pada ruang
+/// Port baca: label siswa (`full_name`, `nis`) untuk daftar id pada ruang
 /// kerja itu, agar modul lain tidak perlu join ke `mod_students` untuk nama.
 pub async fn student_labels<'e, E>(
     executor: E,

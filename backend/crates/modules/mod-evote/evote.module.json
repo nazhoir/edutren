@@ -1,0 +1,149 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "evote",
+  "name": {
+    "id": "E-Vote"
+  },
+  "summary": {
+    "id": "Pemilihan elektronik anonim: DPT, surat suara, & hasil tersegel"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "evote",
+    "service": "mod-evote",
+    "routes": [
+      {
+        "prefix": "evote",
+        "guard": "evote"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_evote",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "saf_evote_ballots",
+        "pii": "none"
+      },
+      {
+        "name": "saf_evote_elections",
+        "pii": "none"
+      },
+      {
+        "name": "saf_evote_voter_roll",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "saf_evote_"
+  },
+  "contracts": {
+    "api": "api/evote.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "evote.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "evote.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "evote.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
+      "key": "evote.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "E-Vote"
+          },
+          "route": "/modules/evote",
+          "order": 0,
+          "icon": "vote"
+        },
+        {
+          "id": "pemilihan",
+          "label": {
+            "id": "Pemilihan"
+          },
+          "route": "/modules/evote/elections",
+          "order": 1
+        }
+      ],
+      "pages": [
+        {
+          "id": "pemilihan",
+          "type": "list",
+          "route": "/modules/evote/elections",
+          "entity": "saf_evote_elections"
+        },
+        {
+          "id": "dpt",
+          "type": "list",
+          "route": "/modules/evote/voter-roll",
+          "entity": "saf_evote_voter_roll",
+          "permission": "evote.read"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

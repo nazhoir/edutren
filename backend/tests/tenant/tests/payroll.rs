@@ -1,8 +1,10 @@
-//! T-090/T-091: posting payroll mengunci periode, dan perhitungan jam/tarif
+//! Posting payroll mengunci periode, dan perhitungan jam/tarif
 //! mengambil jadwal, guru pengganti, presensi (LEAVE bukan alpa), serta tarif
 //! berlaku-tanggal.
 //!
 //! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use axum::{
     Json,
@@ -25,6 +27,7 @@ fn auth_for(scope_id: Uuid, user_id: Uuid) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some("INSTITUTION_ADMIN".to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -58,10 +61,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
@@ -296,7 +296,7 @@ async fn payroll_hitung_jam_presensi_lalu_posting_mengunci() {
     assert_eq!(substitute.employer_bpjs_minor, 417_280);
     assert_eq!(substitute.net_minor, 3_912_000);
 
-    // T-090: posting mengunci periode dan menolak posting kedua.
+    // Posting mengunci periode dan menolak posting kedua.
     let posted = tenant::scope(
         tenant_for(scope),
         mod_payroll::post_run(State(state.clone()), auth.clone(), Path(run)),

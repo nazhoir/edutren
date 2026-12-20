@@ -1,4 +1,4 @@
-//! T-250/T-251/T-252: katalog dataset berbagi, kebijakan dua sisi, dan Sharing
+//! Katalog dataset berbagi, kebijakan dua sisi, dan Sharing
 //! Gateway.
 //!
 //! Dataset berasal dari manifest modul (`sharing.datasets`); di sini hanya
@@ -258,7 +258,7 @@ pub struct CreatePolicyRequest {
     pub grantee_scope_id: Option<Uuid>,
 }
 
-/// Sisi lain kebijakan ditentukan dari relasi yayasan–lembaga yang **ACTIVE**,
+/// Sisi lain kebijakan ditentukan dari lembaga **MANAGED** milik yayasan,
 /// bukan dari masukan body: kebijakan hanya bisa diarahkan ke mitra yang sudah
 /// terhubung, sehingga data tidak dapat dikirim ke ruang kerja asing.
 async fn counterpart_of(
@@ -269,10 +269,10 @@ async fn counterpart_of(
 ) -> Result<(String, Uuid), AppError> {
     let row = if scope_type == "FOUNDATION" {
         sqlx::query(
-            "SELECT 'INSTITUTION' AS side, institution_id AS counterpart_id
-               FROM core_foundation_institution_links
-              WHERE foundation_id = $1 AND status = 'ACTIVE'
-                AND ($2::uuid IS NULL OR institution_id = $2::uuid)
+            "SELECT 'INSTITUTION' AS side, id AS counterpart_id
+               FROM core_institutions
+              WHERE foundation_id = $1 AND governance_mode = 'MANAGED' AND deleted_at IS NULL
+                AND ($2::uuid IS NULL OR id = $2::uuid)
               ORDER BY created_at LIMIT 1",
         )
         .bind(scope_id)
@@ -282,8 +282,9 @@ async fn counterpart_of(
     } else {
         sqlx::query(
             "SELECT 'FOUNDATION' AS side, foundation_id AS counterpart_id
-               FROM core_foundation_institution_links
-              WHERE institution_id = $1 AND status = 'ACTIVE' ORDER BY created_at LIMIT 1",
+               FROM core_institutions
+              WHERE id = $1 AND governance_mode = 'MANAGED' AND foundation_id IS NOT NULL
+                AND deleted_at IS NULL",
         )
         .bind(scope_id)
         .fetch_optional(&mut **tx)

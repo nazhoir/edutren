@@ -2,7 +2,7 @@ pub mod store;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
@@ -10,6 +10,7 @@ use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
 };
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -19,7 +20,7 @@ pub struct SaleItem {
     pub item_id: Option<Uuid>,
     pub item_name: Option<String>,
     pub quantity: i64,
-    /// T-046: diisi hanya oleh pemegang izin `StoreManage` sebagai override harga.
+    /// Diisi hanya oleh pemegang izin `StoreManage` sebagai override harga.
     #[serde(default)]
     pub price_minor: Option<i64>,
 }
@@ -31,6 +32,7 @@ pub struct SaleRequest {
     pub client_nonce: String,
     pub wallet_id: Option<Uuid>,
     pub card_uid: Option<String>,
+    #[serde(alias = "fingerprint_id")]
     pub fingerprint_template: Option<String>,
     pub pin: Option<String>,
 }
@@ -75,7 +77,8 @@ fn valid_method(method: &str) -> bool {
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<SaleRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SaleRow>>, AppError> {
     require_read_permission(
         &auth,
         &[
@@ -86,18 +89,24 @@ pub async fn list(
     )?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SaleRow>(
         r#"
         SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at
         FROM m_pos.mod_pos_sales WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 200
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_pos.mod_pos_sales WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_sale(
@@ -155,7 +164,7 @@ pub async fn create_sale(
         .modules
         .is_enabled(scope_type, scope_id, ModuleCode::Inventory)
         .await?;
-    // T-046: harga berasal dari master barang; override butuh izin pengelola toko.
+    // Harga berasal dari master barang; override butuh izin pengelola toko.
     if inventory_enabled && req.items.iter().any(|item| item.price_minor.is_some()) {
         require_permission(&auth, Permission::StoreManage)?;
     }
@@ -227,7 +236,7 @@ pub async fn create_sale(
             let template = req.fingerprint_template.as_deref().ok_or_else(|| {
                 AppError::bad_request(
                     "FINGERPRINT_REQUIRED",
-                    "Pembayaran sidik jari memerlukan fingerprint_template.",
+                    "Pembayaran sidik jari memerlukan fingerprint_id dari perangkat.",
                 )
             })?;
             (None, Some(template))
@@ -295,7 +304,7 @@ pub async fn create_sale(
         .await?;
     }
 
-    // T-092: penjualan POS menghasilkan satu jurnal seimbang.
+    // Penjualan POS menghasilkan satu jurnal seimbang.
     let debit_account = if method.starts_with("WALLET_") {
         "WALLET_LIABILITY"
     } else {
@@ -339,7 +348,7 @@ pub async fn create_sale(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// T-046: pengajuan void penjualan; stok, dompet, dan jurnal dikembalikan
+/// Pengajuan void penjualan; stok, dompet, dan jurnal dikembalikan
 /// setelah approval (`apply_void_decision`).
 pub async fn request_void(
     State(state): State<AppState>,
@@ -467,7 +476,7 @@ struct VoidSaleRow {
     wallet_id: Option<Uuid>,
 }
 
-/// T-046: menerapkan keputusan approval void POS secara atomik (satu transaksi):
+/// Menerapkan keputusan approval void POS secara atomik (satu transaksi):
 /// stok kembali, saldo dompet kembali, jurnal penjualan dibalik.
 pub async fn apply_void_decision(
     state: &AppState,

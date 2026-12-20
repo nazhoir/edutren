@@ -1,4 +1,4 @@
-//! T-080: scheduler job ber-kunci database.
+//! Scheduler job ber-kunci database.
 //!
 //! Job didefinisikan di kode (kode, jadwal cron bawaan, handler) dan
 //! disinkronkan ke `core_scheduled_jobs`. Runner mengambil satu job yang jatuh

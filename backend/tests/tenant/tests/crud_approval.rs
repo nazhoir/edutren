@@ -1,5 +1,7 @@
 //! Kebijakan approval pada jalur CRUD generik: perubahan ditahan (`202`) lalu diterapkan
 //! setelah disetujui. Memakai database sungguhan; dilewati bila `DATABASE_URL` tidak ada.
+mod common;
+
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
@@ -17,6 +19,7 @@ fn auth(scope_id: Uuid, role: &str) -> AuthContext {
         foundation_id: None,
         institution_id: Some(scope_id),
         role_code: Some(role.to_string()),
+        permissions: None,
         is_superadmin: false,
         token_version: 0,
         client_platform: ClientPlatform::Web,
@@ -43,10 +46,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),

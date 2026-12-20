@@ -1,6 +1,8 @@
-﻿//! T-222 tahap expand: tautan kernel `person_id` pada tabel modul yang dulu
+//! Tahap expand: tautan kernel `person_id` pada tabel modul yang dulu
 //! membaca `mod_students`, dan tiga FK yang menjadi referensi lunak. Uji memakai
 //! database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
 
 use edutren_core::db::create_pg_pool;
 use edutren_core::tenant::{self, TenantContext};
@@ -23,10 +25,7 @@ async fn setup() -> Option<PgPool> {
     let pool = create_pg_pool(&url, 10)
         .await
         .expect("koneksi database uji");
-    sqlx::migrate!("../../migrations")
-        .run(&pool)
-        .await
-        .expect("migrasi database uji");
+    common::migrate(&url).await;
     Some(pool)
 }
 
@@ -64,7 +63,7 @@ async fn penempatan_pkl_mengisi_person_id_dari_siswa() {
         .await
         .unwrap();
         let student_id = Uuid::now_v7();
-        // Trigger kernel WP-5.1 mengisi `person_id` dan peran siswa.
+        // Trigger kernel mengisi `person_id` dan peran siswa.
         sqlx::query(
             "INSERT INTO mod_students (id, scope_type, scope_id, nik, full_name, birth_date)
              VALUES ($1, 'INSTITUTION', $2, $3, 'Siswa PKL', '2009-04-05')",
@@ -184,7 +183,7 @@ async fn referensi_lintas_modul_menjadi_lunak() {
     .expect("rujukan lunak tidak diperiksa FK");
 }
 
-/// T-222(a): setiap tabel yang menyimpan `student_id`/`<peran>_employee_id` dan
+/// Setiap tabel yang menyimpan `student_id`/`<peran>_employee_id` dan
 /// sudah punya `person_id` wajib memasang trigger pengisi tautan; tidak boleh
 /// ada baris yang siswa/pegawainya sudah punya profil tetapi tautannya kosong.
 #[tokio::test]

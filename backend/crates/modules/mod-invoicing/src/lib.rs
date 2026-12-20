@@ -4,13 +4,14 @@ pub use gateway::public_router;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::HeaderMap,
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -89,6 +90,8 @@ async fn create_gateway_charge(
     req: Json<gateway::ChargeRequest>,
 ) -> Result<Json<ApiResponse<gateway::ChargeRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
+    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    auth.active_module_scope()?;
     gateway::create_gateway_charge(state, auth, id, req).await
 }
 
@@ -98,6 +101,8 @@ async fn create_parent_invoice(
     req: Json<parent::ParentInvoiceRequest>,
 ) -> Result<Json<ApiResponse<parent::ParentInvoiceDto>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
+    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    auth.active_module_scope()?;
     parent::create_parent_invoice(state, auth, req).await
 }
 
@@ -109,6 +114,8 @@ async fn pay_parent_invoice(
     req: Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
+    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    auth.active_module_scope()?;
     parent::pay_parent_invoice(state, auth, id, headers, req).await
 }
 
@@ -119,7 +126,7 @@ pub struct PaymentChannelsDto {
     pub unavailable: Vec<&'static str>,
 }
 
-/// T-245: kanal pembayaran mengikuti modul penyedia kapabilitas `payments.gateway`.
+/// Kanal pembayaran mengikuti modul penyedia kapabilitas `payments.gateway`.
 pub fn payment_channels(has_gateway: bool) -> PaymentChannelsDto {
     let mut channels = vec!["CASH", "WALLET"];
     let mut unavailable = Vec::new();
@@ -145,12 +152,12 @@ pub async fn payment_channels_handler(
     Ok(Json(ApiResponse::new(payment_channels(has_gateway))))
 }
 
-/// Rute portal wali (T-041): hanya tagihan anak dari wali pemanggil.
+/// Rute portal wali: hanya tagihan anak dari wali pemanggil.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_list))
 }
 
-/// T-103: paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
+/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
 /// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
 pub async fn list(
     State(state): State<AppState>,
@@ -183,15 +190,17 @@ pub async fn list(
     )))
 }
 
-/// Tagihan milik anak dari wali pada token (T-041). Wali tidak pernah melihat
+/// Tagihan milik anak dari wali pada token. Wali tidak pernah melihat
 /// tagihan siswa lain karena identitas anak diambil dari `core_guardianships`.
 pub async fn portal_list(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<InvoiceRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let guardian = auth.current_person(&state.pool).await?;
+    let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, InvoiceRow>(
         r#"
         SELECT i.id, i.scope_type, i.scope_id, i.invoice_number, i.student_id,
@@ -202,15 +211,20 @@ pub async fn portal_list(
               SELECT student_person_id FROM core_guardianships
               WHERE guardian_person_id = $3
           )
-        ORDER BY i.created_at DESC LIMIT 200
+        AND ($4::uuid IS NULL OR (i.created_at, i.id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $4))
+        ORDER BY i.created_at DESC, i.id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(guardian)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn ledger(
@@ -249,15 +263,16 @@ pub async fn ledger(
 pub async fn export_invoices(
     State(state): State<AppState>,
     auth: AuthContext,
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    edutren_core::export::export_csv(
+    edutren_core::export::export_csv_page(
         &state,
         &auth,
         "tagihan.csv",
         &["nomor", "status", "total", "dibayar", "kanal", "dibuat"],
         r#"
-        SELECT invoice_number,
+        SELECT id, invoice_number,
                status,
                (total_minor / 100)::text AS total,
                (paid_minor / 100)::text AS paid,
@@ -265,8 +280,10 @@ pub async fn export_invoices(
                to_char(created_at, 'YYYY-MM-DD') AS created_on
         FROM m_invoicing.mod_invoices
         WHERE scope_type = $1 AND scope_id = $2
-        ORDER BY created_at DESC LIMIT 10000
+        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
+        &page,
     )
     .await
 }
@@ -295,7 +312,7 @@ pub async fn create(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // T-222: identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
@@ -413,7 +430,7 @@ pub async fn record_payment(
     Ok(row)
 }
 
-/// T-040: mengunci baris tagihan, memeriksa ulang sisa, lalu menambah
+/// Mengunci baris tagihan, memeriksa ulang sisa, lalu menambah
 /// `paid_minor` secara relatif. `idempotency_key` yang sama mengembalikan hasil
 /// awal tanpa menagih dua kali.
 pub async fn record_payment_in_tx(
@@ -531,7 +548,7 @@ pub async fn record_payment_in_tx(
     .bind(scope_id)
     .execute(&mut **tx)
     .await?;
-    // T-092: penerimaan pembayaran tagihan menghasilkan jurnal kas/dompet.
+    // Penerimaan pembayaran tagihan menghasilkan jurnal kas/dompet.
     let debit_account = if channel == "WALLET" {
         "WALLET_LIABILITY"
     } else {
@@ -588,7 +605,7 @@ pub async fn record_payment_in_tx(
     })
 }
 
-/// T-043: pembatalan tagihan belum dibayar. Berlaku setelah approval.
+/// Pembatalan tagihan belum dibayar. Berlaku setelah approval.
 pub async fn void_invoice(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -625,7 +642,7 @@ pub async fn void_invoice(
     }))))
 }
 
-/// T-043: credit note untuk tagihan yang sudah dibayar. Berlaku setelah approval.
+/// Credit note untuk tagihan yang sudah dibayar. Berlaku setelah approval.
 pub async fn credit_note(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -655,15 +672,10 @@ pub async fn credit_note(
     }
     if let Some(wallet_id) = req.refund_wallet_id {
         let (scope_type, scope_id) = auth.active_module_scope()?;
-        let wallet: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        )
-        .bind(wallet_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?;
-        if wallet.is_none() {
+        let exists = edutren_core::ports::wallet_ledger()?
+            .wallet_in_scope(&state.pool, scope_type.as_str(), scope_id, wallet_id)
+            .await?;
+        if !exists {
             return Err(AppError::not_found(
                 "WALLET_NOT_FOUND",
                 "Dompet pengembalian tidak ditemukan.",
@@ -756,7 +768,7 @@ struct AdjustmentRow {
     status: String,
 }
 
-/// T-043: menerapkan keputusan approval ke penyesuaian tagihan. Idempoten —
+/// Menerapkan keputusan approval ke penyesuaian tagihan. Idempoten —
 /// hanya baris `PENDING` yang berubah. Mengembalikan `true` bila ada efek.
 pub async fn apply_adjustment_decision(
     state: &AppState,
@@ -888,7 +900,7 @@ pub async fn apply_adjustment_decision(
                 )
                 .await?;
             }
-            // T-092: credit note membalik pendapatan ke kas atau dompet.
+            // Credit note membalik pendapatan ke kas atau dompet.
             edutren_shared::journal::post_journal_in_tx(
                 &mut tx,
                 scope_type.as_str(),
@@ -958,39 +970,17 @@ async fn refund_wallet(
     invoice_id: Uuid,
     actor: Uuid,
 ) -> Result<(), AppError> {
-    let updated = sqlx::query(
-        r#"
-        UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
-        WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'
-        "#,
-    )
-    .bind(amount_minor)
-    .bind(wallet_id)
-    .bind(scope_type)
-    .bind(scope_id)
-    .execute(&mut **tx)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::not_found(
-            "WALLET_NOT_FOUND",
-            "Dompet pengembalian tidak ditemukan atau dibekukan.",
-        ));
-    }
-    sqlx::query(
-        r#"
-        INSERT INTO m_wallet.mod_wallet_transactions
-            (id, wallet_id, tx_type, amount_minor, reference, actor_user_id)
-        VALUES ($1, $2, 'REVERSAL', $3, $4, $5)
-        "#,
-    )
-    .bind(Uuid::now_v7())
-    .bind(wallet_id)
-    .bind(amount_minor)
-    .bind(format!("CREDIT_NOTE:{invoice_id}"))
-    .bind(actor)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    edutren_core::ports::wallet_ledger()?
+        .credit_reversal(
+            tx,
+            scope_type,
+            scope_id,
+            wallet_id,
+            amount_minor,
+            &format!("CREDIT_NOTE:{invoice_id}"),
+            actor,
+        )
+        .await
 }
 
 /// Reads an invoice that must belong to the caller's active workspace.

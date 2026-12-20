@@ -15,7 +15,6 @@
   "category": "governance",
   "applies_to": {
     "scopes": [
-      "foundation",
       "institution"
     ],
     "categories": [
@@ -101,6 +100,87 @@
       "description": "Menulis data SDM modul."
     }
   ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Kartu Identitas"
+          },
+          "route": "/modules/id_cards",
+          "order": 0,
+          "icon": "id-card"
+        },
+        {
+          "id": "kartu",
+          "label": {
+            "id": "Kartu terbit"
+          },
+          "route": "/modules/id_cards/cards",
+          "order": 1,
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "desainer",
+          "label": {
+            "id": "Desainer kartu"
+          },
+          "route": "/modules/id_cards/designer",
+          "order": 2,
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "cetak-massal",
+          "label": {
+            "id": "Cetak massal"
+          },
+          "route": "/modules/id_cards/bulk-print",
+          "order": 3,
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "templat",
+          "label": {
+            "id": "Templat"
+          },
+          "route": "/modules/id_cards/templates",
+          "order": 4,
+          "permission": "id_cards.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "kartu",
+          "type": "list",
+          "route": "/modules/id_cards/cards",
+          "entity": "mod_id_cards",
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "desainer",
+          "type": "list",
+          "route": "/modules/id_cards/designer",
+          "entity": "mod_id_card_templates",
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "cetak-massal",
+          "type": "list",
+          "route": "/modules/id_cards/bulk-print",
+          "entity": "mod_id_cards",
+          "permission": "id_cards.read"
+        },
+        {
+          "id": "templat",
+          "type": "list",
+          "route": "/modules/id_cards/templates",
+          "entity": "mod_id_card_templates",
+          "permission": "id_cards.read"
+        }
+      ]
+    }
+  },
   "license": {
     "plan": "free"
   }

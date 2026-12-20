@@ -31,3 +31,13 @@
 - Pemindaian axe setelah masuk menemukan **2 pelanggaran**: `color-contrast` dan `label-content-name-mismatch`. Uji dibiarkan merah karena ini temuan aplikasi. Perbaikannya belum dikerjakan (di luar lingkup F5.02; perlu tugas tersendiri atau persetujuan).
 - Hasil: 2 lulus (publik), 1 gagal (axe setelah masuk).
 - Artefak `test-results/` berisi trace dan e-mail uji. Folder ini di-gitignore dan ada di salinan build, bukan di repo.
+
+## Perbaikan dua pelanggaran axe (2026-12-21T01:40:00+07:00)
+- Sumber, `frontend/apps/web/src/lib/app/LiveShell.svelte`:
+  1. `color-contrast` pada `<kbd>Ctrl K</kbd>`: `text-slate-500` jadi `text-slate-600` di atas `bg-slate-100`.
+  2. `label-content-name-mismatch` pada tautan profil: `aria-label="Profil …"` menggantikan teks terlihat (inisial avatar). Sekarang avatar `aria-hidden` dan nama ditulis sebagai teks `sr-only` "Profil {nama}".
+- `LivePortalShell.svelte` tidak diubah: pelanggaran hanya muncul di shell live (di luar lingkup).
+- Build dan restart web dev: `infra/dev-web.sh build` lalu `infra/dev-web.sh up` (unit `edutren-web.service` aktif, 200 di `:3096`).
+- Suite `test:e2e` terhadap `https://edutren.raporta.web.id` dengan akun uji dari file rahasia: **3/3 lulus** (halaman masuk, label, masuk dan axe setelah masuk).
+- `infra/dev-web.sh check`: svelte-check 0 galat, 166 uji lulus.
+- Catatan: uji hanya memindai halaman beranda setelah masuk. Halaman modul lain belum dipindai.

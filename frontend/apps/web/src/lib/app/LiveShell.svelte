@@ -360,7 +360,7 @@ $effect(() => {
 				onclick={() => (palette = true)}
 			>
 				<Icon name="search" size={16} />Cari…
-				<kbd class="rounded bg-slate-100 px-1.5 text-[11px] text-slate-500">Ctrl K</kbd>
+				<kbd class="rounded bg-slate-100 px-1.5 text-[11px] text-slate-600">Ctrl K</kbd>
 			</button>
 			<button
 				type="button"
@@ -382,12 +382,9 @@ $effect(() => {
 					</span>
 				{/if}
 			</a>
-			<a
-				href={profileHref}
-				class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100"
-				aria-label="Profil {userName}"
-			>
-				<Avatar name={userName} size="sm" />
+			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100">
+				<span aria-hidden="true"><Avatar name={userName} size="sm" /></span>
+				<span class="sr-only">Profil {userName}</span>
 			</a>
 		</header>
 		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">

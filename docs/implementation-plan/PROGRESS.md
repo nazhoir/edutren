@@ -77,7 +77,7 @@ dari kode); F1.01 setelah F0.11 selesai. F0.12 menunggu pemilik membuat remote g
 | F4.14 | TODO | — |  |
 | F4.15 | TODO | — |  |
 | F5.01 | TODO | — |  |
-| F5.02 | SEBAGIAN | [1797791000](../1797791000_E2E_AKSESIBILITAS_F5_02.md) | Playwright + axe terpasang di `frontend/apps/web`; 2 uji publik lulus, uji login dilewati (akun uji belum diisi); check-types 0 galat, 166 uji web lulus. Sisa: alur kritis lengkap dan CI (F0.12) |
+| F5.02 | SEBAGIAN | [1797791000](../1797791000_E2E_AKSESIBILITAS_F5_02.md) | Playwright + axe di `frontend/apps/web`; 3/3 uji lulus terhadap dev (masuk publik, label, masuk dan axe setelah masuk; 2 pelanggaran axe diperbaiki di LiveShell). Sisa: alur kritis lengkap (instal, lembaga, modul, tagihan, rapor, portal wali), pemindaian halaman modul, dan CI (F0.12) |
 | F5.03 | TODO | — |  |
 | F5.04 | TODO | — |  |
 | F5.05 | TODO | — |  |
@@ -198,3 +198,4 @@ Tambahkan satu baris per sesi (terbaru di bawah). Waktu ISO 8601 `+07:00`.
 | 2026-12-21T00:32:00+07:00 | Claude (AI agent) | F4.15 | Kajian tiga fitur lanjutan: absensi wajah (tunda, bertentangan dengan K-68), CBT LAN (lanjut bertahap), generator AI (tunda). Keputusan tercatat sebagai K-70/K-71/K-72 REKOMENDASI di DECISIONS.md; menunggu keputusan pemilik. | [1797787920](../1797787920_KAJIAN_FITUR_LANJUTAN_F4_15.md) |
 | 2026-12-21T00:56:05+07:00 | Claude (AI agent) | F5.01 | Audit aksesibilitas statis: lang, alt, tabindex, fokus, dialog, skip link OK. Menutup 4 input tanpa nama yang dapat diakses. Axe/E2E belum ada, sehingga kriteria belum tercapai. Verifikasi: svelte-check 0 galat, 166 uji lulus. | [1797789365](../1797789365_AUDIT_UX_AKSESIBILITAS_F5_01.md) |
 | 2026-12-21T01:23:20+07:00 | Claude (AI agent) | F5.02 | Tambah Playwright 1.66.1 dan @axe-core/playwright 4.14.1 (devDependencies), skrip test:e2e, dan suite awal: 2 uji publik dengan axe lulus; uji login dilewati karena akun uji belum diisi. svelte-check 0 galat, 166 uji web lulus. Alur kritis lengkap dan CI belum ada. | [1797791000](../1797791000_E2E_AKSESIBILITAS_F5_02.md) |
+| 2026-12-21T01:40:00+07:00 | Claude (AI agent) | F5.02 | Login akun uji berhasil (akun multi-konteks, spec memilih konteks pertama). Axe setelah masuk menemukan 2 pelanggaran serius di LiveShell (kontras kbd, nama tautan profil); keduanya diperbaiki, 3/3 uji E2E lulus di dev. Web check 0 galat, 166 uji lulus. Alur kritis lengkap dan CI belum ada. | [1797791000](../1797791000_E2E_AKSESIBILITAS_F5_02.md) |

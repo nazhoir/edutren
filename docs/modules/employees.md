@@ -114,7 +114,7 @@ koordinasi atas wali kelas (mis. koordinator wali kelas) tetap boleh sebagai tug
 ### 4.4 Skema kepegawaian Tahap 2 (K-66)
 
 Migrasi `20261210000091_employee_classification_sk_assignments.sql` menambah fondasi
-aditif; Tahap 3–4 memakai kolom/tabel ini lewat API modul dan halaman `/pegawai/{id}`.
+aditif; Tahap 3–4 memakai kolom/tabel ini lewat API modul dan halaman `/employees/{id}`.
 Tidak ada data lama yang diisi otomatis: kolom klasifikasi tetap `NULL` dan
 `data_verification_status` baris lama bernilai `UNVERIFIED`.
 
@@ -166,7 +166,7 @@ Rincian audit, opsi, dan rencana tahap: `docs/1797673274_AUDIT_SISTEM_INFORMASI_
   jenis pegawai, kategori tenaga kerja, status kepegawaian, fungsi, jabatan, unit.
 - Kolom: NIK, Nama, Jabatan, Status kepegawaian, Status (teks), TMT.
 - Paginasi keyset (`GET /employees?cursor=&limit=`), 50 per halaman.
-- Aksi baris: **Lihat** (menuju `/pegawai/{id}`), **Ubah**; Lainnya: **Catat SK**, **Ubah status**.
+- Aksi baris: **Lihat** (menuju `/employees/{id}`), **Ubah**; Lainnya: **Catat SK**, **Ubah status**.
 - Aksi massal: impor CSV (`POST /employees/import`, mendukung `dry_run=true`), ekspor
   (`GET /employees/export`), laporan SK kedaluwarsa (`GET /employees/reports/expiring-sk`)
   dan data belum terverifikasi (`GET /employees/reports/unverified`).
@@ -182,7 +182,7 @@ Rincian audit, opsi, dan rencana tahap: `docs/1797673274_AUDIT_SISTEM_INFORMASI_
   `GET /employees/{id}/sk`, dan `GET /employees/{id}/history`.
 
 ### 5.3 H-03 Form Tambah (bertahap)
-Lima langkah di `/pegawai/baru` (tombol "Tambah pegawai" pada daftar mengarah ke sini):
+Lima langkah di `/employees/new` (tombol "Tambah pegawai" pada daftar mengarah ke sini):
 1. **Cek NIK** — `GET /persons/lookup-nik?nik=` menarik nama/tempat/tanggal lahir/jenis kelamin
    dari profil orang; `GET /employees?q=` mendeteksi NIK yang sudah menjadi pegawai di ruang kerja
    ini dan menawarkan tautan detail (tidak boleh dobel).
@@ -193,7 +193,7 @@ Lima langkah di `/pegawai/baru` (tombol "Tambah pegawai" pada daftar mengarah ke
    otomatis), TMT mulai bekerja, tanggal penetapan.
 4. **Pendidikan** — baris dinamis (minimal dua), tahun masuk/lulus, nomor ijazah, unggah scan
    ≤ 2 MB (data URL); aturan BR-HR-01 divalidasi sebelum menyimpan.
-5. **Tinjau & simpan** — ringkasan lalu `POST /employees`; sukses mengalihkan ke `/pegawai/{id}`.
+5. **Tinjau & simpan** — ringkasan lalu `POST /employees`; sukses mengalihkan ke `/employees/{id}`.
    SK dan penugasan dicatat dari tab Penugasan/SK halaman detail.
 
 ## 6. Form dan Input
@@ -326,8 +326,8 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | ~~Form UI generik hanya mengirim 5 field; API mewajibkan `birth_place`, `gender`, `marital_status`, `educations` → tambah pegawai dari UI gagal.~~ | Selesai (K-66 Tahap 4): form bertahap `/pegawai/baru` memenuhi `CreateRequest`; dialog generik tetap untuk modul lain. | — | — |
-| G-02 | ~~Detail, ubah, status, penugasan belum ada.~~ | Selesai (K-66 Tahap 3–4): halaman `/pegawai/{id}` + API detail/status/penugasan. | — | — |
+| G-01 | ~~Form UI generik hanya mengirim 5 field; API mewajibkan `birth_place`, `gender`, `marital_status`, `educations` → tambah pegawai dari UI gagal.~~ | Selesai (K-66 Tahap 4): form bertahap `/employees/new` memenuhi `CreateRequest`; dialog generik tetap untuk modul lain. | — | — |
+| G-02 | ~~Detail, ubah, status, penugasan belum ada.~~ | Selesai (K-66 Tahap 3–4): halaman `/employees/{id}` + API detail/status/penugasan. | — | — |
 | G-03 | ~~`GET /employees` dan `/educations` tanpa izin baca khusus.~~ | Selesai (K-65): semua rute baca memakai `HrRead`; G-03 usang. | — | — |
 | G-04 | ~~Status historis belum punya alur transisi.~~ | Selesai (K-66): `POST /employees/{id}/status` + riwayat; G-04 usang. | — | — |
 | G-05 | ~~Impor/ekspor belum ada.~~ | Selesai (K-66 Tahap 7): impor CSV dry-run/atomik + ekspor. | — | — |

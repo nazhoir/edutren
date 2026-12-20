@@ -42,6 +42,9 @@ Prinsip pemilihan, berurutan:
 | K-25 | Dependensi manifest mengikuti tabel target dokumen 09 §9 | REKOMENDASI (delegasi) | F3.04 |
 | K-26 | Tanda tangan paket/index modul wajib | DITERAPKAN (delegasi) | F3.08 |
 | K-69 | Tanda tangan image container ditunda: deploy wajib by digest; keputusan skema sebelum F6.02/F7.03 | DITERIMA SEMENTARA (perlu keputusan pemilik) | F3.08, F6.02, F7.03 |
+| K-70 | Absensi wajah: tunda; pencocokan wajah hanya di perangkat bila kelak dilanjutkan (K-68) | REKOMENDASI (perlu keputusan pemilik) | F4.15 |
+| K-71 | CBT mode LAN: lanjut bertahap (paket terenkripsi, transportasi, uji) | REKOMENDASI (perlu keputusan pemilik) | F4.15 |
+| K-72 | Generator AI perangkat ajar: tunda sampai penyedia dan kebijakan kirim data diputuskan | REKOMENDASI (perlu keputusan pemilik) | F4.15 |
 | K-27 | Kapabilitas platform opsional; cache registri modul TTL 5 detik | DITERAPKAN (delegasi) | F1.08 |
 | K-28 | Matriks kecocokan modul dan jenis lembaga | REKOMENDASI (delegasi) | F4.02 |
 | K-29 | Grup modul sebagai data; setiap operasi modul dicatat | DITERAPKAN (delegasi) | — |
@@ -702,6 +705,37 @@ Prinsip pemilihan, berurutan:
   Lainnya ditutup F4.07 dan F4.10.
 
 ---
+
+## G. Kajian fitur lanjutan (F4.15)
+
+### K-70 — Absensi wajah: tunda
+- **Status**: REKOMENDASI (perlu keputusan pemilik).
+- **Isi**:
+  1. Jangan lanjut dalam bentuk sekarang. Sidecar `services/face-recognition` menyimpan embedding wajah di server (kolom BYTEA, `encode_embedding`). Itu bertentangan dengan K-68 (server tidak menyimpan template biometrik) dan D-07 (retensi biometrik).
+  2. Inferensi ONNX tidak ada di repo. Model dan lisensinya belum dipilih, dan belum ada DPIA untuk data biometrik.
+  3. Bila kelak dilanjutkan, pencocokan wajah harus di perangkat seperti K-68. Server hanya menyimpan hasil kehadiran dan hash ID, bukan embedding.
+- **Alasan**: data wajah adalah data pribadi spesifik (UU 27/2022). Manfaatnya (absensi kelompok) bisa dicapai tanpa biometrik di server.
+- **Rujukan**: `backend/services/face-recognition/src/lib.rs` (4 uji), `docs/modules/attendance.md` F-10 (Belum).
+- **Celah yang diterima**: sidecar wajah sudah ada di repo tanpa jalur produksi. Harus dikeluarkan atau diubah sebelum dipasang.
+
+### K-71 — CBT mode LAN: lanjut bertahap
+- **Status**: REKOMENDASI (perlu keputusan pemilik).
+- **Isi**:
+  1. Lanjutkan. Logika server (verifikasi token node, toleransi jam, penggabungan hasil) sudah ada di `services/cbt-lan-node` (3 uji). `mod-cbt` sudah menerima mode `LAN_SYNC`.
+  2. Belum ada: paket soal terenkripsi (F-12, Belum), transport HTTP/WebSocket ke node, dan kode sisi node.
+  3. Syarat: tugas baru untuk F-12 dan transport, uji sinkronisasi dengan node tiruan, dan kebijakan kecurangan saat luring (jam node, sesi, dan batas waktu).
+- **Alasan**: sekolah dengan jaringan terbatas membutuhkan ujian luring. Biaya menengah, risikonya terbatas pada keamanan paket dan jam.
+- **Rujukan**: `backend/services/cbt-lan-node/src/lib.rs`, `backend/crates/modules/mod-cbt/src/lib.rs` (`LAN_SYNC`), `docs/modules/cbt.md` F-12.
+- **Celah yang diterima**: kecurangan luring belum bisa dicegah sepenuhnya; mitigasinya harus dirancang di tugas lanjutan.
+
+### K-72 — Generator AI perangkat ajar: tunda
+- **Status**: REKOMENDASI (perlu keputusan pemilik).
+- **Isi**:
+  1. Tunda. `mod-teaching-modules` belum memiliki kode generator (F-07 Belum), dan belum ada penyedia AI yang dipilih.
+  2. Sebelum lanjut: pilih penyedia dan model, tetapkan kebijakan data yang dikirim (hanya tujuan pembelajaran dan kurikulum, tanpa data pribadi siswa atau guru), tetapkan biaya per pemakaian, dan pastikan guru menyetujui setiap draf.
+- **Alasan**: fitur ini menambah ketergantungan pada penyedia pihak ketiga dan biaya berulang. Nilainya tidak mendesak dibanding F4.x yang masih terbuka.
+- **Rujukan**: `docs/modules/teaching_modules.md` F-07 dan manifest "AI Generator".
+- **Celah yang diterima**: belum ada kebijakan pemrosesan oleh penyedia AI.
 
 ## Riwayat konsolidasi
 

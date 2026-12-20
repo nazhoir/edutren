@@ -19,7 +19,6 @@ COPY --from=build /app/apps/web/build ./build
 COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/apps/web/node_modules /app/apps/web/node_modules
 COPY --from=build /app/package.json /app/package.json
-COPY --from=build /app/apps/web/.env ./.env
 COPY --from=build /app/apps/web/.env.schema ./.env.schema
 EXPOSE 3000
 CMD ["node", "build"]

@@ -14,7 +14,10 @@ COPY backend/migrations migrations
 # Anggota workspace (tests/authz, tests/tenant) wajib ada agar manifest workspace valid.
 COPY backend/tests tests
 
-RUN cargo build --release --bin edutren-server
+# Gateway (fitur default: modul embedded) dan biner modul sidecar (`edutren-mod-*`).
+# Biner sidecar dipakai bila EDUTREN_MODULES=sidecar; lokasinya di EDUTREN_MODULES_DIR.
+RUN cargo build --release --bin edutren-server \
+    && cargo build --release -p edutren-module-host --bins
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -24,8 +27,12 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server
+# Biner modul sidecar: `edutren-mod-<kode>` dan `edutren-module-unit`.
+RUN mkdir -p /opt/edutren/modules
+COPY --from=build /src/target/release/edutren-mod-* /opt/edutren/modules/
+COPY --from=build /src/target/release/edutren-module-unit /opt/edutren/modules/
 
-ENV APP_HOST=0.0.0.0 APP_PORT=8080
+ENV APP_HOST=0.0.0.0 APP_PORT=8080 EDUTREN_MODULES_DIR=/opt/edutren/modules
 EXPOSE 8080
 USER edutren
 

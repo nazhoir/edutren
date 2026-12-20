@@ -13,7 +13,7 @@
 | Tier / kategori | Inti / Keuangan |
 | Prefix API | `/api/v1/invoicing`, portal `/api/v1/portal/invoicing` |
 | Crate | `mod-invoicing` |
-| Rute web | `/modules/invoicing` (daftar), `/modules/invoicing/{id}` (detail, target), `/portal/invoicing` (wali, target) |
+| Rute web | `/modules/invoicing` (daftar), `/modules/invoicing/{id}` (detail, target), `/guardian/invoices` (wali, ada; siswa `/student/invoices`) |
 | Menu | Modul Inti › Keuangan › Tagihan |
 | Prasyarat (informasi) | `students` (setiap tagihan milik satu siswa) |
 | Terkait | `wallet` (auto-debit, refund credit note), `approvals` (void/credit note), `accounting` (jurnal, target), `pos` |
@@ -94,9 +94,9 @@ erDiagram
 | H-01 | `/modules/invoicing` | list + kartu ringkasan | tagihan | `FinanceRead` | Sebagian |
 | H-02 | `/modules/invoicing/{id}` | detail | tagihan + item + pembayaran + penyesuaian | `FinanceRead` | Belum |
 | H-03 | drawer/halaman `/modules/invoicing/baru` | form | tagihan + item | `FinanceWrite` | Sebagian (satu item) |
-| H-04 | `/modules/invoicing/massal` | form bertahap | tagihan massal | `FinanceWrite` | Belum |
-| H-05 | `/modules/invoicing/laporan` | report | piutang | `FinanceRead` | Belum |
-| H-06 | `/portal/invoicing` | list | tagihan anak | `PortalSelf` | Belum (API ada) |
+| H-04 | `/modules/invoicing/tagihan-massal` | form bertahap | tagihan massal | `FinanceWrite` | Belum |
+| H-05 | `/modules/invoicing/laporan` (target, view belum ada di konfigurasi) | report | piutang | `FinanceRead` | Belum |
+| H-06 | `/guardian/invoices` | list | tagihan anak | `PortalSelf` | Belum (API ada) |
 
 ### 5.1 H-01 Daftar Tagihan
 - Kartu: total piutang (UNPAID+PARTIAL), diterima bulan ini, jumlah tagihan terlambat (target), menunggu approval koreksi.

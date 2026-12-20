@@ -82,9 +82,9 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/wallet` | list + kartu ringkasan | `FinanceRead` | Sebagian |
 | H-02 | `/modules/wallet/{id}` | detail | `FinanceRead` | Belum |
-| H-03 | `/modules/wallet/loket` | custom (loket topup/tarik cepat: pindai kartu → nominal) | `FinanceWrite` | Belum |
+| H-03 | `/modules/wallet/counter` | custom (loket topup/tarik cepat: pindai kartu → nominal) | `FinanceWrite` | Belum |
 | H-04 | mobile `wallet.tsx` | custom | sesuai peran | Ada |
-| H-05 | `/portal/wallet` | detail | `PortalSelf` | Belum |
+| H-05 | `/student/wallet` (dan `/guardian/wallet`) | detail | `PortalSelf` | Belum |
 
 **H-01:** kartu total saldo titipan, topup hari ini, dompet beku. Cari nama/NIK/UID kartu; filter
 jenis (GTK/STUDENT), status, saldo rendah. Kolom: Pemilik (nama), Jenis, Saldo (Rp), Kartu (UID

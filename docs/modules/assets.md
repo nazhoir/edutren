@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Operasional |
 | Prefix API | `/api/v1/assets` |
 | Crate | `mod-assets` |
-| Rute web | `/modules/assets`, `/modules/assets/{id}` (target), `/modules/assets/tiket`, `/modules/assets/peminjaman` (target) |
+| Rute web | `/modules/assets`, `/modules/assets/{id}` (target), `/modules/assets/tickets`, `/modules/assets/loans` (view ada; status target) |
 | Menu | Plugin › Operasional › Aset & Pemeliharaan |
 | Status implementasi | Backend: aset, penyusutan garis lurus (hitung), tiket kerusakan (buat), peminjaman + pengembalian. UI web: generik (tambah aset, aksi Tiket & Pinjam). Mobile: — |
 
@@ -66,9 +66,9 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/assets` | list + kartu (nilai perolehan, nilai buku, aset rusak) | `FinanceRead` | Sebagian |
 | H-02 | `/modules/assets/{id}` | detail (Ringkasan, Penyusutan, Tiket, Peminjaman, Riwayat) | `FinanceRead` | Belum |
-| H-03 | `/modules/assets/tiket` | list (kanban OPEN/IN_PROGRESS/CLOSED) | `FinanceRead` | Belum |
-| H-04 | `/modules/assets/peminjaman` | list (aktif, terlambat, selesai) | `FinanceRead` | Belum |
-| H-05 | `/a/{asset_code}` | custom (hasil pindai QR: info + Laporkan kerusakan) | login | Belum |
+| H-03 | `/modules/assets/tickets` | list (kanban OPEN/IN_PROGRESS/CLOSED) | `FinanceRead` | Belum |
+| H-04 | `/modules/assets/loans` | list (aktif, terlambat, selesai) | `FinanceRead` | Belum |
+| H-05 | `/a/{asset_code}` (target, belum ada di kode) | custom (hasil pindai QR: info + Laporkan kerusakan) | login | Belum |
 
 **H-01:** cari kode/nama; filter status, kategori, lokasi; kolom Kode, Nama, Nilai perolehan (Rp),
 Nilai buku (Rp), Status, Tanggal perolehan; aksi baris **Laporkan kerusakan**, **Pinjamkan**, **Lihat**;

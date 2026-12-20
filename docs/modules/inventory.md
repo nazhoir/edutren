@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Operasional |
 | Prefix API | `/api/v1/inventory` |
 | Crate | `mod-inventory` |
-| Rute web | `/modules/inventory` (barang), `/modules/inventory/gudang`, `/modules/inventory/{id}` (target) |
+| Rute web | `/modules/inventory` (barang), `/modules/inventory/warehouses`, `/modules/inventory/{id}` (target) |
 | Menu | Plugin › Operasional › Persediaan |
 | Dipakai oleh | `pos` (potong stok saat penjualan bila modul aktif; `mod_pos_sale_items.item_id`) |
 | Status implementasi | Backend: gudang, barang, harga jual master (`PATCH /inventory/items/{id}/price`), stok, penyesuaian, potong & kembalikan stok untuk POS. UI web: generik (tambah barang, aksi Sesuaikan). Mobile: - |
@@ -64,9 +64,9 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/inventory` | list barang + stok | `FinanceRead` | Sebagian |
-| H-02 | `/modules/inventory/gudang` | list + form | `FinanceRead` | Belum |
+| H-02 | `/modules/inventory/warehouses` | list + form | `FinanceRead` | Belum |
 | H-03 | `/modules/inventory/{id}` | detail (ringkasan, kartu stok, penjualan) | `FinanceRead` | Belum |
-| H-04 | `/modules/inventory/opname` | custom (lembar hitung) | `FinanceWrite` | Belum |
+| H-04 | `/modules/inventory/opname` (target, view belum diverifikasi) | custom (lembar hitung) | `FinanceWrite` | Belum |
 
 **H-01:** cari SKU/nama; filter gudang, stok rendah/habis; kolom SKU, Nama, Gudang (nama), Stok,
 Satuan; aksi **Sesuaikan stok**, **Lihat**; massal: ekspor, cetak label barcode. Kondisi kode: kolom SKU,

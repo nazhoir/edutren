@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Operasional |
 | Prefix API | `/api/v1/pos` |
 | Crate | `mod-pos` |
-| Rute web | `/modules/pos` (riwayat), `/modules/pos/kasir` (layar kasir, target) |
+| Rute web | `/modules/pos` (riwayat), `/modules/pos/cashier` (custom `pos/cashier`, ada) |
 | Menu | Plugin › Operasional › Kasir |
 | Prasyarat (informasi) | `invoicing`, `inventory` (opsional: tanpa inventory, item ditulis nama) |
 | Terkait | `wallet` (kartu/sidik jari), `services/pos-hardware-bridge` |
@@ -81,9 +81,9 @@ tetap hanya lewat `POST /pos` supaya nonce idempoten dan saldo terjaga.
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/pos` | list (riwayat penjualan) | `FinanceRead` | Sebagian |
-| H-02 | `/modules/pos/kasir` | custom (layar kasir, layar penuh, offline) | `FinanceWrite` | Belum |
+| H-02 | `/modules/pos/cashier` | custom (layar kasir, layar penuh, offline) | `FinanceWrite` | Belum |
 | H-03 | `/modules/pos/{id}` | detail (item, pembayaran, struk) | `FinanceRead` | Belum |
-| H-04 | `/modules/pos/laporan` | report | `FinanceRead` | Belum |
+| H-04 | `/modules/pos/reports` | report | `FinanceRead` | Belum |
 
 **H-02 Layar kasir:** kiri: cari/pindai barang (dari inventory) atau ketik nama+harga (tanpa inventory);
 kanan: keranjang (ubah jumlah, hapus), total; tombol **Tunai** (input uang diterima → kembalian),

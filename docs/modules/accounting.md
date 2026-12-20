@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Keuangan |
 | Prefix API | `/api/v1/accounting` |
 | Crate | `mod-accounting` |
-| Rute web | `/modules/accounting` (bagan akun), sub-halaman jurnal, anggaran, laporan (target); blok "Balik Jurnal" di `/operasional` |
+| Rute web | `/modules/accounting/accounts` (bagan akun), `/modules/accounting/journals`, `/modules/accounting/budgets`, `/modules/accounting/reports` (custom `accounting/reports`); blok "Balik Jurnal" di `/operasional` |
 | Menu | Plugin › Keuangan › Akuntansi |
 | Prasyarat (informasi) | `invoicing` |
 | Peran terkait | `TREASURER` (bendahara) |
@@ -81,12 +81,12 @@ erDiagram
 
 | ID | Rute web | Jenis | Entitas | Izin lihat | Status |
 |---|---|---|---|---|---|
-| H-01 | `/modules/accounting` | list (pohon akun) + form | akun | `FinanceRead` | Sebagian (tabel datar + form tambah) |
-| H-02 | `/modules/accounting/jurnal` | list | jurnal | `FinanceRead` | Belum |
-| H-03 | `/modules/accounting/jurnal/{id}` | detail | jurnal + baris | `FinanceRead` | Belum |
-| H-04 | `/modules/accounting/jurnal/baru` | form (tabel baris) | jurnal | `FinanceWrite` | Belum |
-| H-05 | `/modules/accounting/anggaran` | list + form | anggaran | `FinanceRead` | Belum |
-| H-06 | `/modules/accounting/laporan` | report | laporan keuangan | `FinanceRead` | Belum |
+| H-01 | `/modules/accounting/accounts` | list (pohon akun) + form | akun | `FinanceRead` | Sebagian (tabel datar + form tambah) |
+| H-02 | `/modules/accounting/journals` | list | jurnal | `FinanceRead` | Belum |
+| H-03 | `/modules/accounting/journals/{id}` | detail | jurnal + baris | `FinanceRead` | Belum |
+| H-04 | `/modules/accounting/journals` (form baru) | form (tabel baris) | jurnal | `FinanceWrite` | Belum |
+| H-05 | `/modules/accounting/budgets` | list + form | anggaran | `FinanceRead` | Belum |
+| H-06 | `/modules/accounting/reports` | report | laporan keuangan | `FinanceRead` | Belum |
 | H-07 | `/operasional` blok "Balik Jurnal" | custom | jurnal | `FinanceWrite` | Ada (input ID jurnal) |
 
 ### 5.1 Ketentuan halaman

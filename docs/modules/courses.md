@@ -84,24 +84,24 @@ erDiagram
 
 ## 5. Halaman dan UI
 
-Layar dirender `DynamicModuleView` dari konfigurasi `lib/demo/modules/courses.ts`; kolom, form, dan
+Layar dirender `DynamicModuleView` dari konfigurasi `frontend/apps/web/src/lib/shared/modules/courses.ts`; kolom, form, dan
 aksi diturunkan dari skema tabel + `capabilities.ts`.
 
 | ID | Rute web | Key | Tabel | Jenis | Izin lihat |
 |---|---|---|---|---|---|
 | H-01 | `/modules/courses` | — | — | beranda modul (kartu layar) | `AcademicRead` |
-| H-02 | `/modules/courses/program` | `program` | `crs_programs` | list + form | `AcademicRead` |
+| H-02 | `/modules/courses/programs` | `program` | `crs_programs` | list + form | `AcademicRead` |
 | H-03 | `/modules/courses/unit-kompetensi` | `unit-kompetensi` | `crs_competency_units` | list + form | `AcademicRead` |
-| H-04 | `/modules/courses/angkatan` | `angkatan` | `crs_batches` | list + form | `AcademicRead` |
-| H-05 | `/modules/courses/peserta` | `peserta` | `crs_enrollments` | list + form | `AcademicRead` |
-| H-06 | `/modules/courses/sesi` | `sesi` | `crs_sessions` | list + form | `AcademicRead` |
-| H-07 | `/modules/courses/penilaian` | `penilaian` | `crs_assessments` | list + form (unit) | `AcademicRead` |
-| H-08 | `/modules/courses/rekap-kompetensi` | `rekap-kompetensi` | `crs_assessments` | list (rekap per peserta) | `AcademicRead` |
-| H-09 | `/modules/courses/sertifikat` | `sertifikat` | `crs_certificates` | list + aksi terbitkan | `AcademicRead` |
-| H-10 | `/modules/courses/penyaluran` | `penyaluran` | `crs_placements` | list + form | `AcademicRead` |
-| H-11 | `/modules/courses/evaluasi` | `evaluasi` | `crs_ratings` | list + form | `AcademicRead` |
-| H-12 | `/modules/courses/papan` | `papan` | `crs_batches` | dasbor angkatan | `AcademicRead` |
-| H-13 | `/portal/courses` | — | `crs_assessments` | portal peserta: hasil unit saya | `PortalSelf` |
+| H-04 | `/modules/courses/cohorts` | `angkatan` | `crs_batches` | list + form | `AcademicRead` |
+| H-05 | `/modules/courses/participants` | `peserta` | `crs_enrollments` | list + form | `AcademicRead` |
+| H-06 | `/modules/courses/sessions` | `sesi` | `crs_sessions` | list + form | `AcademicRead` |
+| H-07 | `/modules/courses/assessments` | `penilaian` | `crs_assessments` | list + form (unit) | `AcademicRead` |
+| H-08 | `/modules/courses/competency-summary` (custom `courses/competency`) | `rekap-kompetensi` | `crs_assessments` | list (rekap per peserta) | `AcademicRead` |
+| H-09 | `/modules/courses/certificates` | `sertifikat` | `crs_certificates` | list + aksi terbitkan | `AcademicRead` |
+| H-10 | `/modules/courses/placement` | `penyaluran` | `crs_placements` | list + form | `AcademicRead` |
+| H-11 | `/modules/courses/evaluations` | `evaluasi` | `crs_ratings` | list + form | `AcademicRead` |
+| H-12 | `/modules/courses/board` (custom `courses/board`) | `papan` | `crs_batches` | dasbor angkatan | `AcademicRead` |
+| H-13 | `/student/competencies` (ada; memanggil `/api/v1/portal/courses/assessments`) | — | `crs_assessments` | portal peserta: hasil unit saya | `PortalSelf` |
 | H-14 | (tersembunyi) | `presensi` | `crs_session_attendance` | tab anak sesi | `AcademicRead` |
 
 **H-01 Papan angkatan:** kartu jumlah angkatan berjalan, peserta aktif, sertifikat terbit bulan ini.

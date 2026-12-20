@@ -86,3 +86,14 @@ daftar web yang harus memuat halaman berikutnya. Kriteria selesai: `grep "LIMIT 
 - Ditambahkan `exportCsvAll()` di `frontend/packages/api-client`: mengikuti header `X-Next-Cursor` (`limit=100`), menggabungkan halaman, dan membuang baris judul halaman berikutnya. Batas 1000 halaman.
 - Semua ekspor backend memakai `export_csv_page` (0 pemakaian `export_csv` non-halaman).
 - Verifikasi: `infra/dev-web.sh check` 0/0, uji web 0 gagal. Belum: uji browser end-to-end ekspor dataset >100 baris.
+
+## Hasil uji browser (2026-12-20T23:11:47+07:00)
+
+- Gateway dev dibangun ulang dan dipasang (binary lama disimpan sebagai `edutren-server.prev`). Binary sebelumnya tertinggal dari kode, sehingga ekspor masih mengembalikan 120 baris dalam satu halaman.
+- Data uji: 120 siswa diimpor ke lembaga dev lewat `POST /students/import` (nama "Uji Siswa 001–120"). Penambahan data, belum dihapus.
+- API ekspor `/students/export`: 2 halaman (100 + 20), cursor benar, 120 baris unik, terurut.
+- Browser `/modules/students/students`: "Muat lebih banyak" 25→50→75→100→120, tombol hilang di akhir, 120 siswa uji tampil.
+- Browser "Ekspor CSV": unduhan `mod_students.csv` 121 baris (header + 120), tanpa duplikat, terurut.
+- Log audit `/audit`: halaman memuat 4 baris tanpa galat. Cursor API `/audit-logs` diuji dengan `limit=2`: 2 halaman, 4 baris unik.
+- Belum: "Muat lebih banyak" di log audit di browser (butuh >200 baris audit).
+- Temuan (belum diperbaiki): `/audit-logs` tidak mengembalikan baris `SETUP` (ada di `core_audit_logs`). Perlu diperiksa filter scope.

@@ -148,6 +148,7 @@ Prinsip pemilihan, berurutan:
 - **Alasan**: lisensi tetap terverifikasi saat console mati atau instalasi tanpa internet, tetapi pencabutan tetap efektif. Platform tidak dapat menerbitkan lisensinya sendiri.
 - **Kontrak**: `infra/license-contract-test.sh` menguji platform terhadap console.
 - **Celah yang diterima**: klaim `limits` belum dipastikan tidak membatasi modul (F2.02); penegakan `REVOKED` baru pada pembuatan ruang kerja (F2.02).
+- **Tambahan 2026-12-21 (keputusan pemilik "1": empat jawaban usulan diterima)**: token dari dashboard Edutren (`api.edutren.com`, PASETO `v4.public`, kontrak `edutren-website/docs/LICENSE-API.md`) diterima di samping `EDT1` (`license_console.rs`). (1) `org_name`/`org_type` diambil dari `entity` jawaban aktivasi, bukan dari token. (2) `limits` tidak dipakai untuk token console: satu token = satu Yayasan atau lembaga (K-67). (3) Token `env: development` diterima bila console menerimanya (console membatasi ke domain lokal) dan admin melihat penanda "Mode pengembangan". (4) Protokol: aktivasi `{token, installation_id, domain, app_version, stats}`, heartbeat harian ke `/v1/licenses/heartbeat`, `new_token` disimpan, `lock_after` dicatat. Penguncian instalasi setelah `lock_after` dikerjakan terpisah.
 
 ### K-47 — Satu token lisensi untuk satu IP server
 - **Status**: DITERAPKAN (2026-12-17).

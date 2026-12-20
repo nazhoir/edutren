@@ -93,6 +93,7 @@ fn test_state() -> AppState {
             public_app_url: None,
             license_server_ip: None,
             license_grace_days: 30,
+            license_dashboard_url: None,
         },
     )
 }

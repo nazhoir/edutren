@@ -304,13 +304,27 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     ("core_job_runs", &["duration_ms", "error", "job_id"]),
     (
+        "core_license_installation",
+        &["installation_id", "singleton"],
+    ),
+    (
         "core_license_status",
         &[
+            "entitlements",
+            "entity",
+            "environment",
+            "heartbeat_interval_seconds",
             "last_error",
             "license_id",
+            "lock_after",
+            "lock_after_hours",
             "org_name",
             "org_type",
             "revoked_reason",
+            "sso",
+            "update_info",
+            "warn_after_hours",
+            "warning",
         ],
     ),
     (

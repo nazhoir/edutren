@@ -11,6 +11,7 @@ import { page } from "$app/state";
 import type { NavLink, NavSection } from "../shared/core/errors";
 import { roleByCode } from "../shared/core/index";
 import { Avatar, Icon } from "../shared/ui/index";
+import LicenseNotices from "./LicenseNotices.svelte";
 import LiveCommandPalette from "./LiveCommandPalette.svelte";
 import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
 import { homeFor, nextAllowedFor } from "./routes";
@@ -388,6 +389,8 @@ $effect(() => {
 			</a>
 		</header>
 		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
+			<!-- Status lisensi untuk admin (dicabut, terkunci, mode pengembangan, pembaruan). -->
+			<LicenseNotices />
 			{@render children()}
 		</main>
 	</div>

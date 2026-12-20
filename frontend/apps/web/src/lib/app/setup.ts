@@ -25,7 +25,13 @@ export function setupStepState(step: number, current: number): SetupStepState {
  * `signed` berasal dari `license_signed` (`/workspace-options`): bila server
  * memverifikasi tanda tangan, token wajib berbentuk `EDT1.<payload>.<sig>`.
  * Tanpa kunci publik (mode lama/dev) cukup panjang minimal 8 karakter.
+ *
+ * Token dari dashboard Edutren (api.edutren.com) berbentuk PASETO
+ * `v4.public.<body>[.<footer>]` dan juga diterima.
  */
+/** Awalan token lisensi dari dashboard Edutren (PASETO v4.public). */
+export const CONSOLE_TOKEN_PREFIX = "v4.public.";
+
 export function licenseTokenProblem(
 	raw: string,
 	signed: boolean,
@@ -35,8 +41,19 @@ export function licenseTokenProblem(
 	if (!signed) {
 		return token.length >= 8 ? null : "Token dari Edutren wajib diisi.";
 	}
+	if (token.startsWith(CONSOLE_TOKEN_PREFIX)) {
+		const parts = token.slice(CONSOLE_TOKEN_PREFIX.length).split(".");
+		if (
+			parts.length < 1 ||
+			parts.length > 2 ||
+			parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))
+		) {
+			return "Token lisensi tidak lengkap. Salin ulang seluruh token dari dashboard Edutren.";
+		}
+		return null;
+	}
 	if (!token.startsWith("EDT1.")) {
-		return "Token lisensi harus diawali EDT1. (token dari Edutren Console).";
+		return "Token lisensi harus diawali v4.public. (salin dari dashboard Edutren) atau EDT1. (token dari Edutren Console).";
 	}
 	const parts = token.split(".");
 	if (parts.length !== 3 || parts.some((part) => !part) || /\s/.test(token)) {
@@ -68,6 +85,27 @@ const LICENSE_ERROR_TEXT: Record<string, string> = {
 		"Aktivasi token lisensi ditolak Edutren Console. Coba lagi beberapa saat.",
 	LICENSE_ACTIVATION_BAD_RESPONSE:
 		"Respons aktivasi lisensi dari Edutren Console tidak dapat dibaca. Coba lagi beberapa saat.",
+	// Kode dari dashboard Edutren (api.edutren.com, token v4.public).
+	LICENSE_NOT_REGISTERED:
+		"Token lisensi tidak dikenal oleh Edutren. Salin ulang token dari dashboard Edutren.",
+	LICENSE_NOT_YET_VALID:
+		"Token lisensi belum berlaku. Coba lagi nanti atau periksa jam server.",
+	LICENSE_BOUND_ELSEWHERE:
+		"Token lisensi sudah dipakai di instalasi lain. Hubungi Edutren bila server dipindahkan.",
+	LICENSE_IP_LIMIT:
+		"IP server ini sudah memakai token aktif sebanyak batas yang diizinkan Edutren.",
+	LICENSE_TOKEN_STALE:
+		"Token lisensi sudah diperpanjang. Salin token terbaru dari dashboard Edutren.",
+	LICENSE_INSTALLATION_ID_INVALID:
+		"ID instalasi server ini tidak diterima Edutren. Hubungi pengelola server.",
+	LICENSE_INSTALLATION_ID_MISSING:
+		"Server belum punya ID instalasi untuk aktivasi lisensi. Hubungi pengelola server.",
+	LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED:
+		"Lisensi pengembangan hanya berlaku di localhost atau jaringan lokal.",
+	LICENSE_ORG_TYPE_MISMATCH:
+		"Jenis token tidak cocok: token yayasan untuk membuat Yayasan, token lembaga untuk lembaga mandiri.",
+	LICENSE_ORG_TYPE_INVALID:
+		"Jenis organisasi pada token lisensi tidak dikenal. Salin ulang token dari dashboard Edutren.",
 };
 
 /** Pesan galat lisensi yang ramah pengguna; kode lain memakai pesan server. */

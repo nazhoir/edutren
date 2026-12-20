@@ -152,6 +152,9 @@ pub struct AppConfig {
     pub license_server_ip: Option<String>,
     /// Masa tenggang tanpa cek status sukses sebelum `UNVERIFIED`.
     pub license_grace_days: i64,
+    /// Dashboard Edutren tempat pendaftar membuat token (`EDUTREN_LICENSE_DASHBOARD_URL`,
+    /// mis. `https://dash.edutren.com`). Kosong = origin `EDUTREN_LICENSE_VERIFY_URL`.
+    pub license_dashboard_url: Option<String>,
 }
 
 impl AppConfig {
@@ -325,6 +328,7 @@ impl AppConfig {
         let license_installation_id = optional_env("EDUTREN_INSTALLATION_ID");
         let public_app_url = optional_env("PUBLIC_APP_URL");
         let license_server_ip = optional_env("EDUTREN_LICENSE_SERVER_IP");
+        let license_dashboard_url = optional_env("EDUTREN_LICENSE_DASHBOARD_URL");
         let license_grace_days = env::var("EDUTREN_LICENSE_GRACE_DAYS")
             .ok()
             .and_then(|value| value.parse::<i64>().ok())
@@ -395,6 +399,7 @@ impl AppConfig {
             public_app_url,
             license_server_ip,
             license_grace_days,
+            license_dashboard_url,
         })
     }
 }

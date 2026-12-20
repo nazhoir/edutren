@@ -198,9 +198,43 @@ pub async fn workspace_options(
         license_signed: crate::license::enforced(&state.config),
         license_console_url: state
             .config
-            .license_verify_url
+            .license_dashboard_url
             .as_deref()
-            .and_then(console_origin),
+            .and_then(console_origin)
+            .or_else(|| {
+                state
+                    .config
+                    .license_verify_url
+                    .as_deref()
+                    .and_then(console_origin)
+            }),
+    })))
+}
+
+/// License state for admins: status of each workspace token, development mode, report
+/// deadlines, and update notices from the Edutren console. Holds no token.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LicenseStatusDto {
+    /// Token signatures are verified (`EDUTREN_LICENSE_PUBLIC_KEY` set).
+    pub enforced: bool,
+    pub licenses: Vec<crate::license::LicenseStatusItem>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/license-status",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<LicenseStatusDto>))
+)]
+pub async fn license_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<LicenseStatusDto>>, AppError> {
+    require_roles(&auth, ADMIN_ROLES)?;
+    Ok(Json(ApiResponse::new(LicenseStatusDto {
+        enforced: crate::license::enforced(&state.config),
+        licenses: crate::license::status_items(&state.pool, chrono::Utc::now()).await?,
     })))
 }
 
@@ -260,6 +294,7 @@ pub(super) async fn ensure_institution_admin(
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/workspace-options", get(workspace_options))
+        .route("/license-status", get(license_status))
         .route("/institution-types", get(list_institution_types))
         .route(
             "/institutions/{institution_id}/capabilities",
@@ -297,13 +332,19 @@ pub async fn create_foundation(
         ));
     }
     // Verifikasi luring tanda tangan lisensi bila kunci publik diisi.
-    let license_claims =
+    let mut license_claims =
         crate::license::verify_for_creation(&state.config, edutren_token, chrono::Utc::now())?;
     // Ikat token ke IP server ini sebelum ruang kerja dibuat. Token yang
     // sudah dipakai di IP lain ditolak di sini, bukan setelah data masuk.
-    if license_claims.is_some() {
+    let mut console_report = None;
+    if let Some(claims) = license_claims.as_mut() {
         let client = crate::license::activation_client()?;
-        crate::license::claim_activation(&client, &state.config, edutren_token).await?;
+        let activation =
+            crate::license::claim_activation_for(&state, &client, edutren_token).await?;
+        // Token console: nama dan jenis organisasi datang dari jawaban aktivasi;
+        // token lembaga tidak boleh dipakai membuat Yayasan.
+        crate::license::apply_activation(claims, &activation, "FOUNDATION", req.name.trim())?;
+        console_report = activation.console;
     }
 
     let mut tx = begin_system_tx(&state.pool).await?;
@@ -351,6 +392,10 @@ pub async fn create_foundation(
         req.name.trim(),
     )
     .await?;
+    if let Some(report) = console_report.as_ref() {
+        crate::license::record_console_report(&mut tx, edutren_token, report, chrono::Utc::now())
+            .await?;
+    }
 
     sqlx::query(
         r#"
@@ -491,6 +536,7 @@ pub async fn create_institution(
         None => (None, "STANDALONE".to_string()),
     };
     let standalone = foundation_id.is_none();
+    let mut console_report = None;
     let edutren_token = req
         .edutren_token
         .as_deref()
@@ -509,10 +555,14 @@ pub async fn create_institution(
                 "Token dari Edutren tidak valid.",
             ));
         }
-        let claims = crate::license::verify_for_creation(&state.config, token, chrono::Utc::now())?;
-        if claims.is_some() {
+        let mut claims =
+            crate::license::verify_for_creation(&state.config, token, chrono::Utc::now())?;
+        if let Some(claims) = claims.as_mut() {
             let client = crate::license::activation_client()?;
-            crate::license::claim_activation(&client, &state.config, token).await?;
+            let activation = crate::license::claim_activation_for(&state, &client, token).await?;
+            // Token console: token yayasan tidak boleh dipakai membuat lembaga mandiri.
+            crate::license::apply_activation(claims, &activation, "INSTITUTION", req.name.trim())?;
+            console_report = activation.console;
         }
         (Some(token), claims)
     } else {
@@ -617,6 +667,10 @@ pub async fn create_institution(
     if let Some(token) = edutren_token {
         crate::license::record_token(&mut tx, token, license_claims.as_ref(), req.name.trim())
             .await?;
+        if let Some(report) = console_report.as_ref() {
+            crate::license::record_console_report(&mut tx, token, report, chrono::Utc::now())
+                .await?;
+        }
     }
 
     sqlx::query(

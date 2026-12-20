@@ -57,6 +57,8 @@ pub enum LicenseError {
     Expired,
     WrongIssuer,
     InvalidPublicKey,
+    /// Console tokens only: `nbf` is still in the future.
+    NotYetValid,
 }
 
 impl LicenseError {
@@ -68,6 +70,7 @@ impl LicenseError {
             Self::Expired => "LICENSE_EXPIRED",
             Self::WrongIssuer => "LICENSE_ISSUER_MISMATCH",
             Self::InvalidPublicKey => "LICENSE_PUBLIC_KEY_INVALID",
+            Self::NotYetValid => "LICENSE_NOT_YET_VALID",
         }
     }
 
@@ -79,6 +82,7 @@ impl LicenseError {
             Self::Expired => "Token lisensi sudah kedaluwarsa.",
             Self::WrongIssuer => "Token lisensi diterbitkan pihak lain.",
             Self::InvalidPublicKey => "Kunci publik console tidak valid.",
+            Self::NotYetValid => "Token lisensi belum berlaku.",
         }
     }
 
@@ -158,6 +162,9 @@ pub struct Activation {
     /// `BOUND` (pertama kali) atau `ALREADY_BOUND` (IP sama).
     pub status: String,
     pub bound_ip: Option<String>,
+    /// Full answer of the Edutren console (`api.edutren.com`) for `v4.public` tokens:
+    /// token owner, entitlements, and reporting policy. `None` for `EDT1` tokens.
+    pub console: Option<crate::license_console::ConsoleReport>,
 }
 
 /// URL aktivasi: `EDUTREN_LICENSE_ACTIVATE_URL`, atau turunan dari URL verify.
@@ -284,10 +291,49 @@ pub async fn claim_activation(
     config: &crate::config::AppConfig,
     token: &str,
 ) -> Result<Activation, AppError> {
+    claim_activation_with_installation(
+        client,
+        config,
+        config.license_installation_id.as_deref(),
+        token,
+    )
+    .await
+}
+
+/// Like [`claim_activation`], but resolves `installation_id` the way the console
+/// contract asks: `EDUTREN_INSTALLATION_ID` when set, otherwise an id created once
+/// and kept in the database (`license_console::installation_id`).
+pub async fn claim_activation_for(
+    state: &AppState,
+    client: &reqwest::Client,
+    token: &str,
+) -> Result<Activation, AppError> {
+    let installation_id = if enforced(&state.config) && activation_url(&state.config).is_some() {
+        Some(
+            crate::license_console::installation_id(
+                &state.pool,
+                state.config.license_installation_id.as_deref(),
+            )
+            .await?,
+        )
+    } else {
+        state.config.license_installation_id.clone()
+    };
+    claim_activation_with_installation(client, &state.config, installation_id.as_deref(), token)
+        .await
+}
+
+async fn claim_activation_with_installation(
+    client: &reqwest::Client,
+    config: &crate::config::AppConfig,
+    installation_id: Option<&str>,
+    token: &str,
+) -> Result<Activation, AppError> {
     if !enforced(config) {
         return Ok(Activation {
             status: "SKIPPED".to_string(),
             bound_ip: None,
+            console: None,
         });
     }
     let Some(url) = activation_url(config) else {
@@ -297,14 +343,15 @@ pub async fn claim_activation(
         return Ok(Activation {
             status: "SKIPPED".to_string(),
             bound_ip: None,
+            console: None,
         });
     };
 
-    let payload = activation_payload(
-        token,
-        config.license_installation_id.as_deref(),
-        config.public_app_url.as_deref(),
-    )?;
+    let mut payload = activation_payload(token, installation_id, config.public_app_url.as_deref())?;
+    if crate::license_console::is_console_token(token) {
+        // `stats` is optional for the console; it is added by the heartbeat job too.
+        payload["stats"] = serde_json::json!({});
+    }
     let response = client
         .post(&url)
         .json(&payload)
@@ -334,6 +381,37 @@ fn map_activation_response(
     status: reqwest::StatusCode,
     body: &serde_json::Value,
 ) -> Result<Activation, AppError> {
+    // Edutren console (`api.edutren.com`): answer at top level, lowercase codes.
+    if status.is_success()
+        && body.get("data").is_none()
+        && let Some(report) = crate::license_console::parse_report(body)
+    {
+        if !report.is_active() {
+            let code = match report.status.as_str() {
+                "revoked" => "token_revoked",
+                "expired" => "token_expired",
+                "not_yet_valid" => "token_not_yet_valid",
+                _ => "unknown",
+            };
+            return Err(crate::license_console::console_error(
+                reqwest::StatusCode::FORBIDDEN,
+                code,
+            ));
+        }
+        return Ok(Activation {
+            status: "BOUND".to_string(),
+            bound_ip: None,
+            console: Some(report),
+        });
+    }
+    if !status.is_success()
+        && let Some(code) = body
+            .pointer("/error/code")
+            .and_then(serde_json::Value::as_str)
+        && code.chars().any(|ch| ch.is_ascii_lowercase())
+    {
+        return Err(crate::license_console::console_error(status, code));
+    }
     if status.is_success() {
         let data = body.get("data").ok_or_else(|| {
             AppError::service_unavailable(
@@ -351,6 +429,7 @@ fn map_activation_response(
                 .get("bound_ip")
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_string),
+            console: None,
         });
     }
 
@@ -412,6 +491,9 @@ pub fn verify_for_creation(
         missing_key_policy(config.is_production())?;
         return Ok(None);
     };
+    if crate::license_console::is_console_token(token) {
+        return verify_console_for_creation(config, public_key, token, now).map(Some);
+    }
     let claims = verify_offline(token, public_key, config.license_issuer.as_str(), now)
         .map_err(LicenseError::app_error)?;
     if claims.org_type != "FOUNDATION" && claims.org_type != "INSTITUTION" {
@@ -421,6 +503,92 @@ pub fn verify_for_creation(
         ));
     }
     Ok(Some(claims))
+}
+
+/// `v4.public` token from the Edutren console, mapped onto [`LicenseClaims`].
+///
+/// The console does not put the organisation in the token: `org_name` and `org_type`
+/// stay empty here and are filled from the activation answer by [`apply_activation`].
+/// `limits` is fixed at one workspace: one token is one foundation or institution
+/// (K-67), and the console issues no limits.
+fn verify_console_for_creation(
+    config: &crate::config::AppConfig,
+    public_key: &str,
+    token: &str,
+    now: DateTime<Utc>,
+) -> Result<LicenseClaims, AppError> {
+    // `EDUTREN_LICENSE_ISSUER` still defaults to the old `edutren-console` name; the
+    // console token carries its API URL as `iss`, so only a custom value is compared.
+    let issuer = Some(config.license_issuer.as_str()).filter(|issuer| *issuer != DEFAULT_ISSUER);
+    let claims = crate::license_console::verify_token(token, public_key, issuer, now)
+        .map_err(LicenseError::app_error)?;
+    Ok(LicenseClaims {
+        v: TOKEN_VERSION,
+        iss: claims.iss.clone(),
+        sub: claims.sub.clone(),
+        org_name: String::new(),
+        org_type: String::new(),
+        iat: claims
+            .iat
+            .as_deref()
+            .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+            .map(|value| value.timestamp())
+            .unwrap_or_else(|| now.timestamp()),
+        exp: claims
+            .expires_at()
+            .map(|value| value.timestamp())
+            .unwrap_or_default(),
+        limits: LicenseLimits {
+            workspaces: 1,
+            institutions: 0,
+        },
+    })
+}
+
+/// Fill `org_name`/`org_type` of console claims from the activation answer and check
+/// that the token belongs to the kind of workspace being created.
+///
+/// `expected` is `FOUNDATION` (create foundation) or `INSTITUTION` (standalone
+/// institution). Without a console answer (activation not configured) the expected
+/// type and the requested name are used, as before.
+pub fn apply_activation(
+    claims: &mut LicenseClaims,
+    activation: &Activation,
+    expected: &str,
+    requested_name: &str,
+) -> Result<(), AppError> {
+    if let Some(entity) = activation
+        .console
+        .as_ref()
+        .and_then(|report| report.entity.as_ref())
+    {
+        let org_type = entity.org_type().ok_or_else(|| {
+            AppError::bad_request(
+                "LICENSE_ORG_TYPE_INVALID",
+                "Jenis organisasi pada token lisensi tidak dikenal.",
+            )
+        })?;
+        if org_type != expected {
+            return Err(AppError::bad_request(
+                "LICENSE_ORG_TYPE_MISMATCH",
+                if expected == "FOUNDATION" {
+                    "Token ini terdaftar untuk lembaga, bukan yayasan. Pakai token yayasan dari dashboard Edutren."
+                } else {
+                    "Token ini terdaftar untuk yayasan, bukan lembaga mandiri. Pakai token lembaga dari dashboard Edutren."
+                },
+            ));
+        }
+        claims.org_type = org_type.to_string();
+        claims.org_name = entity.name.clone();
+        return Ok(());
+    }
+    if claims.org_type.is_empty() {
+        claims.org_type = expected.to_string();
+    }
+    if claims.org_name.is_empty() {
+        claims.org_name = requested_name.trim().to_string();
+    }
+    Ok(())
 }
 
 /// K-C: tanpa `EDUTREN_LICENSE_PUBLIC_KEY` token tidak dapat diverifikasi.
@@ -591,12 +759,19 @@ pub async fn active_tokens(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
 /// Tanpa `EDUTREN_LICENSE_VERIFY_URL` job tidak melakukan apa pun (`Ok(0)`) —
 /// instalasi tanpa jaringan tetap jalan dengan verifikasi luring.
 pub async fn license_status_check(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
+    // `v4.public` tokens report to the Edutren console (`/v1/licenses/heartbeat`);
+    // only `EDT1` tokens use the older verify URL below.
+    let console_updated = console_heartbeat(state, now).await?;
     let Some(verify_url) = state.config.license_verify_url.as_deref() else {
-        return Ok(0);
+        return Ok(console_updated);
     };
-    let tokens = active_tokens(&state.pool).await?;
+    let tokens: Vec<String> = active_tokens(&state.pool)
+        .await?
+        .into_iter()
+        .filter(|token| !crate::license_console::is_console_token(token))
+        .collect();
     if tokens.is_empty() {
-        return Ok(0);
+        return Ok(console_updated);
     }
 
     let client = reqwest::Client::builder()
@@ -662,7 +837,262 @@ pub async fn license_status_check(state: &AppState, now: DateTime<Utc>) -> Resul
             }
         }
     }
+    Ok(updated + console_updated)
+}
+
+/// Heartbeat of every `v4.public` token to the Edutren console.
+///
+/// Body as activation (`token`, `installation_id`, `domain`, `app_version`) plus `stats`.
+/// The answer is stored in `core_license_status` (status, `lock_after`, owner,
+/// entitlements, update notice). A renewed `new_token` replaces the stored token after
+/// its signature is checked. When the console says the token is not activated here
+/// (`not_activated_or_different_installation`), activation is tried once.
+/// Without the console key or activation URL nothing is sent (`Ok(0)`).
+pub async fn console_heartbeat(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
+    let Some(public_key) = state.config.license_public_key.as_deref() else {
+        return Ok(0);
+    };
+    let Some(activate_url) = activation_url(&state.config) else {
+        return Ok(0);
+    };
+    let Some(heartbeat_url) = crate::license_console::heartbeat_url(&activate_url) else {
+        tracing::warn!(
+            "URL aktivasi lisensi tidak berakhiran /activate; heartbeat console dilewati"
+        );
+        return Ok(0);
+    };
+    let tokens: Vec<String> = active_tokens(&state.pool)
+        .await?
+        .into_iter()
+        .filter(|token| crate::license_console::is_console_token(token))
+        .collect();
+    if tokens.is_empty() {
+        return Ok(0);
+    }
+    let installation_id = crate::license_console::installation_id(
+        &state.pool,
+        state.config.license_installation_id.as_deref(),
+    )
+    .await?;
+    let stats = crate::license_console::user_stats(&state.pool).await?;
+    let client = activation_client()?;
+
+    let mut updated = 0usize;
+    for token in tokens {
+        let hash = token_hash(&token);
+        let mut payload = activation_payload(
+            &token,
+            Some(&installation_id),
+            state.config.public_app_url.as_deref(),
+        )?;
+        payload["stats"] = serde_json::json!(stats);
+
+        let mut outcome = post_console(&client, &heartbeat_url, &payload).await;
+        if let Err(ConsoleCallError::Rejected { code, .. }) = &outcome
+            && code == "not_activated_or_different_installation"
+        {
+            outcome = post_console(&client, &activate_url, &payload).await;
+        }
+        match outcome {
+            Ok(report) => {
+                let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+                record_console_report(&mut tx, &token, &report, now).await?;
+                if let Some(new_token) = report.new_token.as_deref()
+                    && new_token != token
+                {
+                    replace_renewed_token(
+                        &mut tx,
+                        &state.config,
+                        public_key,
+                        &token,
+                        new_token,
+                        now,
+                    )
+                    .await?;
+                }
+                tx.commit().await?;
+                updated += 1;
+            }
+            Err(error) => {
+                // Last known status is kept; only the error trace is stored.
+                sqlx::query(
+                    r#"
+                    UPDATE core_license_status
+                    SET last_attempt_at = $2, last_error = $3, updated_at = NOW()
+                    WHERE token_hash = $1
+                    "#,
+                )
+                .bind(&hash)
+                .bind(now)
+                .bind(error.to_string().chars().take(300).collect::<String>())
+                .execute(&state.pool)
+                .await?;
+                tracing::warn!(%hash, "heartbeat lisensi console gagal");
+            }
+        }
+    }
     Ok(updated)
+}
+
+/// Failure of one console call; never contains the token.
+#[derive(Debug)]
+enum ConsoleCallError {
+    Network(String),
+    BadResponse(reqwest::StatusCode),
+    Rejected {
+        status: reqwest::StatusCode,
+        code: String,
+    },
+}
+
+impl std::fmt::Display for ConsoleCallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Network(error) => write!(f, "jaringan: {error}"),
+            Self::BadResponse(status) => write!(f, "respons tidak terbaca ({status})"),
+            Self::Rejected { status, code } => write!(f, "{code} ({status})"),
+        }
+    }
+}
+
+async fn post_console(
+    client: &reqwest::Client,
+    url: &str,
+    payload: &serde_json::Value,
+) -> Result<crate::license_console::ConsoleReport, ConsoleCallError> {
+    let response = client
+        .post(url)
+        .json(payload)
+        .send()
+        .await
+        .map_err(|err| ConsoleCallError::Network(err.without_url().to_string()))?;
+    let status = response.status();
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|_| ConsoleCallError::BadResponse(status))?;
+    if !status.is_success() {
+        let code = body
+            .pointer("/error/code")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        return Err(ConsoleCallError::Rejected { status, code });
+    }
+    crate::license_console::parse_report(&body).ok_or(ConsoleCallError::BadResponse(status))
+}
+
+/// Store a console answer (activation or heartbeat) for `token`.
+pub async fn record_console_report(
+    tx: &mut PgConnection,
+    token: &str,
+    report: &crate::license_console::ConsoleReport,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let entity = report
+        .entity
+        .as_ref()
+        .and_then(|entity| serde_json::to_value(entity).ok());
+    sqlx::query(
+        r#"
+        INSERT INTO core_license_status
+            (id, token_hash, license_id, org_name, org_type, status, expires_at,
+             checked_at, last_attempt_at, last_error, revoked_reason,
+             environment, entity, entitlements, sso, update_info, warning,
+             lock_after, heartbeat_interval_seconds, warn_after_hours, lock_after_hours)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, NULL, $9,
+                $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        ON CONFLICT (token_hash) DO UPDATE
+            SET license_id = COALESCE(EXCLUDED.license_id, core_license_status.license_id),
+                org_name = COALESCE(EXCLUDED.org_name, core_license_status.org_name),
+                org_type = COALESCE(EXCLUDED.org_type, core_license_status.org_type),
+                status = EXCLUDED.status,
+                expires_at = COALESCE(EXCLUDED.expires_at, core_license_status.expires_at),
+                checked_at = EXCLUDED.checked_at,
+                last_attempt_at = EXCLUDED.last_attempt_at,
+                last_error = NULL,
+                revoked_reason = EXCLUDED.revoked_reason,
+                environment = EXCLUDED.environment,
+                entity = COALESCE(EXCLUDED.entity, core_license_status.entity),
+                entitlements = COALESCE(EXCLUDED.entitlements, core_license_status.entitlements),
+                sso = COALESCE(EXCLUDED.sso, core_license_status.sso),
+                update_info = EXCLUDED.update_info,
+                warning = EXCLUDED.warning,
+                lock_after = EXCLUDED.lock_after,
+                heartbeat_interval_seconds = COALESCE(EXCLUDED.heartbeat_interval_seconds,
+                                                      core_license_status.heartbeat_interval_seconds),
+                warn_after_hours = COALESCE(EXCLUDED.warn_after_hours,
+                                            core_license_status.warn_after_hours),
+                lock_after_hours = COALESCE(EXCLUDED.lock_after_hours,
+                                            core_license_status.lock_after_hours),
+                updated_at = NOW()
+        "#,
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(token_hash(token))
+    .bind(report.token_id.as_deref())
+    .bind(report.entity.as_ref().map(|entity| entity.name.as_str()))
+    .bind(report.entity.as_ref().and_then(|entity| entity.org_type()))
+    .bind(report.platform_status())
+    .bind(report.valid_until)
+    .bind(now)
+    .bind((!report.is_active()).then(|| report.message.clone()).flatten())
+    .bind(report.environment.as_deref())
+    .bind(entity)
+    .bind(report.entitlements.as_ref())
+    .bind(report.sso.as_ref())
+    .bind(report.update.as_ref())
+    .bind(report.warning.as_ref())
+    .bind(report.lock_after)
+    .bind(report.heartbeat_interval_seconds)
+    .bind(report.warn_after_hours)
+    .bind(report.lock_after_hours)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Swap a renewed token in: workspaces and the status row now refer to `new_token`.
+/// The renewed token must pass the same offline check as any console token.
+async fn replace_renewed_token(
+    tx: &mut PgConnection,
+    config: &crate::config::AppConfig,
+    public_key: &str,
+    old_token: &str,
+    new_token: &str,
+    now: DateTime<Utc>,
+) -> Result<(), AppError> {
+    let issuer = Some(config.license_issuer.as_str()).filter(|issuer| *issuer != DEFAULT_ISSUER);
+    if crate::license_console::verify_token(new_token, public_key, issuer, now).is_err() {
+        tracing::warn!(
+            hash = %token_hash(old_token),
+            "token perpanjangan dari console gagal verifikasi; token lama tetap dipakai"
+        );
+        return Ok(());
+    }
+    for table in ["core_foundations", "core_institutions"] {
+        // Table names are constants, never user input.
+        sqlx::query(&format!(
+            "UPDATE {table} SET edutren_license_token = $2 WHERE edutren_license_token = $1"
+        ))
+        .bind(old_token)
+        .bind(new_token)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        r#"
+        UPDATE core_license_status SET token_hash = $2, updated_at = NOW()
+        WHERE token_hash = $1
+          AND NOT EXISTS (SELECT 1 FROM core_license_status WHERE token_hash = $2)
+        "#,
+    )
+    .bind(token_hash(old_token))
+    .bind(token_hash(new_token))
+    .execute(&mut *tx)
+    .await?;
+    tracing::info!(hash = %token_hash(new_token), "token lisensi diperpanjang console dan disimpan");
+    Ok(())
 }
 
 fn decode_public_key(raw: &str) -> Result<Vec<u8>, LicenseError> {
@@ -981,5 +1411,194 @@ mod activation_contract_tests {
     fn domain_kosong_dikirim_sebagai_null() {
         let body = activation_payload("tok", Some("x"), None).unwrap();
         assert!(body["domain"].is_null());
+    }
+}
+
+/// License state of one workspace token as shown to admins (`GET /api/v1/license-status`).
+///
+/// Holds no token, entitlement detail, or partner data: only what an admin needs to act.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LicenseStatusItem {
+    pub org_name: Option<String>,
+    /// `FOUNDATION` or `INSTITUTION`.
+    pub org_type: Option<String>,
+    /// `PENDING`, `VALID`, `EXPIRED`, `REVOKED`, or `UNVERIFIED`.
+    pub status: String,
+    /// Development license (`environment` = `development`).
+    pub development: bool,
+    /// Last successful report.
+    pub checked_at: Option<DateTime<Utc>>,
+    /// The console's lock deadline (`lock_after`).
+    pub lock_after: Option<DateTime<Utc>>,
+    /// Revoked, expired, or past `lock_after` without a successful report.
+    pub locked: bool,
+    /// No successful report for longer than `warn_after_hours`.
+    pub report_overdue: bool,
+    /// The last report attempt failed (network or console error).
+    pub last_report_failed: bool,
+    pub latest_version: Option<String>,
+    pub update_outdated: bool,
+    /// The newer release is marked as a security update.
+    pub update_required: bool,
+    /// Console warning code, e.g. `managed_quota_exceeded`.
+    pub warning_code: Option<String>,
+    pub warning_total: Option<i64>,
+    pub warning_quota: Option<i64>,
+}
+
+/// Whether a stored license state locks the installation at `now`.
+///
+/// Follows the console contract: a status other than active, or no successful report
+/// before `lock_after`, locks the installation until a report succeeds again.
+pub fn is_locked(status: &str, lock_after: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+    matches!(status, "REVOKED" | "EXPIRED") || lock_after.is_some_and(|deadline| now > deadline)
+}
+
+/// Whether the last successful report is older than `warn_after_hours`.
+pub fn is_report_overdue(
+    checked_at: Option<DateTime<Utc>>,
+    warn_after_hours: Option<i64>,
+    now: DateTime<Utc>,
+) -> bool {
+    match (checked_at, warn_after_hours) {
+        (Some(at), Some(hours)) if hours > 0 => now - at > chrono::Duration::hours(hours),
+        _ => false,
+    }
+}
+
+/// License state of every token used by an active workspace on this installation.
+pub async fn status_items(
+    pool: &PgPool,
+    now: DateTime<Utc>,
+) -> Result<Vec<LicenseStatusItem>, AppError> {
+    type Row = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+        Option<String>,
+        Option<i64>,
+        Option<serde_json::Value>,
+        Option<serde_json::Value>,
+    );
+    let tokens = active_tokens(pool).await?;
+    let hashes: Vec<String> = tokens.iter().map(|token| token_hash(token)).collect();
+    let mut tx = crate::db::begin_system_tx(pool).await?;
+    let rows: Vec<Row> = sqlx::query_as(
+        r#"
+        SELECT h.token_hash, s.org_name, s.org_type, s.status, s.environment,
+               s.checked_at, s.last_attempt_at, s.lock_after, s.last_error,
+               s.warn_after_hours, s.update_info, s.warning
+        FROM unnest($1::text[]) AS h(token_hash)
+        LEFT JOIN core_license_status s ON s.token_hash = h.token_hash
+        ORDER BY s.org_name NULLS LAST
+        "#,
+    )
+    .bind(&hashes)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                _hash,
+                org_name,
+                org_type,
+                status,
+                environment,
+                checked_at,
+                last_attempt_at,
+                lock_after,
+                last_error,
+                warn_after_hours,
+                update,
+                warning,
+            )| {
+                let status = status.unwrap_or_else(|| "PENDING".to_string());
+                let flag = |value: &Option<serde_json::Value>, key: &str| {
+                    value
+                        .as_ref()
+                        .and_then(|value| value.get(key))
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false)
+                };
+                LicenseStatusItem {
+                    org_name,
+                    org_type,
+                    locked: is_locked(&status, lock_after, now),
+                    status,
+                    development: environment.as_deref() == Some("development"),
+                    report_overdue: is_report_overdue(checked_at, warn_after_hours, now),
+                    last_report_failed: last_error.is_some()
+                        && last_attempt_at.is_some()
+                        && last_attempt_at > checked_at,
+                    checked_at,
+                    lock_after,
+                    latest_version: update
+                        .as_ref()
+                        .and_then(|value| value.get("latest_version"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string),
+                    update_outdated: flag(&update, "outdated"),
+                    update_required: flag(&update, "required"),
+                    warning_code: warning
+                        .as_ref()
+                        .and_then(|value| value.get("code"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string),
+                    warning_total: warning
+                        .as_ref()
+                        .and_then(|value| value.pointer("/params/total"))
+                        .and_then(serde_json::Value::as_i64),
+                    warning_quota: warning
+                        .as_ref()
+                        .and_then(|value| value.pointer("/params/quota"))
+                        .and_then(serde_json::Value::as_i64),
+                }
+            },
+        )
+        .collect())
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::{is_locked, is_report_overdue};
+    use chrono::{Duration, TimeZone, Utc};
+
+    #[test]
+    fn kunci_mengikuti_status_dan_lock_after() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 21, 0, 0, 0).unwrap();
+        assert!(!is_locked("VALID", None, now));
+        assert!(!is_locked("VALID", Some(now + Duration::hours(1)), now));
+        assert!(is_locked("VALID", Some(now - Duration::seconds(1)), now));
+        assert!(is_locked("REVOKED", None, now));
+        assert!(is_locked("EXPIRED", None, now));
+        assert!(!is_locked("PENDING", None, now));
+    }
+
+    #[test]
+    fn laporan_terlambat_setelah_warn_after_hours() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 21, 0, 0, 0).unwrap();
+        assert!(!is_report_overdue(
+            Some(now - Duration::hours(71)),
+            Some(72),
+            now
+        ));
+        assert!(is_report_overdue(
+            Some(now - Duration::hours(73)),
+            Some(72),
+            now
+        ));
+        assert!(!is_report_overdue(None, Some(72), now));
+        assert!(!is_report_overdue(
+            Some(now - Duration::days(30)),
+            None,
+            now
+        ));
     }
 }

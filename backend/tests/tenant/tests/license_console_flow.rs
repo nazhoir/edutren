@@ -1,0 +1,342 @@
+//! Uji alur lisensi console Edutren (`api.edutren.com`) terhadap console tiruan lokal.
+//!
+//! Kontrak: `edutren-website/docs/LICENSE-API.md`. Yang diuji:
+//! - token `v4.public` diverifikasi luring, lalu aktivasi mengirim `installation_id`
+//!   yang dibuat sekali dan disimpan; nama dan jenis organisasi diambil dari `entity`;
+//! - token lembaga ditolak saat membuat Yayasan (`LICENSE_ORG_TYPE_MISMATCH`);
+//! - heartbeat menyimpan status, `lock_after`, mode pengembangan, dan hak paket, lalu
+//!   mengganti token yang diperpanjang (`new_token`) di ruang kerja.
+//!
+//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+
+use axum::{Json, Router, extract::State as AxumState, routing::post};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use edutren_core::config::AppConfig;
+use edutren_core::db::create_pg_pool;
+use edutren_core::state::AppState;
+use edutren_core::tenant::{self, TenantContext};
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+const IMPLICIT: &[u8] = b"edutren-license-v1";
+
+fn keypair() -> Ed25519KeyPair {
+    // Fixed test seed; never a production key.
+    Ed25519KeyPair::from_seed_unchecked(&[21u8; 32]).unwrap()
+}
+
+fn pae(pieces: &[&[u8]]) -> Vec<u8> {
+    let mut out = (pieces.len() as u64).to_le_bytes().to_vec();
+    for piece in pieces {
+        out.extend_from_slice(&(piece.len() as u64).to_le_bytes());
+        out.extend_from_slice(piece);
+    }
+    out
+}
+
+fn console_token(jti: &str, env: Option<&str>) -> String {
+    let mut claims = json!({
+        "iss": "https://api.edutren.com",
+        "sub": format!("tok-{jti}"),
+        "aud": "edutren-license",
+        "jti": jti,
+        "iat": "2026-01-01T00:00:00Z",
+        "nbf": "2026-01-01T00:00:00Z",
+        "exp": "2099-01-01T00:00:00Z",
+        "ent": "ent-uji",
+        "ver": 1
+    });
+    if let Some(env) = env {
+        claims["env"] = json!(env);
+    }
+    let payload = serde_json::to_vec(&claims).unwrap();
+    let footer = br#"{"kid":"k4.pid.uji"}"#;
+    let signature = keypair().sign(&pae(&[b"v4.public.", &payload, footer, IMPLICIT]));
+    let mut body = payload;
+    body.extend_from_slice(signature.as_ref());
+    format!(
+        "v4.public.{}.{}",
+        URL_SAFE_NO_PAD.encode(body),
+        URL_SAFE_NO_PAD.encode(footer)
+    )
+}
+
+#[derive(Clone, Default)]
+struct FakeConsole {
+    /// `(path, body)` of each request.
+    calls: Arc<Mutex<Vec<(String, Value)>>>,
+    /// `entity.kind` the fake console answers with.
+    kind: Arc<Mutex<String>>,
+    /// Token the heartbeat answers as `new_token`.
+    renewed: Arc<Mutex<Option<String>>>,
+}
+
+fn answer(console: &FakeConsole) -> Value {
+    let kind = console.kind.lock().unwrap().clone();
+    json!({
+        "status": "active",
+        "token_id": "tok-uji",
+        "environment": "development",
+        "development": { "label": "Laptop uji", "local_only": true },
+        "entity": { "id": "ent-uji", "kind": kind, "name": "Lembaga Uji Coba Edutren", "parent": null },
+        "account_owner": { "name": "Uji", "email": "uji@edutren.test" },
+        "entitlements": { "managed": { "active": true, "quota": 400 }, "addon_modules": [] },
+        "sso": { "issuer": "https://api.edutren.com", "client_id": null, "available": false },
+        "license": { "valid_until": "2099-01-01T00:00:00Z", "heartbeat_interval_seconds": 86400,
+                     "warn_after_hours": 72, "lock_after_hours": 168 },
+        "lock_after": "2099-01-08T00:00:00Z",
+        "server_time": "2026-12-21T00:00:00Z"
+    })
+}
+
+async fn activate(
+    AxumState(console): AxumState<FakeConsole>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    console
+        .calls
+        .lock()
+        .unwrap()
+        .push(("activate".to_string(), body));
+    Json(answer(&console))
+}
+
+async fn heartbeat(
+    AxumState(console): AxumState<FakeConsole>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    console
+        .calls
+        .lock()
+        .unwrap()
+        .push(("heartbeat".to_string(), body));
+    let mut value = answer(&console);
+    value["changed_ip"] = json!(false);
+    if let Some(token) = console.renewed.lock().unwrap().clone() {
+        value["new_token"] = json!(token);
+    }
+    value["update"] = json!({ "latest_version": "9.0.0", "outdated": true, "required": false });
+    Json(value)
+}
+
+async fn start_console() -> (FakeConsole, String) {
+    let console = FakeConsole::default();
+    *console.kind.lock().unwrap() = "foundation".to_string();
+    let app = Router::new()
+        .route("/v1/licenses/activate", post(activate))
+        .route("/v1/licenses/heartbeat", post(heartbeat))
+        .with_state(console.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (console, format!("http://{addr}/v1/licenses/activate"))
+}
+
+fn bypass() -> TenantContext {
+    TenantContext {
+        bypass: true,
+        ..TenantContext::default()
+    }
+}
+
+async fn setup(activate_url: &str) -> Option<(AppState, PgPool)> {
+    let _ = dotenvy::from_filename("../../.env");
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        eprintln!("uji lisensi console dilewati: DATABASE_URL tidak di-set");
+        return None;
+    };
+    let pool = create_pg_pool(&url, 10)
+        .await
+        .expect("koneksi database uji");
+    common::migrate(&url).await;
+    let mut config = AppConfig::from_env().expect("konfigurasi uji");
+    config.license_public_key = Some(format!(
+        "k4.public.{}",
+        URL_SAFE_NO_PAD.encode(keypair().public_key().as_ref())
+    ));
+    config.license_activate_url = Some(activate_url.to_string());
+    config.license_verify_url = None;
+    config.license_installation_id = None;
+    config.public_app_url = Some("http://localhost:3096".to_string());
+    Some((AppState::new(pool.clone(), config), pool))
+}
+
+#[tokio::test]
+async fn aktivasi_console_mengisi_organisasi_dan_menolak_jenis_salah() {
+    let (console, activate_url) = start_console().await;
+    let Some((state, _pool)) = setup(&activate_url).await else {
+        return;
+    };
+    let token = console_token(&Uuid::now_v7().to_string(), Some("development"));
+    let now = chrono::Utc::now();
+
+    let mut claims = edutren_core::license::verify_for_creation(&state.config, &token, now)
+        .expect("token console sah")
+        .expect("klaim ada saat kunci diisi");
+    assert!(
+        claims.org_name.is_empty(),
+        "nama organisasi tidak ada di token"
+    );
+
+    let client = edutren_core::license::activation_client().unwrap();
+    let activation = edutren_core::license::claim_activation_for(&state, &client, &token)
+        .await
+        .expect("aktivasi berhasil");
+    edutren_core::license::apply_activation(&mut claims, &activation, "FOUNDATION", "Nama Isian")
+        .expect("token yayasan cocok untuk membuat Yayasan");
+    assert_eq!(claims.org_type, "FOUNDATION");
+    assert_eq!(claims.org_name, "Lembaga Uji Coba Edutren");
+    let report = activation
+        .console
+        .as_ref()
+        .expect("jawaban console tersimpan");
+    assert!(report.is_development());
+
+    // installation_id dibuat sekali lalu dipakai lagi.
+    let first_id = {
+        let calls = console.calls.lock().unwrap();
+        let (path, body) = calls.last().unwrap();
+        assert_eq!(path, "activate");
+        assert_eq!(body["domain"], "localhost:3096");
+        assert!(body["app_version"].is_string());
+        body["installation_id"].as_str().unwrap().to_string()
+    };
+    assert!(first_id.len() >= 8);
+    edutren_core::license::claim_activation_for(&state, &client, &token)
+        .await
+        .unwrap();
+    let second_id = console.calls.lock().unwrap().last().unwrap().1["installation_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(first_id, second_id, "installation_id stabil");
+
+    // Token lembaga tidak boleh membuat Yayasan.
+    *console.kind.lock().unwrap() = "institution".to_string();
+    let activation = edutren_core::license::claim_activation_for(&state, &client, &token)
+        .await
+        .unwrap();
+    let mut claims = edutren_core::license::verify_for_creation(&state.config, &token, now)
+        .unwrap()
+        .unwrap();
+    let err = edutren_core::license::apply_activation(&mut claims, &activation, "FOUNDATION", "x")
+        .expect_err("jenis salah ditolak");
+    assert!(
+        format!("{err:?}").contains("LICENSE_ORG_TYPE_MISMATCH"),
+        "{err:?}"
+    );
+    edutren_core::license::apply_activation(&mut claims, &activation, "INSTITUTION", "x")
+        .expect("token lembaga cocok untuk lembaga mandiri");
+}
+
+/// Token, status, environment, lock_after, entitlements present, update notice.
+type StoredRow = (
+    String,
+    String,
+    Option<String>,
+    Option<chrono::DateTime<chrono::Utc>>,
+    bool,
+    Option<Value>,
+);
+
+#[tokio::test]
+async fn heartbeat_menyimpan_status_dan_mengganti_token_perpanjangan() {
+    let (console, activate_url) = start_console().await;
+    let Some((state, pool)) = setup(&activate_url).await else {
+        return;
+    };
+    let token = console_token(&Uuid::now_v7().to_string(), None);
+    let renewed = console_token(&Uuid::now_v7().to_string(), None);
+    *console.renewed.lock().unwrap() = Some(renewed.clone());
+    let foundation = Uuid::now_v7();
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO core_foundations (id, code, name, edutren_license_token)
+             VALUES ($1, $2, 'Yayasan Uji Heartbeat', $3)",
+        )
+        .bind(foundation)
+        .bind(format!("HB{}", &foundation.simple().to_string()[..10]))
+        .bind(&token)
+        .execute(&pool)
+        .await
+        .unwrap();
+    })
+    .await;
+
+    let updated = edutren_core::license::console_heartbeat(&state, chrono::Utc::now())
+        .await
+        .expect("heartbeat berjalan");
+    assert!(updated >= 1);
+    {
+        let calls = console.calls.lock().unwrap();
+        let (path, body) = calls
+            .iter()
+            .find(|(_, body)| body["token"] == json!(token))
+            .expect("heartbeat untuk token uji");
+        assert_eq!(path, "heartbeat");
+        assert!(
+            body["stats"]["total_users"].is_i64(),
+            "stats dikirim: {body}"
+        );
+    }
+
+    let (stored_token, status, environment, lock_after, has_entitlements, update): StoredRow =
+        tenant::scope(bypass(), async {
+        sqlx::query_as(
+            "SELECT f.edutren_license_token, s.status, s.environment, s.lock_after,
+                    s.entitlements IS NOT NULL, s.update_info
+             FROM core_foundations f
+             JOIN core_license_status s ON s.token_hash = encode(sha256(convert_to(f.edutren_license_token, 'UTF8')), 'hex')
+             WHERE f.id = $1",
+        )
+        .bind(foundation)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    })
+    .await;
+    assert_eq!(
+        stored_token, renewed,
+        "token perpanjangan menggantikan token lama"
+    );
+    assert_eq!(status, "VALID");
+    assert_eq!(environment.as_deref(), Some("development"));
+    assert!(lock_after.is_some());
+    assert!(has_entitlements);
+    assert_eq!(update.unwrap()["latest_version"], "9.0.0");
+
+    // Ringkasan untuk admin: mode pengembangan, pembaruan tersedia, belum terkunci.
+    let items = edutren_core::license::status_items(&pool, chrono::Utc::now())
+        .await
+        .unwrap();
+    let item = items
+        .iter()
+        .find(|item| item.org_name.as_deref() == Some("Lembaga Uji Coba Edutren"))
+        .expect("status token uji tampil");
+    assert!(item.development);
+    assert!(!item.locked && !item.report_overdue && !item.last_report_failed);
+    assert_eq!(item.latest_version.as_deref(), Some("9.0.0"));
+    assert!(item.update_outdated && !item.update_required);
+
+    tenant::scope(bypass(), async {
+        let _ = sqlx::query("DELETE FROM core_foundations WHERE id = $1")
+            .bind(foundation)
+            .execute(&pool)
+            .await;
+        for value in [&token, &renewed] {
+            let _ = sqlx::query("DELETE FROM core_license_status WHERE token_hash = $1")
+                .bind(edutren_core::license::token_hash(value))
+                .execute(&pool)
+                .await;
+        }
+    })
+    .await;
+}

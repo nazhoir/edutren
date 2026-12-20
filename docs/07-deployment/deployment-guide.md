@@ -77,6 +77,26 @@ edutren-license verify - < /path/ke/token.txt   # kode keluar 0 sah, 1 ditolak
 
 Rincian kontrak token: `docs/1797422000_KONSOL_LISENSI_DAN_VERIFIKASI_TOKEN.md` dan `edutren-console/docs/LICENSE-TOKEN.md`.
 
+#### Token dari dashboard Edutren (api.edutren.com)
+
+Token yang dibuat pendaftar di dashboard Edutren berbentuk PASETO `v4.public.…` (kontrak: `edutren-website/docs/LICENSE-API.md`) dan diterima di samping `EDT1`. Konfigurasi:
+
+```dotenv
+EDUTREN_LICENSE_PUBLIC_KEY=k4.public.<kunci dari GET https://api.edutren.com/v1/licenses/public-key>
+EDUTREN_LICENSE_ACTIVATE_URL=https://api.edutren.com/v1/licenses/activate
+EDUTREN_LICENSE_DASHBOARD_URL=https://dash.edutren.com
+PUBLIC_APP_URL=https://sis.sekolah.sch.id
+# opsional; bila kosong platform membuat ID instalasi sekali dan menyimpannya
+EDUTREN_INSTALLATION_ID=
+```
+
+- Kunci publik boleh PASERK `k4.public.…`, base64url, atau hex 32 byte. `EDUTREN_LICENSE_ISSUER` hanya dibandingkan dengan `iss` token bila diubah dari bawaan `edutren-console` (mis. `https://api.edutren.com`).
+- Saat membuat Yayasan atau lembaga mandiri, platform memanggil aktivasi dengan `token`, `installation_id`, `domain` (host `PUBLIC_APP_URL`), dan `app_version`. Nama dan jenis organisasi diambil dari `entity` jawaban aktivasi; token lembaga ditolak saat membuat Yayasan dan sebaliknya (`LICENSE_ORG_TYPE_MISMATCH`).
+- `installation_id`: `EDUTREN_INSTALLATION_ID` bila diisi, selain itu `inst-<16 hex>` acak yang dibuat sekali di tabel `core_license_installation`.
+- Job harian `core.license_status` mengirim heartbeat ke `…/v1/licenses/heartbeat` (diturunkan dari URL aktivasi) beserta statistik pengguna. Jawaban disimpan di `core_license_status` (status, `lock_after`, mode pengembangan, hak paket, pemberitahuan pembaruan); `new_token` yang lolos verifikasi menggantikan token lama.
+- Admin melihat status di kerangka staf: lisensi dicabut/kedaluwarsa, laporan tertunda, mode pengembangan, pembaruan, dan kuota (`GET /api/v1/license-status`).
+- Lisensi pengembangan hanya diterima console bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal.
+
 Uji kontrak lintas repo memastikan console dan platform sepakat soal endpoint, `LicenseLimits`, status, dan kode galat. Repo console harus berada di `../edutren-console` (atau setel `EDUTREN_CONSOLE_DOCS` ke `edutren-console/backend/docs`):
 
 ```bash
@@ -302,6 +322,8 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_LICENSE_ACTIVATE_URL` | URL aktivasi lisensi ke satu IP | — |
 | `EDUTREN_LICENSE_SERVER_IP` | IP server yang diaktifkan untuk lisensi | — |
 | `EDUTREN_LICENSE_GRACE_DAYS` | Masa tenggang bila verifikasi daring gagal (hari) | 30 |
+| `EDUTREN_LICENSE_DASHBOARD_URL` | Dashboard Edutren untuk tautan "Dapatkan token" (mis. `https://dash.edutren.com`) | origin `EDUTREN_LICENSE_VERIFY_URL` |
+| `EDUTREN_INSTALLATION_ID` | ID instalasi untuk aktivasi lisensi console (8–128 karakter) | dibuat sekali, disimpan di basis data |
 | `EDUTREN_SSO_ISSUER` | Penerbit OIDC instalasi; bila kosong memakai `PUBLIC_APP_URL` | PUBLIC_APP_URL |
 | `EDUTREN_SSO_SIGNING_KEY` | Kunci penandatangan token OIDC; rahasia | — |
 | `EDUTREN_SSO_KEY_ID` | Penanda kunci (`kid`) untuk JWKS | — |

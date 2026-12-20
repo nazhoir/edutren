@@ -451,7 +451,7 @@ async function handleSubmit(event: SubmitEvent) {
 						required
 						autocomplete="off"
 						spellcheck="false"
-						placeholder="EDT1.<payload>.<tanda tangan>"
+						placeholder="v4.public.… (salin dari dashboard Edutren)"
 						class={controlMonoClass}
 					/>
 				</label>
@@ -463,7 +463,7 @@ async function handleSubmit(event: SubmitEvent) {
 							rel="noopener noreferrer"
 							class="font-medium text-teal-800 hover:underline"
 						>
-							Dapatkan token di Edutren Console
+							Dapatkan token di dashboard Edutren
 						</a>
 					</p>
 				{/if}
@@ -478,7 +478,7 @@ async function handleSubmit(event: SubmitEvent) {
 					required
 					autocomplete="off"
 					spellcheck="false"
-					placeholder="EDT1.<payload>.<tanda tangan>"
+					placeholder="v4.public.… (salin dari dashboard Edutren)"
 					class={controlMonoClass}
 				/>
 				{#if consoleRegisterUrl}
@@ -489,7 +489,7 @@ async function handleSubmit(event: SubmitEvent) {
 							rel="noopener noreferrer"
 							class="font-medium text-teal-800 hover:underline"
 						>
-							Dapatkan token gratis di Edutren Console
+							Dapatkan token gratis di dashboard Edutren
 						</a>
 					</p>
 				{/if}

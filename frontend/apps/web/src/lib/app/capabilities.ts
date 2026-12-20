@@ -236,6 +236,7 @@ export const ROUTE_METHODS: Record<string, readonly string[]> = {
 	"/api/v1/library/circulations/{id}/return": ["post"],
 	"/api/v1/library/ebooks": ["get","post"],
 	"/api/v1/library/ebooks/{id}/read": ["post"],
+	"/api/v1/license-status": ["get"],
 	"/api/v1/lppm/activities": ["get","post"],
 	"/api/v1/lppm/activities/{id}/status": ["post"],
 	"/api/v1/lppm/bkd": ["get","post"],

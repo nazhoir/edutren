@@ -340,3 +340,24 @@ async fn heartbeat_menyimpan_status_dan_mengganti_token_perpanjangan() {
     })
     .await;
 }
+
+/// Aktivasi pertama yang berjalan bersamaan harus mendapat `installation_id` yang sama.
+#[tokio::test]
+async fn installation_id_sama_saat_aktivasi_bersamaan() {
+    let Some((_, pool)) = setup("http://127.0.0.1:9/activate").await else {
+        return;
+    };
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let pool = pool.clone();
+        handles.push(tokio::spawn(async move {
+            edutren_core::license_console::installation_id(&pool, None).await
+        }));
+    }
+    let mut ids = Vec::new();
+    for handle in handles {
+        ids.push(handle.await.expect("tugas uji").expect("installation_id"));
+    }
+    ids.dedup();
+    assert_eq!(ids.len(), 1, "installation_id berbeda: {ids:?}");
+}

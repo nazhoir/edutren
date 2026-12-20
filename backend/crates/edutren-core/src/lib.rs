@@ -34,6 +34,7 @@ pub mod org_join;
 pub mod org_units;
 pub mod outbound;
 pub mod outbox;
+pub mod paseto_v4;
 pub mod people;
 pub mod permissions;
 pub mod portal_self;

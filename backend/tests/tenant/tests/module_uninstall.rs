@@ -198,3 +198,43 @@ async fn copot_modul_tanpa_data_langsung_berhasil() {
     .expect("copot tanpa data");
     assert_eq!(installed_row(&pool, scope).await, 0);
 }
+
+/// Faset tidak punya tabel sendiri, tetapi tabel induk miliknya tetap dihitung:
+/// faset berdata (di sini `admissions` dengan gelombang SPMB) tidak boleh dicopot (K-67).
+#[tokio::test]
+async fn faset_berdata_dihitung_dari_tabel_induk_miliknya() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let scope = workspace(&pool, 0).await;
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO m_students.ppdb_waves
+                 (id, scope_type, scope_id, name, track, opens_on, closes_on, quota)
+             VALUES ($1, 'INSTITUTION', $2, 'Gelombang 1', 'REGULER', '2027-01-01', '2027-02-01', 30)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .unwrap();
+    })
+    .await;
+
+    let counts = tenant::scope(
+        inst(scope),
+        archive::data_counts(&pool, ScopeType::Institution, scope, "admissions"),
+    )
+    .await
+    .expect("hitung data faset");
+    assert_eq!(counts, vec![("ppdb_waves".to_string(), 1)]);
+
+    // Faset lain yang tabelnya kosong tetap boleh dicopot.
+    let empty = tenant::scope(
+        inst(scope),
+        archive::data_counts(&pool, ScopeType::Institution, scope, "timetable"),
+    )
+    .await
+    .expect("hitung data faset kosong");
+    assert!(empty.is_empty(), "{empty:?}");
+}

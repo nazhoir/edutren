@@ -330,9 +330,22 @@ pub async fn data_counts(
     scope_id: Uuid,
     module: &str,
 ) -> Result<Vec<(String, i64)>, AppError> {
-    let schema = format!("m_{module}");
+    // Faset tidak punya tabel sendiri: datanya ada di tabel induk yang ia miliki
+    // (`edutren_shared::facets`). Faset berdata hanya boleh dinonaktifkan (K-67).
+    let facet = edutren_shared::ModuleCode::parse(module).and_then(edutren_shared::facets::facet);
+    let (schema, tables) = match facet {
+        Some(facet) => (
+            format!("m_{}", facet.host.as_str()),
+            facet
+                .tables
+                .iter()
+                .map(|table| (*table).to_string())
+                .collect(),
+        ),
+        None => (format!("m_{module}"), scoped_tables(pool, module).await?),
+    };
     let mut counts = Vec::new();
-    for table in scoped_tables(pool, module).await? {
+    for table in tables {
         let rows: i64 = sqlx::query_scalar(&format!(
             "SELECT count(*) FROM {schema}.{table} WHERE scope_type = $1 AND scope_id = $2"
         ))

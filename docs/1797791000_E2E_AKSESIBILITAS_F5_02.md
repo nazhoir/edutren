@@ -24,3 +24,10 @@
 - **Alur kritis lain**: instal awal dan token lisensi, membuat lembaga, pasang/nonaktif/copot modul, tambah GTK dan siswa, tagihan dan pembayaran, nilai dan rapor, pindah konteks, portal wali. Uji yang mengubah data perlu basis data uji (`edutren_test`) atau persetujuan pemilik; data dev tidak boleh diubah tanpa izin.
 - **Pemindaian axe** baru pada dua halaman publik dan layar setelah login. Belum ada pemindaian halaman modul.
 - Temuan manual F5.01 yang masih terbuka (WCAG 1.4.11, kontras di layar nyata, ukuran sentuh di ponsel) belum diuji oleh suite ini.
+
+## Hasil setelah akun uji tersedia (2026-12-21)
+- Akses dari `127.0.0.1:3096` ditolak (`Gagal masuk`): ORIGIN CSRF hanya cocok untuk origin publik. Uji sekarang memakai `E2E_BASE_URL=https://edutren.raporta.web.id`.
+- Uji login: sandi valid, lalu halaman "Pilih ruang kerja" (akun multi-konteks). Spec memilih konteks pertama, lalu menunggu keluar dari `/login`.
+- Pemindaian axe setelah masuk menemukan **2 pelanggaran**: `color-contrast` dan `label-content-name-mismatch`. Uji dibiarkan merah karena ini temuan aplikasi. Perbaikannya belum dikerjakan (di luar lingkup F5.02; perlu tugas tersendiri atau persetujuan).
+- Hasil: 2 lulus (publik), 1 gagal (axe setelah masuk).
+- Artefak `test-results/` berisi trace dan e-mail uji. Folder ini di-gitignore dan ada di salinan build, bukan di repo.

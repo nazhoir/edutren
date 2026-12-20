@@ -35,6 +35,16 @@ test("masuk dengan akun uji lalu keluar dari halaman login", async ({ page }) =>
   await page.getByLabel("Kata sandi", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
 
+  // Akun multi-konteks (K-58) melihat pemilih ruang kerja; pilih yang pertama.
+  const picker = page.getByRole("heading", { name: "Pilih ruang kerja", exact: true });
+  const pickerOrLeft = await Promise.race([
+    picker.waitFor({ state: "visible", timeout: 20_000 }).then(() => "picker" as const),
+    page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 }).then(() => "left" as const),
+  ]);
+  if (pickerOrLeft === "picker") {
+    await page.locator("section ul li button").first().click();
+  }
+
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 });
 
   const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();

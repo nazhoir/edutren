@@ -42,6 +42,7 @@ build/
 # Keluaran uji dan coverage.
 test-results/
 playwright-report/
+test-results/
 coverage/
 # Soket dan berkas PID lokal.
 *.sock

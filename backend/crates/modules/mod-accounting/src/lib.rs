@@ -63,7 +63,6 @@ pub struct BudgetRow {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/", get(list_accounts).post(create_account))
         .route("/accounts", get(list_accounts).post(create_account))
         .route("/mappings", get(list_mappings).post(upsert_mapping))
         .route("/journals", get(list_journals).post(create_journal))

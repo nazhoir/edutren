@@ -39,7 +39,6 @@ pub struct AppraisalRow {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/", get(list_appraisals).post(create_appraisal))
         .route("/cycles", get(list_cycles).post(create_cycle))
         .route("/records", get(list_appraisals).post(create_appraisal))
 }

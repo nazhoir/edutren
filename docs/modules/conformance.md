@@ -7,11 +7,11 @@ Ringkasan: **63/63 modul lulus**.
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [academic](./academic.md) | 46 | 61 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [accounting](./accounting.md) | 6 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [accounting](./accounting.md) | 6 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [admissions](./admissions.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [alumni](./alumni.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [appraisals](./appraisals.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [appraisals](./appraisals.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [approvals](./approvals.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [assets](./assets.md) | 4 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [attendance](./attendance.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -35,7 +35,7 @@ Ringkasan: **63/63 modul lulus**.
 | [id_cards](./id_cards.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [inventory](./inventory.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [invoicing](./invoicing.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

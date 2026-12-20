@@ -26,64 +26,6 @@
     }
   ],
   "paths": {
-    "/api/v1/inventory": {
-      "get": {
-        "operationId": "get_inventory_list_items",
-        "summary": "list items",
-        "tags": [
-          "inventory"
-        ],
-        "x-edutren-module": "inventory",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "inventory.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_inventory_create_item",
-        "summary": "create item",
-        "tags": [
-          "inventory"
-        ],
-        "x-edutren-module": "inventory",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "inventory.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/inventory/items": {
       "get": {
         "operationId": "get_inventory_list_items",

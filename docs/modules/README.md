@@ -51,7 +51,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 3 | Approvals | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Academic / SIAKAD | `academic` | Inti | Pendidikan | 61 | 46 | ya | [academic.md](./academic.md) |
 | 5 | Students & PPDB | `students` | Inti | Pendidikan | 13 | 4 | ya | [students.md](./students.md) |
-| 6 | Accounting | `accounting` | Plugin | Keuangan | 11 | 6 | ya | [accounting.md](./accounting.md) |
+| 6 | Accounting | `accounting` | Plugin | Keuangan | 9 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Expenses | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
 | 9 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
@@ -63,11 +63,11 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 15 | Antar Jemput | `transport` | Plugin | Operasional | 9 | 4 | ya | [transport.md](./transport.md) |
 | 16 | Assets & Maintenance | `assets` | Plugin | Operasional | 6 | 4 | ya | [assets.md](./assets.md) |
 | 17 | Buku Tamu | `front_office` | Plugin | Operasional | 4 | 1 | ya | [front_office.md](./front_office.md) |
-| 18 | Inventory | `inventory` | Plugin | Operasional | 8 | 3 | ya | [inventory.md](./inventory.md) |
+| 18 | Inventory | `inventory` | Plugin | Operasional | 6 | 3 | ya | [inventory.md](./inventory.md) |
 | 19 | Penginapan Tamu | `guest_house` | Plugin | Operasional | 6 | 2 | ya | [guest_house.md](./guest_house.md) |
 | 20 | Point of Sale | `pos` | Plugin | Operasional | 9 | 11 | ya | [pos.md](./pos.md) |
 | 21 | Toko Online Wali | `parent_shop` | Plugin | Operasional | 9 | 3 | ya | [parent_shop.md](./parent_shop.md) |
-| 22 | Appraisals | `appraisals` | Plugin | SDM | 7 | 2 | ya | [appraisals.md](./appraisals.md) |
+| 22 | Appraisals | `appraisals` | Plugin | SDM | 5 | 2 | ya | [appraisals.md](./appraisals.md) |
 | 23 | Payroll | `payroll` | Plugin | SDM | 13 | 4 | ya | [payroll.md](./payroll.md) |
 | 24 | Recruitment | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
 | 25 | Time Off | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |

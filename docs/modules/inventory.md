@@ -77,15 +77,15 @@ nama, ID gudang (UUID), jumlah; aksi Sesuaikan.
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Gudang | `POST /inventory/warehouses` | Kode (ya), Nama (ya) | `WAREHOUSE_INCOMPLETE`, `WAREHOUSE_EXISTS` | Ada (API) |
-| FM-02 Barang | `POST /inventory/items` (alias `POST /inventory`) | Gudang (`warehouse_id`, picker; ya), SKU (ya), Nama (ya), Satuan (`unit`; default pcs) | `ITEM_INCOMPLETE`, `WAREHOUSE_NOT_FOUND`, `SKU_EXISTS` | Ada (UI: UUID gudang) |
+| FM-02 Barang | `POST /inventory/items` (alias `POST /inventory` dihapus 2026-12-21) | Gudang (`warehouse_id`, picker; ya), SKU (ya), Nama (ya), Satuan (`unit`; default pcs) | `ITEM_INCOMPLETE`, `WAREHOUSE_NOT_FOUND`, `SKU_EXISTS` | Ada (UI: UUID gudang) |
 | FM-03 Sesuaikan stok | `POST /inventory/items/{id}/adjust` | Perubahan (`quantity_delta`, angka ±; ya), Alasan (target) | ≠ 0 (`NO_CHANGE`); stok tidak negatif; barang ada (`ITEM_NOT_FOUND`) | Ada (alasan Belum) |
 
 ## 7. Tombol dan Aksi
 
 | ID | Tombol | Izin | Endpoint | Status |
 |---|---|---|---|---|
-| A-01 | Lihat barang | `FinanceRead` | `GET /inventory/items` (alias `GET /inventory`) | Ada (tanpa izin baca khusus) |
-| A-02 | Tambah barang | `FinanceWrite` | `POST /inventory/items` (alias `POST /inventory`) | Ada |
+| A-01 | Lihat barang | `FinanceRead` | `GET /inventory/items` (alias `GET /inventory` dihapus 2026-12-21) | Ada (tanpa izin baca khusus) |
+| A-02 | Tambah barang | `FinanceWrite` | `POST /inventory/items` (alias `POST /inventory` dihapus 2026-12-21) | Ada |
 | A-03 | Lihat/tambah gudang | `FinanceRead` / `FinanceWrite` | `GET /inventory/warehouses`, `POST /inventory/warehouses` | Ada (API) |
 | A-04 | Sesuaikan stok | `FinanceWrite` | `POST /inventory/items/{id}/adjust` | Ada |
 | A-05 | Ubah/arsip barang & gudang | `FinanceWrite` | target `PATCH /inventory/items/{id}`, `PATCH /inventory/warehouses/{id}` | Belum |
@@ -141,7 +141,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | G-01 | Tidak ada kartu stok (riwayat perubahan). | Selisih stok tidak dapat ditelusuri. | P1 | — |
 | G-02 | Penerimaan, mutasi, opname belum ada. | Operasional gudang manual. | P1 | — |
 | G-03 | UI meminta UUID gudang; tidak ada halaman gudang/detail. | Pemakaian web sulit. | P1 | T-110 |
-| G-04 | Rute ganda `/inventory` dan `/inventory/items`. | Kontrak membingungkan. | P3 | — |
+| G-04 | Rute ganda `/inventory` dan `/inventory/items`. Selesai 2026-12-21: alias `/inventory` dihapus; layar saldo stok memakai `/inventory/items`. | Kontrak membingungkan. | P3 | `docs/1797810000_RUTE_GANDA.md` |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -164,14 +164,12 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | Peran terkait | — |
 | UI web generik `/modules/inventory` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 8 / 3 |
+| Jumlah endpoint / tabel | 6 / 3 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/inventory` | `list_items` | staff | FinanceRead + StoreManage | KeysetQuery | halaman `StockRow` | — | — |
-| POST | `/inventory` | `create_item` | staff | FinanceWrite | ItemRequest | `StockRow` | gateway | — |
 | GET | `/inventory/warehouses` | `list_warehouses` | staff | FinanceRead + StoreManage | — | daftar `WarehouseRow` | — | — |
 | POST | `/inventory/warehouses` | `create_warehouse` | staff | FinanceWrite | WarehouseRequest | `WarehouseRow` | gateway | — |
 | GET | `/inventory/items` | `list_items` | staff | FinanceRead + StoreManage | KeysetQuery | halaman `StockRow` | — | — |
@@ -181,14 +179,21 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /inventory`
+**`WarehouseRequest`** — dipakai `POST /inventory/warehouses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `code` | `String` | ya | — |
+| `name` | `String` | ya | — |
+
+**`KeysetQuery`** — dipakai `GET /inventory/items`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
 
-**`ItemRequest`** — dipakai `POST /inventory`
+**`ItemRequest`** — dipakai `POST /inventory/items`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
@@ -197,13 +202,6 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | `name` | `String` | ya | — |
 | `unit` | `Option<String>` | tidak | — |
 | `price_minor` | `i64` | tidak | — |
-
-**`WarehouseRequest`** — dipakai `POST /inventory/warehouses`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `code` | `String` | ya | — |
-| `name` | `String` | ya | — |
 
 **`AdjustRequest`** — dipakai `POST /inventory/items/{id}/adjust`
 
@@ -219,8 +217,8 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 
 ### A.4 DTO response
 
-- **`StockRow`**: `id`, `sku`, `name`, `unit`, `warehouse_id`, `price_minor`, `quantity`
 - **`WarehouseRow`**: `id`, `code`, `name`
+- **`StockRow`**: `id`, `sku`, `name`, `unit`, `warehouse_id`, `price_minor`, `quantity`
 
 ### A.5 Tabel dan kolom
 
@@ -272,15 +270,15 @@ Unik: `UNIQUE (scope_id, code)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `INVALID_PRICE` | — | Harga barang tidak boleh negatif. | PATCH /inventory/items/{id}/price; POST /inventory; POST /inventory/items |
+| `INVALID_PRICE` | — | Harga barang tidak boleh negatif. | PATCH /inventory/items/{id}/price; POST /inventory/items |
 | `INVALID_QUANTITY` | — | Jumlah potong stok harus positif. | POST /inventory/items/{id}/adjust |
-| `ITEM_INCOMPLETE` | — | SKU dan nama barang wajib diisi. | POST /inventory; POST /inventory/items |
+| `ITEM_INCOMPLETE` | — | SKU dan nama barang wajib diisi. | POST /inventory/items |
 | `ITEM_NOT_FOUND` | — | Barang tidak ditemukan. | PATCH /inventory/items/{id}/price; POST /inventory/items/{id}/adjust |
 | `NO_CHANGE` | — | Perubahan stok tidak boleh nol. | POST /inventory/items/{id}/adjust |
-| `SKU_EXISTS` | — | SKU sudah ada. | POST /inventory; POST /inventory/items |
+| `SKU_EXISTS` | — | SKU sudah ada. | POST /inventory/items |
 | `WAREHOUSE_EXISTS` | — | Kode gudang sudah ada. | POST /inventory/warehouses |
 | `WAREHOUSE_INCOMPLETE` | — | Kode dan nama gudang wajib diisi. | POST /inventory/warehouses |
-| `WAREHOUSE_NOT_FOUND` | — | Gudang tidak ditemukan. | POST /inventory; POST /inventory/items; POST /inventory/warehouses |
+| `WAREHOUSE_NOT_FOUND` | — | Gudang tidak ditemukan. | POST /inventory/items; POST /inventory/warehouses |
 
 ### A.8 Konfigurasi UI web generik
 

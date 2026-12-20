@@ -97,7 +97,7 @@ erDiagram
 
 ## 6. Form dan Input
 
-### FM-01 Akun — `POST /accounting/accounts` (alias `POST /accounting`)
+### FM-01 Akun — `POST /accounting/accounts` (alias `POST /accounting` dihapus 2026-12-21)
 | Label | Field | Input | Wajib | Validasi | Status |
 |---|---|---|---|---|---|
 | Kode | `code` | teks | ya | unik (`ACCOUNT_EXISTS`) | Ada |
@@ -124,8 +124,8 @@ erDiagram
 
 | ID | Tombol | Lokasi | Izin | Konfirmasi | Endpoint | Efek | Status |
 |---|---|---|---|---|---|---|---|
-| A-01 | Lihat akun | H-01 | `FinanceRead` | — | `GET /accounting/accounts` (alias `GET /accounting`) | daftar akun | Ada (tanpa izin baca khusus) |
-| A-02 | Tambah akun | H-01 | `FinanceWrite` | — | `POST /accounting/accounts` (alias `POST /accounting`) | akun baru | Ada |
+| A-01 | Lihat akun | H-01 | `FinanceRead` | — | `GET /accounting/accounts` (alias `GET /accounting` dihapus 2026-12-21) | daftar akun | Ada (tanpa izin baca khusus) |
+| A-02 | Tambah akun | H-01 | `FinanceWrite` | — | `POST /accounting/accounts` (alias `POST /accounting` dihapus 2026-12-21) | akun baru | Ada |
 | A-03 | Lihat jurnal | H-02 | `FinanceRead` | — | `GET /accounting/journals` | keyset | Ada (API) |
 | A-04 | Buat jurnal | H-04 | `FinanceWrite` | — | `POST /accounting/journals` | jurnal `POSTED` | Ada (API) |
 | A-05 | Balik jurnal | H-02, H-03, H-07 | `FinanceWrite` | ya: "Balik J-… senilai Rp X?" | `POST /accounting/journals/{id}/reverse` | jurnal balik + tautan | Ada |
@@ -195,7 +195,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | G-03 | Jurnal otomatis untuk pembayaran, klaim, gaji, POS, dompet sudah ada (T-092); tagihan terbit, persediaan, penyusutan belum dijurnal. | Buku besar belum lengkap untuk piutang/persediaan. | P2 | T-092 lanjutan |
 | G-04 | Laporan keuangan, tutup buku, hierarki akun, dimensi dana belum ada. | Tidak memenuhi ISAK 35. | P1 | — |
 | G-05 | Daftar jurnal tidak memuat baris; tidak ada detail. | Jurnal tidak dapat diperiksa. | P2 | — |
-| G-06 | Rute ganda `/accounting` dan `/accounting/accounts`. | Kontrak API membingungkan. | P3 | deprecation dua versi (GUIDELINE) |
+| G-06 | Rute ganda `/accounting` dan `/accounting/accounts`. Selesai 2026-12-21: alias `/accounting` dihapus, klien web memakai `/accounting/accounts`. | Kontrak API membingungkan. | P3 | `docs/1797810000_RUTE_GANDA.md` |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -218,14 +218,12 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | Peran terkait | `TREASURER` (Bendahara) |
 | UI web generik `/modules/accounting` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 11 / 6 |
+| Jumlah endpoint / tabel | 9 / 6 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/accounting` | `list_accounts` | staff | FinanceRead | — | daftar `AccountRow` | — | — |
-| POST | `/accounting` | `create_account` | staff | FinanceWrite | AccountRequest | `AccountRow` | gateway | — |
 | GET | `/accounting/accounts` | `list_accounts` | staff | FinanceRead | — | daftar `AccountRow` | — | — |
 | POST | `/accounting/accounts` | `create_account` | staff | FinanceWrite | AccountRequest | `AccountRow` | gateway | — |
 | GET | `/accounting/mappings` | `list_mappings` | staff | FinanceRead | — | daftar `MappingRow` | — | — |
@@ -238,7 +236,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 
 ### A.3 DTO request
 
-**`AccountRequest`** — dipakai `POST /accounting`
+**`AccountRequest`** — dipakai `POST /accounting/accounts`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
@@ -379,12 +377,12 @@ Unik: `UNIQUE (scope_id, journal_number)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `ACCOUNT_EXISTS` | — | Kode akun sudah ada. | POST /accounting; POST /accounting/accounts |
+| `ACCOUNT_EXISTS` | — | Kode akun sudah ada. | POST /accounting/accounts |
 | `ACCOUNT_NOT_FOUND` | — | Akun tidak ditemukan. | POST /accounting/journals; POST /accounting/mappings |
 | `ALREADY_REVERSED` | — | Jurnal ini sudah dibalik. | POST /accounting/journals/{id}/reverse |
 | `BUDGET_EXISTS` | — | Anggaran periode ini sudah ada. | POST /accounting/budgets |
 | `INVALID_BUDGET` | — | Nama, periode, dan jumlah RAPBS/RKAS wajib valid. | POST /accounting/budgets |
-| `INVALID_CATEGORY` | — | Kategori harus ASSET, LIABILITY, EQUITY, REVENUE, atau EXPENSE. | POST /accounting; POST /accounting/accounts |
+| `INVALID_CATEGORY` | — | Kategori harus ASSET, LIABILITY, EQUITY, REVENUE, atau EXPENSE. | POST /accounting/accounts |
 | `INVALID_MAPPING_KEY` | — | Kunci pemetaan akun tidak dikenal. | POST /accounting/mappings |
 | `JOURNAL_NOT_FOUND` | — | Jurnal tidak ditemukan. | POST /accounting/journals/{id}/reverse |
 | `UNBALANCED_JOURNAL` | — | Jurnal harus memiliki minimal dua baris dengan total debit sama dengan kredit. | POST /accounting/journals |

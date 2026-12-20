@@ -26,64 +26,6 @@
     }
   ],
   "paths": {
-    "/api/v1/accounting": {
-      "get": {
-        "operationId": "get_accounting_list_accounts",
-        "summary": "list accounts",
-        "tags": [
-          "accounting"
-        ],
-        "x-edutren-module": "accounting",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "accounting.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_accounting_create_account",
-        "summary": "create account",
-        "tags": [
-          "accounting"
-        ],
-        "x-edutren-module": "accounting",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "accounting.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/accounting/accounts": {
       "get": {
         "operationId": "get_accounting_list_accounts",

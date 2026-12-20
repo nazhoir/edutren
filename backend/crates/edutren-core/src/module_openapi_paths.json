@@ -1786,64 +1786,6 @@
   "accounting": {
    "prefix": "accounting",
    "paths": {
-    "/api/v1/accounting": {
-     "get": {
-      "operationId": "get_accounting_list_accounts",
-      "summary": "list accounts",
-      "tags": [
-       "accounting"
-      ],
-      "x-edutren-module": "accounting",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "accounting.read",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     },
-     "post": {
-      "operationId": "post_accounting_create_account",
-      "summary": "create account",
-      "tags": [
-       "accounting"
-      ],
-      "x-edutren-module": "accounting",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "accounting.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
     "/api/v1/accounting/accounts": {
      "get": {
       "operationId": "get_accounting_list_accounts",
@@ -2566,64 +2508,6 @@
   "appraisals": {
    "prefix": "appraisals",
    "paths": {
-    "/api/v1/appraisals": {
-     "get": {
-      "operationId": "get_appraisals_list_appraisals",
-      "summary": "list appraisals",
-      "tags": [
-       "appraisals"
-      ],
-      "x-edutren-module": "appraisals",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "appraisals.read",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     },
-     "post": {
-      "operationId": "post_appraisals_create_appraisal",
-      "summary": "create appraisal",
-      "tags": [
-       "appraisals"
-      ],
-      "x-edutren-module": "appraisals",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "appraisals.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
     "/api/v1/appraisals/cycles": {
      "get": {
       "operationId": "get_appraisals_list_cycles",
@@ -8744,64 +8628,6 @@
   "inventory": {
    "prefix": "inventory",
    "paths": {
-    "/api/v1/inventory": {
-     "get": {
-      "operationId": "get_inventory_list_items",
-      "summary": "list items",
-      "tags": [
-       "inventory"
-      ],
-      "x-edutren-module": "inventory",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "inventory.read",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     },
-     "post": {
-      "operationId": "post_inventory_create_item",
-      "summary": "create item",
-      "tags": [
-       "inventory"
-      ],
-      "x-edutren-module": "inventory",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "inventory.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
     "/api/v1/inventory/items": {
      "get": {
       "operationId": "get_inventory_list_items",

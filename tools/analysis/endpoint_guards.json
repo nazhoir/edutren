@@ -155,10 +155,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /accounting/": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /accounting/accounts": {
     "role": "ROLE",
     "audit": true
@@ -200,10 +196,6 @@
     "audit": true
   },
   "POST /api/v1/rows/{module}/{table}": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /appraisals/": {
     "role": "ROLE",
     "audit": true
   },
@@ -648,10 +640,6 @@
     "audit": true
   },
   "POST /installments/{id}/status": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /inventory/": {
     "role": "ROLE",
     "audit": true
   },

@@ -204,7 +204,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_assets: "/api/v1/assets",
 	mod_inventory_items: "/api/v1/inventory/items",
 	mod_inventory_warehouses: "/api/v1/inventory/warehouses",
-	mod_inventory_stock: "/api/v1/inventory",
+	mod_inventory_stock: "/api/v1/inventory/items",
 	// keuangan
 	mod_accounts: "/api/v1/accounting/accounts",
 	mod_budgets: "/api/v1/accounting/budgets",

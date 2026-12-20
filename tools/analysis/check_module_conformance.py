@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daftar periksa konformansi modul (T-205).
+"""Daftar periksa konformansi modul.
 
 Mengotomasi butir dokumen 09 bagian 8 yang dapat diukur statis: manifest
 (lengkap, mutakhir, sesuai kode), izin + guard tulis + audit, RLS/FORCE tiap
@@ -7,7 +7,7 @@ tabel modul, uang tanpa pecahan, privasi FK lintas modul, dan UI.
 
 Laporan: `docs/modules/conformance.md` + `tools/analysis/out/module_conformance.json`.
 Ambang lulus: semua modul hijau; CI menjalankannya sebagai gerbang sebelum paket
-diterbitkan (T-205).
+diterbitkan.
 
 Pemakaian:
     python tools/analysis/check_module_conformance.py            # laporan + gerbang
@@ -211,7 +211,7 @@ def write_markdown(report: dict, failed: dict, facts_by_module: dict) -> None:
     lines = [
         "# Konformansi Modul",
         "",
-        "Dibangkitkan `python tools/analysis/check_module_conformance.py` (T-205). "
+        "Dibangkitkan `python tools/analysis/check_module_conformance.py`. "
         "Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.",
         "",
         f"Ringkasan: **{len(report) - len(failed)}/{len(report)} modul lulus**.",

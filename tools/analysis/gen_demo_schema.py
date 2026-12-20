@@ -1,7 +1,7 @@
 """Bangkitkan skema data UI demo dari fakta kode.
 
 Sumber: `tools/analysis/out/module_facts.json` (dibuat `module_facts.py`).
-Keluaran: `frontend/apps/web/src/lib/demo/data/schema.generated.ts` — daftar modul dan
+Keluaran: `frontend/apps/web/src/lib/shared/schema/schema.generated.ts` — daftar modul dan
 tabel milik modul (kolom, tipe, wajib, default, nilai CHECK, rujukan FK) sehingga UI demo
 memakai nama kolom yang sama dengan database. Jalankan dari akar repo:
 
@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 FACTS = HERE / "out" / "module_facts.json"
-OUT = REPO / "frontend" / "apps" / "web" / "src" / "lib" / "demo" / "data" / "schema.generated.ts"
+OUT = REPO / "frontend" / "apps" / "web" / "src" / "lib" / "shared" / "schema" / "schema.generated.ts"
 
 
 def kind_of(name: str, sql: str, enum) -> str:

@@ -1,4 +1,4 @@
--- T-227/T-290: role DB per modul untuk sidecar dengan hak terbatas.
+-- Role DB per modul untuk sidecar dengan hak terbatas.
 -- Jalankan sebagai superuser setelah migrasi skema modul (000079+).
 -- Idempoten: skema `m_<modul>` yang ada menjadi sumber daftar modul.
 --

@@ -186,17 +186,23 @@ def split_fns(src: str):
 
 
 def callees(fns, name, depth=2):
-    seen, frontier = {name}, [name]
+    """Fungsi yang dipanggil (BFS). Urutan deterministik agar Lampiran A stabil.
+
+    Sebelumnya hasilnya berasal dari `set`, sehingga urutan badan fungsi yang
+    digabung berubah antar proses dan urutan kode galat di Lampiran A ikut berubah.
+    """
+    seen, order, frontier = {name}, [], [name]
     for _ in range(depth):
         nxt = []
         for f in frontier:
             body = fns.get(f, ("", "", ""))[2]
-            for c in set(re.findall(r"\b([a-z_0-9]+)\(", body)):
+            for c in sorted(set(re.findall(r"\b([a-z_0-9]+)\(", body))):
                 if c in fns and c not in seen:
                     seen.add(c)
+                    order.append(c)
                     nxt.append(c)
         frontier = nxt
-    return [s for s in seen if s != name]
+    return order
 
 
 CODE_RE = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
@@ -296,13 +302,41 @@ def response_type(ret: str):
     return {"shape": "?", "type": ret[:60]}
 
 
-ROUTE_RE = re.compile(r'\.route\(\s*"([^"]+)",\s*((?:[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', re.S)
+ROUTE_RE = re.compile(r'\.route\(\s*"([^"]+)",\s*((?:(?:[a-z_]+::)*[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', re.S)
+
+
+def crate_source_files(crate_dir: Path):
+    """`lib.rs` lebih dulu, lalu berkas .rs lain di crate."""
+    primary = crate_dir / "src" / "lib.rs"
+    others = sorted(
+        p for p in (crate_dir / "src").rglob("*.rs") if p != primary
+    )
+    return primary, others
+
+
+def crate_functions(crate_dir: Path):
+    """Peta fungsi lintas berkas; handler boleh tinggal di modul lain."""
+    primary, others = crate_source_files(crate_dir)
+    fns = split_fns(read(primary))
+    for path in others:
+        for name, value in split_fns(read(path)).items():
+            fns.setdefault(name, value)
+    return fns
+
+
+def crate_structs(crate_dir: Path):
+    primary, others = crate_source_files(crate_dir)
+    structs = parse_structs(read(primary))
+    for path in others:
+        for name, value in parse_structs(read(path)).items():
+            structs.setdefault(name, value)
+    return structs
 
 
 def parse_crate(crate_dir: Path, mounts):
     src = read(crate_dir / "src" / "lib.rs")
-    fns = split_fns(src)
-    structs = parse_structs(src)
+    fns = crate_functions(crate_dir)
+    structs = crate_structs(crate_dir)
     crate_ident = crate_dir.name.replace("-", "_")
     routes = []
     for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> Router<AppState> \{(.*?)\n\}", src, re.S):
@@ -354,12 +388,24 @@ TYPE_PAT = r"[A-Z][A-Z0-9_]*(?:\s+(?:PRECISION|VARYING|WITH TIME ZONE|WITHOUT TI
 COL_RE = re.compile(rf"^\s*([a-z_][a-z0-9_]*)\s+({TYPE_PAT})(.*)$")
 
 
+# CHECK nilai tunggal: `CHECK (col IN (...))` atau bentuk bersyarat
+# `CHECK (col IS NULL OR col IN (...))` (dipakai untuk kolom nullable sejak 20261210000032).
+ENUM_CHECK_RE = re.compile(r"CHECK\s*\(\s*(?:\w+\s+IS\s+NULL\s+OR\s+)?\w+\s+IN\s*\(([^)]*)\)", re.S)
+ENUM_CHECK_MULTI_RE = re.compile(
+    r"CHECK\s*\(\s*(?:([a-z_]+)\s+IS\s+NULL\s+OR\s+)?([a-z_]+)\s+IN\s*\((.*?)\)\s*\)", re.S
+)
+
+
+def enum_values(match):
+    return re.findall(r"'([^']+)'", match.group(1)) if match else None
+
+
 def parse_migrations():
     tables = {}
     order = []
     for f in sorted(MIGRATIONS.glob("*.sql")):
         s = read(f)
-        for m in re.finditer(r"((?:--[^\n]*\n)*)CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
+        for m in re.finditer(r"((?:--[^\n]*\n)*)CREATE TABLE(?: IF NOT EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
             comment, name, body = m.groups()
             cols, uniques, checks = {}, [], []
             depth_lines = body.split("\n")
@@ -382,20 +428,20 @@ def parse_migrations():
                 cname, ctype, rest = cm.groups()
                 if cname in {"unique", "primary", "check", "constraint"}:
                     continue
-                ref = re.search(r"REFERENCES\s+([a-z_0-9]+)", rest)
-                enum = re.search(r"CHECK\s*\(\s*\w+\s+IN\s*\(([^)]*)\)", rest)
+                ref = re.search(r"REFERENCES\s+(?:[a-z_0-9]+\.)?([a-z_0-9]+)", rest)
+                enum = ENUM_CHECK_RE.search(rest)
                 default = re.search(r"DEFAULT\s+('[^']*'|[A-Za-z0-9_.()']+)", rest)
                 cols[cname] = {
                     "type": ctype.strip(),
                     "not_null": "NOT NULL" in rest.upper() or "PRIMARY KEY" in rest.upper(),
                     "default": default.group(1) if default else None,
                     "references": ref.group(1) if ref else None,
-                    "enum": re.findall(r"'([^']+)'", enum.group(1)) if enum else None,
+                    "enum": enum_values(enum),
                     "unique": "UNIQUE" in rest.upper(),
                 }
             # CHECK multi-baris: status VARCHAR(...) ... CHECK (status IN (...)) bisa terpisah baris
-            for cm in re.finditer(r"CHECK\s*\(\s*([a-z_]+)\s+IN\s*\((.*?)\)\s*\)", body, re.S):
-                col, vals = cm.groups()
+            for cm in ENUM_CHECK_MULTI_RE.finditer(body):
+                _nullable, col, vals = cm.groups()
                 if col in cols:
                     cols[col]["enum"] = re.findall(r"'([^']+)'", vals)
             desc = " ".join(line.lstrip("-").strip() for line in comment.strip().splitlines()) if comment.strip() else ""
@@ -410,27 +456,31 @@ def parse_migrations():
                 "rls": False,
             }
             order.append(name)
-        for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)(.*?);", s, re.S):
+        for m in re.finditer(r"ALTER TABLE (?:[a-z_0-9]+\.)?([a-z_0-9]+)(.*?);", s, re.S):
             name, rest = m.groups()
             t = tables.get(name)
             if not t:
                 continue
             for am in re.finditer(rf"ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) ({TYPE_PAT})([^,]*)", rest):
                 cname, ctype, crest = am.groups()
-                ref = re.search(r"REFERENCES\s+([a-z_0-9]+)", crest)
-                enum = re.search(r"CHECK\s*\(\s*\w+\s+IN\s*\(([^)]*)\)", crest)
+                ref = re.search(r"REFERENCES\s+(?:[a-z_0-9]+\.)?([a-z_0-9]+)", crest)
+                enum = ENUM_CHECK_RE.search(crest)
                 default = re.search(r"DEFAULT\s+('[^']*'|[A-Za-z0-9_.()']+)", crest)
                 t["columns"][cname] = {
                     "type": ctype.strip(),
                     "not_null": "NOT NULL" in crest.upper(),
                     "default": default.group(1) if default else None,
                     "references": ref.group(1) if ref else None,
-                    "enum": re.findall(r"'([^']+)'", enum.group(1)) if enum else None,
+                    "enum": enum_values(enum),
                     "unique": "UNIQUE" in crest.upper(),
                     "added_in": f.name,
                 }
-            for cm in re.finditer(r"ADD CONSTRAINT \w+\s+CHECK\s*\(\s*([a-z_]+)\s+IN\s*\((.*?)\)\s*\)", rest, re.S):
-                col, vals = cm.groups()
+            for cm in re.finditer(
+                r"ADD CONSTRAINT \w+\s+CHECK\s*\(\s*(?:([a-z_]+)\s+IS\s+NULL\s+OR\s+)?([a-z_]+)\s+IN\s*\((.*?)\)\s*\)",
+                rest,
+                re.S,
+            ):
+                _nullable, col, vals = cm.groups()
                 if col in t["columns"]:
                     t["columns"][col]["enum"] = re.findall(r"'([^']+)'", vals)
             if "ENABLE ROW LEVEL SECURITY" in rest.upper():
@@ -443,16 +493,16 @@ def parse_migrations():
 
 
 # ---------------------------------------------------------------- frontend
-DEMO_MODULES = WEB / "lib" / "demo" / "modules"
+DEMO_MODULES = WEB / "lib" / "shared" / "modules"
 
 
 def parse_web_configs():
-    """Layar generik `/modules/<kode>` dibaca dari registri UI demo.
+    """Layar generik `/modules/<kode>` dibaca dari registri UI modul.
 
     Halaman `routes/modules/[code]/+page.svelte` hanya memanggil `ModuleHome`; daftar
-    layar (key, tabel, label) hidup di `lib/demo/modules/*.ts` sebagai literal objek.
-    Parser statis dipakai supaya CI tidak perlu Node/bun; hasilnya dibandingkan dengan
-    registri nyata saat konfigurasi berubah.
+    layar (key, tabel, label) hidup di `lib/shared/modules/*.ts` sebagai literal objek
+    (dulu `lib/demo/modules`, dipindah saat K-51). Parser statis dipakai supaya CI tidak
+    perlu Node/bun; hasilnya dibandingkan dengan registri nyata saat konfigurasi berubah.
     """
     configs = {}
     module_start = re.compile(r'(?m)^\t\tcode: "([a-z_]+)",')
@@ -469,14 +519,24 @@ def parse_web_configs():
                 seg = block[k_pos: keys[k_index + 1][0] if k_index + 1 < len(keys) else len(block)]
                 table = re.search(r'\btable:\s*"([^"]+)"', seg)
                 label = re.search(r'\blabel:\s*"([^"]+)"', seg)
+                read_perm = re.search(r'\bread:\s*(\[[^\]]*\]|"[^"]+")', seg)
                 views.append({
                     "key": key,
                     "table": table.group(1) if table else None,
                     "label": label.group(1) if label else None,
-                    "hidden": bool(re.search(r'\bhidden:\s*true', seg)),
+                    # Hanya `hidden` milik layar (indentasi properti layar, 4 tab);
+                    # `hidden: true` pada konfigurasi kolom/form tidak menyembunyikan layar.
+                    "hidden": bool(re.search(r'(?m)^\t{4}hidden:\s*true', seg)),
+                    # Izin baca layar (salah satu cukup) untuk `ui.web` manifest.
+                    "read": re.findall(r'"([A-Z_]+)"', read_perm.group(1)) if read_perm else [],
                 })
             title = re.search(r'(?m)^\t\tlabel: "([^"]+)"', block)
-            configs[code] = {"title": title.group(1) if title else code, "views": views}
+            icon = re.search(r'(?m)^\t\ticon: "([^"]+)"', block)
+            configs[code] = {
+                "title": title.group(1) if title else code,
+                "icon": icon.group(1) if icon else None,
+                "views": views,
+            }
     return configs
 
 

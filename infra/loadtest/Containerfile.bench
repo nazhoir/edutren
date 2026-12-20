@@ -1,0 +1,20 @@
+# Image runtime untuk benchmark varian `container`.
+#
+# Biner diambil dari hasil `cargo build --release` (bukan dikompilasi ulang di
+# sini): build bisa 7+ menit dan tidak mengubah angka runtime.
+#
+#   infra/loadtest/build-bench-image.sh
+FROM docker.io/library/debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /app edutren
+
+WORKDIR /app
+COPY edutren-server /usr/local/bin/edutren-server
+
+ENV APP_HOST=0.0.0.0 APP_PORT=8080
+EXPOSE 8080
+USER edutren
+ENTRYPOINT ["/usr/local/bin/edutren-server"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenAPI per modul + gabungan untuk gateway (T-202).
+"""OpenAPI per modul + gabungan untuk gateway.
 
 Kontrak dari kode (bukan anotasi `utoipa`): setiap rute modul di
 `module_facts.json` menjadi operasi dengan `x-edutren-module` dan

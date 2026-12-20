@@ -4,83 +4,100 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 ## 1. Apa Ini
 
-**Edutren**: platform ERP modular untuk yayasan dan lembaga pendidikan (formal, pesantren/diniyah, non-formal/kursus, perguruan tinggi). Lembaga dapat berdiri sendiri atau di bawah yayasan. Modul dapat dipasang/dicopot dan diaktifkan per lembaga.
+**Edutren**: platform ERP modular untuk yayasan dan lembaga pendidikan (formal, pesantren/diniyah, non-formal/kursus, perguruan tinggi). Model produk mengikat: **K-67** di `docs/implementation-plan/DECISIONS.md`:
+- Bebas dipakai; **semua modul gratis**, aplikasi mobile resmi gratis. Yang berbayar hanya aplikasi mobile bermerek sendiri (white-label). Token lisensi **gratis** dari `edutren-console` tetap wajib saat membuat Yayasan/Lembaga.
+- **Satu instalasi = satu ruang kerja**: satu Yayasan (lembaga di bawahnya tanpa batas) **atau** satu lembaga mandiri. Pada instalasi Yayasan seluruh data terikat ke Yayasan; lembaga yang keluar memakai ekspor arsip + instalasi mandiri baru.
+- Dipasang lewat **biner** (systemd) atau **image Docker**; modul tertentu dapat dijalankan di server lain; satu domain untuk semua atau domain/subdomain per modul (mis. `cbt.domain.example`).
+- Modul dapat dipasang/dicopot bebas selama belum punya data; modul berdata hanya dapat dinonaktifkan.
+- Satu pengguna, satu akun, banyak peran (K-58).
+- Semua UI dan teks untuk pengguna berbahasa **Indonesia**; URL, identifier kode, dan kode galat berbahasa **Inggris** (K-52).
 
 | Bagian | Teknologi | Lokasi |
 |---|---|---|
-| Backend | Rust (edition 2024), Axum 0.8, sqlx 0.8 (query runtime, tanpa makro `query!`), PostgreSQL 17 | `backend/` — gateway `bins/edutren-server`, inti `crates/edutren-core`, bersama `crates/edutren-shared`, 35 crate `crates/modules/mod-*`, sidecar `crates/module-host`, 4 `services/` |
+| Backend | Rust (edition 2024), Axum 0.8, sqlx 0.8 (query runtime, tanpa makro `query!`), PostgreSQL 17 | `backend/` — gateway `bins/edutren-server`, inti `crates/edutren-core`, bersama `crates/edutren-shared`, 35 crate `crates/modules/mod-*` (36 kode modul), sidecar `crates/module-host`, agen `bins/edutren-agent`, 4 `services/` |
 | Web | SvelteKit 5, Bun, Turborepo | `frontend/apps/web`, paket `frontend/packages/*` |
-| Docs | Fumadocs | `frontend/apps/fumadocs` |
+| Docs | Fumadocs (TanStack Start, repo terpisah) | `../edutren-docs` |
 | Mobile | Expo (standalone, bukan workspace Bun) | `frontend/apps/mobile` |
+| Lisensi | `edutren-console` (repo terpisah) | `../edutren-console` |
 | Target produksi | **Linux Ubuntu/Debian saja** (systemd) | — |
 
-## 2. Status Saat Ini (2026-12-16)
+## 2. Status Saat Ini (2026-12-19)
 
-Audit menyeluruh selesai. **M0–M3 selesai**; **M4 selesai kecuali WP-4.1 (BLOCKED, butuh host Linux)**; **M5 hampir selesai**: WP-5.1/WP-5.3/WP-5.4 SEBAGIAN, WP-5.2 DONE. **M6 selesai**: WP-6.1 (domain ber-target, resolver Host, verifikasi DNS, status TLS dari proxy) dan WP-6.2 (IdP OIDC minimal di inti + klien per domain, login mobile PKCE, IdP eksternal Google/Microsoft, akun layanan/API key, MFA TOTP).
-- 211 endpoint tulis modul + 3 jalur generik `/rows` ber-guard dan teraudit (audit gateway di `module_guard`; `check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
-- RLS aktif (WP-1.5): `edutren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; 121 pembacaan ulang tanpa predikat dibekukan di `scope_debt.json`; `core_audit_logs` belum ber-RLS.
-- Outbox approval punya worker (WP-2.1); pembayaran tagihan atomik + idempoten (WP-2.2); CBT dinilai server, E-Vote & BK terikat identitas lewat rute `/portal/*` (WP-2.3).
-- Scheduler ber-kunci DB (WP-3.5): `core_scheduled_jobs` + `core_job_runs`, cron 5 kolom **UTC**, klaim `FOR UPDATE SKIP LOCKED` + lease, backoff; notifikasi bertemplate (in-app/email SMTP/push FCM) lewat outbox; 5 job inti dengan jam eksplisit untuk uji.
-- Runtime modul (WP-4.2, berjalan; WP-4.4 DONE): driver `EMBEDDED`/`PROCESS`/`CONTAINER`/`REMOTE` dipilih dari `core_module_placements` (migrasi `000055`); anak proses dihidupkan ulang dengan backoff 1–60 dtk lalu `FAILED` beralasan. Rute, guard, idempotensi, layanan, dan port dibaca dari manifest `runtime.*` + `core_module_ports` (migrasi `000072`) dengan fallback proksi dinamis di gateway; paket `.pmod` bertanda tangan Ed25519 dapat dipasang/dicopot superadmin lewat `POST /api/v1/system/modules/packages/install` dan `.../{id}/uninstall` tanpa rebuild/restart. `edutren-agent` (T-304) ada di `bins/edutren-agent` (soket Unix `SO_PEERCRED`, 7 operasi tetap, verifikasi paket Ed25519) + template `infra/systemd/`; gateway memakainya untuk pasang/copot modul bila `EDUTREN_AGENT_SOCKET` diisi. Sisa: supervisi systemd menggantikan `ProcessRunner` dan unit multi-modul (T-293). WP-4.1 (benchmark runtime) **BLOCKED**: angka butuh host Linux Ubuntu 24.04/Debian 13, harness `infra/loadtest/bench-runtime.sh` sudah siap.
-- Uji DB di `backend/tests/tenant` (perlu `edutren-db` hidup). Di Windows, `PoolTimedOut`/`LNK1102` sesekali muncul (port-forward Podman, linker); ulangi uji yang gagal sebelum menyimpulkan regresi. Jalankan `cargo test` per paket/per berkas bila linker kehabisan memori/disk.
-- Rahasia di `backend/.env`/`infra/.env`; repo git lokal, commit lokal saja (belum ada remote).
-- Pemasangan modul butuh `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` (T-125: checksum tanpa tanda tangan Ed25519 ditolak). Runbook backup/restore + rotasi rahasia: `docs/07-deployment/backup-restore-runbook.md` (uji pulih 2026-12-16).
-- Kernel orang (WP-5.1/5.3): `core_person_roles` ber-RLS, trigger `person_id` di `mod_students`/`mod_employees`, dan migrasi `000060`/`000061` memasang `person_id` + indeks + trigger pengisi di 63 tabel siswa/pegawai (`edutren_fill_person_from_student`/`_from_employee`); 3 FK lintas modul sudah menjadi referensi lunak. Modul invoicing/industry/library memakai port `people::student_person` + `assert_role`; port baca `people::employee_in_scope`/`student_name`/`student_in_scope`/`employee_person`/`student_labels`/`student_homeroom_is` + predikat `portal_self::owned_person`/`owned_employee_person`, port pemilik `mod_academic` (rombel/jadwal/anggota), `mod_approvals::request_status`, `mod_employees`/`mod_expenses`/`mod_attendance`/`mod_id_cards`/`mod_elearning`/`mod_higher_ed`, dan port tulis `publish_lesson`/`record_leave_days` menghapus 29 pasangan SQL lintas modul (hutang 32 → 3). T-222(d) selesai: migrasi `000079` (`m_attendance`) + `000080` (209 tabel modul lain) memindahkan seluruh 210 tabel modul ke 36 skema `m_<modul>`; `public` hanya `core_*` + `_sqlx_migrations`; `MODULE_SCHEMAS` 37 skema di `edutren-core/src/db.rs` dengan GUC tenant + `search_path` di `after_connect` dan `before_acquire`; katalog `generic_crud`/`archive` memakai `current_schemas(false)`. T-222(e) selesai: seluruh SQL statis modul/intis (988 pasangan terverifikasi), `refs`, `sharing`, `archive`, `generic_crud`, helper `in_scope`/`scoped_exists`/`require` menyebut `m_<modul>.<tabel>`. Sisa T-222: 2 pasangan siklus `invoicing<->wallet` (`mod_wallets`/`mod_wallet_transactions`, butuh keputusan arah dependensi atau event/outbox).
-- Migrasi modul (WP-5.2): `core_module_migrations` + runner `edutren-core/src/migrate` (checksum SHA-256, kunci advisory per modul, satu transaksi per berkas) menerapkan `<EDUTREN_MODULES_DIR>/migrations/<modul>/*.sql` saat start; migrasi inti dicatat `legacy`. Generator tenancy `tools/analysis/gen_module_migration.py` + lint `rls_no_policy` di `db_lint.py`.
-- Domain (WP-6.1): `core_domain_bindings` (target WORKSPACE/GROUP/MODULE, host+path unik global) dengan backfill dari `core_workspace_domains`; resolver `domains::lookup` (path terpanjang, MODULE > GROUP > WORKSPACE, hanya VERIFIED) ber-cache TTL 5 dtk; middleware menolak token yang tidak cocok dengan Host (`HOST_CONTEXT_MISMATCH`); verifikasi domain kustom via TXT/CNAME (DoH) dan `GET /api/v1/internal/domain-ask` untuk on-demand TLS. UI `/domain` (grup, domain kustom, verifikasi) selesai; `POST /api/v1/internal/domain-tls` (kunci `EDUTREN_PROXY_SECRET`) menulis `tls_status` setelah proxy menerbitkan sertifikat.
-- Arsip/hapus permanen (WP-5.4): `edutren-core/src/archive.rs` (NDJSON `edutren-archive/1` + checksum per tabel, impor idempoten, purge anak→induk) dan endpoint `/api/v1/apps/{code}/archive|purge|import` (arsip di `core_tenant_archives` ber-RLS; purge wajib arsip + konteks yayasan). T-227 SEBAGIAN: `infra/postgres/module-roles.sql` (role `edutren_mod_<modul>`, isolasi skema teruji) dan `pg_dump -n m_<modul>` + `pg_restore` teruji (`m_appraisals`); sisa peer auth role modul (butuh PostgreSQL Linux).
-- Identitas & akses (WP-6.2): IdP OIDC di inti `edutren-core/src/sso.rs` (discovery, JWKS EdDSA, authorize/token/userinfo/logout, klien otomatis per domain — publik wajib PKCE `S256`), IdP eksternal Google/Microsoft dengan kebijakan per ruang kerja + tiket sekali pakai, akun layanan/API key `pk_` (hanya hash SHA-256, peran admin ditolak), dan MFA TOTP + kode pemulihan + kebijakan per peran. Rahasia provider hanya di env (`EDUTREN_SSO_*`).
-- Catatan dev: `sqlx::migrate!` menanam isi berkas saat kompilasi - setelah menambah migrasi, sentuh berkas uji agar binary uji di-rebuild (kalau tidak: `VersionMissing`).
-- Payroll (WP-10.1 DONE): `POST /payroll/runs/{id}/post` (izin `PayrollPost`, audit domain, cutoff, tolak posting ganda; slip terkunci `RUN_POSTED`), `PATCH /payroll/payslips/{id}`, `GET/POST /payroll/rates` (tarif berlaku-tanggal BPJS/PPh 21 TER + bracket, migrasi `000073`), hitung server + snapshot tarif + `POST /payroll/runs/{id}/calculate` massal; jam mengajar dari `mod-academic::teaching_hours_for_period` (guru pengganti menerima jam) dan hari alpa dari `mod-attendance::attendance_summary` (`LEAVE` bukan alpa). Nilai tarif resmi K-21 diisi admin (belum diverifikasi ke sumber primer).
-- Keuangan (WP-10.2 DONE, K-41): mesin jurnal idempoten `edutren-shared/src/journal.rs` + `mod_journal_sources`/`mod_journal_account_mappings` (`GET/POST /accounting/mappings`, migrasi `000074`), hook `invoice_payment`/`invoice_credit_note`/`wallet_topup`/`pos_sale`/`expense_claim`/`payroll_run`; tagihan induk `FOUNDATION` + alokasi per lembaga + pembayaran terpecah idempoten + jurnal per unit (migrasi `000077`, T-044); port `PaymentGateway` + adapter HMAC sandbox, `POST /invoicing/{id}/gateway-charge` (kapabilitas `payments.gateway`), webhook publik bertanda tangan idempoten + audit + job `invoicing.gateway_reconcile` (T-045; penyedia PJP nyata belum); `price_minor` master + `PATCH /inventory/items/{id}/price` (migrasi `000075`), POS harga master/override `StoreManage`, void lewat approval `pos/POS_VOID` + outbox mengembalikan stok/dompet + balik jurnal (migrasi `000076`, T-046). Uji `wp102_finance` 5/5; peta dan celah di `docs/1797410000_WP102_JURNAL_TAGIHAN_INDUK_GATEWAY_POS.md`.
-- Akademik/remedial (WP-10.3 DONE, K-42, T-053): nilai akhir `grd_scores.score` dihitung dari `grd_components.remedial_policy` (`HIGHEST`/`CAPPED_KKM`/`AVERAGE`; alias `HIGHEST_SCORE`/`CAPPED_AT_KKM` diterima) dan tiap nilai asli tercatat di `grd_remedial_logs` (`raw_score`, `source_type`, `source_id`, migrasi `000078`, unik per sumber); port `mod_academic::sync_external_score_tx` dipanggil `mod-cbt::submit_attempt` (source `CBT`) dan `mod-elearning::grade_submission` (source `LMS`, nilai ternormalisasi 0–100) dalam transaksi yang sama; komponen dicocokkan dari scope + rombel + mapel, dilewati bila belum ada; rapor ikut nilai akhir. Uji `wp103_grades` 3/3; celah: kuis LMS tanpa pengerjaan (G-04), penugasan remedial otomatis belum ada; rincian di `docs/1797410400_WP103_SINKRON_CBT_LMS_REMEDIAL_RAPOR.md`.
-- Tingkat kepercayaan (WP-11.1 SEBAGIAN, K-43, T-297): `edutren-core/src/module_trust.rs` menegakkan aturan manifest tingkat 0/1/2 (`trust_tier`, `runtime.isolation/data_access/resources/network/image`), dipanggil preflight `POST /system/modules/packages/install` dan `PUT /system/placements`; layanan ber-`isolation: container` tidak pernah dijalankan `ProcessRunner`, dan `sidecar_env` tidak memberi `DATABASE_URL` untuk tingkat 2/`api_only`. T-295 (driver Podman rootless) BLOCKED: butuh host Ubuntu 24.04+/Debian 13, Quadlet/read-only/cgroup, dan image bertanda tangan (T-298). Uji `edutren-core --lib` 109 lulus; rincian di `docs/1797418936_WP111_TINGKAT_KEPERCAYAAN_DAN_DRIVER_CONTAINER.md`.
-- WASM/pihak ketiga (WP-11.2 SEBAGIAN, K-44): laporan kelayakan Wasmtime + Component Model dan prototipe wasm inti `infra/wasm-spike/validate.mjs` (74 byte, tanpa impor host, memori maksimum 64 KiB, 7 kasus lulus via Node) + `validator.wit`; WASM hanya untuk validator/templat read-only, bukan modul domain. T-302 BLOCKED: daftar periksa 8 syarat (runner resmi, tingkat 2, tanda tangan/pencabutan, lisensi, model bisnis, tinjauan keamanan, SDK berversi, persetujuan pemilik produk) belum lengkap (T-295/T-298 terbuka). Rincian di `docs/1797419000_WP112_SPIKE_WASM_GERBANG_PIHAK_KETIGA.md`.
+Status tugas **hanya** di `docs/implementation-plan/PROGRESS.md`; ringkasan di bawah dapat tertinggal.
 
-Rencana: 12 milestone (M0–M11), 46 paket kerja (WP), 129 tugas. **Milestone M7 selesai**: WP-7.1 (katalog dataset berbagi dari manifest, kebijakan dua sisi ber-RLS, Sharing Gateway `/api/v1/shared/{dataset}` dengan masker/agregasi + log akses); WP-7.2 (preflight bergabung, rekonsiliasi identitas `core_person_links`, lepas mencabut kebijakan, desain modul tingkat yayasan); WP-7.3 (federasi lintas instance: `fed_peers`/`fed_dataset_grants`/`fed_access_log`, peer masuk `/api/v1/public/federation/{dataset}` dengan kunci peer, `POST /federation/pull`). **Milestone M8 selesai** — WP-8.1 DONE (token desain `@edutren/ui/tokens.css`, komponen baku dipetakan satu nama satu berkas di kit `apps/web/src/lib` (K-40), tab riwayat audit di halaman detail, uji konformansi UI + langkah CI "UI conformance (T-264)"); WP-8.2 DONE (slot ekstensi lintas modul `lib/app/slots.ts` — tab BK di detail siswa saat modul `counseling` + izin, `session.terminology` dari `/auth/me` untuk istilah per jenis lembaga, menu dari manifest dengan batas domain lewat `GET /api/v1/public/host-context`, merek `core_mobile_brand_configs` di halaman masuk); WP-8.3 DONE (UI 7 modul prioritas diaudit + dikunci uji konformansi, T-111); WP-8.4 DONE (portal wali/peserta didik + preferensi kanal notifikasi tersimpan di server). **Milestone M9 selesai** — WP-9.1 DONE (bootstrap mobile `GET /api/v1/mobile/bootstrap`, kebijakan fitur per merek/merek-modul-peran dengan rollout dan `min_app_version`, kanal OTA rollout + rollback + penandatanganan kode, negosiasi kapabilitas native, UI admin `/mobile`, dokumentasi pipeline OTA); WP-9.2 DONE (manifest layar JSON bertanda tangan JWS EdDSA diverifikasi klien via JWKS, negosiasi `renderer_version=1`, renderer SDUI `list/detail/form/dashboard/approval/scan`, migrasi `approvals`/`expenses`/`wallet`/`operasional` ke SDUI, layar baru `my_invoices`, cache berversi + ETag/304 + TTL dengan fallback offline, tinjauan keamanan/kebijakan toko D-08). Sisa M5: T-222 c (siklus `invoicing↔wallet`) dan retensi arsip. Status terkini selalu di `docs/implementation-plan/PROGRESS.md`.
+- Rencana: 8 fase (F0–F7), 72 tugas menuju rilis 1.0 siap produksi (`python3 tools/analysis/check_plan.py`). Rencana lama (M0–M12, WP/T-xxx) dihapus pada 2026-12-19 dan **tidak dipakai lagi**.
+- **Fase aktif**: F1 (keamanan). F0 selesai kecuali F0.07/F0.09/F0.10 (SEBAGIAN) dan F0.12 (ditunda pemilik); F1.01–F1.08, F1.10, F1.11 DONE; F1.09 SEBAGIAN (hanya eksekusi CI, menunggu F0.12); berikutnya F2.
+- Pembersihan K-67: `docs/1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md`.
+
+Fakta teknis yang sering dibutuhkan:
+- **Data pribadi** (F1.06): masker bersama `edutren-shared/src/pii.rs`; berkas privat `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`, tautan ≤ 10 menit); retensi job `core.data_retention`; kebijakan `docs/07-deployment/kebijakan-data-pribadi.md`; gerbang `tools/analysis/pii_log_lint.py`.
+- **Keamanan keluar/rantai pasok** (F1.09–F1.11): URL isian tenant wajib lewat `edutren-core/src/outbound.rs` (SSRF; host internal hanya `EDUTREN_OUTBOUND_ALLOW_HOSTS`); `cargo deny check` (`backend/deny.toml`), `infra/dev-web.sh audit`, SBOM `tools/release/sbom.sh`; sidik jari hanya hash ID perangkat (K-68).
+- **Otorisasi**: 221 endpoint tulis modul, semuanya ber-guard dan teraudit (`tools/analysis/check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
+- **Tenant/RLS** (D-09): `edutren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; hutang scope 0 (`scope_debt.json`, F1.03; pengecualian beralasan bertanda `scope-lint: allow`); 4 tabel inti ber-scope ber-RLS sejak migrasi 095 (F1.04). Memasang biner gateway baru ke dev ikut menerapkan migrasi barunya saat start.
+- **Skema**: 211 tabel modul di 36 skema `m_<modul>`; `public` hanya `core_*` + `_sqlx_migrations`; `MODULE_SCHEMAS` di `edutren-core/src/db.rs`. Migrasi inti terakhir `20261210000097_personal_data_protection.sql`.
+- **Organisasi** (K-67): satu instalasi = satu Yayasan atau satu lembaga mandiri (`WORKSPACE_CREATION_LOCK` di `org/mod.rs`); `governance_mode` hanya `MANAGED` (di bawah Yayasan) atau `STANDALONE`. Tidak ada federasi, tautan yayasan–lembaga, atau entitlement berbayar.
+- **Mobile** (D-08): aplikasi resmi gratis tanpa gerbang; aplikasi white-label wajib cocok `core_mobile_brand_configs.brand_slug` (`BRAND_TENANT_MISMATCH`, `middleware.rs::load_brand_slug`).
+- **Runtime modul** (K-31, K-43): driver `EMBEDDED`/`PROCESS`/`CONTAINER`/`REMOTE` dari `core_module_placements`; rute/guard/layanan dari manifest `runtime.*` + `core_module_ports`; paket `.pmod` bertanda tangan Ed25519 dipasang/dicopot superadmin tanpa restart (`EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` wajib). `edutren-agent` (soket Unix, 7 operasi tetap) dipakai bila `EDUTREN_AGENT_SOCKET` diisi.
+- **Migrasi modul** (K-32): `core_module_migrations` + runner `edutren-core/src/migrate`; generator `tools/analysis/gen_module_migration.py`.
+- **Domain** (K-34): `core_domain_bindings` (WORKSPACE/GROUP/MODULE), resolver Host, `HOST_CONTEXT_MISMATCH`, verifikasi TXT/CNAME, on-demand TLS.
+- **Identitas** (K-35, K-36): IdP OIDC di inti `edutren-core/src/sso.rs`, IdP eksternal Google/Microsoft, akun layanan `pk_`, MFA TOTP. Rahasia provider hanya di env `EDUTREN_SSO_*`.
+- **Arsip** (K-33): `edutren-core/src/archive.rs` + `/api/v1/apps/{code}/archive|purge|import`.
+- **Lisensi** (K-46, K-47): token `EDT1.<payload>.<sig>` Ed25519 diverifikasi luring (`EDUTREN_LICENSE_PUBLIC_KEY`), diaktifkan ke satu IP (`EDUTREN_LICENSE_ACTIVATE_URL`), status harian lewat `EDUTREN_LICENSE_VERIFY_URL`. Kontrak console diuji `./infra/license-contract-test.sh`.
+- **Uji DB**: `backend/tests/tenant` butuh `edutren-db` hidup (`infra/dev-db-podman.sh`); jalankan lewat `infra/dev-rust.sh`. `sqlx::migrate!` menanam isi migrasi saat kompilasi: setelah menambah migrasi, sentuh berkas uji agar binary uji di-rebuild (kalau tidak: `VersionMissing`). Uji DB tenant memakai database `edutren_test` (siapkan `infra/dev-db-test.sh`, jalankan lewat `infra/dev-test.sh <perintah>`), bukan `edutren_dev`. `cargo test --workspace` hijau (545 uji) pada F2.04; suite tenant peran produksi 145 uji. Untuk menguji dengan peran seperti produksi: `infra/dev-db-test.sh --reset --prod-roles`, lalu `DATABASE_URL`=`edutren_app` dan `EDUTREN_TEST_MIGRATE_URL`=`edutren_migrator`. **Setelah menambah migrasi, jalankan dulu mode peran produksi** agar migrasi baru diterapkan `edutren_migrator`; bila diterapkan superuser lewat `infra/dev-test.sh`, tabel baru dimiliki `edutren` dan `edutren_app` mendapat `permission denied`. Bila muncul galat link (`rust-lld`, object berisi byte acak), bersihkan `infra/dev-rust.sh cargo clean --profile dev` dan build ulang dengan `-j 1` sebelum menyimpulkan masalah perangkat keras.
+- Rahasia di `backend/.env`/`infra/.env`; repo git lokal, commit lokal saja (belum ada remote, F0.12). Runbook backup/restore + rotasi rahasia: `docs/07-deployment/backup-restore-runbook.md`.
 
 ## 3. Urutan Baca
 
-1. `docs/implementation-plan/PROGRESS.md` — WP aktif.
+1. `docs/implementation-plan/PROGRESS.md` — tugas aktif dan berikutnya.
 2. `docs/implementation-plan/03-AGENT-WORKFLOW.md` — protokol sesi (wajib diikuti).
-3. Baris WP di `docs/implementation-plan/00-MASTER-PLAN.md` → blok T-xxx di `docs/system-analysis/TASKS.md`.
+3. Blok tugas `F<fase>.<nomor>` di `docs/implementation-plan/TASKS.md` dan fasenya di `00-MASTER-PLAN.md`.
 4. `GUIDELINE.md` (aturan) + `docs/implementation-plan/02-ENGINEERING-STANDARDS.md` (templat) bagian yang relevan.
 5. `docs/implementation-plan/01-TARGET-STRUCTURE.md` bila menambah/memindah folder atau crate.
-6. `docs/implementation-plan/DECISIONS.md` bila WP bertanda "butuh D-xx/K-xx".
+6. `docs/implementation-plan/DECISIONS.md` untuk keputusan yang disebut tugas (`K-xx`, `D-xx`).
 
 ## 4. Sumber Kebenaran
 
-**Kode** > `DECISIONS.md` > `GUIDELINE.md` + `02-ENGINEERING-STANDARDS.md` > `docs/system-analysis/` > dokumen produk lama (`docs/01-…07-`, `00 REFERENCE`). Dokumen produk lama berisi rancangan dan sebagian tertinggal dari kode; bila bertentangan, verifikasi ke kode dan perbaiki dokumennya.
+**Kode** > `DECISIONS.md` > `GUIDELINE.md` + `02-ENGINEERING-STANDARDS.md` > rencana `docs/implementation-plan/` > `docs/system-analysis/` > dokumen produk (`docs/01-…07-`, `00 REFERENCE`, `docs/modules`). Dokumen produk sedang ditulis ulang dari kode (F0.04–F0.10); bila bertentangan, verifikasi ke kode dan perbaiki dokumennya.
 
 ## 5. Aturan Keras
 
-1. Kerjakan hanya WP di PROGRESS sesuai urutan; setiap pekerjaan punya task file `docs/<UNIX>_<NAMA>.md`.
+1. Kerjakan tugas di PROGRESS sesuai urutan fase dan dependensi, atau permintaan eksplisit pemilik; setiap pekerjaan punya task file `docs/<UNIX>_<NAMA>.md` (templat `03-AGENT-WORKFLOW.md` §7) dan baris Log Sesi di PROGRESS.
 2. Setiap endpoint tulis: periksa izin, scope dari token (bukan body), transaksi tenant, audit (GUIDELINE §5).
 3. Jangan mencetak nilai rahasia (`.env`, kredensial); sebut nama key saja.
-4. Jangan mengedit migrasi yang sudah ada; migrasi baru mulai `20261210000023_…`.
-5. Jangan commit/push kecuali diminta; jangan hapus berkas di luar daftar WP tanpa konfirmasi.
+4. Jangan mengedit migrasi yang sudah ada; migrasi baru memakai nomor berikutnya setelah yang terakhir di `backend/migrations/` (per 2026-12-20 terakhir `20261210000097_personal_data_protection.sql`; berikutnya `20261210000098_…`).
+5. Jangan commit/push kecuali diminta; jangan hapus berkas di luar lingkup tugas tanpa konfirmasi.
 6. Jangan menulis "sudah diuji" tanpa menjalankan gate (GUIDELINE §13); catat perintah + hasil.
-7. Jangan memperbaiki pelanggaran lain sambil lalu (GUIDELINE §15) — catat dan biarkan untuk WP-nya.
+7. Jangan memperbaiki pelanggaran lain sambil lalu (GUIDELINE §15) — catat dan biarkan untuk tugasnya.
 8. Gunakan `bun run check-types`, bukan `bun run check` (Biome menulis ulang berkas).
 9. Akhiri setiap sesi dengan memperbarui task file, PROGRESS.md, dan (bila ada) DECISIONS.md.
 
 ## 6. Perintah Penting
 
-```
-# backend (dari backend/)
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-APP_MODE=migrate cargo run --quiet --bin edutren-server
+Host dev tidak punya toolchain Rust/Bun: jalankan perintah backend lewat `infra/dev-rust.sh <perintah>` dan web lewat `infra/dev-web.sh check|build|up`. Di mesin dengan toolchain, perintah yang sama dijalankan langsung.
 
-# frontend (dari frontend/)
+```
+# backend (dari akar repo, lewat container)
+infra/dev-rust.sh cargo fmt --all -- --check
+infra/dev-rust.sh cargo clippy --workspace --all-targets -- -D warnings
+infra/dev-rust.sh cargo test --workspace
+infra/license-contract-test.sh       # kontrak console (repo bersebelahan)
+infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server
+
+# frontend (dari frontend/ di mesin dengan Bun)
 bun install && bun run check-types && bun run test && bun run build
+# host dev tanpa Bun (dari akar repo)
+infra/dev-web.sh check               # check-types + test
+infra/dev-web.sh build && infra/dev-web.sh up
 
-# audit & rencana (dari akar repo; PowerShell: $env:PYTHONIOENCODING='utf-8')
-python tools/analysis/inventory.py
-python tools/analysis/fkscan.py
-python tools/analysis/check_plan.py
-python docs/system-analysis/specs/validate_manifests.py
+# audit & rencana (dari akar repo)
+python3 tools/analysis/inventory.py
+python3 tools/analysis/fkscan.py
+python3 tools/analysis/check_plan.py          # wajib setelah mengubah docs/implementation-plan/
+python3 tools/analysis/check_endpoint_guards.py
+python3 tools/analysis/scope_lint.py
+python3 tools/analysis/db_lint.py
+python3 docs/system-analysis/specs/validate_manifests.py   # butuh paket jsonschema
+# PERINGATAN: tools/analysis/gen_inventory_md.py tidak membaca argumen dan langsung menulis ulang docs/system-analysis/07-endpoint-inventory.md
 ```
 
-Lingkungan dev: Windows 11, PostgreSQL di container Podman `edutren-db` port host 5434. Bahasa dokumen dan pesan pengguna: Indonesia; identifier kode: Inggris.
+Lingkungan dev: Debian 13 (trixie), Podman rootless. PostgreSQL 17 di container `edutren-db` port host 5434 (`infra/dev-db-podman.sh`, unit pengguna `edutren-db.service` untuk bertahan reboot); Rust (build/uji/benchmark) di container `localhost/edutren-rust:1.91` lewat `infra/dev-rust.sh` — tanpa toolchain di host. Artefak build ada di volume Podman `edutren_target` (`~/.local/share/containers/storage/volumes/edutren_target/_data/`), **bukan** `backend/target/`; biner gateway dev dipasang dari sana ke `~/.local/share/edutren/bin/edutren-server` (simpan yang lama sebagai `.prev`) lalu `infra/dev-gateway-unit.sh restart`. Basis data dev dapat dikosongkan dan dimigrasi ulang lewat `infra/dev-db-reset.sh` (perlu setelah `cargo test` menulis fixture tenant yang mengunci `/setup`; tanya pemilik dulu karena menghapus data dev). Sandi basis data hanya ada di `~/.config/edutren/db.env` (0600) dan disalin oleh `infra/dev-env-write.sh` ke `backend/.env`, `~/.config/edutren/base.env`, dan `module.env` — jangan menyunting tiga berkas itu terpisah. Gateway dijalankan unit `edutren.service` yang ditulis `infra/dev-gateway-unit.sh` (`install|restart|status`, `Restart=always`, `After=edutren-db.service`); container DB memakai mode `infra/dev-db-podman.sh --supervise` (`Type=simple`, `Restart=always`) supaya berhenti sendiri tidak lagi mematikan API. Web SvelteKit dibangun dan dijalankan tanpa Bun/Node host lewat `infra/dev-web.sh` (`build|up|down|status`, unit `edutren-web.service` di :3096, `/api/*` diproksi ke :8080); `up` membaca `~/.config/edutren/web.env` (ORIGIN publik — nilai salah membuat login ditolak `403 CSRF_ORIGIN_MISMATCH`). Akses publik: `infra/cloudflared/setup-linux.sh` (tunnel `edutren`, unit `edutren-tunnel.service` di scope pengguna) → `https://edutren.raporta.web.id`; token API dibaca dari `~/.config/edutren/cloudflare-token` (jangan dicetak). **Host dev**: memori sempat tidak stabil pada 2026-12-17; pemilik menyatakan stabil pada 2026-12-17T20:35. Bila muncul rustc ICE, unduhan korup, atau SIGSEGV acak, hentikan dan laporkan sebelum mempercayai hasil uji. Bahasa dokumen dan pesan pengguna: Indonesia; identifier kode: Inggris.

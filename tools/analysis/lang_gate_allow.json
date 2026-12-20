@@ -1,0 +1,16 @@
+{
+  "terms": [
+    {
+      "term": "yudisium",
+      "reason": "istilah baku akademik perguruan tinggi (kelulusan/pengukuhan); tercantum sebagai pengecualian di F2.07"
+    },
+    {
+      "term": "halaqah",
+      "reason": "istilah baku kelompok kajian pesantren/diniyah; segmen path API yang sudah dipakai klien mobile dan dokumen"
+    },
+    {
+      "term": "kitab",
+      "reason": "istilah baku materi kitab di pesantren/diniyah; segmen path API yang sudah dipakai klien dan dokumen"
+    }
+  ]
+}

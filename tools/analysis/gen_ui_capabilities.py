@@ -166,11 +166,15 @@ def main():
     # Tabel yang bisa dibaca lewat `/api/v1/rows`; ubah/hapus hanya bila terdaftar di
     # `UPDATABLE_TABLES` (baris anak/transaksi di `READ_ONLY_TABLES` hanya baca).
     generic_src = read(os.path.join(ROOT, 'edutren-core', 'src', 'generic_crud.rs'))
-    generic = sorted(set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', generic_src)))
     # `UPDATABLE_TABLES` berada di antara `const UPDATABLE_TABLES` dan `const READ_ONLY_TABLES`;
-    # memotong sejak awal berkas ikut menangkap daftar di doc-comment.
+    # `READ_ONLY_TABLES` di antara const itu dan komentar/fn berikutnya. Jangan memindai
+    # seluruh berkas: uji unit juga berisi pasangan ("tabel", "kolom").
     up_src = generic_src.split('const UPDATABLE_TABLES')[1].split('const READ_ONLY_TABLES')[0]
+    rest = generic_src.split('const READ_ONLY_TABLES')[1]
+    ro_src = rest.split('];', 1)[0]
     writable = set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', up_src))
+    readable_only = set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', ro_src))
+    generic = sorted(writable | readable_only)
 
     with open(OUT, 'w', encoding='utf8') as f:
         f.write('// Dibangkitkan oleh tools/analysis/gen_ui_capabilities.py dari rute backend nyata.\n')
@@ -221,6 +225,12 @@ def main():
         for module, table in generic:
             f.write(f'\t"{table}": "{module}",\n')
         f.write('};\n')
+        f.write(
+            '\n/** Modul pemilik tabel jalur generik (`null` bila tabel tidak terdaftar). */\n'
+            'export function tableModule(table: string): string | null {\n'
+            '\treturn GENERIC_READABLE_TABLES[table] ?? null;\n'
+            '}\n'
+        )
         f.write(
             '\n/** Tabel jalur generik yang hanya boleh dibaca (padanan `READ_ONLY_TABLES`). */\n'
         )

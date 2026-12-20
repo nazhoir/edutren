@@ -25,7 +25,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server
 
-ENV APP_HOST=0.0.0.0 APP_PORT=8080 APP_PROFILE=lite
+ENV APP_HOST=0.0.0.0 APP_PORT=8080
 EXPOSE 8080
 USER edutren
 

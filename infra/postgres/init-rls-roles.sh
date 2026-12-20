@@ -1,5 +1,5 @@
 #!/bin/sh
-# T-020: role aplikasi (DML, tunduk RLS) dan role migrasi (pemilik skema).
+# Role aplikasi (DML, tunduk RLS) dan role migrasi (pemilik skema).
 # Dijalankan otomatis oleh image PostgreSQL saat volume data pertama kali dibuat.
 set -e
 

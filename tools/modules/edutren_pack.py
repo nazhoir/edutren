@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pembuat dan pemverifikasi paket modul `.pmod` (T-201).
+"""Pembuat dan pemverifikasi paket modul `.pmod`.
 
 Struktur arsip mengikuti blueprint §9.1: `module.json` di akar paket, lalu
 `contracts/`, `migrations/`, dan `api/` bila ada. Paket ditandatangani kunci

@@ -1,0 +1,9 @@
+# Perkakas Rust untuk build/uji Edutren sepenuhnya di container (tanpa
+# toolchain di host). Image resmi `rust` tidak membawa clippy/rustfmt.
+#
+#   podman build -t localhost/edutren-rust:1.91 -f infra/Containerfile.rust-dev infra/
+#
+# Dipakai infra/dev-rust.sh (EDUTREN_RUST_IMAGE).
+FROM docker.io/library/rust:1.91-bookworm
+
+RUN rustup component add rustfmt clippy

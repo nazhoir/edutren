@@ -17,12 +17,10 @@ __pycache__/
 *.pyc
 build/
 
-# Perkakas agent lokal (bukan sumber proyek)
-.agents/
-.claude/
-.commandcode/
-.hermes/
 
 # Berkas OS/editor
 .DS_Store
 Thumbs.db
+
+# F1.06: berkas privat dev (KTP, KK, ijazah) tidak boleh masuk repo.
+backend/data/

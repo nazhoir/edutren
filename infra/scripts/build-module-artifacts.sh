@@ -31,7 +31,7 @@ for bin in target/release/edutren-mod-*; do
     (cd "$out" && sha256sum "$(basename "$artifact")" > "$(basename "$artifact").sha256")
 done
 
-# T-293: satu biner untuk unit runtime gabungan (beberapa layanan per proses).
+# Satu biner untuk unit runtime gabungan (beberapa layanan per proses).
 if [ -x target/release/edutren-module-unit ]; then
     artifact="$out/edutren-module-unit-${arch}-linux"
     cp target/release/edutren-module-unit "$artifact"

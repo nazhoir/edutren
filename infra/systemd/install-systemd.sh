@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pasang template unit modul dan daemon agen (T-291/T-304).
+# Pasang template unit modul dan daemon agen.
 # Pakai: infra/systemd/install-systemd.sh [/usr/lib/edutren/edutren-agent]
 # Prasyarat: pengguna sistem `edutren` sudah ada (dibuat `edutren-server install`).
 set -euo pipefail

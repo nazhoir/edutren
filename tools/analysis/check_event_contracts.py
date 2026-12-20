@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uji kontrak event (T-203) dan gerbang kompatibilitas.
+"""Uji kontrak event dan gerbang kompatibilitas.
 
 Diperiksa:
   1. katalog mutakhir (`gen_event_catalog.py --check`);

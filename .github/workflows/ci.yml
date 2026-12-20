@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -16,14 +17,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  audit:
+  # F1.09: advisori, lisensi, sumber crate (backend/deny.toml) dan advisori npm
+  # tingkat tinggi/kritis menggagalkan build. cargo-deny menilai graf build nyata,
+  # jadi entri Cargo.lock yang tidak dikompilasi (rsa, libsqlite3-sys dari sqlx)
+  # tidak ikut dinilai seperti pada cargo audit.
+  supply-chain:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: taiki-e/install-action@cargo-audit
-      - name: Cargo audit
-        working-directory: backend
-        run: cargo audit
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: backend/Cargo.toml
+          command: check advisories bans licenses sources
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Bun audit
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun audit --audit-level=high
+
+  # SBOM CycloneDX biner + frontend, ikut artefak build dan rilis (tag v*).
+  sbom:
+    runs-on: ubuntu-latest
+    needs: supply-chain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx@0.5.10
+      - uses: anchore/sbom-action/download-syft@v0
+        with:
+          syft-version: v1.58.0
+      - name: Generate SBOM
+        run: tools/release/sbom.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: dist/sbom/*.cdx.json
+          if-no-files-found: error
 
   analysis:
     runs-on: ubuntu-latest
@@ -42,25 +76,29 @@ jobs:
         run: python tools/analysis/fkscan.py
       - name: Modularity debt gate
         run: python tools/analysis/db_lint.py
-      - name: Scoped-query gate (T-022)
+      - name: Scoped-query gate
         run: python tools/analysis/scope_lint.py
+      - name: Personal-data log gate (F1.06)
+        run: python tools/analysis/pii_log_lint.py
+      - name: Language gate: English routes, paths, and error codes (F2.07)
+        run: python tools/analysis/lang_gate.py
       - name: Plan consistency
         run: python tools/analysis/check_plan.py
       - name: Manifest examples
         run: python docs/system-analysis/specs/validate_manifests.py
-      - name: Module manifests match code (T-215)
+      - name: Module manifests match code
         run: |
           python tools/analysis/gen_module_manifests.py --check
           python docs/system-analysis/specs/validate_manifests.py backend/crates/modules
-      - name: Module OpenAPI matches code (T-202)
+      - name: Module OpenAPI matches code
         run: python tools/analysis/gen_module_openapi.py --check
-      - name: Event catalog and contracts (T-203)
+      - name: Event catalog and contracts
         run: |
           python tools/analysis/gen_event_catalog.py --check
           python tools/analysis/check_event_contracts.py
-      - name: Module conformance report (T-205)
+      - name: Module conformance report
         run: python tools/analysis/check_module_conformance.py
-      - name: Module tooling self-tests (T-201, T-204)
+      - name: Module tooling self-tests
         run: |
           python tools/modules/edutren_pack.py self-test
           python tools/modules/gen_module_migration.py --self-test
@@ -97,15 +135,6 @@ jobs:
           --health-cmd "pg_isready -U edutren -d edutren_dev"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
           --health-retries 10
     env:
       DATABASE_URL: postgres://edutren:edutren_dev_password@localhost:5432/edutren_dev
@@ -144,7 +173,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Type check
         run: bun run check-types
-      - name: UI conformance (T-264)
+      - name: UI conformance
         run: bun run test
       - name: Build
         run: bun run build

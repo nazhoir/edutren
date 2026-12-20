@@ -13,7 +13,7 @@ for m in re.finditer(r'"(/[a-z_/]+)",\s*(?:module_route\(\s*state,\s*ModuleCode:
 # ModuleCode for non-module_route nests (explicit guard closure)
 for m in re.finditer(r'"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?ModuleCode::([A-Za-z]+)', main, re.S):
     pref[(m.group(2), m.group(3))] = (m.group(1), m.group(4))
-# T-070: `module_guard` mencatat audit setiap request tulis yang sukses, jadi rute
+# `module_guard` mencatat audit setiap request tulis yang sukses, jadi rute
 # modul yang dipasang lewat guard itu teraudit di gateway. Dicek dari sumbernya agar
 # menghapus pemanggilan `audit_write` langsung menurunkan angka inventaris.
 _mw = open("crates/edutren-core/src/middleware.rs", encoding="utf-8").read()
@@ -25,7 +25,30 @@ GATEWAY_AUDIT = "write_audit::audit_write" in _guard
 READ_ONLY_POST = {("mod_sign", "public_check_file")}
 PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign", ("mod_federation", "public_router"): "/public", ("mod_invoicing", "public_router"): "/public"}
 
-def scan_file(f, crate, prefix_fn):
+def crate_function_bodies(f):
+    """Peta nama fungsi -> badan fungsi untuk seluruh berkas crate.
+
+    Router modul sering berada di `src/lib.rs` sementara handler-nya di berkas lain
+    (mis. `hr_admin.rs`). Tanpa peta lintas berkas, inventory melihat badan kosong dan
+    melaporkan guard/audit hilang padahal ada. Nama ganda dimenangkan oleh `lib.rs`.
+    """
+    crate_dir = os.path.dirname(f)
+    files = [f] + sorted(
+        p for p in glob.glob(os.path.join(crate_dir, "**", "*.rs"), recursive=True)
+        if os.path.abspath(p) != os.path.abspath(f)
+    )
+    bodies = {}
+    for path in files:
+        text = open(path, encoding="utf-8").read().split("#[cfg(test)]")[0]
+        fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
+        order = sorted((pos, name) for name, pos in fns.items())
+        for i, (pos, name) in enumerate(order):
+            end = order[i + 1][0] if i + 1 < len(order) else len(text)
+            bodies.setdefault(name, text[pos:end])
+    return bodies
+
+
+def scan_file(f, crate, prefix_fn, crate_bodies=None):
     """Baris inventaris satu berkas router. `prefix_fn(router_name)` -> prefix atau None."""
     text = open(f, encoding="utf-8").read().split("#[cfg(test)]")[0]
     fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
@@ -44,9 +67,13 @@ def scan_file(f, crate, prefix_fn):
         for r in re.finditer(r'\.route\(\s*"([^"]+)",\s*((?:[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', rb, re.S):
             for mm in re.finditer(r"(get|post|put|patch|delete)\(([a-z_:]+)\)", r.group(2)):
                 meth, h = mm.group(1).upper(), mm.group(2).split("::")[-1]
-                b = body(h) if h in fns else ""
-                callees = [c for c in set(re.findall(r"\b([a-z_0-9]+)\(", b)) if c in fns and c != h]
-                bb = b + "".join(body(c) for c in callees)
+                b = crate_bodies.get(h, "") if crate_bodies is not None else (body(h) if h in fns else "")
+                callees = [c for c in set(re.findall(r"\b([a-z_0-9]+)\(", b))
+                            if (crate_bodies is not None and c in crate_bodies) or c in fns]
+                if crate_bodies is not None:
+                    bb = b + "".join(crate_bodies[c] for c in callees if c != h)
+                else:
+                    bb = b + "".join(body(c) for c in callees)
                 if re.search(r"require_roles|require_superadmin|require_permission|require_any_permission|require_read_permission", bb):
                     role = "ROLE"
                 elif "role_matches_step" in bb:
@@ -78,7 +105,7 @@ for f in sorted(glob.glob("crates/modules/*/src/lib.rs")):
         p = pref.get((_crate, rname))
         return p[0] if p else PUBLIC.get((_crate, rname), "?")
 
-    rows.extend(scan_file(f, crate, mod_prefix))
+    rows.extend(scan_file(f, crate, mod_prefix, crate_function_bodies(f)))
 
 # Inti: rute `/api/v1/rows` memasang POST/PATCH/DELETE ber-guard `Manage` dan mengaudit
 # sendiri lewat `AuditRecorder`. Pemindaian berkas inti tidak dipakai karena penentuan

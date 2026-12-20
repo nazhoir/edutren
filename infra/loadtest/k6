@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# k6 lewat Podman rootless — dipakai `bench-runtime.sh` bila k6 tidak dipasang
+# di host.
+#
+#   PATH="$PWD/infra/loadtest:$PATH" infra/loadtest/bench-runtime.sh embedded
+#
+# Berkas ringkasan (`--summary-export`) harus berada di dalam direktori kerja
+# agar ikut ter-mount; `--userns=keep-id` membuat berkas hasil milik pengguna
+# host, bukan subuid Podman.
+#
+# Versi dipatok: `grafana/k6:latest` (v2.4.0) pernah SIGSEGV di
+# `GroupSummary.handleSample` saat run ketiga, membatalkan pengukuran.
+set -euo pipefail
+K6_IMAGE="${K6_IMAGE:-docker.io/grafana/k6:1.8.3}"
+exec podman run --rm --network host \
+    --userns=keep-id \
+    --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp \
+    -e BASE_URL="${BASE_URL:-http://127.0.0.1:8080}" \
+    -v "$PWD:$PWD" -w "$PWD" \
+    "$K6_IMAGE" "$@"

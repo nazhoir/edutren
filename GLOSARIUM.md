@@ -14,14 +14,19 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Lembaga** | Unit pendidikan (sekolah, pesantren, kursus, kampus) di bawah yayasan atau berdiri sendiri. |
 | **Tenant** | Baris organisasi pemilik data yang dipakai RLS. Tidak ada tabel `core_tenants` (nama itu hanya muncul di nama berkas migrasi lama); tenancy aktual disimpan di `core_foundations` dan `core_institutions` dengan kolom `scope_type`/`scope_id`. |
 | **Context Switcher** | Mekanisme memilih konteks aktif (yayasan/lembaga, peran) setelah login. |
-| **`STANDALONE`** | Mode lembaga mandiri tanpa yayasan. |
-| **`MANAGED`** | Mode lembaga yang dikelola yayasan. |
-| **`AFFILIATED`** | Mode afiliasi/penghubung ke yayasan (gabung/lepas dua arah). |
+| **`STANDALONE`** | Mode lembaga mandiri tanpa yayasan; satu-satunya lembaga di instalasinya. |
+| **`MANAGED`** | Mode lembaga di bawah Yayasan pada instalasi Yayasan. Seluruh datanya terikat ke Yayasan (K-67). Hanya ada dua mode: `STANDALONE` dan `MANAGED`. |
+| **Ruang kerja / instalasi** | Satu instalasi Edutren melayani satu ruang kerja: satu Yayasan (dengan lembaga di bawahnya tanpa batas) atau satu lembaga mandiri (K-67). Dalam kode, "ruang kerja aktif" juga berarti konteks Yayasan/lembaga yang sedang dipilih pengguna. |
+| **Ekspor/impor arsip lembaga** | Cara lembaga keluar dari instalasi Yayasan: Yayasan mengekspor arsip lembaga, lembaga mengimpornya ke instalasi mandiri baru (K-67 butir 5, F2.03–F2.04). |
 | **Rumpun** | Kelompok jenis pendidikan: Formal, Kepesantrenan & Diniyah, Non-Formal/Kursus, Perguruan Tinggi & Ma'had Aly. |
-| **Modul** | Unit fitur yang bisa diaktifkan/dinonaktifkan; di backend berupa crate `mod-*`, di katalog produk berjumlah 34 (yang sudah ada kode crate-nya: 33 crate; `Blog` berbagi `mod-website` dan `LPPM` berbagi `mod-qa`). |
+| **Modul** | Unit fitur yang bisa diaktifkan/dinonaktifkan; di backend berupa crate `mod-*`, berjumlah 36 kode modul (`ModuleCode`) dalam 35 crate; `Blog` berbagi `mod-website`, `LPPM` berbagi `mod-qa`, dan `mod-higher-ed` tanpa kode sendiri (digerbang `academic`). Semua modul gratis (K-67). |
+| **Copot vs nonaktifkan** | *Copot* menghapus modul dari ruang kerja dan hanya boleh bila modul belum punya data; *nonaktifkan* menyembunyikan menu dan menolak akses tetapi menyimpan data (K-67 butir 8). |
 | **Zero-Overhead** | Prinsip modul nonaktif tidak memuat route, tabel, maupun memori tambahan. |
-| **Add-on** | Fitur berbayar di atas paket dasar (mis. aplikasi mobile native). |
-| **White-Label / Custom Branding** | Aplikasi mobile dengan nama, logo, warna, dan bundle id milik yayasan/lembaga. |
+| **Aplikasi mobile resmi** | Aplikasi Edutren dari toko aplikasi, gratis untuk semua instalasi, tanpa header merek (D-08). |
+| **White-Label / Custom Branding** | Aplikasi mobile dengan nama, logo, warna, dan bundle id milik yayasan/lembaga; satu-satunya layanan berbayar (K-67). |
+| **Gerbang merek** | Pemeriksaan di ekstraktor `AuthContext` bahwa header `x-tenant-brand-id`/`x-brand-app-id` aplikasi white-label cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif; gagal → `403 BRAND_TENANT_MISMATCH`. |
+| **Token lisensi (`EDT1`)** | Token gratis bertanda tangan Ed25519 dari `edutren-console`, wajib saat membuat Yayasan/lembaga mandiri dan terikat satu IP server (K-46, K-47). |
+| **`edutren-console`** | Aplikasi terpisah penerbit token lisensi (repo sebelah). |
 | **Brand Tenant Slug** | Kunci identitas merek (`BRAND_TENANT_SLUG`) untuk memilih konfigurasi branding mobile. |
 | **`core_mobile_brand_configs`** | Tabel konfigurasi branding aplikasi mobile (nama tampilan, warna primer, aset ikon/splash, package/bundle id, versi terbaru Android/iOS). |
 | **E-Card** | Kartu identitas digital yang dirender di aplikasi mobile. |
@@ -93,7 +98,7 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Telaah Samar Ganda (Double-Blind)** | Peninjau jurnal tidak melihat identitas penulis; paket review menyembunyikan `author`. |
 | **Pre-flight Job Feeder** | Pemeriksaan baris sebelum push ke Neo Feeder: baris tanpa `local_uuid` atau tanpa pemetaan menggagalkan job (`FAILED`). |
 | **OSIS / BEM / OPPM** | Organisasi siswa/mahasiswa/pesantren. |
-| **E-Vote** | Pemilihan elektronik anonim (`mod-student-affairs`). |
+| **E-Vote** | Pemilihan elektronik anonim (`mod-evote`, K-49). |
 | **Ma'had Aly** | Pendidikan tinggi keagamaan Islam setara perguruan tinggi. |
 | **Boarding / Tahfidz / Kitab** | Asrama, hafalan Al-Qur'an, dan kajian kitab (`mod-boarding`). |
 
@@ -138,14 +143,12 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **`edutren-shared`** | Shared engines: penomoran dokumen, PDF/QR, streaming tabular, bridge approval, audit. |
 | **`mod-*`** | Crate modul opsional di `backend/crates/modules/`. |
 | **`ModuleRegistry`** | Daftar modul yang aktif per tenant. |
-| **`ClientEntitlementGuard`** | Nama konsep penjaga akses berdasarkan lisensi/entitlement klien (dokumen arsitektur); implementasinya di kode berupa `module_guard` + `load_entitlement` di `edutren-core/src/middleware.rs`. |
-| **`module_guard`** | Middleware per-router yang menolak akses bila modul tidak aktif/berlisensi dan menegakkan kunci branding mobile. |
-| **`load_entitlement`** | Fungsi yang memuat entitlement tenant (dengan cache Moka) dan pewarisan dari yayasan induk untuk `MANAGED`. |
+| **`module_guard`** | Middleware per-router (`edutren-core/src/middleware.rs`) yang menolak akses bila modul tidak aktif di ruang kerja (`MODULE_NOT_ENABLED`). Gerbang merek dan validasi Host berjalan lebih awal di ekstraktor `AuthContext`. |
+| **`load_brand_slug`** | Fungsi yang memuat `brand_slug` ruang kerja (cache Moka 60 detik, `AppState.brand_slugs`) dengan pewarisan dari Yayasan untuk lembaga `MANAGED`. |
 | **Router Publik (`/api/v1/public`)** | Router modul yang digabung di luar `module_guard` agar harvester/website bisa diakses tanpa login; tetap menyaring status `LIVE`/`PUBLISHED`. |
 | **Token Bridge Terenkripsi** | Token konektor PDDIKTI/EMIS disimpan AES-256-GCM (kunci turunan `JWT_ACCESS_SECRET`, nonce UUIDv7, hex) dan tidak pernah dikembalikan API. |
 | **Snapshot LKPS (`qa_lkps_snapshots`)** | Angka LKPS hasil hitung modul sumber beserta `source_modules`; di-upsert per akreditasi+tabel. |
 | **k6 Load Test** | Skrip `infra/loadtest/k6-smoke.js` untuk beban baca health + kanal publik dengan ambang `p(95) < 500 ms` dan error `< 1%`. |
-| **Gate RAM Lite** | `infra/scripts/ram-lite-check.ps1`: gagal bila working set `edutren-server` melebihi 350 MB. |
 | **RLS** | Row-Level Security PostgreSQL; isolasi data per tenant. |
 | **`AppError`** | Tipe galat terpusat dengan kode, referensi aturan, dan pesan. |
 | **Idempotency Key** | Header `Idempotency-Key` agar retry request tidak menggandakan efek. |
@@ -153,19 +156,24 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **sqlx Migration** | File SQL bernomor di `backend/migrations` yang dijalankan saat startup. |
 | **Outbox** | Tabel antrean event untuk pengiriman andal (mis. webhook/notifikasi). |
 | **Keyset Pagination** | Paginasi berbasis kursor (UUIDv7) sebagai pengganti `OFFSET`. |
-| **Prefix Tabel Domain** | `core_`, `edu_`, `cur_`, `hr_`, `gov_`, `fin_`, `inv_`, `pos_`, `cms_`, `lms_`. `edu_*` dipakai struktur akademik & kepesantrenan, `cur_*` untuk kurikulum/modul ajar, `fin_`/`mod_*` untuk keuangan. |
+| **Prefix Tabel Domain** | Daftar aktual di GUIDELINE §6.5: `core_` (inti, skema `public`), lalu di skema `m_<modul>`: `mod_`, `hr_` (kepegawaian), `edu_`, `cur_`, `grd_`, `rpt_`, `lms_`, `cbt_`, `bk_`, `saf_`, `ind_`, `lib_`, `pt_`, `pddikti_`, `repo_`, `jrn_`, `qa_`, `lppm_`, `cms_`. `gov_`, `fin_`, `inv_`, `pos_` tidak dipakai. |
 | **Partial Unique Index** | Index unik dengan klausa `WHERE`, dipakai menegakkan invarian bersyarat (mis. satu periode aktif per workspace, satu rombel induk per siswa per periode). |
 | **UUIDv7** | UUID berurutan waktu, dipakai sebagai primary key. |
 | **Moka** | Cache L1 in-process. |
 | **mimalloc** | Allocator yang dipakai untuk efisiensi memori. |
-| **Profil `lite` / `scale`** | Profil runtime: satu node hemat RAM atau klaster dengan Redis/object storage. |
-| **Sidecar** | Layanan pendamping opsional (mis. `pos-hardware-bridge`, `face-recognition`, `cbt-lan-node`). |
+| **Penempatan (placement)** | Baris `core_module_placements` yang menentukan runner layanan modul: `EMBEDDED`, `PROCESS`, `CONTAINER`, atau `REMOTE` (K-31). |
+| **Sidecar modul** | Layanan modul yang berjalan sebagai proses terpisah dari gateway (runner `PROCESS`, biner `edutren-mod-*` dari `crates/module-host`). |
+| **Node modul** | Server lain yang menjalankan layanan modul untuk gateway (runner `REMOTE` dengan `base_url`, K-67 butir 10, F3.07). |
+| **Paket `.pmod`** | Paket modul bertanda tangan Ed25519 yang dipasang/dicopot superadmin tanpa restart (K-26). |
+| **Tingkat kepercayaan** | `trust_tier` 0/1/2 di manifest modul yang menentukan runner dan akses data yang diizinkan (K-43). |
+| **`edutren-agent`** | Agen root (soket Unix, 7 operasi tetap) yang memasang berkas dan unit modul atas permintaan gateway. |
+| **Layanan perangkat** | Proses pendamping di `backend/services/` untuk perangkat atau jaringan lokal: `pos-hardware-bridge` (berjalan), `cbt-lan-node`, `face-recognition`, `neofeeder-bridge` (kerangka). |
 
 ## 6. Teknis Frontend
 
 | Istilah | Definisi |
 |---|---|
-| **Workspace** | Kumpulan paket Bun di `frontend/` (`apps/web`, `apps/fumadocs`, `packages/*`). |
+| **Workspace** | Kumpulan paket Bun di `frontend/` (`apps/web`, `packages/*`). |
 | **Catalog** | Fitur Bun workspaces untuk menetapkan versi bersama (`zod`, `typescript`, `varlock`). |
 | **Turbo Task** | Perintah pipeline (`build`, `check-types`, `dev`) yang dijalankan lintas paket. |
 | **Biome** | Formatter + linter pengganti ESLint/Prettier. |
@@ -178,21 +186,23 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Profil `whitelabel`** | Profil build EAS (`eas.json`) untuk aplikasi custom branding dengan `channel` sendiri. |
 | **Pabrik Mobile White-Label** | Workflow `whitelabel-mobile-factory.yml`: build Android+iOS sekali jalan dari input slug/nama/warna, tanpa cabang kode terpisah. |
 | **OTA Update** | Pembaruan bundel JavaScript tanpa rilis ulang ke store. |
-| **`apps/fumadocs`** | SPA dokumentasi (TanStack Start + Fumadocs), output nitro di `.output/`. |
+| **`edutren-docs`** | Repositori terpisah untuk situs dokumentasi (TanStack Start + Fumadocs), output statis di `.output/public`. |
 | **Standalone App** | Paket yang dipasang terpisah dari workspace (saat ini `apps/mobile`, punya `bun.lock` sendiri). |
 
 ## 7. Proses & Dokumentasi
 
 | Istilah | Definisi |
 |---|---|
-| **Task File** | Dokumen pekerjaan di `docs/` bernama `UNIXTIME_NAMA_TUGAS.md`. |
-| **Acceptance Criteria** | Daftar syarat yang harus terbukti terpenuhi agar task boleh `COMPLETED`. |
-| **Status Task** | `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`. |
-| **Prioritas Task** | `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`. |
+| **Fase (F0–F7)** | Tahap rencana menuju rilis 1.0 di `docs/implementation-plan/00-MASTER-PLAN.md`, masing-masing dengan kriteria keluar. |
+| **Tugas (`F<fase>.<nomor>`)** | Satu pekerjaan rencana di `TASKS.md`, mis. `F2.01`; punya prioritas, ukuran, dependensi, dan kriteria selesai. |
+| **Task File** | Catatan satu pekerjaan di `docs/` bernama `<UNIX_DETIK>_<NAMA_UPPER_SNAKE>.md`, menautkan tugas F yang dikerjakan. |
+| **Kriteria selesai** | Syarat terukur di blok tugas `TASKS.md` yang harus terbukti agar tugas boleh `DONE`. |
+| **Status tugas** | `TODO`, `IN_PROGRESS`, `SEBAGIAN`, `BLOCKED`, `DONE`; hanya dicatat di `PROGRESS.md`. |
+| **Prioritas tugas** | `P0` pemblokir rilis, `P1` wajib untuk 1.0, `P2` sebaiknya ada di 1.0, `P3` setelah 1.0. |
+| **Ukuran tugas** | `S` ≤ 1 sesi, `M` 2–3 sesi, `L` 4–6 sesi, `XL` > 6 sesi (dipecah sebelum dikerjakan). |
 | **Transport Feeder** | Pengiriman baris job PDDIKTI/EMIS ke endpoint feeder lewat HTTP dengan token bridge terdekripsi; hasilnya dicatat terpisah dari pre-flight (`PENDING`, `SENT`, `FAILED`, jumlah percobaan, pesan galat). |
 | **Dispatch Job** | Aksi eksplisit `POST /pddikti/jobs/{id}/dispatch` untuk menjalankan transport feeder; dipilih dibanding loop latar belakang agar hasil dapat diuji dan diaudit. |
-| **Waiver Lingkup** | Keputusan menutup fase tanpa mengerjakan butir tertentu karena butuh kredensial/pihak ketiga atau berada di luar batas backend; wajib dicatat alasannya di dokumen fase. |
-| **Bundel Offline** | `dist/edutren-installer.zip`: berisi image API+web (tar), `docker-compose.selfhosted.yml`, `install.ps1`, dan petunjuk; dipakai mesin tanpa internet/toolchain build. |
-| **Pemasang Satu Perintah** | `infra/install.ps1`: cek Podman, unduh provider Compose, buat `.env` berisi rahasia acak, muat image (bila ada) atau build, lalu tunggu API + web siap. |
+| **Pemasang biner** | `edutren-server install` (`bins/edutren-server/src/installer.rs`): menulis berkas env, unit systemd, dan konfigurasi PostgreSQL di Ubuntu/Debian (D-10, F6.01). |
+| **Compose self-hosted** | `infra/docker-compose.selfhosted.yml` dengan image dari `infra/Dockerfile.backend` dan `infra/Dockerfile.web`: jalur pemasangan Docker resmi (K-67, F6.02). |
 | **Proksi API Web** | Rute SvelteKit `/api/[...path]` yang meneruskan permintaan ke `PUBLIC_API_BASE_URL_INTERNAL`, sehingga browser memakai origin yang sama tanpa CORS. |
 | **Dynamic Feature Delivery** | Fitur Android (Play Feature Delivery) untuk mengunduh modul native saat instalasi/atas permintaan; tidak tersedia di Expo managed workflow. |

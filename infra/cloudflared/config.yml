@@ -1,10 +1,18 @@
-# Tunnel Cloudflare khusus Edutren (self-hosted). Jalankan dari akar repo:
-#   cloudflared tunnel --config infra/cloudflared/config.yml run edutren
-# Web memproksi /api/v1 ke API internal, jadi cukup satu hostname.
-tunnel: 1c752b06-4f66-44cc-bd25-35f5eb3f92bd
-credentials-file: C:\Users\njs\.cloudflared\1c752b06-4f66-44cc-bd25-35f5eb3f92bd.json
-
-ingress:
-  - hostname: edutren.raporta.web.id
-    service: http://localhost:3096
-  - service: http_status:404
+# Tunnel Cloudflare Edutren.
+#
+# Berkas `config.yml` di direktori ini sudah tidak dipakai: isinya dulu memakai
+# jalur kredensial Windows (`C:\Users\...`). Di Linux, config dan kredensial
+# dibuat oleh `infra/cloudflared/setup-linux.sh` ke `~/.cloudflared/`:
+#
+#   ~/.cloudflared/config.yml      ingress: edutren.raporta.web.id -> web :3096
+#   ~/.cloudflared/<tunnel-id>.json kredensial (0600)
+#
+# Ringkas:
+#   infra/cloudflared/setup-linux.sh --dry-run   # cek zona/akun, tanpa API tulis
+#   infra/cloudflared/setup-linux.sh             # buat tunnel + DNS + unit systemd pengguna
+#
+# Prasyarat token API: Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit,
+# Zone > Zone > Read. Berkas token: ~/.config/edutren/cloudflare-token.
+#
+# Web memproksi /api/* ke API internal (rute `src/routes/api/[...path]`), jadi
+# satu hostname cukup untuk UI dan API.

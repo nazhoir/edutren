@@ -1,4 +1,4 @@
-# T-291/T-304: satu instance per layanan modul (`edutren-module@mod-academic`).
+# Satu instance per layanan modul (`edutren-module@mod-academic`).
 # Systemd yang mengawasi restart, cgroup, dan log — bukan proses gateway.
 # Berkas drop-in per modul (batas memori/CPU dari manifest) ditulis agen ke
 # /etc/systemd/system/edutren-module@mod-<modul>.service.d/.

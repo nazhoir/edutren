@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generator potongan migrasi tenancy modul (T-204/T-224).
+"""Generator potongan migrasi tenancy modul.
 
 Pemakaian:
   python tools/analysis/gen_module_migration.py <module_id> --table <nama_tabel> [--allow-new]
@@ -7,7 +7,7 @@ Pemakaian:
 
 Keluaran: potongan SQL standar dari manifest `data.tables` — kolom scope,
 indeks keyset, `ENABLE`+`FORCE ROW LEVEL SECURITY`, dan kebijakan
-`edutren_scope_allowed`. Potongan ini lulus `db_lint.py` (T-226); `--self-test`
+`edutren_scope_allowed`. Potongan ini lulus `db_lint.py`; `--self-test`
 membuktikannya dengan parser lint yang sama.
 """
 import json
@@ -38,7 +38,7 @@ def find_module(module_id):
 
 def render(table, module_id):
     policy = f"tenant_isolation_{table}"
-    return f"""-- T-204/T-224: tenancy standar untuk `{table}` (modul `{module_id}`).
+    return f"""-- Tenancy standar untuk `{table}` (modul `{module_id}`).
 -- Isi kolom domain di antara kolom scope dan `created_at`.
 CREATE TABLE {table} (
     id UUID PRIMARY KEY,

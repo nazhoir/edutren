@@ -21,7 +21,7 @@ def owner(t):
         "cur_teaching": "teaching_modules", "cur_curricula": "academic",
         "edu_dorm": "boarding", "edu_tahfidz": "boarding", "edu_leave_permits": "boarding", "edu_health": "boarding",
         "edu_": "academic", "grd_": "academic", "rpt_": "academic",
-        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_": "student_affairs",
+        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_evote_": "evote", "saf_": "student_affairs",
         "ind_": "industry", "lib_": "library", "pt_": "higher_ed", "pddikti_": "pddikti",
         "repo_": "repository", "jrn_": "journal", "qa_": "quality_assurance", "lppm_": "lppm",
         "cms_blog": "blog", "cms_": "website",
@@ -47,14 +47,14 @@ def scan():
     dropped = set()
     for f in sorted(glob.glob(MIG + "*.sql")):
         s = open(f, encoding="utf-8").read()
-        for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
+        for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
             t = m.group(1)
             tables[t] = owner(t)
             for r in re.finditer(r"([a-z_0-9]+)\s+UUID[^,\n]*REFERENCES ([a-z_0-9]+)\s*\(", m.group(2)):
                 fks.append((t, r.group(1), r.group(2), f.split("/")[-1]))
-        for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) UUID[^;,]*REFERENCES ([a-z_0-9]+)\s*\(", s):
+        for m in re.finditer(r"ALTER TABLE (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s+ADD COLUMN(?: IF NOT EXISTS)? ([a-z_0-9]+) UUID[^;,]*REFERENCES ([a-z_0-9]+)\s*\(", s):
             fks.append((m.group(1), m.group(2), m.group(3), f.split("/")[-1]))
-        for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)\s+DROP CONSTRAINT(?: IF EXISTS)? ([a-z_0-9]+)", s, re.I):
+        for m in re.finditer(r"ALTER TABLE (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s+DROP CONSTRAINT(?: IF EXISTS)? ([a-z_0-9]+)", s, re.I):
             dropped.add((m.group(1), m.group(2)))
     if dropped:
         fks = [

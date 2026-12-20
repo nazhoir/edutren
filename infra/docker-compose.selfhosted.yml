@@ -32,14 +32,20 @@ services:
     environment:
       APP_ENV: production
       APP_MODE: all
-      APP_PROFILE: lite
       APP_PORT: "8080"
       DATABASE_URL: postgres://edutren_app:${EDUTREN_APP_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
       MIGRATION_DATABASE_URL: postgres://edutren_migrator:${EDUTREN_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      # F1.01: APP_ENV=production menolak start bila variabel di bawah kosong,
+      # memakai localhost, atau rahasia JWT < 32 byte. Lihat .env.example.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS wajib diisi (origin publik web, bukan localhost)}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL wajib diisi (URL publik https)}
+      EDUTREN_LICENSE_PUBLIC_KEY: ${EDUTREN_LICENSE_PUBLIC_KEY:?EDUTREN_LICENSE_PUBLIC_KEY wajib diisi}
+      EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY: ${EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY:?EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY wajib diisi}
+      EDUTREN_LICENSE_VERIFY_URL: ${EDUTREN_LICENSE_VERIFY_URL:-}
+      EDUTREN_LICENSE_ACTIVATE_URL: ${EDUTREN_LICENSE_ACTIVATE_URL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -56,7 +62,7 @@ services:
       PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
       PUBLIC_API_BASE_URL: http://localhost:${APP_PORT:-8080}/api/v1
       # Origin publik (dipakai adapter-node untuk cek CSRF form action).
-      ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN wajib diisi (origin publik web)}
       # Di belakang Cloudflare Tunnel: pakai header proxy, bukan host internal.
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host

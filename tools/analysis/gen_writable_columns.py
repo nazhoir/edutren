@@ -1,6 +1,7 @@
 """Bangkitkan katalog kolom aman untuk PATCH generik data master.
 
-Sumber: `CREATE TABLE` dan `ALTER TABLE ... ADD COLUMN` di migrasi (sumber kebenaran).
+Sumber: `CREATE TABLE`, `ALTER TABLE ... ADD/DROP COLUMN`, `DROP TABLE`, dan `DROP SCHEMA`
+di migrasi (sumber kebenaran), dibaca berurutan.
 `module_facts.json` tidak memuat semua tabel (mis. ppdb_*, pos_*), jadi tidak dipakai.
 
 Keluaran: backend/crates/edutren-core/src/writable_columns.rs
@@ -16,10 +17,27 @@ DENY_NAMES = {
     'status', 'state', 'stage', 'current_step', 'pin_hash', 'fingerprint_hash',
     'bridge_token_ciphertext', 'validation_token', 'qr_token', 'pdf_bytes',
     'token_version', 'password_hash', 'password',
+    # K-53 P2-2: kolom uang/kuota/saldo yang tanpa akhiran `_minor` dan dihitung
+    # handler modul. Mengubahnya lewat PATCH generik merusak invarian saldo/tagihan.
+    'budget', 'score', 'quantity', 'fine_amount', 'quota_days', 'used_days',
+    'total_sks', 'sks', 'total_weight', 'weight', 'price', 'cost', 'amount',
+    'balance', 'paid_total', 'total_paid', 'paid_amount', 'quota', 'remaining',
+    'used_quota', 'counter', 'version', 'revision', 'is_active', 'is_published',
+    'is_locked', 'is_closed', 'archived', 'void', 'voided', 'verified',
+    'published_at', 'is_default', 'is_primary', 'is_verified', 'locked',
 }
-TABLE_RE = re.compile(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?([a-z_][a-z0-9_]*)\s*\(', re.I)
-ALTER_RE = re.compile(r'ALTER TABLE\s+(?:IF EXISTS\s+)?([a-z_][a-z0-9_]*)', re.I)
+# K-53 P2-4: tabel arsip/historis yang tidak boleh punya jalur tulis generik.
+LEGACY_TABLES = {
+    # Arsip lama; sumber aktif `core_domain_bindings`.
+    'core_workspace_domains',
+}
+TABLE_RE = re.compile(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)\s*\(', re.I)
+ALTER_RE = re.compile(r'ALTER TABLE\s+(?:IF EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)', re.I)
 ADD_RE = re.compile(r'ADD COLUMN\s+(?:IF NOT EXISTS\s+)?([a-z_][a-z0-9_]*)', re.I)
+DROP_COLUMN_RE = re.compile(r'DROP COLUMN\s+(?:IF EXISTS\s+)?([a-z_][a-z0-9_]*)', re.I)
+DROP_TABLE_RE = re.compile(r'DROP TABLE\s+(?:IF EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)', re.I)
+DROP_SCHEMA_RE = re.compile(r'DROP SCHEMA\s+(?:IF EXISTS\s+)?([a-z_][a-z0-9_]*)', re.I)
+SET_SCHEMA_RE = re.compile(r'ALTER TABLE\s+(?:IF EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)\s+SET SCHEMA\s+([a-z_][a-z0-9_]*)', re.I)
 CONSTRAINT_WORDS = {
     'constraint', 'primary', 'unique', 'check', 'foreign', 'exclude', 'like',
 }
@@ -41,6 +59,12 @@ def deny(column: str) -> bool:
     if column in SYSTEM or column in DENY_NAMES:
         return True
     if column.endswith('_minor'):   # uang lewat endpoint transaksi/aksi
+        return True
+    if column.endswith(('_amount', '_score', '_quantity', '_sks', '_days', '_weight')) and column not in {
+        'entry_year', 'period',
+    }:
+        return True
+    if column.endswith('_quota'):
         return True
     if column.endswith('_hash') or column.endswith('_token'):
         return True
@@ -85,6 +109,7 @@ def columns_of(body: str):
 
 def main():
     tables = {}
+    schema_of = {}
     for path in MIGRATIONS:
         src = open(path, encoding='utf8').read()
         for match in TABLE_RE.finditer(src):
@@ -103,9 +128,23 @@ def main():
                 column = added.group(1).lower()
                 if column not in tables[name]:
                     tables[name].append(column)
+            for dropped in DROP_COLUMN_RE.finditer(statement):
+                column = dropped.group(1).lower()
+                if column in tables[name]:
+                    tables[name].remove(column)
+        for match in SET_SCHEMA_RE.finditer(src):
+            schema_of[match.group(1).lower()] = match.group(2).lower()
+        for match in DROP_TABLE_RE.finditer(src):
+            tables.pop(match.group(1).lower(), None)
+        for match in DROP_SCHEMA_RE.finditer(src):
+            schema = match.group(1).lower()
+            for name in [t for t, sch in schema_of.items() if sch == schema]:
+                tables.pop(name, None)
 
     out_tables = {}
     for name, columns in tables.items():
+        if name in LEGACY_TABLES:
+            continue
         allowed = sorted(c for c in columns if not deny(c) and re.fullmatch(r'[a-z_][a-z0-9_]*', c))
         if allowed:
             out_tables[name] = allowed

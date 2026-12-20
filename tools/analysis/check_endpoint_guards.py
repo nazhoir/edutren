@@ -3,7 +3,7 @@
 Membandingkan `tools/analysis/out/endpoints.json` (hasil `inventory.py`) dengan
 `tools/analysis/endpoint_guards.json`. Gagal bila ada endpoint tulis baru yang
 belum tercatat, endpoint yang tercatat ber-guard kehilangan guard-nya, atau
-endpoint tulis tanpa audit (T-070).
+endpoint tulis tanpa audit.
 
 Pemakaian:
   python tools/analysis/inventory.py
@@ -138,7 +138,7 @@ def main() -> int:
             problems.append(
                 f"guard hilang: {key} (baseline {expected[key]['role']}, sekarang -)"
             )
-    # T-070: setiap endpoint tulis wajib teraudit (handler atau gateway `module_guard`).
+    # Setiap endpoint tulis wajib teraudit (handler atau gateway `module_guard`).
     for key, value in current.items():
         if not value["audit"]:
             problems.append(f"endpoint tulis tanpa audit: {key}")

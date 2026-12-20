@@ -19,11 +19,27 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /employees/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /employees/{id}/assignments/{assignment_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /employees/{id}/sk/{sk_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /inventory/items/{id}/price": {
     "role": "ROLE",
     "audit": true
   },
   "PATCH /payroll/payslips/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /students/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -319,7 +335,43 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /employees/import": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/{id}/assignments": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /employees/{id}/sk": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/{id}/sk/{sk_id}/issue": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/{id}/sk/{sk_id}/revoke": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/{id}/sk/{sk_id}/supersede": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /evote/elections": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /evote/elections/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /evote/elections/{id}/voters": {
     "role": "ROLE",
     "audit": true
   },
@@ -328,30 +380,6 @@
     "audit": true
   },
   "POST /expenses/{id}/pay": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/grants": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/grants/{id}/revoke": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/peers": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/peers/{id}/revoke": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/peers/{id}/rotate": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /federation/pull": {
     "role": "ROLE",
     "audit": true
   },
@@ -464,11 +492,11 @@
     "audit": true
   },
   "POST /invoicing/parent-invoices": {
-    "role": "-",
+    "role": "ROLE",
     "audit": true
   },
   "POST /invoicing/parent-invoices/{id}/pay": {
-    "role": "-",
+    "role": "ROLE",
     "audit": true
   },
   "POST /invoicing/{id}/credit-notes": {
@@ -476,7 +504,7 @@
     "audit": true
   },
   "POST /invoicing/{id}/gateway-charge": {
-    "role": "-",
+    "role": "ROLE",
     "audit": true
   },
   "POST /invoicing/{id}/pay": {
@@ -627,7 +655,7 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /portal/student_affairs/evote/elections/{id}/ballots": {
+  "POST /portal/evote/elections/{id}/ballots": {
     "role": "ROLE",
     "audit": true
   },
@@ -637,10 +665,6 @@
   },
   "POST /pos/{id}/void": {
     "role": "ROLE",
-    "audit": true
-  },
-  "POST /public/federation/{dataset}": {
-    "role": "-",
     "audit": true
   },
   "POST /qa/accreditations": {
@@ -727,18 +751,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /student_affairs/evote/elections": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /student_affairs/evote/elections/{id}/status": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /student_affairs/evote/elections/{id}/voters": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /student_affairs/extracurriculars": {
     "role": "ROLE",
     "audit": true
@@ -760,6 +772,10 @@
     "audit": true
   },
   "POST /students/{id}/guardians": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/{id}/status": {
     "role": "ROLE",
     "audit": true
   },

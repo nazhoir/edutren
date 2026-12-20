@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generator migrasi modul dari manifest (T-204).
+"""Generator migrasi modul dari manifest.
 
 Membuat DDL dasar satu tabel modul sesuai standar dokumen 10 bagian 7: kolom
 tenant `scope_type/scope_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, kebijakan
@@ -53,7 +53,7 @@ CREATE INDEX IF NOT EXISTS {table}_scope_keyset_idx
 def generate(manifest: dict, tables: list[str]) -> str:
     header = (
         f"-- Migrasi modul {manifest['id']} versi {manifest['version']} "
-        f"(dibangkitkan dari manifest; T-204).\n"
+        f"(dibangkitkan dari manifest;).\n"
         "-- Kolom uang: tambahkan *_minor BIGINT + currency CHAR(3) bila perlu.\n"
         "-- Hanya menyentuh tabel milik modul ini.\n\n"
     )

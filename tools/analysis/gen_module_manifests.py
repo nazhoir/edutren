@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Bangkitkan `module.json` v1 tiap modul dari kode (T-215).
+"""Bangkitkan `module.json` v1 tiap modul dari kode.
 
 Sumber kebenaran: `module_facts.py` (kode Rust + migrasi + rujukan UI).
 Keluaran: `backend/crates/modules/mod-<x>/<id>.module.json` — satu paket per
 modul, di crate pemiliknya (skema v1: `docs/system-analysis/specs/`).
 
-Dependensi `requires` memakai **target** dokumen 09 bagian 9 (koreksi yang
-disetujui, lihat task file WP-3.1), bukan `ModuleCode::depends_on` saat ini;
-penyimpangan dicetak sebagai laporan supaya dapat ditinjau. Perilaku runtime
-belum berubah karena registri masih memakai konstanta sampai WP-3.2.
+Dependensi `requires` diambil dari `ModuleCode::depends_on` (kode, sumber kebenaran
+runtime; lewat `module_facts`). Usulan koreksi dokumen 09 bagian 9 berstatus
+usulan dan belum disetujui, jadi tidak dipakai di sini; `recommends` tetap dari
+tabel di bawah karena tidak ada di kode.
 
 Pemakaian:
     python tools/analysis/gen_module_manifests.py            # tulis manifest
@@ -31,8 +31,10 @@ import module_facts  # noqa: E402
 VERSION = "0.1.0"
 MIN_CORE = ">=0.1.0"
 
-#: (requires, recommends) — target dokumen 09 bagian 9. Nama modul platform
-#: yang belum ada (`notifications`, `ai`, `scheduler`) sengaja dibuang.
+#: (requires, recommends) — hanya `recommends` yang dipakai; `requires` diabaikan
+#: dan diambil dari kode. Sumber `recommends`: dokumen 09 bagian 9 (usulan, belum
+#: disetujui). Nama modul platform yang belum ada (`notifications`, `ai`,
+#: `scheduler`) sengaja dibuang.
 TARGET_DEPS: dict[str, tuple[list[str], list[str]]] = {
     "invoicing": (["students"], ["wallet", "accounting"]),
     "accounting": ([], ["invoicing", "expenses", "payroll", "pos"]),
@@ -61,6 +63,7 @@ TARGET_DEPS: dict[str, tuple[list[str], list[str]]] = {
     "teaching_modules": (["academic"], ["elearning", "cbt"]),
     "counseling": (["students", "employees"], ["student_affairs"]),
     "student_affairs": (["students"], ["employees", "sign"]),
+    "evote": (["students"], []),
     "industry": (["students"], []),
     "boarding": (["students"], ["wallet", "attendance"]),
     "courses": (["students"], []),
@@ -83,7 +86,7 @@ CATEGORY = {
 
 CONNECTORS = {"pddikti_connector"}
 
-#: Dataset berbagi antar ruang kerja (T-250). Gateway inti
+#: Dataset berbagi antar ruang kerja. Gateway inti
 #: (`edutren-core/src/sharing.rs`) hanya melayani id yang ada di sini.
 SHARING = {
     "students": [
@@ -151,6 +154,7 @@ GUARDED_ROUTES = [
     ("cbt", "mod-cbt", "cbt", False),
     ("counseling", "mod-counseling", "counseling", False),
     ("student_affairs", "mod-student-affairs", "student_affairs", False),
+    ("evote", "mod-evote", "evote", False),
     ("industry", "mod-industry", "industry", False),
     ("library", "mod-library", "library", False),
     ("boarding", "mod-boarding", "boarding", False),
@@ -170,6 +174,8 @@ PUBLIC_ROUTES = [
     ("websites", "mod-website", "website"),
     ("repository", "mod-repository", "repository"),
     ("federation", "mod-federation", "federation"),
+    ("verify", "mod-sign", "sign"),
+    ("journals", "mod-journal", "journal"),
 ]
 
 
@@ -205,12 +211,12 @@ def routes_of(module: str) -> list[dict]:
         routes.append(entry)
     return routes
 
-#: Kapabilitas yang dibutuhkan modul domain (T-245); penyedia = modul platform.
+#: Kapabilitas yang dibutuhkan modul domain; penyedia = modul platform.
 CAPABILITIES_REQUIRED = {
     "invoicing": [{"capability": "payments.gateway", "optional": True}],
 }
 
-#: Modul platform: kapabilitas yang disediakan, tanpa rute/tabel sendiri (T-245).
+#: Modul platform: kapabilitas yang disediakan, tanpa rute/tabel sendiri.
 PLATFORM_MODULES = {
     "files": (
         "Files",
@@ -387,11 +393,34 @@ HIGHER_ED_ONLY = {
     "repository",
 }
 
-#: Aturan kecocokan tambahan per modul (dokumen 08 §3.3, T-281).
+#: Aturan kecocokan tambahan per modul (dokumen 08 §3.3).
+#: K-51: modul operasional lembaga yang tidak boleh diaktifkan di ruang kerja
+#: yayasan (hanya `institution`). Modul data dasar/pengguna dan keuangan ringkas
+#: (`invoicing`, `accounting`, `approvals`, `federation`, `website`, `sign`,
+#: `letters`, `employees`, `students`, ...) tetap berlaku di kedua skala.
+INSTITUTION_ONLY = {
+    "attendance",
+    "boarding",
+    "cbt",
+    "counseling",
+    "courses",
+    "elearning",
+    "evote",
+    "student_affairs",
+    "teaching_modules",
+    "library",
+    "pos",
+    "inventory",
+    "assets",
+    "industry",
+    "id_cards",
+}
+
 APPLIES_TO = {
     # PT memakai RPS, bukan CP/ATP/RPP.
     "teaching_modules": {"categories": ["FORMAL", "PESANTREN", "NON_FORMAL"]},
     "student_affairs": {"categories": ["FORMAL", "HIGHER_ED"]},
+    "evote": {"categories": ["FORMAL", "HIGHER_ED"]},
     # Asrama dan PKL hanya relevan bila lembaga menandai kapabilitasnya.
     "boarding": {"requires_capabilities": ["boarding"]},
     "industry": {"requires_capabilities": ["vocational"]},
@@ -425,8 +454,14 @@ def applies_of(module: str, default_scopes: list[str] | None = None) -> dict:
             fit[category] = "recommended"
         else:
             fit[category] = "optional"
+    if "scopes" in spec:
+        scopes = spec["scopes"]
+    elif module in INSTITUTION_ONLY:
+        scopes = ["institution"]
+    else:
+        scopes = default_scopes or ["foundation", "institution"]
     applies: dict = {
-        "scopes": default_scopes or ["foundation", "institution"],
+        "scopes": scopes,
         "categories": categories,
         "fit": fit,
         "platforms": ["web"],
@@ -457,8 +492,91 @@ def contracts_of(module: str, requires: list[str]) -> dict:
     return contracts
 
 
+VIEW_SLUGS_TS = REPO / "frontend/apps/web/src/lib/app/viewSlugs.ts"
+
+
+def _slug_table(source: str, name: str) -> dict[str, str]:
+    """Baca objek `const NAME: Record<string, string> = {...}` dari viewSlugs.ts."""
+    import re
+
+    start = source.index(f"const {name}")
+    body = source[source.index("{", start) + 1 : source.index("\n};", start)]
+    pairs = re.findall(r'^\t"?([^":\n]+)"?:\s*"([^"]+)",', body, re.M)
+    return dict(pairs)
+
+
+def view_slugs() -> tuple[dict[str, str], dict[str, str]]:
+    """Slug URL Inggris per layar, sama dengan `viewSlug()` di web (K-52)."""
+    source = VIEW_SLUGS_TS.read_text(encoding="utf-8")
+    return _slug_table(source, "MODULE_SLUG"), _slug_table(source, "KEY_SLUG")
+
+
+def view_slug(module: str, key: str) -> str:
+    module_slug, key_slug = VIEW_SLUGS
+    return module_slug.get(f"{module}/{key}") or key_slug.get(key) or key
+
+
+VIEW_SLUGS = view_slugs()
+
+
+def ui_of(module: str, facts: dict) -> dict | None:
+    """`ui.web` dari registri UI web (K-A audit navigasi 1797561512).
+
+    Manifest menjadi sumber menu dan halaman modul; registri web tetap menjadi
+    penimpa visual (kolom, formulir). Menu pertama = beranda modul (ikon modul),
+    lalu satu entri per layar yang tidak tersembunyi. `permission` adalah kunci
+    izin manifest (`library.read`): izin kasar layar (`ACADEMIC_READ`) dipetakan
+    lewat `ACTION`; yang tidak dideklarasikan modul dilewati (API tetap menjaga).
+    """
+    config = facts.get("web_config")
+    if not config:
+        return None
+    declared = {entry["key"] for entry in permissions_of(module, facts["routes"])}
+    # Layar lintas modul (mis. tabel milik modul lain) tidak menyebut entitas:
+    # gateway hanya menerima entitas yang memang tabel modul ini.
+    owned = {table["name"] for table in facts["tables"]}
+
+    def permission_key(coarse: list[str]) -> str | None:
+        for code in coarse:
+            variant = "".join(part.capitalize() for part in code.lower().split("_"))
+            action = ACTION.get(variant, (None, None))[0]
+            if action and f"{module}.{action}" in declared:
+                return f"{module}.{action}"
+        return None
+
+    base = f"/modules/{module}"
+    home: dict = {"id": "home", "label": {"id": config["title"]}, "route": base, "order": 0}
+    if config.get("icon"):
+        home["icon"] = config["icon"]
+    menu = [home]
+    pages = []
+    for index, view in enumerate(config["views"], start=1):
+        route = f"{base}/{view_slug(module, view['key'])}"
+        page: dict = {"id": view["key"], "type": "list", "route": route}
+        if view.get("table") in owned:
+            page["entity"] = view["table"]
+        if permission := permission_key(view.get("read") or []):
+            page["permission"] = permission
+        pages.append(page)
+        if view.get("hidden"):
+            continue
+        item: dict = {
+            "id": view["key"],
+            "label": {"id": view.get("label") or view["key"]},
+            "route": route,
+            "order": index,
+        }
+        if permission := permission_key(view.get("read") or []):
+            item["permission"] = permission
+        menu.append(item)
+    return {"web": {"menu": menu, "pages": pages}}
+
+
 def manifest_of(module: str, facts: dict) -> dict:
-    requires, recommends = TARGET_DEPS.get(module, (facts["depends_on"], []))
+    requires = facts["depends_on"]
+    # Modul yang sudah diwajibkan kode tidak dicantumkan lagi sebagai rekomendasi.
+    _, recommends_all = TARGET_DEPS.get(module, ([], []))
+    recommends = [r for r in recommends_all if r not in requires]
     tables = sorted(facts["tables"], key=lambda t: t["name"])
     if not tables:
         raise SystemExit(f"modul {module} tanpa tabel")
@@ -518,7 +636,7 @@ def manifest_of(module: str, facts: dict) -> dict:
         "publisher": "edutren",
         "trust_tier": 0,
         "category": CATEGORY[facts["category"]],
-        # Matriks kecocokan dokumen 08 §3.3 (T-281): kategori, jenis, kapabilitas.
+        # Matriks kecocokan dokumen 08 §3.3: kategori, jenis, kapabilitas.
         "applies_to": applies_of(module),
         "dependencies": dependencies,
         "runtime": {
@@ -534,12 +652,13 @@ def manifest_of(module: str, facts: dict) -> dict:
         **({"sharing": {"datasets": SHARING[module]}} if module in SHARING else {}),
         "contracts": contracts_of(module, requires),
         "permissions": permissions_of(module, facts["routes"]),
+        **({"ui": ui} if (ui := ui_of(module, facts)) else {}),
         "license": {"plan": "free"},
     }
 
 
 def platform_manifest(module: str, name: str, summary: str, provides: list[str]) -> dict:
-    """Modul platform: hanya menyediakan kapabilitas, tanpa rute/tabel (T-245)."""
+    """Modul platform: hanya menyediakan kapabilitas, tanpa rute/tabel."""
     return {
         "$schema": "https://edutren.id/schemas/module-manifest/1.json",
         "manifest_version": 1,
@@ -584,18 +703,6 @@ def api_prefix(facts: dict) -> str:
     staff = [p for p in facts["prefixes"] if not p.startswith(("/portal/", "/public"))]
     chosen = (staff or facts["prefixes"])[0].lstrip("/")
     return chosen or facts["code"]
-
-
-def dependency_report(facts_by_module: dict) -> list[str]:
-    lines = []
-    for module, facts in sorted(facts_by_module.items()):
-        requires, _ = TARGET_DEPS.get(module, (facts["depends_on"], []))
-        if sorted(requires) != sorted(facts["depends_on"]):
-            lines.append(
-                f"{module}: saat ini {', '.join(sorted(facts['depends_on'])) or '-'} "
-                f"-> target {', '.join(sorted(requires)) or '-'}"
-            )
-    return lines
 
 
 def self_check(manifests: dict) -> None:
@@ -650,7 +757,7 @@ def main(argv: list[str]) -> int:
         path = crate_dir(module, facts_by_module[module]) / f"{module}.module.json"
         written, stale = emit(path, manifest, check, written, stale)
 
-    # T-245: modul platform tanpa crate sendiri; manifest ditulis di samping inti.
+    # Modul platform tanpa crate sendiri; manifest ditulis di samping inti.
     platform = {
         module: platform_manifest(module, *values)
         for module, values in PLATFORM_MODULES.items()
@@ -666,14 +773,10 @@ def main(argv: list[str]) -> int:
     ]
     written, stale = emit(MERGED_MANIFESTS, merged, check, written, stale)
 
-    report = dependency_report(facts_by_module)
     print(
         f"manifest: {len(manifests)} + platform: {len(platform)}; "
         f"ditulis: {written}; basi: {stale}"
     )
-    print(f"koreksi dependensi (dokumen 09 bagian 9): {len(report)}")
-    for line in report:
-        print(f"  {line}")
     if check and stale:
         return 1
     return 0

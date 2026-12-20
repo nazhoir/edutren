@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gerbang T-022: query berbasis ID pada tabel ber-scope wajib punya predikat scope.
+"""Gerbang: query berbasis ID pada tabel ber-scope wajib punya predikat scope.
 
 Tabel ber-scope adalah tabel yang punya kolom `scope_type` dan `scope_id`
 (dibaca dari `backend/migrations/*.sql`). Query SELECT/UPDATE/DELETE yang
@@ -30,7 +30,7 @@ def scoped_tables() -> set[str]:
     tables: set[str] = set()
     for f in (BACKEND / "migrations").glob("*.sql"):
         text = f.read_text(encoding="utf-8")
-        for m in re.finditer(r"CREATE TABLE (\w+)\s*\((.*?)\n\);", text, re.S | re.I):
+        for m in re.finditer(r"CREATE TABLE (?:[a-z_0-9]+\.)?(\w+)\s*\((.*?)\n\);", text, re.S | re.I):
             name, body = m.group(1), m.group(2)
             if re.search(r"\bscope_type\b", body) and re.search(r"\bscope_id\b", body):
                 tables.add(name)
@@ -51,6 +51,11 @@ def findings(tables: set[str]) -> list[dict]:
             if not (used & tables):
                 continue
             if "scope_type" in sql or "scope_id" in sql:
+                continue
+            # Pengecualian beralasan: komentar `scope-lint: allow — <alasan>` dalam 3 baris
+            # sebelum literal (mis. verifikasi publik lintas tenant di transaksi sistem).
+            before = text[: m.start()].split("\n")[-4:]
+            if any("scope-lint: allow" in ln for ln in before):
                 continue
             out.append(
                 {
@@ -88,7 +93,7 @@ def main() -> int:
     if args.update:
         data = {
             "note": (
-                "Temuan T-022 yang belum diberi predikat scope. Angka per berkas "
+                "Temuan yang belum diberi predikat scope. Angka per berkas "
                 "hanya boleh turun; gerbang gagal bila bertambah."
             ),
             "tables_scanned": len(tables),

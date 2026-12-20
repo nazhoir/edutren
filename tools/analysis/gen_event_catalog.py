@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Katalog event dibangkitkan dari manifest modul (T-203).
+"""Katalog event dibangkitkan dari manifest modul.
 
 Konvensi nama: `<modul>.<entitas>.<kejadian>.v<n>`. Penerbit dideklarasikan di
 `contracts.events_published`, konsumen di `contracts.events_consumed`.

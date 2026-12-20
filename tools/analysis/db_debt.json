@@ -51,6 +51,7 @@
     "elearning->students: lms_enrollments.student_id",
     "elearning->students: lms_submissions.student_id",
     "employees->letters: mod_employees.sk_letter_id",
+    "evote->students: saf_evote_voter_roll.student_id",
     "expenses->approvals: mod_expense_claims.approval_id",
     "expenses->employees: mod_expense_claims.employee_id",
     "higher_ed->academic: pt_academic_leaves.period_id",
@@ -77,7 +78,6 @@
     "recruitment->employees: mod_applicants.converted_employee_id",
     "student_affairs->employees: saf_extracurriculars.coach_employee_id",
     "student_affairs->students: saf_discipline_points.student_id",
-    "student_affairs->students: saf_evote_voter_roll.student_id",
     "student_affairs->students: saf_warning_letters.student_id",
     "students->academic: stu_transfers.to_group_id",
     "teaching_modules->academic: cur_teaching_modules.schedule_id",
@@ -87,30 +87,16 @@
     "time_off->employees: mod_substitute_triggers.employee_id",
     "time_off->employees: mod_time_off_balances.employee_id"
   ],
-  "cross_sql": [
-    "invoicing: mod_wallet_transactions",
-    "invoicing: mod_wallets"
-  ],
-  "rls_missing": [
-    "core_context_memberships",
-    "core_mobile_brand_configs",
-    "core_workspace_domains",
-    "core_workspace_entitlements",
-    "core_workspace_modules"
-  ],
+  "cross_sql": [],
+  "rls_missing": [],
   "rls_no_force": [],
-  "rls_no_policy": [
-    "core_context_memberships",
-    "core_mobile_brand_configs",
-    "core_workspace_domains",
-    "core_workspace_entitlements",
-    "core_workspace_modules"
-  ],
+  "rls_no_policy": [],
   "money_float": [],
   "mixed_migrations": [
     "20261203000001_fase1_modules.sql",
     "20261204000001_fase2_modules.sql",
     "20261205000001_fase3_modules.sql",
+    "20261209000080_fase4_student_affairs.sql",
     "20261209000120_fase5_website_blog.sql",
     "20261210000014_billing_integrity.sql"
   ]

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# T-294 (WP-4.1): benchmark runtime Edutren.
+#: benchmark runtime Edutren.
 # Mengukur RSS, koneksi DB, waktu mulai, dan latensi untuk satu varian runtime.
 # Jalankan di host Linux target (Ubuntu 24.04 / Debian 13) sebagai root:
 #   infra/loadtest/bench-runtime.sh embedded
 #   infra/loadtest/bench-runtime.sh units
-#   infra/loadtest/bench-runtime.sh unit-group UNIT=edutren-module@keuangan.service
+#   infra/loadtest/bench-runtime.sh unit-group UNIT=edutren-module@keuangan.service,edutren-module@akademik.service
 #   infra/loadtest/bench-runtime.sh container CONTAINER=edutren
 # Hasil: infra/loadtest/bench-<varian>.json (+ .k6.json bila k6 terpasang).
 set -euo pipefail
@@ -17,6 +17,11 @@ CONTAINER=${CONTAINER:-edutren}
 READY_TIMEOUT_S=${READY_TIMEOUT_S:-120}
 OUT=${OUT:-infra/loadtest/bench-${VARIANT}.json}
 GATEWAY_UNIT=${GATEWAY_UNIT:-edutren.service}
+# Perintah systemd dan psql bisa ditukar: pengukuran tanpa root memakai
+# `SYSTEMCTL="systemctl --user"` dan `PSQL="podman exec -i edutren-db psql -U edutren"`
+# (host tanpa paket postgresql-client). Default: unit/psql sistem.
+SC=(${SYSTEMCTL:-systemctl})
+PSQL_ARGS=(${PSQL:-psql})
 
 for kv in "$@"; do
   case "$kv" in
@@ -31,7 +36,7 @@ if [[ -z ${DATABASE_URL:-} ]]; then
   exit 2
 fi
 
-unit_cgroup() { systemctl show -p ControlGroup --value "$1"; }
+unit_cgroup() { "${SC[@]}" show -p ControlGroup --value "$1"; }
 
 # RSS seluruh proses dalam cgroup unit (cgroup v2).
 unit_rss_mib() {
@@ -50,11 +55,17 @@ case "$VARIANT" in
     TARGETS=("unit:$GATEWAY_UNIT")
     ;;
   units)
-    mapfile -t module_units < <(systemctl list-units --type=service --state=running 'edutren-module@*.service' --no-legend | awk '{print $1}')
+    mapfile -t module_units < <("${SC[@]}" list-units --type=service --state=running 'edutren-module@*.service' --no-legend | awk '{print $1}')
     TARGETS=("unit:$GATEWAY_UNIT" "${module_units[@]/#/unit:}")
     ;;
   unit-group)
-    TARGETS=("unit:$GATEWAY_UNIT" "unit:$UNIT")
+    # UNIT boleh berisi beberapa unit gabungan dipisah koma; semuanya harus
+    # ikut dijumlahkan agar RSS tidak undercount.
+    IFS=',' read -r -a GROUP_UNITS <<< "$UNIT"
+    TARGETS=("unit:$GATEWAY_UNIT")
+    for group_unit in "${GROUP_UNITS[@]}"; do
+      TARGETS+=("unit:$group_unit")
+    done
     ;;
   container)
     TARGETS=("container:$CONTAINER")
@@ -68,7 +79,7 @@ esac
 restart_all() {
   for t in "${TARGETS[@]}"; do
     case "$t" in
-      unit:*) systemctl restart "${t#unit:}" ;;
+      unit:*) "${SC[@]}" restart "${t#unit:}" ;;
       container:*) podman restart "${t#container:}" >/dev/null ;;
     esac
   done
@@ -100,7 +111,7 @@ for t in "${TARGETS[@]}"; do
   esac
 done
 
-db_conns=$(psql "$DATABASE_URL" -tAc \
+db_conns=$("${PSQL_ARGS[@]}" "$DATABASE_URL" -tAc \
   "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename LIKE 'edutren%'")
 
 k6_out=""
@@ -115,14 +126,14 @@ cat > "$OUT" <<JSON
 {
   "variant": "$VARIANT",
   "measured_at": "$(date -Is)",
-  "targets": $(printf '%s\n' "${TARGETS[@]}" | sed 's/.*/"&"/' | paste -sd, -),
+  "targets": [$(printf '%s\n' "${TARGETS[@]}" | sed 's/.*/"&"/' | paste -sd, -)],
   "startup_ms": $start_ms,
   "rss_mib": $rss,
   "db_connections": $db_conns,
   "http_p95_ms": $p95,
   "kernel": "$(uname -r)",
   "distro": "$(source /etc/os-release && echo "$PRETTY_NAME")",
-  "systemd": "$(systemctl --version | head -1)",
+  "systemd": "$("${SC[@]}" --version | head -1)",
   "podman": "$(podman --version 2>/dev/null || echo 'tidak ada')",
   "k6_summary": "${k6_out:-tidak ada}"
 }

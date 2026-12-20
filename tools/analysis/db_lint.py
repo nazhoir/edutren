@@ -5,7 +5,7 @@ Pemakaian:
   python tools/analysis/db_lint.py            # periksa terhadap db_debt.json (CI)
   python tools/analysis/db_lint.py --write    # tulis ulang daftar beku (hanya setelah ditinjau)
 
-Pemeriksaan (T-226, T-224):
+Pemeriksaan:
   1. Tabel tanpa pemilik (prefiks tak dikenal) di migrasi.
   2. Tabel ber-tenant (`scope_type`/`scope_id`) tanpa RLS, tabel ber-RLS tanpa
      FORCE, dan tabel ber-RLS tanpa kebijakan `edutren_scope_allowed`.
@@ -63,24 +63,30 @@ def tenancy_facts(sources):
         policy |= file_policy
         if "FORCE ROW LEVEL SECURITY" in s and "EXECUTE format" in s:
             forced |= enabled
+        # Tabel yang dihapus migrasi berikutnya tidak lagi berutang RLS.
+        dropped = set(re.findall(r"DROP TABLE(?: IF EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)", s, re.I))
+        scoped -= dropped
+        enabled -= dropped
+        forced -= dropped
+        policy -= dropped
     return scoped, enabled, forced, policy
 
 
 def file_tenancy(s):
     scoped, enabled, forced, policy = set(), set(), set(), set()
-    for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
+    for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
         if SCOPE.search(m.group(2)):
             scoped.add(m.group(1))
-    for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)[^;]*ENABLE ROW LEVEL SECURITY", s, re.I):
+    for m in re.finditer(r"ALTER TABLE (?:[a-z_0-9]+\.)?([a-z_0-9]+)[^;]*ENABLE ROW LEVEL SECURITY", s, re.I):
         enabled.add(m.group(1))
-    for m in re.finditer(r"ALTER TABLE ([a-z_0-9]+)[^;]*FORCE ROW LEVEL SECURITY", s, re.I):
+    for m in re.finditer(r"ALTER TABLE (?:[a-z_0-9]+\.)?([a-z_0-9]+)[^;]*FORCE ROW LEVEL SECURITY", s, re.I):
         forced.add(m.group(1))
     for m in re.finditer(r"FOREACH\s+table_name\s+IN\s+ARRAY\s+ARRAY\s*\[(.*?)\](.*?)END LOOP", s, re.S | re.I):
         names = set(re.findall(r"'([a-z_0-9]+)'", m.group(1)))
         enabled |= names
         if re.search(r"CREATE POLICY[^;]*edutren_scope_allowed", m.group(2), re.I | re.S):
             policy |= names
-    for m in re.finditer(r"CREATE POLICY\s+\S+\s+ON\s+([a-z_0-9]+)(.*?);", s, re.S | re.I):
+    for m in re.finditer(r"CREATE POLICY\s+\S+\s+ON\s+(?:[a-z_0-9]+\.)?([a-z_0-9]+)(.*?);", s, re.S | re.I):
         if "edutren_scope_allowed" in m.group(2):
             policy.add(m.group(1))
     return scoped, enabled, forced, policy
@@ -94,7 +100,7 @@ def migration_facts():
     for f in sorted((REPO / "backend" / "migrations").glob("*.sql")):
         s = f.read_text(encoding="utf-8")
         texts.append(s)
-        for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? ([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
+        for m in re.finditer(r"CREATE TABLE(?: IF NOT EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)\s*\((.*?)\n\)(?:\s*PARTITION[^;]*)?;", s, re.S):
             created_by[f.name].add(owner(m.group(1)))
             for line in m.group(2).splitlines():
                 if FLOAT.search(line) and MONEY.search(line):

@@ -718,11 +718,15 @@ pub async fn list_periods(
 
     let (scope_type, scope_id, foundation_id) = setup::basic_read_scopes(&auth)?;
     let limit = page.clamped_limit();
+    // The keyset cursor row is read with the same scope filter as the page itself.
     let rows = sqlx::query_as::<_, PeriodRow>(&format!(
         "SELECT {PERIOD_COLUMNS} FROM m_academic.edu_academic_periods
          WHERE {}
            AND ($4::uuid IS NULL OR (starts_on, id) < (
-                SELECT starts_on, id FROM m_academic.edu_academic_periods WHERE id = $4))
+                SELECT starts_on, id FROM m_academic.edu_academic_periods
+                 WHERE id = $4
+                   AND ((scope_type = $1 AND scope_id = $2)
+                        OR ($3::uuid IS NOT NULL AND scope_type = 'FOUNDATION' AND scope_id = $3))))
          ORDER BY starts_on DESC, id DESC LIMIT $5",
         setup::INHERITED_SCOPE_FILTER
     ))
@@ -1823,7 +1827,11 @@ pub async fn leave_group(
     auth: AuthContext,
     Path((group_id, student_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    // Removing a student from a study group is a write: same guard and tenant
+    // transaction as `join_group` (any signed-in user could remove members before).
+    require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let deleted = sqlx::query(
         r#"
         DELETE FROM m_academic.edu_study_group_memberships
@@ -1834,7 +1842,7 @@ pub async fn leave_group(
     .bind(student_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if deleted.rows_affected() == 0 {
         return Err(AppError::not_found(
@@ -1842,6 +1850,7 @@ pub async fn leave_group(
             "Siswa tidak terdaftar pada rombel ini.",
         ));
     }
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "removed": true }),
     )))

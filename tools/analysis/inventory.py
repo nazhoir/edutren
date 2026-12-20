@@ -64,7 +64,9 @@ def scan_file(f, crate, prefix_fn, crate_bodies=None):
     for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> (?:\w+::)*Router<AppState> \{(.*?)\n\}", text, re.S):
         rname, rb = rm.group(1), rm.group(2)
         prefix = prefix_fn(rname)
-        for r in re.finditer(r'\.route\(\s*"([^"]+)",\s*((?:[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', rb, re.S):
+        # Metode boleh ditulis dengan jalur penuh (`axum::routing::patch(handler)`);
+        # tanpa ini rute seperti itu tidak masuk inventaris dan lolos gerbang guard/audit.
+        for r in re.finditer(r'\.route\(\s*"([^"]+)",\s*((?:(?:axum::routing::)?[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', rb, re.S):
             for mm in re.finditer(r"(get|post|put|patch|delete)\(([a-z_:]+)\)", r.group(2)):
                 meth, h = mm.group(1).upper(), mm.group(2).split("::")[-1]
                 b = crate_bodies.get(h, "") if crate_bodies is not None else (body(h) if h in fns else "")

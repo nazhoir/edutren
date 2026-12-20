@@ -3,11 +3,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /academic/study-groups/{id}/members/{student_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /api/v1/rows/{module}/{table}/{id}": {
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /courses/programs/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /students/{id}/guardians": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /academic/periods/{id}": {
     "role": "ROLE",
     "audit": true
   },

@@ -501,6 +501,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "spouse_name",
         ],
     ),
+    (
+        "core_private_files",
+        &[
+            "file_name",
+            "mime_type",
+            "purpose",
+            "sha256",
+            "size_bytes",
+            "storage_key",
+        ],
+    ),
     ("core_push_tokens", &["platform", "token", "user_id"]),
     ("core_refresh_tokens", &["user_id"]),
     (
@@ -527,6 +538,15 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "max_attempts",
             "module_code",
             "name",
+        ],
+    ),
+    (
+        "core_security_settings",
+        &[
+            "lockout_minutes",
+            "login_max_failures_account",
+            "login_max_failures_ip",
+            "password_min_length",
         ],
     ),
     (

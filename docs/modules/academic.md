@@ -465,7 +465,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | POST | `/academic/study-groups` | `create_study_group` | staff | AcademicWrite | CreateStudyGroupRequest | `StudyGroupRow` | gateway | — |
 | GET | `/academic/study-groups/{id}/members` | `list_members` | staff | AcademicRead | KeysetQuery | halaman `MemberRow` | — | — |
 | POST | `/academic/study-groups/{id}/members` | `join_group` | staff | AcademicWrite | JoinGroupRequest | `MemberRow` | gateway | — |
-| DELETE | `/academic/study-groups/{id}/members/{student_id}` | `leave_group` | staff | terautentikasi (tanpa izin khusus) | — | `Value` | gateway | — |
+| DELETE | `/academic/study-groups/{id}/members/{student_id}` | `leave_group` | staff | AcademicWrite | — | `Value` | gateway | — |
 | GET | `/academic/schedules` | `list_schedules` | staff | AcademicRead | ScheduleFilter | halaman `ScheduleRow` | — | — |
 | POST | `/academic/schedules` | `create_schedule` | staff | AcademicWrite | CreateScheduleRequest | `ScheduleRow` | gateway | — |
 | POST | `/academic/schedules/{id}/substitutions` | `create_substitution` | staff | AcademicWrite | CreateSubstitutionRequest | `SubstitutionRow` | gateway | — |

@@ -243,6 +243,42 @@ pub fn activation_client() -> Result<reqwest::Client, AppError> {
 /// Tanpa kunci publik atau tanpa URL aktivasi, pemeriksaan dilewati (mode
 /// luring). Bila console tidak dapat dihubungi, pembuatan ruang kerja ditolak
 /// dengan 503 agar token tidak sempat dipakai tanpa ikatan IP.
+/// Body `POST /v1/licenses/activate` sesuai kontrak console: `token`, `installation_id`,
+/// `domain` (host dari `PUBLIC_APP_URL`), dan `app_version`. `installation_id` wajib;
+/// tanpa itu aktivasi ditolak (fail closed).
+pub fn activation_payload(
+    token: &str,
+    installation_id: Option<&str>,
+    public_app_url: Option<&str>,
+) -> Result<serde_json::Value, AppError> {
+    let installation_id = installation_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            AppError::service_unavailable(
+                "LICENSE_INSTALLATION_ID_MISSING",
+                "EDUTREN_INSTALLATION_ID wajib diisi untuk mengaktifkan lisensi.",
+            )
+        })?;
+    let domain = public_app_url
+        .map(host_of_url)
+        .filter(|host| !host.is_empty());
+    Ok(serde_json::json!({
+        "token": token,
+        "installation_id": installation_id,
+        "domain": domain,
+        "app_version": env!("CARGO_PKG_VERSION"),
+    }))
+}
+
+fn host_of_url(raw: &str) -> String {
+    raw.trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
 pub async fn claim_activation(
     client: &reqwest::Client,
     config: &crate::config::AppConfig,
@@ -264,11 +300,11 @@ pub async fn claim_activation(
         });
     };
 
-    let payload = serde_json::json!({
-        "token": token,
-        "server_ip": server_ip(config).map(|ip| ip.to_string()),
-        "hostname": hostname(),
-    });
+    let payload = activation_payload(
+        token,
+        config.license_installation_id.as_deref(),
+        config.public_app_url.as_deref(),
+    )?;
     let response = client
         .post(&url)
         .json(&payload)
@@ -911,5 +947,39 @@ mod tests {
         assert!(
             matches!(revoked, Err(AppError::Forbidden { code, .. }) if code == "LICENSE_REVOKED")
         );
+    }
+}
+
+#[cfg(test)]
+mod activation_contract_tests {
+    use super::activation_payload;
+
+    #[test]
+    fn body_mengikuti_kontrak_console() {
+        let body = activation_payload(
+            "tok",
+            Some(" inst-dev-laptop01 "),
+            Some("https://Sekolah.Contoh.id/"),
+        )
+        .unwrap();
+        assert_eq!(body["token"], "tok");
+        assert_eq!(body["installation_id"], "inst-dev-laptop01");
+        assert_eq!(body["domain"], "sekolah.contoh.id");
+        assert_eq!(body["app_version"], env!("CARGO_PKG_VERSION"));
+        assert!(body.get("server_ip").is_none(), "kolom lama tidak dikirim");
+    }
+
+    #[test]
+    fn installation_id_kosong_ditolak() {
+        for raw in [None, Some(""), Some("   ")] {
+            let err = activation_payload("tok", raw, None).unwrap_err();
+            assert!(err.to_string().contains("EDUTREN_INSTALLATION_ID"), "{err}");
+        }
+    }
+
+    #[test]
+    fn domain_kosong_dikirim_sebagai_null() {
+        let body = activation_payload("tok", Some("x"), None).unwrap();
+        assert!(body["domain"].is_null());
     }
 }

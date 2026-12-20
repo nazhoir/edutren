@@ -35,3 +35,13 @@ Pertanyaan yang perlu dijawab:
 4. Protokol aktivasi: platform mengirim `ActivationRequest` ke `EDUTREN_LICENSE_ACTIVATE_URL`, sedangkan console memakai `installation_id` dan `token_stale`/`bound_to_other_installation`. Perlu disepakati kontraknya.
 
 Setelah keempat hal ini diputuskan, verifier dihubungkan ke `verify_offline`, `K-46` di DECISIONS.md diperbarui, dan kontrak diuji dengan `infra/license-contract-test.sh`.
+
+## Kontrak aktivasi (2026-12-21T05:40:00+07:00)
+Dari contoh pemilik: `POST /v1/licenses/activate` dengan body `{token, installation_id, domain, app_version}`; token development menjawab `environment: development`.
+- Platform sebelumnya mengirim `{token, server_ip, hostname}`. Sekarang mengirim `{token, installation_id, domain, app_version}` (`activation_payload` di `license.rs`).
+- `installation_id` diambil dari `EDUTREN_INSTALLATION_ID` (baru, di `config.rs`). Wajib saat aktivasi diaktifkan; kosong = galat `LICENSE_INSTALLATION_ID_MISSING` (fail closed). Operator menetapkan nilai ini sekali per instalasi.
+- `domain` = host dari `PUBLIC_APP_URL`. `app_version` = versi crate.
+- Uji: `infra/dev-rust.sh cargo test -p edutren-core activation_contract`: 3/3 lulus. `cargo test -p edutren-core`: 183 lulus, 0 gagal. `cargo clippy -p edutren-core --all-targets -D warnings`: exit 0. `cargo test -p edutren-authz-tests --no-run`: kompilasi OK (literal `AppConfig` diperbarui).
+- Respons: platform membaca `data.status` (console: `active`) dan `bound_ip` opsional. Galat `{error:{code,message}}` sudah sesuai.
+
+Belum: verifier PASETO belum dihubungkan ke `verify_offline` (lihat daftar keputusan di atas). Token console tetap ditolak saat membuat ruang kerja sampai klaim (`org_name`, `org_type`, `limits`, `env`) diputuskan.

@@ -142,6 +142,11 @@ pub struct AppConfig {
     /// `license_verify_url` dengan mengganti akhiran `/verify` menjadi
     /// `/activate`; bila keduanya kosong, ikatan IP tidak ditegakkan.
     pub license_activate_url: Option<String>,
+    /// Identitas instalasi yang stabil untuk aktivasi lisensi (`installation_id` console).
+    /// Wajib saat aktivasi diaktifkan; tanpa ini aktivasi ditolak (fail closed).
+    pub license_installation_id: Option<String>,
+    /// `PUBLIC_APP_URL` untuk `domain` aktivasi (host saja).
+    pub public_app_url: Option<String>,
     /// IP server yang dikirim saat aktivasi. Kosong = deteksi alamat
     /// keluar otomatis, atau IP yang terlihat oleh console.
     pub license_server_ip: Option<String>,
@@ -317,6 +322,8 @@ impl AppConfig {
             .unwrap_or_else(|| crate::license::DEFAULT_ISSUER.to_string());
         let license_verify_url = optional_env("EDUTREN_LICENSE_VERIFY_URL");
         let license_activate_url = optional_env("EDUTREN_LICENSE_ACTIVATE_URL");
+        let license_installation_id = optional_env("EDUTREN_INSTALLATION_ID");
+        let public_app_url = optional_env("PUBLIC_APP_URL");
         let license_server_ip = optional_env("EDUTREN_LICENSE_SERVER_IP");
         let license_grace_days = env::var("EDUTREN_LICENSE_GRACE_DAYS")
             .ok()
@@ -384,6 +391,8 @@ impl AppConfig {
             license_issuer,
             license_verify_url,
             license_activate_url,
+            license_installation_id,
+            public_app_url,
             license_server_ip,
             license_grace_days,
         })

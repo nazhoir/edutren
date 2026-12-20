@@ -89,6 +89,8 @@ fn test_state() -> AppState {
             license_issuer: "edutren-console".to_string(),
             license_verify_url: None,
             license_activate_url: None,
+            license_installation_id: None,
+            public_app_url: None,
             license_server_ip: None,
             license_grace_days: 30,
         },

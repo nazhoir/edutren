@@ -138,7 +138,7 @@ Status; aksi Ubah, Lihat peserta.
 | A-06 | Terbitkan sertifikat | `Approve` | ya: nomor & peserta | `POST /courses/certificates` | Ada |
 | A-07 | Ubah program/angkatan/pendaftaran | `AcademicWrite` | — | `PATCH /api/v1/rows/courses/<tabel>/{id}` | Ada (jalur generik) |
 | A-08 | Hapus draf | `AcademicWrite` | ya | `DELETE /api/v1/rows/courses/<tabel>/{id}` | Ada (jalur generik, ditolak bila dirujuk) |
-| A-09 | Cabut sertifikat | `Approve` | ya + alasan | target `POST /courses/certificates/{id}/revoke` | Belum |
+| A-09 | Cabut sertifikat | `Approve` | ya + alasan | target, belum ada di kode: `POST /courses/certificates/{id}/revoke` | Belum |
 | A-10 | Portal peserta | `PortalSelf` | — | `GET /portal/courses/assessments` | Ada |
 
 ## 8. Operasi Massal
@@ -202,6 +202,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | G-03 | Tidak ada impor/ekspor dan sertifikat massal. | Pendaftaran manual. | P2 | — |
 | G-04 | Unit tidak divalidasi terhadap program angkatan peserta. | Nilai bisa tercatat di unit program lain. | P2 | — |
 | G-05 | Belum ada tagihan biaya program. | Biaya ditagih manual lewat `invoicing`. | P2 | — |
+| G-06 | `DELETE /courses/programs/{id}` menghapus program secara fisik. Ditutup: program yang masih punya batch ditolak `COURSE_PROGRAM_HAS_BATCHES` (409), id di luar ruang kerja `COURSE_PROGRAM_NOT_FOUND` (404). Audit tidak perlu ditambah karena `module_guard` sudah mencatat setiap DELETE modul. | Sebelumnya galat FK jatuh ke 500 dan id tak dikenal tercatat sukses. | P1 | selesai (uji `courses_program_delete`) |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -224,7 +225,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | Peran terkait | — |
 | UI web generik `/modules/courses` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 11 / 10 |
+| Jumlah endpoint / tabel | 12 / 10 |
 
 ### A.2 Endpoint
 
@@ -232,15 +233,16 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 |---|---|---|---|---|---|---|---|---|
 | GET | `/courses/programs` | `list_programs` | staff | AcademicRead | — | daftar `ProgramRow` | — | — |
 | POST | `/courses/programs` | `create_program` | staff | AcademicWrite | CreateProgramRequest | `ProgramRow` | gateway | — |
+| DELETE | `/courses/programs/{id}` | `delete_program` | staff | AcademicWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/courses/batches` | `list_batches` | staff | AcademicRead | — | daftar `BatchRow` | — | — |
 | POST | `/courses/batches` | `create_batch` | staff | AcademicWrite | CreateBatchRequest | `BatchRow` | gateway | — |
-| GET | `/courses/enrollments` | `list_enrollments` | staff | AcademicRead | — | daftar `EnrollmentRow` | — | — |
+| GET | `/courses/enrollments` | `list_enrollments` | staff | AcademicRead | KeysetQuery | halaman `EnrollmentRow` | — | — |
 | POST | `/courses/enrollments` | `create_enrollment` | staff | AcademicWrite | CreateEnrollmentRequest | `EnrollmentRow` | gateway | — |
-| GET | `/courses/certificates` | `list_certificates` | staff | AcademicRead | — | daftar `CertificateRow` | — | — |
+| GET | `/courses/certificates` | `list_certificates` | staff | AcademicRead | KeysetQuery | halaman `CertificateRow` | — | — |
 | POST | `/courses/certificates` | `issue_certificate` | staff | Approve | IssueCertificateRequest | `CertificateRow` | gateway | — |
-| GET | `/courses/assessments` | `list_assessments` | staff | AcademicRead | — | daftar `AssessmentRow` | — | — |
+| GET | `/courses/assessments` | `list_assessments` | staff | AcademicRead | KeysetQuery | halaman `AssessmentRow` | — | — |
 | POST | `/courses/assessments` | `record_assessment` | staff | AcademicWrite | RecordAssessmentRequest | `Value` | gateway | — |
-| GET | `/portal/courses/assessments` | `portal_assessments` | portal | PortalSelf; identitas: current_person | — | daftar `AssessmentRow` | — | — |
+| GET | `/portal/courses/assessments` | `portal_assessments` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `AssessmentRow` | — | — |
 
 ### A.3 DTO request
 
@@ -264,6 +266,13 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | `starts_on` | `NaiveDate` | ya | — |
 | `ends_on` | `NaiveDate` | ya | — |
 | `quota` | `Option<i32>` | tidak | — |
+
+**`KeysetQuery`** — dipakai `GET /courses/enrollments`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateEnrollmentRequest`** — dipakai `POST /courses/enrollments`
 
@@ -489,6 +498,8 @@ Unik: `UNIQUE (session_id, student_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `COURSE_PROGRAM_HAS_BATCHES` | — | Program masih memiliki batch. Hapus atau pindahkan batch terlebih dahulu. | DELETE /courses/programs/{id} |
+| `COURSE_PROGRAM_NOT_FOUND` | — | Program tidak ditemukan pada ruang kerja ini. | DELETE /courses/programs/{id} |
 | `INVALID_DATE_RANGE` | — | Tanggal selesai harus setelah atau sama dengan tanggal mulai. | POST /courses/batches |
 | `INVALID_FEE` | — | Biaya program tidak boleh negatif. | POST /courses/programs |
 | `NOT_FOUND` | — | Unit kompetensi tidak ditemukan. | POST /courses/assessments |

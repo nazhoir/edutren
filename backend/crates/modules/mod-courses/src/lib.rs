@@ -4,7 +4,7 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::get,
 };
 use chrono::NaiveDate;
@@ -15,6 +15,7 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row};
 use uuid::Uuid;
@@ -116,7 +117,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// Rute portal peserta: hasil asesmen kompetensi milik sendiri/anak (T-050).
+/// Rute portal peserta: hasil asesmen kompetensi milik sendiri/anak.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/assessments", get(portal_assessments))
 }
@@ -137,43 +138,71 @@ const ASSESSMENT_SELECT: &str = "SELECT a.id, a.enrollment_id, a.unit_id, a.scor
 async fn list_assessments(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AssessmentRow>>>, AppError> {
+    axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
+) -> Result<Json<edutren_shared::PaginatedResponse<AssessmentRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    // NULLS LAST pada urutan DESC: kursor memperhitungkan baris dengan assessed_on NULL.
     let sql = format!(
         "{ASSESSMENT_SELECT} WHERE a.scope_type = $1 AND a.scope_id = $2
-         ORDER BY a.assessed_on DESC NULLS LAST LIMIT 500"
+           AND ($3::uuid IS NULL OR EXISTS (
+                 SELECT 1 FROM m_courses.crs_assessments cur WHERE cur.id = $3 AND (
+                   (cur.assessed_on IS NULL AND a.assessed_on IS NULL AND a.id < cur.id)
+                   OR (cur.assessed_on IS NOT NULL AND (a.assessed_on IS NULL
+                         OR a.assessed_on < cur.assessed_on
+                         OR (a.assessed_on = cur.assessed_on AND a.id < cur.id))))))
+         ORDER BY a.assessed_on DESC NULLS LAST, a.id DESC LIMIT $4"
     );
     let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
+        rows,
+        limit,
+        |row| row.id,
+    )))
 }
 
 async fn portal_assessments(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<AssessmentRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<AssessmentRow>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let person = auth.current_person(&state.pool).await?;
+    let limit = page.clamped_limit();
+    // NULLS LAST pada urutan DESC: kursor memperhitungkan baris dengan assessed_on NULL.
     let sql = format!(
         "{ASSESSMENT_SELECT}
          JOIN m_courses.crs_enrollments e ON e.id = a.enrollment_id
          WHERE a.scope_type = $1 AND a.scope_id = $2
            AND {}
-         ORDER BY a.assessed_on DESC NULLS LAST LIMIT 200",
+           AND ($4::uuid IS NULL OR EXISTS (
+                 SELECT 1 FROM m_courses.crs_assessments cur WHERE cur.id = $4 AND (
+                   (cur.assessed_on IS NULL AND a.assessed_on IS NULL AND a.id < cur.id)
+                   OR (cur.assessed_on IS NOT NULL AND (a.assessed_on IS NULL
+                         OR a.assessed_on < cur.assessed_on
+                         OR (a.assessed_on = cur.assessed_on AND a.id < cur.id))))))
+         ORDER BY a.assessed_on DESC NULLS LAST, a.id DESC LIMIT $5",
         edutren_core::portal_self::owned_person("e")
     );
     let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(person)
+        .bind(page.cursor)
+        .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn list_programs(
@@ -241,14 +270,38 @@ async fn delete_program(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query(
+    // Program yang masih punya batch ditolak dengan galat bisnis, bukan galat FK (500).
+    let batches: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM m_courses.crs_batches
+         WHERE program_id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if batches > 0 {
+        return Err(AppError::conflict(
+            "COURSE_PROGRAM_HAS_BATCHES",
+            None,
+            "Program masih memiliki batch. Hapus atau pindahkan batch terlebih dahulu.",
+        ));
+    }
+    let deleted = sqlx::query(
         "DELETE FROM m_courses.crs_programs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    if deleted == 0 {
+        return Err(AppError::not_found(
+            "COURSE_PROGRAM_NOT_FOUND",
+            "Program tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
@@ -313,22 +366,29 @@ async fn create_batch(
 async fn list_enrollments(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<EnrollmentRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<EnrollmentRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, EnrollmentRow>(
         "SELECT id, batch_id, student_id, enrolled_on, status
          FROM m_courses.crs_enrollments
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY created_at DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_courses.crs_enrollments WHERE id = $3))
+        ORDER BY created_at DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn create_enrollment(
@@ -417,22 +477,29 @@ async fn record_assessment(
 async fn list_certificates(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<CertificateRow>>>, AppError> {
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<CertificateRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, CertificateRow>(
         "SELECT id, enrollment_id, certificate_number, issued_on, status
          FROM m_courses.crs_certificates
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY issued_on DESC LIMIT 200",
+         AND ($3::uuid IS NULL OR (issued_on, id) < (SELECT issued_on, id FROM m_courses.crs_certificates WHERE id = $3))
+        ORDER BY issued_on DESC, id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 async fn issue_certificate(

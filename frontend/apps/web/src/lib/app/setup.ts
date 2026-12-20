@@ -104,6 +104,10 @@ const LICENSE_ERROR_TEXT: Record<string, string> = {
 		"Lisensi pengembangan hanya berlaku di localhost atau jaringan lokal.",
 	LICENSE_ORG_TYPE_MISMATCH:
 		"Jenis token tidak cocok: token yayasan untuk membuat Yayasan, token lembaga untuk lembaga mandiri.",
+	LICENSE_LOCKED:
+		"Aplikasi terkunci karena lisensi Edutren tidak aktif atau server belum melapor ke Edutren. Data tetap bisa dibaca; hubungi admin untuk memulihkan lisensi.",
+	LICENSE_ADMIN_REQUIRED:
+		"Hanya admin ruang kerja ini yang dapat mengganti token lisensi.",
 	LICENSE_ORG_TYPE_INVALID:
 		"Jenis organisasi pada token lisensi tidak dikenal. Salin ulang token dari dashboard Edutren.",
 };

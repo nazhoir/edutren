@@ -1117,6 +1117,14 @@ export class EdutrenClient {
 		return this.request<LicenseStatus>("/license-status");
 	}
 
+	/** Ganti token lisensi ruang kerja (admin), mis. setelah token dicabut atau diperpanjang. */
+	replaceLicenseToken(token: string) {
+		return this.request<LicenseStatus>("/license-status/token", {
+			method: "POST",
+			body: JSON.stringify({ token }),
+		});
+	}
+
 	inviteUser(payload: {
 		full_name: string;
 		nik: string;

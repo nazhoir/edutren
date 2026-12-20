@@ -16,6 +16,8 @@ pub mod idempotency;
 pub mod license;
 /// Console (`api.edutren.com`) license tokens, activation, and heartbeat.
 pub mod license_console;
+/// Write lock while the console license is not active (`lock_after`).
+pub mod license_lock;
 pub mod lifecycle;
 pub mod mfa;
 pub mod middleware;

@@ -931,6 +931,8 @@ pub async fn console_heartbeat(state: &AppState, now: DateTime<Utc>) -> Result<u
             }
         }
     }
+    // A successful report may lift (or set) the installation lock.
+    crate::license_lock::invalidate();
     Ok(updated)
 }
 

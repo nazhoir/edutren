@@ -163,6 +163,12 @@ fn assemble_app(
         state.clone(),
         edutren_core::middleware::tenant_scope,
     ))
+    // Lisensi console: tulis ditolak `LICENSE_LOCKED` setelah `lock_after` atau bila
+    // token dicabut/kedaluwarsa; baca, masuk, dan halaman lisensi tetap terbuka.
+    .layer(from_fn_with_state(
+        state.clone(),
+        edutren_core::license_lock::lock_guard,
+    ))
     .layer(cors)
     // F1.06: span hanya memuat metode + path. Query string bisa membawa data pribadi
     // (mis. `/persons/lookup?nik=`), jadi tidak pernah ditulis ke log.

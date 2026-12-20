@@ -100,7 +100,7 @@ Semua **Belum**.
 | H-03 | `/modules/counseling/kasus` | list (kasus yang boleh saya baca) | `CounselingRead` |
 | H-04 | `/modules/counseling/kasus/{id}` | detail (ringkasan, sesi terkait, tindak lanjut, akses, riwayat audit) | konselor/koordinator/pemegang akses |
 | H-05 | `/modules/counseling/asesmen`, `/kunjungan`, `/panggilan` | list + form | `CounselingRead` |
-| H-06 | `/modules/counseling/wali-kelas` | list (status rujukan siswa rombel saya) | `AcademicRead` + wali kelas |
+| H-06 | target, belum ada di kode: `/modules/counseling/wali-kelas` | list (status rujukan siswa rombel saya) | `AcademicRead` + wali kelas |
 | H-07 | `/modules/counseling/statistik` | dashboard agregat | `Approve` atau `CounselingRead` |
 | H-08 | `/portal/counseling` | list (kasus & sesi yang dibagikan untuk anak) | `PortalSelf` (wali) |
 

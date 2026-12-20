@@ -247,7 +247,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | R-06 | Impor tidak boleh kosong. | `EMPTY_IMPORT` | Ada |
 | R-07 | Siswa tidak dihapus fisik setelah dirujuk modul lain. | tidak ada endpoint hapus | Ada (dengan tidak menyediakan hapus) |
 | R-08 | Transisi status hanya sesuai 10.1; mutasi/keluar wajib alasan. | target `INVALID_STATUS_TRANSITION` | Belum |
-| R-09 | Kuota gelombang PPDB tidak boleh terlampaui saat menerima pendaftar. | target `ADMISSION_QUOTA_FULL` | Belum |
+| R-09 | Kuota gelombang PPDB tidak boleh terlampaui saat menerima pendaftar. | target, belum ada di kode: `ADMISSION_QUOTA_FULL` | Belum |
 
 ## 12. Hak Akses
 

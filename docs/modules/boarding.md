@@ -102,7 +102,7 @@ Semua **Belum**.
 | FM-04 Izin keluar | `POST /boarding/leave-permits` | Santri (ya), Keperluan (ya, ≤200), Keluar/Kembali (waktu; ya) | `BOARDING_PURPOSE_INVALID`, `BOARDING_RANGE_INVALID` | Ada (API) |
 | FM-05 Status izin | `POST /boarding/leave-permits/{id}/status` | Status (APPROVED/REJECTED/RETURNED) | `BOARDING_PERMIT_NOT_FOUND` | Ada (API) |
 | FM-06 Kesehatan | `POST /boarding/health-visits` | Santri (ya), Keluhan (ya, ≤200), Tindakan, Dirujuk | `BOARDING_COMPLAINT_INVALID` | Ada (API) |
-| FM-07 Presensi sholat | `POST /api/v1/rows/boarding/pst_prayer_attendance` | Santri (picker; ya), Tanggal (ya), Waktu (SUBUH…ISYA; ya), Status (PRESENT/LATE/SICK/PERMIT/ABSENT), Catatan | `BOARDING_INVALID` | Ada (API) |
+| FM-07 Presensi sholat | `POST /api/v1/rows/boarding/pst_prayer_attendance` | Santri (picker; ya), Tanggal (ya), Waktu (SUBUH…ISYA; ya), Status (PRESENT/LATE/SICK/PERMIT/ABSENT), Catatan | `INVALID_PAYLOAD`, `REFERENCE_NOT_FOUND` (galat `/rows` generik) | Ada (API) |
 
 ## 7. Tombol dan Aksi
 

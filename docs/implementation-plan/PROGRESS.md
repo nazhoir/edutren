@@ -81,7 +81,7 @@ dari kode); F1.01 setelah F0.11 selesai. F0.12 menunggu pemilik membuat remote g
 | F5.03 | SEBAGIAN | [1797793000](../1797793000_PORTAL_LINTAS_AKUN_F5_03.md) | Uji lintas akun predikat portal (wali A/B, siswa mandiri, orang tanpa hubungan) hijau di `edutren_test`. Sisa: audit fitur per portal (nilai, jadwal, presensi, tagihan, pengumuman, izin, tugas guru), uji layar lintas akun (butuh akun uji tambahan, persetujuan pemilik) |
 | F5.04 | TODO | — |  |
 | F5.05 | TODO | — |  |
-| F6.01 | TODO | — |  |
+| F6.01 | SEBAGIAN | [1797796000](../1797796000_PEMASANG_SIKLUS_HIDUP_F6_01.md) | `upgrade`, `rollback`, `uninstall [--purge]` ditambahkan (`lifecycle.rs`) dengan health check dan pemulihan otomatis; uji penukaran biner 4/4; paket edutren-server 22/22; clippy dan fmt OK. Sisa: uji systemd di VM Ubuntu 24.04 dan Debian 13 (belum ada VM), PostgreSQL eksternal, batas cgroup |
 | F6.02 | TODO | — |  |
 | F6.03 | TODO | — |  |
 | F6.04 | TODO | — |  |
@@ -202,3 +202,4 @@ Tambahkan satu baris per sesi (terbaru di bawah). Waktu ISO 8601 `+07:00`.
 | 2026-12-21T01:56:40+07:00 | Claude (AI agent) | F5.03 | Audit portal: data lewat `/api/v1/portal/*`, identitas dari token. Tambah uji tenant lintas akun `portal_owned_scope` (4 pelaku) 1/1 lulus di `edutren_test`; fmt dan clippy OK. Cakupan fitur dan uji layar lintas akun belum selesai (butuh akun uji tambahan). | [1797793000](../1797793000_PORTAL_LINTAS_AKUN_F5_03.md) |
 | 2026-12-21T02:13:20+07:00 | Claude (AI agent) | F5.04 | Audit prasyarat rilis toko: `tsc --noEmit` mobile OK; EAS dan identitas aplikasi ada. Tidak ada build atau rilis: butuh EXPO_TOKEN, EAS_PROJECT_ID, akun toko, kunci OTA/SSO, dan tinjauan hukum (pemilik). Offline-first presensi/nilai belum ada. Status tetap TODO. | [1797794000](../1797794000_RILIS_MOBILE_TOKO_F5_04.md) |
 | 2026-12-21T02:30:00+07:00 | Claude (AI agent) | F5.05 | Baseline dev: LCP login 512 ms, cache aset immutable 1 tahun, Brotli aktif. Audit SSR: `/login`, `/news`, `/repository` tidak SSR (HTML tanpa konten). Target LCP/INP belum ada di NFR (keputusan pemilik). Tidak ada perubahan kode. Status tetap TODO. | [1797795000](../1797795000_KINERJA_WEB_F5_05.md) |
+| 2026-12-21T02:46:40+07:00 | Claude (AI agent) | F6.01 | Tambah `edutren-server upgrade|rollback|uninstall [--purge]`: biner `.prev`, pemeriksaan `/health/live` dengan pemulihan otomatis, uninstall menjaga data kecuali `--purge`. Uji lifecycle 4/4, paket server 22/22, clippy dan fmt OK. Belum ada uji systemd di VM dua distro. | [1797796000](../1797796000_PEMASANG_SIKLUS_HIDUP_F6_01.md) |

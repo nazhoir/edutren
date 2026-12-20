@@ -1,0 +1,353 @@
+//! Siklus hidup pemasangan: `edutren-server upgrade | rollback | uninstall` (F6.01).
+//!
+//! Melengkapi `install`. `upgrade` menyimpan biner aktif sebagai `.prev`, memasang biner
+//! baru, lalu menunggu `/health/live`; bila tidak sehat, biner lama dikembalikan otomatis.
+//! `rollback` menukar biner aktif dengan `.prev`. Migrasi basis data tidak dibalik karena
+//! migrasi bersifat maju: cadangkan basis data sebelum upgrade (lihat
+//! `docs/07-deployment/backup-restore-runbook.md`).
+//! `uninstall` menghentikan dan menghapus unit serta biner. Data dan berkas env tetap ada
+//! kecuali `--purge`. Basis data PostgreSQL tidak pernah dihapus otomatis.
+
+#[cfg(unix)]
+pub fn run(command: &str) -> anyhow::Result<()> {
+    unix::run(command, std::env::args().skip(2).collect())
+}
+
+#[cfg(not(unix))]
+pub fn run(_command: &str) -> anyhow::Result<()> {
+    anyhow::bail!("Perintah ini hanya untuk Linux (Ubuntu/Debian).")
+}
+
+/// Salin `src` ke `dst` lewat berkas sementara lalu ganti nama, sehingga `dst` tidak
+/// pernah tertulis setengah jadi. Hasilnya bisa dieksekusi (0755).
+#[cfg(any(unix, test))]
+pub fn replace_binary(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = sibling(dst, ".new");
+    std::fs::copy(src, &tmp)?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
+    std::fs::rename(&tmp, dst)
+}
+
+/// Tukar isi `active` dan `prev`. Dipakai `rollback`; `prev` harus ada.
+#[cfg(any(unix, test))]
+pub fn swap_binaries(active: &std::path::Path, prev: &std::path::Path) -> std::io::Result<()> {
+    let tmp = sibling(active, ".swap");
+    std::fs::rename(active, &tmp)?;
+    if let Err(err) = std::fs::rename(prev, active) {
+        // Pulihkan posisi awal agar biner aktif tidak hilang.
+        let _ = std::fs::rename(&tmp, active);
+        return Err(err);
+    }
+    std::fs::rename(&tmp, prev)
+}
+
+#[cfg(any(unix, test))]
+fn sibling(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    std::path::PathBuf::from(name)
+}
+
+#[cfg(unix)]
+mod unix {
+    use std::fs;
+    use std::path::Path;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    use super::{replace_binary, swap_binaries};
+
+    const BIN_PATH: &str = "/usr/local/bin/edutren-server";
+    const PREV_PATH: &str = "/usr/local/bin/edutren-server.prev";
+    const HEALTH_URL: &str = "http://127.0.0.1:8080/health/live";
+    const SUDOERS: &str = "/etc/sudoers.d/edutren-restart";
+    /// Urutan berhenti: web dulu, lalu inti, lalu agen.
+    const SERVICES: [&str; 3] = ["edutren-web", "edutren", "edutren-agent"];
+    const UNIT_FILES: [&str; 4] = [
+        "edutren.service",
+        "edutren-web.service",
+        "edutren-agent.service",
+        "edutren-module@.service",
+    ];
+    /// Direktori yang dihapus oleh `uninstall --purge`: env, data, modul, dan berkas web.
+    const PURGE_DIRS: [&str; 4] = [
+        "/etc/edutren",
+        "/var/lib/edutren",
+        "/opt/edutren",
+        "/usr/lib/edutren",
+    ];
+    const HEALTH_TIMEOUT: Duration = Duration::from_secs(30);
+
+    const USAGE: &str = "pemakaian:
+  edutren-server upgrade            (jalankan dari biner baru, mis. ./edutren-server upgrade)
+  edutren-server rollback
+  edutren-server uninstall [--purge]";
+
+    pub fn run(command: &str, args: Vec<String>) -> anyhow::Result<()> {
+        match command {
+            "upgrade" | "rollback" if !args.is_empty() => {
+                anyhow::bail!("{command} tidak menerima argumen\n{USAGE}")
+            }
+            "upgrade" => upgrade(),
+            "rollback" => rollback(),
+            "uninstall" => {
+                let purge = parse_uninstall(&args)?;
+                uninstall(purge)
+            }
+            other => anyhow::bail!("perintah tidak dikenal: {other}\n{USAGE}"),
+        }
+    }
+
+    /// Hanya `--purge` yang diterima; argumen lain ditolak.
+    fn parse_uninstall(args: &[String]) -> anyhow::Result<bool> {
+        match args {
+            [] => Ok(false),
+            [flag] if flag == "--purge" => Ok(true),
+            _ => anyhow::bail!(
+                "argumen uninstall tidak dikenal: {}\n{USAGE}",
+                args.join(" ")
+            ),
+        }
+    }
+
+    fn upgrade() -> anyhow::Result<()> {
+        require_root()?;
+        let exe = std::env::current_exe()?;
+        let target = Path::new(BIN_PATH);
+        let prev = Path::new(PREV_PATH);
+
+        if target.exists() {
+            fs::copy(target, prev)?;
+            println!("Biner lama disimpan ke {PREV_PATH}.");
+        }
+        replace_binary(&exe, target)?;
+        println!("Biner baru terpasang di {BIN_PATH}.");
+        restart_stack()?;
+
+        if let Err(err) = wait_healthy() {
+            eprintln!("Upgrade tidak sehat: {err}. Mengembalikan versi sebelumnya.");
+            if prev.exists() {
+                replace_binary(prev, target)?;
+                restart_stack()?;
+                wait_healthy().map_err(|e| anyhow::anyhow!("versi lama juga tidak sehat: {e}"))?;
+                anyhow::bail!("upgrade dibatalkan; versi sebelumnya dipulihkan dan sehat");
+            }
+            anyhow::bail!("upgrade gagal dan tidak ada versi sebelumnya untuk dipulihkan");
+        }
+
+        println!("Upgrade selesai dan sehat ({HEALTH_URL}).");
+        println!(
+            "Migrasi basis data yang baru diterapkan tidak dibalik oleh rollback. Cadangkan basis data\nsebelum upgrade berikutnya."
+        );
+        Ok(())
+    }
+
+    fn rollback() -> anyhow::Result<()> {
+        require_root()?;
+        let target = Path::new(BIN_PATH);
+        let prev = Path::new(PREV_PATH);
+        if !prev.exists() {
+            anyhow::bail!(
+                "tidak ada versi sebelumnya ({PREV_PATH}); rollback tidak bisa dilakukan"
+            );
+        }
+        swap_binaries(target, prev)?;
+        println!("Biner aktif ditukar dengan {PREV_PATH}.");
+        restart_stack()?;
+        wait_healthy()?;
+        println!("Rollback selesai dan sehat.");
+        println!(
+            "Migrasi basis data tidak dibalik. Bila versi baru sudah menerapkan migrasi, pulihkan\nbasis data dari cadangan (lihat docs/07-deployment/backup-restore-runbook.md)."
+        );
+        Ok(())
+    }
+
+    fn uninstall(purge: bool) -> anyhow::Result<()> {
+        require_root()?;
+        for service in SERVICES {
+            // Layanan yang tidak terpasang tidak dianggap galat.
+            let _ = systemctl(&["disable", "--now", service]);
+        }
+        for unit in UNIT_FILES {
+            remove_file_if_exists(Path::new("/etc/systemd/system").join(unit).as_path())?;
+        }
+        remove_file_if_exists(Path::new(SUDOERS))?;
+        remove_file_if_exists(Path::new(BIN_PATH))?;
+        remove_file_if_exists(Path::new(PREV_PATH))?;
+        let _ = systemctl(&["daemon-reload"]);
+
+        if purge {
+            for dir in PURGE_DIRS {
+                let path = Path::new(dir);
+                if path.exists() {
+                    fs::remove_dir_all(path)?;
+                    println!("Dihapus: {dir}");
+                }
+            }
+            println!("Semua data dan berkas env dihapus (--purge).");
+        } else {
+            println!(
+                "Data dan berkas env dipertahankan: {}. Gunakan --purge untuk menghapusnya.",
+                PURGE_DIRS.join(", ")
+            );
+        }
+        println!(
+            "Basis data PostgreSQL tidak dihapus. Bila perlu dihapus, lakukan setelah cadangan:\n  sudo -u postgres dropdb edutren"
+        );
+        Ok(())
+    }
+
+    fn restart_stack() -> anyhow::Result<()> {
+        systemctl(&["daemon-reload"])?;
+        systemctl(&["restart", "edutren"])?;
+        if is_active("edutren-web") {
+            systemctl(&["restart", "edutren-web"])?;
+        }
+        Ok(())
+    }
+
+    /// Tunggu `/health/live` sehat, sampai `HEALTH_TIMEOUT`. Butuh `curl` di server.
+    fn wait_healthy() -> anyhow::Result<()> {
+        let deadline = Instant::now() + HEALTH_TIMEOUT;
+        loop {
+            let healthy = Command::new("curl")
+                .args(["-fsS", "--max-time", "3", "-o", "/dev/null", HEALTH_URL])
+                .status()
+                .map(|status| status.success())
+                .unwrap_or(false);
+            if healthy {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                anyhow::bail!(
+                    "{HEALTH_URL} tidak sehat dalam {} detik",
+                    HEALTH_TIMEOUT.as_secs()
+                );
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn is_active(unit: &str) -> bool {
+        Command::new("systemctl")
+            .args(["is-active", "--quiet", unit])
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
+    }
+
+    fn remove_file_if_exists(path: &Path) -> anyhow::Result<()> {
+        match fs::remove_file(path) {
+            Ok(()) => {
+                println!("Dihapus: {}", path.display());
+                Ok(())
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    fn require_root() -> anyhow::Result<()> {
+        let output = Command::new("id").arg("-u").output()?;
+        let uid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if uid != "0" {
+            anyhow::bail!("Jalankan sebagai root: sudo edutren-server <perintah>");
+        }
+        Ok(())
+    }
+
+    fn systemctl(args: &[&str]) -> anyhow::Result<()> {
+        let status = Command::new("systemctl").args(args).status()?;
+        if !status.success() {
+            anyhow::bail!("systemctl {} gagal ({status})", args.join(" "));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::parse_uninstall;
+
+        fn args(list: &[&str]) -> Vec<String> {
+            list.iter().map(|item| item.to_string()).collect()
+        }
+
+        #[test]
+        fn uninstall_menerima_purge_saja() {
+            assert!(!parse_uninstall(&args(&[])).unwrap());
+            assert!(parse_uninstall(&args(&["--purge"])).unwrap());
+            assert!(parse_uninstall(&args(&["--hapus"])).is_err());
+            assert!(parse_uninstall(&args(&["--purge", "--force"])).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{replace_binary, swap_binaries};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("edutren-lifecycle-{tag}-{}", uuid::Uuid::now_v7()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn replace_binary_menyalin_dan_membuat_bisa_dieksekusi() {
+        let dir = temp_dir("replace");
+        let src = dir.join("baru");
+        let dst = dir.join("aktif");
+        fs::write(&src, b"versi baru").unwrap();
+        fs::write(&dst, b"versi lama").unwrap();
+        fs::set_permissions(&dst, fs::Permissions::from_mode(0o700)).unwrap();
+
+        replace_binary(&src, &dst).unwrap();
+
+        assert_eq!(fs::read(&dst).unwrap(), b"versi baru");
+        assert_eq!(
+            fs::metadata(&dst).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert!(
+            !dir.join("aktif.new").exists(),
+            "berkas sementara dibersihkan"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn swap_binaries_menukar_isi_dua_berkas() {
+        let dir = temp_dir("swap");
+        let aktif = dir.join("aktif");
+        let prev = dir.join("prev");
+        fs::write(&aktif, b"baru").unwrap();
+        fs::write(&prev, b"lama").unwrap();
+
+        swap_binaries(&aktif, &prev).unwrap();
+
+        assert_eq!(fs::read(&aktif).unwrap(), b"lama");
+        assert_eq!(fs::read(&prev).unwrap(), b"baru");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn swap_gagal_tanpa_menghilangkan_biner_aktif() {
+        let dir = temp_dir("swap-gagal");
+        let aktif = dir.join("aktif");
+        let prev = dir.join("tidak-ada");
+        fs::write(&aktif, b"aktif").unwrap();
+
+        assert!(swap_binaries(&aktif, &prev).is_err());
+        assert_eq!(
+            fs::read(&aktif).unwrap(),
+            b"aktif",
+            "biner aktif dipulihkan"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

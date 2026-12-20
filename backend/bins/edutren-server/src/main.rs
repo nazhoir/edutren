@@ -28,6 +28,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 mod dashboard;
 mod installer;
+mod lifecycle;
 #[cfg(feature = "embedded")]
 mod notifications;
 #[cfg(feature = "embedded")]
@@ -321,8 +322,12 @@ fn module_route(state: &AppState, code: ModuleCode, router: Router<AppState>) ->
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("install") {
-        return installer::run();
+    match std::env::args().nth(1).as_deref() {
+        Some("install") => return installer::run(),
+        Some(command @ ("upgrade" | "rollback" | "uninstall")) => {
+            return lifecycle::run(command);
+        }
+        _ => {}
     }
 
     tracing_subscriber::registry()

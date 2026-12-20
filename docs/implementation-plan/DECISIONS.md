@@ -41,6 +41,7 @@ Prinsip pemilihan, berurutan:
 | K-06 | Satu modul Academic adaptif per rumpun lembaga | DITERAPKAN (delegasi) | F4.02 |
 | K-25 | Dependensi manifest mengikuti tabel target dokumen 09 §9 | REKOMENDASI (delegasi) | F3.04 |
 | K-26 | Tanda tangan paket/index modul wajib | DITERAPKAN (delegasi) | F3.08 |
+| K-69 | Tanda tangan image container ditunda: deploy wajib by digest; keputusan skema sebelum F6.02/F7.03 | DITERIMA SEMENTARA (perlu keputusan pemilik) | F3.08, F6.02, F7.03 |
 | K-27 | Kapabilitas platform opsional; cache registri modul TTL 5 detik | DITERAPKAN (delegasi) | F1.08 |
 | K-28 | Matriks kecocokan modul dan jenis lembaga | REKOMENDASI (delegasi) | F4.02 |
 | K-29 | Grup modul sebagai data; setiap operasi modul dicatat | DITERAPKAN (delegasi) | — |
@@ -229,6 +230,16 @@ Prinsip pemilihan, berurutan:
   2. Gateway wajib punya `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`. Tanpa kunci, pemasangan ditolak `409 MODULE_ARTIFACT_PUBLIC_KEY_MISSING`; tanda tangan index yang hilang atau tidak cocok ditolak `MODULE_INDEX_SIGNATURE_MISSING`/`MODULE_INDEX_SIGNATURE_INVALID`.
   3. Tidak ada jalur checksum `.sha256` dari origin yang sama. Agen menolak artefak yang tidak tercantum di katalog bertanda tangan.
 - **Celah yang diterima**: rotasi dan pencabutan kunci belum ada (F3.08).
+
+### K-69 — Tanda tangan image container ditunda
+- **Status**: DITERIMA SEMENTARA (perlu keputusan pemilik sebelum F6.02 dan F7.03).
+- **Isi**:
+  1. Image Docker/Podman belum ditandatangani pada rilis. `tools/release/sign_image.sh` (cosign) sudah tersedia dan diuji dengan kunci sekali pakai, tetapi belum dipakai di jalur rilis.
+  2. Deploy wajib memakai digest (`REPO@sha256:...`), bukan tag. Registry dibatasi aksesnya, dan image hanya di-push dari CI atau mesin rilis.
+  3. Skema tanda tangan image diputuskan sebelum F6.02 dan F7.03: (a) cosign dengan kunci ECDSA P-256 terpisah (dua pasang kunci, alat standar), atau (b) Ed25519 yang sudah ada lewat `sign_release.sh` atas digest (satu kunci, skrip sendiri).
+- **Alasan**: belum ada deploy produksi dari image dan belum ada remote aktif (F0.12). K-26 mewajibkan tanda tangan untuk paket dan index, bukan image.
+- **Rujukan**: `tools/release/sign_image.sh`, `docs/07-deployment/kunci-penandatanganan-offline.md`, `docs/1797779806_TANDA_IMAGE_KUNCI_OFFLINE_F3_08.md`.
+- **Celah yang diterima**: tanda tangan image belum diverifikasi saat deploy. Bila registry atau akun CI diretas, image berbahaya tidak dapat dibedakan dari image sah (F3.08, F6.02, F7.03).
 
 ### K-27 — Kapabilitas platform dan cache registri modul
 - **Status**: DITERAPKAN (delegasi).

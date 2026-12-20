@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / SDM |
 | Prefix API | `/api/v1/time_off` |
 | Crate | `mod-time-off` |
-| Rute web | `/modules/time_off` (permohonan), `/modules/time_off/kuota` (target) |
+| Rute web | `/modules/time_off` (permohonan), `/modules/time_off/balances` (view `saldo`; status Belum) |
 | Menu | Plugin › SDM › Cuti & Izin |
 | Prasyarat (informasi) | `employees`, `attendance` |
 | Status implementasi | Backend: kuota per jenis/periode, pengajuan swalayan, keputusan lewat approval `LEAVE` (outbox) + jalur langsung, pemicu guru pengganti, presensi `LEAVE` otomatis. UI web: generik (ajukan + Putuskan). Mobile: — |
@@ -69,9 +69,9 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/time_off` | list (tab: Permohonan saya, Perlu keputusan, Semua) | `HrRead` / pemohon | Sebagian |
 | H-02 | `/modules/time_off/{id}` | detail | `HrRead` / pemohon | Belum |
-| H-03 | `/modules/time_off/kuota` | list + form (matriks pegawai × jenis) | `HrRead` | Belum |
-| H-04 | `/modules/time_off/kalender` | custom (kalender) | `HrRead` | Belum |
-| H-05 | `/modules/time_off/pengganti` | list pemicu guru pengganti | `AcademicWrite` | Belum |
+| H-03 | `/modules/time_off/balances` | list + form (matriks pegawai × jenis) | `HrRead` | Belum |
+| H-04 | `/modules/time_off/calendar` | custom (kalender) | `HrRead` | Belum |
+| H-05 | `/modules/time_off/substitute-triggers` | list pemicu guru pengganti | `AcademicWrite` | Belum |
 
 **H-01:** filter status, jenis, rentang tanggal, unit; kolom Pegawai (nama), Jenis, Mulai, Selesai,
 Jumlah hari, Status, Approval (langkah); aksi **Setujui/Tolak** (yang berwenang), **Lihat**. Kondisi

@@ -13,12 +13,12 @@
 | Tier / kategori | Inti / SDM |
 | Prefix API | `/api/v1/employees` |
 | Crate | `mod-employees` |
-| Rute web | `/modules/employees` (daftar), `/pegawai/{id}` (detail bertab) |
+| Rute web | `/modules/employees` (daftar), `/employees/{id}` (detail bertab), `/employees/new` (form bertahap) |
 | Menu | Modul Inti › SDM › Pegawai |
 | Prasyarat | — (modul data pokok). Penerbitan SK memakai `letters`/`sign`; mode MANAGED memakai `approvals`; unit kerja memakai `core_org_units`. |
 | Dirujuk oleh | 12 tabel di 8 modul (lihat 4.2) |
 | Peran terkait | `HR` (SDM), `STAFF` (staf) |
-| Status implementasi | Backend: buat/daftar/detail/ubah, klasifikasi 5 atribut, registri SK (terbit/cabut/ganti), penugasan, riwayat status, laporan, impor CSV, portal swalayan. UI web: daftar generik + halaman detail `/pegawai/{id}` bertab (biodata, penugasan, SK, riwayat). Mobile: — |
+| Status implementasi | Backend: buat/daftar/detail/ubah, klasifikasi 5 atribut, registri SK (terbit/cabut/ganti), penugasan, riwayat status, laporan, impor CSV, portal swalayan. UI web: daftar generik + halaman detail `/employees/{id}` bertab (biodata, penugasan, SK, riwayat). Mobile: — |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -47,7 +47,7 @@ alur persetujuan yayasan untuk lembaga MANAGED.
 | F-05 | Penerbitan SK | Lembaga MANAGED: SK untuk keputusan kepegawaian (pengangkatan/pemberhentian/promosi) diajukan approval `SK_REVIEW` → setelah disetujui terbit; SK penugasan/mutasi terbit langsung. SK boleh sistem (`letters`) atau unggahan (≤ 2 MB). | Ada (`POST /employees/{id}/sk`, `POST /employees/{id}/sk/{sk_id}/issue`) | BR-HR-02, K-66 |
 | F-06 | Penugasan | Jenis (UTAMA/TAMBAHAN/RANGKAP/SEMENTARA), jabatan, unit (`FOUNDATION`/`INSTITUTION`/`UNIT` + `core_org_units`), status kepegawaian sebagai snapshot, TMT, tanggal keputusan, SK, catatan. Riwayat tidak dihapus; akhiri dengan tanggal selesai. | Ada (`GET/POST /employees/{id}/assignments`, `PATCH /employees/{id}/assignments/{assignment_id}`) | 00 REFERENCE/01 §3, K-66 |
 | F-07 | Alamat & keluarga | Alamat lengkap, data pasangan/anak. | Sebagian (`spouse_name` saja) | 00 REFERENCE/01 §2 |
-| F-08 | Detail & ubah pegawai | Halaman detail bertab: biodata & klasifikasi, penugasan, SK, riwayat (status + audit). Ubah biodata lewat API modul. | Ada (`GET /employees/{id}`, `PATCH /employees/{id}`, UI `/pegawai/{id}`) | K-64, K-66 |
+| F-08 | Detail & ubah pegawai | Halaman detail bertab: biodata & klasifikasi, penugasan, SK, riwayat (status + audit). Ubah biodata lewat API modul. | Ada (`GET /employees/{id}`, `PATCH /employees/{id}`, UI `/employees/{id}`) | K-64, K-66 |
 | F-09 | Status hidup | `PENDING_SK`, `ACTIVE`, `INACTIVE`, `LEAVE`, `SUSPENDED`, `RETIRED`, `TERMINATED`, `DECEASED`; setiap perubahan menulis riwayat. | Ada (`POST /employees/{id}/status`, `GET /employees/{id}/history`) | K-66 |
 | F-10 | Pencarian & filter | Cari nama/NIK/NIP/NUPTK/NIDN/NIDK/NUP/nomor anggota; filter status, jenis pegawai, kategori tenaga kerja, status kepegawaian, jabatan, unit. | Ada (`GET /employees?q=&...`) | K-66 |
 | F-11 | Impor/ekspor | Impor CSV biodata + klasifikasi (dry-run, atomik); ekspor direktori CSV. | Ada (`POST /employees/import`, `GET /employees/export`) | §9 standar |
@@ -154,11 +154,11 @@ Rincian audit, opsi, dan rencana tahap: `docs/1797673274_AUDIT_SISTEM_INFORMASI_
 | ID | Rute web | Jenis | Entitas | Izin lihat | Status |
 |---|---|---|---|---|---|
 | H-01 | `/modules/employees` | list | pegawai | `HrRead` | Ada (generik) |
-| H-02 | `/pegawai/{id}` | detail bertab | pegawai + penugasan + SK + riwayat | `HrRead` | Ada |
-| H-03 | `/pegawai/baru` | form (bertahap 5 langkah) | pegawai + pendidikan | `HrWrite` | Ada |
-| H-04 | `/pegawai/{id}` (tab Biodata) | form | pegawai | `HrWrite` | Ada (simpan lewat `PATCH /employees/{id}`) |
+| H-02 | `/employees/{id}` | detail bertab | pegawai + penugasan + SK + riwayat | `HrRead` | Ada |
+| H-03 | `/employees/new` | form (bertahap 5 langkah) | pegawai + pendidikan | `HrWrite` | Ada |
+| H-04 | `/employees/{id}` (tab Biodata) | form | pegawai | `HrWrite` | Ada (simpan lewat `PATCH /employees/{id}`) |
 | H-05 | `/modules/approvals/inbox` | list | SK `SK_REVIEW` | `Approve` | Ada (lewat modul Persetujuan); SK dicatat dari detail pegawai |
-| H-06 | `/portal/employees/me` | detail | profil sendiri | `SelfService` | Ada (API portal) |
+| H-06 | `/portal/employees/me` | detail | profil sendiri | `SelfService` | API ada; halaman web belum ada (tidak ada rute portal pegawai) |
 
 ### 5.1 H-01 Daftar Pegawai
 - Kartu ringkasan dari `GET /employees/summary` (jumlah aktif, menunggu SK, per kategori).

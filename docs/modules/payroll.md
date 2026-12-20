@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / SDM |
 | Prefix API | `/api/v1/payroll` |
 | Crate | `mod-payroll` |
-| Rute web | `/modules/payroll` (slip), `/modules/payroll/periode/{id}` (target); blok "Penggajian" di `/operasional` |
+| Rute web | `/modules/payroll` (slip), `/modules/payroll/payroll-runs/{id}` (target); blok "Penggajian" di `/operasional` |
 | Menu | Plugin › SDM › Penggajian |
 | Prasyarat (informasi) | `employees`, `attendance`, `time_off`, `expenses` |
 | Status implementasi | Backend: periode gaji (+ cutoff klaim), slip per pegawai (gaji pokok, honor mengajar & pengganti, klaim, PPh21 & BPJS otomatis dari tarif berlaku-tanggal, hitung massal, posting periode terkunci). UI web: generik + blok periode di `/operasional`. Mobile: `operasional.tsx`. |
@@ -67,10 +67,10 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/payroll` | list periode | `FinanceRead`/`HrRead` | Sebagian (UI generik menampilkan slip; blok periode di `/operasional`) |
-| H-02 | `/modules/payroll/periode/{id}` | detail (tabel slip, total, tombol Posting) | `FinanceRead` | Belum |
-| H-03 | `/modules/payroll/slip/{id}` | detail slip + PDF | `FinanceRead` / pegawai pemilik | Belum |
-| H-04 | `/modules/payroll/tarif` | form tarif honor & pajak | `Manage` | API Ada (UI belum) |
-| H-05 | `/portal/payroll` | list slip sendiri | `SelfService` | Belum |
+| H-02 | `/modules/payroll/payroll-runs/{id}` | detail (tabel slip, total, tombol Posting) | `FinanceRead` | Belum |
+| H-03 | `/modules/payroll/payslips/{id}` | detail slip + PDF | `FinanceRead` / pegawai pemilik | Belum |
+| H-04 | `/modules/payroll/tarif` (target, view belum ada di konfigurasi) | form tarif honor & pajak | `Manage` | API Ada (UI belum) |
+| H-05 | `/teacher/payslips` (portal guru/staf; API `/portal/payroll/payslips`) | list slip sendiri | `SelfService` | Belum |
 
 **H-02:** kartu total bruto, PPh21, neto, BPJS pemberi kerja, jumlah pegawai; tabel Pegawai, Pokok,
 Jam mengajar, Jam pengganti, Klaim, Bruto, PPh21, Neto; tombol **Tambah slip**, **Hitung semua

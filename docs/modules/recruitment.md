@@ -60,8 +60,8 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/recruitment` | custom (kanban per tahap) + tampilan daftar | `HrRead` | Sebagian (tabel generik) |
 | H-02 | `/modules/recruitment/{id}` | detail | `HrRead` | Belum |
-| H-03 | `/modules/recruitment/lowongan` | list + form | `HrRead` | Belum |
-| H-04 | `/karier/<slug-lembaga>` | form publik | publik | Belum |
+| H-03 | `/modules/recruitment/lowongan` (target, view belum ada di konfigurasi) | list + form | `HrRead` | Belum |
+| H-04 | `/karier/<slug-lembaga>` (target, belum ada di kode) | form publik | publik | Belum |
 
 **H-01:** kolom kanban = tahap; kartu: nama, posisi, sumber, tanggal; seret kartu = pindah tahap
 (dengan konfirmasi untuk HIRED/REJECTED); filter lowongan/posisi; tombol **Jadikan Pegawai** pada kartu

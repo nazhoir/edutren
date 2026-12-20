@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / SDM |
 | Prefix API | `/api/v1/appraisals` |
 | Crate | `mod-appraisals` |
-| Rute web | `/modules/appraisals` (penilaian), `/modules/appraisals/siklus` (target) |
+| Rute web | `/modules/appraisals` (penilaian), `/modules/appraisals/cycles` (view `siklus` ada di konfigurasi; status Belum) |
 | Menu | Plugin › SDM › Penilaian Kinerja |
 | Prasyarat (informasi) | `employees` |
 | Status implementasi | Backend: siklus, penilaian (KPI 0–100 + catatan supervisi) pada siklus terbaru. UI web: generik (form + tabel). Mobile: — |
@@ -59,9 +59,9 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/appraisals` | list (filter siklus) | `HrRead` | Sebagian |
-| H-02 | `/modules/appraisals/siklus` | list + form | `HrRead` | Belum |
+| H-02 | `/modules/appraisals/cycles` | list + form | `HrRead` | Belum |
 | H-03 | `/modules/appraisals/{id}` | detail/form penilaian (indikator) | `HrRead` / penilai | Belum |
-| H-04 | `/portal/appraisals` | detail (hasil sendiri, penilaian diri) | `SelfService` | Belum |
+| H-04 | `/teacher/performance` (portal guru/staf; API `/portal/appraisals/records`) | detail (hasil sendiri, penilaian diri) | `SelfService` | Belum |
 
 **H-01:** filter siklus (default terbaru), unit, rentang skor; kolom Pegawai (nama), Jabatan, Skor KPI,
 Predikat (target), Catatan supervisi (ringkas), Status; aksi Lihat/Nilai. Kondisi kode: kolom ID pegawai

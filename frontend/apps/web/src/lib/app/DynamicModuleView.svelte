@@ -980,6 +980,7 @@ $effect(() => {
 					/>
 					<input
 						type="search"
+						aria-label={`Cari ${activeView.label.toLowerCase()}`}
 						bind:value={search}
 						placeholder={`Cari ${activeView.label.toLowerCase()}…`}
 						class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"

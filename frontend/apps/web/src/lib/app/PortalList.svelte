@@ -100,6 +100,7 @@ $effect(() => {
 				<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
 				<input
 					type="search"
+					aria-label={`Cari ${title.toLowerCase()}`}
 					bind:value={search}
 					placeholder={`Cari ${title.toLowerCase()}…`}
 					class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"

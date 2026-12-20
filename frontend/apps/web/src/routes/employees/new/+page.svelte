@@ -782,6 +782,7 @@ const reviewRows = $derived([
 									<input
 										class={controlClass}
 										type="file"
+										aria-label={`Scan ijazah baris ${index + 1}`}
 										accept="image/*,application/pdf"
 										onchange={(event) => void onDiplomaFile(index, event)}
 									/>

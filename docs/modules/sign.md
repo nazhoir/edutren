@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Tata Kelola |
 | Prefix API | `/api/v1/sign` (staf); verifikasi publik dirancang di `/api/v1/public/sign`, **tetapi router publiknya belum dipasang di gateway** (G-01) |
 | Crate | `mod-sign` |
-| Rute web | `/modules/sign` (dokumen), halaman verifikasi publik (target `/verifikasi/{id}`); mobile `sign.tsx` |
+| Rute web | `/modules/sign` (dokumen), halaman verifikasi publik `/verify/{id}` (ada); mobile `sign.tsx` |
 | Menu | Plugin › Tata Kelola › Tanda Tangan |
 | Dipakai oleh | `letters` (`issue_document`; `mod_letters.sign_document_id`) |
 | Status implementasi | Backend: segel dokumen (PDF + SHA-256 + QR verifikasi + IP/UA penanda tangan), unduh PDF, cabut dengan berita acara. Handler verifikasi publik + cek berkas **ada tetapi tidak terjangkau**: `mod_sign::public_router()` tidak di-*merge* ke `/public` (embedded) dan tidak ada di `MODULE_ROUTES` publik (sidecar). UI web: generik (buat + kolom PDF). Mobile: `sign.tsx`. |
@@ -40,7 +40,7 @@ elektronik tersertifikasi (PSrE) — target integrasi.
 | F-05 | Cabut dokumen | Admin mencabut dengan alasan wajib (berita acara); verifikasi menampilkan dicabut. | Ada | — |
 | F-06 | Unggah PDF eksternal | Menyegel PDF yang diunggah (bukan hanya teks). | Belum | — |
 | F-07 | Multi penanda tangan | Urutan penanda tangan; segel final setelah semua. | Belum | — |
-| F-08 | Halaman verifikasi web | Halaman publik yang membaca `GET /public/sign/verify/{id}` dan formulir cek berkas. | Belum (API saja) | — |
+| F-08 | Halaman verifikasi web | Halaman publik `/verify/{id}` membaca `GET /public/verify/{id}` dan mencocokkan `?sha256=` (ada). Formulir cek berkas (`POST /public/verify/{id}/check-file`) belum ada di web. | Sebagian (status dan pencocokan hash ada; formulir berkas belum) | — |
 
 ## 4. Entitas dan Relasi
 
@@ -62,7 +62,7 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/sign` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/sign/{id}` | detail (pratinjau PDF, hash, QR, status, riwayat) | `HrRead` | Belum |
-| H-03 | `/verify/{id}` (publik; alamat ini yang tertanam di QR: `${PUBLIC_APP_URL}/verify/{id}?sha256=…`) | custom (status dokumen + form unggah cek berkas) | publik | Belum |
+| H-03 | `/verify/{id}` (publik; alamat ini yang tertanam di QR: `${PUBLIC_APP_URL}/verify/{id}?sha256=…`) | custom (status dokumen + pencocokan `?sha256=`; form unggah cek berkas belum ada) | publik | Sebagian |
 | H-04 | mobile `sign.tsx` | custom | penanda tangan | Ada |
 
 **H-01:** cari judul/hash; filter status (sah/dicabut), penanda tangan, tanggal; kolom Judul, SHA-256
@@ -78,7 +78,7 @@ tangan termasker; formulir "Periksa berkas" mengunggah PDF dan menampilkan cocok
 |---|---|---|---|---|
 | FM-01 Segel dokumen | `POST /sign` | Judul (`title`; ya), Isi (`content`, editor; ya), Berkas PDF (target) | `DOCUMENT_INCOMPLETE` | Ada |
 | FM-02 Cabut | `POST /sign/{id}/revoke` | Alasan (`reason`, area teks; ya) | `REVOCATION_REASON_REQUIRED`, `DOCUMENT_NOT_REVOCABLE` | Ada (API) |
-| FM-03 Cek berkas (publik) | `POST /public/sign/verify/{id}/check-file` | Berkas PDF (body biner; ya) | dokumen ada (`DOCUMENT_NOT_FOUND`) | Ada (API) |
+| FM-03 Cek berkas (publik) | `POST /public/verify/{id}/check-file` | Berkas PDF (body biner; ya) | dokumen ada (`DOCUMENT_NOT_FOUND`) | Ada (API) |
 
 ## 7. Tombol dan Aksi
 
@@ -102,7 +102,7 @@ tangan termasker; formulir "Periksa berkas" mengunggah PDF dan menampilkan cocok
 
 | Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip |
 |---|---|---|---|---|---|
-| Dokumen bersegel | Ada `POST /sign` | Ada `GET /sign` | PDF `GET /sign/{id}/pdf`; publik `GET /public/sign/verify/{id}` | **Tidak boleh** (segel) | **Tidak boleh**; cabut `POST /sign/{id}/revoke` |
+| Dokumen bersegel | Ada `POST /sign` | Ada `GET /sign` | PDF `GET /sign/{id}/pdf`; publik `GET /public/verify/{id}` | **Tidak boleh** (segel) | **Tidak boleh**; cabut `POST /sign/{id}/revoke` |
 
 ## 10. Alur Status
 

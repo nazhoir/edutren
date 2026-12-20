@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Tata Kelola |
 | Prefix API | `/api/v1/letters` |
 | Crate | `mod-letters` |
-| Rute web | `/modules/letters` (surat), `/modules/letters/{id}` (target), `/modules/letters/templat` (target) |
+| Rute web | `/modules/letters` (surat), `/modules/letters/{id}` (target), `/modules/letters/templates` (target) |
 | Menu | Plugin › Tata Kelola › Surat & Perizinan |
 | Prasyarat (informasi) | `sign` |
 | Dipakai oleh | `employees` (SK lewat `issue_letter`; `mod_employees.sk_letter_id`) |
@@ -76,7 +76,7 @@ lewat `GET /portal/letters/requests` (identitas dari token).
 | H-01 | `/modules/letters` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/letters/{id}` | detail (pratinjau, status tanda tangan, tautan verifikasi) | `HrRead` | Belum |
 | H-03 | `/modules/letters/baru` | form (pilih templat → isi variabel → pratinjau) | `HrWrite` | Belum |
-| H-04 | `/modules/letters/templat` | list + editor | `Manage` | Belum |
+| H-04 | `/modules/letters/templates` | list + editor | `Manage` | Belum |
 
 **H-01:** cari nomor/judul; filter jenis, status (draf/ditandatangani/dicabut), tanggal; kolom Nomor,
 Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tangani** (draf), **Unduh PDF**,

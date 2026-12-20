@@ -13,11 +13,11 @@
 | Tier / kategori | Plugin / Web & Pembelajaran |
 | Prefix API | `/api/v1/website` (staf), `/api/v1/public/websites` (publik tanpa token) |
 | Crate | `mod-website` (juga melayani `blog`) |
-| Rute web | Admin `/modules/website` (target); publik SSR `/situs/{slug}` dan `/situs/{slug}/{post}` (Ada) |
+| Rute web | Admin `/modules/website` (target); publik SSR menurut Host: `/` dan `/news/{slug}` (Ada) |
 | Menu | Plugin › Web & Pembelajaran › Website |
 | Dipakai oleh | `blog` (`cms_blog_categories.website_id`, `cms_blog_posts.website_id`) |
 | Peran terkait | `HUMAS` (humas/penerbit konten) |
-| Status implementasi | Backend: website (slug unik, tema, domain kustom + status SSL), halaman + SEO, blok halaman, status LIVE/DRAFT, API publik. UI admin: **belum ada**. UI publik: SSR `/situs/*`. |
+| Status implementasi | Backend: website (slug unik, tema, domain kustom + status SSL), halaman + SEO, blok halaman, status LIVE/DRAFT, API publik. UI admin: **belum ada**. UI publik: SSR menurut Host (`/`, `/news/*`)`. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -38,7 +38,7 @@ kustom, status terbit, menu navigasi situs, media.
 | F-03 | Blok halaman | Tipe blok + konten JSON + urutan. | Sebagian (buat; ubah/urut/hapus Belum) | — |
 | F-04 | Status LIVE | Website LIVE hanya bila ada ≥ 1 halaman PUBLISHED. | Ada | FR-WEB-01 |
 | F-05 | Domain kustom | Domain unik + status SSL (PENDING/ACTIVE/FAILED). | Sebagian (dicatat; verifikasi DNS/TLS Belum) | T-232 |
-| F-06 | Render publik SSR | `GET /public/websites/{slug}` + artikel, halaman `/situs/*`. | Ada | NFR SSR SEO |
+| F-06 | Render publik SSR | `GET /public/websites/{slug}` + artikel, halaman publik menurut Host (`/`, `/news/*`). | Ada | NFR SSR SEO |
 | F-07 | Editor halaman | Editor blok visual (tambah, susun ulang, ubah, hapus) + pratinjau. | Belum | — |
 | F-08 | Menu situs & media | Navigasi situs, pustaka gambar. | Belum | — |
 | F-09 | Formulir PPDB/kontak | Blok formulir yang mengirim ke `students` (PPDB) atau kotak masuk. | Belum | — |
@@ -67,9 +67,9 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/website` | list website + status | `ContentPublish` | Belum |
 | H-02 | `/modules/website/{id}` | detail (halaman, domain, tema, status) | `ContentPublish` | Belum |
-| H-03 | `/modules/website/halaman/{id}` | custom (editor blok + pratinjau + SEO) | `ContentPublish` | Belum |
-| H-04 | `/situs/{slug}` | publik SSR | publik | Ada |
-| H-05 | `/situs/{slug}/{post}` | publik SSR (artikel) | publik | Ada |
+| H-03 | `/modules/website/pages/{id}` | custom (editor blok + pratinjau + SEO) | `ContentPublish` | Belum |
+| H-04 | `/` (halaman publik menurut Host; API `GET /api/v1/public/websites/{slug}`) | publik SSR | publik | Ada |
+| H-05 | `/news/{slug}` (berita menurut Host; API `GET /api/v1/public/websites/{slug}/posts/{post_slug}`) | publik SSR (artikel) | publik | Ada |
 
 **H-02:** tab **Halaman** (judul, slug, status, terbit; aksi Terbitkan/Draf, Ubah), **Domain** (domain,
 status SSL, panduan DNS), **Tema**, **Status situs** (tombol Tayangkan/Turunkan). **H-03:** panel blok

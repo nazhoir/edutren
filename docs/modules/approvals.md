@@ -13,7 +13,7 @@
 | Tier / kategori | Inti / Tata Kelola |
 | Prefix API | `/api/v1/approvals` |
 | Crate | `mod-approvals` |
-| Rute web | `/modules/approvals` (kotak masuk), `/modules/approvals/{id}` (target), `/modules/approvals/kategori` (target) |
+| Rute web | `/modules/approvals` (kotak masuk), `/modules/approvals/{id}` (target), `/modules/approvals/categories` (target) |
 | Menu | Modul Inti › Tata Kelola › Persetujuan (lencana jumlah menunggu giliran saya) |
 | Dipakai oleh | `employees` (SK), `expenses` (klaim), `time_off` (cuti), `invoicing` (void/credit note); `letters` dan modul lain lewat `issue_request` |
 | Peran terkait | `PRINCIPAL` (kepala), peran langkah apa pun yang diisi pada kategori |
@@ -95,7 +95,7 @@ Ditulis lewat `/api/v1/rows/approvals/mod_approval_policies`.
 |---|---|---|---|---|---|
 | H-01 | `/modules/approvals` | list (kotak masuk) | permintaan | login | Sebagian |
 | H-02 | `/modules/approvals/{id}` | detail | permintaan | pemohon/approver | Belum |
-| H-03 | `/modules/approvals/kategori` | list + form | kategori & langkah | `Manage` | Belum |
+| H-03 | `/modules/approvals/categories` | list + form | kategori & langkah | `Manage` | Belum |
 | H-04 | mobile `approvals.tsx` | custom | permintaan | approver | Ada (layar mobile) |
 
 ### 5.1 H-01 Kotak Masuk

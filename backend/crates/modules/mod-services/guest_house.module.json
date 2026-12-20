@@ -1,0 +1,132 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "guest_house",
+  "name": {
+    "id": "Penginapan Tamu"
+  },
+  "summary": {
+    "id": "Kamar tamu dan pemesanan untuk wali yang berkunjung"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "operations",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "guest_house",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "guest_house",
+        "guard": "guest_house"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_guest_house",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "gst_bookings",
+        "pii": "none"
+      },
+      {
+        "name": "gst_rooms",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "gst_"
+  },
+  "contracts": {
+    "api": "api/guest_house.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "guest_house.asset_manage",
+      "description": "Mengelola aset dan peminjaman."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Penginapan Tamu"
+          },
+          "route": "/modules/guest_house",
+          "order": 0,
+          "icon": "bed"
+        },
+        {
+          "id": "pemesanan",
+          "label": {
+            "id": "Pemesanan"
+          },
+          "route": "/modules/guest_house/bookings",
+          "order": 1
+        },
+        {
+          "id": "kamar",
+          "label": {
+            "id": "Kamar"
+          },
+          "route": "/modules/guest_house/rooms",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "pemesanan",
+          "type": "list",
+          "route": "/modules/guest_house/bookings",
+          "entity": "gst_bookings"
+        },
+        {
+          "id": "kamar",
+          "type": "list",
+          "route": "/modules/guest_house/rooms",
+          "entity": "gst_rooms"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

@@ -3,6 +3,7 @@ pub mod approval;
 pub mod audit;
 pub mod bundles;
 pub mod error;
+pub mod facets;
 pub mod http_helpers;
 pub mod journal;
 pub mod module_resolver;

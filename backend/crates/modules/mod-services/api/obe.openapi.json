@@ -1,0 +1,238 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kurikulum OBE API",
+    "version": "0.1.0",
+    "description": "Pemetaan capaian lulusan ke mata kuliah dan ketercapaiannya"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "obe",
+      "description": "Pemetaan capaian lulusan ke mata kuliah dan ketercapaiannya"
+    }
+  ],
+  "paths": {
+    "/api/v1/obe/attainments": {
+      "get": {
+        "operationId": "get_obe_list_obe_attainments",
+        "summary": "list obe attainments",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_obe_record_obe_attainment",
+        "summary": "record obe attainment",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/obe/course-maps": {
+      "get": {
+        "operationId": "get_obe_list_obe_course_maps",
+        "summary": "list obe course maps",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_obe_map_obe_course",
+        "summary": "map obe course",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/obe/outcomes": {
+      "get": {
+        "operationId": "get_obe_list_obe_outcomes",
+        "summary": "list obe outcomes",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_obe_create_obe_outcome",
+        "summary": "create obe outcome",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/obe/report": {
+      "get": {
+        "operationId": "get_obe_obe_report",
+        "summary": "obe report",
+        "tags": [
+          "obe"
+        ],
+        "x-edutren-module": "obe",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "obe.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "obe",
+    "version": "0.1.0"
+  }
+}

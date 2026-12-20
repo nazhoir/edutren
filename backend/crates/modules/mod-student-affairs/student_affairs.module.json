@@ -101,11 +101,6 @@
   },
   "permissions": [
     {
-      "key": "student_affairs.portal",
-      "description": "Membaca data milik sendiri dari portal wali/siswa.",
-      "portal": true
-    },
-    {
       "key": "student_affairs.read",
       "description": "Membaca data akademik modul."
     },

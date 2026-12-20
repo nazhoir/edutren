@@ -1,0 +1,131 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "permits",
+  "name": {
+    "id": "Perizinan & Kunjungan"
+  },
+  "summary": {
+    "id": "Izin keluar, izin pulang dengan kode QR, dan jadwal kunjungan wali"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ],
+    "requires_capabilities": [
+      "boarding"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "boarding"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "boarding",
+    "service": "mod-boarding",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_boarding",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/permits.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "permits.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "permits.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "permits.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Perizinan & Kunjungan"
+          },
+          "route": "/modules/permits",
+          "order": 0,
+          "icon": "door"
+        },
+        {
+          "id": "izin",
+          "label": {
+            "id": "izin"
+          },
+          "route": "/modules/permits/permits",
+          "order": 1
+        },
+        {
+          "id": "sambang",
+          "label": {
+            "id": "sambang"
+          },
+          "route": "/modules/permits/visits",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "izin",
+          "type": "list",
+          "route": "/modules/permits/permits"
+        },
+        {
+          "id": "sambang",
+          "type": "list",
+          "route": "/modules/permits/visits"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

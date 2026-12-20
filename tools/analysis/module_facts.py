@@ -154,6 +154,43 @@ def parse_mounts(variant_code):
     return mounts
 
 
+# ---------------------------------------------------------------- facets.rs
+def parse_facets(variant_code):
+    """Modul faset (`edutren-shared/src/facets.rs`): fitur induk yang dijadikan
+    modul sendiri. Kembalikan {kode faset: {host, routes: [(prefix, segmen)], tables}}."""
+    src = read(BACKEND / "crates" / "edutren-shared" / "src" / "facets.rs")
+    body = src[src.index("pub const FACETS"): src.index("\n];", src.index("pub const FACETS"))]
+    out = {}
+    for block in body.split("Facet {")[1:]:
+        code = re.search(r"code:\s*ModuleCode::(\w+)", block).group(1)
+        host = re.search(r"host:\s*ModuleCode::(\w+)", block).group(1)
+        routes_part = block[block.index("routes:"): block.index("tables:")]
+        tables_part = block[block.index("tables:"):]
+        out[variant_code[code]] = {
+            "host": variant_code[host],
+            "routes": re.findall(r'\("([a-z_]+)",\s*"([a-z\-]+)"\)', routes_part),
+            "tables": re.findall(r'"([a-z_0-9]+)"', tables_part),
+        }
+    return out
+
+
+def facet_of_route(route, facets):
+    """Faset pemilik rute induk (sama dengan `facet_for_path` di Rust)."""
+    rest = route["path"].lstrip("/")
+    if rest.startswith("portal/"):
+        rest = rest[len("portal/"):]
+    parts = [p for p in rest.split("/") if p]
+    if not parts:
+        return None
+    prefix, tail = parts[0], parts[1:]
+    for code, facet in facets.items():
+        if facet["host"] != route["module"]:
+            continue
+        if any(p == prefix and seg in tail for p, seg in facet["routes"]):
+            return code
+    return None
+
+
 # ---------------------------------------------------------------- Rust crate
 STRUCT_RE = re.compile(r"(?:#\[derive\(([^)]*)\)\]\s*)?(?:#\[[^\]]*\]\s*)*pub struct (\w+)\s*\{(.*?)\n\}", re.S)
 FIELD_RE = re.compile(r"((?:\s*///[^\n]*\n|\s*#\[[^\]]*\]\n)*)\s*pub (\w+):\s*([^,\n]+),")
@@ -267,7 +304,8 @@ def sql_of(text: str):
     writes, reads = set(), set()
     for verb, table in SQL_TABLE.findall(text):
         t = table.lower()
-        if not re.match(r"^(mod|core|edu|grd|rpt|cur|lms|cbt|bk|saf|ind|lib|pt|pddikti|repo|jrn|qa|lppm|cms)_", t):
+        if not re.match(r"^(mod|core|edu|grd|rpt|cur|lms|cbt|bk|saf|ind|lib|pt|pddikti|repo|jrn|qa|lppm|cms"
+                        r"|alm|ins|csl|zis|kop|shp|gst|ksk|trn|fo|obe|oapi|dpd|wa|ai)_", t):
             continue
         (writes if verb.upper() != "FROM" and verb.upper() != "JOIN" else reads).add(t)
     return sorted(writes), sorted(reads - writes)
@@ -333,6 +371,26 @@ def crate_structs(crate_dir: Path):
     return structs
 
 
+def merged_router_bodies(crate_dir: Path, body: str) -> str:
+    """Isi router berkas lain yang di-`merge` ke router `lib.rs` (`.merge(ppdb::router())`).
+
+    Tanpa ini rute seperti PPDB (`mod-students/src/ppdb.rs`) tidak tercatat di
+    spesifikasi dan manifest walaupun dilayani di bawah prefix yang sama.
+    """
+    out = []
+    for module, fn in re.findall(r"\.merge\(\s*([a-z_]+)::([a-z_]+)\(\)\s*\)", body):
+        path = crate_dir / "src" / f"{module}.rs"
+        if not path.exists():
+            path = crate_dir / "src" / module / "mod.rs"
+        if not path.exists():
+            continue
+        text = read(path)
+        m = re.search(rf"pub fn {fn}\(\) -> (?:\w+::)*Router<AppState> \{{(.*?)\n\}}", text, re.S)
+        if m:
+            out.append(m.group(1))
+    return "".join(out)
+
+
 def parse_crate(crate_dir: Path, mounts):
     src = read(crate_dir / "src" / "lib.rs")
     fns = crate_functions(crate_dir)
@@ -344,6 +402,7 @@ def parse_crate(crate_dir: Path, mounts):
         mount = mounts.get((crate_ident, router_fn))
         if not mount:
             continue
+        body = body + merged_router_bodies(crate_dir, body)
         for r in ROUTE_RE.finditer(body):
             path = r.group(1)
             for mm in re.finditer(r"(get|post|put|patch|delete)\(([a-z_:]+)\)", r.group(2)):
@@ -564,11 +623,17 @@ def main():
     tables = parse_migrations()
     web = parse_web_configs()
 
+    facets = parse_facets(variant_code)
     crates_by_module = defaultdict(set)
     routes_by_module = defaultdict(list)
     for crate_dir in sorted(p for p in MODULES_DIR.iterdir() if (p / "src" / "lib.rs").exists()):
         routes, _ = parse_crate(crate_dir, mounts)
         for r in routes:
+            # Rute fitur yang dijadikan modul sendiri dicatat atas nama fasetnya.
+            facet = facet_of_route(r, facets)
+            if facet:
+                r["facet_of"] = r["module"]
+                r["module"] = facet
             routes_by_module[r["module"]].append(r)
             crates_by_module[r["module"]].add(crate_dir.name)
 
@@ -576,6 +641,9 @@ def main():
     for (crate, fn), m in mounts.items():
         if m["module"]:
             prefixes[m["module"]].add(m["prefix"])
+    for code, facet in facets.items():
+        for prefix, _segment in facet["routes"]:
+            prefixes[code].add(f"/{prefix}")
     refs = ui_references({k: sorted(v) for k, v in prefixes.items()})
 
     tables_by_module = defaultdict(list)
@@ -614,6 +682,7 @@ def main():
             "incoming_relations": incoming,
             "web_config": web.get(code),
             "ui_references": refs.get(code, []),
+            **({"facet": facets[code]} if code in facets else {}),
         }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"core_roles": roles.get("_core", []), "modules": result}, indent=1, ensure_ascii=False), encoding="utf-8")

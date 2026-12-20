@@ -1,0 +1,210 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Alumni & Tracer Study API",
+    "version": "0.1.0",
+    "description": "Data alumni, kabar karier, serta lowongan dan acara alumni"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "alumni",
+      "description": "Data alumni, kabar karier, serta lowongan dan acara alumni"
+    }
+  ],
+  "paths": {
+    "/api/v1/alumni": {
+      "get": {
+        "operationId": "get_alumni_list_alumni",
+        "summary": "list alumni",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_alumni_create_alumni",
+        "summary": "create alumni",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alumni/posts": {
+      "get": {
+        "operationId": "get_alumni_list_alumni_posts",
+        "summary": "list alumni posts",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_alumni_create_alumni_post",
+        "summary": "create alumni post",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alumni/posts/{id}/status": {
+      "post": {
+        "operationId": "post_alumni_set_alumni_post_status",
+        "summary": "set alumni post status",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alumni/summary": {
+      "get": {
+        "operationId": "get_alumni_alumni_summary",
+        "summary": "alumni summary",
+        "tags": [
+          "alumni"
+        ],
+        "x-edutren-module": "alumni",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "alumni.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "alumni",
+    "version": "0.1.0"
+  }
+}

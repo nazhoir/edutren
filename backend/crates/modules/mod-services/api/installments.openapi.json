@@ -1,0 +1,212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cicilan & Tunggakan API",
+    "version": "0.1.0",
+    "description": "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "installments",
+      "description": "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan"
+    }
+  ],
+  "paths": {
+    "/api/v1/installments": {
+      "get": {
+        "operationId": "get_installments_list_installment_plans",
+        "summary": "list installment plans",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_installments_create_installment_plan",
+        "summary": "create installment plan",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/installments/arrears": {
+      "get": {
+        "operationId": "get_installments_installment_arrears",
+        "summary": "installment arrears",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/installments/schedules": {
+      "get": {
+        "operationId": "get_installments_list_installment_schedules",
+        "summary": "list installment schedules",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/installments/schedules/{id}/pay": {
+      "post": {
+        "operationId": "post_installments_pay_installment",
+        "summary": "pay installment",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/installments/{id}/status": {
+      "post": {
+        "operationId": "post_installments_set_installment_plan_status",
+        "summary": "set installment plan status",
+        "tags": [
+          "installments"
+        ],
+        "x-edutren-module": "installments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "installments.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "installments",
+    "version": "0.1.0"
+  }
+}

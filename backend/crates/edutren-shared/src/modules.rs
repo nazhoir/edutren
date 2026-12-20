@@ -11,6 +11,8 @@ pub enum ModuleCategory {
     WebAndLearning,
     Education,
     HigherEducation,
+    /// Konektor dan integrasi dengan layanan luar (Dapodik/EMIS, WhatsApp, API).
+    Integration,
 }
 
 impl ModuleCategory {
@@ -25,6 +27,7 @@ impl ModuleCategory {
             Self::WebAndLearning => 4,
             Self::Education => 5,
             Self::HigherEducation => 6,
+            Self::Integration => 7,
         }
     }
 }
@@ -47,7 +50,7 @@ impl ModuleTier {
     }
 }
 
-/// All 36 independent Edutren modules that can be installed or disabled per workspace.
+/// All 63 independent Edutren modules that can be installed or disabled per workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleCode {
@@ -87,6 +90,37 @@ pub enum ModuleCode {
     Journal,
     QualityAssurance,
     LppmActivities,
+    // Fitur yang sudah ada di modul induk, kini modul sendiri (tabel tetap di
+    // skema induk; gerbangnya lihat `crate::facets`).
+    Timetable,
+    ReportCards,
+    CourseRegistration,
+    Thesis,
+    Admissions,
+    Tahfidz,
+    Permits,
+    Health,
+    Discipline,
+    Payments,
+    QuestionBank,
+    LecturerWorkload,
+    // Modul baru.
+    Alumni,
+    Installments,
+    CashlessCard,
+    Ziswaf,
+    Cooperative,
+    ParentShop,
+    GuestHouse,
+    Kiosk,
+    Transport,
+    FrontOffice,
+    Obe,
+    OpenApi,
+    // Integrasi layanan luar: tahap rencana, kode dasar saja.
+    DapodikEmis,
+    Whatsapp,
+    AiAssistant,
 }
 
 impl ModuleCode {
@@ -128,11 +162,56 @@ impl ModuleCode {
             Self::Journal => "journal",
             Self::QualityAssurance => "quality_assurance",
             Self::LppmActivities => "lppm_activities",
+            Self::Timetable => "timetable",
+            Self::ReportCards => "report_cards",
+            Self::CourseRegistration => "course_registration",
+            Self::Thesis => "thesis",
+            Self::Admissions => "admissions",
+            Self::Tahfidz => "tahfidz",
+            Self::Permits => "permits",
+            Self::Health => "health",
+            Self::Discipline => "discipline",
+            Self::Payments => "payments",
+            Self::QuestionBank => "question_bank",
+            Self::LecturerWorkload => "lecturer_workload",
+            Self::Alumni => "alumni",
+            Self::Installments => "installments",
+            Self::CashlessCard => "cashless_card",
+            Self::Ziswaf => "ziswaf",
+            Self::Cooperative => "cooperative",
+            Self::ParentShop => "parent_shop",
+            Self::GuestHouse => "guest_house",
+            Self::Kiosk => "kiosk",
+            Self::Transport => "transport",
+            Self::FrontOffice => "front_office",
+            Self::Obe => "obe",
+            Self::OpenApi => "open_api",
+            Self::DapodikEmis => "dapodik_emis",
+            Self::Whatsapp => "whatsapp",
+            Self::AiAssistant => "ai_assistant",
         }
     }
 
     pub fn parse(code: &str) -> Option<Self> {
         ALL_MODULES.iter().copied().find(|m| m.as_str() == code)
+    }
+
+    /// Kunci modul di katalog situs dan dashboard Edutren (`packages/data/modules.json`
+    /// di repo situs). Kebanyakan sama dengan kode dengan `-` sebagai pemisah; beberapa
+    /// kode lama punya nama lain di katalog.
+    pub fn catalog_key(self) -> String {
+        match self {
+            Self::Evote => "e-vote".to_string(),
+            Self::LppmActivities => "research".to_string(),
+            Self::QualityAssurance => "qa".to_string(),
+            Self::PddiktiConnector => "pddikti".to_string(),
+            other => other.as_str().replace('_', "-"),
+        }
+    }
+
+    /// Kebalikan [`Self::catalog_key`]; kode modul (`snake_case`) juga diterima.
+    pub fn from_catalog_key(key: &str) -> Option<Self> {
+        Self::parse(key).or_else(|| ALL_MODULES.iter().copied().find(|m| m.catalog_key() == key))
     }
 
     pub const fn depends_on(self) -> &'static [Self] {
@@ -169,6 +248,23 @@ impl ModuleCode {
             Self::Cbt => &[Self::Academic, Self::Students],
             Self::Letters => &[Self::Sign],
             Self::Wallet => &[Self::IdCards],
+            Self::Timetable => &[Self::Academic],
+            Self::ReportCards => &[Self::Academic],
+            Self::CourseRegistration => &[Self::Academic],
+            Self::Thesis => &[Self::Academic],
+            Self::Admissions => &[Self::Students],
+            Self::Tahfidz => &[Self::Boarding],
+            Self::Permits => &[Self::Boarding],
+            Self::Health => &[Self::Boarding],
+            Self::Discipline => &[Self::StudentAffairs],
+            Self::Payments => &[Self::Invoicing],
+            Self::QuestionBank => &[Self::Cbt],
+            Self::LecturerWorkload => &[Self::LppmActivities],
+            Self::Alumni => &[Self::Students],
+            Self::Installments => &[Self::Invoicing],
+            Self::CashlessCard => &[Self::Wallet],
+            Self::Obe => &[Self::Academic],
+            Self::DapodikEmis => &[Self::Students],
             _ => &[],
         }
     }
@@ -367,6 +463,141 @@ impl ModuleCode {
                 "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran",
                 ModuleCategory::Education,
             ),
+            Self::Timetable => (
+                "Jadwal Pelajaran",
+                "Penyusunan jadwal pelajaran tanpa bentrok, lengkap dengan usulan guru pengganti",
+                ModuleCategory::Education,
+            ),
+            Self::ReportCards => (
+                "Rapor",
+                "Rapor format Kurikulum Merdeka, RDM madrasah, dan diniyah pesantren dari satu data nilai",
+                ModuleCategory::Education,
+            ),
+            Self::CourseRegistration => (
+                "Perkuliahan & KRS",
+                "Pengisian KRS, perkuliahan, KHS, dan transkrip mahasiswa",
+                ModuleCategory::HigherEducation,
+            ),
+            Self::Thesis => (
+                "Tugas Akhir & Wisuda",
+                "Pengajuan judul, bimbingan, sidang, yudisium, sampai wisuda",
+                ModuleCategory::HigherEducation,
+            ),
+            Self::Admissions => (
+                "PPDB & PMB Online",
+                "Penerimaan siswa, santri, dan mahasiswa baru dari pendaftaran sampai daftar ulang",
+                ModuleCategory::Education,
+            ),
+            Self::Tahfidz => (
+                "Tahfidz & Hafalan",
+                "Setoran hafalan, halaqah, murajaah, target juz, dan ujian tahfidz",
+                ModuleCategory::Education,
+            ),
+            Self::Permits => (
+                "Perizinan & Kunjungan",
+                "Izin keluar, izin pulang dengan kode QR, dan jadwal kunjungan wali",
+                ModuleCategory::Education,
+            ),
+            Self::Health => (
+                "Kesehatan Santri",
+                "Riwayat kesehatan, layanan poskestren/UKS, dan kabar sakit ke wali",
+                ModuleCategory::Education,
+            ),
+            Self::Discipline => (
+                "Poin Pelanggaran & Pengasuhan",
+                "Poin pelanggaran dan prestasi, batas sanksi, dan surat peringatan",
+                ModuleCategory::Education,
+            ),
+            Self::Payments => (
+                "Pembayaran Online",
+                "Pembayaran lewat VA, QRIS, e-wallet, dan minimarket dengan Payment Gateway",
+                ModuleCategory::Finance,
+            ),
+            Self::QuestionBank => (
+                "Bank Soal",
+                "Bank soal yang bisa dipakai bersama antar guru dan antar unit",
+                ModuleCategory::WebAndLearning,
+            ),
+            Self::LecturerWorkload => (
+                "BKD Dosen",
+                "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi",
+                ModuleCategory::HigherEducation,
+            ),
+            Self::Alumni => (
+                "Alumni & Tracer Study",
+                "Data alumni, kabar karier, serta lowongan dan acara alumni",
+                ModuleCategory::Education,
+            ),
+            Self::Installments => (
+                "Cicilan & Tunggakan",
+                "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan",
+                ModuleCategory::Finance,
+            ),
+            Self::CashlessCard => (
+                "Kartu Non-Tunai & Uang Saku",
+                "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali",
+                ModuleCategory::Finance,
+            ),
+            Self::Ziswaf => (
+                "ZISWAF & Donasi",
+                "Penerimaan dan penyaluran zakat, infak, sedekah, wakaf, dan donasi program",
+                ModuleCategory::Finance,
+            ),
+            Self::Cooperative => (
+                "Koperasi & Unit Usaha",
+                "Anggota koperasi, simpanan pokok/wajib/sukarela, dan pinjaman anggota",
+                ModuleCategory::Finance,
+            ),
+            Self::ParentShop => (
+                "Toko Online Wali",
+                "Katalog kebutuhan santri yang dipesan wali dan disiapkan koperasi",
+                ModuleCategory::Operations,
+            ),
+            Self::GuestHouse => (
+                "Penginapan Tamu",
+                "Kamar tamu dan pemesanan untuk wali yang berkunjung",
+                ModuleCategory::Operations,
+            ),
+            Self::Kiosk => (
+                "Anjungan Mandiri",
+                "Perangkat layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan",
+                ModuleCategory::Operations,
+            ),
+            Self::Transport => (
+                "Antar Jemput",
+                "Armada, rute antar jemput, penumpang, dan kehadiran di kendaraan",
+                ModuleCategory::Operations,
+            ),
+            Self::FrontOffice => (
+                "Buku Tamu",
+                "Pencatatan tamu yang datang dan pegawai yang dituju",
+                ModuleCategory::Operations,
+            ),
+            Self::Obe => (
+                "Kurikulum OBE",
+                "Pemetaan capaian lulusan ke mata kuliah dan ketercapaiannya",
+                ModuleCategory::HigherEducation,
+            ),
+            Self::OpenApi => (
+                "API & Webhook",
+                "Langganan webhook untuk menyambungkan aplikasi lain yang dipakai lembaga",
+                ModuleCategory::Integration,
+            ),
+            Self::DapodikEmis => (
+                "Konektor Dapodik & EMIS",
+                "Penyamaan data siswa, GTK, dan rombel dengan Dapodik dan EMIS (tahap rencana)",
+                ModuleCategory::Integration,
+            ),
+            Self::Whatsapp => (
+                "Notifikasi WhatsApp",
+                "Kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp (tahap rencana)",
+                ModuleCategory::Integration,
+            ),
+            Self::AiAssistant => (
+                "Asisten AI",
+                "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)",
+                ModuleCategory::Integration,
+            ),
         };
 
         ModuleManifest {
@@ -390,7 +621,7 @@ pub struct ModuleManifest {
     pub depends_on: &'static [ModuleCode],
 }
 
-pub const ALL_MODULES: [ModuleCode; 36] = [
+pub const ALL_MODULES: [ModuleCode; 63] = [
     ModuleCode::Invoicing,
     ModuleCode::Accounting,
     ModuleCode::Expenses,
@@ -427,6 +658,33 @@ pub const ALL_MODULES: [ModuleCode; 36] = [
     ModuleCode::Journal,
     ModuleCode::QualityAssurance,
     ModuleCode::LppmActivities,
+    ModuleCode::Timetable,
+    ModuleCode::ReportCards,
+    ModuleCode::CourseRegistration,
+    ModuleCode::Thesis,
+    ModuleCode::Admissions,
+    ModuleCode::Tahfidz,
+    ModuleCode::Permits,
+    ModuleCode::Health,
+    ModuleCode::Discipline,
+    ModuleCode::Payments,
+    ModuleCode::QuestionBank,
+    ModuleCode::LecturerWorkload,
+    ModuleCode::Alumni,
+    ModuleCode::Installments,
+    ModuleCode::CashlessCard,
+    ModuleCode::Ziswaf,
+    ModuleCode::Cooperative,
+    ModuleCode::ParentShop,
+    ModuleCode::GuestHouse,
+    ModuleCode::Kiosk,
+    ModuleCode::Transport,
+    ModuleCode::FrontOffice,
+    ModuleCode::Obe,
+    ModuleCode::OpenApi,
+    ModuleCode::DapodikEmis,
+    ModuleCode::Whatsapp,
+    ModuleCode::AiAssistant,
 ];
 
 pub fn all_manifests() -> Vec<ModuleManifest> {
@@ -449,8 +707,27 @@ mod tests {
     }
 
     #[test]
+    fn catalog_keys_round_trip() {
+        for m in ALL_MODULES {
+            assert_eq!(ModuleCode::from_catalog_key(&m.catalog_key()), Some(m));
+        }
+        assert_eq!(
+            ModuleCode::from_catalog_key("e-vote"),
+            Some(ModuleCode::Evote)
+        );
+        assert_eq!(
+            ModuleCode::from_catalog_key("question-bank"),
+            Some(ModuleCode::QuestionBank)
+        );
+        assert_eq!(
+            ModuleCode::from_catalog_key("research"),
+            Some(ModuleCode::LppmActivities)
+        );
+    }
+
+    #[test]
     fn parses_all_module_codes() {
-        assert_eq!(ALL_MODULES.len(), 36);
+        assert_eq!(ALL_MODULES.len(), 63);
         for m in ALL_MODULES {
             assert_eq!(ModuleCode::parse(m.as_str()), Some(m));
         }

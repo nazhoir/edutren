@@ -136,6 +136,10 @@
       "description": "Membaca data keuangan modul."
     },
     {
+      "key": "pos.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
       "key": "pos.sell",
       "description": "Transaksi kasir toko."
     },

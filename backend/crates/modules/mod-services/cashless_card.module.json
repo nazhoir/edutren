@@ -1,0 +1,152 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "cashless_card",
+  "name": {
+    "id": "Kartu Non-Tunai & Uang Saku"
+  },
+  "summary": {
+    "id": "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "wallet"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "cashless_card",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "cashless_card",
+        "guard": "cashless_card"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_cashless_card",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "csl_cards",
+        "pii": "none"
+      },
+      {
+        "name": "csl_transactions",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "csl_"
+  },
+  "contracts": {
+    "api": "api/cashless_card.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "cashless_card.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "cashless_card.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "cashless_card.sell",
+      "description": "Transaksi kasir toko."
+    },
+    {
+      "key": "cashless_card.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Kartu Non-Tunai & Uang Saku"
+          },
+          "route": "/modules/cashless_card",
+          "order": 0,
+          "icon": "wallet-card"
+        },
+        {
+          "id": "kartu",
+          "label": {
+            "id": "Kartu"
+          },
+          "route": "/modules/cashless_card/cards",
+          "order": 1
+        },
+        {
+          "id": "transaksi",
+          "label": {
+            "id": "Transaksi"
+          },
+          "route": "/modules/cashless_card/transactions",
+          "order": 2,
+          "permission": "cashless_card.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "kartu",
+          "type": "list",
+          "route": "/modules/cashless_card/cards",
+          "entity": "csl_cards"
+        },
+        {
+          "id": "transaksi",
+          "type": "list",
+          "route": "/modules/cashless_card/transactions",
+          "entity": "csl_transactions",
+          "permission": "cashless_card.read"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

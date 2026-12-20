@@ -17,6 +17,7 @@ import {
 	modulesByCategory,
 	type RegisteredModule,
 } from "../shared/modules/index";
+import { facetOfTable } from "../shared/modules/facets";
 import { tableModule } from "./capabilities";
 import { hostsModule } from "./hostScope";
 import type { SearchItem } from "./LiveCommandPalette.svelte";
@@ -191,6 +192,14 @@ export function ownedByActiveModule(
 	return !owner || active.has(owner);
 }
 
+/**
+ * Layar modul induk yang datanya kini milik modul faset (mis. Tahfidz di Boarding)
+ * tampil di menu fasetnya, bukan di menu induk. Tautan lama tetap terbuka.
+ */
+export function shownUnderFacet(view: ViewConfig): boolean {
+	return !view.dataModule && facetOfTable(view.table) !== undefined;
+}
+
 /** Menu portal disaring modul aktif; `enabledModules` kosong/undefined = tanpa saringan. */
 function availableLinks<T extends { href: string }>(
 	links: T[],
@@ -237,6 +246,19 @@ export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"assets",
 	"industry",
 	"id_cards",
+	// 63 modul: faset modul induk lembaga dan layanan operasional lembaga.
+	"tahfidz",
+	"permits",
+	"health",
+	"question_bank",
+	"discipline",
+	"alumni",
+	"cashless_card",
+	"parent_shop",
+	"guest_house",
+	"kiosk",
+	"transport",
+	"front_office",
 ]);
 
 /** Apakah modul boleh tampil di skala ruang kerja ini (yayasan hanya data dasar/pengguna). */
@@ -395,7 +417,8 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 								false &&
 							// Layar yang tabelnya milik modul nonaktif tidak ditawarkan:
 							// API-nya pasti 403 (`MODULE_NOT_ENABLED`).
-							ownedByActiveModule(v, active),
+							ownedByActiveModule(v, active) &&
+							!shownUnderFacet(v),
 					);
 					return {
 						label: m.label,

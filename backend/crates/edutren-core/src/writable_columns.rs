@@ -4,6 +4,29 @@
 
 pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
+        "ai_settings",
+        &["allow_guardians", "allow_staff", "daily_question_limit"],
+    ),
+    (
+        "alm_alumni",
+        &[
+            "career_status",
+            "city",
+            "email",
+            "employer",
+            "full_name",
+            "graduation_year",
+            "last_level",
+            "occupation",
+            "person_id",
+            "phone",
+        ],
+    ),
+    (
+        "alm_posts",
+        &["body", "closes_on", "contact", "kind", "location", "title"],
+    ),
+    (
         "bk_anecdotal_notes",
         &[
             "behavior",
@@ -704,6 +727,14 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &["batch_id", "held_on", "notes", "session_no", "topic"],
     ),
     (
+        "csl_cards",
+        &["card_uid", "holder_name", "holder_person_id"],
+    ),
+    (
+        "csl_transactions",
+        &["card_id", "client_nonce", "kind", "merchant"],
+    ),
+    (
         "cur_curricula",
         &["framework_type", "grading_scale_config", "name"],
     ),
@@ -716,6 +747,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "study_group_id",
             "subject",
             "title",
+        ],
+    ),
+    (
+        "dpd_settings",
+        &[
+            "npsn",
+            "nsm",
+            "sync_employees",
+            "sync_students",
+            "sync_study_groups",
         ],
     ),
     (
@@ -904,6 +945,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "fo_visitors",
+        &[
+            "host_name",
+            "host_person_id",
+            "organization",
+            "phone",
+            "purpose",
+            "visitor_name",
+        ],
+    ),
+    (
         "grd_components",
         &[
             "assessed_on",
@@ -943,6 +995,19 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "student_id",
         ],
     ),
+    (
+        "gst_bookings",
+        &[
+            "check_in",
+            "check_out",
+            "guest_count",
+            "guest_name",
+            "guest_phone",
+            "note",
+            "room_id",
+        ],
+    ),
+    ("gst_rooms", &["capacity", "name", "note"]),
     (
         "hr_employment_status_history",
         &["effective_on", "employee_id", "ends_on", "reason", "sk_id"],
@@ -1054,6 +1119,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "ins_plans",
+        &[
+            "first_due_on",
+            "installment_count",
+            "invoice_ref",
+            "payer_person_id",
+            "title",
+        ],
+    ),
+    ("ins_schedules", &["due_on", "plan_id", "seq"]),
+    (
         "jrn_issues",
         &["journal_id", "number", "published_on", "volume", "year"],
     ),
@@ -1082,6 +1158,25 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "journal_id",
             "title",
         ],
+    ),
+    ("kop_loans", &["disbursed_on", "member_id", "tenor_months"]),
+    (
+        "kop_members",
+        &["full_name", "joined_on", "member_no", "person_id"],
+    ),
+    (
+        "kop_savings",
+        &[
+            "direction",
+            "member_id",
+            "note",
+            "recorded_on",
+            "saving_kind",
+        ],
+    ),
+    (
+        "ksk_devices",
+        &["device_code", "features", "location", "name"],
     ),
     ("lib_book_copies", &["barcode", "book_id"]),
     (
@@ -1602,6 +1697,35 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "oapi_deliveries",
+        &[
+            "attempts",
+            "event",
+            "payload",
+            "response_code",
+            "webhook_id",
+        ],
+    ),
+    ("oapi_webhooks", &["events", "name", "target_url"]),
+    (
+        "obe_attainments",
+        &["attained_percent", "note", "outcome_id", "period_label"],
+    ),
+    (
+        "obe_course_maps",
+        &["contribution_percent", "course_code", "outcome_id"],
+    ),
+    (
+        "obe_outcomes",
+        &[
+            "code",
+            "description",
+            "domain",
+            "program_code",
+            "target_percent",
+        ],
+    ),
+    (
         "pddikti_entity_mappings",
         &["entity", "local_uuid", "pddikti_uuid"],
     ),
@@ -2021,6 +2145,18 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "student_id",
         ],
     ),
+    ("shp_order_items", &["order_id", "product_id", "qty"]),
+    (
+        "shp_orders",
+        &[
+            "buyer_name",
+            "buyer_person_id",
+            "note",
+            "order_no",
+            "recipient_name",
+        ],
+    ),
+    ("shp_products", &["description", "name", "stock"]),
     (
         "stu_transfers",
         &[
@@ -2035,6 +2171,48 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "to_group_id",
             "to_unit_id",
             "transfer_number",
+        ],
+    ),
+    ("trn_boardings", &["direction", "passenger_id", "route_id"]),
+    (
+        "trn_passengers",
+        &["passenger_name", "person_id", "route_id", "stop_name"],
+    ),
+    ("trn_routes", &["name", "note", "vehicle_id"]),
+    (
+        "trn_vehicles",
+        &[
+            "capacity",
+            "driver_name",
+            "driver_phone",
+            "name",
+            "plate_no",
+        ],
+    ),
+    (
+        "wa_settings",
+        &[
+            "notify_attendance",
+            "notify_invoices",
+            "notify_permits",
+            "sender_label",
+        ],
+    ),
+    ("wa_templates", &["body", "event"]),
+    (
+        "zis_distributions",
+        &["distributed_on", "note", "program_id", "recipient_name"],
+    ),
+    ("zis_programs", &["description", "fund_kind", "name"]),
+    (
+        "zis_receipts",
+        &[
+            "donor_name",
+            "donor_phone",
+            "method",
+            "note",
+            "program_id",
+            "received_on",
         ],
     ),
 ];

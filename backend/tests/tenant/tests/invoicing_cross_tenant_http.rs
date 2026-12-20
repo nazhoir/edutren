@@ -139,6 +139,8 @@ async fn seed(pool: &PgPool, gateway: bool) -> Fixture {
         let mut modules = vec!["invoicing"];
         if gateway {
             modules.push("payments_gateway");
+            // Rute gateway-charge milik facet `payments` (edutren-shared/src/facets.rs).
+            modules.push("payments");
         }
         for module in modules {
             sqlx::query(

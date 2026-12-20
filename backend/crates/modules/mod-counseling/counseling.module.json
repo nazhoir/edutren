@@ -152,6 +152,10 @@
       "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
     },
     {
+      "key": "counseling.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
       "key": "counseling.write",
       "description": "Menulis data bimbingan konseling modul."
     }

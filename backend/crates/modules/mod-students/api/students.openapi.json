@@ -144,6 +144,94 @@
         ]
       }
     },
+    "/api/v1/students/transfers": {
+      "get": {
+        "operationId": "get_students_list_transfers",
+        "summary": "list transfers",
+        "tags": [
+          "students"
+        ],
+        "x-edutren-module": "students",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "students.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_students_create_transfer",
+        "summary": "create transfer",
+        "tags": [
+          "students"
+        ],
+        "x-edutren-module": "students",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "students.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/students/transfers/{id}/status": {
+      "post": {
+        "operationId": "post_students_update_transfer_status",
+        "summary": "update transfer status",
+        "tags": [
+          "students"
+        ],
+        "x-edutren-module": "students",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "students.approve",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/students/{id}": {
       "get": {
         "operationId": "get_students_get_one",

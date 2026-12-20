@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Anjungan Mandiri API",
+    "version": "0.1.0",
+    "description": "Perangkat layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "kiosk",
+      "description": "Perangkat layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan"
+    }
+  ],
+  "paths": {
+    "/api/v1/kiosk/devices": {
+      "get": {
+        "operationId": "get_kiosk_list_kiosk_devices",
+        "summary": "list kiosk devices",
+        "tags": [
+          "kiosk"
+        ],
+        "x-edutren-module": "kiosk",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "kiosk.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_kiosk_create_kiosk_device",
+        "summary": "create kiosk device",
+        "tags": [
+          "kiosk"
+        ],
+        "x-edutren-module": "kiosk",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "kiosk.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kiosk/devices/{id}/code": {
+      "post": {
+        "operationId": "post_kiosk_rotate_kiosk_code",
+        "summary": "rotate kiosk code",
+        "tags": [
+          "kiosk"
+        ],
+        "x-edutren-module": "kiosk",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "kiosk.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kiosk/devices/{id}/heartbeat": {
+      "post": {
+        "operationId": "post_kiosk_kiosk_heartbeat",
+        "summary": "kiosk heartbeat",
+        "tags": [
+          "kiosk"
+        ],
+        "x-edutren-module": "kiosk",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "kiosk.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kiosk/devices/{id}/status": {
+      "post": {
+        "operationId": "post_kiosk_set_kiosk_device_status",
+        "summary": "set kiosk device status",
+        "tags": [
+          "kiosk"
+        ],
+        "x-edutren-module": "kiosk",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "kiosk.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "kiosk",
+    "version": "0.1.0"
+  }
+}

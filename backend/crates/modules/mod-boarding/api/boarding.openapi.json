@@ -84,10 +84,10 @@
         ]
       }
     },
-    "/api/v1/boarding/health-visits": {
+    "/api/v1/boarding/kitabs": {
       "get": {
-        "operationId": "get_boarding_list_health",
-        "summary": "list health",
+        "operationId": "get_boarding_list_kitabs",
+        "summary": "list kitabs",
         "tags": [
           "boarding"
         ],
@@ -114,96 +114,8 @@
         ]
       },
       "post": {
-        "operationId": "post_boarding_create_health",
-        "summary": "create health",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/boarding/leave-permits": {
-      "get": {
-        "operationId": "get_boarding_list_permits",
-        "summary": "list permits",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_boarding_create_permit",
-        "summary": "create permit",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/boarding/leave-permits/{id}/status": {
-      "post": {
-        "operationId": "post_boarding_set_permit_status",
-        "summary": "set permit status",
+        "operationId": "post_boarding_create_kitab",
+        "summary": "create kitab",
         "tags": [
           "boarding"
         ],
@@ -348,10 +260,10 @@
         ]
       }
     },
-    "/api/v1/boarding/tahfidz": {
+    "/api/v1/boarding/violations": {
       "get": {
-        "operationId": "get_boarding_list_tahfidz",
-        "summary": "list tahfidz",
+        "operationId": "get_boarding_list_violations",
+        "summary": "list violations",
         "tags": [
           "boarding"
         ],
@@ -378,8 +290,8 @@
         ]
       },
       "post": {
-        "operationId": "post_boarding_create_tahfidz",
-        "summary": "create tahfidz",
+        "operationId": "post_boarding_create_violation",
+        "summary": "create violation",
         "tags": [
           "boarding"
         ],
@@ -399,36 +311,6 @@
           }
         },
         "x-edutren-permission": "boarding.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/portal/boarding/leave-permits": {
-      "get": {
-        "operationId": "get_boarding_portal_permits",
-        "summary": "portal permits",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.portal",
         "security": [
           {
             "bearer_auth": []
@@ -470,66 +352,6 @@
       "get": {
         "operationId": "get_boarding_portal_prayer",
         "summary": "portal prayer",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.portal",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/portal/boarding/tahfidz": {
-      "get": {
-        "operationId": "get_boarding_portal_tahfidz",
-        "summary": "portal tahfidz",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.portal",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/portal/boarding/visits": {
-      "get": {
-        "operationId": "get_boarding_portal_visits",
-        "summary": "portal visits",
         "tags": [
           "boarding"
         ],

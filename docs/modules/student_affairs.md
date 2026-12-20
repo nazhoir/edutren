@@ -147,49 +147,25 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 | Peran terkait | — |
 | UI web generik `/modules/student_affairs` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 9 / 4 |
+| Jumlah endpoint / tabel | 4 / 4 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/student_affairs/discipline-points` | `list_points` | staff | AcademicRead | KeysetQuery | halaman `PointsRow` | — | — |
-| POST | `/student_affairs/discipline-points` | `create_points` | staff | AcademicWrite | CreatePointsRequest | `PointsRow` | gateway | — |
-| GET | `/student_affairs/warning-letters` | `list_letters` | staff | AcademicRead | KeysetQuery | halaman `LetterRow` | — | — |
-| POST | `/student_affairs/warning-letters` | `create_letter` | staff | AcademicWrite | CreateLetterRequest | `LetterRow` | gateway | — |
 | GET | `/student_affairs/extracurriculars` | `list_extracurriculars` | staff | AcademicRead | KeysetQuery | halaman `ExtracurricularRow` | — | — |
 | POST | `/student_affairs/extracurriculars` | `create_extracurricular` | staff | AcademicWrite | CreateExtracurricularRequest | `ExtracurricularRow` | gateway | — |
 | GET | `/student_affairs/orgs` | `list_orgs` | staff | AcademicRead | KeysetQuery | halaman `OrgRow` | — | — |
 | POST | `/student_affairs/orgs` | `create_org` | staff | AcademicWrite | CreateOrgRequest | `OrgRow` | gateway | — |
-| GET | `/portal/student_affairs/discipline-points` | `portal_points` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /student_affairs/discipline-points`
+**`KeysetQuery`** — dipakai `GET /student_affairs/extracurriculars`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
-
-**`CreatePointsRequest`** — dipakai `POST /student_affairs/discipline-points`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `student_id` | `Uuid` | ya | — |
-| `points` | `i16` | ya | — |
-| `category` | `String` | ya | — |
-| `note` | `Option<String>` | tidak | — |
-| `recorded_on` | `Option<String>` | tidak | — |
-
-**`CreateLetterRequest`** — dipakai `POST /student_affairs/warning-letters`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `student_id` | `Uuid` | ya | — |
-| `level` | `String` | ya | — |
-| `reason` | `String` | ya | — |
-| `signed_document_key` | `Option<String>` | tidak | — |
 
 **`CreateExtracurricularRequest`** — dipakai `POST /student_affairs/extracurriculars`
 
@@ -209,8 +185,6 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 
 ### A.4 DTO response
 
-- **`PointsRow`**: `id`, `student_id`, `points`, `category`, `note`?, `recorded_on`, `created_at`
-- **`LetterRow`**: `id`, `student_id`, `level`, `reason`, `issued_on`, `signed_document_key`?, `created_at`
 - **`ExtracurricularRow`**: `id`, `name`, `coach_employee_id`?, `schedule_note`?, `created_at`
 - **`OrgRow`**: `id`, `name`, `org_type`, `period_label`, `created_at`
 
@@ -291,16 +265,11 @@ Unik: `UNIQUE (scope_id, org_type, period_label)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `SAF_CATEGORY_INVALID` | FR-EDU-10 | Kategori wajib diisi, maksimal 60 karakter. | POST /student_affairs/discipline-points |
 | `SAF_COACH_NOT_FOUND` | — | Pembina tidak ditemukan pada ruang kerja ini. | POST /student_affairs/extracurriculars |
-| `SAF_DATE_INVALID` | FR-EDU-10 | Tanggal harus YYYY-MM-DD. | POST /student_affairs/discipline-points |
 | `SAF_EXTRACURRICULAR_DUPLICATE` | FR-EDU-10 | Nama ekskul sudah ada pada ruang kerja ini. | POST /student_affairs/extracurriculars |
 | `SAF_NAME_INVALID` | FR-EDU-10 | Nama ekskul wajib diisi, maksimal 80 karakter. | POST /student_affairs/extracurriculars; POST /student_affairs/orgs |
 | `SAF_ORG_DUPLICATE` | FR-EDU-10 | Organisasi dengan tipe dan periode itu sudah ada. | POST /student_affairs/orgs |
 | `SAF_PERIOD_INVALID` | FR-EDU-10 | Periode wajib diisi, maksimal 40 karakter. | POST /student_affairs/orgs |
-| `SAF_POINTS_INVALID` | FR-EDU-10 | points harus 1-100. | POST /student_affairs/discipline-points |
-| `SAF_REASON_INVALID` | FR-EDU-10 | Alasan wajib diisi, maksimal 2000 karakter. | POST /student_affairs/warning-letters |
-| `SAF_STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | POST /student_affairs/discipline-points; POST /student_affairs/warning-letters |
 
 ### A.8 Konfigurasi UI web generik
 

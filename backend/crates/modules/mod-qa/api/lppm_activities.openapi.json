@@ -114,64 +114,6 @@
         ]
       }
     },
-    "/api/v1/lppm/bkd": {
-      "get": {
-        "operationId": "get_lppm_activities_list_bkd",
-        "summary": "list bkd",
-        "tags": [
-          "lppm_activities"
-        ],
-        "x-edutren-module": "lppm_activities",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "lppm_activities.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_lppm_activities_upsert_bkd",
-        "summary": "upsert bkd",
-        "tags": [
-          "lppm_activities"
-        ],
-        "x-edutren-module": "lppm_activities",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "lppm_activities.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/lppm/grants": {
       "get": {
         "operationId": "get_lppm_activities_list_grants",

@@ -159,7 +159,7 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 | Peran terkait | — |
 | UI web generik `/modules/lppm_activities` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 10 / 4 |
+| Jumlah endpoint / tabel | 8 / 4 |
 
 ### A.2 Endpoint
 
@@ -170,8 +170,6 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 | POST | `/lppm/grants/{id}/status` | `set_grant_status` | staff | AcademicWrite | GrantStatusRequest | `GrantRow` | gateway | — |
 | GET | `/lppm/outputs` | `list_outputs` | staff | AcademicRead | KeysetQuery | halaman `OutputRow` | — | — |
 | POST | `/lppm/outputs` | `create_output` | staff | AcademicWrite | CreateOutputRequest | `OutputRow` | gateway | — |
-| GET | `/lppm/bkd` | `list_bkd` | staff | AcademicRead | KeysetQuery | halaman `BkdRow` | — | — |
-| POST | `/lppm/bkd` | `upsert_bkd` | staff | AcademicWrite | UpsertBkdRequest | `BkdRow` | gateway | — |
 | GET | `/lppm/activities` | `list_activities` | staff | AcademicRead | KeysetQuery | halaman `ActivityRow` | — | — |
 | POST | `/lppm/activities` | `create_activity` | staff | AcademicWrite | CreateActivityRequest | `ActivityRow` | gateway | — |
 | POST | `/lppm/activities/{id}/status` | `set_activity_status` | staff | AcademicWrite | StatusRequest | `ActivityRow` | gateway | — |
@@ -215,17 +213,6 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 | `published_on` | `Option<String>` | tidak | — |
 | `evidence_key` | `Option<String>` | tidak | — |
 
-**`UpsertBkdRequest`** — dipakai `POST /lppm/bkd`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `employee_id` | `Uuid` | ya | — |
-| `period_label` | `String` | ya | — |
-| `pendidikan_sks` | `Option<f64>` | tidak | — |
-| `penelitian_sks` | `Option<f64>` | tidak | — |
-| `pengabdian_sks` | `Option<f64>` | tidak | — |
-| `penunjang_sks` | `Option<f64>` | tidak | — |
-
 **`CreateActivityRequest`** — dipakai `POST /lppm/activities`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -246,7 +233,6 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 
 - **`GrantRow`**: `id`, `title`, `scheme`, `leader_employee_id`, `members`?, `budget`, `status`, `review_note`?, `starts_on`?, `ends_on`?, `created_at`
 - **`OutputRow`**: `id`, `grant_id`?, `output_type`, `title`, `identifier`?, `published_on`?, `evidence_key`?, `created_at`
-- **`BkdRow`**: `id`, `employee_id`, `period_label`, `pendidikan_sks`, `penelitian_sks`, `pengabdian_sks`, `penunjang_sks`, `sister_payload`, `created_at`
 - **`ActivityRow`**: `id`, `title`, `activity_date`, `budget`, `status`, `report_file_key`?, `photo_key`?, `evidence_standard_id`?, `created_at`
 
 ### A.5 Tabel dan kolom
@@ -334,10 +320,8 @@ Unik: `UNIQUE (scope_id, employee_id, period_label)`
 |---|---|---|---|
 | `LPPM_ACTIVITY_NOT_FOUND` | — | Kegiatan tidak ditemukan pada ruang kerja ini. | POST /lppm/activities/{id}/status |
 | `LPPM_BUDGET_INVALID` | FR-PT-04 | Budget tidak boleh negatif. | POST /lppm/activities; POST /lppm/grants |
-| `LPPM_EMPLOYEE_NOT_FOUND` | — | Dosen tidak ditemukan pada ruang kerja ini. | POST /lppm/bkd |
 | `LPPM_GRANT_NOT_FOUND` | — | Hibah tidak ditemukan pada ruang kerja ini. | POST /lppm/grants/{id}/status; POST /lppm/outputs |
 | `LPPM_LEADER_NOT_FOUND` | — | Ketua pelaksana tidak ditemukan pada ruang kerja ini. | POST /lppm/grants |
-| `LPPM_PERIOD_INVALID` | FR-PT-04 | Periode BKD wajib diisi, maksimal 40 karakter. | POST /lppm/bkd |
 | `LPPM_RANGE_INVALID` | FR-PT-04 | ends_on harus setelah starts_on. | POST /lppm/grants |
 | `LPPM_TITLE_INVALID` | FR-PT-04 | Judul usulan wajib diisi, maksimal 300 karakter. | POST /lppm/activities; POST /lppm/grants; POST /lppm/outputs |
 | `QA_STANDARD_NOT_FOUND` | — | Dokumen SPMI tidak ditemukan pada ruang kerja ini. | POST /lppm/activities |

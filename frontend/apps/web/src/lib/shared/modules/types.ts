@@ -44,6 +44,12 @@ export interface ViewConfig {
 	key: string;
 	/** Kode modul pemilik, diisi registri untuk matriks akses fitur. */
 	module?: string;
+	/**
+	 * Modul induk pemilik data untuk layar modul faset (fitur induk yang dijadikan
+	 * modul sendiri, `facets.ts`). Endpoint, jalur generik, dan akses fitur memakai
+	 * modul ini; menu dan pemasangan memakai kode faset.
+	 */
+	dataModule?: string;
 	table: string;
 	label: string;
 	singular: string;

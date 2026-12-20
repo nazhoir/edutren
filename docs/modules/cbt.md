@@ -223,16 +223,12 @@ guru — esai menunggu nilai.
 | Peran terkait | — |
 | UI web generik `/modules/cbt` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 18 / 8 |
+| Jumlah endpoint / tabel | 14 / 8 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/cbt/banks` | `list_banks` | staff | AcademicRead | KeysetQuery | halaman `BankRow` | — | — |
-| POST | `/cbt/banks` | `create_bank` | staff | AcademicWrite | CreateBankRequest | `BankRow` | gateway | — |
-| GET | `/cbt/banks/{id}/questions` | `list_questions` | staff | AcademicWrite | KeysetQuery | halaman `QuestionRow` | — | — |
-| POST | `/cbt/banks/{id}/questions` | `create_question` | staff | AcademicWrite | CreateQuestionRequest | `QuestionRow` | gateway | — |
 | GET | `/cbt/exams` | `list_exams` | staff | AcademicRead | KeysetQuery | halaman `ExamRow` | — | — |
 | POST | `/cbt/exams` | `create_exam` | staff | AcademicWrite | CreateExamRequest | `ExamRow` | gateway | — |
 | GET | `/cbt/exams/{id}/sessions` | `list_sessions` | staff | AcademicRead | KeysetQuery | halaman `SessionRow` | — | — |
@@ -250,30 +246,12 @@ guru — esai menunggu nilai.
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /cbt/banks`
+**`KeysetQuery`** — dipakai `GET /cbt/exams`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
-
-**`CreateBankRequest`** — dipakai `POST /cbt/banks`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `name` | `String` | ya | — |
-| `subject` | `String` | ya | — |
-| `shared_with_foundation` | `bool` | tidak | — |
-
-**`CreateQuestionRequest`** — dipakai `POST /cbt/banks/{id}/questions`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `question_type` | `String` | ya | — |
-| `prompt` | `String` | ya | — |
-| `options` | `Option<Value>` | tidak | — |
-| `answer_key` | `Option<Value>` | tidak | — |
-| `media_key` | `Option<String>` | tidak | — |
 
 **`CreateExamRequest`** — dipakai `POST /cbt/exams`
 
@@ -328,8 +306,6 @@ guru — esai menunggu nilai.
 
 ### A.4 DTO response
 
-- **`BankRow`**: `id`, `name`, `subject`, `shared_with_foundation`, `created_at`
-- **`QuestionRow`**: `id`, `bank_id`, `question_type`, `prompt`, `options`, `answer_key`, `media_key`?, `created_at`
 - **`ExamRow`**: `id`, `bank_id`, `title`, `starts_at`, `ends_at`, `duration_minutes`, `mode`, `token`, `created_at`
 - **`SessionRow`**: `id`, `exam_id`, `study_group_id`, `room`?, `mode`, `status`, `created_at`
 - **`AttemptRow`**: `id`, `session_id`, `student_id`, `started_at`, `submitted_at`?, `score`?, `status`
@@ -478,23 +454,19 @@ Unik: `UNIQUE (session_id, student_id)`
 | `CBT_ATTEMPT_DUPLICATE` | FR-EDU-08 | Siswa sudah memulai percobaan untuk sesi ini. | POST /portal/cbt/sessions/{id}/attempts |
 | `CBT_ATTEMPT_NOT_FOUND` | — | Percobaan tidak ditemukan untuk akun ini. | POST /portal/cbt/attempts/{id}/anti-cheat; POST /portal/cbt/attempts/{id}/submit |
 | `CBT_ATTEMPT_NOT_OPEN` | FR-EDU-08 | Mulai percobaan pada sesi yang sedang dibuka terlebih dahulu. | GET /portal/cbt/sessions/{id}/questions; POST /portal/cbt/attempts/{id}/submit |
-| `CBT_BANK_DUPLICATE` | FR-EDU-08 | Nama bank soal sudah ada pada ruang kerja ini. | POST /cbt/banks |
-| `CBT_BANK_NAME_INVALID` | FR-EDU-08 | Nama bank soal wajib, maks 80 karakter. | POST /cbt/banks |
-| `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/banks/{id}/questions; POST /cbt/exams |
+| `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/exams |
 | `CBT_DURATION_INVALID` | FR-EDU-08 | duration_minutes harus 1-600. | POST /cbt/exams |
 | `CBT_EVENT_INVALID` | FR-EDU-08 | event_type wajib, maks 40 karakter. | POST /portal/cbt/attempts/{id}/anti-cheat |
 | `CBT_EXAM_NOT_FOUND` | — | Ujian tidak ditemukan. | POST /cbt/exams/{id}/sessions |
 | `CBT_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan. | POST /cbt/exams/{id}/sessions |
 | `CBT_NOTES_INVALID` | FR-EDU-08 | Catatan wajib, maks 4000 karakter. | POST /cbt/sessions/{id}/proctor-report |
 | `CBT_PROCTOR_REPORT_DUPLICATE` | FR-EDU-08 | Berita acara untuk sesi ini sudah ada. | POST /cbt/sessions/{id}/proctor-report |
-| `CBT_PROMPT_INVALID` | FR-EDU-08 | Pertanyaan wajib, maks 5000 karakter. | POST /cbt/banks/{id}/questions |
 | `CBT_QUESTION_UNKNOWN` | FR-EDU-08 | Jawaban menyebut soal yang bukan bagian ujian ini. | POST /portal/cbt/attempts/{id}/submit |
 | `CBT_RANGE_INVALID` | FR-EDU-08 | ends_at harus setelah starts_at. | POST /cbt/exams |
 | `CBT_SESSION_DUPLICATE` | FR-EDU-08 | Sesi ujian untuk rombel ini sudah ada. | POST /cbt/exams/{id}/sessions |
 | `CBT_SESSION_NOT_FOUND` | — | Sesi ujian tidak ditemukan. | POST /cbt/sessions/{id}/proctor-report; POST /cbt/sessions/{id}/status; POST /portal/cbt/sessions/{id}/attempts |
 | `CBT_SESSION_NOT_OPEN` | FR-EDU-08 | Sesi ujian belum dibuka atau sudah ditutup. | POST /portal/cbt/attempts/{id}/submit; POST /portal/cbt/sessions/{id}/attempts |
 | `CBT_STUDENT_NOT_IN_GROUP` | FR-EDU-08 | Siswa bukan anggota rombel sesi ujian ini. | POST /portal/cbt/sessions/{id}/attempts |
-| `CBT_SUBJECT_INVALID` | FR-EDU-08 | Mapel wajib, maks 80 karakter. | POST /cbt/banks |
 | `CBT_TITLE_INVALID` | FR-EDU-08 | Judul ujian wajib, maks 120 karakter. | POST /cbt/exams |
 
 ### A.8 Konfigurasi UI web generik

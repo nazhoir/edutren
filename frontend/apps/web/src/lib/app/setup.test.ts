@@ -41,7 +41,10 @@ describe("format token lisensi", () => {
 
 	test("token dashboard Edutren (v4.public) diterima", () => {
 		expect(
-			licenseTokenProblem("v4.public.eyJpc3MiOiJ4In0abc_-.eyJraWQiOiJrNCJ9", true),
+			licenseTokenProblem(
+				"v4.public.eyJpc3MiOiJ4In0abc_-.eyJraWQiOiJrNCJ9",
+				true,
+			),
 		).toBeNull();
 		expect(licenseTokenProblem("v4.public.eyJpc3MiOiJ4In0", true)).toBeNull();
 		expect(licenseTokenProblem("v4.public.", true)).toContain("tidak lengkap");

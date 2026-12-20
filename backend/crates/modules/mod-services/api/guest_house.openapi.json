@@ -1,0 +1,210 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Penginapan Tamu API",
+    "version": "0.1.0",
+    "description": "Kamar tamu dan pemesanan untuk wali yang berkunjung"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "guest_house",
+      "description": "Kamar tamu dan pemesanan untuk wali yang berkunjung"
+    }
+  ],
+  "paths": {
+    "/api/v1/guest_house/availability": {
+      "get": {
+        "operationId": "get_guest_house_guest_room_availability",
+        "summary": "guest room availability",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/guest_house/bookings": {
+      "get": {
+        "operationId": "get_guest_house_list_guest_bookings",
+        "summary": "list guest bookings",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_guest_house_create_guest_booking",
+        "summary": "create guest booking",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/guest_house/bookings/{id}/status": {
+      "post": {
+        "operationId": "post_guest_house_set_guest_booking_status",
+        "summary": "set guest booking status",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/guest_house/rooms": {
+      "get": {
+        "operationId": "get_guest_house_list_guest_rooms",
+        "summary": "list guest rooms",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_guest_house_create_guest_room",
+        "summary": "create guest room",
+        "tags": [
+          "guest_house"
+        ],
+        "x-edutren-module": "guest_house",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "guest_house.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "guest_house",
+    "version": "0.1.0"
+  }
+}

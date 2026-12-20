@@ -1,0 +1,268 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Koperasi & Unit Usaha API",
+    "version": "0.1.0",
+    "description": "Anggota koperasi, simpanan pokok/wajib/sukarela, dan pinjaman anggota"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "cooperative",
+      "description": "Anggota koperasi, simpanan pokok/wajib/sukarela, dan pinjaman anggota"
+    }
+  ],
+  "paths": {
+    "/api/v1/cooperative/loans": {
+      "get": {
+        "operationId": "get_cooperative_list_cooperative_loans",
+        "summary": "list cooperative loans",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_cooperative_create_cooperative_loan",
+        "summary": "create cooperative loan",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cooperative/loans/{id}/pay": {
+      "post": {
+        "operationId": "post_cooperative_pay_cooperative_loan",
+        "summary": "pay cooperative loan",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cooperative/members": {
+      "get": {
+        "operationId": "get_cooperative_list_cooperative_members",
+        "summary": "list cooperative members",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_cooperative_create_cooperative_member",
+        "summary": "create cooperative member",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cooperative/members/{id}/balance": {
+      "get": {
+        "operationId": "get_cooperative_cooperative_member_balance",
+        "summary": "cooperative member balance",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cooperative/savings": {
+      "get": {
+        "operationId": "get_cooperative_list_cooperative_savings",
+        "summary": "list cooperative savings",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_cooperative_create_cooperative_saving",
+        "summary": "create cooperative saving",
+        "tags": [
+          "cooperative"
+        ],
+        "x-edutren-module": "cooperative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cooperative.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "cooperative",
+    "version": "0.1.0"
+  }
+}

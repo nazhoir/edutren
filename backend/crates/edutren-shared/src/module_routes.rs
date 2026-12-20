@@ -77,6 +77,10 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-wallet",
     "mod-website",
     "mod-evote",
+    // Modul baru 63 modul: satu crate melayani beberapa modul kecil (seperti
+    // `mod-qa` dan `mod-website`). Ditambah di akhir agar offset port lama tetap.
+    "mod-services",
+    "mod-integrations",
 ];
 
 pub const MODULE_ROUTES: &[ModuleRoute] = &[
@@ -159,6 +163,52 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     // Modul PT memakai guard modul akademik karena tabelnya bergantung pada
     // akademik; tidak ada ModuleCode tersendiri untuk prefix ini.
     route("higher_ed", "mod-higher-ed", ModuleCode::Academic, false),
+    route("alumni", "mod-services", ModuleCode::Alumni, false),
+    route(
+        "installments",
+        "mod-services",
+        ModuleCode::Installments,
+        false,
+    ),
+    route(
+        "cashless_card",
+        "mod-services",
+        ModuleCode::CashlessCard,
+        false,
+    ),
+    route("ziswaf", "mod-services", ModuleCode::Ziswaf, false),
+    route(
+        "cooperative",
+        "mod-services",
+        ModuleCode::Cooperative,
+        false,
+    ),
+    route("parent_shop", "mod-services", ModuleCode::ParentShop, false),
+    route("guest_house", "mod-services", ModuleCode::GuestHouse, false),
+    route("kiosk", "mod-services", ModuleCode::Kiosk, false),
+    route("transport", "mod-services", ModuleCode::Transport, false),
+    route(
+        "front_office",
+        "mod-services",
+        ModuleCode::FrontOffice,
+        false,
+    ),
+    route("obe", "mod-services", ModuleCode::Obe, false),
+    route("open_api", "mod-services", ModuleCode::OpenApi, false),
+    // Integrasi layanan luar: kode dasar (status + konfigurasi), belum memanggil layanan luar.
+    route(
+        "dapodik_emis",
+        "mod-integrations",
+        ModuleCode::DapodikEmis,
+        false,
+    ),
+    route("whatsapp", "mod-integrations", ModuleCode::Whatsapp, false),
+    route(
+        "ai_assistant",
+        "mod-integrations",
+        ModuleCode::AiAssistant,
+        false,
+    ),
     public("websites", "mod-website"),
     public("repository", "mod-repository"),
     // Verifikasi dokumen bertanda tangan dari QR (`/verify/{id}`), tanpa login.
@@ -233,7 +283,12 @@ mod tests {
 
     #[test]
     fn every_module_code_is_served() {
-        let served: HashSet<_> = MODULE_ROUTES.iter().filter_map(|r| r.guard).collect();
+        // Faset dilayani rute modul induknya (lihat `crate::facets`).
+        let served: HashSet<_> = MODULE_ROUTES
+            .iter()
+            .filter_map(|r| r.guard)
+            .chain(crate::facets::FACETS.iter().map(|facet| facet.code))
+            .collect();
         for code in crate::modules::ALL_MODULES.iter().copied() {
             assert!(
                 served.contains(&code),

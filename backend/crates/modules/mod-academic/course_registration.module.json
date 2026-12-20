@@ -1,0 +1,168 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "course_registration",
+  "name": {
+    "id": "Perkuliahan & KRS"
+  },
+  "summary": {
+    "id": "Pengisian KRS, perkuliahan, KHS, dan transkrip mahasiswa"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "academic",
+    "service": "mod-academic",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_academic",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/course_registration.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "course_registration.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "course_registration.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "course_registration.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Perkuliahan & KRS"
+          },
+          "route": "/modules/course_registration",
+          "order": 0,
+          "icon": "clipboard-check"
+        },
+        {
+          "id": "krs",
+          "label": {
+            "id": "krs"
+          },
+          "route": "/modules/course_registration/study-plans",
+          "order": 1
+        },
+        {
+          "id": "krs-item",
+          "label": {
+            "id": "krs-item"
+          },
+          "route": "/modules/course_registration/study-plan-items",
+          "order": 2
+        },
+        {
+          "id": "nilai-mk",
+          "label": {
+            "id": "nilai-mk"
+          },
+          "route": "/modules/course_registration/course-grades",
+          "order": 3
+        },
+        {
+          "id": "status-semester",
+          "label": {
+            "id": "status-semester"
+          },
+          "route": "/modules/course_registration/semester-status",
+          "order": 4
+        },
+        {
+          "id": "khs",
+          "label": {
+            "id": "khs"
+          },
+          "route": "/modules/course_registration/transcripts",
+          "order": 5
+        }
+      ],
+      "pages": [
+        {
+          "id": "krs",
+          "type": "list",
+          "route": "/modules/course_registration/study-plans"
+        },
+        {
+          "id": "krs-item",
+          "type": "list",
+          "route": "/modules/course_registration/study-plan-items"
+        },
+        {
+          "id": "nilai-mk",
+          "type": "list",
+          "route": "/modules/course_registration/course-grades"
+        },
+        {
+          "id": "status-semester",
+          "type": "list",
+          "route": "/modules/course_registration/semester-status"
+        },
+        {
+          "id": "khs",
+          "type": "list",
+          "route": "/modules/course_registration/transcripts"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

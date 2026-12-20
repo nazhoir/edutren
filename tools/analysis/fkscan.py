@@ -28,6 +28,11 @@ def owner(t):
         "ppdb_": "students", "stu_": "students",
         "hr_": "employees", "ltr_": "letters", "crs_": "courses",
         "pos_": "pos", "pst_": "boarding", "fed_": "federation",
+        # 63 modul (migrasi 000100-000114).
+        "alm_": "alumni", "ins_": "installments", "csl_": "cashless_card", "zis_": "ziswaf",
+        "kop_": "cooperative", "shp_": "parent_shop", "gst_": "guest_house", "ksk_": "kiosk",
+        "trn_": "transport", "fo_": "front_office", "obe_": "obe", "oapi_": "open_api",
+        "dpd_": "dapodik_emis", "wa_": "whatsapp", "ai_": "ai_assistant",
     }
     for k in sorted(m, key=len, reverse=True):
         if t.startswith(k):

@@ -1,0 +1,137 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "thesis",
+  "name": {
+    "id": "Tugas Akhir & Wisuda"
+  },
+  "summary": {
+    "id": "Pengajuan judul, bimbingan, sidang, yudisium, sampai wisuda"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "higher_ed",
+    "service": "mod-academic",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_academic",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/thesis.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "thesis.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "thesis.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Tugas Akhir & Wisuda"
+          },
+          "route": "/modules/thesis",
+          "order": 0,
+          "icon": "graduation"
+        },
+        {
+          "id": "tugas-akhir",
+          "label": {
+            "id": "tugas-akhir"
+          },
+          "route": "/modules/thesis/theses",
+          "order": 1
+        },
+        {
+          "id": "yudisium",
+          "label": {
+            "id": "yudisium"
+          },
+          "route": "/modules/thesis/yudisium",
+          "order": 2
+        },
+        {
+          "id": "wisuda",
+          "label": {
+            "id": "wisuda"
+          },
+          "route": "/modules/thesis/graduation-ceremonies",
+          "order": 3
+        }
+      ],
+      "pages": [
+        {
+          "id": "tugas-akhir",
+          "type": "list",
+          "route": "/modules/thesis/theses"
+        },
+        {
+          "id": "yudisium",
+          "type": "list",
+          "route": "/modules/thesis/yudisium"
+        },
+        {
+          "id": "wisuda",
+          "type": "list",
+          "route": "/modules/thesis/graduation-ceremonies"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

@@ -49,7 +49,6 @@ export function getPost(fetcher: typeof fetch, slug: string, post: string) {
 	);
 }
 
-
 /**
  * Hostname yang dibuka pengunjung. `ORIGIN` adapter-node membuat `url.host`
  * selalu domain utama, jadi baca header dari proxy/tunnel lebih dulu. Hanya
@@ -64,7 +63,10 @@ export function requestHost(request: Request, url: URL): string {
 }
 
 /** Ruang kerja dan modul publik milik Host; kosong bila Host tidak terikat. */
-export async function getHostSite(fetcher: typeof fetch, host: string): Promise<HostSite> {
+export async function getHostSite(
+	fetcher: typeof fetch,
+	host: string,
+): Promise<HostSite> {
 	try {
 		const response = await fetcher(
 			`${apiBase}/public/host-context?host=${encodeURIComponent(host)}`,
@@ -86,7 +88,9 @@ export async function getNeedsSetup(fetcher: typeof fetch): Promise<boolean> {
 	try {
 		const response = await fetcher(`${apiBase}/setup`);
 		if (!response.ok) return false;
-		const payload = (await response.json()) as { data?: { needs_setup?: boolean } };
+		const payload = (await response.json()) as {
+			data?: { needs_setup?: boolean };
+		};
 		return payload.data?.needs_setup === true;
 	} catch {
 		return false;
@@ -101,13 +105,23 @@ export function getWebsiteForHost(fetcher: typeof fetch, host: string) {
 }
 
 export function getVerify(fetcher: typeof fetch, id: string) {
-	return publicGet<VerifyResult>(fetcher, `/public/verify/${encodeURIComponent(id)}`);
+	return publicGet<VerifyResult>(
+		fetcher,
+		`/public/verify/${encodeURIComponent(id)}`,
+	);
 }
 
-export function getRepositoryItems(fetcher: typeof fetch, host: string, q: string) {
+export function getRepositoryItems(
+	fetcher: typeof fetch,
+	host: string,
+	q: string,
+) {
 	const query = new URLSearchParams({ host });
 	if (q) query.set("q", q);
-	return publicGet<RepositoryItem[]>(fetcher, `/public/repository/items?${query}`);
+	return publicGet<RepositoryItem[]>(
+		fetcher,
+		`/public/repository/items?${query}`,
+	);
 }
 
 export function getJournals(fetcher: typeof fetch, host: string) {

@@ -1,0 +1,159 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "obe",
+  "name": {
+    "id": "Kurikulum OBE"
+  },
+  "summary": {
+    "id": "Pemetaan capaian lulusan ke mata kuliah dan ketercapaiannya"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "obe",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "obe",
+        "guard": "obe"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_obe",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "obe_attainments",
+        "pii": "none"
+      },
+      {
+        "name": "obe_course_maps",
+        "pii": "none"
+      },
+      {
+        "name": "obe_outcomes",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "obe_"
+  },
+  "contracts": {
+    "api": "api/obe.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "obe.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "obe.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Kurikulum OBE"
+          },
+          "route": "/modules/obe",
+          "order": 0,
+          "icon": "layers"
+        },
+        {
+          "id": "cpl",
+          "label": {
+            "id": "CPL"
+          },
+          "route": "/modules/obe/learning-outcomes",
+          "order": 1
+        },
+        {
+          "id": "pemetaan",
+          "label": {
+            "id": "Pemetaan mata kuliah"
+          },
+          "route": "/modules/obe/mappings",
+          "order": 2
+        },
+        {
+          "id": "ketercapaian",
+          "label": {
+            "id": "Ketercapaian"
+          },
+          "route": "/modules/obe/attainments",
+          "order": 3
+        }
+      ],
+      "pages": [
+        {
+          "id": "cpl",
+          "type": "list",
+          "route": "/modules/obe/learning-outcomes",
+          "entity": "obe_outcomes"
+        },
+        {
+          "id": "pemetaan",
+          "type": "list",
+          "route": "/modules/obe/mappings",
+          "entity": "obe_course_maps"
+        },
+        {
+          "id": "ketercapaian",
+          "type": "list",
+          "route": "/modules/obe/attainments",
+          "entity": "obe_attainments"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

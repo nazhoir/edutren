@@ -1,0 +1,124 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "admissions",
+  "name": {
+    "id": "PPDB & PMB Online"
+  },
+  "summary": {
+    "id": "Penerimaan siswa, santri, dan mahasiswa baru dari pendaftaran sampai daftar ulang"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "students",
+    "service": "mod-students",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_students",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/admissions.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "admissions.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "admissions.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "PPDB & PMB Online"
+          },
+          "route": "/modules/admissions",
+          "order": 0,
+          "icon": "user-plus"
+        },
+        {
+          "id": "ppdb-pendaftar",
+          "label": {
+            "id": "ppdb-pendaftar"
+          },
+          "route": "/modules/admissions/admission-applicants",
+          "order": 1
+        },
+        {
+          "id": "ppdb-gelombang",
+          "label": {
+            "id": "ppdb-gelombang"
+          },
+          "route": "/modules/admissions/admission-waves",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "ppdb-pendaftar",
+          "type": "list",
+          "route": "/modules/admissions/admission-applicants"
+        },
+        {
+          "id": "ppdb-gelombang",
+          "type": "list",
+          "route": "/modules/admissions/admission-waves"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

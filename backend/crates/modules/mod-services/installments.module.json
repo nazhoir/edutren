@@ -1,0 +1,145 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "installments",
+  "name": {
+    "id": "Cicilan & Tunggakan"
+  },
+  "summary": {
+    "id": "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "invoicing"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "installments",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "installments",
+        "guard": "installments"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_installments",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "ins_plans",
+        "pii": "none"
+      },
+      {
+        "name": "ins_schedules",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "ins_"
+  },
+  "contracts": {
+    "api": "api/installments.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "installments.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "installments.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Cicilan & Tunggakan"
+          },
+          "route": "/modules/installments",
+          "order": 0,
+          "icon": "calendar"
+        },
+        {
+          "id": "rencana",
+          "label": {
+            "id": "Rencana cicilan"
+          },
+          "route": "/modules/installments/plans",
+          "order": 1
+        },
+        {
+          "id": "angsuran",
+          "label": {
+            "id": "Jadwal angsuran"
+          },
+          "route": "/modules/installments/schedules",
+          "order": 2,
+          "permission": "installments.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "rencana",
+          "type": "list",
+          "route": "/modules/installments/plans",
+          "entity": "ins_plans"
+        },
+        {
+          "id": "angsuran",
+          "type": "list",
+          "route": "/modules/installments/schedules",
+          "entity": "ins_schedules",
+          "permission": "installments.read"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

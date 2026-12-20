@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Asisten AI API",
+    "version": "0.1.0",
+    "description": "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "ai_assistant",
+      "description": "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)"
+    }
+  ],
+  "paths": {
+    "/api/v1/ai_assistant/ask": {
+      "post": {
+        "operationId": "post_ai_assistant_ai_ask",
+        "summary": "ai ask",
+        "tags": [
+          "ai_assistant"
+        ],
+        "x-edutren-module": "ai_assistant",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ai_assistant.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ai_assistant/settings": {
+      "get": {
+        "operationId": "get_ai_assistant_list_ai_settings",
+        "summary": "list ai settings",
+        "tags": [
+          "ai_assistant"
+        ],
+        "x-edutren-module": "ai_assistant",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ai_assistant.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_ai_assistant_save_ai_settings",
+        "summary": "save ai settings",
+        "tags": [
+          "ai_assistant"
+        ],
+        "x-edutren-module": "ai_assistant",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ai_assistant.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ai_assistant/status": {
+      "get": {
+        "operationId": "get_ai_assistant_ai_status",
+        "summary": "ai status",
+        "tags": [
+          "ai_assistant"
+        ],
+        "x-edutren-module": "ai_assistant",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ai_assistant.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "ai_assistant",
+    "version": "0.1.0"
+  }
+}

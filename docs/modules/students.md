@@ -193,6 +193,16 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 | A-11 | Tambah wali | H-02 tab Wali | `AcademicWrite` | — | `POST /students/{id}/guardians` | buat data orang bila NIK belum ada (`edutren_ensure_person`) lalu tautkan | API Ada |
 | A-12 | Lepas wali | H-02 tab Wali | `AcademicWrite` | ya | `DELETE /students/{id}/guardians` | hapus perwalian saja, bukan data orang | API Ada |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas.
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list transfers | `AcademicRead` | `GET /students/transfers` | — | Ada (API) |
+| create transfer | `AcademicWrite` | `POST /students/transfers` | — | Ada (API) |
+| update transfer status | `Approve` | `POST /students/transfers/{id}/status` | `NOT_FOUND` | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -303,7 +313,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Peran terkait | `OPERATOR` (Operator Data), `STUDENT` (Siswa (portal)), `GUARDIAN` (Wali (portal)), `PPDB_APPLICANT` (Calon Peserta Didik) |
 | UI web generik `/modules/students` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 10 / 4 |
+| Jumlah endpoint / tabel | 13 / 4 |
 
 ### A.2 Endpoint
 
@@ -319,6 +329,9 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | GET | `/students/{id}/guardians` | `list_guardians` | staff | AcademicRead | KeysetQuery | Response | — | — |
 | POST | `/students/{id}/guardians` | `link_guardian` | staff | AcademicWrite | GuardianInput | `Value` | gateway | — |
 | DELETE | `/students/{id}/guardians` | `unlink_guardian` | staff | AcademicWrite | GuardianLink | `Value` | gateway | — |
+| GET | `/students/transfers` | `list_transfers` | staff | AcademicRead | KeysetQuery | halaman `TransferRow` | — | — |
+| POST | `/students/transfers` | `create_transfer` | staff | AcademicWrite | CreateTransferRequest | `TransferRow` | gateway | — |
+| POST | `/students/transfers/{id}/status` | `update_transfer_status` | staff | Approve | UpdateStatusRequest | `TransferRow` | gateway | — |
 
 ### A.3 DTO request
 
@@ -399,10 +412,29 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 |---|---|---|---|
 | `guardian_person_id` | `Uuid` | ya | — |
 
+**`CreateTransferRequest`** — dipakai `POST /students/transfers`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `kind` | `String` | ya | — |
+| `from_unit_id` | `Option<Uuid>` | tidak | — |
+| `to_unit_id` | `Option<Uuid>` | tidak | — |
+| `school_name` | `Option<String>` | tidak | — |
+| `reason` | `String` | ya | — |
+| `effective_on` | `Option<NaiveDate>` | tidak | — |
+
+**`UpdateStatusRequest`** — dipakai `POST /students/transfers/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+
 ### A.4 DTO response
 
 - **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`
 - **`StudentDetail`**: `id`, `scope_type`, `scope_id`, `person_id`?, `nik`, `full_name`, `birth_date`, `birth_place`?, `gender`?, `religion`?, `address`?, `grade`?, `nis`?, `nisn`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `enrolled_on`?, `enrollment_verified_at`?, `status`, `created_at`
+- **`TransferRow`**: `id`, `transfer_number`?, `student_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `school_name`?, `reason`, `effective_on`?, `status`
 
 ### A.5 Tabel dan kolom
 
@@ -580,6 +612,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `NAME_REQUIRED` | BR-STU-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | PATCH /students/{id}; POST /students; POST /students/import |
 | `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /students |
 | `NIK_IMMUTABLE` | BR-STU-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /students/{id} |
+| `NOT_FOUND` | — | Data mutasi tidak ditemukan. | POST /students/transfers/{id}/status |
 | `REASON_REQUIRED` | BR-STU-01 | Mutasi keluar atau keluar wajib menyertakan alasan. | POST /students/{id}/status |
 | `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/{id}/guardians; GET /students/{id}; PATCH /students/{id}; POST /students/{id}/guardians; POST /students/{id}/status |
 

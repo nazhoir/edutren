@@ -99,6 +99,20 @@ Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tan
 | A-04 | Ubah draf | `HrWrite` | — | target `PATCH /letters/{id}` | Belum |
 | A-05 | Cabut surat | `Manage` | ya + alasan | lewat `POST /sign/{id}/revoke` (dokumen) | Sebagian |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas. Daftar templat dan daftar permohonan kini mewajibkan `LetterProcess`, `HrRead`, atau `SelfService`; pengguna tanpa `LetterProcess`/`HrRead` hanya melihat permohonan miliknya (diperbaiki di PR 63 modul; sebelumnya rute ini hanya butuh login).
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list templates | `HrRead` atau `LetterProcess` atau `SelfService` | `GET /letters/templates` | — | Ada (API) |
+| list requests | `HrRead` atau `LetterProcess` atau `SelfService` | `GET /letters/requests` | — | Ada (API) |
+| create request | `SelfService` | `POST /letters/requests` | — | Ada (API) |
+| list incoming | `HrRead` atau `LetterProcess` | `GET /letters/incoming` | — | Ada (API) |
+| create incoming | `HrWrite` atau `LetterProcess` | `POST /letters/incoming` | — | Ada (API) |
+| list dispositions | `HrRead` atau `LetterProcess` | `GET /letters/dispositions` | — | Ada (API) |
+| create disposition | `Approve` atau `LetterProcess` | `POST /letters/dispositions` | — | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -166,7 +180,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Peran terkait | — |
 | UI web generik `/modules/letters` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 4 / 5 |
+| Jumlah endpoint / tabel | 12 / 5 |
 
 ### A.2 Endpoint
 
@@ -175,6 +189,14 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | GET | `/letters` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `LetterRow` | — | — |
 | POST | `/letters` | `create` | staff | HrWrite | CreateRequest | `LetterRow` | gateway | — |
 | POST | `/letters/{id}/sign` | `sign_letter` | staff | Approve | path:Uuid | `Value` | gateway | — |
+| GET | `/letters/templates` | `list_templates` | staff | HrRead atau LetterProcess atau SelfService | — | daftar `TemplateRow` | — | — |
+| POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | gateway | — |
+| GET | `/letters/requests` | `list_requests` | staff | HrRead atau LetterProcess atau SelfService | KeysetQuery | halaman `RequestRow` | — | — |
+| POST | `/letters/requests` | `create_request` | staff | SelfService | CreateLetterRequest | `RequestRow` | gateway | — |
+| GET | `/letters/incoming` | `list_incoming` | staff | HrRead atau LetterProcess | KeysetQuery | halaman `IncomingRow` | — | — |
+| POST | `/letters/incoming` | `create_incoming` | staff | HrWrite atau LetterProcess | CreateIncomingRequest | `IncomingRow` | gateway | — |
+| GET | `/letters/dispositions` | `list_dispositions` | staff | HrRead atau LetterProcess | KeysetQuery | halaman `DispositionRow` | — | — |
+| POST | `/letters/dispositions` | `create_disposition` | staff | Approve atau LetterProcess | CreateDispositionRequest | `DispositionRow` | gateway | — |
 | GET | `/portal/letters/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
@@ -194,9 +216,58 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `body` | `String` | ya | — |
 | `kind` | `Option<String>` | tidak | Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51). |
 
+**`CreateTemplateRequest`** — dipakai `POST /letters/templates`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `category` | `String` | ya | — |
+| `classification_code` | `String` | ya | — |
+| `body` | `String` | ya | — |
+| `signer_role` | `String` | ya | — |
+| `requestable` | `Option<bool>` | tidak | — |
+| `requires_approval` | `Option<bool>` | tidak | — |
+
+**`CreateLetterRequest`** — dipakai `POST /letters/requests`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `template_id` | `Uuid` | ya | — |
+| `requester_kind` | `String` | ya | — |
+| `requester_name` | `String` | ya | — |
+| `student_id` | `Option<Uuid>` | tidak | — |
+| `purpose` | `String` | ya | — |
+| `needed_by` | `Option<NaiveDate>` | tidak | — |
+
+**`CreateIncomingRequest`** — dipakai `POST /letters/incoming`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `agenda_number` | `Option<String>` | tidak | — |
+| `received_on` | `NaiveDate` | ya | — |
+| `letter_number` | `String` | ya | — |
+| `letter_date` | `Option<NaiveDate>` | tidak | — |
+| `sender` | `String` | ya | — |
+| `subject` | `String` | ya | — |
+| `nature` | `Option<String>` | tidak | — |
+
+**`CreateDispositionRequest`** — dipakai `POST /letters/dispositions`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `incoming_id` | `Uuid` | ya | — |
+| `to_employee_id` | `Uuid` | ya | — |
+| `instruction` | `String` | ya | — |
+| `note` | `Option<String>` | tidak | — |
+| `due_on` | `Option<NaiveDate>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`
+- **`TemplateRow`**: `id`, `name`, `category`, `classification_code`, `body`, `signer_role`, `requestable`, `requires_approval`, `status`
+- **`RequestRow`**: `id`, `request_number`?, `template_id`, `requester_kind`, `requester_name`, `purpose`, `needed_by`?, `status`
+- **`IncomingRow`**: `id`, `agenda_number`?, `received_on`, `letter_number`, `sender`, `subject`, `nature`, `status`
+- **`DispositionRow`**: `id`, `incoming_id`, `to_employee_id`, `instruction`, `note`?, `due_on`?, `status`
 
 ### A.5 Tabel dan kolom
 

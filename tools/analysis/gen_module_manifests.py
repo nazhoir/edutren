@@ -82,9 +82,10 @@ CATEGORY = {
     "WebAndLearning": "web_learning",
     "Education": "education",
     "HigherEducation": "higher_education",
+    "Integration": "integration",
 }
 
-CONNECTORS = {"pddikti_connector"}
+CONNECTORS = {"pddikti_connector", "dapodik_emis", "whatsapp", "ai_assistant"}
 
 #: Dataset berbagi antar ruang kerja. Gateway inti
 #: (`edutren-core/src/sharing.rs`) hanya melayani id yang ada di sini.
@@ -168,6 +169,21 @@ GUARDED_ROUTES = [
     ("lppm", "mod-qa", "lppm_activities", False),
     ("federation", "mod-federation", "federation", False),
     ("higher_ed", "mod-higher-ed", "academic", False),
+    ("alumni", "mod-services", "alumni", False),
+    ("installments", "mod-services", "installments", False),
+    ("cashless_card", "mod-services", "cashless_card", False),
+    ("ziswaf", "mod-services", "ziswaf", False),
+    ("cooperative", "mod-services", "cooperative", False),
+    ("parent_shop", "mod-services", "parent_shop", False),
+    ("guest_house", "mod-services", "guest_house", False),
+    ("kiosk", "mod-services", "kiosk", False),
+    ("transport", "mod-services", "transport", False),
+    ("front_office", "mod-services", "front_office", False),
+    ("obe", "mod-services", "obe", False),
+    ("open_api", "mod-services", "open_api", False),
+    ("dapodik_emis", "mod-integrations", "dapodik_emis", False),
+    ("whatsapp", "mod-integrations", "whatsapp", False),
+    ("ai_assistant", "mod-integrations", "ai_assistant", False),
 ]
 
 PUBLIC_ROUTES = [
@@ -179,7 +195,22 @@ PUBLIC_ROUTES = [
 ]
 
 
+#: Modul faset (fitur induk yang dijadikan modul sendiri), dibaca dari
+#: `edutren-shared/src/facets.rs` lewat `module_facts`. Faset tidak punya prefix
+#: rute sendiri; rutenya dilayani layanan modul induk.
+FACETS: dict[str, dict] = {}
+
+
+def facets() -> dict[str, dict]:
+    """Faset dari `module_facts.json`, dimuat sekali bila belum dimuat `main`."""
+    if not FACETS and FACTS.exists():
+        load_facets(json.loads(FACTS.read_text(encoding="utf-8"))["modules"])
+    return FACETS
+
+
 def service_of(module: str) -> str:
+    if module in facets():
+        return service_of(FACETS[module]["host"])
     for _, service, owner, _ in GUARDED_ROUTES:
         if owner == module:
             return service
@@ -214,6 +245,9 @@ def routes_of(module: str) -> list[dict]:
 #: Kapabilitas yang dibutuhkan modul domain; penyedia = modul platform.
 CAPABILITIES_REQUIRED = {
     "invoicing": [{"capability": "payments.gateway", "optional": True}],
+    "payments": [{"capability": "payments.gateway", "optional": True}],
+    "open_api": [{"capability": "integration.webhooks", "optional": True}],
+    "whatsapp": [{"capability": "notifications.send", "optional": True}],
 }
 
 #: Modul platform: kapabilitas yang disediakan, tanpa rute/tabel sendiri.
@@ -391,6 +425,11 @@ HIGHER_ED_ONLY = {
     "pddikti_connector",
     "quality_assurance",
     "repository",
+    # 63 modul: perkuliahan dan kurikulum OBE.
+    "course_registration",
+    "thesis",
+    "lecturer_workload",
+    "obe",
 }
 
 #: Aturan kecocokan tambahan per modul (dokumen 08 §3.3).
@@ -414,6 +453,15 @@ INSTITUTION_ONLY = {
     "assets",
     "industry",
     "id_cards",
+    # 63 modul: layanan operasional satu lembaga.
+    "alumni",
+    "cashless_card",
+    "parent_shop",
+    "guest_house",
+    "kiosk",
+    "transport",
+    "front_office",
+    "dapodik_emis",
 }
 
 APPLIES_TO = {
@@ -421,6 +469,10 @@ APPLIES_TO = {
     "teaching_modules": {"categories": ["FORMAL", "PESANTREN", "NON_FORMAL"]},
     "student_affairs": {"categories": ["FORMAL", "HIGHER_ED"]},
     "evote": {"categories": ["FORMAL", "HIGHER_ED"]},
+    # Dapodik untuk sekolah, EMIS untuk madrasah dan pesantren.
+    "dapodik_emis": {"categories": ["FORMAL", "PESANTREN", "DINIYAH"]},
+    # Rapor sekolah/madrasah/diniyah; perguruan tinggi memakai KHS.
+    "report_cards": {"categories": ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL"]},
     # Asrama dan PKL hanya relevan bila lembaga menandai kapabilitasnya.
     "boarding": {"requires_capabilities": ["boarding"]},
     "industry": {"requires_capabilities": ["vocational"]},
@@ -440,6 +492,15 @@ FIT_RECOMMENDED = {
 
 def applies_of(module: str, default_scopes: list[str] | None = None) -> dict:
     """`applies_to` dari matriks dokumen 08 §3.3 + label `fit` per kategori."""
+    if module in facets() and module not in APPLIES_TO and module not in HIGHER_ED_ONLY:
+        # Faset berlaku di tempat modul induknya berlaku.
+        host = FACETS[module]["host"]
+        applies = applies_of(host, default_scopes)
+        applies["fit"] = {
+            category: ("hidden" if fit == "hidden" else "optional")
+            for category, fit in applies["fit"].items()
+        }
+        return applies
     spec = APPLIES_TO.get(module, {})
     categories = spec.get("categories") or (
         ["HIGHER_ED"] if module in HIGHER_ED_ONLY else ["*"]
@@ -578,7 +639,8 @@ def manifest_of(module: str, facts: dict) -> dict:
     _, recommends_all = TARGET_DEPS.get(module, ([], []))
     recommends = [r for r in recommends_all if r not in requires]
     tables = sorted(facts["tables"], key=lambda t: t["name"])
-    if not tables:
+    facet = facts.get("facet")
+    if not tables and not facet:
         raise SystemExit(f"modul {module} tanpa tabel")
     public = sorted(
         {
@@ -612,6 +674,15 @@ def manifest_of(module: str, facts: dict) -> dict:
             "protected_tables": protected,
         },
     }
+    if facet:
+        # Data faset tinggal di skema modul induk; mencopot faset hanya menutup
+        # aksesnya, tidak mengarsip atau menghapus data induk.
+        data["schema"] = f"m_{facet['host']}"[:42]
+        data["uninstall"] = {
+            "default_policy": "deactivate",
+            "allow_purge": False,
+            "protected_tables": [],
+        }
     prefix = legacy_prefix([t["name"] for t in tables])
     if prefix:
         data["legacy_prefix"] = prefix
@@ -699,6 +770,13 @@ def platform_manifest(module: str, name: str, summary: str, provides: list[str])
     }
 
 
+def load_facets(facts_by_module: dict) -> None:
+    FACETS.clear()
+    for module, facts in facts_by_module.items():
+        if facts.get("facet"):
+            FACETS[module] = facts["facet"]
+
+
 def api_prefix(facts: dict) -> str:
     staff = [p for p in facts["prefixes"] if not p.startswith(("/portal/", "/public"))]
     chosen = (staff or facts["prefixes"])[0].lstrip("/")
@@ -747,6 +825,7 @@ def main(argv: list[str]) -> int:
     check = "--check" in argv
     module_facts.main()
     facts_by_module = json.loads(FACTS.read_text(encoding="utf-8"))["modules"]
+    load_facets(facts_by_module)
     manifests = {
         module: manifest_of(module, facts) for module, facts in facts_by_module.items()
     }

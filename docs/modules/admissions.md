@@ -1,0 +1,211 @@
+# PPDB & PMB Online — `admissions`
+
+> Spesifikasi fungsional dan UI modul. Versi 1 (2026-12-20).
+> Bagian 1–14 adalah **ketentuan** dengan kolom Status terhadap kode (Ada/Sebagian/Belum/Tidak boleh).
+> Lampiran A dibangkitkan dari kode. Standar umum: [00-standar-ui-crud.md](./00-standar-ui-crud.md).
+
+## 1. Identitas
+
+| Atribut | Nilai |
+|---|---|
+| Kode modul | `admissions` |
+| Nama tampil | PPDB & PMB Online |
+| Tier / kategori | Plugin / Pendidikan |
+| Prefix API | `/api/v1/students` |
+| Crate | `mod-students` |
+| Skema data | `m_students` (milik modul induk `students`) |
+| Menu | Plugin › Pendidikan › PPDB & PMB Online |
+| Prasyarat | `students` |
+| Status implementasi | Backend dan UI web generik tersedia. |
+
+Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (skema `m_students`), tetapi menu, izin pasang, dan langganan dipisah sebagai modul sendiri. Rute di bawah prefix induk ditolak `MODULE_NOT_ENABLED` bila facet ini tidak aktif, walaupun modul induk aktif (`edutren-shared/src/facets.rs`, `module_guard`, `authorize_table_module`). Migrasi `20261210000099_module_facets.sql` mengaktifkan facet otomatis untuk lembaga yang sudah memakai modul induk. Memasang modul induk ikut memasang facet-nya; menonaktifkan atau mencopot modul induk ikut menonaktifkan atau mencopot facet-nya.
+
+## 2. Tujuan dan Ruang Lingkup
+
+**Tujuan.** Menerima siswa, santri, dan mahasiswa baru dari pembukaan gelombang sampai pendaftar diterima.
+
+**Termasuk.** Gelombang pendaftaran, data pendaftar, dan status seleksi.
+
+**Tidak termasuk.** Data induk siswa setelah diterima (`students`); tagihan pendaftaran (`invoicing`).
+
+## 3. Fitur
+
+| ID | Fitur | Ketentuan | Status |
+|---|---|---|---|
+| F-01 | Gelombang | Nama, tanggal buka/tutup, kuota. | Ada |
+| F-02 | Pendaftar | Data calon dan status seleksi. | Ada |
+| F-03 | Formulir publik | Pendaftaran mandiri dari situs lembaga. | Belum |
+
+## 4. Entitas dan Relasi
+
+| Entitas | Tabel | Keterangan | Siklus |
+|---|---|---|---|
+| ppdb_applications | `ppdb_applications` |  | `SUBMITTED`, `VERIFIED`, `TESTED`, `ACCEPTED`, `REJECTED`, `ENROLLED` |
+| ppdb_waves | `ppdb_waves` |  | `DRAFT`, `OPEN`, `CLOSED` |
+
+## 5. Halaman dan UI
+
+| ID | Rute web | Jenis | Tabel |
+|---|---|---|---|
+| H-01 | `/modules/admissions/admission-applicants` (Pendaftar SPMB) | daftar + form | `ppdb_applications` |
+| H-02 | `/modules/admissions/admission-waves` (Gelombang SPMB) | daftar + form | `ppdb_waves` |
+
+## 6. Form dan Input
+
+| Form | Endpoint | Field | Galat | Status |
+|---|---|---|---|---|
+| FM-01 create_wave | `POST /students/ppdb-waves` | `name` (wajib), `track` (wajib), `opens_on` (wajib), `closes_on` (wajib), `quota` (wajib), `form_fee_minor` | `INVALID_DATE_RANGE` | Ada (API) |
+| FM-02 create_app | `POST /students/ppdb-applications` | `wave_id` (wajib), `registration_number` (wajib), `nik` (wajib), `full_name` (wajib), `birth_date` (wajib), `gender`, `origin_school`, `guardian_name`, `guardian_phone` | — | Ada (API) |
+| FM-03 update_app_status | `PATCH /students/ppdb-applications/{id}` | `status` (wajib) | `NOT_FOUND` | Ada (API) |
+
+## 7. Tombol dan Aksi
+
+| ID | Aksi | Izin | Endpoint | Status |
+|---|---|---|---|---|
+| A-01 | list waves | `AcademicRead` | `GET /students/ppdb-waves` | Ada (API) |
+| A-02 | create wave | `AcademicWrite` | `POST /students/ppdb-waves` | Ada (API) |
+| A-03 | list apps | `AcademicRead` | `GET /students/ppdb-applications` | Ada (API) |
+| A-04 | create app | `AcademicWrite` | `POST /students/ppdb-applications` | Ada (API) |
+| A-05 | update app status | `AcademicWrite` | `PATCH /students/ppdb-applications/{id}` | Ada (API) |
+
+## 8. Operasi Massal
+
+| ID | Operasi | Ketentuan | Status |
+|---|---|---|---|
+| B-01 | Terima massal | Terima semua pendaftar yang lolos seleksi. | Belum |
+
+## 9. Matriks CRUD
+
+| Tabel | Create | Read daftar | Update | Hapus/Arsip |
+|---|---|---|---|---|
+| `ppdb_applications` | — | Ada | — | Belum (arsip lewat status) |
+| `ppdb_waves` | — | Ada | — | Belum (arsip lewat status) |
+
+## 10. Alur Status
+
+Pendaftar: `SUBMITTED → VERIFIED → TESTED → ACCEPTED/REJECTED`, lalu `ACCEPTED → ENROLLED` saat daftar ulang.
+
+## 11. Aturan Bisnis dan Validasi
+
+| ID | Aturan | Penegakan | Status |
+|---|---|---|---|
+| R-01 | Status pendaftar hanya nilai yang dikenal. | `CHECK` kolom `status` | Ada |
+| R-02 | Perpindahan status mengikuti urutan seleksi. | target | Belum |
+
+## 12. Hak Akses
+
+Izin yang dipakai: `AcademicRead`, `AcademicWrite`. Semua data dibatasi cakupan lembaga/yayasan lewat RLS.
+
+## 13. Integrasi, Audit, dan Notifikasi
+
+Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat setiap endpoint tulis.
+
+## 14. Gap dan Prioritas
+
+| ID | Gap | Dampak | Prioritas |
+|---|---|---|---|
+| G-01 | Formulir pendaftaran publik belum ada. | Pendaftar diinput petugas. | P1 |
+
+## Lampiran A — Kondisi Kode (otomatis)
+
+<!-- AUTO:BEGIN -->
+
+> Dibangkitkan oleh `tools/analysis/gen_module_specs.py` dari kode. Jangan diedit manual;
+> jalankan `python tools/analysis/gen_module_specs.py` setelah kode berubah.
+
+### A.1 Ringkasan kode
+
+| Atribut | Nilai |
+|---|---|
+| Kode | `admissions` |
+| Nama manifest | PPDB & PMB Online |
+| Tier | Plugin |
+| Kategori | Pendidikan (`Education`) |
+| Crate | `mod-students` |
+| Prefix API | `/api/v1/students` |
+| Prasyarat (informasi, tidak ditegakkan) | `students` |
+| Peran terkait | — |
+| UI web generik `/modules/admissions` | ya |
+| Halaman/layar lain yang memanggil API | — |
+| Jumlah endpoint / tabel | 5 / 0 |
+
+### A.2 Endpoint
+
+| Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
+|---|---|---|---|---|---|---|---|---|
+| GET | `/students/ppdb-waves` | `list_waves` | staff | AcademicRead | — | daftar `PpdbWaveRow` | — | — |
+| POST | `/students/ppdb-waves` | `create_wave` | staff | AcademicWrite | CreateWaveRequest | `PpdbWaveRow` | gateway | — |
+| GET | `/students/ppdb-applications` | `list_apps` | staff | AcademicRead | KeysetQuery | halaman `PpdbApplicationRow` | — | — |
+| POST | `/students/ppdb-applications` | `create_app` | staff | AcademicWrite | CreateApplicationRequest | `PpdbApplicationRow` | gateway | — |
+| PATCH | `/students/ppdb-applications/{id}` | `update_app_status` | staff | AcademicWrite | UpdateStatusRequest | `PpdbApplicationRow` | gateway | — |
+
+### A.3 DTO request
+
+**`CreateWaveRequest`** — dipakai `POST /students/ppdb-waves`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `track` | `String` | ya | — |
+| `opens_on` | `NaiveDate` | ya | — |
+| `closes_on` | `NaiveDate` | ya | — |
+| `quota` | `i32` | ya | — |
+| `form_fee_minor` | `Option<i64>` | tidak | — |
+
+**`KeysetQuery`** — dipakai `GET /students/ppdb-applications`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`CreateApplicationRequest`** — dipakai `POST /students/ppdb-applications`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `wave_id` | `Uuid` | ya | — |
+| `registration_number` | `String` | ya | — |
+| `nik` | `String` | ya | — |
+| `full_name` | `String` | ya | — |
+| `birth_date` | `NaiveDate` | ya | — |
+| `gender` | `Option<String>` | tidak | — |
+| `origin_school` | `Option<String>` | tidak | — |
+| `guardian_name` | `Option<String>` | tidak | — |
+| `guardian_phone` | `Option<String>` | tidak | — |
+
+**`UpdateStatusRequest`** — dipakai `PATCH /students/ppdb-applications/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+
+### A.4 DTO response
+
+- **`PpdbWaveRow`**: `id`, `name`, `track`, `opens_on`, `closes_on`, `quota`, `form_fee_minor`, `status`
+- **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `status`
+
+### A.5 Tabel dan kolom
+
+_Modul tidak memiliki tabel sendiri._
+
+### A.6 Relasi
+
+_Tidak ada FK._
+
+### A.7 Kode galat
+
+| Kode | Aturan | Pesan | Endpoint |
+|---|---|---|---|
+| `INVALID_DATE_RANGE` | — | Tanggal tutup harus setelah atau sama dengan tanggal buka. | POST /students/ppdb-waves |
+| `NOT_FOUND` | — | Pendaftaran PPDB tidak ditemukan. | PATCH /students/ppdb-applications/{id} |
+
+### A.8 Konfigurasi UI web generik
+
+Judul: **PPDB & PMB Online** — layar `/admissions/<key>` dirender `DynamicModuleView`.
+
+| Key | Layar | Tabel | Tampil di menu |
+|---|---|---|---|
+| `ppdb-pendaftar` |  | `ppdb_applications` | ya |
+| `ppdb-gelombang` |  | `ppdb_waves` | ya |
+
+<!-- AUTO:END -->

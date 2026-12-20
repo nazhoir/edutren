@@ -63,6 +63,19 @@ def scan_file(f, crate, prefix_fn, crate_bodies=None):
     # `Router<AppState>` boleh ditulis dengan jalur penuh (`axum::Router<AppState>`).
     for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> (?:\w+::)*Router<AppState> \{(.*?)\n\}", text, re.S):
         rname, rb = rm.group(1), rm.group(2)
+        # Router berkas lain yang di-`merge` (mis. `.merge(ppdb::router())`) dilayani di
+        # bawah prefix yang sama, jadi rutenya ikut diperiksa guard/audit-nya.
+        for mod_name, fn_name in re.findall(r"\.merge\(\s*([a-z_]+)::([a-z_]+)\(\)\s*\)", rb):
+            src_dir = os.path.dirname(f)
+            other = os.path.join(src_dir, f"{mod_name}.rs")
+            if not os.path.exists(other):
+                other = os.path.join(src_dir, mod_name, "mod.rs")
+            if not os.path.exists(other):
+                continue
+            other_text = open(other, encoding="utf-8").read().split("#[cfg(test)]")[0]
+            mm = re.search(rf"pub fn {fn_name}\(\) -> (?:\w+::)*Router<AppState> \{{(.*?)\n\}}", other_text, re.S)
+            if mm:
+                rb += mm.group(1)
         prefix = prefix_fn(rname)
         # Metode boleh ditulis dengan jalur penuh (`axum::routing::patch(handler)`);
         # tanpa ini rute seperti itu tidak masuk inventaris dan lolos gerbang guard/audit.

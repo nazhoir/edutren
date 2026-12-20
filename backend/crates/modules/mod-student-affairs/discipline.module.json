@@ -1,0 +1,129 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "discipline",
+  "name": {
+    "id": "Poin Pelanggaran & Pengasuhan"
+  },
+  "summary": {
+    "id": "Poin pelanggaran dan prestasi, batas sanksi, dan surat peringatan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "student_affairs"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "student_affairs",
+    "service": "mod-student-affairs",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_student_affairs",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    }
+  },
+  "contracts": {
+    "api": "api/discipline.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "discipline.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "discipline.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "discipline.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Poin Pelanggaran & Pengasuhan"
+          },
+          "route": "/modules/discipline",
+          "order": 0,
+          "icon": "flag"
+        },
+        {
+          "id": "poin",
+          "label": {
+            "id": "poin"
+          },
+          "route": "/modules/discipline/points",
+          "order": 1
+        },
+        {
+          "id": "sp",
+          "label": {
+            "id": "sp"
+          },
+          "route": "/modules/discipline/warning-letters",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "poin",
+          "type": "list",
+          "route": "/modules/discipline/points"
+        },
+        {
+          "id": "sp",
+          "type": "list",
+          "route": "/modules/discipline/warning-letters"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

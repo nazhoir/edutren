@@ -1,0 +1,94 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pembayaran Online API",
+    "version": "0.1.0",
+    "description": "Pembayaran lewat VA, QRIS, e-wallet, dan minimarket dengan Payment Gateway"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "payments",
+      "description": "Pembayaran lewat VA, QRIS, e-wallet, dan minimarket dengan Payment Gateway"
+    }
+  ],
+  "paths": {
+    "/api/v1/invoicing/payment-channels": {
+      "get": {
+        "operationId": "get_payments_payment_channels_handler",
+        "summary": "payment channels handler",
+        "tags": [
+          "payments"
+        ],
+        "x-edutren-module": "payments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "payments.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/{id}/gateway-charge": {
+      "post": {
+        "operationId": "post_payments_create_gateway_charge",
+        "summary": "create gateway charge",
+        "tags": [
+          "payments"
+        ],
+        "x-edutren-module": "payments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "payments.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "payments",
+    "version": "0.1.0"
+  }
+}

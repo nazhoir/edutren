@@ -152,6 +152,22 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("id_cards", "mod_id_card_templates"),
     ("website", "cms_pages"),
     ("employees", "mod_employee_educations"),
+    // 63 modul: data master modul baru (ubah/hapus lewat jalur generik admin).
+    ("alumni", "alm_alumni"),
+    ("alumni", "alm_posts"),
+    ("ziswaf", "zis_programs"),
+    ("cooperative", "kop_members"),
+    ("parent_shop", "shp_products"),
+    ("guest_house", "gst_rooms"),
+    ("guest_house", "gst_bookings"),
+    ("kiosk", "ksk_devices"),
+    ("transport", "trn_vehicles"),
+    ("transport", "trn_routes"),
+    ("transport", "trn_passengers"),
+    ("front_office", "fo_visitors"),
+    ("obe", "obe_outcomes"),
+    ("obe", "obe_attainments"),
+    ("whatsapp", "wa_templates"),
 ];
 
 /// Baris ini punya `archived_at`? (tabel lama belum tentu)
@@ -357,6 +373,7 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("invoicing", "mod_invoice_adjustments"),
     ("invoicing", "mod_invoice_ledgers"),
     ("invoicing", "mod_invoice_payments"),
+    ("invoicing", "mod_invoice_payment_charges"),
     ("accounting", "mod_journal_lines"),
     ("pos", "mod_pos_sale_items"),
     ("time_off", "mod_substitute_triggers"),
@@ -405,6 +422,25 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("library", "lib_circulations"),
     ("time_off", "mod_time_off_balances"),
     ("wallet", "mod_savings"),
+    // 63 modul: buku uang, pesanan, dan pengaturan integrasi hanya diubah lewat
+    // aksi modul yang menjaga saldo, stok, dan invariannya. `oapi_webhooks` sengaja
+    // tidak ada di sini karena memuat hash rahasia penanda tangan.
+    ("installments", "ins_plans"),
+    ("installments", "ins_schedules"),
+    ("cashless_card", "csl_cards"),
+    ("cashless_card", "csl_transactions"),
+    ("ziswaf", "zis_receipts"),
+    ("ziswaf", "zis_distributions"),
+    ("cooperative", "kop_savings"),
+    ("cooperative", "kop_loans"),
+    ("parent_shop", "shp_orders"),
+    ("parent_shop", "shp_order_items"),
+    ("transport", "trn_boardings"),
+    ("obe", "obe_course_maps"),
+    ("open_api", "oapi_deliveries"),
+    ("dapodik_emis", "dpd_settings"),
+    ("whatsapp", "wa_settings"),
+    ("ai_assistant", "ai_settings"),
 ];
 
 /// Peta `module/table` -> nama tabel. Daftar baca = tulis + tabel anak.
@@ -507,6 +543,21 @@ async fn enforce_feature_override(
     Ok(())
 }
 
+/// Modul pemilik jalur harus aktif, dan bila tabelnya milik modul faset (fitur
+/// induk yang dijadikan modul sendiri, `edutren_shared::facets`), faset itu juga.
+async fn authorize_table_module(
+    state: &AppState,
+    auth: &AuthContext,
+    module: &str,
+    table: &str,
+) -> Result<(), AppError> {
+    authorize_module(state, auth, RouteAudience::Staff, module).await?;
+    if let Some(facet) = edutren_shared::facets::facet_for_table(module, table) {
+        authorize_module(state, auth, RouteAudience::Staff, facet.as_str()).await?;
+    }
+    Ok(())
+}
+
 /// `POST /api/v1/rows/{module}/{table}`: tambah baris pada scope token.
 ///
 /// Hanya kolom pada allowlist yang diterima — sama seperti PATCH. Scope, status, uang, dan
@@ -520,7 +571,7 @@ async fn create_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
     // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
-    authorize_module(&state, &auth, RouteAudience::Staff, &module).await?;
+    authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Create).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
@@ -726,7 +777,7 @@ async fn list_rows_generic(
     require_permission(&auth, Permission::Manage)?;
     // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
     // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
-    authorize_module(&state, &auth, RouteAudience::Staff, &module).await?;
+    authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = match table_of(&module, &table) {
         Ok(name) => name,
@@ -988,7 +1039,7 @@ async fn get_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
     // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
-    authorize_module(&state, &auth, RouteAudience::Staff, &module).await?;
+    authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = table_of(&module, &table)?;
     let qualified = qualified_table(&module, table_name);
@@ -1024,7 +1075,7 @@ async fn update_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
     // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
-    authorize_module(&state, &auth, RouteAudience::Staff, &module).await?;
+    authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
@@ -1160,7 +1211,7 @@ async fn delete_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
     // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
-    authorize_module(&state, &auth, RouteAudience::Staff, &module).await?;
+    authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Delete).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;

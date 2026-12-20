@@ -1261,6 +1261,391 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "admissions",
+    "name": {
+      "id": "PPDB & PMB Online"
+    },
+    "summary": {
+      "id": "Penerimaan siswa, santri, dan mahasiswa baru dari pendaftaran sampai daftar ulang"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "students"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "students",
+      "service": "mod-students",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_students",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/admissions.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "admissions.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "admissions.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "PPDB & PMB Online"
+            },
+            "route": "/modules/admissions",
+            "order": 0,
+            "icon": "user-plus"
+          },
+          {
+            "id": "ppdb-pendaftar",
+            "label": {
+              "id": "ppdb-pendaftar"
+            },
+            "route": "/modules/admissions/admission-applicants",
+            "order": 1
+          },
+          {
+            "id": "ppdb-gelombang",
+            "label": {
+              "id": "ppdb-gelombang"
+            },
+            "route": "/modules/admissions/admission-waves",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "ppdb-pendaftar",
+            "type": "list",
+            "route": "/modules/admissions/admission-applicants"
+          },
+          {
+            "id": "ppdb-gelombang",
+            "type": "list",
+            "route": "/modules/admissions/admission-waves"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "ai_assistant",
+    "name": {
+      "id": "Asisten AI"
+    },
+    "summary": {
+      "id": "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)"
+    },
+    "version": "0.1.0",
+    "kind": "connector",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "integration",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "ai_assistant",
+      "service": "mod-integrations",
+      "routes": [
+        {
+          "prefix": "ai_assistant",
+          "guard": "ai_assistant"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_ai_assistant",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "ai_settings",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "ai_"
+    },
+    "contracts": {
+      "api": "api/ai_assistant.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "ai_assistant.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      },
+      {
+        "key": "ai_assistant.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Asisten AI"
+            },
+            "route": "/modules/ai_assistant",
+            "order": 0,
+            "icon": "sparkles"
+          },
+          {
+            "id": "pengaturan",
+            "label": {
+              "id": "Pengaturan"
+            },
+            "route": "/modules/ai_assistant/settings",
+            "order": 1
+          }
+        ],
+        "pages": [
+          {
+            "id": "pengaturan",
+            "type": "list",
+            "route": "/modules/ai_assistant/settings",
+            "entity": "ai_settings"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "alumni",
+    "name": {
+      "id": "Alumni & Tracer Study"
+    },
+    "summary": {
+      "id": "Data alumni, kabar karier, serta lowongan dan acara alumni"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "students"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "alumni",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "alumni",
+          "guard": "alumni"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_alumni",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "alm_alumni",
+          "pii": "personal"
+        },
+        {
+          "name": "alm_posts",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "alm_"
+    },
+    "contracts": {
+      "api": "api/alumni.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "alumni.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "alumni.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Alumni & Tracer Study"
+            },
+            "route": "/modules/alumni",
+            "order": 0,
+            "icon": "graduation"
+          },
+          {
+            "id": "alumni",
+            "label": {
+              "id": "Alumni"
+            },
+            "route": "/modules/alumni/alumni",
+            "order": 1
+          },
+          {
+            "id": "kiriman",
+            "label": {
+              "id": "Lowongan & acara"
+            },
+            "route": "/modules/alumni/posts",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "alumni",
+            "type": "list",
+            "route": "/modules/alumni/alumni",
+            "entity": "alm_alumni"
+          },
+          {
+            "id": "kiriman",
+            "type": "list",
+            "route": "/modules/alumni/posts",
+            "entity": "alm_posts"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "appraisals",
     "name": {
       "id": "Appraisals"
@@ -2434,6 +2819,158 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "cashless_card",
+    "name": {
+      "id": "Kartu Non-Tunai & Uang Saku"
+    },
+    "summary": {
+      "id": "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "finance",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "wallet"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "cashless_card",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "cashless_card",
+          "guard": "cashless_card"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_cashless_card",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "csl_cards",
+          "pii": "none"
+        },
+        {
+          "name": "csl_transactions",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "csl_"
+    },
+    "contracts": {
+      "api": "api/cashless_card.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "cashless_card.read",
+        "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "cashless_card.role_access",
+        "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+      },
+      {
+        "key": "cashless_card.sell",
+        "description": "Transaksi kasir toko."
+      },
+      {
+        "key": "cashless_card.write",
+        "description": "Menulis data keuangan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kartu Non-Tunai & Uang Saku"
+            },
+            "route": "/modules/cashless_card",
+            "order": 0,
+            "icon": "wallet-card"
+          },
+          {
+            "id": "kartu",
+            "label": {
+              "id": "Kartu"
+            },
+            "route": "/modules/cashless_card/cards",
+            "order": 1
+          },
+          {
+            "id": "transaksi",
+            "label": {
+              "id": "Transaksi"
+            },
+            "route": "/modules/cashless_card/transactions",
+            "order": 2,
+            "permission": "cashless_card.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "kartu",
+            "type": "list",
+            "route": "/modules/cashless_card/cards",
+            "entity": "csl_cards"
+          },
+          {
+            "id": "transaksi",
+            "type": "list",
+            "route": "/modules/cashless_card/transactions",
+            "entity": "csl_transactions",
+            "permission": "cashless_card.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "cbt",
     "name": {
       "id": "CBT"
@@ -2669,6 +3206,166 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "cooperative",
+    "name": {
+      "id": "Koperasi & Unit Usaha"
+    },
+    "summary": {
+      "id": "Anggota koperasi, simpanan pokok/wajib/sukarela, dan pinjaman anggota"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "finance",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "cooperative",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "cooperative",
+          "guard": "cooperative"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_cooperative",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "kop_loans",
+          "pii": "none"
+        },
+        {
+          "name": "kop_members",
+          "pii": "personal"
+        },
+        {
+          "name": "kop_savings",
+          "pii": "none",
+          "ledger": true
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": [
+          "kop_savings"
+        ]
+      },
+      "legacy_prefix": "kop_"
+    },
+    "contracts": {
+      "api": "api/cooperative.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "cooperative.read",
+        "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "cooperative.store_manage",
+        "description": "Mengelola produk dan stok toko."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Koperasi & Unit Usaha"
+            },
+            "route": "/modules/cooperative",
+            "order": 0,
+            "icon": "store"
+          },
+          {
+            "id": "anggota",
+            "label": {
+              "id": "Anggota"
+            },
+            "route": "/modules/cooperative/members",
+            "order": 1
+          },
+          {
+            "id": "simpanan",
+            "label": {
+              "id": "Simpanan"
+            },
+            "route": "/modules/cooperative/savings",
+            "order": 2
+          },
+          {
+            "id": "pinjaman",
+            "label": {
+              "id": "Pinjaman"
+            },
+            "route": "/modules/cooperative/loans",
+            "order": 3
+          }
+        ],
+        "pages": [
+          {
+            "id": "anggota",
+            "type": "list",
+            "route": "/modules/cooperative/members",
+            "entity": "kop_members"
+          },
+          {
+            "id": "simpanan",
+            "type": "list",
+            "route": "/modules/cooperative/savings",
+            "entity": "kop_savings"
+          },
+          {
+            "id": "pinjaman",
+            "type": "list",
+            "route": "/modules/cooperative/loans",
+            "entity": "kop_loans"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "counseling",
     "name": {
       "id": "Bimbingan Konseling"
@@ -2818,6 +3515,10 @@
       {
         "key": "counseling.role_access",
         "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+      },
+      {
+        "key": "counseling.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
       },
       {
         "key": "counseling.write",
@@ -3025,6 +3726,174 @@
             "type": "list",
             "route": "/modules/counseling/reports",
             "entity": "bk_sessions"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "course_registration",
+    "name": {
+      "id": "Perkuliahan & KRS"
+    },
+    "summary": {
+      "id": "Pengisian KRS, perkuliahan, KHS, dan transkrip mahasiswa"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "higher_education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "hidden",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "recommended"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "academic"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "academic",
+      "service": "mod-academic",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_academic",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/course_registration.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "course_registration.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "course_registration.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "course_registration.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Perkuliahan & KRS"
+            },
+            "route": "/modules/course_registration",
+            "order": 0,
+            "icon": "clipboard-check"
+          },
+          {
+            "id": "krs",
+            "label": {
+              "id": "krs"
+            },
+            "route": "/modules/course_registration/study-plans",
+            "order": 1
+          },
+          {
+            "id": "krs-item",
+            "label": {
+              "id": "krs-item"
+            },
+            "route": "/modules/course_registration/study-plan-items",
+            "order": 2
+          },
+          {
+            "id": "nilai-mk",
+            "label": {
+              "id": "nilai-mk"
+            },
+            "route": "/modules/course_registration/course-grades",
+            "order": 3
+          },
+          {
+            "id": "status-semester",
+            "label": {
+              "id": "status-semester"
+            },
+            "route": "/modules/course_registration/semester-status",
+            "order": 4
+          },
+          {
+            "id": "khs",
+            "label": {
+              "id": "khs"
+            },
+            "route": "/modules/course_registration/transcripts",
+            "order": 5
+          }
+        ],
+        "pages": [
+          {
+            "id": "krs",
+            "type": "list",
+            "route": "/modules/course_registration/study-plans"
+          },
+          {
+            "id": "krs-item",
+            "type": "list",
+            "route": "/modules/course_registration/study-plan-items"
+          },
+          {
+            "id": "nilai-mk",
+            "type": "list",
+            "route": "/modules/course_registration/course-grades"
+          },
+          {
+            "id": "status-semester",
+            "type": "list",
+            "route": "/modules/course_registration/semester-status"
+          },
+          {
+            "id": "khs",
+            "type": "list",
+            "route": "/modules/course_registration/transcripts"
           }
         ]
       }
@@ -3363,6 +4232,255 @@
             "route": "/modules/courses/evaluations",
             "entity": "crs_ratings",
             "permission": "courses.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "dapodik_emis",
+    "name": {
+      "id": "Konektor Dapodik & EMIS"
+    },
+    "summary": {
+      "id": "Penyamaan data siswa, GTK, dan rombel dengan Dapodik dan EMIS (tahap rencana)"
+    },
+    "version": "0.1.0",
+    "kind": "connector",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "integration",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "FORMAL",
+        "PESANTREN",
+        "DINIYAH"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "hidden"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "students"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "dapodik_emis",
+      "service": "mod-integrations",
+      "routes": [
+        {
+          "prefix": "dapodik_emis",
+          "guard": "dapodik_emis"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_dapodik_emis",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "dpd_settings",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "dpd_"
+    },
+    "contracts": {
+      "api": "api/dapodik_emis.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "dapodik_emis.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Konektor Dapodik & EMIS"
+            },
+            "route": "/modules/dapodik_emis",
+            "order": 0,
+            "icon": "refresh"
+          },
+          {
+            "id": "pengaturan",
+            "label": {
+              "id": "Pengaturan"
+            },
+            "route": "/modules/dapodik_emis/settings",
+            "order": 1
+          }
+        ],
+        "pages": [
+          {
+            "id": "pengaturan",
+            "type": "list",
+            "route": "/modules/dapodik_emis/settings",
+            "entity": "dpd_settings"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "discipline",
+    "name": {
+      "id": "Poin Pelanggaran & Pengasuhan"
+    },
+    "summary": {
+      "id": "Poin pelanggaran dan prestasi, batas sanksi, dan surat peringatan"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "FORMAL",
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "student_affairs"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "student_affairs",
+      "service": "mod-student-affairs",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_student_affairs",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/discipline.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "discipline.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "discipline.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "discipline.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Poin Pelanggaran & Pengasuhan"
+            },
+            "route": "/modules/discipline",
+            "order": 0,
+            "icon": "flag"
+          },
+          {
+            "id": "poin",
+            "label": {
+              "id": "poin"
+            },
+            "route": "/modules/discipline/points",
+            "order": 1
+          },
+          {
+            "id": "sp",
+            "label": {
+              "id": "sp"
+            },
+            "route": "/modules/discipline/warning-letters",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "poin",
+            "type": "list",
+            "route": "/modules/discipline/points"
+          },
+          {
+            "id": "sp",
+            "type": "list",
+            "route": "/modules/discipline/warning-letters"
           }
         ]
       }
@@ -3735,6 +4853,10 @@
       ]
     },
     "permissions": [
+      {
+        "key": "employees.approve",
+        "description": "Memutuskan permintaan persetujuan."
+      },
       {
         "key": "employees.read",
         "description": "Membaca data SDM modul."
@@ -4164,6 +5286,369 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "front_office",
+    "name": {
+      "id": "Buku Tamu"
+    },
+    "summary": {
+      "id": "Pencatatan tamu yang datang dan pegawai yang dituju"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "operations",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "front_office",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "front_office",
+          "guard": "front_office"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_front_office",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "fo_visitors",
+          "pii": "personal"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "fo_"
+    },
+    "contracts": {
+      "api": "api/front_office.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "front_office.letter_process",
+        "description": "Memproses persuratan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Buku Tamu"
+            },
+            "route": "/modules/front_office",
+            "order": 0,
+            "icon": "clipboard"
+          },
+          {
+            "id": "tamu",
+            "label": {
+              "id": "Tamu"
+            },
+            "route": "/modules/front_office/visitors",
+            "order": 1,
+            "permission": "front_office.letter_process"
+          }
+        ],
+        "pages": [
+          {
+            "id": "tamu",
+            "type": "list",
+            "route": "/modules/front_office/visitors",
+            "entity": "fo_visitors",
+            "permission": "front_office.letter_process"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "guest_house",
+    "name": {
+      "id": "Penginapan Tamu"
+    },
+    "summary": {
+      "id": "Kamar tamu dan pemesanan untuk wali yang berkunjung"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "operations",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "guest_house",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "guest_house",
+          "guard": "guest_house"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_guest_house",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "gst_bookings",
+          "pii": "none"
+        },
+        {
+          "name": "gst_rooms",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "gst_"
+    },
+    "contracts": {
+      "api": "api/guest_house.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "guest_house.asset_manage",
+        "description": "Mengelola aset dan peminjaman."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Penginapan Tamu"
+            },
+            "route": "/modules/guest_house",
+            "order": 0,
+            "icon": "bed"
+          },
+          {
+            "id": "pemesanan",
+            "label": {
+              "id": "Pemesanan"
+            },
+            "route": "/modules/guest_house/bookings",
+            "order": 1
+          },
+          {
+            "id": "kamar",
+            "label": {
+              "id": "Kamar"
+            },
+            "route": "/modules/guest_house/rooms",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "pemesanan",
+            "type": "list",
+            "route": "/modules/guest_house/bookings",
+            "entity": "gst_bookings"
+          },
+          {
+            "id": "kamar",
+            "type": "list",
+            "route": "/modules/guest_house/rooms",
+            "entity": "gst_rooms"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "health",
+    "name": {
+      "id": "Kesehatan Santri"
+    },
+    "summary": {
+      "id": "Riwayat kesehatan, layanan poskestren/UKS, dan kabar sakit ke wali"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ],
+      "requires_capabilities": [
+        "boarding"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "boarding"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "boarding",
+      "service": "mod-boarding",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_boarding",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/health.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "health.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "health.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kesehatan Santri"
+            },
+            "route": "/modules/health",
+            "order": 0,
+            "icon": "stethoscope"
+          },
+          {
+            "id": "kesehatan",
+            "label": {
+              "id": "kesehatan"
+            },
+            "route": "/modules/health/health-visits",
+            "order": 1
+          }
+        ],
+        "pages": [
+          {
+            "id": "kesehatan",
+            "type": "list",
+            "route": "/modules/health/health-visits"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "id_cards",
     "name": {
       "id": "ID Card Studio"
@@ -4529,6 +6014,151 @@
             "type": "list",
             "route": "/modules/industry/job-board",
             "entity": "ind_bkk_jobs"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "installments",
+    "name": {
+      "id": "Cicilan & Tunggakan"
+    },
+    "summary": {
+      "id": "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "finance",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "invoicing"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "installments",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "installments",
+          "guard": "installments"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_installments",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "ins_plans",
+          "pii": "none"
+        },
+        {
+          "name": "ins_schedules",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "ins_"
+    },
+    "contracts": {
+      "api": "api/installments.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "installments.read",
+        "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "installments.write",
+        "description": "Menulis data keuangan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Cicilan & Tunggakan"
+            },
+            "route": "/modules/installments",
+            "order": 0,
+            "icon": "calendar"
+          },
+          {
+            "id": "rencana",
+            "label": {
+              "id": "Rencana cicilan"
+            },
+            "route": "/modules/installments/plans",
+            "order": 1
+          },
+          {
+            "id": "angsuran",
+            "label": {
+              "id": "Jadwal angsuran"
+            },
+            "route": "/modules/installments/schedules",
+            "order": 2,
+            "permission": "installments.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "rencana",
+            "type": "list",
+            "route": "/modules/installments/plans",
+            "entity": "ins_plans"
+          },
+          {
+            "id": "angsuran",
+            "type": "list",
+            "route": "/modules/installments/schedules",
+            "entity": "ins_schedules",
+            "permission": "installments.read"
           }
         ]
       }
@@ -5174,6 +6804,244 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "kiosk",
+    "name": {
+      "id": "Anjungan Mandiri"
+    },
+    "summary": {
+      "id": "Perangkat layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "operations",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "kiosk",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "kiosk",
+          "guard": "kiosk"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_kiosk",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "ksk_devices",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "ksk_"
+    },
+    "contracts": {
+      "api": "api/kiosk.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "kiosk.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Anjungan Mandiri"
+            },
+            "route": "/modules/kiosk",
+            "order": 0,
+            "icon": "monitor"
+          },
+          {
+            "id": "perangkat",
+            "label": {
+              "id": "Perangkat"
+            },
+            "route": "/modules/kiosk/devices",
+            "order": 1
+          }
+        ],
+        "pages": [
+          {
+            "id": "perangkat",
+            "type": "list",
+            "route": "/modules/kiosk/devices",
+            "entity": "ksk_devices"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "lecturer_workload",
+    "name": {
+      "id": "BKD Dosen"
+    },
+    "summary": {
+      "id": "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "higher_education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "hidden",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "recommended"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "lppm_activities"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "lppm",
+      "service": "mod-qa",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_lppm_activities",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/lecturer_workload.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "lecturer_workload.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "lecturer_workload.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "BKD Dosen"
+            },
+            "route": "/modules/lecturer_workload",
+            "order": 0,
+            "icon": "briefcase"
+          },
+          {
+            "id": "bkd",
+            "label": {
+              "id": "bkd"
+            },
+            "route": "/modules/lecturer_workload/lecturer-workload",
+            "order": 1
+          },
+          {
+            "id": "bkd-data",
+            "label": {
+              "id": "bkd-data"
+            },
+            "route": "/modules/lecturer_workload/lecturer-workload-data",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "bkd",
+            "type": "list",
+            "route": "/modules/lecturer_workload/lecturer-workload"
+          },
+          {
+            "id": "bkd-data",
+            "type": "list",
+            "route": "/modules/lecturer_workload/lecturer-workload-data"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "letters",
     "name": {
       "id": "Letters & Permits"
@@ -5290,6 +7158,14 @@
       {
         "key": "letters.read",
         "description": "Membaca data SDM modul."
+      },
+      {
+        "key": "letters.role_access",
+        "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+      },
+      {
+        "key": "letters.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
       },
       {
         "key": "letters.write",
@@ -5833,6 +7709,587 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "obe",
+    "name": {
+      "id": "Kurikulum OBE"
+    },
+    "summary": {
+      "id": "Pemetaan capaian lulusan ke mata kuliah dan ketercapaiannya"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "higher_education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "hidden",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "recommended"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "academic"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "obe",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "obe",
+          "guard": "obe"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_obe",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "obe_attainments",
+          "pii": "none"
+        },
+        {
+          "name": "obe_course_maps",
+          "pii": "none"
+        },
+        {
+          "name": "obe_outcomes",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "obe_"
+    },
+    "contracts": {
+      "api": "api/obe.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "obe.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "obe.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Kurikulum OBE"
+            },
+            "route": "/modules/obe",
+            "order": 0,
+            "icon": "layers"
+          },
+          {
+            "id": "cpl",
+            "label": {
+              "id": "CPL"
+            },
+            "route": "/modules/obe/learning-outcomes",
+            "order": 1
+          },
+          {
+            "id": "pemetaan",
+            "label": {
+              "id": "Pemetaan mata kuliah"
+            },
+            "route": "/modules/obe/mappings",
+            "order": 2
+          },
+          {
+            "id": "ketercapaian",
+            "label": {
+              "id": "Ketercapaian"
+            },
+            "route": "/modules/obe/attainments",
+            "order": 3
+          }
+        ],
+        "pages": [
+          {
+            "id": "cpl",
+            "type": "list",
+            "route": "/modules/obe/learning-outcomes",
+            "entity": "obe_outcomes"
+          },
+          {
+            "id": "pemetaan",
+            "type": "list",
+            "route": "/modules/obe/mappings",
+            "entity": "obe_course_maps"
+          },
+          {
+            "id": "ketercapaian",
+            "type": "list",
+            "route": "/modules/obe/attainments",
+            "entity": "obe_attainments"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "open_api",
+    "name": {
+      "id": "API & Webhook"
+    },
+    "summary": {
+      "id": "Langganan webhook untuk menyambungkan aplikasi lain yang dipakai lembaga"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "integration",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": [],
+      "capabilities": {
+        "requires": [
+          {
+            "capability": "integration.webhooks",
+            "optional": true
+          }
+        ]
+      }
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "open_api",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "open_api",
+          "guard": "open_api"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_open_api",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "oapi_deliveries",
+          "pii": "none"
+        },
+        {
+          "name": "oapi_webhooks",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "oapi_"
+    },
+    "contracts": {
+      "api": "api/open_api.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "open_api.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "API & Webhook"
+            },
+            "route": "/modules/open_api",
+            "order": 0,
+            "icon": "link"
+          },
+          {
+            "id": "webhook",
+            "label": {
+              "id": "Webhook"
+            },
+            "route": "/modules/open_api/webhooks",
+            "order": 1
+          },
+          {
+            "id": "kiriman",
+            "label": {
+              "id": "Kiriman"
+            },
+            "route": "/modules/open_api/deliveries",
+            "order": 2,
+            "permission": "open_api.manage"
+          }
+        ],
+        "pages": [
+          {
+            "id": "webhook",
+            "type": "list",
+            "route": "/modules/open_api/webhooks",
+            "entity": "oapi_webhooks"
+          },
+          {
+            "id": "kiriman",
+            "type": "list",
+            "route": "/modules/open_api/deliveries",
+            "entity": "oapi_deliveries",
+            "permission": "open_api.manage"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "parent_shop",
+    "name": {
+      "id": "Toko Online Wali"
+    },
+    "summary": {
+      "id": "Katalog kebutuhan santri yang dipesan wali dan disiapkan koperasi"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "operations",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "parent_shop",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "parent_shop",
+          "guard": "parent_shop"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_parent_shop",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "shp_order_items",
+          "pii": "none"
+        },
+        {
+          "name": "shp_orders",
+          "pii": "none"
+        },
+        {
+          "name": "shp_products",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "shp_"
+    },
+    "contracts": {
+      "api": "api/parent_shop.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "parent_shop.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "parent_shop.sell",
+        "description": "Transaksi kasir toko."
+      },
+      {
+        "key": "parent_shop.store_manage",
+        "description": "Mengelola produk dan stok toko."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Toko Online Wali"
+            },
+            "route": "/modules/parent_shop",
+            "order": 0,
+            "icon": "cart"
+          },
+          {
+            "id": "pesanan",
+            "label": {
+              "id": "Pesanan"
+            },
+            "route": "/modules/parent_shop/orders",
+            "order": 1,
+            "permission": "parent_shop.sell"
+          },
+          {
+            "id": "produk",
+            "label": {
+              "id": "Produk"
+            },
+            "route": "/modules/parent_shop/products",
+            "order": 2,
+            "permission": "parent_shop.sell"
+          }
+        ],
+        "pages": [
+          {
+            "id": "pesanan",
+            "type": "list",
+            "route": "/modules/parent_shop/orders",
+            "entity": "shp_orders",
+            "permission": "parent_shop.sell"
+          },
+          {
+            "id": "produk",
+            "type": "list",
+            "route": "/modules/parent_shop/products",
+            "entity": "shp_products",
+            "permission": "parent_shop.sell"
+          },
+          {
+            "id": "rincian-pesanan",
+            "type": "list",
+            "route": "/modules/parent_shop/order-items",
+            "entity": "shp_order_items",
+            "permission": "parent_shop.sell"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "payments",
+    "name": {
+      "id": "Pembayaran Online"
+    },
+    "summary": {
+      "id": "Pembayaran lewat VA, QRIS, e-wallet, dan minimarket dengan Payment Gateway"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "finance",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "invoicing"
+        }
+      ],
+      "recommends": [],
+      "capabilities": {
+        "requires": [
+          {
+            "capability": "payments.gateway",
+            "optional": true
+          }
+        ]
+      }
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "invoicing",
+      "service": "mod-invoicing",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_invoicing",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/payments.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "payments.read",
+        "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "payments.write",
+        "description": "Menulis data keuangan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Pembayaran Online"
+            },
+            "route": "/modules/payments",
+            "order": 0,
+            "icon": "credit-card"
+          },
+          {
+            "id": "tagihan-gateway",
+            "label": {
+              "id": "Tagihan gateway"
+            },
+            "route": "/modules/payments/gateway-charges",
+            "order": 1,
+            "permission": "payments.read"
+          }
+        ],
+        "pages": [
+          {
+            "id": "tagihan-gateway",
+            "type": "list",
+            "route": "/modules/payments/gateway-charges",
+            "permission": "payments.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "payroll",
     "name": {
       "id": "Payroll"
@@ -6202,6 +8659,137 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "permits",
+    "name": {
+      "id": "Perizinan & Kunjungan"
+    },
+    "summary": {
+      "id": "Izin keluar, izin pulang dengan kode QR, dan jadwal kunjungan wali"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ],
+      "requires_capabilities": [
+        "boarding"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "boarding"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "boarding",
+      "service": "mod-boarding",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_boarding",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/permits.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "permits.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "permits.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "permits.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Perizinan & Kunjungan"
+            },
+            "route": "/modules/permits",
+            "order": 0,
+            "icon": "door"
+          },
+          {
+            "id": "izin",
+            "label": {
+              "id": "izin"
+            },
+            "route": "/modules/permits/permits",
+            "order": 1
+          },
+          {
+            "id": "sambang",
+            "label": {
+              "id": "sambang"
+            },
+            "route": "/modules/permits/visits",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "izin",
+            "type": "list",
+            "route": "/modules/permits/permits"
+          },
+          {
+            "id": "sambang",
+            "type": "list",
+            "route": "/modules/permits/visits"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "pos",
     "name": {
       "id": "Point of Sale"
@@ -6335,6 +8923,10 @@
       {
         "key": "pos.read",
         "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "pos.role_access",
+        "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
       },
       {
         "key": "pos.sell",
@@ -6789,6 +9381,129 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "question_bank",
+    "name": {
+      "id": "Bank Soal"
+    },
+    "summary": {
+      "id": "Bank soal yang bisa dipakai bersama antar guru dan antar unit"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "web_learning",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "cbt"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "cbt",
+      "service": "mod-cbt",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_cbt",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/question_bank.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "question_bank.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "question_bank.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Bank Soal"
+            },
+            "route": "/modules/question_bank",
+            "order": 0,
+            "icon": "database"
+          },
+          {
+            "id": "bank-soal",
+            "label": {
+              "id": "bank-soal"
+            },
+            "route": "/modules/question_bank/question-banks",
+            "order": 1
+          },
+          {
+            "id": "soal",
+            "label": {
+              "id": "soal"
+            },
+            "route": "/modules/question_bank/questions",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "bank-soal",
+            "type": "list",
+            "route": "/modules/question_bank/question-banks"
+          },
+          {
+            "id": "soal",
+            "type": "list",
+            "route": "/modules/question_bank/questions"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "recruitment",
     "name": {
       "id": "Recruitment"
@@ -6925,6 +9640,190 @@
             "route": "/modules/recruitment/applicants",
             "entity": "mod_applicants",
             "permission": "recruitment.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "report_cards",
+    "name": {
+      "id": "Rapor"
+    },
+    "summary": {
+      "id": "Rapor format Kurikulum Merdeka, RDM madrasah, dan diniyah pesantren dari satu data nilai"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "FORMAL",
+        "PESANTREN",
+        "DINIYAH",
+        "NON_FORMAL"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "hidden"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "academic"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "academic",
+      "service": "mod-academic",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_academic",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/report_cards.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "report_cards.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "report_cards.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "report_cards.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Rapor"
+            },
+            "route": "/modules/report_cards",
+            "order": 0,
+            "icon": "file-text"
+          },
+          {
+            "id": "rapor",
+            "label": {
+              "id": "rapor"
+            },
+            "route": "/modules/report_cards/report-cards",
+            "order": 1
+          },
+          {
+            "id": "periode-rapor",
+            "label": {
+              "id": "periode-rapor"
+            },
+            "route": "/modules/report_cards/report-periods",
+            "order": 2
+          },
+          {
+            "id": "templat-rapor",
+            "label": {
+              "id": "templat-rapor"
+            },
+            "route": "/modules/report_cards/report-templates",
+            "order": 3
+          },
+          {
+            "id": "kokurikuler",
+            "label": {
+              "id": "kokurikuler"
+            },
+            "route": "/modules/report_cards/cocurricular",
+            "order": 4
+          },
+          {
+            "id": "nilai-ekskul",
+            "label": {
+              "id": "nilai-ekskul"
+            },
+            "route": "/modules/report_cards/extracurricular-grades",
+            "order": 5
+          },
+          {
+            "id": "dispensasi",
+            "label": {
+              "id": "dispensasi"
+            },
+            "route": "/modules/report_cards/dispensations",
+            "order": 6
+          }
+        ],
+        "pages": [
+          {
+            "id": "rapor",
+            "type": "list",
+            "route": "/modules/report_cards/report-cards"
+          },
+          {
+            "id": "periode-rapor",
+            "type": "list",
+            "route": "/modules/report_cards/report-periods"
+          },
+          {
+            "id": "templat-rapor",
+            "type": "list",
+            "route": "/modules/report_cards/report-templates"
+          },
+          {
+            "id": "kokurikuler",
+            "type": "list",
+            "route": "/modules/report_cards/cocurricular"
+          },
+          {
+            "id": "nilai-ekskul",
+            "type": "list",
+            "route": "/modules/report_cards/extracurricular-grades"
+          },
+          {
+            "id": "dispensasi",
+            "type": "list",
+            "route": "/modules/report_cards/dispensations"
           }
         ]
       }
@@ -7317,11 +10216,6 @@
     },
     "permissions": [
       {
-        "key": "student_affairs.portal",
-        "description": "Membaca data milik sendiri dari portal wali/siswa.",
-        "portal": true
-      },
-      {
         "key": "student_affairs.read",
         "description": "Membaca data akademik modul."
       },
@@ -7512,6 +10406,10 @@
     },
     "permissions": [
       {
+        "key": "students.approve",
+        "description": "Memutuskan permintaan persetujuan."
+      },
+      {
         "key": "students.read",
         "description": "Membaca data akademik modul."
       },
@@ -7622,6 +10520,176 @@
             "type": "list",
             "route": "/modules/students/admission-applicants",
             "entity": "ppdb_applications"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "tahfidz",
+    "name": {
+      "id": "Tahfidz & Hafalan"
+    },
+    "summary": {
+      "id": "Setoran hafalan, halaqah, murajaah, target juz, dan ujian tahfidz"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ],
+      "requires_capabilities": [
+        "boarding"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "boarding"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "boarding",
+      "service": "mod-boarding",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_boarding",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/tahfidz.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "tahfidz.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "tahfidz.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "tahfidz.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Tahfidz & Hafalan"
+            },
+            "route": "/modules/tahfidz",
+            "order": 0,
+            "icon": "book-open"
+          },
+          {
+            "id": "tahfidz",
+            "label": {
+              "id": "tahfidz"
+            },
+            "route": "/modules/tahfidz/memorization",
+            "order": 1
+          },
+          {
+            "id": "halaqah",
+            "label": {
+              "id": "halaqah"
+            },
+            "route": "/modules/tahfidz/halaqah",
+            "order": 2
+          },
+          {
+            "id": "anggota-halaqah",
+            "label": {
+              "id": "anggota-halaqah"
+            },
+            "route": "/modules/tahfidz/halaqah-members",
+            "order": 3
+          },
+          {
+            "id": "setoran",
+            "label": {
+              "id": "setoran"
+            },
+            "route": "/modules/tahfidz/recitations",
+            "order": 4
+          },
+          {
+            "id": "ujian-tahfidz",
+            "label": {
+              "id": "ujian-tahfidz"
+            },
+            "route": "/modules/tahfidz/memorization-exams",
+            "order": 5
+          }
+        ],
+        "pages": [
+          {
+            "id": "tahfidz",
+            "type": "list",
+            "route": "/modules/tahfidz/memorization"
+          },
+          {
+            "id": "halaqah",
+            "type": "list",
+            "route": "/modules/tahfidz/halaqah"
+          },
+          {
+            "id": "anggota-halaqah",
+            "type": "list",
+            "route": "/modules/tahfidz/halaqah-members"
+          },
+          {
+            "id": "setoran",
+            "type": "list",
+            "route": "/modules/tahfidz/recitations"
+          },
+          {
+            "id": "ujian-tahfidz",
+            "type": "list",
+            "route": "/modules/tahfidz/memorization-exams"
           }
         ]
       }
@@ -7775,6 +10843,143 @@
             "type": "list",
             "route": "/modules/teaching_modules/ai-generator",
             "entity": "cur_teaching_modules"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "thesis",
+    "name": {
+      "id": "Tugas Akhir & Wisuda"
+    },
+    "summary": {
+      "id": "Pengajuan judul, bimbingan, sidang, yudisium, sampai wisuda"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "higher_education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "HIGHER_ED"
+      ],
+      "fit": {
+        "FORMAL": "hidden",
+        "PESANTREN": "hidden",
+        "DINIYAH": "hidden",
+        "NON_FORMAL": "hidden",
+        "HIGHER_ED": "recommended"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "academic"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "higher_ed",
+      "service": "mod-academic",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_academic",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/thesis.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "thesis.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "thesis.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Tugas Akhir & Wisuda"
+            },
+            "route": "/modules/thesis",
+            "order": 0,
+            "icon": "graduation"
+          },
+          {
+            "id": "tugas-akhir",
+            "label": {
+              "id": "tugas-akhir"
+            },
+            "route": "/modules/thesis/theses",
+            "order": 1
+          },
+          {
+            "id": "yudisium",
+            "label": {
+              "id": "yudisium"
+            },
+            "route": "/modules/thesis/yudisium",
+            "order": 2
+          },
+          {
+            "id": "wisuda",
+            "label": {
+              "id": "wisuda"
+            },
+            "route": "/modules/thesis/graduation-ceremonies",
+            "order": 3
+          }
+        ],
+        "pages": [
+          {
+            "id": "tugas-akhir",
+            "type": "list",
+            "route": "/modules/thesis/theses"
+          },
+          {
+            "id": "yudisium",
+            "type": "list",
+            "route": "/modules/thesis/yudisium"
+          },
+          {
+            "id": "wisuda",
+            "type": "list",
+            "route": "/modules/thesis/graduation-ceremonies"
           }
         ]
       }
@@ -7995,6 +11200,331 @@
             "route": "/modules/time_off/substitute-triggers",
             "entity": "mod_substitute_triggers",
             "permission": "time_off.read"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "timetable",
+    "name": {
+      "id": "Jadwal Pelajaran"
+    },
+    "summary": {
+      "id": "Penyusunan jadwal pelajaran tanpa bentrok, lengkap dengan usulan guru pengganti"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "education",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [
+        {
+          "module": "academic"
+        }
+      ],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "academic",
+      "service": "mod-academic",
+      "routes": [],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_academic",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "deactivate",
+        "allow_purge": false,
+        "protected_tables": []
+      }
+    },
+    "contracts": {
+      "api": "api/timetable.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "timetable.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "timetable.read",
+        "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "timetable.write",
+        "description": "Menulis data akademik modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Jadwal Pelajaran"
+            },
+            "route": "/modules/timetable",
+            "order": 0,
+            "icon": "calendar"
+          },
+          {
+            "id": "jadwal-pekanan",
+            "label": {
+              "id": "jadwal-pekanan"
+            },
+            "route": "/modules/timetable/weekly-schedules",
+            "order": 1
+          },
+          {
+            "id": "jadwal",
+            "label": {
+              "id": "jadwal"
+            },
+            "route": "/modules/timetable/schedules",
+            "order": 2
+          },
+          {
+            "id": "jam-pelajaran",
+            "label": {
+              "id": "jam-pelajaran"
+            },
+            "route": "/modules/timetable/time-slots",
+            "order": 3
+          },
+          {
+            "id": "pengganti",
+            "label": {
+              "id": "pengganti"
+            },
+            "route": "/modules/timetable/substitutions",
+            "order": 4
+          }
+        ],
+        "pages": [
+          {
+            "id": "jadwal-pekanan",
+            "type": "list",
+            "route": "/modules/timetable/weekly-schedules"
+          },
+          {
+            "id": "jadwal",
+            "type": "list",
+            "route": "/modules/timetable/schedules"
+          },
+          {
+            "id": "jam-pelajaran",
+            "type": "list",
+            "route": "/modules/timetable/time-slots"
+          },
+          {
+            "id": "pengganti",
+            "type": "list",
+            "route": "/modules/timetable/substitutions"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "transport",
+    "name": {
+      "id": "Antar Jemput"
+    },
+    "summary": {
+      "id": "Armada, rute antar jemput, penumpang, dan kehadiran di kendaraan"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "operations",
+    "applies_to": {
+      "scopes": [
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "transport",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "transport",
+          "guard": "transport"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_transport",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "trn_boardings",
+          "pii": "none"
+        },
+        {
+          "name": "trn_passengers",
+          "pii": "personal"
+        },
+        {
+          "name": "trn_routes",
+          "pii": "none"
+        },
+        {
+          "name": "trn_vehicles",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [
+        "person"
+      ],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "trn_"
+    },
+    "contracts": {
+      "api": "api/transport.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "transport.asset_manage",
+        "description": "Mengelola aset dan peminjaman."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Antar Jemput"
+            },
+            "route": "/modules/transport",
+            "order": 0,
+            "icon": "map-pin"
+          },
+          {
+            "id": "rute",
+            "label": {
+              "id": "Rute"
+            },
+            "route": "/modules/transport/routes",
+            "order": 1
+          },
+          {
+            "id": "kendaraan",
+            "label": {
+              "id": "Kendaraan"
+            },
+            "route": "/modules/transport/vehicles",
+            "order": 2
+          },
+          {
+            "id": "penumpang",
+            "label": {
+              "id": "Penumpang"
+            },
+            "route": "/modules/transport/passengers",
+            "order": 3
+          },
+          {
+            "id": "jemput-antar",
+            "label": {
+              "id": "Jemput & antar"
+            },
+            "route": "/modules/transport/boardings",
+            "order": 4
+          }
+        ],
+        "pages": [
+          {
+            "id": "rute",
+            "type": "list",
+            "route": "/modules/transport/routes",
+            "entity": "trn_routes"
+          },
+          {
+            "id": "kendaraan",
+            "type": "list",
+            "route": "/modules/transport/vehicles",
+            "entity": "trn_vehicles"
+          },
+          {
+            "id": "penumpang",
+            "type": "list",
+            "route": "/modules/transport/passengers",
+            "entity": "trn_passengers"
+          },
+          {
+            "id": "jemput-antar",
+            "type": "list",
+            "route": "/modules/transport/boardings",
+            "entity": "trn_boardings"
           }
         ]
       }
@@ -8410,6 +11940,302 @@
             "route": "/modules/website/blocks",
             "entity": "cms_page_blocks",
             "permission": "website.publish"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "whatsapp",
+    "name": {
+      "id": "Notifikasi WhatsApp"
+    },
+    "summary": {
+      "id": "Kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp (tahap rencana)"
+    },
+    "version": "0.1.0",
+    "kind": "connector",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "integration",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": [],
+      "capabilities": {
+        "requires": [
+          {
+            "capability": "notifications.send",
+            "optional": true
+          }
+        ]
+      }
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "whatsapp",
+      "service": "mod-integrations",
+      "routes": [
+        {
+          "prefix": "whatsapp",
+          "guard": "whatsapp"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_whatsapp",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "wa_settings",
+          "pii": "none"
+        },
+        {
+          "name": "wa_templates",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "wa_"
+    },
+    "contracts": {
+      "api": "api/whatsapp.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "whatsapp.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Notifikasi WhatsApp"
+            },
+            "route": "/modules/whatsapp",
+            "order": 0,
+            "icon": "message"
+          },
+          {
+            "id": "templat",
+            "label": {
+              "id": "Templat pesan"
+            },
+            "route": "/modules/whatsapp/templates",
+            "order": 1
+          },
+          {
+            "id": "pengaturan",
+            "label": {
+              "id": "Pengaturan"
+            },
+            "route": "/modules/whatsapp/settings",
+            "order": 2
+          }
+        ],
+        "pages": [
+          {
+            "id": "templat",
+            "type": "list",
+            "route": "/modules/whatsapp/templates",
+            "entity": "wa_templates"
+          },
+          {
+            "id": "pengaturan",
+            "type": "list",
+            "route": "/modules/whatsapp/settings",
+            "entity": "wa_settings"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
+    "id": "ziswaf",
+    "name": {
+      "id": "ZISWAF & Donasi"
+    },
+    "summary": {
+      "id": "Penerimaan dan penyaluran zakat, infak, sedekah, wakaf, dan donasi program"
+    },
+    "version": "0.1.0",
+    "kind": "domain",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "finance",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": []
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "ziswaf",
+      "service": "mod-services",
+      "routes": [
+        {
+          "prefix": "ziswaf",
+          "guard": "ziswaf"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_ziswaf",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "zis_distributions",
+          "pii": "none"
+        },
+        {
+          "name": "zis_programs",
+          "pii": "none"
+        },
+        {
+          "name": "zis_receipts",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": []
+      },
+      "legacy_prefix": "zis_"
+    },
+    "contracts": {
+      "api": "api/ziswaf.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "ziswaf.read",
+        "description": "Membaca data keuangan modul."
+      },
+      {
+        "key": "ziswaf.write",
+        "description": "Menulis data keuangan modul."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "ZISWAF & Donasi"
+            },
+            "route": "/modules/ziswaf",
+            "order": 0,
+            "icon": "heart"
+          },
+          {
+            "id": "program",
+            "label": {
+              "id": "Program"
+            },
+            "route": "/modules/ziswaf/programs",
+            "order": 1
+          },
+          {
+            "id": "penerimaan",
+            "label": {
+              "id": "Penerimaan"
+            },
+            "route": "/modules/ziswaf/receipts",
+            "order": 2
+          },
+          {
+            "id": "penyaluran",
+            "label": {
+              "id": "Penyaluran"
+            },
+            "route": "/modules/ziswaf/placement",
+            "order": 3
+          }
+        ],
+        "pages": [
+          {
+            "id": "program",
+            "type": "list",
+            "route": "/modules/ziswaf/programs",
+            "entity": "zis_programs"
+          },
+          {
+            "id": "penerimaan",
+            "type": "list",
+            "route": "/modules/ziswaf/receipts",
+            "entity": "zis_receipts"
+          },
+          {
+            "id": "penyaluran",
+            "type": "list",
+            "route": "/modules/ziswaf/placement",
+            "entity": "zis_distributions"
           }
         ]
       }

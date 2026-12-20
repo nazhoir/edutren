@@ -235,7 +235,9 @@ async function downloadExport() {
 	exportError = null;
 	try {
 		const csv = await session.client.exportCsvAll(`${exportBase}/export`);
-		const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+		const url = URL.createObjectURL(
+			new Blob([csv], { type: "text/csv;charset=utf-8" }),
+		);
 		const a = document.createElement("a");
 		a.href = url;
 		a.download = `${table}.csv`;
@@ -378,7 +380,10 @@ function rowLink(row: Row): string | null {
 	// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
 	if (portal) return null;
 	if (activeView.detailPath) {
-		return activeView.detailPath.replace("{id}", encodeURIComponent(String(row.id)));
+		return activeView.detailPath.replace(
+			"{id}",
+			encodeURIComponent(String(row.id)),
+		);
 	}
 	return `${viewHref(code, activeView.key)}/${String(row.id)}`;
 }

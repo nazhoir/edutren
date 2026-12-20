@@ -26,6 +26,36 @@
     }
   ],
   "paths": {
+    "/api/v1/elearning/assignments/{id}/submit": {
+      "post": {
+        "operationId": "post_elearning_submit_assignment",
+        "summary": "submit assignment",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/elearning/courses": {
       "get": {
         "operationId": "get_elearning_list_courses",
@@ -320,6 +350,94 @@
       "post": {
         "operationId": "post_elearning_create_quiz",
         "summary": "create quiz",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/elearning/submissions": {
+      "get": {
+        "operationId": "get_elearning_list_submissions",
+        "summary": "list submissions",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_elearning_submit_assignment",
+        "summary": "submit assignment",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/elearning/submissions/{id}/grade": {
+      "patch": {
+        "operationId": "patch_elearning_grade_submission",
+        "summary": "grade submission",
         "tags": [
           "elearning"
         ],

@@ -1,0 +1,158 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "parent_shop",
+  "name": {
+    "id": "Toko Online Wali"
+  },
+  "summary": {
+    "id": "Katalog kebutuhan santri yang dipesan wali dan disiapkan koperasi"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "operations",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "parent_shop",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "parent_shop",
+        "guard": "parent_shop"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_parent_shop",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "shp_order_items",
+        "pii": "none"
+      },
+      {
+        "name": "shp_orders",
+        "pii": "none"
+      },
+      {
+        "name": "shp_products",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "shp_"
+  },
+  "contracts": {
+    "api": "api/parent_shop.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "parent_shop.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "parent_shop.sell",
+      "description": "Transaksi kasir toko."
+    },
+    {
+      "key": "parent_shop.store_manage",
+      "description": "Mengelola produk dan stok toko."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Toko Online Wali"
+          },
+          "route": "/modules/parent_shop",
+          "order": 0,
+          "icon": "cart"
+        },
+        {
+          "id": "pesanan",
+          "label": {
+            "id": "Pesanan"
+          },
+          "route": "/modules/parent_shop/orders",
+          "order": 1,
+          "permission": "parent_shop.sell"
+        },
+        {
+          "id": "produk",
+          "label": {
+            "id": "Produk"
+          },
+          "route": "/modules/parent_shop/products",
+          "order": 2,
+          "permission": "parent_shop.sell"
+        }
+      ],
+      "pages": [
+        {
+          "id": "pesanan",
+          "type": "list",
+          "route": "/modules/parent_shop/orders",
+          "entity": "shp_orders",
+          "permission": "parent_shop.sell"
+        },
+        {
+          "id": "produk",
+          "type": "list",
+          "route": "/modules/parent_shop/products",
+          "entity": "shp_products",
+          "permission": "parent_shop.sell"
+        },
+        {
+          "id": "rincian-pesanan",
+          "type": "list",
+          "route": "/modules/parent_shop/order-items",
+          "entity": "shp_order_items",
+          "permission": "parent_shop.sell"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

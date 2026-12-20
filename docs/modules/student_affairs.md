@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Pendidikan |
 | Prefix API | `/api/v1/student_affairs` (staf), `/api/v1/portal/student_affairs` (siswa) |
 | Crate | `mod-student-affairs` |
-| Rute web | `/modules/student_affairs` (target); portal siswa `/portal/student_affairs` |
+| Rute web | `/modules/student_affairs` (UI generik, ada); portal siswa `/student/student-affairs`, portal wali `/guardian/student-affairs` (ada) |
 | Menu | Plugin › Pendidikan › Kesiswaan |
 | Prasyarat (informasi) | `students`, `employees` |
 | Status implementasi | Backend: poin pelanggaran/prestasi, surat peringatan, ekstrakurikuler, organisasi siswa (OSIS/OPPM/BEM). E-Vote dipisah ke modul `evote`. UI web generik tersedia. |
@@ -62,10 +62,10 @@ Semua **Belum**.
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
 | H-01 | `/modules/student_affairs` | dashboard (poin bulan ini, SP terbit) | `AcademicRead` |
-| H-02 | `/modules/student_affairs/poin` | list + form (filter rombel, kategori; total poin per siswa) | `AcademicRead` |
-| H-03 | `/modules/student_affairs/sp` | list + form | `AcademicRead` |
-| H-04 | `/modules/student_affairs/ekskul` | list + detail (anggota, pembina) | `AcademicRead` |
-| H-05 | `/modules/student_affairs/organisasi` | list + form | `AcademicRead` |
+| H-02 | `/modules/student_affairs/points` | list + form (filter rombel, kategori; total poin per siswa) | `AcademicRead` |
+| H-03 | `/modules/student_affairs/warning-letters` | list + form | `AcademicRead` |
+| H-04 | `/modules/student_affairs/extracurriculars` | list + detail (anggota, pembina) | `AcademicRead` |
+| H-05 | `/modules/student_affairs/organizations` | list + form | `AcademicRead` |
 
 ## 6. Form dan Input
 

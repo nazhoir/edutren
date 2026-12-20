@@ -66,8 +66,8 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
 | H-01 | `/modules/evote` | dashboard (pemilihan aktif, partisipasi) | `evote.read` |
-| H-02 | `/modules/evote/pemilihan` | list + form pemilihan, detail DPT | `evote.read` |
-| H-03 | `/portal/evote` | bilik suara siswa (pemilihan saya, kandidat, konfirmasi) | `evote.portal` |
+| H-02 | `/modules/evote/elections` (key lama `pemilihan` tetap diterima) | list + form pemilihan, detail DPT | `evote.read` |
+| H-03 | `/student/evote` (ada) | bilik suara siswa (pemilihan saya, kandidat, konfirmasi) | `evote.portal` |
 
 ## 6. Form dan Input
 

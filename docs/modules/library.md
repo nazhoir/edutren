@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Web & Pembelajaran |
 | Prefix API | `/api/v1/library` |
 | Crate | `mod-library` |
-| Rute web | `/modules/library` (katalog), `/modules/library/sirkulasi`, `/modules/library/ebook` (target); OPAC siswa `/portal/library` (target) |
+| Rute web | `/modules/library/catalog`, `/modules/library/circulation` (custom), `/modules/library/loans` (ada); `/modules/library/ebook`, `/modules/library/reports` (target, belum ada di kode); OPAC siswa `/student/library` (ada) |
 | Menu | Plugin › Web & Pembelajaran › Perpustakaan |
 | Prasyarat (informasi) | `students` |
 | Status implementasi | Backend: katalog buku, eksemplar ber-barcode, pinjam/kembali dengan denda (sen), e-book PDF/EPUB, log baca. UI web: **belum ada**. |
@@ -69,12 +69,12 @@ Semua **Belum**.
 
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
-| H-01 | `/modules/library` | list katalog (cari judul/pengarang/ISBN, filter DDC) | `AcademicRead` |
-| H-02 | `/modules/library/buku/{id}` | detail (eksemplar + status, riwayat pinjam, e-book) | `AcademicRead` |
-| H-03 | `/modules/library/sirkulasi` | custom (meja sirkulasi: pindai kartu siswa → pindai barcode → pinjam/kembali) + daftar aktif/terlambat | `AcademicWrite` |
-| H-04 | `/modules/library/ebook` | list + form unggah | `AcademicRead` |
-| H-05 | `/portal/library` | OPAC + e-book + riwayat pinjam saya | `SelfService` |
-| H-06 | `/modules/library/laporan` | report (sirkulasi, terlambat, denda, buku populer) | `AcademicRead` |
+| H-01 | `/modules/library/catalog` | list katalog (cari judul/pengarang/ISBN, filter DDC) | `AcademicRead` |
+| H-02 | `/modules/library/catalog/{id}` (rute generik `[view]/[id]`; isi detail belum diverifikasi) | detail (eksemplar + status, riwayat pinjam, e-book) | `AcademicRead` |
+| H-03 | `/modules/library/circulation` | custom (meja sirkulasi: pindai kartu siswa → pindai barcode → pinjam/kembali) + daftar aktif/terlambat | `AcademicWrite` |
+| H-04 | `/modules/library/ebook` (target, belum ada di kode) | list + form unggah | `AcademicRead` |
+| H-05 | `/student/library` | OPAC + e-book + riwayat pinjam saya | `SelfService` |
+| H-06 | `/modules/library/reports` (target, belum ada di kode) | report (sirkulasi, terlambat, denda, buku populer) | `AcademicRead` |
 
 **H-03:** dua langkah dengan pemindai: siswa (kartu/NIS) lalu eksemplar (barcode); otomatis menentukan
 pinjam atau kembali; saat kembali menampilkan keterlambatan dan denda usulan; tombol **Simpan**.

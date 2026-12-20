@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Pendidikan |
 | Prefix API | `/api/v1/industry` |
 | Crate | `mod-industry` |
-| Rute web | `/modules/industry` (target); jurnal siswa `/portal/industry` (target) |
+| Rute web | `/modules/industry` (UI generik, ada); jurnal siswa `/student/industry` (target, belum ada di kode) |
 | Menu | Plugin › Pendidikan › Hubungan Industri |
 | Prasyarat (informasi) | `students` |
 | Status implementasi | Backend: mitra DU/DI + MoU, penempatan PKL, jurnal harian (foto, lokasi, token validasi), validasi jurnal oleh pembimbing, lowongan BKK. UI web: **belum ada**. |
@@ -64,12 +64,12 @@ Semua **Belum**.
 
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
-| H-01 | `/modules/industry/mitra` | list + form (MoU kedaluwarsa ditandai) | `AcademicRead` |
-| H-02 | `/modules/industry/pkl` | list penempatan (filter mitra, status, rombel) | `AcademicRead` |
-| H-03 | `/modules/industry/pkl/{id}` | detail (jurnal harian + status validasi + peta lokasi) | `AcademicRead` |
-| H-04 | `/modules/industry/bkk` | list + form lowongan | `AcademicRead` |
-| H-05 | `/validasi-pkl/{token}` | custom publik (pembimbing industri memvalidasi) | token |
-| H-06 | `/portal/industry` | jurnal saya (isi harian dengan foto & lokasi) | `SelfService` |
+| H-01 | `/modules/industry/partners` | list + form (MoU kedaluwarsa ditandai) | `AcademicRead` |
+| H-02 | `/modules/industry/internships` | list penempatan (filter mitra, status, rombel) | `AcademicRead` |
+| H-03 | `/modules/industry/internships/{id}` | detail (jurnal harian + status validasi + peta lokasi) | `AcademicRead` |
+| H-04 | `/modules/industry/job-board` | list + form lowongan | `AcademicRead` |
+| H-05 | `/validasi-pkl/{token}` (target, belum ada di kode) | custom publik (pembimbing industri memvalidasi) | token |
+| H-06 | `/student/industry` (target, belum ada di kode) | jurnal saya (isi harian dengan foto & lokasi) | `SelfService` |
 
 ## 6. Form dan Input
 

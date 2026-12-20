@@ -84,8 +84,8 @@ payload QR, status; aksi Cabut.
 | A-02 | Terbitkan kartu | `HrWrite` | ya bila orang sudah punya kartu aktif ("kartu lama akan dicabut") | `POST /id_cards` | Ada |
 | A-03 | Cabut kartu | `HrWrite` | ya | `POST /id_cards/{id}/revoke` | Ada |
 | A-04 | Buat templat | `HrWrite` | — | `POST /id_cards/templates` | Ada (API) |
-| A-05 | Lihat/ubah templat | `HrRead`/`HrWrite` | — | target `GET /id_cards/templates`, `PATCH /id_cards/templates/{id}` | Belum |
-| A-06 | Cetak PDF | `HrRead` | — | target `POST /id_cards/print` | Belum |
+| A-05 | Lihat/ubah templat | `HrRead`/`HrWrite` | — | `GET /id_cards/templates`; target, belum ada di kode: `PATCH /id_cards/templates/{id}` | Belum |
+| A-06 | Cetak PDF | `HrRead` | — | target, belum ada di kode: `POST /id_cards/print` | Belum |
 | A-07 | Lihat templat | `HrRead` | — | `GET /id_cards/templates` | API Ada |
 | A-08 | Portal pemegang: kartu saya | `PortalSelf` | — | `GET /portal/id_cards` | API Ada |
 
@@ -163,14 +163,21 @@ dicabut/diterbitkan ulang.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/id_cards` | `list` | staff | HrRead | — | daftar `CardRow` | — | — |
+| GET | `/id_cards` | `list` | staff | HrRead | KeysetQuery | halaman `CardRow` | — | — |
 | POST | `/id_cards` | `issue` | staff | HrWrite | IssueRequest | `CardRow` | gateway | — |
-| GET | `/id_cards/templates` | `list_templates` | staff | HrRead | — | daftar `Value` | — | — |
+| GET | `/id_cards/templates` | `list_templates` | staff | HrRead | KeysetQuery | halaman `Value` | — | — |
 | POST | `/id_cards/templates` | `create_template` | staff | HrWrite | TemplateRequest | `Value` | gateway | — |
 | POST | `/id_cards/{id}/revoke` | `revoke` | staff | HrWrite | path:Uuid | `Value` | gateway | — |
-| GET | `/portal/id_cards` | `portal_cards` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
+| GET | `/portal/id_cards` | `portal_cards` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /id_cards`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`IssueRequest`** — dipakai `POST /id_cards`
 

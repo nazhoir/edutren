@@ -7,14 +7,14 @@
 
 ## 1. Gambaran Konteks Ekosistem Sistem
 
-Edutren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin API modular: **Desktop Web Browser (Gratis)** berbasis SvelteKit dan **Aplikasi Mobile Native Android/iOS (Berbayar & Custom Branding)** berbasis React Native / Expo.
+Edutren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin API modular: **Web Browser (Gratis)** berbasis SvelteKit dan **Aplikasi Mobile Native Android/iOS** berbasis React Native / Expo (aplikasi resmi gratis; *Custom Branding* berbayar, K-67).
 
 ```mermaid
 flowchart TB
     subgraph Clients["Saluran Antarmuka Pengguna"]
-        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 34 kode modul + SSR Website/Blog"]
-        MobStd["Edutren Mobile App: Android & iOS (BERBAYAR)\nReact Native / Expo Resmi"]
-        MobWL["Custom Branding Mobile App (BIAYA TAMBAHAN)\nExpo White-Label per Yayasan/Lembaga"]
+        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 36 kode modul + SSR Website/Blog"]
+        MobStd["Edutren Mobile App: Android & iOS (GRATIS)\nReact Native / Expo Resmi"]
+        MobWL["Custom Branding Mobile App (BERBAYAR)\nExpo White-Label per Yayasan/Lembaga"]
     end
 
     subgraph Hardware["Perangkat Lapangan"]
@@ -24,10 +24,9 @@ flowchart TB
     end
 
     subgraph Core["Edutren Modular Platform"]
-        API["Edutren Rust API & Worker (Axum)\nModule Guard + Mobile Entitlement Guard"]
+        API["Edutren Rust API & Worker (Axum)\nModule Guard + Brand Lock (white-label)"]
         DB[("PostgreSQL 17 (RLS)")]
-        Redis[("Redis (Queue & Session)")]
-        S3[("S3 / MinIO Storage")]
+        S3[("S3 / MinIO Storage (TARGET, belum ada di kode)")]
     end
 
     subgraph Ext["Gerbang Layanan Eksternal"]
@@ -37,13 +36,12 @@ flowchart TB
     end
 
     WebUI <-->|"HTTPS JSON"| API
-    MobStd <-->|"HTTPS JSON + Mobile Token"| API
+    MobStd <-->|"HTTPS JSON"| API
     MobWL <-->|"HTTPS JSON + Brand Lock"| API
     RFID --> WebUI
     WebUI --> Print
     FP -->|"Webhook"| API
     API <--> DB
-    API <--> Redis
     API <--> S3
     API <--> PG
     API --> Push
@@ -56,10 +54,10 @@ flowchart TB
 
 ### 2.1 Antarmuka Pengguna (UI Channels)
 1. **Aplikasi Web (`frontend/apps/web` - SvelteKit 5):**
-   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 34 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
+   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 36 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
 2. **Aplikasi Mobile (`frontend/apps/mobile` - React Native / Expo):**
    - Fokus pada mobilitas harian: *Push Notification* instan, presensi kamera GPS Geofencing, pemindaian struk kamera untuk `Expenses`, pengajuan `Time Off`, ketuk setuju `Approvals`, goresan tanda tangan `Sign`, pencatatan Tahfidz/asrama, serta Portal Wali/Siswa/Mahasiswa.
-   - Mendukung kompilasi ganda: satu rilis aplikasi resmi multi-tenant (*Edutren Mobile*) dan pipeline rilis *Custom Branding* khusus institusi.
+   - Mendukung kompilasi ganda: satu rilis aplikasi resmi gratis (*Edutren Mobile*, dapat terhubung ke instalasi mana pun) dan pipeline rilis *Custom Branding* khusus institusi (berbayar).
 
 ### 2.2 Antarmuka Perangkat Keras & Layanan Pihak Ketiga
 - **RFID Reader & Barcode Scanner:** Terhubung melalui *HID Keyboard Emulation* pada kasir `POS`, `Inventory` (stok opname), dan terminal `Attendance`.
@@ -85,7 +83,7 @@ flowchart TB
 | **Perguruan Tinggi (SIAKAD, Neo Feeder, Repository/Jurnal, SPMI/SPME, LPPM)** | Konsolidasi* | BAAK / Operator PDDikti | Rektor, Dekan, Kaprodi, LPM/Auditor | Data NIDN/Jafung | Anggaran LPPM & LKPS | Editor Jurnal / Pustakawan | Dosen PA, DPL KKN, Reviewer, Peneliti | KRS, Bimbingan, KKN, Baca Repository |
 | **Attendance & Boarding Pesantren** | Pantau* | Penuh Unit | Pantau | - | Dompet Santri | - | Kelas / Kamar / Tahfidz | Pantau Anak / Izin |
 
-*\*Keterangan: Akses tingkat Yayasan ke operasional internal Lembaga mengikuti aturan mode `MANAGED` vs `AFFILIATED` (`BR-ORG-04`).*
+*\*Keterangan: Akses tingkat Yayasan ke operasional internal Lembaga mengikuti mode `MANAGED` (`BR-ORG-02`). Mode `AFFILIATED` ditiadakan (K-67).*
 
 ---
 

@@ -103,7 +103,7 @@ Kondisi kode: form generik satu item (item_id, jumlah, harga, metode, nonce, dom
 | Nonce | `client_nonce` | otomatis (UUID per transaksi di perangkat) | ya | `NONCE_REQUIRED`; unik (`DUPLICATE_SALE`) | Ada (UI: input teks) |
 | Dompet | `wallet_id` | otomatis dari kartu/sidik jari | ya untuk WALLET_* | `WALLET_REQUIRED` | Ada |
 | UID kartu | `card_uid` | dari pembaca RFID | ya untuk WALLET_CARD | `CARD_REQUIRED` | Ada |
-| Sidik jari | `fingerprint_template` | dari pemindai | ya untuk WALLET_FINGERPRINT | `FINGERPRINT_REQUIRED` | Ada (API) |
+| Sidik jari | `fingerprint_id` (alias `fingerprint_template`) | ID pendaftaran dari pemindai (K-68) | ya untuk WALLET_FINGERPRINT | `FINGERPRINT_REQUIRED`, `FINGERPRINT_TEMPLATE_NOT_ACCEPTED` | Ada (API) |
 | PIN | `pin` | keypad | bila dompet mewajibkan | aturan dompet | Ada (API) |
 
 ## 7. Tombol dan Aksi
@@ -113,7 +113,7 @@ Kondisi kode: form generik satu item (item_id, jumlah, harga, metode, nonce, dom
 | A-01 | Riwayat penjualan | `FinanceRead` | — | `GET /pos` | Ada (tanpa izin baca khusus) |
 | A-02 | Bayar (Tunai/QRIS/Kartu/Sidik jari) | `FinanceWrite` | ringkasan total | `POST /pos` | Ada |
 | A-03 | Batalkan penjualan | `FinanceWrite` | ya + alasan | `POST /pos/{id}/void` | Ada (API) |
-| A-04 | Cetak struk | `FinanceWrite` | — | target `GET /pos/{id}/receipt` | Belum |
+| A-04 | Cetak struk | `FinanceWrite` | — | target, belum ada di kode: `GET /pos/{id}/receipt` | Belum |
 | A-05 | Buka/tutup shift | `FinanceWrite` | ya | target `POST /pos/shifts`, `.../close` | Belum |
 
 ## 8. Operasi Massal
@@ -191,11 +191,18 @@ target butuh supervisor.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | — | daftar `SaleRow` | — | — |
+| GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | KeysetQuery | halaman `SaleRow` | — | — |
 | POST | `/pos` | `create_sale` | staff | FinanceWrite + StoreManage | SaleRequest | `SaleRow` | gateway | wajib |
 | POST | `/pos/{id}/void` | `request_void` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /pos`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`SaleRequest`** — dipakai `POST /pos`
 
@@ -438,7 +445,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `CARD_REQUIRED` | — | Pembayaran kartu memerlukan card_uid. | POST /pos |
 | `DUPLICATE_SALE` | — | Transaksi dengan nonce ini sudah tercatat. | POST /pos |
 | `EMPTY_SALE` | — | Penjualan harus punya item. | POST /pos |
-| `FINGERPRINT_REQUIRED` | — | Pembayaran sidik jari memerlukan fingerprint_template. | POST /pos |
+| `FINGERPRINT_REQUIRED` | — | Pembayaran sidik jari memerlukan fingerprint_id dari perangkat. | POST /pos |
 | `INVALID_PAYMENT_METHOD` | — | Metode harus CASH, QRIS, WALLET_CARD, atau WALLET_FINGERPRINT. | POST /pos |
 | `INVALID_SALE_ITEM` | — | Jumlah dan harga item tidak valid. | POST /pos |
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |

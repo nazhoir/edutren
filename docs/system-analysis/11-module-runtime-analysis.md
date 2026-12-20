@@ -51,7 +51,7 @@ Kesimpulan: **jalur Linux native (systemd + PostgreSQL apt) sudah menjadi jalur 
 | **H-18** | Unit `edutren.service` **tanpa pengerasan** (`NoNewPrivileges`, `ProtectSystem`, `PrivateTmp`, batas sumber daya, dll.) dan kata sandi DB di berkas environment yang dibaca seluruh proses gateway | permukaan serangan lebih luas dari yang perlu; perbaikan murah di Linux |
 | H-19 | Perubahan modul memerlukan restart gateway (`KillMode=control-group`) | tidak sesuai kebutuhan "pasang/copot dengan mudah" |
 
-Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (T-290, T-291, T-296, T-304).
+Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (F3.05, F3.06).
 
 ---
 
@@ -101,7 +101,7 @@ Perbaikan H-14…H-19 berlaku **apa pun pilihan runtime** (T-290, T-291, T-296, 
 - Bernilai untuk **SaaS multi-node**; tidak perlu dibangun ke gateway — dipakai lewat driver `Remote`.
 
 ### 4.4 WASM (R6)
-WASI 0.2 dan Component Model tersedia; Wasmtime menyediakan batas sumber daya dan kapabilitas eksplisit; **tidak ada antarmuka SQL standar** sehingga akses DB harus berupa impor buatan host [SUMBER]. Cocok untuk **logika ekstensi terbatas** di masa depan (T-301), belum untuk modul berbasis database.
+WASI 0.2 dan Component Model tersedia; Wasmtime menyediakan batas sumber daya dan kapabilitas eksplisit; **tidak ada antarmuka SQL standar** sehingga akses DB harus berupa impor buatan host [SUMBER]. Cocok untuk **logika ekstensi terbatas** di masa depan (di luar rencana F0–F7), belum untuk modul berbasis database.
 
 ---
 
@@ -224,14 +224,14 @@ Standar sejak awal untuk semua tingkat: manifest tervalidasi (skema menegakkan a
 
 | Fase | Isi | Tugas |
 |---|---|---|
-| **R0** | Perketat unit gateway dan sidecar yang ada: pengerasan systemd, `env_clear`, soket Unix + peer, role DB per modul (peer), supervisor atau unit systemd | T-290, T-291, T-296 |
-| **R1** | **Benchmark** RAM/koneksi/mulai: embedded vs N unit systemd vs unit gabungan vs container (Ubuntu 24.04 dan Debian 13) | T-294 |
-| **R2** | `Runner` + `edutren-agent` (root, API tetap) + template unit | T-292, T-304 |
-| **R3** | Paket `.deb` dan repositori apt bertanda tangan; installer berbasis `.deb` | T-303, T-298, T-299 |
-| **R4** | Unit runtime multi-modul | T-293 |
-| **R5** | Runner container (Podman rootless) untuk Ubuntu 24.04+/Debian 13 | T-295 |
-| **R6** | Penegakan tingkat kepercayaan di preflight | T-297 |
-| **R7** | WASM untuk logika ekstensi; program pihak ketiga | T-301, T-302 |
+| **R0** | Perketat unit gateway dan sidecar yang ada: pengerasan systemd, `env_clear`, soket Unix + peer, role DB per modul (peer), supervisor atau unit systemd | F3.05, F3.06 |
+| **R1** | **Benchmark** RAM/koneksi/mulai: embedded vs N unit systemd vs unit gabungan vs container (Ubuntu 24.04 dan Debian 13) | — (belum ditugaskan) |
+| **R2** | `Runner` + `edutren-agent` (root, API tetap) + template unit | F3.06 |
+| **R3** | Paket `.deb` dan repositori apt bertanda tangan; installer berbasis `.deb` | F6.03 |
+| **R4** | Unit runtime multi-modul | F3.06 |
+| **R5** | Runner container (Podman rootless) untuk Ubuntu 24.04+/Debian 13 | F3.10 |
+| **R6** | Penegakan tingkat kepercayaan di preflight | F3.05 |
+| **R7** | WASM untuk logika ekstensi; program pihak ketiga | di luar rencana F0–F7 |
 
 Gerbang setelah R1: bila banyak unit terpisah melampaui anggaran lite, unit runtime gabungan menjadi bawaan.
 
@@ -241,7 +241,7 @@ Gerbang setelah R1: bila banyak unit terpisah melampaui anggaran lite, unit runt
 
 | No | Risiko / pertanyaan | Penanganan |
 |---|---|---|
-| 1 | Memori per unit sidecar belum diukur | T-294 |
+| 1 | Memori per unit sidecar belum diukur | — (belum ditugaskan) |
 | 2 | Versi minimum systemd untuk setiap direktif (kredensial, dll.) per distro | audit dengan `systemd-analyze` pada Ubuntu 24.04/26.04 dan Debian 13; dukung distro warisan secara terbatas |
 | 3 | Profil `SystemCallFilter` terlalu ketat merusak modul | mulai konservatif, uji per modul, `systemd-analyze security` |
 | 4 | Agen root memperluas permukaan serangan | API tetap, tanpa shell, verifikasi tanda tangan, audit, uji keamanan |
@@ -255,7 +255,7 @@ Gerbang setelah R1: bila banyak unit terpisah melampaui anggaran lite, unit runt
 ## 10. Dampak pada Dokumen dan Artefak Lain
 
 - Skema manifest: `binary.targets[].os` dibatasi `linux`, ditambah `libc` (`gnu`/`musl`) [diterapkan].
-- Blueprint §2.2 dan keputusan D-02/D-10/D-11; TASKS (T-290…T-304); diagram halaman 16–17.
+- Blueprint §2.2 dan keputusan D-02/D-10/D-11; TASKS (F3.05–F3.10, F6.01–F6.03); diagram halaman 16–17.
 - Bundel Windows/Podman: ditandai alat pengembangan/demo; tidak ada pekerjaan baru untuk Windows.
 
 ---

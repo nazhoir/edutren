@@ -172,12 +172,19 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/letters` | `list` | staff | HrRead + LetterProcess | — | daftar `LetterRow` | — | — |
+| GET | `/letters` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `LetterRow` | — | — |
 | POST | `/letters` | `create` | staff | HrWrite | CreateRequest | `LetterRow` | gateway | — |
 | POST | `/letters/{id}/sign` | `sign_letter` | staff | Approve | path:Uuid | `Value` | gateway | — |
-| GET | `/portal/letters/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/letters/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /letters`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /letters`
 
@@ -185,6 +192,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 |---|---|---|---|
 | `title` | `String` | ya | — |
 | `body` | `String` | ya | — |
+| `kind` | `Option<String>` | tidak | Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51). |
 
 ### A.4 DTO response
 

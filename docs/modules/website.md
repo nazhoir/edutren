@@ -171,26 +171,34 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | Peran terkait | `HUMAS` (Humas) |
 | UI web generik `/modules/website` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 3 |
+| Jumlah endpoint / tabel | 13 / 3 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/website/websites` | `list_websites` | staff | ContentPublish | — | daftar `WebsiteRow` | — | — |
+| GET | `/website/websites` | `list_websites` | staff | ContentPublish | KeysetQuery | halaman `WebsiteRow` | — | — |
 | POST | `/website/websites` | `create_website` | staff | ContentPublish | CreateWebsiteRequest | `WebsiteRow` | gateway | — |
 | POST | `/website/websites/{id}/status` | `set_website_status` | staff | ContentPublish | StatusRequest | `WebsiteRow` | gateway | — |
 | POST | `/website/websites/{id}/domain` | `set_domain` | staff | ContentPublish | DomainRequest | `WebsiteRow` | gateway | — |
-| GET | `/website/websites/{id}/pages` | `list_pages` | staff | ContentPublish | path:Uuid | daftar `PageRow` | — | — |
+| GET | `/website/websites/{id}/pages` | `list_pages` | staff | ContentPublish | KeysetQuery | halaman `PageRow` | — | — |
 | POST | `/website/websites/{id}/pages` | `create_page` | staff | ContentPublish | CreatePageRequest | `PageRow` | gateway | — |
 | POST | `/website/pages/{id}/status` | `set_page_status` | staff | ContentPublish | StatusRequest | `PageRow` | gateway | — |
-| GET | `/website/pages/{id}/blocks` | `list_blocks` | staff | ContentPublish | path:Uuid | daftar `BlockRow` | — | — |
+| GET | `/website/pages/{id}/blocks` | `list_blocks` | staff | ContentPublish | KeysetQuery | halaman `BlockRow` | — | — |
 | POST | `/website/pages/{id}/blocks` | `create_block` | staff | ContentPublish | CreateBlockRequest | `BlockRow` | gateway | — |
+| GET | `/public/websites` | `public_website_for_host` | public | publik (tanpa token) | HostQuery | `Value` | — | — |
 | GET | `/public/websites/{slug}` | `public_website` | public | publik (tanpa token) | path:String | `Value` | — | — |
 | GET | `/public/websites/{slug}/posts` | `public_posts` | public | publik (tanpa token) | path:String | daftar `PublicPost` | — | — |
 | GET | `/public/websites/{slug}/posts/{post_slug}` | `public_post` | public | publik (tanpa token) | — | `PublicPostDetail` | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /website/websites`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateWebsiteRequest`** — dipakai `POST /website/websites`
 
@@ -229,6 +237,12 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | `block_type` | `String` | ya | — |
 | `content` | `Option<Value>` | tidak | — |
 | `position` | `Option<i16>` | tidak | — |
+
+**`HostQuery`** — dipakai `GET /public/websites`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `host` | `String` | ya | — |
 
 ### A.4 DTO response
 
@@ -300,17 +314,17 @@ Unik: `UNIQUE (slug)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `WEB_BLOCK_INVALID` | — | Tipe blok wajib diisi, maksimal 40 karakter. | POST /website/pages/{id}/blocks |
+| `WEB_BLOCK_INVALID` | FR-WEB-01 | Tipe blok wajib diisi, maksimal 40 karakter. | POST /website/pages/{id}/blocks |
 | `WEB_DOMAIN_DUPLICATE` | FR-WEB-01 | Domain sudah dipakai website lain. | POST /website/websites/{id}/domain |
-| `WEB_DOMAIN_INVALID` | — | Domain wajib diisi, maksimal 160 karakter. | POST /website/websites/{id}/domain |
-| `WEB_NAME_INVALID` | — | Nama website wajib diisi, maksimal 120 karakter. | POST /website/websites |
+| `WEB_DOMAIN_INVALID` | FR-WEB-01 | Domain wajib diisi, maksimal 160 karakter. | POST /website/websites/{id}/domain |
+| `WEB_NAME_INVALID` | FR-WEB-01 | Nama website wajib diisi, maksimal 120 karakter. | POST /website/websites |
 | `WEB_NO_PUBLISHED_PAGE` | FR-WEB-01 | Terbitkan minimal satu halaman sebelum website LIVE. | POST /website/websites/{id}/status |
 | `WEB_PAGE_DUPLICATE` | FR-WEB-01 | Slug halaman sudah dipakai pada website ini. | POST /website/websites/{id}/pages |
 | `WEB_PAGE_NOT_FOUND` | — | Halaman tidak ditemukan pada ruang kerja ini. | POST /website/pages/{id}/blocks; POST /website/pages/{id}/status |
 | `WEB_POST_NOT_FOUND` | — | Artikel tidak ditemukan atau belum terbit. | GET /public/websites/{slug}/posts/{post_slug} |
 | `WEB_SLUG_DUPLICATE` | FR-WEB-01 | Slug website sudah dipakai lembaga lain. | POST /website/websites |
-| `WEB_SLUG_INVALID` | — | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /website/websites; POST /website/websites/{id}/pages |
-| `WEB_TITLE_INVALID` | — | Judul halaman wajib diisi, maksimal 200 karakter. | POST /website/websites/{id}/pages |
+| `WEB_SLUG_INVALID` | FR-WEB-01 | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /website/websites; POST /website/websites/{id}/pages |
+| `WEB_TITLE_INVALID` | FR-WEB-01 | Judul halaman wajib diisi, maksimal 200 karakter. | POST /website/websites/{id}/pages |
 | `WEB_WEBSITE_NOT_FOUND` | — | Website tidak ditemukan pada ruang kerja ini. | POST /website/websites/{id}/domain; POST /website/websites/{id}/pages; POST /website/websites/{id}/status |
 
 ### A.8 Konfigurasi UI web generik

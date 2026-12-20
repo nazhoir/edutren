@@ -159,9 +159,9 @@ erDiagram
 | A-06 | Credit note | H-02 | `FinanceWrite` | ya + alasan | `POST /invoicing/{id}/credit-notes` | penyesuaian `PENDING` + approval; saat disetujui `paid_minor` berkurang (+ refund dompet) | Ada (API) / Belum (UI) |
 | A-07 | Tagihan saya (portal) | H-06 | `PortalSelf` | — | `GET /portal/invoicing` | tagihan anak | Ada (API) / Belum (UI) |
 | A-08 | Detail | H-02 | `FinanceRead` | — | target `GET /invoicing/{id}` | detail lengkap | Belum |
-| A-09 | Riwayat pembayaran | H-02 | `FinanceRead` | — | target `GET /invoicing/{id}/payments` | daftar pembayaran | Belum |
+| A-09 | Riwayat pembayaran | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /invoicing/{id}/payments` | daftar pembayaran | Belum |
 | A-09b | Kanal pembayaran | — | `FinanceRead` | — | `GET /invoicing/payment-channels` | daftar kanal aktif (tunai, transfer, QRIS) | Ada (API) |
-| A-10 | Tagihan massal | H-04 | `FinanceWrite` | ringkasan jumlah & total | target `POST /invoicing/bulk` | banyak tagihan | Belum |
+| A-10 | Tagihan massal | H-04 | `FinanceWrite` | ringkasan jumlah & total | target, belum ada di kode: `POST /invoicing/bulk` | banyak tagihan | Belum |
 | A-11 | Cetak tagihan/kuitansi | H-02 | `FinanceRead` | — | target `GET /invoicing/{id}/pdf` | PDF (bersegel `sign`) | Belum |
 | A-12 | Ekspor | H-01 | `FinanceRead` | - | target `GET /invoicing/export` | CSV/XLSX | Belum |
 | A-13 | Tagihan induk yayasan | H-01 | `FinanceWrite` (`FOUNDATION_ADMIN`/bendahara yayasan) | ringkasan alokasi | `POST /invoicing/parent-invoices` | tagihan induk + tagihan anak tiap unit; audit `INVOICE_CREATED` | Ada (API) |
@@ -279,7 +279,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 |---|---|---|---|---|---|---|---|---|
 | GET | `/invoicing` | `list` | staff | FinanceRead | KeysetQuery | halaman `InvoiceRow` | — | — |
 | POST | `/invoicing` | `create` | staff | FinanceWrite | CreateRequest | `InvoiceRow` | domain + gateway | — |
-| GET | `/invoicing/export` | `export_invoices` | staff | FinanceRead | — | Response | — | — |
+| GET | `/invoicing/export` | `export_invoices` | staff | FinanceRead | KeysetQuery | Response | — | — |
 | GET | `/invoicing/payment-channels` | `payment_channels_handler` | staff | FinanceRead | — | `PaymentChannelsDto` | — | — |
 | GET | `/invoicing/{id}/ledger` | `ledger` | staff | FinanceRead | path:Uuid | daftar `LedgerRow` | — | — |
 | POST | `/invoicing/{id}/pay` | `pay` | staff | FinanceWrite | PayRequest | `InvoiceRow` | domain + gateway | wajib |
@@ -288,7 +288,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | POST | `/invoicing/{id}/gateway-charge` | `create_gateway_charge` | staff | FinanceWrite | — | `ChargeRow` | gateway | — |
 | POST | `/invoicing/parent-invoices` | `create_parent_invoice` | staff | FinanceWrite | — | `ParentInvoiceDto` | gateway | — |
 | POST | `/invoicing/parent-invoices/{id}/pay` | `pay_parent_invoice` | staff | FinanceWrite | — | `InvoiceRow` | gateway | wajib |
-| GET | `/portal/invoicing` | `portal_list` | portal | PortalSelf; identitas: current_person | — | daftar `InvoiceRow` | — | — |
+| GET | `/portal/invoicing` | `portal_list` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `InvoiceRow` | — | — |
 
 ### A.3 DTO request
 
@@ -333,6 +333,8 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 - **`InvoiceRow`**: `id`, `scope_type`, `scope_id`, `invoice_number`, `student_id`, `total_minor`, `paid_minor`, `status`, `channel`?, `created_at`
 - **`PaymentChannelsDto`**: `channels`, `unavailable`
 - **`LedgerRow`**: `id`, `label`, `amount_minor`
+- **`ChargeRow`**: `id`, `invoice_id`, `provider`, `provider_ref`, `channel`, `amount_minor`, `status`, `instructions`?, `created_at`, `paid_at`?
+- **`ParentInvoiceDto`**: `invoice`, `allocations`
 
 ### A.5 Tabel dan kolom
 

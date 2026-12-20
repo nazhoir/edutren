@@ -116,8 +116,8 @@ Semua **Belum**.
 | A-09 | Akreditasi: lihat / buat | H-06 | login / `AcademicWrite` | `GET /qa/accreditations`, `POST /qa/accreditations` | Ada (API) |
 | A-10 | Ubah status akreditasi | H-06 | `AcademicWrite` | `POST /qa/accreditations/{id}/status` | Ada (API) |
 | A-11 | Bangkitkan tabel LKPS | H-06 | `AcademicWrite` | `POST /qa/accreditations/{id}/lkps/{table_code}/generate` | Ada (API) |
-| A-12 | Lihat snapshot LKPS | H-06 | `AcademicRead` | target `GET /qa/accreditations/{id}/lkps` | Belum |
-| A-13 | Ubah / arsipkan dokumen SPMI | H-02 | `AcademicWrite` | target `POST /qa/standards/{id}/archive` | Belum |
+| A-12 | Lihat snapshot LKPS | H-06 | `AcademicRead` | target, belum ada di kode: `GET /qa/accreditations/{id}/lkps` | Belum |
+| A-13 | Ubah / arsipkan dokumen SPMI | H-02 | `AcademicWrite` | target, belum ada di kode: `POST /qa/standards/{id}/archive` | Belum |
 
 ## 8. Operasi Massal
 
@@ -231,25 +231,32 @@ Audit gateway pada semua tulis. Notifikasi (target): auditee — temuan baru & t
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/qa/standards` | `list_standards` | staff | AcademicRead | — | daftar `StandardRow` | — | — |
+| GET | `/qa/standards` | `list_standards` | staff | AcademicRead | KeysetQuery | halaman `StandardRow` | — | — |
 | POST | `/qa/standards` | `create_standard` | staff | AcademicWrite | CreateStandardRequest | `StandardRow` | gateway | — |
-| GET | `/qa/cycles` | `list_cycles` | staff | AcademicRead | — | daftar `CycleRow` | — | — |
+| GET | `/qa/cycles` | `list_cycles` | staff | AcademicRead | KeysetQuery | halaman `CycleRow` | — | — |
 | POST | `/qa/cycles` | `create_cycle` | staff | AcademicWrite | CreateCycleRequest | `CycleRow` | gateway | — |
 | POST | `/qa/cycles/{id}/status` | `set_cycle_status` | staff | AcademicWrite | StatusRequest | `CycleRow` | gateway | — |
-| GET | `/qa/findings` | `list_findings` | staff | AcademicRead | CycleQuery | daftar `FindingRow` | — | — |
+| GET | `/qa/findings` | `list_findings` | staff | AcademicRead | CycleQuery | halaman `FindingRow` | — | — |
 | POST | `/qa/findings` | `create_finding` | staff | AcademicWrite | CreateFindingRequest | `FindingRow` | gateway | — |
 | POST | `/qa/findings/{id}/status` | `set_finding_status` | staff | AcademicWrite | StatusRequest | `FindingRow` | gateway | — |
-| GET | `/qa/findings/{id}/ptk` | `list_ptk` | staff | AcademicRead | path:Uuid | daftar `PtkRow` | — | — |
+| GET | `/qa/findings/{id}/ptk` | `list_ptk` | staff | AcademicRead | KeysetQuery | halaman `PtkRow` | — | — |
 | POST | `/qa/findings/{id}/ptk` | `create_ptk` | staff | AcademicWrite | CreatePtkRequest | `PtkRow` | gateway | — |
 | POST | `/qa/ptk/{id}/verify` | `verify_ptk` | staff | AcademicWrite | VerifyPtkRequest | `PtkRow` | gateway | — |
-| GET | `/qa/rtm` | `list_rtm` | staff | AcademicRead | — | daftar `RtmRow` | — | — |
+| GET | `/qa/rtm` | `list_rtm` | staff | AcademicRead | KeysetQuery | halaman `RtmRow` | — | — |
 | POST | `/qa/rtm` | `create_rtm` | staff | AcademicWrite | CreateRtmRequest | `RtmRow` | gateway | — |
-| GET | `/qa/accreditations` | `list_accreditations` | staff | AcademicRead | — | daftar `AccreditationRow` | — | — |
+| GET | `/qa/accreditations` | `list_accreditations` | staff | AcademicRead | KeysetQuery | halaman `AccreditationRow` | — | — |
 | POST | `/qa/accreditations` | `create_accreditation` | staff | AcademicWrite | CreateAccreditationRequest | `AccreditationRow` | gateway | — |
 | POST | `/qa/accreditations/{id}/status` | `set_accreditation_status` | staff | AcademicWrite | StatusRequest | `AccreditationRow` | gateway | — |
 | POST | `/qa/accreditations/{id}/lkps/{table_code}/generate` | `generate_lkps` | staff | AcademicWrite | — | `LkpsRow` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /qa/standards`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateStandardRequest`** — dipakai `POST /qa/standards`
 
@@ -447,19 +454,19 @@ Unik: `UNIQUE (scope_id, doc_type, title, version)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `QA_ACCREDITATION_NOT_FOUND` | — | Akreditasi tidak ditemukan pada ruang kerja ini. | POST /qa/accreditations/{id}/lkps/{table_code}/generate; POST /qa/accreditations/{id}/status |
-| `QA_ACTION_INVALID` | — | Tindakan koreksi wajib diisi. | POST /qa/findings/{id}/ptk |
+| `QA_ACTION_INVALID` | FR-PT-04 | Tindakan koreksi wajib diisi. | POST /qa/findings/{id}/ptk |
 | `QA_CYCLE_NOT_FOUND` | — | Siklus AMI tidak ditemukan pada ruang kerja ini. | POST /qa/cycles/{id}/status; POST /qa/findings; POST /qa/rtm |
-| `QA_DESCRIPTION_INVALID` | — | Deskripsi temuan wajib diisi. | POST /qa/findings |
+| `QA_DESCRIPTION_INVALID` | FR-PT-04 | Deskripsi temuan wajib diisi. | POST /qa/findings |
 | `QA_FINDING_NOT_FOUND` | — | Temuan AMI tidak ditemukan pada ruang kerja ini. | POST /qa/findings/{id}/ptk; POST /qa/findings/{id}/status |
-| `QA_MINUTES_INVALID` | — | Notulen wajib diisi. | POST /qa/rtm |
-| `QA_NAME_INVALID` | — | Nama siklus wajib diisi, maksimal 160 karakter. | POST /qa/cycles |
+| `QA_MINUTES_INVALID` | FR-PT-04 | Notulen wajib diisi. | POST /qa/rtm |
+| `QA_NAME_INVALID` | FR-PT-04 | Nama siklus wajib diisi, maksimal 160 karakter. | POST /qa/cycles |
 | `QA_PTK_NOT_PENDING` | FR-PT-04 | Tindakan tidak ditemukan atau sudah diverifikasi. | POST /qa/ptk/{id}/verify |
-| `QA_RANGE_INVALID` | — | ends_on harus setelah starts_on. | POST /qa/cycles |
+| `QA_RANGE_INVALID` | FR-PT-04 | ends_on harus setelah starts_on. | POST /qa/cycles |
 | `QA_STANDARD_DUPLICATE` | FR-PT-04 | Dokumen dengan tipe, judul, dan versi itu sudah ada. | POST /qa/standards |
 | `QA_STANDARD_NOT_FOUND` | — | Dokumen SPMI tidak ditemukan pada ruang kerja ini. | POST /qa/findings |
-| `QA_TITLE_INVALID` | — | Judul dokumen wajib diisi, maksimal 200 karakter. | POST /qa/standards |
-| `QA_VERIFIER_INVALID` | — | Nama auditor wajib diisi. | POST /qa/ptk/{id}/verify |
-| `QA_VERSION_INVALID` | — | Versi wajib diisi, maksimal 20 karakter. | POST /qa/standards |
+| `QA_TITLE_INVALID` | FR-PT-04 | Judul dokumen wajib diisi, maksimal 200 karakter. | POST /qa/standards |
+| `QA_VERIFIER_INVALID` | FR-PT-04 | Nama auditor wajib diisi. | POST /qa/ptk/{id}/verify |
+| `QA_VERSION_INVALID` | FR-PT-04 | Versi wajib diisi, maksimal 20 karakter. | POST /qa/standards |
 
 ### A.8 Konfigurasi UI web generik
 

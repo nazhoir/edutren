@@ -12,7 +12,7 @@ menandai statusnya terhadap kode (Ada / Sebagian / Belum).
 | Ketentuan satu modul | `<kode>.md` di tabel bawah |
 | Fakta kode (endpoint, DTO, tabel, enum, FK, kode galat, UI generik) | Lampiran A di tiap dokumen modul (dibangkitkan) |
 | Daftar pekerjaan yang belum dibangun | bagian 14 tiap dokumen modul |
-| Tampilan nyata semua layar (data contoh, tanpa server) | rute web `/demo` — lihat [`frontend/apps/web/src/lib/demo/README.md`](../../frontend/apps/web/src/lib/demo/README.md) |
+| Tampilan semua layar | aplikasi nyata (`/apps`, `/modules/<kode>`); rute `/demo` dan `lib/demo` sudah dihapus (K-53) |
 
 ## Struktur Dokumen Modul
 
@@ -47,10 +47,10 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
 | 1 | Invoicing | `invoicing` | Inti | Keuangan | 12 | 6 | ya | [invoicing.md](./invoicing.md) |
-| 2 | Employees (GTK) | `employees` | Inti | SDM | 5 | 5 | ya | [employees.md](./employees.md) |
-| 3 | Approvals | `approvals` | Inti | Tata Kelola | 7 | 4 | ya | [approvals.md](./approvals.md) |
-| 4 | Academic / SIAKAD | `academic` | Inti | Pendidikan | 69 | 46 | ya | [academic.md](./academic.md) |
-| 5 | Students & PPDB | `students` | Inti | Pendidikan | 7 | 4 | ya | [students.md](./students.md) |
+| 2 | Employees (GTK) | `employees` | Inti | SDM | 22 | 9 | ya | [employees.md](./employees.md) |
+| 3 | Approvals | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
+| 4 | Academic / SIAKAD | `academic` | Inti | Pendidikan | 71 | 46 | ya | [academic.md](./academic.md) |
+| 5 | Students & PPDB | `students` | Inti | Pendidikan | 10 | 4 | ya | [students.md](./students.md) |
 | 6 | Accounting | `accounting` | Plugin | Keuangan | 11 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Expenses | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
 | 8 | Wallet & Tabungan | `wallet` | Plugin | Keuangan | 16 | 5 | ya | [wallet.md](./wallet.md) |
@@ -61,26 +61,148 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 13 | Payroll | `payroll` | Plugin | SDM | 13 | 4 | ya | [payroll.md](./payroll.md) |
 | 14 | Recruitment | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
 | 15 | Time Off | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |
-| 16 | Federasi Lintas Instance | `federation` | Plugin | Tata Kelola | 9 | 3 | ya | [federation.md](./federation.md) |
-| 17 | ID Card Studio | `id_cards` | Plugin | Tata Kelola | 6 | 2 | ya | [id_cards.md](./id_cards.md) |
-| 18 | Letters & Permits | `letters` | Plugin | Tata Kelola | 4 | 5 | ya | [letters.md](./letters.md) |
-| 19 | Sign (E-Signature) | `sign` | Plugin | Tata Kelola | 6 | 1 | ya | [sign.md](./sign.md) |
-| 20 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
-| 21 | CBT | `cbt` | Plugin | Web & Pembelajaran | 18 | 8 | ya | [cbt.md](./cbt.md) |
-| 22 | LMS / E-Learning | `elearning` | Plugin | Web & Pembelajaran | 12 | 7 | ya | [elearning.md](./elearning.md) |
-| 23 | Website | `website` | Plugin | Web & Pembelajaran | 12 | 3 | ya | [website.md](./website.md) |
-| 24 | e-Perpus | `library` | Plugin | Web & Pembelajaran | 11 | 5 | ya | [library.md](./library.md) |
-| 25 | Attendance | `attendance` | Plugin | Pendidikan | 4 | 1 | ya | [attendance.md](./attendance.md) |
-| 26 | Bimbingan Konseling | `counseling` | Plugin | Pendidikan | 19 | 12 | ya | [counseling.md](./counseling.md) |
-| 27 | Boarding & Pesantren | `boarding` | Plugin | Pendidikan | 18 | 14 | ya | [boarding.md](./boarding.md) |
+| 16 | ID Card Studio | `id_cards` | Plugin | Tata Kelola | 6 | 2 | ya | [id_cards.md](./id_cards.md) |
+| 17 | Letters & Permits | `letters` | Plugin | Tata Kelola | 4 | 5 | ya | [letters.md](./letters.md) |
+| 18 | Sign (E-Signature) | `sign` | Plugin | Tata Kelola | 6 | 1 | ya | [sign.md](./sign.md) |
+| 19 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
+| 20 | CBT | `cbt` | Plugin | Web & Pembelajaran | 18 | 8 | ya | [cbt.md](./cbt.md) |
+| 21 | LMS / E-Learning | `elearning` | Plugin | Web & Pembelajaran | 12 | 7 | ya | [elearning.md](./elearning.md) |
+| 22 | Website | `website` | Plugin | Web & Pembelajaran | 13 | 3 | ya | [website.md](./website.md) |
+| 23 | e-Perpus | `library` | Plugin | Web & Pembelajaran | 11 | 5 | ya | [library.md](./library.md) |
+| 24 | Attendance | `attendance` | Plugin | Pendidikan | 4 | 1 | ya | [attendance.md](./attendance.md) |
+| 25 | Bimbingan Konseling | `counseling` | Plugin | Pendidikan | 19 | 12 | ya | [counseling.md](./counseling.md) |
+| 26 | Boarding & Pesantren | `boarding` | Plugin | Pendidikan | 18 | 14 | ya | [boarding.md](./boarding.md) |
+| 27 | E-Vote | `evote` | Plugin | Pendidikan | 7 | 3 | ya | [evote.md](./evote.md) |
 | 28 | Industri / DU-DI | `industry` | Plugin | Pendidikan | 10 | 4 | ya | [industry.md](./industry.md) |
-| 29 | Kesiswaan & E-Vote | `student_affairs` | Plugin | Pendidikan | 16 | 7 | ya | [student_affairs.md](./student_affairs.md) |
-| 30 | Kursus / LKP | `courses` | Plugin | Pendidikan | 11 | 10 | ya | [courses.md](./courses.md) |
+| 29 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 9 | 4 | ya | [student_affairs.md](./student_affairs.md) |
+| 30 | Kursus / LKP | `courses` | Plugin | Pendidikan | 12 | 10 | ya | [courses.md](./courses.md) |
 | 31 | Modul Ajar & AI | `teaching_modules` | Plugin | Pendidikan | 5 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
 | 32 | Konektor Neo Feeder | `pddikti_connector` | Plugin | Perguruan Tinggi | 9 | 3 | ya | [pddikti_connector.md](./pddikti_connector.md) |
 | 33 | LPPM & Kegiatan | `lppm_activities` | Plugin | Perguruan Tinggi | 10 | 4 | ya | [lppm_activities.md](./lppm_activities.md) |
 | 34 | Portal Jurnal Ilmiah | `journal` | Plugin | Perguruan Tinggi | 11 | 4 | ya | [journal.md](./journal.md) |
-| 35 | Repository Kampus | `repository` | Plugin | Perguruan Tinggi | 8 | 2 | ya | [repository.md](./repository.md) |
+| 35 | Repository Kampus | `repository` | Plugin | Perguruan Tinggi | 9 | 2 | ya | [repository.md](./repository.md) |
 | 36 | SPMI & SPME | `quality_assurance` | Plugin | Perguruan Tinggi | 17 | 7 | ya | [quality_assurance.md](./quality_assurance.md) |
 
 <!-- INDEX:END -->
+
+## Peta Produk (Rencana Menu)
+
+Peta ini menghubungkan menu yang diinginkan pemilik produk dengan modul di kode. Pemetaan ini **awal**
+dan dibuat dari pencarian kata kunci di `docs/modules` dan `backend/crates/modules`; belum diverifikasi
+satu per satu ke kode. Status:
+
+- **Modul**: item ini adalah modul yang ada.
+- **Fitur**: item ini dipetakan ke modul yang ada sebagai fitur.
+- **Sebagian**: sebagian fungsinya ada di kode, sisanya belum.
+- **Belum ada**: tidak ditemukan di kode; butuh pembangunan (lihat roadmap).
+- **Dihapus**: bertentangan dengan keputusan yang berlaku.
+
+Keputusan K-67 (satu instalasi, semua modul gratis) tetap berlaku; peta ini hanya menata menu.
+
+### Pendidikan (19)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| SIAKAD | `academic` | Modul |
+| Jadwal Pelajaran | `academic` | Fitur |
+| Rapor | `academic` | Fitur |
+| Data Siswa | `students` | Fitur |
+| PPDB & PMB Online | `students` | Fitur |
+| GTK | `employees` | Modul |
+| Presensi | `attendance` | Modul |
+| Asrama & Kamar | `boarding` | Fitur |
+| Tahfidz & Hafalan | `boarding` | Fitur |
+| Perizinan & Kunjungan | `boarding` | Fitur |
+| Kesehatan Santri | `boarding` | Fitur |
+| BK | `counseling` | Modul |
+| Kursus/LKP | `courses` | Modul |
+| Industri/DU-DI | `industry` | Modul |
+| Kesiswaan | `student_affairs` | Modul |
+| Poin Pelanggaran & Pengasuhan | `student_affairs` | Fitur |
+| Alumni & Tracer Study | `academic` (tracer), `students` | Sebagian |
+| E-Vote | `evote` | Modul |
+| Modul Ajar & AI | `teaching_modules` | Modul |
+
+### Keuangan (9)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Tagihan | `invoicing` | Modul |
+| Pembayaran Online | `invoicing` | Sebagian |
+| Cicilan & Tunggakan | — | Belum ada |
+| Tabungan | `wallet` | Fitur |
+| Kartu Non-Tunai & Uang Saku | — | Belum ada |
+| Akuntansi | `accounting` | Modul |
+| Pengeluaran | `expenses` | Modul |
+| Penggajian | `payroll` | Modul |
+| ZISWAF & Donasi | — | Belum ada |
+
+### SDM (3)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Rekrutmen | `recruitment` | Modul |
+| Penilaian Kinerja | `appraisals` | Modul |
+| Cuti | `time_off` | Modul |
+
+### Tata kelola (5)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Persetujuan | `approvals` | Modul |
+| Persuratan & Perizinan | `letters` | Modul |
+| Tanda Tangan Elektronik | `sign` | Modul |
+| ID Card Studio | `id_cards` | Modul |
+| Federasi | — | Dihapus (K-39) |
+
+### Pembelajaran digital (5)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| LMS | `elearning` | Modul |
+| Ujian CBT | `cbt` | Modul |
+| Bank Soal & Konten Belajar | `cbt` (bank soal) | Sebagian |
+| e-Perpus | `library` | Modul |
+| Blog/Situs | `blog`, `website` | Modul |
+
+### Operasional (9)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Aset & Pemeliharaan | `assets` | Modul |
+| Inventaris | `inventory` | Modul |
+| Kasir & Kantin | `pos` | Modul |
+| Koperasi & Unit Usaha | `pos` (outlet koperasi) | Sebagian |
+| Toko Online Wali | — | Belum ada |
+| Penginapan Tamu | — | Belum ada |
+| Anjungan Mandiri | — | Belum ada |
+| Antar Jemput | — | Belum ada |
+| Buku Tamu | — | Belum ada |
+
+### Pendidikan tinggi (9)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Perkuliahan & KRS | `academic` | Fitur |
+| Portal Jurnal | `journal` | Modul |
+| Repositori | `repository` | Modul |
+| Tugas Akhir & Wisuda | `academic` | Fitur |
+| LPPM & Kegiatan | `lppm_activities` | Modul |
+| SPMI & Akreditasi | `quality_assurance` | Modul |
+| Kurikulum OBE | `academic` (kurikulum) | Sebagian |
+| BKD Dosen | `quality_assurance` | Fitur |
+| Konektor Neo Feeder | `pddikti_connector` | Modul |
+
+### Integrasi (4)
+
+| Menu | Modul di kode | Status |
+|---|---|---|
+| Konektor Dapodik & EMIS | `pddikti_connector` (EMIS) | Sebagian |
+| Notifikasi WhatsApp | — | Belum ada |
+| API & Webhook | `webhooks` (manifest) | Sebagian |
+| Asisten AI | — | Belum ada |
+
+### Roadmap fitur baru
+
+Item "Belum ada" dan "Sebagian" di atas belum punya tugas di `TASKS.md`. Pembuatan tugas F baru menunggu
+keputusan pemilik.

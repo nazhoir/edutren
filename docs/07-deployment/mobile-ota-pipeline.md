@@ -1,4 +1,4 @@
-# Pipeline Rilis & Pembaruan Aplikasi Mobile (T-270/T-272/T-273/T-274/T-275)
+# Pipeline Rilis & Pembaruan Aplikasi Mobile (F5.04)
 
 Dokumen ini melengkapi `deployment-guide.md` §4: tiga tingkat pengiriman
 perubahan aplikasi mobile dan kendali superadmin atas fitur, kanal, dan rollout.
@@ -9,7 +9,7 @@ perubahan aplikasi mobile dan kendali superadmin atas fitur, kanal, dan rollout.
 | B. Pembaruan JS (OTA) | Perbaikan/ubah UI JavaScript & aset | `expo-updates` via channel EAS | Ya |
 | C. Kapabilitas native | Modul native baru (mis. NFC) | Build ulang lewat pabrik white-label + rilis toko | Tidak |
 
-## 1. Bootstrap & kebijakan fitur (T-270, T-273)
+## 1. Bootstrap & kebijakan fitur (F2.10, F5.04)
 
 Aplikasi memanggil `GET /api/v1/mobile/bootstrap` dengan `app_version`,
 `runtime_version`, `platform`, `channel`, `capabilities` (dipisah koma),
@@ -32,13 +32,13 @@ langsung ke API:
 Perubahan berlaku pada panggilan bootstrap berikutnya (aplikasi menyimpan
 salinan terakhir di SecureStore untuk kondisi offline).
 
-**Kapabilitas native (T-273)** ditentukan saat build lewat
+**Kapabilitas native (F5.04)** ditentukan saat build lewat
 `EXPO_PUBLIC_MOBILE_CAPABILITIES` (workflow: input `capabilities`, bawaan
 `camera,location`). Pabrik white-label mengisi `camera,location,nfc` untuk merek
 yang memasang modul NFC. Server tidak pernah mengirim fitur yang kapabilitasnya
 tidak dilaporkan; aplikasi menampilkan pesan alasannya.
 
-## 2. Layar server-driven, manifest, dan cache offline (T-271, T-274, T-275)
+## 2. Layar server-driven, manifest, dan cache offline (F5.04)
 
 - **Manifest layar**: definisi layar ada di
   `backend/crates/edutren-core/src/mobile_manifest.json` (dikompilasi ke inti)
@@ -74,7 +74,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
 - **Tinjauan keamanan & kebijakan toko**: lihat
   `docs/07-deployment/mobile-security-review.md` (D-08).
 
-## 3. Pembaruan OTA terkontrol (T-272)
+## 3. Pembaruan OTA terkontrol (F5.04)
 
 - **Runtime version**: `app.config.ts` memakai policy `appVersion`; OTA hanya
   masuk ke build dengan versi kompatibel. Naikkan `version` di `app.json` saat

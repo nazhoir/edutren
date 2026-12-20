@@ -181,19 +181,26 @@ Notifikasi (target): siswa/wali — tenggat & keterlambatan.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/library/books` | `list_books` | staff | AcademicRead | — | daftar `BookRow` | — | — |
+| GET | `/library/books` | `list_books` | staff | AcademicRead | KeysetQuery | halaman `BookRow` | — | — |
 | POST | `/library/books` | `create_book` | staff | AcademicWrite | CreateBookRequest | `BookRow` | gateway | — |
-| GET | `/library/books/{id}/copies` | `list_copies` | staff | AcademicRead | path:Uuid | daftar `CopyRow` | — | — |
+| GET | `/library/books/{id}/copies` | `list_copies` | staff | AcademicRead | KeysetQuery | halaman `CopyRow` | — | — |
 | POST | `/library/books/{id}/copies` | `create_copy` | staff | AcademicWrite | CreateCopyRequest | `CopyRow` | gateway | — |
-| GET | `/library/circulations` | `list_circulations` | staff | AcademicRead | — | daftar `CirculationRow` | — | — |
+| GET | `/library/circulations` | `list_circulations` | staff | AcademicRead | KeysetQuery | halaman `CirculationRow` | — | — |
 | POST | `/library/circulations` | `borrow` | staff | AcademicWrite | BorrowRequest | `CirculationRow` | gateway | — |
 | POST | `/library/circulations/{id}/return` | `return_copy` | staff | AcademicWrite | ReturnRequest | `CirculationRow` | gateway | — |
-| GET | `/library/ebooks` | `list_ebooks` | staff | AcademicRead | — | daftar `EbookRow` | — | — |
+| GET | `/library/ebooks` | `list_ebooks` | staff | AcademicRead | KeysetQuery | halaman `EbookRow` | — | — |
 | POST | `/library/ebooks` | `create_ebook` | staff | AcademicWrite | CreateEbookRequest | `EbookRow` | gateway | — |
 | POST | `/library/ebooks/{id}/read` | `log_read` | staff | SelfService; identitas: require_self_student | LogReadRequest | `Value` | gateway | — |
-| GET | `/portal/library/catalog` | `portal_catalog` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/library/catalog` | `portal_catalog` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /library/books`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateBookRequest`** — dipakai `POST /library/books`
 
@@ -341,17 +348,17 @@ Unik: `UNIQUE (scope_id, barcode)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `LIB_BARCODE_DUPLICATE` | FR-EDU-12 | Barcode eksemplar sudah dipakai. | POST /library/books/{id}/copies |
-| `LIB_BARCODE_INVALID` | — | Barcode wajib diisi, maksimal 40 karakter. | POST /library/books/{id}/copies |
+| `LIB_BARCODE_INVALID` | FR-EDU-12 | Barcode wajib diisi, maksimal 40 karakter. | POST /library/books/{id}/copies |
 | `LIB_BOOK_NOT_FOUND` | — | Buku tidak ditemukan pada ruang kerja ini. | POST /library/books/{id}/copies; POST /library/ebooks |
 | `LIB_COPY_NOT_AVAILABLE` | FR-EDU-12 | Eksemplar tidak ditemukan atau sedang tidak tersedia. | POST /library/circulations |
-| `LIB_FILE_KEY_INVALID` | — | file_key wajib diisi, maksimal 200 karakter. | POST /library/ebooks |
-| `LIB_FINE_INVALID` | — | fine_amount_minor tidak boleh negatif. | POST /library/circulations/{id}/return |
-| `LIB_FORMAT_INVALID` | — | format harus PDF atau EPUB. | POST /library/ebooks |
+| `LIB_FILE_KEY_INVALID` | FR-EDU-12 | file_key wajib diisi, maksimal 200 karakter. | POST /library/ebooks |
+| `LIB_FINE_INVALID` | FR-EDU-12 | fine_amount_minor tidak boleh negatif. | POST /library/circulations/{id}/return |
+| `LIB_FORMAT_INVALID` | FR-EDU-12 | format harus PDF atau EPUB. | POST /library/ebooks |
 | `LIB_ISBN_DUPLICATE` | FR-EDU-12 | Buku dengan ISBN itu sudah ada pada ruang kerja ini. | POST /library/books |
 | `LIB_LOAN_NOT_ACTIVE` | FR-EDU-12 | Peminjaman tidak ditemukan atau sudah dikembalikan. | POST /library/circulations/{id}/return |
 | `LIB_STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | POST /library/circulations; POST /library/ebooks/{id}/read |
-| `LIB_TITLE_INVALID` | — | Judul buku wajib diisi, maksimal 200 karakter. | POST /library/books; POST /library/ebooks |
-| `LIB_YEAR_INVALID` | — | published_year harus 1400-2200. | POST /library/books |
+| `LIB_TITLE_INVALID` | FR-EDU-12 | Judul buku wajib diisi, maksimal 200 karakter. | POST /library/books; POST /library/ebooks |
+| `LIB_YEAR_INVALID` | FR-EDU-12 | published_year harus 1400-2200. | POST /library/books |
 
 ### A.8 Konfigurasi UI web generik
 

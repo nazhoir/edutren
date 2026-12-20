@@ -1,43 +1,75 @@
-# Alur Kerja Git & Konvensi Rilis (Git Workflow) - Edutren
+# Alur Kerja Git dan Rilis (Git Workflow) - Edutren
 
-Dokumen ini mengatur strategi percabangan, format pesan komit di seluruh modul, aturan migrasi database, serta alur rilis Web dan Mobile (termasuk *Custom Branding*).
+Dokumen ini menjelaskan cara kerja Git yang berlaku di repositori saat ini (per 2026-12-19). Bagian yang belum ditegakkan
+mesin ditandai **[TARGET]**. Aturan wajib untuk agen dan pengembang ada di [AGENTS.md](../../AGENTS.md) §5.
 
----
-
-## 1. Strategi Percabangan
-
-Edutren menerapkan alur **Trunk-Based Terkendali** dengan `main` sebagai cabang utama yang selalu siap rilis, didampingi cabang fitur pendek:
-- `feat/<cakupan>-<ringkasan>` (contoh: `feat/sign-pdf-sealing`, `feat/pos-inventory-hook`, `feat/mobile-expenses-camera`)
-- `fix/<cakupan>-<ringkasan>` (contoh: `fix/time-off-quota-leap-year`)
-- `refactor/<cakupan>-<ringkasan>`
-- `docs/<ringkasan>`
-- `chore/<cakupan>-<ringkasan>`
+Keadaan repositori: cabang utama `main`. Satu remote `origin` sudah terdaftar, tetapi belum dipakai untuk rilis; rencana
+remote dan CI penuh ada di F0.12 (menunggu pemilik).
 
 ---
 
-## 2. Konvensi Pesan Commit (Conventional Commits)
+## 1. Komit dan Push
 
-Format wajib: `<tipe>(<cakupan>): <deskripsi singkat imperatif>`
+- Komit lokal hanya dibuat bila diminta. Push hanya bila diminta (AGENTS §5.5).
+- Di cabang `main`, buat cabang baru sebelum mengubah berkas.
+- Jangan komit berkas rahasia (`.env`, `~/.config/edutren/*`, `.claude/settings.local.json`). `.gitignore` memuat
+  `.env`; pemeriksaan rahasia otomatis di CI ada di F1.09 [TARGET].
 
-### Cakupan (`<cakupan>`) Resmi Monorepo:
-- **Core & Platform:** `core`, `auth`, `org`, `apps-registry`, `entitlement`
-- **Modul ERP (Ala Odoo):** `accounting`, `invoicing`, `expenses`, `pos`, `inventory`, `employees`, `recruitment`, `time-off`, `payroll`, `appraisals`, `approvals`, `sign`, `website`, `blog`, `elearning`
-- **Modul Pendidikan & Pesantren:** `students`, `attendance`, `academic`, `boarding`
-- **Client & Infrastruktur:** `web`, `mobile`, `whitelabel`, `api-client`, `infra`, `ci`, `docs`
+## 2. Nama Cabang
 
----
+Konvensi (tidak ditegakkan mesin):
 
-## 3. Aturan Migrasi Database Modular
+- `feat/<area>-<ringkasan>`, `fix/<area>-<ringkasan>`, `refactor/<area>-<ringkasan>`, `docs/<ringkasan>`,
+  `chore/<area>-<ringkasan>`.
+- `<area>` memakai kode modul seperti di `ModuleCode::as_str()` (mis. `invoicing`, `time_off`) atau area repositori
+  (`core`, `org`, `web`, `mobile`, `infra`, `ci`, `docs`).
 
-1. Seluruh migrasi SQLx disimpan berurutan di `backend/migrations/` dan bersifat *idempotent/forward-compatible* (file migrasi yang sudah masuk `main` pantang diedit ulang).
-2. Pemasangan atau penonaktifan modul oleh pengguna melalui menu **Apps** hanya mengubah state pada tabel `core_workspace_modules`, **bukan** menjalankan `DROP TABLE` di produksi, sehingga pengaktifan kembali modul di masa depan berlangsung instan dan aman.
+## 3. Pesan Komit
 
----
+Format yang disarankan: `<tipe>(<area>): <deskripsi singkat imperatif>`, dengan `<tipe>` dari Conventional Commits
+(`feat`, `fix`, `refactor`, `docs`, `chore`, `test`). Riwayat yang ada memakai format ini.
 
-## 4. Manajemen Rilis Web, Mobile Resmi, & *Custom Branding*
+Tidak ada `commitlint` atau hook komit di repositori [TARGET]. Pengecekan komit dilakukan saat review.
 
-1. **Backend & Desktop Web (`vX.Y.Z`):** Mengikuti *Semantic Versioning* melalui Git Tag yang memicu build Docker image `edutren-api` dan `edutren-web`.
-2. **Aplikasi Mobile Android & iOS (`apps/mobile`):**
-   - **Perubahan JavaScript/UI Murni (Tanpa Perubahan Modul Native):** Dapat dikirimkan dengan cepat melalui **EAS Update (OTA)** sesuai saluran versi runtime (`runtimeVersion`) yang kompatibel, baik untuk aplikasi resmi *Edutren Mobile* maupun seluruh aplikasi *Custom Branding* klien aktif.
-   - **Perubahan SDK Expo / Kode Native Baru:** Memicu pipeline kompilasi binary baru (`.aab` untuk Google Play dan `.ipa` untuk App Store Connect) secara terjadwal.
-3. **Kontrak Kompatibilitas Mundur API untuk Mobile:** Karena pengguna ponsel tidak selalu memperbarui aplikasi di Play Store/App Store pada hari yang sama, perubahan pada `/api/v1` wajib menjaga kompatibilitas mundur minimal selama **2 versi minor mobile sebelumnya**.
+## 4. Migrasi Database
+
+- Migrasi inti di `backend/migrations/` (`sqlx`). Migrasi yang sudah ada tidak boleh diedit (AGENTS §5.4). Migrasi baru
+  memakai nomor berikutnya setelah yang terakhir (per 2026-12-19: `20261210000093`, berikutnya `20261210000094`).
+- Migrasi modul memakai `core_module_migrations` (K-32) dan dibangkitkan dengan `tools/analysis/gen_module_migration.py`.
+- Pemasangan dan penonaktifan modul mengubah `core_workspace_modules`. Copot modul hanya diizinkan bila modul belum
+  punya data; modul berdata hanya dapat dinonaktifkan (K-67). Tidak ada `DROP TABLE` dari alur menu Apps.
+
+## 5. Gerbang Sebelum Komit
+
+Lihat [setup-guide.md](./setup-guide.md) §4 untuk perintah lengkap. Ringkasnya: `cargo fmt --check`, `cargo clippy -D
+warnings`, `cargo test --workspace` (lewat `infra/dev-test.sh`), `bun run check-types`, dan `bun run test`. Jangan
+menjalankan `bun run check` (menulis ulang berkas).
+
+## 6. Rilis
+
+### 6.1 Backend dan web
+
+- CI (`.github/workflows/ci.yml`) berjalan pada `push` ke `main` dan pada setiap pull request. Isinya:
+  - `cargo audit`;
+  - gerbang alat audit: inventaris dan baseline otorisasi, pemindaian FK lintas modul, utang modularitas, lint scope,
+    konsistensi rencana, manifes modul dan OpenAPI terhadap kode, kontrak event, laporan konformansi modul, uji alat
+    modul, dan `gen_module_specs.py --check`;
+  - berkas yang dibangkitkan harus sama dengan kode (`capabilities.ts`, `writable_columns.rs`);
+  - backend: `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, dan smoke gateway;
+  - web: `bun install --frozen-lockfile`, `check-types`, `test`, `build`, dan smoke test.
+- Build image Docker (`edutren-api`, `edutren-web`) dan rilis bertanda versi (`vX.Y.Z`) **belum** ada di CI [TARGET] (F6.02).
+
+### 6.2 Aplikasi mobile resmi
+
+- Konfigurasi di `frontend/apps/mobile/app.config.ts` dan `eas.json`. `runtimeVersion` memakai kebijakan `appVersion`.
+- Perubahan JavaScript tanpa perubahan modul native dikirim lewat pembaruan OTA `expo-updates` untuk runtime yang cocok.
+- Perubahan SDK Expo atau kode native membutuhkan build baru untuk Google Play dan App Store.
+- Aplikasi white-label dibangkitkan dengan `.github/workflows/whitelabel-mobile-factory.yml` (pemicu manual, slug tenant
+  dan nama tampilan sebagai input).
+- Kompatibilitas mundur `/api/v1` terhadap versi mobile yang lama belum punya aturan tertulis yang ditegakkan. Aturan
+  yang diusulkan (dua versi minor mobile) [TARGET].
+
+## 7. Batas Dokumen
+
+Dokumen ini tidak mengatur percabangan rilis lintas remote, tidak mengatur tag, dan tidak mengatur proses approval
+pull request. Ketiganya menunggu F0.12 dan F6.07.

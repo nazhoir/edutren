@@ -195,12 +195,19 @@ stateDiagram-v2
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/expenses` | `list` | staff | FinanceRead | — | daftar `ClaimRow` | — | — |
+| GET | `/expenses` | `list` | staff | FinanceRead | KeysetQuery | halaman `ClaimRow` | — | — |
 | POST | `/expenses` | `create_claim` | staff | SelfService; identitas: owns_employee | CreateRequest | `ClaimRow` | gateway | wajib |
 | POST | `/expenses/{id}/pay` | `pay` | staff | FinanceWrite | path:Uuid | `ClaimRow` | domain + gateway | wajib |
-| GET | `/portal/expenses` | `portal_claims` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/expenses` | `portal_claims` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /expenses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /expenses`
 

@@ -2,7 +2,9 @@
 
 Kebutuhan: modul dapat dipasang dan dicopot, sehingga database tidak boleh membuat modul saling terikat secara tidak terlihat. Dokumen ini memetakan **kondisi aktual** (hasil pemindaian migrasi dan kode), menetapkan **keputusan arsitektur**, dan merinci **langkah migrasi bertahap** dari database sekarang ke rancangan target.
 
-Konteks: [08-modular-platform-blueprint.md](./08-modular-platform-blueprint.md); format modul: [09-module-manifest-spec.md](./09-module-manifest-spec.md). Tugas: Epic 15 di [TASKS.md](./TASKS.md).
+Status 2026-12-19: skema `m_<modul>` per modul sudah ada (36 skema, 211 tabel), `core_module_migrations` sudah dipakai (K-32). Angka di bawah adalah pengukuran 2026-12-09 kecuali yang disebut sebagai `fkscan.py`/`db_lint.py` 2026-12-19; pemecahan per pasangan belum diukur ulang dan diukur ulang di F3.01 sebelum pekerjaan dimulai.
+
+Konteks: [08-modular-platform-blueprint.md](./08-modular-platform-blueprint.md); format modul: [09-module-manifest-spec.md](./09-module-manifest-spec.md). Tugas: F3.01–F3.09 di [TASKS.md](../implementation-plan/TASKS.md).
 
 Penanda: **[AKTUAL]** terverifikasi, **[RANCANGAN]** usulan, **[KEPUTUSAN]** perlu persetujuan.
 
@@ -18,11 +20,11 @@ Sumber: pemindaian otomatis 36 file migrasi dan seluruh crate `mod-*`.
 | Migrasi | satu garis lurus bernomor, dijalankan otomatis untuk **semua** modul saat server start (`sqlx::migrate!("../../migrations")` di `main.rs:72`); tabel semua 34 modul selalu ada walau modulnya tidak diaktifkan |
 | Pencatatan | satu tabel `_sqlx_migrations` global; tidak ada pencatatan per modul |
 | Pemilik | tidak ada metadata "tabel ini milik modul X"; hanya konvensi prefiks |
-| FK ke inti | 9 |
-| FK **lintas modul** (non-inti) | **45 FK pada 26 pasangan modul** |
-| Pembacaan SQL langsung ke tabel modul lain | **21 tabel pada 19 pasangan** (mis. `wallet` membaca `mod_id_cards`, `payroll` membaca `mod_expense_claims`, `time_off` membaca `mod_attendance`) |
+| FK ke inti | 91 (`fkscan.py`, 2026-12-19) |
+| FK **lintas modul** (non-inti) | **85** (`fkscan.py`, 2026-12-19; total FK 373). Pengukuran lama: 45 FK pada 26 pasangan |
+| Pembacaan SQL langsung ke tabel modul lain | **21 tabel pada 19 pasangan** (pengukuran lama, belum diukur ulang) (mis. `wallet` membaca `mod_id_cards`, `payroll` membaca `mod_expense_claims`, `time_off` membaca `mod_attendance`) |
 | Dependensi tidak sinkron dengan FK | `lppm_activities` punya FK ke `qa_spmi_standards` tanpa menyatakan dependensi; `accounting` dan `pos` menyatakan dependensi keras yang tidak dipakai (blueprint §4.3) |
-| Tenancy | kolom `scope_type`/`scope_id` + RLS `edutren_scope_allowed`; RLS aktif di 129 tabel tetapi tidak efektif (C-04; T-020) |
+| Tenancy | kolom `scope_type`/`scope_id` + RLS `edutren_scope_allowed`; FORCE RLS pada 211 dari 211 tabel modul dan 30 dari 66 tabel inti; peran `edutren` memiliki `BYPASSRLS`; C-04 sebagian (F1.03–F1.04) |
 | Query | string SQL runtime (`sqlx::query_as(r#"..."#)`), bukan makro compile-time; tabel dirujuk tanpa nama skema |
 
 ### 1.1 Keterikatan: entitas yang dirujuk banyak modul
@@ -64,7 +66,7 @@ Artinya `students` dan `employees` bukan sekadar modul biasa: keduanya adalah **
 | DB-A9 | **Pencopotan di ruang kerja = data ruang kerja itu saja**; skema dijatuhkan hanya pada pencopotan instance bila tidak ada pemakai | skema dibagi banyak tenant | [RANCANGAN] |
 | DB-A10 | **Data yang tidak boleh hilang** (jurnal posted, dokumen tersegel, audit, transaksi keuangan) dilindungi `protected_tables` dan retensi | BR-FIN-01, BR-GOV-02 | [RANCANGAN] |
 | DB-A11 | **Integrasi data lewat event/outbox, port, dan read model**, bukan join lintas modul | lepas-pasang dan kemungkinan sidecar di node lain | [RANCANGAN] |
-| DB-A12 | **RLS standar + `FORCE`** dibangkitkan dari manifest; role aplikasi non-owner (T-020) | isolasi tenant yang sungguhan | [RANCANGAN] |
+| DB-A12 | **RLS standar + `FORCE`** dibangkitkan dari manifest; role aplikasi non-owner (F1.04) | isolasi tenant yang sungguhan | [RANCANGAN] |
 | DB-A13 | **Hak akses per modul**: sidecar memakai role yang hanya memiliki skema modulnya dan akses terbatas ke `core` | modul bermasalah tidak dapat membaca modul lain | [RANCANGAN] |
 
 ---
@@ -209,7 +211,7 @@ Pembacaan data modul lain:
 | cbt → academic | 1 | hard dependency | pertahankan; `academic.study_groups` jadi `public_tables` |
 | elearning → academic | 1 | hard dependency | idem |
 | teaching_modules → academic | 2 | hard dependency | idem |
-| higher_ed → academic | 2 | satu `ModuleCode` | pertahankan; ditinjau saat T-120 |
+| higher_ed → academic | 2 | satu `ModuleCode` | pertahankan; ditinjau di F4.02 |
 | blog → website | 2 | satu crate | pertahankan |
 | expenses → approvals | 1 | hard dependency | pertahankan; `approval_requests` jadi `public_tables` (atau referensi lunak + event) |
 | letters → sign | 1 | **soft** (kolom nullable) | ubah jadi referensi lunak (`sign_document_id` tanpa FK) |
@@ -280,7 +282,7 @@ scope_type VARCHAR(20) NOT NULL CHECK (scope_type IN ('FOUNDATION','INSTITUTION'
 scope_id   UUID        NOT NULL,
 -- RLS
 ALTER TABLE m_x.t ENABLE ROW LEVEL SECURITY;
-ALTER TABLE m_x.t FORCE  ROW LEVEL SECURITY;               -- bagian dari T-020
+ALTER TABLE m_x.t FORCE  ROW LEVEL SECURITY;               -- bagian dari F1.04
 CREATE POLICY tenant_isolation ON m_x.t
   USING (core.scope_allowed(scope_type, scope_id));          -- fungsi inti, STABLE
 -- indeks
@@ -297,7 +299,7 @@ Prinsip (blueprint §8): tidak ada query lintas scope di modul. Mekanisme:
 1. Modul mendeklarasikan **dataset** dan menyediakan **read model** (fungsi/tampilan) per dataset yang membaca hanya data ruang kerja pemiliknya.
 2. **Sharing Gateway** (inti) memeriksa `core_sharing_policies` (persetujuan dua sisi, mode, masker kolom, filter baris, masa berlaku), memanggil read model dalam konteks tenant **pemilik data**, menerapkan masker, lalu mencatat `core_sharing_access_log`.
 3. Mode `AGGREGATE` mengembalikan agregat (hitung, jumlah) tanpa baris individu; `READ` memakai `field_mask`; `READ_WRITE` hanya untuk dataset yang eksplisit mengizinkan dan melalui port tulis modul pemilik.
-4. Lintas instance (federasi): gateway memanggil gateway instance lain dengan token bertanda tangan; kebijakan tetap ditegakkan di sisi pemilik data.
+4. Lintas instance: tidak dilanjutkan (K-67; tidak ada federasi antar-instalasi).
 
 Pelepasan lembaga dari yayasan (BR-ORG-05): data lembaga tidak berpindah; hanya kebijakan berbagi dicabut dan akses yayasan berakhir; salinan agregat yang sudah dihasilkan yayasan tunduk pada kebijakan retensi.
 
@@ -309,16 +311,16 @@ Prinsip: **bertahap, kompatibel, dapat dibatalkan**; tidak ada tahap yang mengub
 
 | Fase | Isi | Risiko dan pengaman | Tugas |
 |---|---|---|---|
-| **P0** | Baseline: jalankan seluruh test dan migrasi dari nol; snapshot database uji berisi data tiap modul; uji lintas tenant | tanpa baseline tidak ada pembanding paritas | T-000, T-023 |
-| **P1** | Metadata kepemilikan: manifest 34 modul dengan `data.tables` (pemetaan prefiks → modul dari pemindaian ini); tabel registri (`core_module_catalog` dst.); `core_module_migrations` diisi dari 36 migrasi yang ada (backfill, ditandai `legacy`) | hanya menambah tabel | T-210, T-215, T-221 |
-| **P2** | **Lint DB** di CI: daftar FK lintas modul dibekukan sebagai "daftar hutang" (45 entri); FK baru lintas modul gagal CI; pembacaan SQL lintas modul baru gagal CI | mencegah hutang bertambah | T-226 |
-| **P3** | Kernel orang: backfill `person_id` pada seluruh baris `mod_students`, `mod_employees`, `mod_applicants`; `core_person_roles`; port `people.*` | backfill besar → batch, tanpa kunci panjang | T-223 |
-| **P4** | Expand/contract per pasangan FK kernel (33 FK) berurutan menurut jumlah pemakai; mulai dari modul yang paling sedikit terikat (industry, library, invoicing), akhiri dengan academic dan counseling | paritas data dan dua-tulis; rollback = kembali membaca kolom lama | T-222 |
-| **P5** | Ubah 3 FK lunak (letters, pos, lppm) menjadi referensi lunak; ganti 21 pembacaan SQL lintas modul dengan port/event | setiap penggantian disertai uji kontrak | T-220, T-222 |
-| **P6** | **Pindah skema**: `ALTER TABLE … SET SCHEMA m_x` per modul (operasi metadata cepat); atur `search_path` role aplikasi sehingga SQL tanpa nama skema tetap bekerja; tambahkan tampilan kompatibilitas bila ada alat luar yang memakai nama lama | `search_path` menghindari penulisan ulang sekaligus atas 626 titik panggilan `sqlx::query*` (534 baris SQL di crate modul); kualifikasi skema dilakukan bertahap | T-222 |
-| **P7** | Runner migrasi per modul + pemasangan modul pada tingkat instance (skema dibuat saat pasang, bukan saat start); migrasi baru modul masuk ke paket, bukan folder global | `sqlx::migrate!` global tinggal untuk inti | T-221 |
-| **P8** | Arsip/ekspor/purge per ruang kerja; uji pasang–copot–pasang; role sidecar per modul | uji pada salinan data; cadangan wajib sebelum purge | T-225, T-227 |
-| **P9** | Pencabutan tampilan kompatibilitas dan `search_path` lebar; semua kueri memakai skema eksplisit | akhir migrasi | T-222 |
+| **P0** | Baseline: jalankan seluruh test dan migrasi dari nol; snapshot database uji berisi data tiap modul; uji lintas tenant | tanpa baseline tidak ada pembanding paritas | F0.11, F1.04 |
+| **P1** | Metadata kepemilikan: manifest 36 modul dengan `data.tables` (pemetaan prefiks → modul dari pemindaian ini); tabel registri (`core_module_catalog` dst.); `core_module_migrations` diisi dari 36 migrasi yang ada (backfill, ditandai `legacy`) | hanya menambah tabel | F3.04, F3.04, F3.09 |
+| **P2** | **Lint DB** di CI: daftar FK lintas modul dibekukan sebagai "daftar hutang" (85 entri per `fkscan.py` 2026-12-19); FK baru lintas modul gagal CI; pembacaan SQL lintas modul baru gagal CI | mencegah hutang bertambah | F3.01 |
+| **P3** | Kernel orang: backfill `person_id` pada seluruh baris `mod_students`, `mod_employees`, `mod_applicants`; `core_person_roles`; port `people.*` | backfill besar → batch, tanpa kunci panjang | F2.05 |
+| **P4** | Expand/contract per pasangan FK kernel (33 FK) berurutan menurut jumlah pemakai; mulai dari modul yang paling sedikit terikat (industry, library, invoicing), akhiri dengan academic dan counseling | paritas data dan dua-tulis; rollback = kembali membaca kolom lama | F3.01 |
+| **P5** | Ubah 3 FK lunak (letters, pos, lppm) menjadi referensi lunak; ganti 21 pembacaan SQL lintas modul dengan port/event | setiap penggantian disertai uji kontrak | F3.01, F3.01 |
+| **P6** | **Pindah skema**: `ALTER TABLE … SET SCHEMA m_x` per modul (operasi metadata cepat); atur `search_path` role aplikasi sehingga SQL tanpa nama skema tetap bekerja; tambahkan tampilan kompatibilitas bila ada alat luar yang memakai nama lama | `search_path` menghindari penulisan ulang sekaligus atas 626 titik panggilan `sqlx::query*` (534 baris SQL di crate modul); kualifikasi skema dilakukan bertahap | F3.01 |
+| **P7** | Runner migrasi per modul + pemasangan modul pada tingkat instance (skema dibuat saat pasang, bukan saat start); migrasi baru modul masuk ke paket, bukan folder global | `sqlx::migrate!` global tinggal untuk inti | F3.09 |
+| **P8** | Arsip/ekspor/purge per ruang kerja; uji pasang–copot–pasang; role sidecar per modul | uji pada salinan data; cadangan wajib sebelum purge | F2.01, F3.09 |
+| **P9** | Pencabutan tampilan kompatibilitas dan `search_path` lebar; semua kueri memakai skema eksplisit | akhir migrasi | F3.01 |
 
 Catatan teknis penting:
 - Kueri SQL adalah string runtime: 0 pemakaian makro `query!`/`query_as!`/`query_scalar!` dan 626 titik panggilan `sqlx::query*` [AKTUAL], sehingga memindahkan tabel antar skema tidak memerlukan regenerasi metadata compile-time.
@@ -334,10 +336,10 @@ Catatan teknis penting:
 | Migrasi dari nol dan dari snapshot N−1 | berjalan di CI untuk inti dan setiap modul |
 | Pasang → nonaktifkan → pasang ulang → arsipkan → pasang dari arsip | data identik (hash per tabel) |
 | Lint DB | `tools/analysis/db_lint.py` terhadap daftar beku `tools/analysis/db_debt.json`: tabel tanpa pemilik, tabel ber-tenant tanpa RLS/FORCE, FK lintas modul tak terdeklarasi, `f64` untuk uang, SQL lintas modul, migrasi campur modul |
-| Uji lintas tenant | T-023, dijalankan juga setelah setiap pemindahan skema |
+| Uji lintas tenant | F1.04, dijalankan juga setelah setiap pemindahan skema |
 | Uji kontrak port/event | skema JSON dan perilaku konsumen idempoten |
 | Pemantauan | ukuran per modul/ruang kerja, bloat, migrasi tertunda, operasi yang gagal |
-| Cadangan | `pg_dump -n m_x` untuk modul, PITR untuk seluruh basis; uji pemulihan modul tunggal (T-227) |
+| Cadangan | `pg_dump -n m_x` untuk modul, PITR untuk seluruh basis; uji pemulihan modul tunggal (F3.09) |
 
 ---
 

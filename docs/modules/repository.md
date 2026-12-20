@@ -81,7 +81,7 @@ Semua **Belum**.
 | A-03 | Terbitkan / Tarik | `ContentPublish` | `POST /repository/items/{id}/status` | Ada (API) |
 | A-04 | Impor dari TA | `AcademicWrite` | `POST /repository/items/from-thesis/{thesis_id}` | Ada (API) |
 | A-05 | Berkas: lihat/tambah | login / `AcademicWrite` | `GET /repository/items/{id}/files`, `POST /repository/items/{id}/files` | Ada (API) |
-| A-06 | OAI-PMH | publik | `GET /public/repository/oai` | Ada (API) |
+| A-06 | OAI-PMH & daftar item publik | publik | `GET /public/repository/oai`, `GET /public/repository/items` | Ada (API) |
 | A-07 | Ubah metadata | `AcademicWrite` | target `PATCH /repository/items/{id}` | Belum |
 
 ## 8. Operasi Massal
@@ -147,21 +147,22 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/repository` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 8 / 2 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/PublicHome.svelte` |
+| Jumlah endpoint / tabel | 9 / 2 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/repository/items` | `list_items` | staff | AcademicRead + ContentPublish | ItemQuery | daftar `ItemRow` | — | — |
+| GET | `/repository/items` | `list_items` | staff | AcademicRead + ContentPublish | ItemQuery | halaman `ItemRow` | — | — |
 | POST | `/repository/items` | `create_item` | staff | AcademicWrite | CreateItemRequest | `ItemRow` | gateway | — |
 | GET | `/repository/items/{id}` | `get_item` | staff | AcademicRead + ContentPublish | path:Uuid | `ItemRow` | — | — |
 | POST | `/repository/items/{id}/status` | `set_item_status` | staff | ContentPublish | StatusRequest | `ItemRow` | gateway | — |
 | POST | `/repository/items/from-thesis/{thesis_id}` | `ingest_thesis` | staff | AcademicWrite | IngestRequest | `ItemRow` | gateway | — |
-| GET | `/repository/items/{id}/files` | `list_files` | staff | AcademicRead + ContentPublish | path:Uuid | daftar `FileRow` | — | — |
+| GET | `/repository/items/{id}/files` | `list_files` | staff | AcademicRead + ContentPublish | KeysetQuery | halaman `FileRow` | — | — |
 | POST | `/repository/items/{id}/files` | `create_file` | staff | AcademicWrite | CreateFileRequest | `FileRow` | gateway | — |
 | GET | `/public/repository/oai` | `oai` | public | publik (tanpa token) | OaiQuery | Response | — | — |
+| GET | `/public/repository/items` | `public_items` | public | publik (tanpa token) | PublicItemsQuery | halaman `PublicItem` | — | — |
 
 ### A.3 DTO request
 
@@ -195,6 +196,13 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 |---|---|---|---|
 | `item_type` | `Option<String>` | tidak | — |
 
+**`KeysetQuery`** — dipakai `GET /repository/items/{id}/files`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
 **`CreateFileRequest`** — dipakai `POST /repository/items/{id}/files`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -210,11 +218,20 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 |---|---|---|---|
 | `verb` | `Option<String>` | tidak | — |
 | `metadata_prefix` | `Option<String>` | tidak | — |
+| `resumption_token` | `Option<String>` | tidak | — |
+
+**`PublicItemsQuery`** — dipakai `GET /public/repository/items`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `host` | `String` | ya | — |
+| `q` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
 - **`ItemRow`**: `id`, `item_type`, `title`, `authors`, `abstract_text`?, `keywords`?, `dc_metadata`, `thesis_id`?, `status`, `created_at`
 - **`FileRow`**: `id`, `item_id`, `chapter`, `file_key`, `access_level`, `embargo_until`?, `created_at`
+- **`PublicItem`**: `id`, `item_type`, `title`, `authors`, `abstract_text`?, `keywords`?, `created_at`
 
 ### A.5 Tabel dan kolom
 
@@ -259,17 +276,17 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `REPO_AUTHORS_INVALID` | — | Penulis wajib diisi, maksimal 300 karakter. | POST /repository/items |
-| `REPO_CHAPTER_INVALID` | — | Bab wajib diisi, maksimal 20 karakter. | POST /repository/items/{id}/files |
-| `REPO_EMBARGO_INVALID` | — | embargo_until harus di masa depan. | POST /repository/items/{id}/files |
-| `REPO_EMBARGO_REQUIRED` | — | Akses EMBARGOED wajib menyertakan embargo_until. | POST /repository/items/{id}/files |
-| `REPO_EMBARGO_UNEXPECTED` | — | embargo_until hanya untuk akses EMBARGOED. | POST /repository/items/{id}/files |
-| `REPO_FILE_INVALID` | — | file_key wajib diisi, maksimal 300 karakter. | POST /repository/items/{id}/files |
+| `REPO_AUTHORS_INVALID` | FR-PT-02 | Penulis wajib diisi, maksimal 300 karakter. | POST /repository/items |
+| `REPO_CHAPTER_INVALID` | FR-PT-02 | Bab wajib diisi, maksimal 20 karakter. | POST /repository/items/{id}/files |
+| `REPO_EMBARGO_INVALID` | FR-PT-02 | embargo_until harus di masa depan. | POST /repository/items/{id}/files |
+| `REPO_EMBARGO_REQUIRED` | FR-PT-02 | Akses EMBARGOED wajib menyertakan embargo_until. | POST /repository/items/{id}/files |
+| `REPO_EMBARGO_UNEXPECTED` | FR-PT-02 | embargo_until hanya untuk akses EMBARGOED. | POST /repository/items/{id}/files |
+| `REPO_FILE_INVALID` | FR-PT-02 | file_key wajib diisi, maksimal 300 karakter. | POST /repository/items/{id}/files |
 | `REPO_ITEM_NOT_FOUND` | — | Item repository tidak ditemukan pada ruang kerja ini. | POST /repository/items/{id}/status |
-| `REPO_OAI_VERB` | — | verb harus Identify atau ListRecords. | GET /public/repository/oai |
+| `REPO_OAI_VERB` | FR-PT-02 | verb harus Identify atau ListRecords. | GET /public/repository/oai |
 | `REPO_THESIS_INGESTED` | FR-PT-02 | Tugas akhir itu sudah masuk repository. | POST /repository/items; POST /repository/items/from-thesis/{thesis_id} |
 | `REPO_THESIS_NOT_FOUND` | — | Tugas akhir tidak ditemukan pada ruang kerja ini. | POST /repository/items; POST /repository/items/from-thesis/{thesis_id} |
-| `REPO_TITLE_INVALID` | — | Judul wajib diisi, maksimal 300 karakter. | POST /repository/items |
+| `REPO_TITLE_INVALID` | FR-PT-02 | Judul wajib diisi, maksimal 300 karakter. | POST /repository/items |
 
 ### A.8 Konfigurasi UI web generik
 

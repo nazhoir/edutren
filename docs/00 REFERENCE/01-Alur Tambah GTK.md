@@ -1,160 +1,170 @@
-# Alur Penambahan dan Penugasan GTK (Guru, Dosen, Ustadz, Instruktur, & Tenaga Kependidikan)
+# Alur Penambahan dan Penugasan GTK (Guru, Dosen, Ustadz, Instruktur, dan Tenaga Kependidikan)
 
-Dokumen ini menjadi acuan standar proses penambahan sumber daya manusia pendidik dan tenaga kependidikan (selanjutnya disebut GTK) pada platform Edutren, baik untuk skenario Yayasan Terkelola, Yayasan Mode Afiliasi, maupun Lembaga Mandiri.
+Dokumen ini adalah rujukan kebutuhan pemilik untuk penambahan sumber daya manusia pendidik dan tenaga kependidikan
+(GTK) di Edutren. Berlaku untuk dua bentuk ruang kerja K-67: **Yayasan** dengan lembaga `MANAGED` (lembaga di bawah
+Yayasan), dan **Lembaga mandiri** (`STANDALONE`). Mode "Afiliasi" tidak ada lagi (K-67).
 
----
+Tanda status:
+- **[AKTUAL]** terverifikasi di kode (nama tabel, kolom, route, dan layar ada di repositori).
+- **[BELUM]** belum diverifikasi ujung-ke-ujung; rujukan ke tugas penutup di §7.
 
-## 1. Prinsip Identitas Tunggal Berbasis NIK
-
-Setiap individu GTK disimpan sebagai satu **Profil Induk (`Person`)** berbasis Nomor Induk Kependudukan (NIK):
-- Saat Admin Yayasan atau Admin Lembaga memasukkan NIK, sistem memeriksa apakah NIK tersebut sudah tercatat di ruang kerja Yayasan/Lembaga terkait.
-- Jika NIK belum terdaftar, admin mengisi formulir biodata lengkap satu kali.
-- Jika NIK sudah terdaftar pada unit lain di bawah Yayasan yang sama (contoh: Guru mengajar di SMP dan ditugaskan juga di SMA atau Pondok Pesantren), admin cukup menarik profil induk yang sudah ada dan langsung menambahkan **Penugasan Baru** tanpa mengetik ulang biodata maupun riwayat pendidikan.
-
----
-
-## 2. Struktur Data Input GTK
-
-### A. Informasi Pribadi
-- Nama Lengkap (Wajib)
-- NIK 16 Digit (Wajib, tervalidasi format & keunikan)
-- Tempat Lahir (Wajib)
-- Tanggal Lahir (Wajib)
-- Jenis Kelamin (Wajib: Laki-laki / Perempuan)
-- Agama
-- Golongan Darah
-- Email (digunakan juga untuk undangan akun login Single Account)
-- Nomor HP / WhatsApp Aktif
-
-### B. Informasi Tempat Tinggal
-- Provinsi
-- Kabupaten / Kota
-- Kecamatan
-- Desa / Kelurahan
-- RT & RW
-- Alamat Lengkap
-- Kode Pos
-- Status Tempat Tinggal (Opsi: Milik Sendiri, Rumah Orang Tua, Rumah Saudara, Rumah Dinas/Asrama, Kontrak, Kos, Lainnya)
-
-### C. Informasi Keluarga & Status Perkawinan
-- Nama Ibu Kandung (Wajib untuk sinkronisasi regulasi Dapodik/EMIS/PDDIKTI)
-- Nama Ayah Kandung
-- Status Perkawinan (Opsi: Kawin, Belum Kawin, Duda/Janda)
-- Nama Pasangan (Muncul & wajib diisi jika memilih Kawin)
-- Jumlah Anak
-
-### D. Riwayat Pendidikan
-Minimal wajib menginput **2 jenjang pendidikan**: jenjang dasar (**SD/MI**) dan minimal satu **pendidikan terakhir**.
-- Jenjang Pendidikan (Opsi: SD/MI, SMP/MTs, SMA/MA/SMK, D1, D2, D3, D4/S1, S2, S3, Pendidikan Pesantren/Ma'had)
-- Nama Institusi Pendidikan & Jurusan/Program Studi
-- Tahun Masuk (Hanya wajib untuk tingkat perkuliahan D1 s/d S3)
-- Tahun Lulus (Wajib untuk semua jenjang)
-- Nomor Ijazah (Wajib untuk jenjang SLTA/Sederajat ke atas)
-- Upload File Scan Ijazah (Wajib untuk jenjang SD/MI dan jenjang SLTA ke atas)
+> Status implementasi (K-66, DITERAPKAN, F4.06): form bertahap `/employees/new`, API di bawah `/api/v1/employees`,
+> registri SK `hr_sk_documents`, penugasan `hr_position_assignments`, unit kerja `core_org_units`, dan portal pegawai.
 
 ---
 
-## 3. Data Penugasan & Tugas Utama
+## 1. Identitas Tunggal Berdasarkan NIK
 
-Bagian penugasan menyesuaikan dengan **Rumpun Lembaga** (Formal, Kepesantrenan/Diniyah, Non-Formal/Kursus, Perguruan Tinggi/Ma'had Aly) serta peran penginput.
+Setiap orang disimpan sebagai satu profil induk (`core_persons`) yang dikunci NIK [AKTUAL: `lookup-nik` di
+`org/mod.rs`, `persons/lookup-nik`]:
 
-### A. Detail Penugasan Kepegawaian
-- Tanggal Efektif Mulai Bertugas (TMT)
-- Fungsi / Jabatan Utama:
-  - **Pendidik**: Guru, Calon Guru, Ustadz/Pengajar Diniyah, Muhaffizh (Pembimbing Tahfidz), Instruktur/Tutor Kursus, Dosen/ Pengajar Ma'had Aly
-  - **Tenaga Kependidikan (Tendik)**: Staf Administrasi, Pengurus Asrama/Musyrif, Manajemen, Layanan Teknis
-- Status Kepegawaian / Penugasan:
-  - Guru / Dosen / Pegawai Tetap Yayasan (GTY/PTY)
-  - Guru / Dosen / Pegawai Tetap Lembaga (khusus Lembaga Mandiri)
-  - Guru / Pegawai Tidak Tetap (GTT/PTT / Honorer / Dosen Luar Biasa)
-  - Guru / Pegawai Diperbantukan (DPK)
-  - Guru / Pegawai Dipekerjakan
-- Data Surat Keputusan (SK) Penugasan:
-  - Nomor SK
-  - Tanggal SK
-  - Jenis SK (Opsi: SK Yayasan, SK Kepala Lembaga, SK PNS/ASN, SK Kemenag/Dinas, Lainnya)
-  - Upload File Scan SK (PDF/Gambar)
-
-### B. Detail Tugas Utama
-- Tempat Tugas: **Yayasan** atau **Lembaga** (jika memilih Lembaga pada akun Yayasan, muncul daftar unit lembaga di bawah naungan Yayasan)
-- Jenis Aktivitas (kondisional sesuai Fungsi/Jabatan):
-  - **Pembelajaran / Pengajaran** (muncul hanya ketika Fungsi/Jabatan termasuk kategori Pendidik)
-  - **Kependidikan / Manajerial & Dukungan** (muncul hanya ketika Fungsi/Jabatan termasuk kategori Tenaga Kependidikan)
-- Rincian Jenis Tugas:
-  - **Khusus Kependidikan**:
-    - Kepala Lembaga Pendidikan (Kepala Sekolah / Mudir / Pimpinan Pondok / Rektor / Ketua STAI / Direktur LKP)
-    - Kepala Tata Usaha (Yayasan / Lembaga)
-    - Bendahara (Yayasan / Lembaga)
-    - Musyrif / Pembina Asrama (khusus rumpun Pesantren)
-    - Petugas Poskestren / UKS
-    - Pustakawan
-    - Laboran
-    - Teknisi Workshop / Bengkel / IT
-    - Kasir Koperasi / Kantin
-    - Petugas Kebersihan
-    - Pengemudi
-    - Penjaga Sekolah / Kompleks
-    - Tenaga Keamanan (Satpam)
-    - Lainnya (muncul kolom teks agar admin dapat mengisi nama tugas secara manual)
-  - **Khusus Pembelajaran / Pengajaran (menyesuaikan preset jenis lembaga)**:
-    - *Sekolah Formal*: Guru Mapel, Guru Kelas, Guru BK, Guru Inklusi, Guru Pendamping, Guru BK-TIK
-    - *Pesantren & Diniyah*: Ustadz Pengampu Kitab/Madin, Muhaffizh/Pengampu Halaqah Tahfidz, Pembimbing Bahasa (Arab/Inggris)
-    - *Kursus & Non-Formal*: Instruktur Program, Tutor Paket Kesetaraan (PKBM), Asesor Kompetensi
-    - *Perguruan Tinggi & Ma'had Aly*: Dosen Pengampu Mata Kuliah, Dosen Pembimbing Akademik (PA), Dosen Pembimbing Tugas Akhir/Risalah
-- Data SK Tugas Utama (jika terpisah dari SK pengangkatan):
-  - Nomor SK Tugas, Tanggal SK, Jenis SK (SK Yayasan, SK Kepala Lembaga, SK PNS, dll.), dan Upload File SK.
+- Admin memasukkan NIK. Jika belum ada, admin mengisi biodata satu kali.
+- Jika NIK sudah ada di ruang kerja yang sama, admin menarik profil itu dan menambahkan penugasan baru tanpa mengetik
+  ulang biodata atau riwayat pendidikan.
 
 ---
 
-## 4. Variasi Alur Berdasarkan Peran & Mode Lembaga
+## 2. Data Input
 
-```mermaid
-flowchart TD
-    Start(["Mulai Tambah GTK"]) --> CekNIK{"Cek NIK di Profil Induk"}
-    CekNIK -- "Belum Ada" --> InputBiodata["Input Biodata, Keluarga, & Riwayat Pendidikan"]
-    CekNIK -- "Sudah Ada" --> TarikProfil["Gunakan Profil Induk yang Tersedia"]
-    
-    InputBiodata --> CekKonteks{"Siapa yang Menginput & Mode Lembaga?"}
-    TarikProfil --> CekKonteks
+### A. Informasi pribadi
+Nama lengkap, NIK 16 digit (wajib, divalidasi), tempat dan tanggal lahir, jenis kelamin, email (dipakai untuk undangan
+akun), nomor HP/WhatsApp. [AKTUAL: `birth_*`, `gender`, `phone`, `email` pada `POST /employees`]
 
-    CekKonteks -- "Admin Yayasan" --> YayasanSK["Input Penugasan, Tugas Utama, & Upload SK"]
-    YayasanSK --> Aktif(["Status GTK: Aktif & Undangan Akun Terkirim"])
+**Celah:** agama dan golongan darah tidak disimpan (tidak ada kolomnya di modul). Lihat §7.
 
-    CekKonteks -- "Admin Lembaga (Mode Terkelola Yayasan)" --> Ajukan["Input Usulan Fungsi, Jabatan, & Tugas Utama"]
-    Ajukan --> StatusPending["Status: Menunggu Persetujuan Yayasan"]
-    StatusPending --> ReviewYayasan{"Review Admin Yayasan"}
-    ReviewYayasan -- "Disetujui" --> TerbitSK["Admin Yayasan Input Nomor/Tanggal/File SK"]
-    TerbitSK --> Aktif
-    ReviewYayasan -- "Revisi / Ditolak" --> Perbaikan["Kembali ke Admin Lembaga dengan Catatan"]
-    Perbaikan --> Ajukan
+### B. Tempat tinggal
+Provinsi, kabupaten/kota, kecamatan, desa/kelurahan, RT/RW, alamat lengkap, kode pos, dan status tempat tinggal.
+**[BELUM]** — alamat juga tidak tersimpan pada modul pegawai; §7.
 
-    CekKonteks -- "Admin Lembaga (Mandiri / Mode Afiliasi)" --> MandiriSK["Admin Lembaga Input Penugasan & SK Lembaga Langsung"]
-    MandiriSK --> Aktif
-```
+### C. Keluarga dan status perkawinan
+Nama ibu kandung (wajib untuk pelaporan Dapodik/EMIS/PDDIKTI), nama ayah, status perkawinan, nama pasangan (wajib bila
+kawin), jumlah anak. [AKTUAL: `marital_status`, `spouse_name` pada `POST /employees`. Nama ibu, ayah, dan jumlah anak
+**[BELUM]** diverifikasi di kolom modul.]
 
-### Skenario 1: Input Langsung oleh Admin Yayasan
-1. Admin Yayasan mengisi Informasi Pribadi, Tempat Tinggal, Keluarga, Status Perkawinan, dan Riwayat Pendidikan (atau memilih dari NIK yang sudah ada).
-2. Admin Yayasan langsung mengisi **Penugasan**, memilih **Tempat Tugas** (di tingkat Yayasan atau salah satu Lembaga naungan), mengisi **Tugas Utama**, serta mengunggah **SK Penugasan & SK Tugas**.
-3. Begitu disimpan, penugasan GTK langsung berstatus **Aktif** pada unit tujuan tanpa tahapan antrean persetujuan.
+### D. Riwayat pendidikan
+Minimal dua jenjang: jenjang dasar (SD/MI) dan satu pendidikan terakhir. Setiap jenjang berisi institusi, jurusan
+atau program studi, tahun masuk (wajib untuk D1 sampai S3), tahun lulus, nomor ijazah (wajib untuk SLTA ke atas), dan
+berkas scan ijazah (wajib untuk SD/MI dan SLTA ke atas). [AKTUAL: `educations[]` dengan `level`, `year_in`,
+`year_out`, `diploma_number`, `diploma_key`; aturan minimal dua riwayat dan NIK 16 digit di `issue_employee`.]
 
-### Skenario 2: Input oleh Admin Lembaga (Terhubung ke Yayasan - Mode Terkelola)
-1. Admin Lembaga mengisi Informasi Pribadi, Tempat Tinggal, Keluarga, Status Perkawinan, dan Riwayat Pendidikan.
-2. Pada bagian kepegawaian, Admin Lembaga mengisi **Fungsi/Jabatan dan Tugas yang Diajukan kepada Yayasan** (tanpa mengisi Nomor SK Yayasan).
-3. Data tersimpan dengan status `PENDING_APPROVAL` dan mengirim notifikasi ke ruang kerja Admin Yayasan.
-4. Admin Yayasan memeriksa kelengkapan berkas (termasuk scan ijazah wajib SD & SLTA+). Jika disetujui, Admin Yayasan melengkapi Tanggal Efektif, Nomor SK, Tanggal SK, Jenis SK, serta mengunggah file SK.
-5. Status berubah menjadi **Aktif**, dan GTK resmi tercatat di Lembaga pengusul maupun direktori induk Yayasan.
+### E. Klasifikasi kepegawaian: lima atribut terpisah [AKTUAL]
+Klasifikasi tidak disimpan dalam satu kolom:
 
-### Skenario 3: Input oleh Admin Lembaga Mandiri atau Mode Afiliasi
-1. Berlaku untuk Lembaga yang berdiri sendiri tanpa Yayasan, atau Lembaga yang terhubung ke Yayasan dalam **Mode Afiliasi (Penghubung Saja)** di mana kebijakan kepegawaian didelegasikan penuh ke Lembaga.
-2. Admin Lembaga mengisi biodata lengkap, rincian Penugasan, Tugas Utama, serta langsung menginput SK Kepala Lembaga.
-3. Penugasan GTK langsung berstatus **Aktif** setelah disimpan oleh Admin Lembaga.
+| Atribut | Kolom | Nilai |
+|---|---|---|
+| Jenis pegawai | `employee_class` | `YAYASAN`, `SATUAN_PENDIDIKAN`, `PERGURUAN_TINGGI`, `LAINNYA` |
+| Kategori tenaga kerja | `workforce_category` | `PENDIDIK`, `TENAGA_KEPENDIDIKAN` |
+| Peran fungsional | `functional_role` | teks terkontrol, mis. `GURU_KELAS`, `KEPALA_SEKOLAH`, `PUSTAKAWAN` |
+| Status kepegawaian | `employment_status` | `GTY`, `PTY`, `GTT`, `PTT`, `DPK`, `DIPERKERJAKAN`, `PNS`, `PPPK`, `HONORER`, `KONTRAK`, `MAGANG`, `LAINNYA` |
+| Status hidup | `status` | `PENDING_SK`, `ACTIVE`, `INACTIVE`, `LEAVE`, `SUSPENDED`, `RETIRED`, `TERMINATED`, `DECEASED` |
+
+Kolom `gtk_type` (GURU/TENDIK) tetap wajib pada pendataan baru karena dipakai modul lain (warisan). Tempat tugas induk
+memakai `satminkal_type`, `satminkal_id`, dan `satminkal_name`. Penugasan lintas unit dicatat sebagai baris
+`hr_position_assignments` dengan `unit_type`, `unit_id`, dan `unit_label`.
 
 ---
 
-## 5. Integrasi dengan Ekosistem Modul HR & Governance (Ala Odoo)
+## 3. Penugasan dan Tugas Utama
 
-Alur penambahan GTK ini terpusat pada modul **Employees**, dan secara opsional terhubung langsung apabila Yayasan/Lembaga mengaktifkan modul pendamping berikut:
-- **Recruitment:** Kandidat pelamar yang dinyatakan *Diterima (Hired)* pada pipeline rekrutmen dapat dikonversi dalam 1 klik menjadi draf profil **Employees (GTK)** tanpa mengetik ulang biodata dan CV/ijazah yang sudah diunggah pelamar.
-- **Approvals:** Alur pengajuan jabatan/tugas dari Admin Lembaga ke Admin Yayasan (Skenario 2) dikelola melalui mesin persetujuan **Approvals** yang fleksibel (mendukung persetujuan berjenjang, misal Kepala Lembaga -> Kabid SDM Yayasan -> Ketua Yayasan).
-- **Sign:** Dokumen SK Yayasan atau Kontrak Kerja GTK tidak harus dicetak fisik terlebih dahulu; apabila modul **Sign** aktif, draf SK dapat langsung dikirim untuk ditandatangani secara elektronik oleh Ketua Yayasan dan GTK terkait lengkap dengan hash keaslian dan QR Code.
-- **Time Off, Appraisals, & Payroll:** Begitu status GTK **Aktif**, profil otomatis siap menerima alokasi kuota cuti (**Time Off**), jadwal evaluasi kinerja/supervisi (**Appraisals**), serta struktur gaji dan tarif mengajar (**Payroll**).
+### A. Penugasan [AKTUAL]
+Penugasan di `hr_position_assignments` dengan `assignment_kind` (`UTAMA`, `TAMBAHAN`, `RANGKAP`, `SEMENTARA`), unit
+tujuan, tanggal keputusan, TMT, dan snapshot `workforce_category` dan `employment_status`. Siklusnya `PLANNED → ACTIVE
+→ ENDED`. Route: `POST` dan `PATCH /employees/{id}/assignments`.
+
+Fungsi atau jabatan utama disesuaikan dengan kategori:
+- **Pendidik**: guru, calon guru, ustadz/pengajar diniyah, muhaffizh, instruktur atau tutor kursus, dosen atau pengajar
+  ma'had aly.
+- **Tenaga kependidikan**: staf administrasi, musyrif, manajemen, layanan teknis.
+
+### B. Registri SK [AKTUAL]
+Satu registri `hr_sk_documents`, dengan:
+- `purpose`: `APPOINTMENT`, `TERMINATION`, `PROMOTION` (keputusan kepegawaian), serta `ASSIGNMENT`, `TRANSFER`,
+  `OTHER` (penugasan operasional).
+- `decree_kind`: `SK_YAYASAN`, `SK_LEMBAGA`, `SK_PNS`, `SK_KEMENAG`, `SK_DINAS`, `SK_PT`, `LAINNYA`.
+- `issuer_type` (`FOUNDATION`, `INSTITUTION`, `EXTERNAL`) dan `issuer_name`. Penerbit eksternal wajib menyebut nama.
+- Nomor, tanggal SK, TMT, tanggal berakhir (opsional), dan judul.
+- Berkas: unggahan data URL dengan batas ukuran, atau tautan ke dokumen sistem. [BELUM] penyimpanan berkas terpusat
+  (lihat `infrastructure.md`, F1.06).
+- Status `DRAFT → ISSUED → REVOKED` atau `SUPERSEDED`. SK yang sudah terbit tidak diubah; koreksi dilakukan dengan
+  SK pengganti (`supersedes_id`).
+- Persetujuan per tujuan: `APPOINTMENT`, `TERMINATION`, dan `PROMOTION` pada lembaga `MANAGED` melewati tahap
+  `SK_REVIEW`; `ASSIGNMENT`, `TRANSFER`, dan `OTHER` diterbitkan langsung oleh pemegang `HR_WRITE`.
+- Penerbitan sistem belum menandatangani dokumen di modul `sign`. [BELUM] (F4.08).
+
+### C. Tugas utama [AKTUAL sebagian]
+- Tempat tugas: Yayasan, atau salah satu lembaga di bawahnya.
+- Jenis aktivitas mengikuti kategori: pembelajaran (untuk pendidik) atau kependidikan (untuk tenaga kependidikan).
+- Contoh tugas kependidikan: kepala lembaga, kepala tata usaha, bendahara, musyrif, petugas UKS, pustakawan, laboran,
+  teknisi, kasir koperasi, kebersihan, pengemudi, satpam, dan lainnya (kolom teks bebas).
+- Contoh tugas pembelajaran sesuai jenis lembaga: guru mapel, guru kelas, guru BK; ustadz pengampu kitab; instruktur
+  program; dosen pengampu mata kuliah dan dosen pembimbing akademik. Daftar lengkap belum diverifikasi terhadap seed.
+- Data SK tugas utama (bila terpisah dari SK pengangkatan): nomor, tanggal, jenis, dan berkas.
+
+---
+
+## 4. Alur Menurut Peran dan Mode
+
+### Skenario 1: Admin Yayasan
+1. Mengisi biodata, keluarga, riwayat pendidikan (atau menarik profil NIK yang sudah ada).
+2. Mengisi penugasan (tempat tugas di Yayasan atau salah satu lembaga) dan tugas utama, serta mengunggah SK.
+3. Setelah disimpan, penugasan langsung berstatus aktif pada unit tujuan. [AKTUAL untuk penugasan oleh `HR_WRITE`;
+   aturan tahap persetujuan per tujuan di §3B.]
+
+### Skenario 2: Admin Lembaga pada lembaga `MANAGED`
+1. Mengisi biodata dan riwayat pendidikan, lalu fungsi dan tugas yang diajukan kepada Yayasan.
+2. Pegawai dicatat dengan status `PENDING_SK`. [AKTUAL: `PENDING_SK` pada kode]
+3. SK `APPOINTMENT` diajukan lewat `SK_REVIEW`. SK penugasan (`ASSIGNMENT`, `TRANSFER`, `OTHER`) terbit langsung.
+4. Admin Yayasan memeriksa berkas, termasuk scan ijazah wajib (SD/MI dan SLTA ke atas), lalu menerbitkan SK. Status
+   menjadi aktif. [BELUM] notifikasi ke Admin Yayasan saat pengajuan.
+
+### Skenario 3: Admin Lembaga `STANDALONE`
+1. Lembaga berdiri sendiri tanpa Yayasan. Admin lembaga mengisi biodata dan penugasan, dan mencatat SK kepala lembaga
+   langsung.
+2. Penugasan aktif setelah disimpan.
+
+---
+
+## 5. Keterkaitan dengan Modul Lain
+
+- **Recruitment**: konversi pelamar yang diterima menjadi draf pegawai. [BELUM] belum ada aksi "Jadikan GTK" di
+  `apps/web/src/lib/app/actions.ts`; uji TC-HR-01 belum diotomasi (F4.06).
+- **Approvals**: persetujuan berjenjang untuk pengajuan Skenario 2 melalui modul `approvals` (K-66 dan F4.08).
+- **Sign**: draf SK dapat ditandatangani elektronik dengan segel dan QR. [BELUM] (F4.08).
+- **Time Off, Appraisals, Payroll**: modul ini mengambil data pegawai dari `employees`. Keterkaitan ini dibatasi oleh
+  FK lintas modul (`time_off` → `employees`) yang sedang dipindah ke referensi lunak (F3.01).
+
+---
+
+## 6. Pemetaan ke Implementasi
+
+| Langkah | Layar | API |
+|---|---|---|
+| Cek NIK | `/employees/new` | `GET /persons/lookup-nik?nik=`, `GET /employees?q=` |
+| Biodata dan keluarga | `/employees/new` | `POST /employees` |
+| Lima atribut klasifikasi | `/employees/new` | kolom di §2E |
+| Penempatan | `/employees/new` | `satminkal_*`; unit dari `GET /org-units` |
+| Riwayat pendidikan | `/employees/new` | `educations[]` |
+| Penugasan | tab **Penugasan** di `/employees/[id]` | `POST` dan `PATCH /employees/{id}/assignments` |
+| SK | tab **SK** di `/employees/[id]` | `POST` dan `PATCH /employees/{id}/sk`, `/sk/{sk_id}/issue`, `/revoke`, `/supersede`, `/file` |
+| Ubah status dan riwayat | tombol **Ubah status** | `POST /employees/{id}/status`, `GET /employees/{id}/history` |
+| Impor massal | `/modules/employees/employees/import` | `POST /employees/import?dry_run=` |
+| Laporan | ringkasan daftar | `GET /employees/summary`, `/reports/expiring-sk`, `/reports/unverified`, `/export` |
+
+**Batas jabatan.** Master jabatan (`hr_positions`) hanya memuat jabatan struktural, fungsional, dan tugas tambahan.
+Wali kelas atau musyrif dicatat di penempatan rombel (`edu_study_groups.homeroom_employee_id`). Jabatan mengajar dicatat
+di `edu_teaching_assignments`, dan penjadwalan mapel di `edu_schedules`. Keduanya tidak masuk `hr_positions`.
+
+---
+
+## 7. Celah dan Tugas Penutup
+
+| Celah | Tugas |
+|---|---|
+| Alamat, agama, dan golongan darah belum disimpan | F4.06 |
+| Nama ibu, nama ayah, dan jumlah anak belum diverifikasi di kolom modul | F4.06 |
+| Konversi dari Recruitment belum ditemukan di UI | F4.06 |
+| Notifikasi ke Admin Yayasan belum diverifikasi | F4.12 |
+| Penandatanganan SK lewat `sign` belum terhubung | F4.08 |
+| Portal pegawai baru berupa API | F5.03 |
+| Laporan belum dipecah per hierarki unit | F4.10 |
+| Berkas SK belum disimpan di penyimpanan terpusat | F1.06 |

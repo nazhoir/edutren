@@ -82,7 +82,7 @@ Predikat (target), Catatan supervisi (ringkas), Status; aksi Lihat/Nilai. Kondis
 | A-02 | Beri penilaian | `HrWrite` | `POST /appraisals/records` (alias `POST /appraisals`) | Ada |
 | A-03 | Lihat/tambah siklus | `HrRead` / `HrWrite` | `GET /appraisals/cycles`, `POST /appraisals/cycles` | Ada (API) |
 | A-04 | Ubah penilaian (sebelum final) | `HrWrite` | target `PATCH /appraisals/records/{id}` | Belum |
-| A-05 | Finalkan / tutup siklus | `HrWrite` | target `POST /appraisals/cycles/{id}/close` | Belum |
+| A-05 | Finalkan / tutup siklus | `HrWrite` | target, belum ada di kode: `POST /appraisals/cycles/{id}/close` | Belum |
 | A-06 | Portal pegawai: hasil penilaian sendiri | `PortalSelf` | `GET /portal/appraisals/records` | API Ada |
 
 ## 8. Operasi Massal
@@ -159,15 +159,22 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/appraisals` | `list_appraisals` | staff | HrRead | — | daftar `AppraisalRow` | — | — |
+| GET | `/appraisals` | `list_appraisals` | staff | HrRead | KeysetQuery | halaman `AppraisalRow` | — | — |
 | POST | `/appraisals` | `create_appraisal` | staff | HrWrite | AppraisalRequest | `AppraisalRow` | gateway | — |
 | GET | `/appraisals/cycles` | `list_cycles` | staff | HrRead | — | daftar `CycleRow` | — | — |
 | POST | `/appraisals/cycles` | `create_cycle` | staff | HrWrite | CycleRequest | `CycleRow` | gateway | — |
-| GET | `/appraisals/records` | `list_appraisals` | staff | HrRead | — | daftar `AppraisalRow` | — | — |
+| GET | `/appraisals/records` | `list_appraisals` | staff | HrRead | KeysetQuery | halaman `AppraisalRow` | — | — |
 | POST | `/appraisals/records` | `create_appraisal` | staff | HrWrite | AppraisalRequest | `AppraisalRow` | gateway | — |
 | GET | `/portal/appraisals/records` | `portal_records` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /appraisals`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`AppraisalRequest`** — dipakai `POST /appraisals`
 

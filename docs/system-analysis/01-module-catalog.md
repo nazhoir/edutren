@@ -90,7 +90,7 @@ Catatan jumlah: 18 Existing + 16 Partial = 34 ✓.
 |---|---|---|---|---|
 | Buat tagihan | FINANCE (rekomendasi; **kode: tanpa guard**) | siswa ada di scope | insert `mod_invoices` + item di `mod_invoice_ledgers`; nomor dari `SequenceNumberEngine` | — → `UNPAID` [F: CHECK `UNPAID/PARTIAL/PAID`] |
 | Bayar (CASH/VA/QRIS/WALLET) | FINANCE (rekomendasi; **kode: tanpa guard**) | sisa tagihan > 0, jumlah ≤ sisa | update `paid_minor`, `status`, `channel`; audit `PAYMENT_RECORDED` | `UNPAID/PARTIAL` → `PARTIAL` atau `PAID`. **Issue**: baca-lalu-tulis tanpa kunci (lost update) dan tanpa riwayat pembayaran (C-06) |
-| Auto-debit dari dompet | via `wallet` (`FINANCE_WRITE`, mandat aktif `mod_wallet_mandates`) | saldo cukup, dalam batas periode mandat | satu transaksi: debit wallet + `mod_invoice_payments` + `paid_minor` | — (C-06, T-042) |
+| Auto-debit dari dompet | via `wallet` (`FINANCE_WRITE`, mandat aktif `mod_wallet_mandates`) | saldo cukup, dalam batas periode mandat | satu transaksi: debit wallet + `mod_invoice_payments` + `paid_minor` | — (C-06 sebagian, tugas F4.07) |
 
 Notifikasi kepada wali setelah pembayaran: **Missing** (tidak ada notification service).
 
@@ -134,7 +134,7 @@ Catatan: UI memberi opsi kategori yang sama, tetapi konfigurasi UI memuat `categ
 | Setujui / tolak | via `approvals` (request dibuat **tanpa kategori**, sehingga peran approver tidak diperiksa; pengaju dapat menyetujui sendiri) | approval `PENDING` | update `mod_approval_requests` | approval `PENDING` → `APPROVED/REJECTED`. **Status klaim tidak ikut berubah** (C-03) |
 | Bayar | siapa pun di scope (**kode: tanpa guard**) | approval `APPROVED` (dibaca dari tabel approval) | `status = 'PAID'`; audit `CLAIM_PAID`; tanpa jurnal dan tanpa catatan kas | `PENDING` → `PAID` (status `APPROVED` tidak pernah ditulis) |
 
-Catatan: `approval_id` menghubungkan klaim ke `approvals`. Status klaim hanya pernah `PENDING` lalu `PAID`; payroll menjumlahkan klaim berstatus `APPROVED`, sehingga reimburse selalu 0 (C-03, T-033). Deteksi nota ganda hanya memakai `receipt_key`; kolom hash dan nomor nota belum dipakai (BR-FIN-04).
+Catatan: `approval_id` menghubungkan klaim ke `approvals`. Status klaim hanya pernah `PENDING` lalu `PAID`; payroll menjumlahkan klaim berstatus `APPROVED`, sehingga reimburse selalu 0 (temuan H-11; belum diverifikasi ulang, tugas F4.06). Deteksi nota ganda hanya memakai `receipt_key`; kolom hash dan nomor nota belum dipakai (BR-FIN-04).
 
 ### 4. Wallet — `wallet`
 
@@ -182,7 +182,7 @@ Business rule: saldo tidak boleh negatif dan operasi harus atomik [F: `GUIDELINE
 | client_nonce | text | ya | idempotency perangkat [F] |
 | wallet_id / card_uid | UUID / text | kondisional | wajib bila WALLET_CARD [R] |
 
-**E. Aksi:** Buat penjualan (Kasir; **kode: tanpa guard**). Potong stok otomatis ke `inventory`: **sudah ada** dan atomik dengan debit dompet [F: `deduct_stock_tx`]. Batal/retur (void): **Missing**. Jurnal penjualan ke `accounting`: **Missing**. **Issue**: `price_minor` dikirim klien (inventory tidak punya kolom harga) (H-13, T-046).
+**E. Aksi:** Buat penjualan (izin `FinanceWrite` di `create_sale`; harga dari klien: H-13, belum diverifikasi ulang). Potong stok otomatis ke `inventory`: **sudah ada** dan atomik dengan debit dompet [F: `deduct_stock_tx`]. Batal/retur (void): **Missing** (H-13; belum diverifikasi ulang, tugas F4.07). Jurnal penjualan ke `accounting`: **Missing** (belum diverifikasi ulang). **Issue**: `price_minor` dikirim klien (inventory tidak punya kolom harga) (H-13, T-046).
 
 ### 6. Inventory — `inventory`
 
@@ -272,8 +272,8 @@ Catatan: `HR_ROLES` tidak terpanggil di `create_*` handler yang dibaca (lihat C-
 **E. Aksi**
 | Aksi | Siapa | Prasyarat | Perubahan | Status |
 |---|---|---|---|---|
-| Ajukan cuti | siapa pun di scope (**kode: tanpa guard dan tanpa pengikatan user↔pegawai**) | tidak bentrok dengan presensi, kuota cukup bila ada baris kuota | insert `mod_leave_requests` | — → `PENDING` [F: CHECK `PENDING/APPROVED/REJECTED`] |
-| Putuskan | siapa pun di scope (**kode: tanpa guard; keputusan sendiri, bukan engine approvals**) | status `PENDING` (dibaca di luar transaksi; `UPDATE` tanpa `AND status='PENDING'`) | potong `used_days` (bila `APPROVED`), buat `substitute_triggers`, isi presensi `LEAVE` | `PENDING` → `APPROVED/REJECTED`. Pegawai dapat memutuskan cutinya sendiri; keputusan ganda dapat memotong saldo dua kali (T-035) |
+| Ajukan cuti | izin `SelfService` (`create_request`); pengikatan user↔pegawai belum diverifikasi (H-12) | tidak bentrok dengan presensi, kuota cukup bila ada baris kuota | insert `mod_leave_requests` | — → `PENDING` [F: CHECK `PENDING/APPROVED/REJECTED`] |
+| Putuskan | izin `Approve` atau `HrWrite` (`decide`); larangan keputusan oleh pemohon belum diverifikasi | status `PENDING` (dibaca di luar transaksi; `UPDATE` tanpa `AND status='PENDING'`) | potong `used_days` (bila `APPROVED`), buat `substitute_triggers`, isi presensi `LEAVE` | `PENDING` → `APPROVED/REJECTED`. Pegawai dapat memutuskan cutinya sendiri; keputusan ganda dapat memotong saldo dua kali (temuan lama; belum diverifikasi ulang, tugas F4.06) |
 
 ### 11. Payroll — `payroll`
 
@@ -326,7 +326,7 @@ Form Keputusan: decision (APPROVED/REJECTED), note (wajib bila REJECTED [R]).
 | Ajukan | pengaju | entitas dalam status siap | insert request + step | — → PENDING |
 | Putuskan (`APPROVED`/`REJECTED`/`REVISE`) | peran sesuai langkah (`role_matches_step`) bila request punya kategori; **tanpa pemeriksaan peran bila tanpa kategori** | status `PENDING` (`FOR UPDATE`) | update status/`current_step`; audit `DECIDE` | `PENDING` → `PENDING` (langkah berikut) / `APPROVED` / `REJECTED` / `REVISION_REQUESTED` |
 | Kirim ulang (`resubmit`) | hanya pemohon | status `REVISION_REQUESTED` | reset ke langkah 1 | `REVISION_REQUESTED` → `PENDING` |
-| Batalkan | — | — | **Missing**: tidak ada endpoint; `CANCELLED` bukan nilai CHECK | T-034 |
+| Batalkan | — | — | **Missing**: tidak ada endpoint; `CANCELLED` bukan nilai CHECK (M-14, tugas F4.07) | — |
 
 Notifikasi ke approver dan pengaju: **Missing** (H-02).
 
@@ -470,7 +470,7 @@ Rincian field: **Perlu Klarifikasi** (tidak diinspeksi per handler).
 
 **D. Form Buku:** judul, ISBN, DDC, pengarang, jumlah eksemplar. Form Sirkulasi: anggota, eksemplar, tanggal pinjam/jatuh tempo.
 
-**E. Aksi:** Tambah buku/eksemplar, pinjam, kembali, hitung denda, cetak bebas pustaka. Denda: kolom DB `NUMERIC(12,2)` (tepat) tetapi DTO Rust memakai **f64** dan SELECT `::float8` (M-16, T-100).
+**E. Aksi:** Tambah buku/eksemplar, pinjam, kembali, hitung denda, cetak bebas pustaka. Denda: kolom DB `NUMERIC(12,2)` (tepat) tetapi DTO Rust memakai **f64** dan SELECT `::float8` (M-16; belum ditugaskan, lihat 05 §4.3).
 
 ### 24. Counseling (BK) — `counseling`
 

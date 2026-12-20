@@ -177,16 +177,23 @@ wakasek kurikulum — butuh pengganti.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/time_off` | `list_requests` | staff | HrRead | — | daftar `LeaveRow` | — | — |
+| GET | `/time_off` | `list_requests` | staff | HrRead | KeysetQuery | halaman `LeaveRow` | — | — |
 | POST | `/time_off` | `create_request` | staff | SelfService; identitas: owns_employee | LeaveRequest | `LeaveRow` | gateway | — |
-| GET | `/time_off/balances` | `list_balances` | staff | HrRead | — | daftar `BalanceRow` | — | — |
+| GET | `/time_off/balances` | `list_balances` | staff | HrRead | KeysetQuery | halaman `BalanceRow` | — | — |
 | POST | `/time_off/balances` | `create_balance` | staff | HrWrite | BalanceRequest | `BalanceRow` | gateway | — |
-| GET | `/time_off/requests` | `list_requests` | staff | HrRead | — | daftar `LeaveRow` | — | — |
+| GET | `/time_off/requests` | `list_requests` | staff | HrRead | KeysetQuery | halaman `LeaveRow` | — | — |
 | POST | `/time_off/requests` | `create_request` | staff | SelfService; identitas: owns_employee | LeaveRequest | `LeaveRow` | gateway | — |
 | POST | `/time_off/requests/{id}/decide` | `decide` | staff | Approve atau HrWrite; identitas: owns_employee | DecisionRequest | `LeaveRow` | domain + gateway | — |
-| GET | `/portal/time_off/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/time_off/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /time_off`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`LeaveRequest`** — dipakai `POST /time_off`
 

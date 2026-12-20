@@ -91,7 +91,7 @@ nama, ID gudang (UUID), jumlah; aksi Sesuaikan.
 | A-05 | Ubah/arsip barang & gudang | `FinanceWrite` | target `PATCH /inventory/items/{id}`, `PATCH /inventory/warehouses/{id}` | Belum |
 | A-08 | Tetapkan harga jual | `FinanceWrite` | `PATCH /inventory/items/{id}/price` | Ada (API) |
 | A-06 | Mutasi antar gudang | `FinanceWrite` | target `POST /inventory/transfers` | Belum |
-| A-07 | Kartu stok | `FinanceRead` | target `GET /inventory/items/{id}/movements` | Belum |
+| A-07 | Kartu stok | `FinanceRead` | target, belum ada di kode: `GET /inventory/items/{id}/movements` | Belum |
 
 ## 8. Operasi Massal
 
@@ -170,16 +170,23 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/inventory` | `list_items` | staff | FinanceRead + StoreManage | — | daftar `StockRow` | — | — |
+| GET | `/inventory` | `list_items` | staff | FinanceRead + StoreManage | KeysetQuery | halaman `StockRow` | — | — |
 | POST | `/inventory` | `create_item` | staff | FinanceWrite | ItemRequest | `StockRow` | gateway | — |
 | GET | `/inventory/warehouses` | `list_warehouses` | staff | FinanceRead + StoreManage | — | daftar `WarehouseRow` | — | — |
 | POST | `/inventory/warehouses` | `create_warehouse` | staff | FinanceWrite | WarehouseRequest | `WarehouseRow` | gateway | — |
-| GET | `/inventory/items` | `list_items` | staff | FinanceRead + StoreManage | — | daftar `StockRow` | — | — |
+| GET | `/inventory/items` | `list_items` | staff | FinanceRead + StoreManage | KeysetQuery | halaman `StockRow` | — | — |
 | POST | `/inventory/items` | `create_item` | staff | FinanceWrite | ItemRequest | `StockRow` | gateway | — |
 | POST | `/inventory/items/{id}/adjust` | `adjust` | staff | FinanceWrite | AdjustRequest | `StockRow` | gateway | — |
 | PATCH | `/inventory/items/{id}/price` | `set_price` | staff | FinanceWrite | PriceRequest | `StockRow` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /inventory`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`ItemRequest`** — dipakai `POST /inventory`
 

@@ -1,79 +1,93 @@
-# 01 — Struktur Folder: Aktual, Target, dan Urutan Perpindahan
+# 01 — Struktur Repositori: Aktual dan Perubahan yang Direncanakan
 
-Aturan utama: **struktur dipindah hanya oleh WP yang menyebutnya**, satu langkah per WP, dengan build hijau di setiap langkah. Tidak ada "rapikan semua folder" sekaligus.
+Aturan utama: **struktur hanya diubah oleh tugas yang menyebutnya**, satu langkah per tugas, dengan build hijau di setiap langkah. Tidak ada "rapikan semua folder" sekaligus. Bagian 1 menggambarkan isi repo yang **sudah ada** (diperiksa 2026-12-19); bagian 2 hanya memuat perubahan yang dijadwalkan tugas di `TASKS.md`.
 
-## 1. Pohon Target
+## 1. Struktur Aktual (2026-12-19)
 
 ```
-edutren/
-├── AGENTS.md                      pintu masuk AI agent (konteks + aturan sesi)
-├── CLAUDE.md                      mengimpor AGENTS.md
+edutren-platform/
+├── AGENTS.md  CLAUDE.md           pintu masuk sesi kerja (CLAUDE.md mengimpor AGENTS.md)
 ├── DESIGN.md  GLOSARIUM.md  GUIDELINE.md  README.md
-├── .gitignore                     [WP-0.1] .env, *.log, target/, node_modules/, dist/, tools/analysis/out/ …
-├── backend/
-│   ├── Cargo.toml                 workspace
+├── .github/workflows/             ci.yml (gerbang backend + web), whitelabel-mobile-factory.yml
+├── backend/                       Cargo workspace (edition 2024)
 │   ├── bins/
-│   │   ├── edutren-server/        gateway (control plane); main.rs hanya merakit router dan start
-│   │   └── edutren-agent/         [WP-4.2 BARU] helper root, API tetap lewat soket Unix
+│   │   ├── edutren-server/        gateway: perakitan router, installer.rs, seed, outbox, notifikasi
+│   │   ├── edutren-agent/         agen root, soket Unix, 7 operasi tetap
+│   │   └── edutren-license/       CLI verifikasi token lisensi
 │   ├── crates/
-│   │   ├── edutren-core/
-│   │   │   └── src/
-│   │   │       ├── auth/  org/  apps/  domains/  registry.rs  middleware.rs  idempotency.rs  db.rs   (ada)
-│   │   │       ├── permissions/   [WP-1.1] Permission, peta peran→izin, require_permission
-│   │   │       ├── outbox/        [WP-2.1] worker outbox
-│   │   │       ├── lifecycle/     [WP-3.4] operasi pasang/upgrade/copot, pratinjau
-│   │   │       ├── scheduler/     [WP-3.5]
-│   │   │       ├── notifications/ [WP-3.5]
-│   │   │       ├── migrate/       [WP-5.2] runner migrasi per modul
-│   │   │       ├── sharing/       [WP-7.1] Sharing Gateway
-│   │   │       └── mobile/        [WP-9.1] bootstrap
-│   │   ├── edutren-shared/        AppError, ApiResponse, engine (ada); Page/KeysetQuery [WP-2.4]; masking [WP-2.4]
-│   │   ├── edutren-module-sdk/    [WP-3.1 BARU] tipe manifest, port/event, verifikasi identitas gateway, harness uji
-│   │   ├── module-host/           biner sidecar per unit runtime (ada; disesuaikan WP-1.6, WP-4.2)
-│   │   └── modules/mod-<id>/      struktur standar (02-ENGINEERING-STANDARDS §2) + module.json [WP-3.1]
-│   │                              + migrations/ [WP-5.2]
-│   ├── services/                  sidecar perangkat (ada)
-│   ├── migrations/                migrasi INTI saja setelah WP-5.2 (sebelumnya: semua, tidak dipindah)
-│   └── tests/                     [WP-1.1 BARU] crate uji integrasi: authz_matrix, cross_tenant, money_flows
-├── frontend/
-│   ├── apps/web/  apps/fumadocs/  apps/mobile/   (ada)
-│   ├── packages/{api-client,schemas,i18n-terms,ui,config}  (ada)
-│   └── edutren/                   [WP-0.1] DIHAPUS setelah konfirmasi (sisa scaffold, bukan workspace)
-├── packaging/                     [WP-4.3 BARU]
-│   ├── debian/                    edutren, edutren-web, edutren-mod-<id>
-│   └── systemd/                   edutren.service, edutren-web.service, edutren-agent.service,
-│                                  edutren-module@.service, edutren-module@.socket
-├── infra/                         compose (dev/SaaS), Dockerfile, loadtest; install.ps1 = dev/demo
-├── tools/
-│   ├── analysis/                  alat audit (ada): inventory, fkscan, gen_inventory_md, gen_drawio, check_plan
-│   └── smoke/                     [WP-0.2 BARU] suite smoke yang dapat diulang
+│   │   ├── edutren-core/src/      auth/ org/ apps/ lifecycle/ migrate/ scheduler/ dan berkas tunggal:
+│   │   │                          middleware, permissions, rbac, tenant, db, domains, binding, sso, mfa,
+│   │   │                          service_accounts, sharing, archive, export, generic_crud, writable_columns,
+│   │   │                          module_* (catalog, host, artifacts, placement, trust, openapi), runner,
+│   │   │                          registry, outbox, notifications, numbering, license, readiness, mobile,
+│   │   │                          people, portal_self, org_units, foundation_basic, settings, write_audit
+│   │   ├── edutren-shared/src/    error, response, modules (ModuleCode, manifest), module_routes,
+│   │   │                          module_resolver, applicability, bundles, roles, approval, audit, money,
+│   │   │                          journal, numbering, pdf_qr, tabular, http_helpers
+│   │   ├── module-host/           biner sidecar per layanan modul (src/bin/edutren-mod-*.rs, 34 biner)
+│   │   └── modules/mod-*/         35 crate modul (36 ModuleCode), masing-masing dengan <kode>.module.json
+│   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
+│   │                              neofeeder-bridge
+│   ├── migrations/                migrasi inti sqlx (120 berkas, terakhir 20261210000093_k67_cleanup.sql)
+│   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB), license-contract/
+├── frontend/                      Bun workspace + Turborepo
+│   ├── apps/web/                  SvelteKit 5 (adapter-node)
+│   ├── apps/mobile/               Expo standalone (bun.lock sendiri, bukan anggota workspace)
+│   └── packages/                  api-client, schemas, i18n-terms, ui, config
+├── infra/
+│   ├── dev-*.sh                   lingkungan dev Podman: db, rust, web, gateway-unit, env-write, db-reset
+│   ├── bootstrap-linux.sh         persiapan host Linux
+│   ├── Dockerfile.backend  Dockerfile.web  docker-compose.selfhosted.yml   jalur Docker resmi (K-67)
+│   ├── docker-compose.dev.yml     PostgreSQL dev saja
+│   ├── Containerfile.rust-dev     image toolchain Rust dev
+│   ├── systemd/                   edutren-agent.service, edutren-module@.service, install-systemd.sh
+│   ├── postgres/                  init-rls-roles.sh, module-roles.sql
+│   ├── cloudflared/               tunnel akses publik dev
+│   ├── loadtest/                  k6 dan benchmark runtime
+│   ├── scripts/                   build-module-artifacts.sh
+│   └── license-contract-test.sh   uji kontrak terhadap edutren-console
+├── tools/analysis/                gerbang dan generator (lihat 02-ENGINEERING-STANDARDS §8)
 └── docs/
-    ├── implementation-plan/       rencana ini
-    ├── system-analysis/           audit, rancangan, TASKS.md, specs/
-    ├── <UNIX>_<NAMA>.md           task file
-    └── 01-business … 07-deployment, 00 REFERENCE   konteks produk
+    ├── implementation-plan/       rencana F0–F7 (README, 00–03, TASKS, PROGRESS, DECISIONS)
+    ├── system-analysis/           analisis sistem, rancangan 08–11, specs/ (skema manifest)
+    ├── modules/                   spesifikasi per modul
+    ├── 00 REFERENCE/              rujukan kebutuhan pemilik
+    ├── 01-business … 07-deployment/   dokumen produk dan teknis
+    └── <UNIX>_<NAMA>.md           task file
 ```
 
-## 2. Perpindahan per WP
+Catatan realisasi yang sering ditanyakan:
 
-| WP | Perubahan struktur | Syarat aman |
+| Hal | Kondisi |
+|---|---|
+| SDK modul terpisah (`edutren-module-sdk`) | tidak ada; port berupa fungsi `pub` di crate pemilik dan `people::*` di inti |
+| Manifest modul | `<kode>.module.json` di tiap crate, dibangkitkan `tools/analysis/gen_module_manifests.py` |
+| SSO | penyedia OIDC di inti `edutren-core/src/sso.rs`, bukan crate modul (K-35) |
+| Unit systemd | di `infra/systemd/`; unit gateway dan web ditulis `installer.rs` |
+| Paket `.deb` | belum ada (F6.03) |
+| Migrasi modul | tidak dipindah fisik; migrasi inti lama dicatat `legacy` di `core_module_migrations` (K-32) |
+| Skema per modul | tabel modul di skema `m_<modul>` (D-09); ini perubahan database, bukan folder |
+
+## 2. Perubahan Struktur yang Direncanakan
+
+| Tugas | Perubahan | Syarat aman |
 |---|---|---|
-| WP-0.1 | `.gitignore` root; hapus log/`taste.tar`/`dist/` dari repo; `frontend/edutren/` dihapus **setelah konfirmasi pemilik** | cadangan sebelum hapus; `git init` |
-| WP-0.2 | `tools/smoke/`; workflow CI diperluas | — |
-| WP-1.1 | `edutren-core/src/permissions/`; `backend/tests/` (crate anggota workspace) | tambahkan ke `members` di `backend/Cargo.toml` |
-| WP-2.1 | `edutren-core/src/outbox/` | — |
-| WP-2.4 | `edutren-shared`: `Page`, `KeysetQuery`, `mask` | — |
-| WP-3.1 | `edutren-module-sdk`; `module.json` di setiap `crates/modules/mod-*` | konstanta lama tetap sebagai fallback |
-| WP-3.4/3.5 | `lifecycle/`, `scheduler/`, `notifications/` di `edutren-core` | — |
-| WP-4.2 | `bins/edutren-agent/`; `packaging/systemd/` | unit lama `installer.rs` tetap sampai WP-4.3 |
-| WP-4.3 | `packaging/debian/`; `installer.rs` menjadi pembungkus/ditinggalkan | pasang bersih di tiap distro |
-| WP-5.2 | `crates/modules/*/migrations/`; `edutren-core/src/migrate/` | migrasi lama **tidak dipindah fisik**; dicatat sebagai `legacy` di `core_module_migrations` |
-| WP-5.3 | tabel dipindah ke skema `m_<modul>` (database, bukan folder) | `search_path` kompatibel |
-| WP-6.2 | `crates/modules/mod-sso/` | — |
-| WP-7.1/7.3 | `edutren-core/src/sharing/`, `crates/modules/mod-federation/` | — |
+| F0.12 | repositori remote; CI berjalan di setiap push | tidak mendorong rahasia (`.gitignore` sudah menolak `.env`) |
+| F1.09 | langkah CI audit dependensi, pemindaian rahasia, SBOM | — |
+| F2.03, F2.04 | ekspor/impor arsip lembaga (kode di `edutren-core/src/archive.rs` atau modul baru di `edutren-core/src/`) | format arsip berversi (K-33) |
+| F3.05 | role DB per modul dipakai sidecar (`infra/postgres/module-roles.sql`) | gateway tetap jalan saat role belum dibuat |
+| F3.07 | pemasang node modul (subperintah biner atau skrip di `infra/`) | node lama tetap dilayani |
+| F6.01 | `installer.rs` mendapat `upgrade`, `rollback`, `uninstall` | uji pasang bersih di Ubuntu 24.04 dan Debian 13 |
+| F6.02 | image node modul dan sidecar; compose produksi menggantikan `docker-compose.selfhosted.yml` bila perlu | image lama tetap dapat dijalankan sampai rilis berikutnya |
+| F6.03 | folder `packaging/debian/` (paket `edutren`, `edutren-web`, `edutren-mod-<id>`) | paket dibangun di CI, ditandatangani |
+| F7.01 | workflow CI dipecah per gerbang; artefak rilis | gerbang lama tetap sampai pengganti hijau |
+| F7.03 | `CHANGELOG.md` di akar repo | — |
+
+Tugas lain tidak mengubah struktur folder. Bila sebuah tugas ternyata membutuhkan folder atau crate baru, perbarui tabel ini dalam pekerjaan yang sama.
 
 ## 3. Yang Tidak Boleh Dipindah
 
 - Berkas migrasi yang sudah ada (`backend/migrations/*.sql`).
-- Prefix API `/api/v1/<prefix>` yang sudah dipakai web/mobile, kecuali lewat deprecation dua versi (docs/05-development/git-workflow.md §4.3).
-- `apps/mobile` ke dalam workspace Bun (sengaja standalone).
+- Prefix API `/api/v1/<prefix>` yang sudah dipakai web/mobile, kecuali lewat deprecation dua versi (`docs/05-development/git-workflow.md`).
+- `frontend/apps/mobile` ke dalam workspace Bun (sengaja standalone).
+- URL `/verify` dan `/verify/[id]` (tercetak di QR dokumen, K-48).

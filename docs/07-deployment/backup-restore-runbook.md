@@ -1,4 +1,4 @@
-# Runbook — pencadangan, pemulihan, dan rotasi rahasia (T-126)
+# Runbook — pencadangan, pemulihan, dan rotasi rahasia (F6.04)
 
 Berlaku untuk pemasangan Linux (systemd) dengan PostgreSQL 17 native. Semua
 perintah dijalankan di server; jalur contoh memakai `/var/backups/edutren`.
@@ -7,7 +7,7 @@ perintah dijalankan di server; jalur contoh memakai `/var/backups/edutren`.
 
 ```bash
 # 1. Dump logis seluruh database (format custom, bisa dipulihkan selektif).
-sudo -u postgres pg_dump -Fc -d edutren_dev -f /var/backups/edutren/$(date +%F).dump
+sudo -u postgres pg_dump -Fc -d <nama-basis-data> -f /var/backups/edutren/$(date +%F).dump
 
 # 2. Enkripsi sebelum keluar dari server (jangan simpan dump polos di bucket).
 age -r <kunci-publik-operasi> /var/backups/edutren/$(date +%F).dump \
@@ -16,7 +16,9 @@ age -r <kunci-publik-operasi> /var/backups/edutren/$(date +%F).dump \
 # 3. Salin ke lokasi terpisah (bucket/S3 lain region) dan hapus lokal > 7 hari.
 ```
 
-- **Berkas pengguna** (`LOCAL_STORAGE_DIR`, mis. `/var/lib/edutren/storage`) wajib dicerminkan ke lokasi terpisah: dump DB tidak memuat berkas hukum/nota.
+- **Berkas privat** (F1.06): KTP, KK, ijazah, SK, nota, dan lampiran pelamar disimpan di `EDUTREN_PRIVATE_STORAGE_DIR` (bawaan `/var/lib/edutren/private`), bukan di basis data. Dump DB hanya memuat metadata (`core_private_files`), jadi direktori ini wajib ikut dicadangkan pada jadwal yang sama dan dienkripsi:
+  `tar -C /var/lib/edutren -cf - private | age -r <kunci-publik-operasi> > /var/backups/edutren/$(date +%F)-private.tar.age`.
+  Saat pemulihan, kembalikan direktori dengan pemilik pengguna layanan dan mode `0700`. Lihat `kebijakan-data-pribadi.md`. `LOCAL_STORAGE_DIR` di `backend/.env.example` tidak dibaca kode.
 - Kunci enkripsi **tidak** disimpan di server yang sama dengan dump.
 - Simpan juga `SELECT version()` dan daftar migrasi (`SELECT version FROM _sqlx_migrations ORDER BY version`) bersama dump agar versi skema terbaca tanpa memulihkan.
 
@@ -35,7 +37,7 @@ diuji pada 2026-12-16 di cluster dev (PostgreSQL 17, container `edutren-db`).
 
 ```bash
 # 1. Dump sumber.
-pg_dump -U edutren -d edutren_dev -Fc -f /tmp/edutren.dump
+pg_dump -U edutren -d <nama-basis-data> -Fc -f /tmp/edutren.dump
 
 # 2. Siapkan database kosong.
 psql -U edutren -d postgres -c "DROP DATABASE IF EXISTS edutren_restore_test"
@@ -60,7 +62,7 @@ psql -U edutren -d postgres -c "DROP DATABASE edutren_restore_test"
 rm -f /tmp/edutren.dump
 ```
 
-Hasil uji 2026-12-16 (dump `edutren_dev`, 1,0 MB):
+Hasil uji 2026-12-16 (dump basis data dev, 1,0 MB):
 
 | Pemeriksaan | Sumber | Hasil pulih |
 |---|---|---|
@@ -72,12 +74,12 @@ Hasil uji 2026-12-16 (dump `edutren_dev`, 1,0 MB):
 | `SELECT count(*) FROM mod_employees` sebagai `edutren_app` (tanpa konteks) | — | 0 |
 > Sejak migrasi `20261210000079`/`20261210000080` seluruh tabel modul (210 tabel) berada di 36 skema `m_<modul>`; `public` hanya menyimpan tabel inti `core_*` + `_sqlx_migrations`. Hitung tabel/policy lintas skema seperti langkah 4; `pg_dump -d` tetap mencakup semua skema, dan `pg_dump -n m_<modul>` dapat dipakai untuk mencadangkan satu modul.
 
-Kriteria T-126 ("restore dari cadangan terbaru berhasil pada lingkungan uji dan
+Kriteria F6.04 ("restore dari cadangan terbaru berhasil pada lingkungan uji dan
 terdokumentasi") terpenuhi oleh langkah 1–6 di atas. Setelah memulihkan ke
 produksi, jalankan `APP_MODE=migrate cargo run --bin edutren-server` hanya bila
 dump berasal dari versi skema yang lebih lama.
 
-### 2a. Cadangan dan pemulihan satu modul (T-227)
+### 2a. Cadangan dan pemulihan satu modul (F6.04)
 
 Setiap modul memiliki skema sendiri `m_<modul>` (migrasi `20261210000079`/
 `20261210000080`), sehingga satu modul dapat dicadangkan dan dipulihkan tanpa
@@ -86,7 +88,7 @@ menyentuh modul lain. Diuji 2026-12-16 pada cluster dev dengan modul `appraisals
 
 ```bash
 # Cadangkan satu modul (skema + tabel + data + policy + ACL tabel).
-pg_dump -U edutren -d edutren_dev -Fc -n m_<modul> -f /tmp/m_<modul>.dump
+pg_dump -U edutren -d <nama-basis-data> -Fc -n m_<modul> -f /tmp/m_<modul>.dump
 
 # Pulihkan ke database yang sudah memiliki inti + migrasi skema (mis. hasil
 # langkah 1–6 atau instalasi baru yang menjalankan migrasi). Di database itu
@@ -104,11 +106,11 @@ migrasi 000080). Verifikasi setelah pulih: jumlah tabel/data sama dengan sumber,
 `relrowsecurity` dan `relforcerowsecurity` benar, policy `pg_policies` lengkap,
 serta hak `edutren_app`/`edutren_mod_<modul>` pada tabel benar.
 
-Role sidecar per modul (T-227/T-290 B) dibuat idempoten oleh
+Role sidecar per modul (F3.05) dibuat idempoten oleh
 `infra/postgres/module-roles.sql` (jalankan sebagai superuser setelah migrasi):
 
 ```bash
-psql -U edutren -d edutren_dev -v ON_ERROR_STOP=1 -f infra/postgres/module-roles.sql
+psql -U edutren -d <nama-basis-data> -v ON_ERROR_STOP=1 -f infra/postgres/module-roles.sql
 ```
 
 Skrip membuat `edutren_mod_<modul>` (LOGIN, NOINHERIT, NOBYPASSRLS, tanpa kata
@@ -117,10 +119,10 @@ skema itu (+ default privileges). Hak role lain/core tidak diberikan: uji
 `SET ROLE edutren_mod_cbt` berhasil membaca `m_cbt.cbt_exams` (0 baris karena
 RLS tanpa konteks tenant) dan ditolak `permission denied for schema m_invoicing`
 serta `m_cbt` tidak punya hak pada `public.core_users`. Autentikasi `peer`
-(`pg_hba.conf`/`pg_ident.conf`, soket Unix) tetap menunggu host Linux (T-290 B);
+(`pg_hba.conf`/`pg_ident.conf`, soket Unix) tetap menunggu host Linux (F3.05);
 di dev uji memakai `SET ROLE`.
 
-## 3. Ganti peran DB tanpa downtime panjang (T-020)
+## 3. Ganti peran DB tanpa downtime panjang (F1.04)
 
 Skema memakai `edutren_app` (non-owner, RLS `FORCE`) dan peran migrasi terpisah.
 Bila instalasi lama masih memakai satu peran owner untuk aplikasi:

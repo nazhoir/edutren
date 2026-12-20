@@ -15,7 +15,7 @@ Catatan umum:
 
 1. **Aktor**: operator instalasi (pertama kali), lalu admin yayasan/lembaga.
 2. **Trigger**: instance baru dijalankan (`/setup`), atau pengguna baru mendaftar workspace (`/onboarding`).
-3. **Input**: data instance, mode organisasi (`STANDALONE` / `MANAGED` / `AFFILIATED`), nama lembaga, rumpun pendidikan, akun admin.
+3. **Input**: data instance, mode organisasi (`STANDALONE` / `MANAGED`, K-67), nama lembaga, rumpun pendidikan, akun admin.
 4. **Tahapan**: `GET /setup/status` → `POST /setup` (akun superadmin instance) → `POST /auth/activate` (aktivasi via token) → `POST /org/foundations` atau `POST /org/institutions` → `POST /auth/switch-context` → pilih modul di `/apps?setup=1`.
 5. **Keputusan**: mode organisasi menentukan apakah lembaga berdiri sendiri, di bawah yayasan, atau berafiliasi. Lembaga `MANAGED` tidak dapat mengubah induk tanpa `respond_link`.
 6. **Persetujuan**: afiliasi dua arah (`invite_link` → `respond_link`) memerlukan respons pihak lain.
@@ -54,7 +54,7 @@ Catatan umum:
 9. **Notifikasi**: tidak ada. Pengguna perlu merefresh.
 10. **Kegagalan**: modul tidak dikenal → `MODULE_NOT_FOUND`. Dependensi gagal → transaksi batal. Restart server diperlukan untuk binary sidecar (`restart_server`) dan ditandai di UI [AKTUAL: `restartNeeded`].
 
-**Issue**: `module_guard` juga memanggil `install_module` saat request baca bila dependensi belum aktif (`middleware.rs:377+`). Pemasangan terjadi tanpa aksi admin dan tanpa audit eksplisit (H-04).
+**Status (H-04, tertutup)**: `module_guard` hanya memeriksa modul aktif dan peran (`middleware.rs:622`); pemasangan tidak terjadi saat request.
 
 ---
 
@@ -73,7 +73,7 @@ Diagram: halaman *Approval and Rejection Flow*.
    - Keputusan final menulis event keputusan ke `core_integration_outbox`; worker gateway (`edutren-core/src/outbox.rs`, klaim `FOR UPDATE SKIP LOCKED`, backoff, dead-letter) memanggil handler modul sumber: `expenses` (status klaim `APPROVED`/`REJECTED`), `employees` (SK terbit + status `ACTIVE`, atau `REJECTED_SK`), `time_off` (potong saldo/presensi). Idempoten karena handler hanya mengubah baris yang masih `PENDING`.
 5. **Keputusan**: (a) apakah request punya kategori? (b) apakah peran pemanggil sama dengan peran langkah? (c) apakah masih ada langkah berikut? (d) apakah pemanggil adalah pemohon? (ditolak).
 6. **Rejection/Revisi**: keputusan `REJECTED` mengakhiri request (tidak ada jalur kembali). Keputusan `REVISE` menghasilkan `REVISION_REQUESTED`; pemohon memanggil `resubmit` dan alur mulai lagi dari langkah 1 [AKTUAL: `decide`, `resubmit`].
-7. **Status** (CHECK constraint): `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUESTED`, `CANCELLED`. Pemohon dapat membatalkan lewat `POST /approvals/{id}/cancel` selama `PENDING`/`REVISION_REQUESTED` (T-034).
+7. **Status** (CHECK constraint): `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUESTED`, `CANCELLED`. Pemohon dapat membatalkan lewat `POST /approvals/{id}/cancel` selama `PENDING`/`REVISION_REQUESTED` (tugas F4.08; C-03 sebagian).
 8. **Output**: keputusan final + jejak step. Audit lewat `AuditRecorder`.
 9. **Notifikasi**: **Missing**. Approver tidak diberi tahu.
 10. **Kegagalan**: request bukan `PENDING` → `APPROVAL_NOT_PENDING` (termasuk setelah `CANCELLED`); bukan giliran peran → `APPROVAL_STEP_ORDER` (403); event outbox gagal → dicoba ulang dengan backoff, lalu `FAILED` (dead-letter) dan tetap tersimpan untuk diperiksa. Modul tanpa handler (mis. `letters`) dicatat di log lalu ditandai selesai.
@@ -134,12 +134,12 @@ Diagram: halaman *Approval and Rejection Flow*.
 3. **Input**: `student_id`, daftar item (`label`, `amount_minor > 0`); pembayaran: `channel` (`CASH`/`VA`/`QRIS`/`WALLET`), `amount_minor`, header `Idempotency-Key` (diwajibkan middleware pada `POST …/pay`).
 4. **Tahapan** [AKTUAL]: `create` memeriksa siswa di scope → satu transaksi: nomor dari `SequenceNumberEngine`, insert `mod_invoices` (total = jumlah item), insert item ke `mod_invoice_ledgers`, audit `INVOICE_CREATED` → `pay`/`record_payment`: satu transaksi, `SELECT … FOR UPDATE` invoice ber-scope, cek sisa, `INSERT mod_invoice_payments` (unik `(invoice_id, idempotency_key)`), `UPDATE paid_minor = paid_minor + $1, status, channel`, audit `PAYMENT_RECORDED`. VA/QRIS **tidak** memanggil gateway; hanya nilai `channel`.
 5. **Keputusan**: pembayaran melebihi sisa → `OVERPAYMENT`; sudah lunas → `ALREADY_PAID`; tagihan `VOID`/`CREDITED` → `INVOICE_NOT_PAYABLE`; key idempoten yang sama mengembalikan invoice tanpa menagih lagi. Single Invoice/split ledger (BR-FIN-02): **belum ada**.
-5a. **Catatan integritas**: baris tagihan dikunci `FOR UPDATE` sehingga pembayaran paralel berjumlah pas melunasi tanpa selisih (T-040); riwayat pembayaran tersimpan per baris di `mod_invoice_payments`.
+5a. **Catatan integritas**: baris tagihan dikunci `FOR UPDATE` sehingga pembayaran paralel berjumlah pas melunasi tanpa selisih (C-06 sebagian; tugas F4.07); riwayat pembayaran tersimpan per baris di `mod_invoice_payments`.
 6. **Approval** [AKTUAL]: pembatalan tagihan belum dibayar (`POST /invoicing/{id}/void`) dan credit note (`POST /invoicing/{id}/credit-notes`) membuat `mod_invoice_adjustments` berstatus `PENDING` dan permintaan approval kategori `INVOICE_ADJUSTMENT`. Efek hanya berlaku setelah disetujui (worker outbox → `apply_adjustment_decision`); credit note dengan `refund_wallet_id` mengembalikan dana lewat transaksi `REVERSAL`.
 7. **Status** (CHECK constraint): `UNPAID` → `PARTIAL` → `PAID`, plus `VOID` (dibatalkan) dan `CREDITED` (seluruh pembayaran dikreditkan).
 8. **Output**: invoice dengan `paid_minor`/`status` baru. Jurnal ke `accounting`: **tidak dibuat** [AKTUAL].
 9. **Notifikasi**: **Missing** (kwitansi/pengingat ke wali).
-10. **Kegagalan**: webhook gateway: **Missing**. Retry dengan `Idempotency-Key` sama mengembalikan hasil awal [AKTUAL: `core_idempotency_keys` + unik `mod_invoice_payments`]. `create`/`pay` mewajibkan `FinanceWrite`; wali hanya dapat `GET /portal/invoicing` untuk anaknya (`core_guardianships`) dan tidak dapat memanggil `pay`. Paginasi keyset daftar tagihan menyusul T-103 (WP-2.4).
+10. **Kegagalan**: webhook gateway: **Missing** (H-05; tugas F4.07). Retry dengan `Idempotency-Key` sama mengembalikan hasil awal [AKTUAL: `core_idempotency_keys` + unik `mod_invoice_payments`]. `create`/`pay` mewajibkan `FinanceWrite`; wali hanya dapat `GET /portal/invoicing` untuk anaknya (`core_guardianships`) dan tidak dapat memanggil `pay`. Paginasi keyset daftar tagihan menyusul T-103 (WP-2.4).
 
 ---
 
@@ -158,7 +158,7 @@ Diagram: halaman *Approval and Rejection Flow*.
 7. **Status** (CHECK constraint): dompet `ACTIVE`/`FROZEN`; penjualan tidak punya kolom status.
 8. **Output**: nomor penjualan, saldo baru, stok berkurang.
 9. **Notifikasi**: **Missing** (saldo menipis, top-up berhasil).
-10. **Kegagalan**: konflik nonce → `DUPLICATE_SALE` (409). Saldo tidak cukup/batas harian terlampaui → ditolak tanpa debit. Stok kurang → seluruh transaksi (termasuk debit dompet) dibatalkan. **Issue**: harga item dikirim klien (inventory tidak punya kolom harga); tidak ada void/refund (H-13, T-046).
+10. **Kegagalan**: konflik nonce → `DUPLICATE_SALE` (409). Saldo tidak cukup/batas harian terlampaui → ditolak tanpa debit. Stok kurang → seluruh transaksi (termasuk debit dompet) dibatalkan. **Issue** (H-13, belum diverifikasi ulang; tugas F4.07): harga item dikirim klien (inventory tidak punya kolom harga); tidak ada void/refund (H-13, T-046).
 
 ---
 
@@ -171,7 +171,7 @@ Diagram: halaman *Approval and Rejection Flow*.
 5. **Keputusan**: nota ganda (`DUPLICATE_RECEIPT`)? approval sudah `APPROVED`? klaim belum `PAID`?
 6. **Approval**: wajib, kategori `EXPENSE_CLAIM`, pemohon tidak dapat menyetujui sendiri (`SELF_APPROVAL_FORBIDDEN`).
 7. **Status** (CHECK constraint): `PENDING` → `APPROVED` → `PAID`, atau `PENDING` → `REJECTED`. Status klaim mengikuti keputusan approval lewat worker (idempoten; hanya baris `PENDING` yang berubah).
-8. **Output**: klaim `PAID`. Tidak ada catatan kas atau jurnal. Reimburse payroll (`REIMBURSED_IN_PAYROLL`) belum ada (T-033).
+8. **Output**: klaim `PAID`. Tidak ada catatan kas atau jurnal. Reimburse payroll (`REIMBURSED_IN_PAYROLL`) belum ada (tugas F4.06; H-11).
 9. **Notifikasi**: **Missing**.
 10. **Kegagalan**: `receipt_key` kosong → `CLAIM_INCOMPLETE`. Pembayaran ganda → `ALREADY_PAID` dan `Idempotency-Key` (wajib pada `POST …/expenses`). Bila worker outbox gagal, klaim tetap `PENDING` dan event masuk dead-letter setelah 5 percobaan.
 

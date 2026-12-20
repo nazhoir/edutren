@@ -91,7 +91,7 @@ Semua **Belum**.
 | A-04 | Validasi jurnal | `AcademicWrite` + token | `POST /industry/journals/{id}/validate` | Ada (API) |
 | A-05 | BKK: lihat/tambah | login / `AcademicWrite` | `GET /industry/bkk-jobs`, `POST /industry/bkk-jobs` | Ada (API) |
 | A-06 | Mulai/selesaikan PKL | `AcademicWrite` | target `POST /industry/placements/{id}/status` | Belum |
-| A-07 | Tutup lowongan | `AcademicWrite` | target `POST /industry/bkk-jobs/{id}/close` | Belum |
+| A-07 | Tutup lowongan | `AcademicWrite` | target, belum ada di kode: `POST /industry/bkk-jobs/{id}/close` | Belum |
 | A-08 | Portal siswa: penempatan PKL saya | `PortalSelf` | `GET /portal/industry/placements` | API Ada |
 
 ## 8. Operasi Massal
@@ -170,18 +170,25 @@ Notifikasi (target): pembimbing — jurnal menunggu validasi; siswa — jurnal d
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/industry/partners` | `list_partners` | staff | AcademicRead | — | daftar `PartnerRow` | — | — |
+| GET | `/industry/partners` | `list_partners` | staff | AcademicRead | KeysetQuery | halaman `PartnerRow` | — | — |
 | POST | `/industry/partners` | `create_partner` | staff | AcademicWrite | CreatePartnerRequest | `PartnerRow` | gateway | — |
-| GET | `/industry/placements` | `list_placements` | staff | AcademicRead | — | daftar `PlacementRow` | — | — |
+| GET | `/industry/placements` | `list_placements` | staff | AcademicRead | KeysetQuery | halaman `PlacementRow` | — | — |
 | POST | `/industry/placements` | `create_placement` | staff | AcademicWrite | CreatePlacementRequest | `PlacementRow` | gateway | — |
-| GET | `/industry/placements/{id}/journals` | `list_journals` | staff | AcademicRead | path:Uuid | daftar `JournalRow` | — | — |
+| GET | `/industry/placements/{id}/journals` | `list_journals` | staff | AcademicRead | KeysetQuery | halaman `JournalRow` | — | — |
 | POST | `/industry/placements/{id}/journals` | `create_journal` | staff | AcademicWrite | CreateJournalRequest | `JournalRow` | gateway | — |
 | POST | `/industry/journals/{id}/validate` | `validate_journal` | staff | AcademicWrite | ValidateJournalRequest | `JournalRow` | gateway | — |
-| GET | `/industry/bkk-jobs` | `list_jobs` | staff | AcademicRead | — | daftar `JobRow` | — | — |
+| GET | `/industry/bkk-jobs` | `list_jobs` | staff | AcademicRead | KeysetQuery | halaman `JobRow` | — | — |
 | POST | `/industry/bkk-jobs` | `create_job` | staff | AcademicWrite | CreateJobRequest | `JobRow` | gateway | — |
 | GET | `/portal/industry/placements` | `portal_placements` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /industry/partners`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreatePartnerRequest`** — dipakai `POST /industry/partners`
 
@@ -318,7 +325,7 @@ Unik: `UNIQUE (student_id, starts_on)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `IND_INVALID` | FR-EDU-11 | — | POST /industry/bkk-jobs; POST /industry/journals/{id}/validate; POST /industry/partners; POST /industry/placements; POST /industry/placements/{id}/journals |
+| `IND_INVALID` | FR-EDU-11 | Nama mitra wajib diisi, maksimal 120 karakter. | POST /industry/bkk-jobs; POST /industry/journals/{id}/validate; POST /industry/partners; POST /industry/placements; POST /industry/placements/{id}/journals |
 | `IND_JOURNAL_DUPLICATE` | FR-EDU-11 | Jurnal untuk tanggal itu sudah ada. | POST /industry/placements/{id}/journals |
 | `IND_JOURNAL_VALIDATION_REJECTED` | FR-EDU-11 | Token salah, jurnal tidak ditemukan, atau sudah divalidasi. | POST /industry/journals/{id}/validate |
 | `IND_PARTNER_DUPLICATE` | FR-EDU-11 | Nama mitra DU/DI sudah ada pada ruang kerja ini. | POST /industry/partners |

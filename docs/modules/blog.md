@@ -151,9 +151,9 @@ Tulis `ContentPublish` (ADMIN, HUMAS, PUBLISHER). Baca admin: login (target `Con
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/blog/categories` | `list_categories` | staff | ContentPublish | BlogQuery | daftar `CategoryRow` | — | — |
+| GET | `/blog/categories` | `list_categories` | staff | ContentPublish | BlogQuery | halaman `CategoryRow` | — | — |
 | POST | `/blog/categories` | `create_category` | staff | ContentPublish | CreateCategoryRequest | `CategoryRow` | gateway | — |
-| GET | `/blog/posts` | `list_posts` | staff | ContentPublish | PostQuery | daftar `PostRow` | — | — |
+| GET | `/blog/posts` | `list_posts` | staff | ContentPublish | PostQuery | halaman `PostRow` | — | — |
 | POST | `/blog/posts` | `create_post` | staff | ContentPublish | CreatePostRequest | `PostRow` | gateway | — |
 | POST | `/blog/posts/{id}/status` | `set_post_status` | staff | ContentPublish | StatusRequest | `PostRow` | gateway | — |
 
@@ -249,14 +249,14 @@ Unik: `UNIQUE (website_id, slug)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `WEB_BODY_INVALID` | — | Isi artikel wajib diisi. | POST /blog/posts |
+| `WEB_BODY_INVALID` | FR-WEB-01 | Isi artikel wajib diisi. | POST /blog/posts |
 | `WEB_CATEGORY_DUPLICATE` | FR-WEB-02 | Slug kategori sudah dipakai pada website ini. | POST /blog/categories |
 | `WEB_CATEGORY_NOT_FOUND` | — | Kategori tidak ditemukan pada ruang kerja ini. | POST /blog/posts |
-| `WEB_NAME_INVALID` | — | Nama kategori wajib diisi, maksimal 80 karakter. | POST /blog/categories |
+| `WEB_NAME_INVALID` | FR-WEB-01 | Nama kategori wajib diisi, maksimal 80 karakter. | POST /blog/categories |
 | `WEB_POST_DUPLICATE` | FR-WEB-02 | Slug artikel sudah dipakai pada website ini. | POST /blog/posts |
 | `WEB_POST_NOT_FOUND` | — | Artikel tidak ditemukan pada ruang kerja ini. | POST /blog/posts/{id}/status |
-| `WEB_SLUG_INVALID` | — | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /blog/categories; POST /blog/posts |
-| `WEB_TITLE_INVALID` | — | Judul artikel wajib diisi, maksimal 200 karakter. | POST /blog/posts |
+| `WEB_SLUG_INVALID` | FR-WEB-01 | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /blog/categories; POST /blog/posts |
+| `WEB_TITLE_INVALID` | FR-WEB-01 | Judul artikel wajib diisi, maksimal 200 karakter. | POST /blog/posts |
 | `WEB_WEBSITE_NOT_FOUND` | — | Website tidak ditemukan pada ruang kerja ini. | POST /blog/categories; POST /blog/posts |
 
 ### A.8 Konfigurasi UI web generik

@@ -1,11 +1,11 @@
 # Persona Pengguna (User Personas) - Edutren
 
-Dokumen ini mendefinisikan sembilan profil pengguna utama Edutren yang mencerminkan penggunaan ekosistem modul ERP bergaya Odoo dan vertikal pendidikan/kepesantrenan, baik melalui **Desktop Web Browser (Gratis)** maupun **Aplikasi Mobile Android & iOS (Berbayar / Custom Branding)**.
+Dokumen ini mendefinisikan sembilan profil pengguna utama Edutren yang mencerminkan penggunaan ekosistem modul ERP bergaya Odoo dan vertikal pendidikan/kepesantrenan, baik melalui **Desktop Web Browser (Gratis)** maupun **Aplikasi Mobile Android & iOS** (resmi gratis; *Custom Branding* berbayar).
 
 ---
 
 ## 1. H. Fauzan (52 Tahun) - Ketua / Sekretaris Umum Yayasan Terpadu
-- **Konteks:** Yayasan menaungi Pondok Pesantren, MTs, MA, dan Ma'had Aly; berlangganan *Custom Branding Mobile App* atas nama Yayasan.
+- **Konteks:** Yayasan menaungi Pondok Pesantren, MTs, MA, dan Ma'had Aly; membeli *Custom Branding Mobile App* (white-label, berbayar) atas nama Yayasan.
 - **Modul Utama:** `Approvals`, `Sign`, `Accounting` (Konsolidasi), `Employees`, `Appraisals`.
 - **Perangkat:** Smartphone iOS (aplikasi mobile berlogo Yayasan) & Laptop.
 - **Kebutuhan Utama:** Menyetujui permohonan anggaran/pengadaan di `Approvals` dan membubuhkan tanda tangan elektronik pada SK pengangkatan guru di `Sign` langsung dari ponsel tanpa menunggu tumpukan map kertas di meja kantor.

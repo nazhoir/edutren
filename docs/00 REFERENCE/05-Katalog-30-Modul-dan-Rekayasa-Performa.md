@@ -1,99 +1,127 @@
-# Katalog Definitif 34 Modul (On/Off) & Rekayasa Performa Tinggi
+# Katalog Modul dan Rekayasa Performa
 
-Dokumen ini memastikan seluruh fitur Edutren terbagi tegas ke dalam **34 modul murni dan independen** (dikelompokkan bersih berdasarkan jenis domainnya) yang pasti dapat diaktifkan maupun dinonaktifkan tanpa meninggalkan beban CPU/memori, didukung optimasi database PostgreSQL dan fondasi *reusable code* bebas duplikasi.
+Dokumen ini adalah rujukan kebutuhan pemilik untuk katalog modul pasang-lepas dan rekayasa performa. Setiap bagian
+menyatakan:
+- **Kondisi kode [AKTUAL]**: crate, manifest, mekanisme, dan tabel yang ada (diverifikasi 2026-12-19).
+- **Celah [TARGET]**: yang belum ada, dengan tugas F-ID yang menutupnya.
 
----
-
-## 1. Mekanisme Pasang-Lepas Modul Dua Lapis (*Dual-Layer Modularity*)
-
-Setiap modul dikemas sebagai crate Rust terpisah (`backend/crates/mod-*`) dan chunk antarmuka terpisah (*lazy-loaded route group*):
-
-1. **Lapis Kompilasi (*Cargo Feature Flags*):** Administrator *Self-Hosted* yang ingin membangun binary khusus super mungil dapat mematikan fitur crate yang tidak pernah dipakai (contoh: mematikan `mod-siakad` untuk instalasi khusus SD/SMP). Secara bawaan, rilis resmi mengaktifkan ke-30 crate dalam satu binary tunggal.
-2. **Lapis Runtime per Tenant (*Zero-Overhead Dormant State*):**
-   - Status aktif modul per `foundation_id` / `institution_id` disimpan di tabel `core_workspace_modules` dan di-cache pada memori L1 (`Moka` TinyLFU, waktu baca `< 100 ns`).
-   - **Saat Modul `OFF` (Nonaktif):**
-     - **0 Beban Memori & Bundle Client:** SvelteKit (`apps/web`) dan Expo (`apps/mobile`) memuat halaman modul menggunakan `dynamic import()`. Kode JS/UI modul yang nonaktif tidak pernah diunduh atau dieksekusi di perangkat pengguna.
-     - **0 Beban CPU Latar Belakang:** Penjadwal tugas berkala (*cron/worker*) hanya memindai ruang kerja yang menyalakan modul terkait.
-     - **0 Kebocoran Endpoint:** Middleware `ModuleGuard` langsung menolak panggilan `/api/v1/<modul>/*` sebelum menyentuh database.
-     - **Data Aman (*Non-Destructive*):** Menonaktifkan modul tidak menghapus data historis di database, sehingga aktivasi ulang berjalan instan.
+Katalog resmi ada di `crates/edutren-core/src/module_manifests.json` dan manifest per modul. Angka modul di
+`AGENTS.md` (36 kode modul) adalah rujukan yang berlaku; dokumen ini sebelumnya menyebut 34 dan 30, dan keduanya
+sudah tidak benar.
 
 ---
 
-## 2. Matriks Definitif 34 Modul Edutren (Dikelompokkan Berdasarkan Jenis)
+## 1. Pasang-Lepas Modul
 
-Seluruh modul berdiri di atas **`edutren-core`** (Auth, Users, Yayasan/Lembaga, Profil Induk NIK, Apps Manager) dan **`edutren-shared`** (pustaka bersama):
+### 1.1 Kondisi kode [AKTUAL]
+- **Lapis runtime per ruang kerja**: status aktif modul disimpan dan di-cache (`core_workspace_modules`, cache
+  memori). Penolakan endpoint dilakukan oleh guard modul sebelum akses data.
+- **Penempatan modul** (`core_module_placements`): driver `EMBEDDED`, `PROCESS`, `CONTAINER`, atau `REMOTE`.
+- **Paket `.pmod` bertanda tangan Ed25519** dapat dipasang dan dicopot tanpa restart oleh superadmin.
+- **Modul berdata hanya dapat dinonaktifkan**, tidak dicopot (K-67; F2.01).
+- **Prasyarat modul** diatur di manifest (`depends_on`). Penegakan prasyarat saat aktivasi: diverifikasi di
+  `module_guard` (lihat catatan H-04 di `01-module-catalog.md`).
 
-| No | Kode Modul | Crate Backend | Prasyarat Wajib (`depends_on`) | Jembatan Opsional (*Hooks* saat modul lain `ON`) |
-| :---: | :--- | :--- | :--- | :--- |
-| 1 | `invoicing` | `mod-invoicing` | `core` | `accounting` (jurnal piutang/kas), `wallet` (bayar tagihan & auto-debit saldo) |
-| 2 | `accounting` | `mod-accounting` | `invoicing` | ISAK 35/SAK EP, Konsolidasi Yayasan, RAPBS, & toggle SPJ BOS (ARKAS/ERKAM) |
-| 3 | `expenses` | `mod-expenses` | `employees` | `approvals` (validasi), `payroll` / `accounting` (pencairan) |
-| 4 | `wallet` | `mod-wallet` | `core` | **Dompet Cashless (Kartu RFID/QR & Sidik Jari), Tabungan/Simpanan, & Bayar Tagihan**; terhubung ke `pos`, `invoicing`, `library` (denda), `id_cards`, & `accounting` |
-| 5 | `pos` | `mod-pos` | `invoicing` | `inventory` (potong stok), `wallet` (bayar Cashless Kartu & Sidik Jari), `accounting` |
-| 6 | `inventory` | `mod-inventory` | `core` | `approvals` (permintaan barang), `accounting` (valuasi HPP) |
-| 7 | `assets` | `mod-assets` | `core` | `accounting` (penyusutan aset tetap), `approvals` (peminjaman) |
-| 8 | `employees` | `mod-employees` | `core` | `approvals` (usulan SK Yayasan), `sign` (TTD SK/Kontrak), `id_cards` (kartu GTK) |
-| 9 | `recruitment` | `mod-recruitment` | `employees` | `website` (tayang lowongan otomatis di halaman `/karir`) |
-| 10 | `time_off` | `mod-time-off` | `employees` | `attendance` (status cuti), `academic` (pemicu Guru Pengganti) |
-| 11 | `payroll` | `mod-payroll` | `employees`, `attendance`, `time_off` | `expenses` (reimburse), `accounting` (jurnal gaji & BPJS) |
-| 12 | `appraisals` | `mod-appraisals` | `employees` | `academic` (umpan balik evaluasi pengajar/dosen) |
-| 13 | `approvals` | `mod-approvals` | `core` | Dipakai bersama oleh SK GTK, Expenses, RAB, Aset, Kegiatan |
-| 14 | `sign` | `mod-sign` | `core` | **Murni Tanda Tangan Online (E-Sign PDF SHA-256 & QR)** untuk semua modul |
-| 15 | `letters` | `mod-letters` | `core` | Pembuat Surat Resmi, SK, & Perizinan; 1-klik kirim tanda tangan ke `sign` |
-| 16 | `id_cards` | `mod-id-cards` | `core` | **Universal ID Card Studio** (editor 2 sisi CR80/kustom, E-Card, siklus RFID/QR) terintegrasi ke `students`, `employees`, `wallet`, `library`, `cbt`, & `sign` |
-| 17 | `website` | `mod-website` | `core` | Menampilkan portal PPDB (`students`), Karir, Katalog Kursus, & `repository` |
-| 18 | `blog` | `mod-blog` | `website` | SEO *sitemap* & publikasi berita kegiatan |
-| 19 | `elearning` | `mod-elearning` | `core` | `teaching_modules` (tarik materi), `academic` (nilai tugas & remedial otomatis) |
-| 20 | `cbt` | `mod-cbt` | `core` | `sign` (Berita Acara), `academic` (nilai ujian), `students` (tes PPDB), `id_cards` (kartu ujian) |
-| 21 | `library` | `mod-library` | `core` | `invoicing`/`wallet` (denda), `academic` (bebas pustaka), `id_cards` (kartu perpus) |
-| 22 | `students` | `mod-students` | `core` | **Buku Induk NIK + PPDB/PSB/PMB Hibrida** (Tersentral Yayasan & Terpisah Lembaga) |
-| 23 | `attendance` | `mod-attendance` | `core` | Sidecar `face-recognition` (opsional *group photo*), `counseling` (alert alpa) |
-| 24 | `academic` | `mod-academic` | `students`, `employees` | **Akademik & SIAKAD Adaptif 4 Rumpun:** Multi-Level/Peminatan/Rombel/Fakultas/Prodi, Multi-Kurikulum, Jadwal/Guru Pengganti, Penilaian, Multi-Rapor, KRS/KHS/BAP/Yudisium/SKPI, Bimbingan TA, & KKN/MBKM |
-| 25 | `teaching_modules` | `mod-teaching-modules` | `academic` | **Modul Ajar 1-Klik + Fitur AI Generator** (draf Modul Ajar, LKPD, & soal `cbt`) -> terbit ke `elearning` |
-| 26 | `counseling` | `mod-counseling` | `students` | Peringatan dini otomatis dari `attendance`, `academic`, & `student_affairs` |
-| 27 | `student_affairs` | `mod-student-affairs` | `students` | Poin, SP (`letters`/`sign`), Ekskul (masuk Rapor/SKPI), OSIS/BEM, & E-Vote |
-| 28 | `industry` | `mod-industry` | `students` | Mitra DU/DI (`sign`), Jurnal Harian PKL SMK, nilai ke `academic`, BKK |
-| 29 | `boarding` | `mod-boarding` | `students` | Asrama (*Sakan*), Tahfidz & Kitab, Izin QR Gerbang, & Poskestren |
-| 30 | `pddikti_connector`| `mod-pddikti` | `academic` | Sinkronisasi API Neo Feeder / EMIS Pendis + Ekspor/Impor Excel |
-| 31 | `repository` | `mod-repository` | `academic` | **Institutional Repository** (OAI-PMH/Dublin Core, auto-ingest TA pasca yudisium) |
-| 32 | `journal` | `mod-journal` | `core` | **Portal Jurnal Ilmiah** (OJS-style *double-blind peer review*, DOI Crossref, + sync OJS eksternal) |
-| 33 | `quality_assurance`| `mod-qa-spmi` | `academic` | SPMI PPEPP (AMI/PTK/RTM) & Auto-Populasi LKPS dari `academic`/HR/LPPM/Accounting |
-| 34 | `lppm_activities` | `mod-lppm` | `employees` | Hibah Penelitian/PkM, BKD SISTER, & LPJ Kegiatan masuk bukti `quality_assurance` |
+### 1.2 Celah
+- **Lapis kompilasi (fitur crate) untuk binary kecil**: belum ada fitur Cargo per modul di `bins/edutren-server`.
+  Target F3.10 atau keputusan pemilik.
+- **Pelepasan bundel klien**: pemuatan lazy per modul di web dan mobile belum diverifikasi. Target F5.05.
+- **Penjadwal dan worker hanya untuk ruang kerja yang menyalakan modul**: belum diverifikasi. Target F3.06.
+- **Data tetap utuh saat nonaktif**: berlaku; diuji ulang dalam F3.09.
 
 ---
 
-## 3. Rekayasa Hemat Memori & CPU (*Ultra-Lean Runtime*)
+## 2. Katalog Modul (AKTUAL vs dokumen lama)
 
-1. **Allocator & Zero-Copy Streaming di Rust:**
-   - Menggunakan global allocator **`mimalloc`** untuk meminimalkan fragmentasi memori dan menurunkan pemakaian RSS RAM di bawah beban konkurensi tinggi.
-   - Impor/ekspor Excel ribuan baris dan pembuatan bundel PDF diproses secara **streaming per baris/halaman** (`tokio_stream` / *chunked writer*) sehingga memori tetap datar (`O(1)` per request) tanpa pernah memuat seluruh dataset ke RAM.
-2. **Infrastruktur Adaptif Bertingkat (`lite` vs `scale`):**
-   - **L1 In-Memory Cache (`Moka` TinyLFU):** Selalu aktif di dalam memori proses Rust untuk menyimpan status modul, izin RBAC, dan kamus istilah rumpun tanpa biaya jaringan.
-   - **Profil `lite` (Server Kecil / Self-Hosted Hemat):** Menggabungkan `Moka` + PostgreSQL `LISTEN/NOTIFY` (invalidasi cache) + antrean kerja PostgreSQL `FOR UPDATE SKIP LOCKED` + penyimpanan disk lokal terenkripsi. Seluruh aplikasi berjalan nyaman tanpa perlu menyalakan container Redis maupun MinIO terpisah (**konsumsi RAM backend < 150-300 MB**).
-   - **Profil `scale` (Cloud SaaS / Kampus & Yayasan Besar):** Mengaktifkan driver L2 **Redis** (sinkronisasi multi-node & antrean terdistribusi) serta **S3 / Cloudflare R2 / MinIO** tanpa mengubah satu baris pun kode modul bisnis.
+Katalog manifest memuat **40 entri**: 36 modul bisnis plus entri platform (`files`, `notifications`,
+`payments_gateway`, `webhooks`). Kode modul bisnis yang dipakai di `AGENTS.md` adalah 36. Beberapa nama dalam dokumen
+lama tidak sesuai dengan kode:
+
+| Nama di dokumen lama | Nama di kode | Catatan |
+|---|---|---|
+| `pddikti_connector` (crate `mod-pddikti`) | sama | ok |
+| `quality_assurance` (nama lama: penjaminan mutu SPMI) | crate `mod-qa` | nama crate sudah disesuaikan (F3.11) |
+| `lppm_activities` (nama lama: LPPM) | crate `mod-qa` (berkas `lppm_activities.module.json`) | tidak punya crate sendiri (F3.11) |
+| `blog` | tidak punya crate sendiri; berbagi crate `website` | dicatat F3.11 |
+| `students` dengan PPDB | sama; PPDB ada di `mod-students` | ok |
+| `academic`, `teaching_modules`, `journal` | ada | ok |
+| `mod-siakad`, `mod-higher-ed` | `mod-higher-ed` (fitur PT) | nama lama tidak ada |
+
+Konsekuensi: setiap tabel "katalog" dalam dokumen lain harus memakai nama kode modul (`module_manifests.json`) dan
+nama crate yang diverifikasi. Penyelarasan manifest dan crate: F3.04.
 
 ---
 
-## 4. Rekayasa Optimasi Database PostgreSQL
+## 3. Hemat Memori dan CPU
 
-1. **Wajib *Keyset / Cursor Pagination* (`UUIDv7`):** Seluruh daftar besar menggunakan perbandingan indeks terurut `WHERE (id < $cursor) ORDER BY id DESC LIMIT $limit` yang berjalan konstan `O(log N)`, menggantikan `OFFSET` besar yang membebani CPU database.
-2. **Nol Query `N+1`:** Dilarang mengeksekusi query SQL di dalam perulangan `for`. Penyisipan/pembaruan massal (seperti presensi 1 kelas atau generate tagihan 1.000 siswa) wajib menggunakan operasi himpunan tunggal berbasis `UNNEST($1::uuid[], $2::bigint[])` atau CTE.
-3. **Partisi Tabel Otomatis (*Declarative Partitioning*):** Tabel bervolume tinggi (`edu_attendance_records`, `pos_orders`, `fin_journal_lines`, `core_audit_logs`) dipartisi berdasarkan rentang waktu (`PARTITION BY RANGE (created_at)` per bulan/semester) agar indeks tetap muat di RAM PostgreSQL.
-4. **Partial & Covering Indexes + *Materialized Views*:** Indeks difokuskan pada baris aktif (`WHERE deleted_at IS NULL`) dengan klausa `INCLUDE (...)` untuk *Index-Only Scan*; laporan agregasi berat (Neraca Saldo `Accounting` dan tabel `LKPS` Akreditasi) menggunakan *Materialized Views* yang di-refresh secara `CONCURRENTLY`.
+### 3.1 Kondisi kode [AKTUAL]
+- **Alokator `mimalloc`** dipakai di binary (ditemukan di kode).
+- **Cache memori** dengan `moka` untuk status modul dan izin.
+- **Invalidasi cache** lewat PostgreSQL `LISTEN`/`NOTIFY`.
+- **Antrean kerja** dengan `SKIP LOCKED` untuk outbox dan penjadwal.
+
+### 3.2 Celah
+- **Impor dan ekspor berkas besar dengan streaming per baris atau halaman** (`tokio_stream`, penulisan bertahap):
+  pustaka itu tidak dipakai di kode; ekspor dan impor masih memuat seluruh data. Target F4.11 dan F6.06.
+- **Profil `lite` dan `scale`** (Redis dan S3/R2/MinIO sebagai driver opsional): **Redis dan MinIO tidak ada di kode
+  maupun CI**. Penyimpanan berkas belum ada (F1.06). Keputusan pemilik diperlukan: apakah profil `scale` tetap
+  menjadi target. Tugas penutup: F6.06 dan F1.06.
+- **Batas RAM backend (150–300 MB)**: belum diukur. Target F6.06.
 
 ---
 
-## 5. Arsitektur *Clean & Reusable Code* (Nol Duplikasi)
+## 4. Optimasi PostgreSQL
 
-### 5.1 Shared Engines di Backend (`crates/edutren-shared`)
-Satu implementasi teruji dipakai ulang oleh seluruh 30 modul:
-- **`SequenceNumberEngine`:** Penomoran otomatis berformat dinamis (dipakai Surat, SK, Faktur, Struk POS, Jurnal, Sertifikat, PISN, Nomor Pendaftaran).
-- **`DocumentPdfQrEngine`:** Mesin pembangkit PDF, QR verifikasi, tanda tangan visual, dan tata letak kartu CR80 (dipakai Rapor, KHS, Slip Gaji, Surat `Sign`, E-Sertifikat, dan ID Card Studio).
-- **`TabularStreamEngine`:** Pembaca/penulis streaming CSV & XLSX tervalidasi skema (dipakai impor Siswa/GTK, Soal CBT, Stok Opname, Ekspor Dapodik/EMIS/Neo Feeder/ARKAS).
-- **`ApprovalBridge` & `AuditRecorder`:** Trait standar untuk menyambungkan modul mana pun ke mesin persetujuan `Approvals` dan pencatat audit `core_audit_logs`.
+### 4.1 Kondisi kode [AKTUAL]
+- **Partisi deklaratif** `PARTITION BY RANGE (created_at)` sudah dipakai di `20261202000002_core_auth_modules_audit.sql`
+  (audit log). Tabel lain belum dipartisi.
+- **Daftar besar** masih memakai `OFFSET`: 42 kemunculan di `crates` (dihitung 2026-12-19).
 
-### 5.2 Shared Packages di Monorepo Frontend (`frontend/packages/*`)
-- **`@edutren/api-client`:** SDK HTTP & tipe TypeScript yang di-generate otomatis dari spesifikasi OpenAPI `utoipa` Rust (1 sumber kebenaran untuk SvelteKit Web & Expo Mobile).
-- **`@edutren/schemas`:** Skema validasi **Zod v4** bersama untuk formulir Web dan Mobile.
-- **`@edutren/i18n-terms`:** Mesin kamus istilah dinamis 4 rumpun lembaga (*Siswa / Santri / Peserta / Mahasiswa*).
-- **`@edutren/ui`:** Komponen antarmuka *reusable* berkinerja tinggi (Tabel *Virtualized* untuk ribuan baris tanpa lag DOM, *Form Builder*, *Approval Timeline*, *PDF/QR Viewer*).
+### 4.2 Celah
+- **Paginasi keyset (`UUIDv7`, `WHERE id < $cursor`)** untuk semua daftar besar: belum ada; `OFFSET` masih dipakai.
+  Target F4.01.
+- **Nol query di dalam perulangan (N+1)** dan penulisan massal dengan `UNNEST`: tidak ditemukan `UNNEST` di kode.
+  Target F4.11 dan F6.06.
+- **Partisi untuk `edu_attendance_records`, `pos_orders`, `fin_journal_lines`**: nama tabel ini tidak ada di kode
+  (tabel aktual: `mod_pos_sales`, `mod_journal_lines`, dan entri presensi di `m_attendance`). Dokumen ini diperbaiki;
+  keputusan partisi per tabel ada di F6.06.
+- **Indeks parsial (`WHERE deleted_at IS NULL`) dan `INCLUDE`**: belum diverifikasi. Target F6.06.
+- **Tampilan terwujud (materialized view)** untuk neraca saldo dan LKPS dengan `REFRESH ... CONCURRENTLY`: tidak
+  ditemukan di kode. Target F4.07 (neraca) dan F4.09 (LKPS).
+
+---
+
+## 5. Pustaka Bersama
+
+### 5.1 Backend (`crates/edutren-shared`)
+- **Penomoran dokumen**: belum diverifikasi sebagai satu mesin bersama (`SequenceNumberEngine`); penomoran ada di
+  `numbering.rs` di `edutren-core`. Target F3.03 (pemisahan modul).
+- **Mesin PDF, QR, dan kartu**: belum diverifikasi sebagai satu mesin. Target F4.10 dan F4.04.
+- **Mesin tabular streaming CSV dan XLSX**: impor CSV dan XLSX ada per modul; mesin bersama belum diverifikasi.
+  Target F4.11.
+- **Trait `ApprovalBridge` dan `AuditRecorder`**: audit ada (`core_audit_logs`, dengan guard di setiap tulis); trait
+  bersama belum diverifikasi. Target F3.03.
+
+### 5.2 Frontend (`frontend/packages/*`)
+Paket yang ada: `api-client`, `config`, `i18n-terms`, `schemas`, `ui`.
+- **`@edutren/api-client` dari OpenAPI `utoipa`**: `utoipa` dipakai di backend; generasi klien otomatis diverifikasi
+  per tahap. Target F5.01 atau F7.02.
+- **`@edutren/schemas` dengan Zod v4**: paket ada.
+- **`@edutren/i18n-terms`** untuk empat istilah rumpun: paket ada; pemakaian lintas web dan mobile diverifikasi di F2.07.
+- **`@edutren/ui` dengan tabel virtual, form builder, approval timeline, PDF/QR viewer**: paket ada; komponen tabel
+  virtual dan pembangkit form belum diverifikasi. Target F5.05.
+
+---
+
+## 6. Tugas Penutup
+
+| Celah | Tugas |
+|---|---|
+| Katalog, nama crate, manifest | F3.04 |
+| Prasyarat modul dan penjadwal per ruang kerja | F3.06 |
+| Fitur Cargo per modul, bundel lazy | F3.10, F5.05 |
+| Paginasi keyset, N+1, UNNEST, tabel dipartisi, indeks, materialized view | F4.01, F4.11, F4.07, F4.09, F6.06 |
+| Streaming impor dan ekspor | F4.11, F6.06 |
+| Profil `scale` (Redis, S3/MinIO) dan penyimpanan berkas | Keputusan pemilik; F1.06 |
+| Penomoran, PDF, tabular, trait persetujuan dan audit | F3.03, F4.04, F4.10 |
+| Paket frontend dan generasi klien | F5.01, F7.02 |

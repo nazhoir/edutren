@@ -1,94 +1,167 @@
-# Referensi Domain Perguruan Tinggi: SIAKAD, Konektor Neo Feeder, Repository/Jurnal, SPMI/SPME, KKN, & LPPM
+# Perguruan Tinggi: SIAKAD, PDDIKTI, Repository, SPMI, dan LPPM
 
-Dokumen ini menjadi cetak biru fungsional bagi rumpun **Perguruan Tinggi & Ma'had Aly** (Universitas, Institut, Sekolah Tinggi, Politeknik, Akademi, dan Ma'had Aly) di Edutren, yang seluruh fiturnya dikemas sebagai modul pasang-lepas bergaya Odoo sehingga hanya aktif pada lembaga pendidikan tinggi.
+Dokumen ini adalah rujukan kebutuhan pemilik untuk rumpun Perguruan Tinggi dan Ma'had Aly. Setiap bagian menyatakan:
+- **Kondisi kode [AKTUAL]**: tabel, rute, dan modul yang ada di kode dan migrasi (diverifikasi 2026-12-19).
+- **Celah [TARGET]**: yang belum ada, dengan tugas F-ID yang menutupnya.
 
----
-
-## 1. Struktur Organisasi Kampus Multi-Level
-
-Setiap lembaga pada rumpun `HIGHER_ED` mendukung hierarki akademik dan non-akademik yang dapat dikonfigurasi bebas:
-
-```mermaid
-flowchart TD
-    PT["Perguruan Tinggi / Universitas / STAI / Ma'had Aly"] --> Fak["Multi-Fakultas / Pascasarjana\n(Opsional untuk Sekolah Tinggi)"]
-    PT --> Unit["Unit Lembaga Kampus\n(LPM/BPM Mutu, LPPM, BAAK, BAUK, UPT Perpus/Lab)"]
-    Fak --> Jur["Multi-Jurusan / Departemen\n(Opsional)"]
-    Jur --> Prodi["Multi-Program Studi / Takhasus\n(D3, D4, S1, Profesi, S2, S3, M1/M2 Ma'had Aly)"]
-    Prodi --> Kons["Konsentrasi / Peminatan"]
-```
-
-- Setiap **Program Studi** memiliki Kode Prodi PDDIKTI/Kemenag, jenjang, status akreditasi aktif, Ketua Prodi, aturan beban SKS per IPS, serta kurikulum OBE/KKNI sendiri.
-- Hak akses RBAC mendukung pembatasan ruang lingkup struktural (*Scoped Access*), misalnya Dekan hanya melihat seluruh Prodi di bawah Fakultasnya, dan Kaprodi hanya mengelola Prodi pimpinannya.
+Semua fitur rumpun ini dikemas sebagai modul. Modul PT hanya aktif pada lembaga rumpun PT (K-67 dan
+`manifest.json` per modul). Modul ini dikerjakan di F4.09 (perguruan tinggi), kecuali disebut lain.
 
 ---
 
-## 2. SIAKAD Lengkap, Bimbingan TA, & KKN/MBKM (`siakad`)
+## 1. Struktur Organisasi Kampus
 
-### 2.1 Siklus Perkuliahan Inti
-1. **Kurikulum OBE / KKNI:** Pemetaan **CPL -> CPMK -> Sub-CPMK -> RPS**, mata kuliah wajib/pilihan, prasyarat, serta konversi SKS **MBKM** (Magang Berdampak, Pertukaran Pelajar, Riset) dan **RPL** (Rekognisi Pembelajaran Lampau).
-2. **Perwalian & KRS Online:** Validasi status pembayaran UKT/SPP di `Invoicing` (dengan opsi dispensasi), validasi jatah maksimal SKS berdasarkan IPS semester lalu, deteksi bentrok jadwal kelas, dan persetujuan **Dosen Pembimbing Akademik (PA)**.
-3. **Perkuliahan & BAP:** Jurnal pertemuan dosen (**Berita Acara Perkuliahan / BAP**), presensi mahasiswa (termasuk Absensi Wajah AI / QR / GPS), sinkronisasi tugas & ujian dari `LMS` / `CBT`, penilaian bobot CPL, hingga cetak **KHS (IPS/IPK)**.
-4. **Yudisium, Wisuda, Ijazah (PISN), & SKPI:** Validasi syarat kelulusan (total SKS lulus, bebas pustaka `e-Perpus`, bebas tunggakan `Invoicing`, unggah naskah ke `Repository`), pengelolaan **PISN** (*Penomoran Ijazah dan Sertifikat Nasional*), cetak transkrip, serta **SKPI** (*Surat Keterangan Pendamping Ijazah*) yang otomatis menarik prestasi & organisasi dari modul `Kesiswaan`.
+### 1.1 Kondisi kode [AKTUAL]
+- **Fakultas** di `pt_faculties`; **program studi** di `pt_study_programs`; **konsentrasi** di `pt_concentrations`.
+- **Mata kuliah** di `pt_courses`; **penawaran kelas** di `pt_class_offerings`.
+- **Semester mahasiswa** di `pt_student_semesters` (dibaca lewat port `mod-higher-ed`, bukan langsung dari `mod-academic`).
+- Rute: `/faculties`, `/study-programs`, `/concentrations`, `/courses`, `/class-offerings`, `/student-semesters`.
 
-### 2.2 Bimbingan Tugas Akhir (Skripsi / Tesis / Disertasi / Risalah)
-- Pengajuan judul/topik -> penunjukan Pembimbing 1 & 2 -> Seminar Proposal (Sempro) -> kartu bimbingan digital (catatan revisi per bab) -> pencatatan cek kemiripan (*similarity/plagiarism check*) -> penjadwalan Sidang/Munaqasyah & input nilai Dewan Penguji -> unggah naskah final tervalidasi yang **otomatis masuk ke `Repository` kampus** pasca yudisium.
-
-### 2.3 KKN (Kuliah Kerja Nyata) & Pengabdian Mahasiswa
-- Manajemen gelombang & tema KKN, pembagian kelompok lintas Prodi & penetapan lokasi desa/posko, penunjukan **Dosen Pembimbing Lapangan (DPL)**.
-- **Pelaporan Kegiatan & Logbook Harian KKN:** Mahasiswa mengisi laporan kegiatan harian (foto dokumentasi, koordinat GPS posko, realisasi program kerja, kehadiran) melalui Web/Mobile; DPL dan tokoh mitra desa memantau & memberi nilai akhir KKN.
-
----
-
-## 3. Konektor Neo Feeder PDDIKTI & EMIS Pendis (`pddikti_connector`)
-
-```mermaid
-flowchart LR
-    SIAKAD["Edutren SIAKAD\n(Mahasiswa, Kurikulum, Kelas, KRS, Nilai, AKM, Lulusan, Dosen)"] --> Pre["1. Pre-Flight Validator\n(Cek NIK, NIDN, Prodi, SKS, Kelengkapan Wajib PDDIKTI)"]
-    Pre -- "Valid" --> Mode{"Jalur Sinkronisasi"}
-    Mode -- "API WebService Langsung\n(atau via Local Bridge LAN/VPN)" --> NF["Neo Feeder PDDIKTI / EMIS Pendis\n(Pull & Push Dua Arah + Log Per Baris)"]
-    Mode -- "Fallback File" --> XLS["2. Ekspor / Impor Excel & CSV\n(Templat Resmi Siap Unggah)"]
-```
-
-- **Sinkronisasi Dua Arah (*Pull & Push*):** Menarik tabel referensi nasional (Wilayah, Agama, PT Asal, Prodi) dan menyinkronkan Mahasiswa Baru, Kurikulum, Kelas Kuliah, Pengajar, KRS, Nilai Perkuliahan, Aktivitas Kuliah Mahasiswa (AKM), Kelulusan/Drop Out, hingga Penugasan Dosen.
-- **Pre-Flight Validator:** Sebelum antrean pekerja mengirim data ke API JSON Neo Feeder, sistem memvalidasi aturan ketat PDDIKTI terlebih dahulu dan menyajikan daftar baris bermasalah yang mudah diperbaiki operator PDDikti kampus.
-- **Dukungan *Local Bridge Agent* & Fallback File:** Jika server Neo Feeder kampus hanya berjalan di jaringan lokal/VPN kampus, disediakan agen jembatan ringan (*Local Bridge*) untuk komunikasi terenkripsi dengan Edutren Cloud, ditambah opsi **Ekspor/Impor Excel/CSV** sebagai jalur cadangan penuh.
+### 1.2 Celah
+- **Hierarki jurusan dan Pascasarjana** di atas fakultas, serta pembatasan akses bertingkat (dekan melihat seluruh
+  prodi di fakultasnya, kaprodi hanya prodinya): belum diverifikasi. Target F4.09.
+- **Kode prodi PDDIKTI/Kemenag dan status akreditasi aktif per prodi**: kolom belum diverifikasi di `pt_study_programs`.
+  Target F4.09.
 
 ---
 
-## 4. Website Repository & Portal Jurnal Ilmiah (`repository_journal`)
+## 2. SIAKAD
 
-1. **Institutional Repository (OAI-PMH & Dublin Core):**
-   - Menyimpan naskah digital Skripsi, Tesis, Disertasi, Risalah Ma'had Aly, Laporan KKN, serta Laporan Penelitian/PkM dosen.
-   - Mendukung pengaturan akses dokumen per bagian (misal Bab 1 & Abstrak publik, Bab 2-5 hanya sivitas akademika / embargo penerbitan).
-   - Menyediakan endpoint **OAI-PMH 2.0** dan metadata **Dublin Core** serta *Highwire Press Meta Tags* agar otomatis terindeks oleh **GARUDA, Google Scholar, BASE, dan Indonesia OneSearch**.
-2. **Portal Jurnal Ilmiah (Native OJS-Style + Konektor OJS Eksternal):**
-   - Mendukung pengelolaan multi-jurnal dalam satu kampus: pengajuan naskah (*Submission*), penugasan Editor & Reviewer (*Double-Blind Peer Review*), siklus revisi penulis, *Copyediting/Layout*, penerbitan *Volume/Issue*, serta pembangkitan XML deposit **DOI Crossref** & OAI-PMH.
-   - Bagi kampus yang sudah mengoperasikan **OJS (Open Journal Systems)** eksternal, tersedia konektor sinkronisasi metadata publikasi dosen/mahasiswa dari OJS ke profil LPPM dan tabel akreditasi LKPS.
+### 2.1 Siklus perkuliahan
+Tabel yang ada:
+- **KRS**: `pt_krs_entries` dan `pt_krs_items` (rute `/krs`, `/krs/{id}/status`).
+- **Nilai**: `pt_grades` (rute `/grades`).
+- **BAP (berita acara perkuliahan)**: `pt_bap_logs` (rute `/bap`).
+- **Cuti akademik**: `pt_academic_leaves`.
+- **Yudisium dan wisuda**: `pt_yudisium_graduations`, `pt_ceremonies` (rute `/yudisium`, `/ceremonies`).
+- **MBKM dan RPL**: `pt_mbkm_rpl_conversions` (rute `/mbkm`, `/mbkm/{id}/status`).
+- **Tugas akhir**: `pt_theses` dengan tahap `/theses/{id}/stage`.
+- **Tracer study**: `pt_tracer_studies`.
+
+### 2.2 Celah
+- **Validasi UKT atau SPP sebelum KRS** (dengan dispensasi): belum terhubung ke `invoicing` secara terverifikasi.
+  Target F4.09 dan F4.07.
+- **Batas SKS berdasarkan IPS semester lalu dan deteksi bentrok jadwal KRS**: belum diverifikasi. Target F4.09.
+- **Persetujuan KRS oleh dosen PA**: belum diverifikasi. Target F4.09.
+- **Absensi wajah AI, QR, atau GPS untuk kuliah**: tidak ada di kode. Lihat catatan absensi di `03-Kurikulum-Penilaian-BK-Rapor.md` §5.4.
+- **KHS (IPS dan IPK) dan transkrip cetak**: belum diverifikasi sebagai keluaran dokumen. Target F4.09.
+- **Syarat yudisium (bebas pustaka, bebas tunggakan, unggah naskah)**: belum terhubung ke `library`, `invoicing`, dan
+  `repository` secara otomatis. Target F4.09.
+- **Penomoran ijazah nasional (PISN) dan SKPI otomatis dari kesiswaan**: belum ada. Target F4.09.
+
+### 2.3 Bimbingan TA dan kemiripan
+- **Pembimbing, seminar proposal, kartu bimbingan, sidang, dan nilai dewan penguji**: tabel `pt_theses` dengan tahap.
+  Kartu bimbingan digital per bab dan cek kemiripan (*similarity*): belum diverifikasi.
+- **Unggah naskah final otomatis ke repository setelah yudisium**: fungsi `from-thesis` ada di
+  `/repository/items/from-thesis/{thesis_id}`; pemicu otomatis saat yudisium belum diverifikasi. Target F4.09.
+
+### 2.4 KKN
+- **Batch, kelompok, dan logbook harian**: `pt_kkn_batches`, `pt_kkn_groups`, `pt_kkn_daily_logs` (rute
+  `/kkn/batches`, `/kkn/groups`, `/kkn/logs`).
+- **Penetapan DPL, lokasi posko, dan penilaian akhir oleh mitra desa**: belum diverifikasi. Target F4.09.
+- **Koordinat GPS dan foto pada logbook**: belum diverifikasi di skema. Target F1.06 (berkas) dan F4.09.
 
 ---
 
-## 5. Modul Penjaminan Mutu Digital: SPMI & SPME (`quality_assurance`)
+## 3. Konektor Neo Feeder PDDIKTI (`pddikti_connector`)
 
-### 5.1 SPMI (Sistem Penjaminan Mutu Internal - Siklus PPEPP)
-- **P (Penetapan):** Repositori versi dokumen Kebijakan SPMI, Manual Mutu, Standar Mutu (SN-Dikti + Standar Lampauan Kampus), dan Formulir Mutu bertanda tangan `Sign`.
-- **P (Pelaksanaan):** Pelacakan ketercapaian indikator standar oleh setiap Fakultas, Prodi, dan Unit.
-- **E (Evaluasi - AMI / Audit Mutu Internal):** Penjadwalan siklus AMI, penugasan Auditor Internal lintas unit, pengisian instrumen *checklist* audit, pencatatan temuan **KTS** (*Ketidaksesuaian*) dan **OB** (*Observasi*) beserta analisis akar masalah (*Root Cause Analysis*).
-- **P (Pengendalian - PTK):** Penerbitan **Permintaan Tindakan Koreksi (PTK)** kepada auditee, pengunggahan bukti perbaikan, dan verifikasi penutupan temuan oleh auditor.
-- **P (Peningkatan - RTM):** Pengelolaan agenda, notulen, dan keputusan **Rapat Tinjauan Manajemen (RTM)** untuk menaikkan standar mutu periode berikutnya.
+### 3.1 Kondisi kode [AKTUAL]
+- **Konfigurasi** terenkripsi AES-256-GCM (`pddikti_sync_configs`); token tidak disimpan dalam bentuk teks biasa.
+  Endpoint wajib `https://` (validasi di `create_config`).
+- **Pemetaan entitas** ke entitas Feeder di `pddikti_entity_mappings`.
+- **Pekerjaan sinkronisasi** di `pddikti_sync_jobs`, dengan dispatch lewat `POST /jobs/{id}/dispatch`. Pengiriman
+  memakai HTTPS (`push_rows` dengan `reqwest`).
+- **Pra-validasi baris** (`preflight_rows`): baris kosong ditandai.
+- **Impor CSV** dengan validasi kolom (`/jobs/csv`, `parse_csv`).
 
-### 5.2 SPME (Sistem Penjaminan Mutu Eksternal / Akreditasi BAN-PT & LAM)
-- Mendukung templat instrumen **LED (Laporan Evaluasi Diri)** dan **LKPS (Laporan Kinerja Program Studi / Institusi)** untuk BAN-PT maupun berbagai LAM (LAMDIK, LAMEMBA, LAM-INFOKOM, LAM-PTKes, dll.).
-- **Auto-Populasi Data LKPS Real-Time:** Menarik angka statistik langsung dari database terpadu Edutren tanpa rekap manual ulang:
-  - Dari `SIAKAD`: jumlah pendaftar/mahasiswa baru, mahasiswa aktif, IPK lulusan, ketepatan masa studi, rasio dosen-mahasiswa.
-  - Dari `Employees`: kualifikasi pendidikan (S2/S3), NIDN/NIDK/NUPTK, jabatan fungsional (Asisten Ahli s/d Guru Besar), sertifikasi dosen.
-  - Dari `Repository` & `LPPM`: jumlah publikasi ilmiah, penelitian, PkM, dan HKI/Paten.
-  - Dari `Accounting`: rasio dana operasional pendidikan, dana penelitian, dan dana PkM per dosen/mahasiswa per tahun.
-- Dilengkapi **Simulasi Kalkulator Skor Akreditasi** dan **Gudang Bukti Fisik Digital** (tautan langsung ke dokumen `Sign`, SK, dan LPJ kegiatan).
+### 3.2 Celah
+- **Tarik data dua arah (pull)** dari Feeder dan impor tabel referensi nasional (wilayah, agama, PT asal):
+  belum ada. Kode hanya mendorong. Target F4.09.
+- **Pra-validasi lengkap sesuai aturan PDDIKTI** (NIK, NIDN, prodi, SKS, kelengkapan wajib) dengan daftar baris bermasalah:
+  baru pemeriksaan baris kosong. Target F4.09.
+- **Sinkronisasi KRS, nilai, AKM, kelulusan, dan penugasan dosen**: entitas dapat dipetakan, tetapi pemeriksaan
+  rinci per entitas belum diverifikasi. Target F4.09.
+- **Agen jembatan lokal (Local Bridge)** untuk Feeder di jaringan kampus: tidak ada di kode. Keputusan arsitektur
+  diperlukan. Belum dijadwalkan.
+- **Jalur cadangan impor dan ekspor Excel**: impor CSV ada; templat resmi dan ekspor belum diverifikasi. Target F4.09.
 
 ---
 
-## 6. LPPM, Rekap BKD/SISTER, & Pelaporan Kegiatan Kampus (`lppm_activities`)
+## 4. Repository dan Jurnal
 
-1. **LPPM (Penelitian & Pengabdian Masyarakat Dosen):** Siklus pengajuan proposal hibah internal/eksternal, penilaian *reviewer*, kontrak penelitian (`Sign`), pencairan termin dana (`Accounting`), monitoring laporan kemajuan & laporan akhir, serta pencatatan luaran (Jurnal, Buku, HKI/Paten).
-2. **Rekap Tridharma & BKD (Beban Kerja Dosen):** Mengagregasi otomatis beban SKS pengajaran (`SIAKAD`), bimbingan PA/TA/KKN, penelitian & PkM (`LPPM`), serta penunjang struktural (`Employees`) menjadi draf laporan **BKD** siap sinkronisasi/impor ke **SISTER**.
-3. **Pelaporan Kegiatan Unit, Prodi, & Ormawa (BEM/UKM):** Alur terintegrasi dari pengajuan Proposal Kegiatan -> Persetujuan `Approvals` -> Realisasi Anggaran `Accounting` -> unggah **LPJ & Dokumentasi Foto Kegiatan** yang otomatis dapat ditautkan sebagai bukti fisik pelaksanaan standar di modul **SPMI/SPME**.
+### 4.1 Repository institusi
+- **Item dan berkas**: `repo_items` dan `repo_item_files` (rute `/repository/items`, `/repository/items/{id}/files`,
+  `/repository/items/{id}/status`).
+- **OAI-PMH**: `/repository/oai` (publik di `/api/v1/public/repository/oai`) mendukung **Identify** dan
+  **ListRecords** dengan format `oai_dc` (Dublin Core). Metadata Highwire Press dan pendaftaran ke GARUDA, Google
+  Scholar, BASE, dan Indonesia OneSearch belum diverifikasi.
+- **Akses per bagian dokumen** (bab 1 publik, bab 2–5 terbatas, embargo): belum ada. Target F4.09.
+
+### 4.2 Portal jurnal ilmiah (modul `journal`)
+
+#### Kondisi kode [AKTUAL]
+- **Jurnal** di `jrn_journals` (ISSN, eISSN, prefiks DOI, URL OJS) dan **terbitan** di `jrn_issues`
+  (rute `/journals`, `/journals/{id}/issues`).
+- **Naskah** di `jrn_submissions` dengan status dan opsi `double_blind` (rute `/submissions`,
+  `/submissions/{id}/status`). Status `PUBLISHED` tercatat di jalur ini.
+- **Ulasan sejawat** di `jrn_peer_reviews` (rute `/submissions/{id}/reviews`, `/reviews/{review_id}/complete`) dan
+  paket ulasan (`/submissions/{id}/review-package`).
+
+#### Celah
+- **XML deposit DOI Crossref**: kode menyimpan prefiks DOI, tetapi generasi XML dan pendaftaran belum ada.
+  Target F4.09.
+- **Copyediting, tata letak, dan alur revisi penulis**: belum diverifikasi sebagai tahap terpisah. Target F4.09.
+- **Pengiriman metadata ke OAI-PMH dari jurnal**: belum terhubung ke `repository`. Target F4.09.
+- **Konektor OJS eksternal** (sinkronisasi metadata ke profil LPPM dan LKPS): `ojs_url` disimpan; sinkronisasi belum ada.
+  Target F4.09.
+
+---
+
+## 5. Penjaminan Mutu (SPMI dan SPME)
+
+### 5.1 Kondisi kode [AKTUAL] (modul `quality_assurance`)
+- **Standar mutu**: `qa_spmi_standards` (rute `/standards`).
+- **Siklus AMI**: `qa_ami_cycles` (rute `/cycles`, `/cycles/{id}/status`).
+- **Temuan audit** (KTS dan OB): `qa_ami_findings` (rute `/findings`, `/findings/{id}/status`).
+- **Permintaan tindakan koreksi (PTK)**: `qa_ptk_actions` (rute `/findings/{id}/ptk`, `/ptk/{id}/verify`).
+- **Rapat tinjauan manajemen (RTM)**: `qa_rtm_minutes` (rute `/rtm`).
+- **Akreditasi dan LKPS**: `qa_spme_accreditations`, `qa_lkps_snapshots` (rute `/accreditations`,
+  `/accreditations/{id}/lkps/{table_code}/generate`).
+
+### 5.2 Celah
+- **Dokumen kebijakan dan formulir mutu bertanda tangan** (`sign`): belum terhubung. Target F4.08.
+- **Penugasan auditor lintas unit dan analisis akar masalah**: belum diverifikasi di skema. Target F4.09.
+- **Auto-populasi LKPS dari SIAKAD, kepegawaian, repository, dan keuangan**: generasi snapshot ada; pengambilan data
+  dari setiap modul belum diverifikasi. Target F4.09.
+- **Kalkulator skor akreditasi dan gudang bukti fisik**: belum ada. Target F4.09.
+
+---
+
+## 6. LPPM dan BKD
+
+### 6.1 Kondisi kode [AKTUAL]
+- **Hibah penelitian**: `lppm_grants` (rute `/grants`, `/grants/{id}/status`).
+- **Kegiatan kampus** (penelitian, PkM, dan kegiatan lain): `lppm_campus_activities` (rute `/activities`).
+- **Luaran** termasuk HKI dan paten: `lppm_outputs_hki` (rute `/outputs`).
+- **Rekap BKD**: `lppm_bkd_summaries` (rute `/bkd`).
+
+### 6.2 Celah
+- **Kontrak penelitian bertanda tangan dan pencairan termin lewat `accounting`**: belum terhubung. Target F4.08 dan F4.07.
+- **Agregasi otomatis beban kerja dosen dari SIAKAD, PA, KKN, dan kepegawaian menjadi draf BKD**: rekap ada; agregasi
+  otomatis belum diverifikasi. Target F4.09.
+- **Impor atau sinkronisasi ke SISTER**: tidak ada di kode. Target baru (belum dijadwalkan).
+- **Laporan kegiatan Ormawa dengan persetujuan dan LPJ yang tertaut ke SPMI**: belum terhubung. Target F4.08 dan F4.09.
+
+---
+
+## 7. Tugas Penutup
+
+| Celah | Tugas |
+|---|---|
+| Struktur kampus, KRS, UKT, syarat yudisium, PISN, SKPI | F4.09 (dan F4.07 untuk keuangan) |
+| Pull PDDIKTI, validasi lengkap, impor referensi, Local Bridge | F4.09 (Local Bridge: keputusan pemilik) |
+| Repository: metadata penuh, akses per bagian, pemicu dari TA | F4.09 |
+| Portal jurnal: DOI Crossref, copyediting, OJS | F4.09 (DOI Crossref: keputusan pemilik soal layanan eksternal) |
+| SPMI: tanda tangan, auditor lintas unit, LKPS otomatis | F4.08, F4.09 |
+| BKD dan SISTER | F4.09 (SISTER: keputusan pemilik) |
+| Berkas dan koordinat logbook KKN | F1.06, F4.09 |

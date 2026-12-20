@@ -1,40 +1,37 @@
 # Pipeline CI/CD & Otomasi White-Label Mobile - Edutren
 
-Dokumen ini mendefinisikan alur kerja otomatis **GitHub Actions** untuk pengujian terpadu lintas modul, pembuatan image Docker backend & web, serta pipeline kompilasi massal aplikasi **Android & iOS** (resmi maupun *Custom Branding*).
+Dokumen ini menjelaskan workflow **GitHub Actions** yang benar-benar ada di `.github/workflows/` (diperiksa 2026-12-19) dan rilis yang belum diotomatiskan. Repo saat ini belum punya remote; workflow berjalan setelah repo didorong ke GitHub.
 
 ---
 
-## 1. Diagram Pipeline CI/CD Terpadu
+## 1. Workflow yang Ada
 
-```mermaid
-flowchart TB
-    Commit["Push / Pull Request"] --> LintTest["Workflow 1: CI Verification\n(Rust SQLx + Clippy, SvelteKit Check, Expo Typecheck)"]
-    
-    LintTest -- "Merge ke main / Tag v*" --> WebDocker["Workflow 2: Server & Web Release\n(Multi-Arch Docker Build -> GHCR -> Rolling Deploy)"]
-    LintTest -- "Rilis Mobile" --> MobOfficial["Workflow 3: Official Mobile Release\n(EAS Build & Submit / EAS Update OTA)"]
-    
-    TriggerWL["Webhook / Dispatch Admin:\nOrder Custom Branding Baru"] --> MobWL["Workflow 4: White-Label Factory\n(Matrix EAS Build per BRAND_TENANT_SLUG -> Play Store & App Store)"]
-```
+| Berkas | Pemicu | Isi |
+|---|---|---|
+| `ci.yml` | `push` ke `main`, `pull_request` | gerbang kualitas (§2) |
+| `whitelabel-mobile-factory.yml` | `workflow_dispatch` | build aplikasi *Custom Branding* per merek (§3) |
+
+Belum ada workflow rilis server/web (image Docker, paket `.deb`) maupun rilis aplikasi mobile resmi; keduanya dikerjakan manual (`docs/07-deployment/deployment-guide.md`) sampai F6.03 (F6.03) dan F6.02.
 
 ---
 
-## 2. Empat Workflow Otomasi GitHub Actions
+## 2. `ci.yml` (Gerbang Kualitas)
 
-### Workflow 1: `ci.yml` (Gerbang Kualitas Setiap PR)
-1. **Contract Sync Check:** Memastikan skema OpenAPI yang diekspor `edutren-api` sinkron dengan kode klien di `frontend/packages/api-client`.
-2. **Backend Rust CI:** `cargo fmt --check`, `cargo clippy -- -D warnings`, `sqlx migrate run`, dan `cargo test` (unit test modul + integrasi RLS PostgreSQL & Redis).
-3. **Frontend Monorepo CI:** `bun install --frozen-lockfile`, `bun run check` (Biome di `apps/web`, `apps/mobile`, `apps/fumadocs`, dan `packages/*`), `bun run check-types`, serta `npx expo-doctor` untuk memvalidasi kesehatan dependensi React Native.
+1. **`secret-scan`**: `gitleaks` atas seluruh riwayat git.
+2. **`audit`**: `cargo audit` untuk dependensi Rust.
+3. **`analysis`** (Python 3.12 + `jsonschema`, `cryptography`): inventaris endpoint dan baseline guard (`check_endpoint_guards.py`), `fkscan.py`, `db_lint.py`, `scope_lint.py`, `check_plan.py`, `validate_manifests.py`, manifest modul sama dengan kode (`gen_module_manifests.py --check`), OpenAPI modul (`gen_module_openapi.py --check`), katalog dan kontrak event, `check_module_conformance.py`, uji mandiri perkakas modul, spesifikasi modul (`gen_module_specs.py --check`), dan artefak UI bangkitan.
+4. **`backend`** (layanan PostgreSQL 17 + pgvector): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, lalu menjalankan migrasi lewat `cargo run --quiet --bin edutren-server`.
+5. **`frontend`**: `bun install --frozen-lockfile`, `bun run check-types`, `bun run test` (uji konformansi UI), `bun run build`, dan uji asap web. `bun run check` **tidak** dipakai karena Biome menulis ulang berkas (AGENTS aturan keras 8).
 
-### Workflow 2: `release-server.yml` (Deploy Backend & Desktop Web)
-- Membangun image `edutren-api` (menggunakan `cargo-chef` multi-stage, hasil akhir < 90 MB) dan `edutren-web` (SvelteKit SSR) untuk arsitektur `linux/amd64` dan `linux/arm64`.
-- Menjalankan pemindaian keamanan image dengan **Trivy**, menjalankan migrasi skema *forward-compatible*, dan melakukan *rolling update* berpandu `/health/ready`.
+Gerbang yang sama dijalankan lokal sesuai GUIDELINE §13; di host dev perintah Rust lewat `infra/dev-rust.sh`.
 
-### Workflow 3: `release-mobile-official.yml` (Aplikasi Resmi Berbayar)
-- Jika hanya kode TypeScript/JS pada `apps/mobile` yang berubah (sidik jari native `@expo/fingerprint` tidak berubah): menjalankan **EAS Update** untuk mengirim pembaruan instan (*Over-the-Air*).
-- Jika terdapat penambahan pustaka native baru: menjalankan **EAS Build** & **EAS Submit** ke jalur pengujian internal (*TestFlight* & *Google Play Internal Track*) sebelum dipromosikan ke produksi.
+---
 
-### Workflow 4: `whitelabel-mobile-factory.yml` (Pabrik *Custom Branding Mobile App*)
-Workflow otomatis yang dipicu melalui `workflow_dispatch` atau API internal saat sebuah Yayasan/Lembaga membeli atau memperbarui add-on *Custom Branding*:
-1. Menerima input `brand_tenant_slug` (atau daftar seluruh tenant *white-label* aktif saat rilis versi mayor).
-2. Mengunduh dan memvalidasi dimensi ikon, *splash screen*, serta sertifikat *signing* (Android Keystore & Apple Provisioning Profile yang disimpan terenkripsi di EAS Credentials).
-3. Mengeksekusi matriks `BRAND_TENANT_SLUG=<slug> eas build --platform all --profile whitelabel` dan mengirimkan artefak `.aab`/`.ipa` ke akun toko aplikasi yang ditentukan.
+## 3. `whitelabel-mobile-factory.yml` (Pabrik *Custom Branding Mobile App*)
+
+Dipicu `workflow_dispatch` saat Yayasan/Lembaga memesan atau memperbarui aplikasi bermerek sendiri (satu-satunya layanan berbayar, K-67):
+1. Menerima input merek: `brand_slug`, `app_name`, `android_package`, `ios_bundle`, `primary_color`, `icon_url`, `splash_url`, `update_channel`, `publish_update`.
+2. Menjalankan `BRAND_TENANT_SLUG=<slug> eas build --platform all --profile whitelabel` dan, bila diminta, mengirim artefak `.aab`/`.ipa` ke akun toko aplikasi pemesan.
+3. Channel OTA per merek `brand-<slug>`; rollout, rollback, dan penandatanganan kode: `docs/07-deployment/mobile-ota-pipeline.md`.
+
+Aplikasi mobile resmi (gratis) dibangun manual dengan `eas build` / `eas submit` (deployment-guide §3).

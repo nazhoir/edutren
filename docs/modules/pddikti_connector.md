@@ -85,7 +85,7 @@ erDiagram
 | A-05 | Kirim ke Feeder | `Manage` | `POST /pddikti/jobs/{id}/dispatch` | Ada (tombol di `/operasional`) |
 | A-06 | Detail job | login | `GET /pddikti/jobs/{id}` | Ada (API) |
 | A-07 | Ubah/nonaktifkan konfigurasi | `Manage` | target `PATCH /pddikti/configs/{id}` | Belum |
-| A-08 | Ulang baris gagal | `Manage` | target `POST /pddikti/jobs/{id}/retry` | Belum |
+| A-08 | Ulang baris gagal | `Manage` | target, belum ada di kode: `POST /pddikti/jobs/{id}/retry` | Belum |
 
 ## 8. Operasi Massal
 
@@ -154,7 +154,7 @@ Tulis & kirim: `Manage` (ADMIN/operator PDDIKTI). Baca: kode hanya login (target
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/pddikti_connector` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/operations/+page.svelte` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 9 / 3 |
 
 ### A.2 Endpoint
@@ -163,9 +163,9 @@ Tulis & kirim: `Manage` (ADMIN/operator PDDIKTI). Baca: kode hanya login (target
 |---|---|---|---|---|---|---|---|---|
 | GET | `/pddikti/configs` | `list_configs` | staff | Manage | — | daftar `ConfigRow` | — | — |
 | POST | `/pddikti/configs` | `create_config` | staff | Manage | CreateConfigRequest | `ConfigRow` | gateway | — |
-| GET | `/pddikti/mappings` | `list_mappings` | staff | Manage | EntityQuery | daftar `MappingRow` | — | — |
+| GET | `/pddikti/mappings` | `list_mappings` | staff | Manage | EntityQuery | halaman `MappingRow` | — | — |
 | POST | `/pddikti/mappings` | `create_mapping` | staff | Manage | CreateMappingRequest | `MappingRow` | gateway | — |
-| GET | `/pddikti/jobs` | `list_jobs` | staff | Manage | JobQuery | daftar `JobRow` | — | — |
+| GET | `/pddikti/jobs` | `list_jobs` | staff | Manage | JobQuery | halaman `JobRow` | — | — |
 | POST | `/pddikti/jobs` | `create_job` | staff | Manage | CreateJobRequest | `JobRow` | gateway | — |
 | POST | `/pddikti/jobs/csv` | `create_job_csv` | staff | Manage | CsvJobRequest | `JobRow` | gateway | — |
 | POST | `/pddikti/jobs/{id}/dispatch` | `dispatch_job` | staff | Manage | path:Uuid | `JobRow` | gateway | — |
@@ -296,10 +296,10 @@ Unik: `UNIQUE (scope_id, entity)`
 | `PDDIKTI_PAYLOAD_EMPTY` | — | Job tidak menyimpan baris untuk dikirim. | POST /pddikti/jobs/{id}/dispatch |
 | `PDDIKTI_PREFLIGHT_FAILED` | — | Job gagal pre-flight sehingga tidak dikirim. | POST /pddikti/jobs/{id}/dispatch |
 | `PDDIKTI_PUSH_ONLY` | — | Transport feeder hanya untuk job PUSH. | POST /pddikti/jobs/{id}/dispatch |
-| `PDDIKTI_ROWS_EMPTY` | — | Minimal satu baris data diperlukan. | POST /pddikti/jobs |
-| `PDDIKTI_TOKEN_INVALID` | — | Token bridge wajib diisi. | POST /pddikti/configs |
-| `PDDIKTI_URL_INVALID` | — | Endpoint wajib diisi, maksimal 300 karakter. | POST /pddikti/configs |
-| `PDDIKTI_UUID_INVALID` | — | UUID PDDIKTI wajib diisi, maksimal 64 karakter. | POST /pddikti/mappings |
+| `PDDIKTI_ROWS_EMPTY` | FR-PT-01 | Minimal satu baris data diperlukan. | POST /pddikti/jobs |
+| `PDDIKTI_TOKEN_INVALID` | FR-PT-01 | Token bridge wajib diisi. | POST /pddikti/configs |
+| `PDDIKTI_URL_INVALID` | FR-PT-01 | Endpoint wajib diisi, maksimal 300 karakter. | POST /pddikti/configs |
+| `PDDIKTI_UUID_INVALID` | FR-PT-01 | UUID PDDIKTI wajib diisi, maksimal 64 karakter. | POST /pddikti/mappings |
 
 ### A.8 Konfigurasi UI web generik
 

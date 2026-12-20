@@ -173,7 +173,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | Prasyarat (informasi, tidak ditegakkan) | `employees`, `attendance`, `time_off`, `expenses` |
 | Peran terkait | — |
 | UI web generik `/modules/payroll` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/operations/+page.svelte` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 13 / 4 |
 
 ### A.2 Endpoint
@@ -184,7 +184,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | POST | `/payroll` | `create_run` | staff | FinanceWrite | RunRequest | `RunRow` | gateway | — |
 | GET | `/payroll/runs` | `list_runs` | staff | FinanceRead + HrRead | — | daftar `RunRow` | — | — |
 | POST | `/payroll/runs` | `create_run` | staff | FinanceWrite | RunRequest | `RunRow` | gateway | — |
-| GET | `/payroll/payslips` | `list_all_payslips` | staff | FinanceRead | — | daftar `PayslipRow` | — | — |
+| GET | `/payroll/payslips` | `list_all_payslips` | staff | FinanceRead | KeysetQuery | halaman `PayslipRow` | — | — |
 | PATCH | `/payroll/payslips/{id}` | `update_payslip` | staff | FinanceWrite | PayslipUpdateRequest | `PayslipRow` | gateway | — |
 | GET | `/payroll/rates` | `list_rates` | staff | FinanceRead + HrRead | — | daftar `RateConfigView` | — | — |
 | POST | `/payroll/rates` | `create_rate` | staff | Manage | RateConfigRequest | `RateConfigView` | gateway | — |
@@ -192,7 +192,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | POST | `/payroll/runs/{id}/payslips` | `create_payslip` | staff | FinanceWrite | PayslipRequest | `PayslipRow` | gateway | — |
 | POST | `/payroll/runs/{id}/post` | `post_run` | staff | PayrollPost | path:Uuid | `RunRow` | domain + gateway | — |
 | POST | `/payroll/runs/{id}/calculate` | `calculate_run` | staff | FinanceWrite | path:Uuid | daftar `PayslipRow` | gateway | — |
-| GET | `/portal/payroll/payslips` | `portal_payslips` | portal | PortalSelf atau SelfService; identitas: current_employee | — | daftar `PayslipRow` | — | — |
+| GET | `/portal/payroll/payslips` | `portal_payslips` | portal | PortalSelf atau SelfService; identitas: current_employee | KeysetQuery | halaman `PayslipRow` | — | — |
 
 ### A.3 DTO request
 
@@ -202,6 +202,13 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 |---|---|---|---|
 | `period` | `String` | ya | — |
 | `cutoff_date` | `Option<String>` | tidak | Tanggal batas klaim biaya yang ikut digaji pada periode ini. |
+
+**`KeysetQuery`** — dipakai `GET /payroll/payslips`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`PayslipUpdateRequest`** — dipakai `PATCH /payroll/payslips/{id}`
 

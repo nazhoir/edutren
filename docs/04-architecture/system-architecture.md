@@ -1,136 +1,183 @@
-# Arsitektur Sistem (System Architecture) - Edutren
+# Arsitektur Sistem (System Architecture) — Edutren
 
-Dokumen ini menjelaskan rancangan arsitektur perangkat lunak Edutren sebagai **Modular Monolith bergaya Odoo** menggunakan **Rust (Axum)** di sisi backend, **SvelteKit 5** untuk Desktop Web Browser (Gratis), serta **React Native / Expo** untuk Aplikasi Mobile Android & iOS (Berbayar & Custom Branding).
+Dokumen ini menjelaskan arsitektur Edutren **sebagaimana kode saat ini** (2026-12-19), dengan tanda eksplisit untuk
+bagian yang masih target. Bila dokumen ini bertentangan dengan kode, kode yang benar dan dokumen harus diperbaiki.
+Sumber rinci: [`docs/system-analysis/`](../system-analysis/SYSTEM_ANALYSIS.md).
 
-> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kondisi kode terverifikasi ada di [`docs/system-analysis/`](../system-analysis/SYSTEM_ANALYSIS.md): 34 kode modul dalam 33 crate `mod-*` (Blog berbagi `mod-website`, LPPM berbagi `mod-qa`), gateway bernama `edutren-server`, registry modul memakai entitlement tersimpan (bukan "Transactional Domain Hooks"), dan interaksi lintas modul lewat trait/hook `edutren-core` + outbox. Bila bertentangan, ikuti kode.
+Model produk mengikat (K-67): satu instalasi berisi satu ruang kerja, yaitu satu Yayasan beserta lembaga di bawahnya,
+atau satu lembaga mandiri. Semua modul gratis. Aplikasi mobile resmi gratis. White-label berbayar.
 
 ---
 
-## 1. Diagram Arsitektur Ekosistem
+## 1. Komponen dan Batas
 
 ```mermaid
 flowchart TB
-    subgraph MonorepoClients["Lapisan Client (Turborepo + Bun Monorepo)"]
-        WebApp["apps/web: Desktop & Browser Web (GRATIS)\nSvelteKit 5 + Tailwind v4 + SSR Website/Blog"]
-        MobApp["apps/mobile: Mobile Android & iOS (BERBAYAR)\nReact Native + Expo + SecureStore + Push"]
-        MobWL["EAS Build White-Label Pipeline\n(Custom Branding APK/AAB & IPA per Institusi)"]
-        Shared["packages/api-client & shared-schemas\n(OpenAPI TypeScript SDK + Zod v4)"]
-        WebApp --> Shared
-        MobApp --> Shared
-        MobWL -. "app.config.ts + Brand Assets" .-> MobApp
+    subgraph Clients["Klien"]
+        Web["apps/web — SvelteKit 5 (GRATIS)"]
+        MobOff["apps/mobile — Expo, aplikasi resmi (GRATIS)"]
+        MobWL["Aplikasi white-label — dibangun per merek (BERBAYAR)"]
     end
 
-    subgraph Backend["Edutren Backend (Rust Binary: edutren-api)"]
+    subgraph Server["Proses edutren-server (binary Rust, Axum 0.8)"]
         direction TB
-        Guards["Axum Middleware Stack\n(JWT Auth, Context Switcher, Client Platform Entitlement, Module Guard)"]
-        Registry["Module Registry & Dependency Resolver\n(34 Kode Modul Pasang-Lepas ala Odoo)"]
-        Bus["In-Process Transactional Domain Hooks\n(Jembatan Otomatis POS <-> Inventory <-> Accounting, HR <-> Payroll)"]
-        Worker["Async Worker (Tokio + Redis)\n(Payroll Batch, Recurring Invoice, PDF Sign, Push/WA)"]
-        Guards --> Registry --> Bus
-        Worker --> Bus
+        Gate["Middleware: autentikasi JWT, konteks ruang kerja,<br/>penjaga modul (MODULE_NOT_ENABLED), merek (BRAND_TENANT_MISMATCH)"]
+        Core["edutren-core — auth, organisasi, registry modul, RBAC, audit"]
+        Mods["36 kode modul di 35 crate mod-*<br/>(EMBEDDED: dilink ke binary)"]
+        Gate --> Core --> Mods
     end
 
-    subgraph DataLayer["Lapisan Penyimpanan & Layanan"]
-        PG[("PostgreSQL 17\n(SQLx + Row-Level Security)")]
-        Redis[("Redis 7+\n(Cache Modul Aktif, Sesi, Queue)")]
-        S3[("S3 / MinIO\n(Bucket Privat Dokumen & Bucket Publik CMS)")]
-    end
+    Sidecar["module-host — sidecar PROCESS / CONTAINER"]
+    Remote["Node REMOTE — modul di server lain"]
+    Agent["edutren-agent — soket Unix, 7 operasi tetap"]
+    License["edutren-license — verifikasi token EDT1 luring"]
 
-    Shared <-->|"HTTPS JSON REST"| Guards
-    Bus --> PG
-    Guards <--> Redis
-    Worker <--> Redis
-    Bus --> S3
+    PG[("PostgreSQL 17<br/>skema core_* dan m_&lt;modul&gt;, RLS")]
+
+    Web -->|HTTPS JSON| Gate
+    MobOff -->|HTTPS JSON| Gate
+    MobWL -->|HTTPS JSON + X-Brand-App-Id| Gate
+    Mods -.->|penempatan PROCESS/CONTAINER| Sidecar
+    Mods -.->|penempatan REMOTE| Remote
+    Core -.->|instal, mulai, hentikan| Agent
+    Core -->|SQLx runtime query| PG
+    Mods -->|SQLx runtime query| PG
 ```
+
+Catatan:
+- **Tidak ada Redis dan tidak ada S3/MinIO** di backend. Cache status merek dan modul ada di proses (`moka`, pada
+  `backend/crates/edutren-core/Cargo.toml`). Penyimpanan berkas belum terpusat (lihat §5).
+- `edutren-license` adalah alat baris perintah, bukan bagian dari proses server. Ia memverifikasi token lisensi tanpa
+  basis data dan tanpa jaringan.
 
 ---
 
-## 2. Struktur Monorepo Multi-Crate & Shared Packages (Clean & Reusable)
-
-Untuk menjamin batas isolasi kompilasi yang tegas di antara **30 modul**, mencegah duplikasi kode, dan mempercepat kompilasi inkremental, `backend/` disusun sebagai **Cargo Workspace Multi-Crate** dan `frontend/` sebagai **Bun + Turborepo Shared Packages**:
+## 2. Struktur Repositori (kode saat ini)
 
 ```text
-edutren/
-├── backend/                        # Cargo Workspace (Rust 2024, global allocator: mimalloc)
-│   ├── Cargo.toml                  # Workspace root + feature flags kompilasi modul opsional
-│   ├── migrations/                 # Migrasi skema PostgreSQL berurutan (SQLx)
+edutren-platform/
+├── backend/                      Cargo workspace (Rust edition 2024)
 │   ├── bins/
-│   │   └── edutren-server/         # Entrypoint binary tunggal (--mode=all|api|worker, --profile=lite|scale)
-│   └── crates/
-│       ├── edutren-core/           # Auth, Users, Yayasan/Lembaga, ModuleRegistry, Moka L1 Cache, RBAC
-│       ├── edutren-shared/         # Reusable Engines: SequenceNumber, PdfQrCard, TabularStream, Audit, Drivers
-│       └── modules/                # 34 Crate Modul Independen (mod-invoicing, mod-wallet [Cashless Kartu+Sidik Jari & Tabungan], ..., mod-sign, mod-letters, mod-id-cards, mod-students [Buku Induk+PPDB], mod-academic [4 Rumpun+SIAKAD], mod-teaching-modules, mod-repository, mod-journal, ..., mod-lppm)
-│                                   # Dilarang saling mengimpor internal crate lain tanpa deklarasi depends_on!
-├── services/                       # Sidecar & Local Nodes Opsional (hanya nyala jika fitur terkait dipakai)
-│   ├── face-recognition/           # Python + ONNX Runtime (deteksi multi-wajah group photo)
-│   ├── cbt-lan-node/               # Binary ringan Rust + SQLite untuk ujian CBT Offline-First di LAN lab
-│   ├── neofeeder-bridge/           # Agen jembatan ringan Rust untuk server Neo Feeder lokal/VPN kampus
-│   └── pos-hardware-bridge/        # Binary Rust lokal di PC kasir (WebSocket localhost: USB Fingerprint, RFID, Thermal Printer)
-├── frontend/                       # Monorepo Frontend & Mobile (Bun + Turborepo + Biome)
-│   ├── apps/
-│   │   ├── web/                    # Desktop Web Browser GRATIS (SvelteKit 5, lazy-loaded module routes)
-│   │   ├── mobile/                 # Mobile Android & iOS BERBAYAR (Expo, FlashList, White-Label ready)
-│   │   └── fumadocs/               # Situs dokumentasi
-│   └── packages/                   # Pustaka Reusable Bersama (0 Duplikasi Logika Web & Mobile)
-│       ├── config/                 # Konfigurasi TypeScript bersama (@edutren/config)
-│       ├── api-client/             # SDK HTTP & tipe hasil generasi otomatis OpenAPI Rust (@edutren/api-client)
-│       ├── schemas/                # Validasi form Zod v4 bersama (@edutren/schemas)
-│       ├── i18n-terms/             # Kamus terminologi dinamis 4 rumpun lembaga (@edutren/i18n-terms)
-│       └── ui/                     # Komponen UI reusable & Virtualized DataTable (@edutren/ui)
-├── infra/                          # Profil Docker Compose (lite hemat RAM & scale HA) + skrip EAS
-└── docs/                           # Dokumentasi rekayasa sistem
+│   │   ├── edutren-server/       gateway: API, mode migrate dan seed
+│   │   ├── edutren-agent/        agen lokal: soket Unix, 7 operasi
+│   │   └── edutren-license/      pemeriksa token EDT1
+│   ├── crates/
+│   │   ├── edutren-core/         auth, org, registry, placement, migrasi modul, SSO, arsip, domain
+│   │   ├── edutren-shared/       tipe bersama, AppError, respons berhalaman
+│   │   ├── module-host/          host sidecar untuk modul PROCESS/CONTAINER
+│   │   └── modules/mod-*/        35 crate modul (36 kode modul; mod-website melayani Blog,
+│   │                             mod-qa melayani LPPM)
+│   ├── services/                 4 crate sidecar (pos-hardware-bridge, cbt-lan-node,
+│   │                             face-recognition, neofeeder-bridge): berisi logika, belum ada binary
+│   ├── migrations/               migrasi inti (core_*) dan migrasi modul di core_module_migrations
+│   └── tests/                    tenant, authz, license-contract
+├── frontend/
+│   ├── apps/web/                 SvelteKit 5
+│   ├── apps/mobile/              Expo (standalone, bukan workspace Bun)
+│   └── packages/                 api-client, schemas, i18n-terms, ui, config
+├── infra/                        Podman dev, unit systemd, docker-compose, skrip instalasi
+└── docs/
 ```
 
 ---
 
-## 3. Cara Kerja Mesin Modular & Infrastruktur Adaptif Hemat Sumber Daya
+## 3. Mode Proses Gateway
 
-1. **Dual-Layer Module Toggle (Compile-Time + Runtime Zero-Overhead):**
-   - Setiap crate `mod-*` mendaftarkan `ModuleManifest` (`code`, `depends_on`, `routes`, `cron_jobs`).
-   - Status modul aktif per tenant disimpan di memori **L1 `Moka` TinyLFU** (`< 100 ns`). Saat suatu modul berstatus `OFF` pada tenant: route API ditolak instan di memori tanpa kueri DB, *cron scheduler* melewati modul tersebut (**0 CPU**), dan antarmuka Web/Mobile tidak pernah mengunduh chunk JS modul tersebut (**0 RAM/Bandwidth**).
-2. **Infrastruktur Pluggable Dua Profil (`lite` vs `scale`):**
-   - `edutren-shared` mengabstraksi cache L2, antrean job, dan penyimpanan berkas ke dalam trait (`CacheDriver`, `JobQueueDriver`, `StorageDriver`).
-   - **Profil `lite` (Ultra-Lean):** Cukup **1 binary `edutren-server` + PostgreSQL** (`Moka` L1 + PG `LISTEN/NOTIFY` + antrean PG `FOR UPDATE SKIP LOCKED` + disk lokal). Sangat irit memori (< 300 MB RAM untuk aplikasi) tanpa perlu menjalankan Redis maupun MinIO.
-   - **Profil `scale` (Cloud SaaS / Kampus Besar):** Mengaktifkan driver **Redis** (distribusi cache & antrean lintas node) + **S3/R2/MinIO** + **`PgBouncer`** untuk ribuan koneksi serentak.
-3. **Jembatan Transaksional Lintas Modul (*Transactional Domain Hooks*):**
-   - Modul tidak mengunci satu sama lain secara kaku: saat `mod-pos` memfinalisasi pesanan, `ModuleRegistry` memanggil hook `mod-inventory` (potong stok) dan `mod-accounting` (jurnal) di dalam transaksi `PgTransaction` yang sama **hanya apabila** modul-modul tersebut berstatus `ON` pada lembaga terkait.
+Mode dipilih lewat variabel `APP_MODE` (`backend/crates/edutren-core/src/config.rs`):
 
----
+| `APP_MODE` | Perilaku |
+|---|---|
+| *(kosong)* atau `all` | API dan worker dalam satu proses (default). |
+| `api` | Hanya API. |
+| `worker` | Hanya worker (antrean outbox dan scheduler). |
+| `migrate` | Menjalankan migrasi lalu keluar. |
+| `seed` | Mengisi data awal idempoten lalu keluar. |
 
-## 4. Arsitektur Antarmuka, Gating Mobile Berbayar, & *Custom Branding*
-
-### 4.1 Pemisahan Kebijakan Desktop Web vs Mobile Native
-```mermaid
-sequenceDiagram
-    participant Client as Client (Web Browser / Expo Mobile)
-    participant Guard as ClientEntitlementGuard (Axum)
-    participant DB as Cache / Database Langganan
-
-    Client->>Guard: Request API + JWT + Header X-Client-Platform
-    alt X-Client-Platform == "web" (Desktop / Mobile Browser)
-        Guard->>DB: Cek kuota modul aktif (One-App-Free / Paket Cloud Modul)
-        Guard-->>Client: Izinkan akses (UI Web Gratis)
-    else X-Client-Platform == "android" | "ios"
-        Guard->>DB: Cek workspace.mobile_access_enabled
-        alt Belum Berlangganan Mobile App
-            Guard-->>Client: 402/403 MOBILE_SUBSCRIPTION_REQUIRED
-        else Sudah Berlangganan Mobile App
-            opt Jika menggunakan Custom Branding App (X-Brand-App-Id ada)
-                Guard->>DB: Pastikan X-Brand-App-Id cocok dengan Yayasan/Lembaga konteks
-            end
-            Guard-->>Client: Izinkan akses penuh fitur Mobile Native
-        end
-    end
-```
-
-### 4.2 Arsitektur *Custom Branding Mobile App* (Expo White-Label)
-1. Satu basis kode `frontend/apps/mobile` melayani baik aplikasi umum **Edutren Mobile** maupun puluhan aplikasi **Custom Branding** milik klien Yayasan/Lembaga.
-2. Berkas `app.config.ts` pada Expo membaca variabel `BRAND_TENANT_SLUG` saat proses kompilasi di **EAS Build** untuk mengambil manifes merek institusi (nama aplikasi, `ios.bundleIdentifier`, `android.package`, ikon resolusi tinggi, layar pemuatan/*splash*, skema warna primer, kunci FCM/APNs institusi, dan URL ruang kerja terkunci).
-3. Ketika aplikasi *white-label* dibuka oleh Wali Santri atau Guru, aplikasi otomatis menampilkan logo institusi tersebut dan langsung mengunci login ke ruang kerja Yayasan/Lembaga pemesan.
+Tidak ada flag `--profile` dan tidak ada profil runtime terpisah. Konfigurasi lama `APP_PROFILE` sudah dihapus.
 
 ---
 
-## 5. Multi-Tenancy Yayasan & Lembaga (`STANDALONE`, `MANAGED`, `AFFILIATED`)
+## 4. Penempatan Modul
 
-- Seluruh tabel modul menyertakan `institution_id` (dan `foundation_id` untuk modul tingkat Yayasan seperti konsolidasi `Accounting`, `Approvals` SK pusat, atau `Website` Yayasan) yang ditegakkan bersama **PostgreSQL Row-Level Security (RLS)**.
-- Perpindahan status lembaga dari `STANDALONE` ke `MANAGED` atau `AFFILIATED` tidak perlu memigrasikan rekaman transaksi modul yang sudah ada.
+Setiap modul dijalankan dengan salah satu dari empat penempatan. Penempatan disimpan di `core_module_placements`
+dan dibaca oleh `backend/crates/edutren-core/src/module_placement.rs`.
+
+| Penempatan | Lokasi eksekusi | Kapan dipakai |
+|---|---|---|
+| `EMBEDDED` | Dalam proses `edutren-server` | Modul bawaan. |
+| `PROCESS` | Sidecar lokal lewat `module-host` | Modul yang harus diisolasi proses. |
+| `CONTAINER` | Container (Podman atau Docker) | Modul yang memerlukan lingkungan terpisah. |
+| `REMOTE` | Node di server lain | Pemisahan server (K-67). |
+
+Status target: driver `CONTAINER` dan node `REMOTE` belum teruji end-to-end (F3.07, F3.10).
+
+Modul dapat dipasang dan dicopot tanpa restart lewat paket `.pmod` bertanda tangan Ed25519
+(`EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`). Modul yang sudah berdata hanya dapat dinonaktifkan (K-67, F2.01).
+
+---
+
+## 5. Penyimpanan
+
+- **Basis data**: PostgreSQL 17. Tabel inti berada di `public` dengan awalan `core_`; tabel modul berada di skema
+  `m_<modul>` (`MODULE_SCHEMAS` di `backend/crates/edutren-core/src/db.rs`). Tabel ber-tenant dilindungi RLS dengan
+  `FORCE`, dan konteks tenant dibawa per koneksi dari token.
+- **Berkas**: belum ada penyimpanan berkas terpusat.
+  - `core_person_documents.file_key` dan `repo_item_files.file_key` hanya menyimpan kunci teks. Tidak ditemukan kode yang
+    menulis atau membaca berkas di belakang kunci itu.
+  - `mod_sign_documents.pdf_bytes` menyimpan PDF yang sudah ditandatangani langsung di basis data.
+  - Target: penyimpanan privat dengan tautan sementara 10 menit, terpisah dari aset publik (NFR-SEC-04, F1.06).
+- **Antrean dan jadwal**: tabel outbox dan scheduler di PostgreSQL, dengan `FOR UPDATE SKIP LOCKED`.
+  `LISTEN/NOTIFY` dipakai di `registry.rs`.
+
+---
+
+## 6. Integritas dan Keamanan Runtime
+
+- **Penjaga modul**: panggilan ke modul yang belum terpasang ditolak dengan `403 MODULE_NOT_ENABLED`
+  (`backend/crates/edutren-core/src/middleware.rs`).
+- **Merek**: aplikasi white-label mengirim `X-Client-Platform` dan `X-Brand-App-Id`. Merek harus cocok dengan merek
+  ruang kerja (`BRAND_TENANT_MISMATCH`). Aplikasi resmi tidak mengirim header merek dan tidak diperiksa langganannya
+  (K-67).
+- **Otorisasi tulis**: 221 endpoint tulis ber-guard izin dan teraudit (`check_endpoint_guards.py`). Empat endpoint masih
+  menerima token tanpa pembatasan scope (`/invoicing/{id}/gateway-charge`, `/invoicing/parent-invoices`,
+  `/invoicing/parent-invoices/{id}/pay`, `/letters/`), tercatat sebagai hutang F1.02.
+- **Audit**: `core_audit_logs` hanya menerima penambahan. Trigger `trg_audit_logs_append_only` menolak `UPDATE` dan
+  `DELETE` (migrasi `20261207000010_gap_fixes.sql`).
+- **Alokasi memori**: `mimalloc` sebagai global allocator (`backend/bins/edutren-server/src/main.rs`).
+
+---
+
+## 7. Ruang Kerja (K-67)
+
+- **Satu instalasi = satu ruang kerja**: satu Yayasan (lembaga di bawahnya tanpa batas, `MANAGED`) atau satu lembaga
+  mandiri (`STANDALONE`). Pada instalasi Yayasan seluruh data terikat ke Yayasan.
+- `governance_mode` hanya berisi `MANAGED` atau `STANDALONE`. Mode `AFFILIATED` dan tautan antar-instalasi sudah
+  dihapus.
+- Lembaga keluar dari Yayasan lewat ekspor arsip, lalu impor ke instalasi mandiri baru (F2.03–F2.04). Lembaga mandiri
+  bergabung ke Yayasan lewat impor arsip (F2.11).
+- Tabel ber-tenant menyertakan `scope_type` dan `scope_id` (Yayasan atau lembaga).
+
+---
+
+## 8. Antarmuka Klien
+
+- **Web**: SvelteKit 5 dengan rute modul dimuat lazy (`frontend/apps/web`).
+- **Mobile resmi**: Expo, token sesi di penyimpanan aman perangkat (`expo-secure-store`). Login tanpa header merek
+  tidak memeriksa langganan.
+- **White-label**: satu basis kode `frontend/apps/mobile`. Merek dipasang lewat `app.config.ts` saat build
+  (`BRAND_TENANT_SLUG`). Pipeline build merek belum ada (F2.09, F5.04).
+- **Kontrak API**: spesifikasi OpenAPI dihasilkan dari kode (`utoipa`), dan paket `frontend/packages/api-client`
+  berisi klien yang dibangkitkan dari spesifikasi itu.
+
+---
+
+## 9. Yang Belum Ada (Target)
+
+| Item | Tugas |
+|---|---|
+| Penyimpanan berkas privat dan tautan sementara | F1.06 |
+| Driver CONTAINER dan node REMOTE teruji end-to-end | F3.07, F3.10 |
+| Penghapusan FK dan impor lintas modul (85 FK, 15 impor crate) | F3.01–F3.03 |
+| Partisi tabel masif, materialized view, PgBouncer | F6.06 |
+| Virtualisasi tabel mobile dan pipeline build merek | F5.04, F5.05 |
+| Empat endpoint tanpa pembatasan scope token | F1.02 |

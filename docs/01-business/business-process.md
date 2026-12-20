@@ -10,7 +10,7 @@ Dokumen ini memetakan alur proses bisnis lintas modul pada platform Edutren, men
 2. **Pemilihan Modul di Katalog Aplikasi (*App Store Internal*):**
    - Sistem menyarankan paket modul sesuai rumpun, atau pengguna memilih sendiri modul yang diinginkan (contoh: LKP Kursus cukup memasang `Website`, `E-Learning`, dan `Invoicing`).
    - Jika suatu modul membutuhkan modul dasar lain (misal memasang `Payroll` membutuhkan `Employees`), sistem otomatis mengaktifkan modul prasyaratnya.
-3. **Koneksi Yayasan-Lembaga Fleksibel:** Lembaga Mandiri yang sudah berjalan dapat dihubungkan ke Yayasan dengan persetujuan dua arah menggunakan mode `MANAGED` (terkelola pusat) atau `AFFILIATED` (otonom, Yayasan sebagai penghubung jejaring), maupun dilepas kembali.
+3. **Lembaga di Bawah Yayasan:** Lembaga di instalasi Yayasan selalu berstatus `MANAGED`. Lembaga yang keluar dari Yayasan memakai ekspor arsip lalu impor ke instalasi mandiri baru. Lembaga Mandiri yang ingin bergabung ke Yayasan dimasukkan lewat impor arsip ke instalasi Yayasan (F2.11).
 
 ---
 
@@ -22,7 +22,7 @@ flowchart LR
     Rec -- "1-Klik Hired" --> Emp["Employees\n(Biodata NIK & Pendidikan)"]
     Emp -- "Mode MANAGED" --> App["Approvals\n(Validasi Jabatan Yayasan)"]
     App --> Sign["Sign\n(E-Signature SK & Kontrak)"]
-    Emp -- "STANDALONE / AFFILIATED" --> Sign
+    Emp -- "STANDALONE / MANAGED" --> Sign
     Sign --> Active["GTK / Staf Aktif"]
     Active --> TO["Time Off & Attendance"]
     Active --> Eva["Appraisals (KPI & Supervisi)"]
@@ -46,7 +46,7 @@ flowchart LR
 1. **Pemasaran & Edukasi Publik (*Website* & *Blog*):** Lembaga membangun halaman profil, memublikasikan artikel prestasi/kajian di `Blog`, serta menampilkan daftar gelombang pendaftaran aktif.
 2. **Pendaftaran Fleksibel (*Admissions*):**
    - **Mode Tersentral Yayasan:** Calon peserta mengisi 1 formulir induk NIK di portal Yayasan, dapat memilih **Paket Bundling** (contoh: Pondok Pesantren + SMP) atau **Pilihan 1 & Pilihan 2 Cadangan** lintas unit/jurusan. Jika tidak lolos Pilihan 1, berkas otomatis dialihkan ke antrean seleksi Pilihan 2.
-   - **Mode Terpisah per Lembaga:** Setiap Lembaga (Mandiri, Afiliasi, maupun Terkelola yang diberi otonomi) membuka gelombang, kuota jalur (Zonasi/Prestasi/Afirmasi/Reguler/Batch), tes seleksi (dapat terhubung ke ujian CBT di `E-Learning`), dan daftar ulang secara independen.
+   - **Mode Terpisah per Lembaga:** Setiap Lembaga (Mandiri maupun Terkelola) membuka gelombang, kuota jalur (Zonasi/Prestasi/Afirmasi/Reguler/Batch), tes seleksi (dapat terhubung ke ujian CBT di `E-Learning`), dan daftar ulang secara independen.
 
 ### 3.2 Siklus Kurikulum, Penilaian <-> *E-Learning*, BK, & Rapor
 ```mermaid

@@ -14,25 +14,25 @@ Tabel ini dihasilkan otomatis dengan membaca fungsi `router()` pada setiap crate
 
 | Metrik | Jumlah |
 |---|---:|
-| Pasangan endpoint-method modul | 389 |
-| Memakai `AuthContext` | 382 |
-| Publik (tanpa `AuthContext`) | 7 |
-| Endpoint tulis | 204 |
-| Endpoint tulis dengan guard peran | 203 |
-| Endpoint tulis **tanpa** guard peran | 1 |
-| Endpoint tulis yang mencatat audit | 204 |
-| Endpoint terautentikasi tanpa pemeriksaan scope | 2 |
+| Pasangan endpoint-method modul | 416 |
+| Memakai `AuthContext` | 407 |
+| Publik (tanpa `AuthContext`) | 9 |
+| Endpoint tulis | 218 |
+| Endpoint tulis dengan guard peran | 218 |
+| Endpoint tulis **tanpa** guard peran | 0 |
+| Endpoint tulis yang mencatat audit | 218 |
+| Endpoint terautentikasi tanpa pemeriksaan scope | 4 |
 
-Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST /federation/peers/{id}/revoke`.
+Endpoint terautentikasi tanpa pemeriksaan scope: `POST /invoicing/{id}/gateway-charge`, `POST /invoicing/parent-invoices`, `POST /invoicing/parent-invoices/{id}/pay`, `POST /letters/`.
 
 ## Rekap per prefix
 
 | Prefix | Total | Tulis | Tulis ber-guard | Tulis beraudit |
 |---|---:|---:|---:|---:|
 | `/academic` | 36 | 19 | 19 | 19 |
-| `/accounting` | 9 | 5 | 5 | 5 |
+| `/accounting` | 11 | 6 | 6 | 6 |
 | `/appraisals` | 6 | 3 | 3 | 3 |
-| `/approvals` | 7 | 5 | 5 | 5 |
+| `/approvals` | 8 | 5 | 5 | 5 |
 | `/assets` | 6 | 4 | 4 | 4 |
 | `/attendance` | 3 | 2 | 2 | 2 |
 | `/blog` | 5 | 3 | 3 | 3 |
@@ -41,19 +41,19 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | `/counseling` | 15 | 7 | 7 | 7 |
 | `/courses` | 10 | 5 | 5 | 5 |
 | `/elearning` | 11 | 6 | 6 | 6 |
-| `/employees` | 5 | 2 | 2 | 2 |
+| `/employees` | 22 | 11 | 11 | 11 |
+| `/evote` | 5 | 3 | 3 | 3 |
 | `/expenses` | 3 | 2 | 2 | 2 |
-| `/federation` | 8 | 6 | 6 | 6 |
 | `/higher_ed` | 27 | 14 | 14 | 14 |
 | `/id_cards` | 5 | 3 | 3 | 3 |
 | `/industry` | 9 | 5 | 5 | 5 |
-| `/inventory` | 7 | 4 | 4 | 4 |
-| `/invoicing` | 8 | 4 | 4 | 4 |
+| `/inventory` | 8 | 5 | 5 | 5 |
+| `/invoicing` | 11 | 7 | 7 | 7 |
 | `/journal` | 11 | 6 | 6 | 6 |
 | `/letters` | 3 | 2 | 2 | 2 |
 | `/library` | 10 | 6 | 6 | 6 |
 | `/lppm` | 10 | 6 | 6 | 6 |
-| `/payroll` | 7 | 3 | 3 | 3 |
+| `/payroll` | 12 | 7 | 7 | 7 |
 | `/pddikti` | 9 | 5 | 5 | 5 |
 | `/portal/academic` | 6 | 0 | 0 | 0 |
 | `/portal/appraisals` | 1 | 0 | 0 | 0 |
@@ -63,6 +63,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | `/portal/counseling` | 4 | 1 | 1 | 1 |
 | `/portal/courses` | 1 | 0 | 0 | 0 |
 | `/portal/elearning` | 1 | 0 | 0 | 0 |
+| `/portal/evote` | 2 | 1 | 1 | 1 |
 | `/portal/expenses` | 1 | 0 | 0 | 0 |
 | `/portal/id_cards` | 1 | 0 | 0 | 0 |
 | `/portal/industry` | 1 | 0 | 0 | 0 |
@@ -70,23 +71,24 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | `/portal/letters` | 1 | 0 | 0 | 0 |
 | `/portal/library` | 1 | 0 | 0 | 0 |
 | `/portal/payroll` | 1 | 0 | 0 | 0 |
-| `/portal/student_affairs` | 3 | 1 | 1 | 1 |
+| `/portal/student_affairs` | 1 | 0 | 0 | 0 |
 | `/portal/time_off` | 1 | 0 | 0 | 0 |
 | `/portal/wallet` | 1 | 0 | 0 | 0 |
-| `/pos` | 2 | 1 | 1 | 1 |
-| `/public` | 4 | 1 | 0 | 1 |
-| `/public/repository` | 1 | 0 | 0 | 0 |
+| `/pos` | 3 | 2 | 2 | 2 |
+| `/public` | 4 | 0 | 0 | 0 |
+| `/public/repository` | 2 | 0 | 0 | 0 |
 | `/public/sign` | 2 | 0 | 0 | 0 |
 | `/qa` | 17 | 11 | 11 | 11 |
 | `/recruitment` | 4 | 3 | 3 | 3 |
 | `/repository` | 7 | 4 | 4 | 4 |
 | `/sign` | 4 | 2 | 2 | 2 |
-| `/student_affairs` | 13 | 7 | 7 | 7 |
-| `/students` | 7 | 4 | 4 | 4 |
+| `/student_affairs` | 8 | 4 | 4 | 4 |
+| `/students` | 10 | 6 | 6 | 6 |
 | `/teaching_modules` | 5 | 4 | 4 | 4 |
 | `/time_off` | 7 | 4 | 4 | 4 |
 | `/wallet` | 15 | 12 | 12 | 12 |
 | `/website` | 9 | 6 | 6 | 6 |
+| `?` | 1 | 0 | 0 | 0 |
 
 ## Daftar lengkap
 
@@ -144,6 +146,8 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/accounting/journals` | `list_journals` | ROLE | ya | - | ya |
 | POST | `/accounting/journals` | `create_journal` | ROLE | ya | ya | ya |
 | POST | `/accounting/journals/{id}/reverse` | `reverse_journal` | ROLE | ya | ya | ya |
+| GET | `/accounting/mappings` | `list_mappings` | ROLE | ya | - | ya |
+| POST | `/accounting/mappings` | `upsert_mapping` | ROLE | ya | ya | ya |
 
 ### `/appraisals`
 
@@ -164,6 +168,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | POST | `/approvals/` | `create` | ROLE | ya | ya | ya |
 | GET | `/approvals/categories` | `list_categories` | ROLE | ya | - | ya |
 | POST | `/approvals/categories` | `create_category` | ROLE | ya | ya | ya |
+| GET | `/approvals/{id}` | `get_one` | ROLE | ya | - | ya |
 | POST | `/approvals/{id}/cancel` | `cancel` | ROLE | ya | ya | ya |
 | POST | `/approvals/{id}/decide` | `decide` | STEP | ya | ya | ya |
 | POST | `/approvals/{id}/resubmit` | `resubmit` | ROLE | ya | ya | ya |
@@ -291,8 +296,35 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/employees/` | `list` | ROLE | ya | - | ya |
 | POST | `/employees/` | `create` | ROLE | ya | ya | ya |
 | GET | `/employees/export` | `export_employees` | ROLE | ya | - | ya |
+| POST | `/employees/import` | `import` | ROLE | ya | ya | ya |
+| GET | `/employees/reports/expiring-sk` | `expiring_sk` | ROLE | ya | - | ya |
+| GET | `/employees/reports/unverified` | `unverified` | ROLE | ya | - | ya |
+| GET | `/employees/summary` | `summary` | ROLE | ya | - | ya |
+| GET | `/employees/{id}` | `get_one` | ROLE | ya | - | ya |
+| PATCH | `/employees/{id}` | `update` | ROLE | ya | ya | ya |
+| GET | `/employees/{id}/assignments` | `list_assignments` | ROLE | ya | - | ya |
+| POST | `/employees/{id}/assignments` | `create_assignment` | ROLE | ya | ya | ya |
+| PATCH | `/employees/{id}/assignments/{assignment_id}` | `update_assignment` | ROLE | ya | ya | ya |
 | GET | `/employees/{id}/educations` | `list_educations` | ROLE | ya | - | ya |
-| POST | `/employees/{id}/sk` | `create_sk` | ROLE | ya | ya | ya |
+| GET | `/employees/{id}/history` | `history` | ROLE | ya | - | ya |
+| GET | `/employees/{id}/sk` | `list_sk` | ROLE | ya | - | ya |
+| POST | `/employees/{id}/sk` | `create_sk_document` | ROLE | ya | ya | ya |
+| PATCH | `/employees/{id}/sk/{sk_id}` | `update_sk_document` | ROLE | ya | ya | ya |
+| GET | `/employees/{id}/sk/{sk_id}/file` | `get_sk_file` | ROLE | ya | - | ya |
+| POST | `/employees/{id}/sk/{sk_id}/issue` | `issue_sk_document` | ROLE | ya | ya | ya |
+| POST | `/employees/{id}/sk/{sk_id}/revoke` | `revoke_sk_document` | ROLE | ya | ya | ya |
+| POST | `/employees/{id}/sk/{sk_id}/supersede` | `supersede_sk_document` | ROLE | ya | ya | ya |
+| POST | `/employees/{id}/status` | `change_status` | ROLE | ya | ya | ya |
+
+### `/evote`
+
+| Method | Path | Handler | Guard | Scope | Tulis | Audit |
+|---|---|---|---|---|---|---|
+| GET | `/evote/elections` | `list_elections` | ROLE | ya | - | ya |
+| POST | `/evote/elections` | `create_election` | ROLE | ya | ya | ya |
+| GET | `/evote/elections/{id}/results` | `results` | ROLE | ya | - | ya |
+| POST | `/evote/elections/{id}/status` | `set_election_status` | ROLE | ya | ya | ya |
+| POST | `/evote/elections/{id}/voters` | `add_voter` | ROLE | ya | ya | ya |
 
 ### `/expenses`
 
@@ -301,19 +333,6 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/expenses/` | `list` | ROLE | ya | - | ya |
 | POST | `/expenses/` | `create_claim` | ROLE | ya | ya | ya |
 | POST | `/expenses/{id}/pay` | `pay` | ROLE | ya | ya | ya |
-
-### `/federation`
-
-| Method | Path | Handler | Guard | Scope | Tulis | Audit |
-|---|---|---|---|---|---|---|
-| GET | `/federation/grants` | `list_grants` | ROLE | ya | - | ya |
-| POST | `/federation/grants` | `upsert_grant` | ROLE | ya | ya | ya |
-| POST | `/federation/grants/{id}/revoke` | `revoke_grant` | ROLE | ya | ya | ya |
-| GET | `/federation/peers` | `list_peers` | ROLE | **tidak** | - | ya |
-| POST | `/federation/peers` | `register_peer` | ROLE | ya | ya | ya |
-| POST | `/federation/peers/{id}/revoke` | `revoke_peer` | ROLE | **tidak** | ya | ya |
-| POST | `/federation/peers/{id}/rotate` | `rotate_peer_key` | ROLE | ya | ya | ya |
-| POST | `/federation/pull` | `pull` | ROLE | ya | ya | ya |
 
 ### `/higher_ed`
 
@@ -380,6 +399,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/inventory/items` | `list_items` | ROLE | ya | - | ya |
 | POST | `/inventory/items` | `create_item` | ROLE | ya | ya | ya |
 | POST | `/inventory/items/{id}/adjust` | `adjust` | ROLE | ya | ya | ya |
+| PATCH | `/inventory/items/{id}/price` | `set_price` | ROLE | ya | ya | ya |
 | GET | `/inventory/warehouses` | `list_warehouses` | ROLE | ya | - | ya |
 | POST | `/inventory/warehouses` | `create_warehouse` | ROLE | ya | ya | ya |
 
@@ -390,8 +410,11 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/invoicing/` | `list` | ROLE | ya | - | ya |
 | POST | `/invoicing/` | `create` | ROLE | ya | ya | ya |
 | GET | `/invoicing/export` | `export_invoices` | ROLE | ya | - | ya |
+| POST | `/invoicing/parent-invoices` | `create_parent_invoice` | ROLE | **tidak** | ya | ya |
+| POST | `/invoicing/parent-invoices/{id}/pay` | `pay_parent_invoice` | ROLE | **tidak** | ya | ya |
 | GET | `/invoicing/payment-channels` | `payment_channels_handler` | ROLE | ya | - | ya |
 | POST | `/invoicing/{id}/credit-notes` | `credit_note` | ROLE | ya | ya | ya |
+| POST | `/invoicing/{id}/gateway-charge` | `create_gateway_charge` | ROLE | **tidak** | ya | ya |
 | GET | `/invoicing/{id}/ledger` | `ledger` | ROLE | ya | - | ya |
 | POST | `/invoicing/{id}/pay` | `pay` | ROLE | ya | ya | ya |
 | POST | `/invoicing/{id}/void` | `void_invoice` | ROLE | ya | ya | ya |
@@ -417,7 +440,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
 |---|---|---|---|---|---|---|
 | GET | `/letters/` | `list` | ROLE | ya | - | ya |
-| POST | `/letters/` | `create` | ROLE | ya | ya | ya |
+| POST | `/letters/` | `create` | ROLE | **tidak** | ya | ya |
 | POST | `/letters/{id}/sign` | `sign_letter` | ROLE | ya | ya | ya |
 
 ### `/library`
@@ -457,10 +480,15 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/payroll/` | `list_runs` | ROLE | ya | - | ya |
 | POST | `/payroll/` | `create_run` | ROLE | ya | ya | ya |
 | GET | `/payroll/payslips` | `list_all_payslips` | ROLE | ya | - | ya |
+| PATCH | `/payroll/payslips/{id}` | `update_payslip` | ROLE | ya | ya | ya |
+| GET | `/payroll/rates` | `list_rates` | ROLE | ya | - | ya |
+| POST | `/payroll/rates` | `create_rate` | ROLE | ya | ya | ya |
 | GET | `/payroll/runs` | `list_runs` | ROLE | ya | - | ya |
 | POST | `/payroll/runs` | `create_run` | ROLE | ya | ya | ya |
+| POST | `/payroll/runs/{id}/calculate` | `calculate_run` | ROLE | ya | ya | ya |
 | GET | `/payroll/runs/{id}/payslips` | `list_payslips` | ROLE | ya | - | ya |
 | POST | `/payroll/runs/{id}/payslips` | `create_payslip` | ROLE | ya | ya | ya |
+| POST | `/payroll/runs/{id}/post` | `post_run` | ROLE | ya | ya | ya |
 
 ### `/pddikti`
 
@@ -540,6 +568,13 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 |---|---|---|---|---|---|---|
 | GET | `/portal/elearning/courses` | `portal_courses` | PORTAL | ya | - | ya |
 
+### `/portal/evote`
+
+| Method | Path | Handler | Guard | Scope | Tulis | Audit |
+|---|---|---|---|---|---|---|
+| GET | `/portal/evote/elections` | `portal_elections` | ROLE | ya | - | ya |
+| POST | `/portal/evote/elections/{id}/ballots` | `cast_ballot` | ROLE | ya | ya | ya |
+
 ### `/portal/expenses`
 
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
@@ -587,8 +622,6 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
 |---|---|---|---|---|---|---|
 | GET | `/portal/student_affairs/discipline-points` | `portal_points` | PORTAL | ya | - | ya |
-| GET | `/portal/student_affairs/evote/elections` | `portal_elections` | ROLE | ya | - | ya |
-| POST | `/portal/student_affairs/evote/elections/{id}/ballots` | `cast_ballot` | ROLE | ya | ya | ya |
 
 ### `/portal/time_off`
 
@@ -608,12 +641,13 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 |---|---|---|---|---|---|---|
 | GET | `/pos/` | `list` | ROLE | ya | - | ya |
 | POST | `/pos/` | `create_sale` | ROLE | ya | ya | ya |
+| POST | `/pos/{id}/void` | `request_void` | ROLE | ya | ya | ya |
 
 ### `/public`
 
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
 |---|---|---|---|---|---|---|
-| POST | `/public/federation/{dataset}` | `read_for_peer` | - | ya | ya | ya |
+| GET | `/public/websites` | `public_website_for_host` | - | ya | - | ya |
 | GET | `/public/websites/{slug}` | `public_website` | - | publik | - | ya |
 | GET | `/public/websites/{slug}/posts` | `public_posts` | - | publik | - | ya |
 | GET | `/public/websites/{slug}/posts/{post_slug}` | `public_post` | - | publik | - | ya |
@@ -622,6 +656,7 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 
 | Method | Path | Handler | Guard | Scope | Tulis | Audit |
 |---|---|---|---|---|---|---|
+| GET | `/public/repository/repository/items` | `public_items` | - | ya | - | ya |
 | GET | `/public/repository/repository/oai` | `oai` | - | publik | - | ya |
 
 ### `/public/sign`
@@ -689,11 +724,6 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 |---|---|---|---|---|---|---|
 | GET | `/student_affairs/discipline-points` | `list_points` | ROLE | ya | - | ya |
 | POST | `/student_affairs/discipline-points` | `create_points` | ROLE | ya | ya | ya |
-| GET | `/student_affairs/evote/elections` | `list_elections` | ROLE | ya | - | ya |
-| POST | `/student_affairs/evote/elections` | `create_election` | ROLE | ya | ya | ya |
-| GET | `/student_affairs/evote/elections/{id}/results` | `results` | ROLE | ya | - | ya |
-| POST | `/student_affairs/evote/elections/{id}/status` | `set_election_status` | ROLE | ya | ya | ya |
-| POST | `/student_affairs/evote/elections/{id}/voters` | `add_voter` | ROLE | ya | ya | ya |
 | GET | `/student_affairs/extracurriculars` | `list_extracurriculars` | ROLE | ya | - | ya |
 | POST | `/student_affairs/extracurriculars` | `create_extracurricular` | ROLE | ya | ya | ya |
 | GET | `/student_affairs/orgs` | `list_orgs` | ROLE | ya | - | ya |
@@ -709,9 +739,12 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | POST | `/students/` | `create` | ROLE | ya | ya | ya |
 | GET | `/students/export` | `export_students` | ROLE | ya | - | ya |
 | POST | `/students/import` | `import_students` | ROLE | ya | ya | ya |
+| GET | `/students/{id}` | `get_one` | ROLE | ya | - | ya |
+| PATCH | `/students/{id}` | `update` | ROLE | ya | ya | ya |
 | DELETE | `/students/{id}/guardians` | `unlink_guardian` | ROLE | ya | ya | ya |
 | GET | `/students/{id}/guardians` | `list_guardians` | ROLE | ya | - | ya |
 | POST | `/students/{id}/guardians` | `link_guardian` | ROLE | ya | ya | ya |
+| POST | `/students/{id}/status` | `change_status` | ROLE | ya | ya | ya |
 
 ### `/teaching_modules`
 
@@ -768,4 +801,10 @@ Endpoint terautentikasi tanpa pemeriksaan scope: `GET /federation/peers`, `POST 
 | GET | `/website/websites/{id}/pages` | `list_pages` | ROLE | ya | - | ya |
 | POST | `/website/websites/{id}/pages` | `create_page` | ROLE | ya | ya | ya |
 | POST | `/website/websites/{id}/status` | `set_website_status` | ROLE | ya | ya | ya |
+
+### `?`
+
+| Method | Path | Handler | Guard | Scope | Tulis | Audit |
+|---|---|---|---|---|---|---|
+| GET | `?/journals` | `public_journals` | - | ya | - | - |
 

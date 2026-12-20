@@ -44,8 +44,8 @@ asrama (`boarding`); kartu (`id_cards`). Modul tersebut merujuk `mod_students`.
 | F-03 | Nama dari akun NIK | `full_name` boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. | Ada | migrasi `20261210000023` |
 | F-04 | Impor massal | Impor baris (NIK, nama, tanggal lahir, kelas) dengan validasi semua baris lebih dulu; NIK yang sudah ada dilewati. | Ada (tanpa pratinjau/dry-run) | §9.1 standar |
 | F-05 | Pencarian & filter | Cari nama/NIK/NIS; filter status, kelas/rombel, tahun masuk. | Belum | — |
-| F-06 | Detail siswa | Halaman detail dengan tab dari modul lain (rombel, tagihan, presensi, BK terbatas, kesiswaan, asrama, perpustakaan). | Belum | T-110, T-262 |
-| F-07 | Ubah data & status | Ubah atribut sekolah (kelas, NIS/NISN), mutasi masuk/keluar, kelulusan, cuti. | Belum | — |
+| F-06 | Detail siswa | Halaman detail dengan tab dari modul lain (rombel, tagihan, presensi, BK terbatas, kesiswaan, asrama, perpustakaan). | Sebagian (`GET /students/{id}`) | K-64, T-110, T-262 |
+| F-07 | Ubah data & status | Ubah atribut sekolah (kelas, NIS/NISN), mutasi masuk/keluar, kelulusan, cuti. | Sebagian (tambah/ubah atribut lewat API; status belum) | K-64 |
 | F-08 | Data wali | Tautkan wali (orang ber-NIK) dengan hubungan (ayah/ibu/wali) dan undang akun wali. | Sebagian (tabel `core_guardianships` + pengikatan WP-1.3; tanpa endpoint/UI) | T-016, T-112 |
 | F-09 | Atribut per rumpun | NISN/NIS (formal), NIS pondok/mukim (pesantren), batch/program (kursus), NIM/prodi/angkatan (PT). | Belum | 00 REFERENCE/02 §4, T-101 |
 | F-10 | Dokumen lampiran | KK, akta, ijazah/SKL, KIP/PKH. | Belum | 00 REFERENCE/02 §3D |
@@ -65,9 +65,9 @@ asrama (`boarding`); kartu (`id_cards`). Modul tersebut merujuk `mod_students`.
 | Peserta didik | `mod_students` | Keanggotaan seseorang sebagai siswa di satu lembaga (scope). | PK `id`; unik `(scope_id, nik)` | `status` (lihat 10); saat ini default `ACTIVE`, tanpa CHECK |
 | Data orang (inti) | `core_persons` | Identitas orang lintas modul, kunci NIK. | `nik` | — |
 | Perwalian (inti) | `core_guardianships` | Wali ↔ siswa (person ↔ person). | `(guardian_person_id, student_person_id)` | — |
-| Gelombang PPDB (target) | `mod_admission_waves` | Periode, jalur, kuota, biaya, tahapan seleksi. | `(scope_id, code)` | `DRAFT → OPEN → CLOSED → ANNOUNCED` |
-| Pendaftar PPDB (target) | `mod_admission_applications` | Formulir pendaftar per gelombang, pilihan 1/2, nilai seleksi, keputusan. | `(wave_id, person_id)` | lihat 10.2 |
-| Berkas siswa (target) | `mod_student_documents` | Kunci berkas KK/akta/ijazah. | — | — |
+| Gelombang PPDB | `ppdb_waves` | Periode, jalur, kuota, biaya, tahapan seleksi. | `(scope_id, code)` | `DRAFT → OPEN → CLOSED → ANNOUNCED` |
+| Pendaftar PPDB | `ppdb_applications` | Formulir pendaftar per gelombang, pilihan 1/2, nilai seleksi, keputusan. | `(wave_id, person_id)` | lihat 10.2 |
+| Berkas siswa (belum ada di kode) | — (belum ada tabel) | Kunci berkas KK/akta/ijazah. | — | — |
 
 Kolom `mod_students` yang wajib ditampilkan: `nik`, `full_name`, `birth_date`, `grade`, `status`,
 `created_at`, `person_id` (tautan data orang).
@@ -159,20 +159,20 @@ erDiagram
 
 ### FM-02 Ubah Peserta Didik — target `PATCH /students/{id}`
 Field sama dengan FM-01 kecuali NIK (tidak dapat diubah; koreksi NIK lewat data orang oleh admin).
-Status: Belum.
+Status: Ada (API dan UI).
 
 ### FM-03 Ubah Status — target `POST /students/{id}/status`
 | Label | Field | Input | Wajib | Validasi | Status |
 |---|---|---|---|---|---|
-| Status baru | `status` | pilihan | ya | transisi valid (10.1) | Belum |
-| Tanggal berlaku | `effective_on` | tanggal | ya | ≤ hari ini | Belum |
-| Alasan / tujuan mutasi | `reason` | area teks | ya untuk Mutasi/Keluar | maks 500 | Belum |
+| Status baru | `status` | pilihan | ya | transisi valid (10.1) | Ada |
+| Tanggal berlaku | `effective_on` | tanggal | ya | ≤ hari ini | Ada (opsional, bawaan hari ini) |
+| Alasan / tujuan mutasi | `reason` | area teks | ya untuk Mutasi/Keluar | maks 500 | Ada |
 
-### FM-04 Gelombang PPDB (target `POST /students/admission-waves`)
+### FM-04 Gelombang PPDB (`POST /students/ppdb-waves`)
 Nama, jalur (multi), periode buka–tutup, kuota per jalur, biaya formulir (uang), tahapan seleksi
 (urutan: berkas, tes, wawancara, keputusan), pilihan 2 diizinkan (saklar). Status: Belum.
 
-### FM-05 Formulir Pendaftaran (publik, target `POST /students/admission-applications`)
+### FM-05 Formulir Pendaftaran (`POST /students/ppdb-applications`; formulir publik belum ada di kode)
 Biodata orang (NIK, nama, TTL, jenis kelamin, agama, alamat), data wali (NIK, nama, HP), sekolah
 asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /auth/ppdb-register`).
 
@@ -183,9 +183,9 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 | A-01 | Tambah Peserta Didik | H-01 | `AcademicWrite` | — | `POST /students` | buat siswa + tautan data orang | Ada |
 | A-02 | Impor | H-01 | `AcademicWrite` | ringkasan jumlah | `POST /students/import` | tambah massal; NIK yang ada dilewati | Ada |
 | A-03 | Ekspor | H-01 | `AcademicRead` | — | target `GET /students/export` | unduh CSV/XLSX | Belum |
-| A-04 | Ubah | H-01, H-02 | `AcademicWrite` | — | target `PATCH /students/{id}` | ubah atribut | Belum |
-| A-05 | Ubah status (Mutasi, Luluskan, Keluar, Cuti, Aktifkan) | H-02, massal | `AcademicWrite` | ya, sebut nama & status | target `POST /students/{id}/status` | ubah status + catat riwayat | Belum |
-| A-06 | Arsipkan / Pulihkan | H-02, massal | `Manage` | ya | target `POST /students/{id}/archive` | sembunyikan dari daftar | Belum |
+| A-04 | Ubah | H-01, H-02 | `AcademicWrite` | — | `PATCH /students/{id}` | ubah atribut | Ada (API); UI Ada |
+| A-05 | Ubah status (Mutasi, Luluskan, Keluar, Cuti, Aktifkan) | H-02, massal | `AcademicWrite` | ya, sebut nama & status | `POST /students/{id}/status` | ubah status + catat riwayat | Ada (API); UI Ada |
+| A-06 | Arsipkan / Pulihkan | H-02, massal | `Manage` | ya | target, belum ada di kode: `POST /students/{id}/archive` | sembunyikan dari daftar | Belum |
 | A-07 | Undang akun wali | H-02 tab Wali | `AcademicWrite` | — | memakai `POST /auth/users` (inti) peran `GUARDIAN` | akun wali + perwalian | Belum (UI) |
 | A-08 | Cetak kartu | H-01, H-02 | izin `id_cards` | — | `POST /id_cards` | kartu pelajar | Sebagian (via modul `id_cards`) |
 | A-09 | Lihat daftar | H-01 | `AcademicRead` | — | `GET /students` | daftar | Ada (tanpa izin baca khusus) |
@@ -208,7 +208,7 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 
 | Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip | Catatan |
 |---|---|---|---|---|---|---|
-| Peserta didik (`mod_students`) | Ada `POST /students`; massal `POST /students/import` | Ada `GET /students` (maks 200, tanpa keyset/filter) | Belum (target `GET /students/{id}`) | Belum (target `PATCH /students/{id}`) | Hapus: **Tidak boleh** (dirujuk 21 tabel). Arsip: Belum | — |
+| Peserta didik (`mod_students`) | Ada `POST /students`; massal `POST /students/import` | Ada `GET /students` (maks 200, tanpa keyset/filter) | Ada `GET /students/{id}` | Ada `PATCH /students/{id}` | Hapus: **Tidak boleh** (dirujuk 21 tabel). Arsip: Belum | — |
 | Gelombang PPDB | Belum | Belum | Belum | Belum | Hapus hanya draft | — |
 | Pendaftar PPDB | Belum (sebagian: akun via `/auth/ppdb-register`) | Belum | Belum | Belum (sebelum diputuskan) | Tidak boleh setelah keputusan | — |
 
@@ -303,21 +303,31 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Peran terkait | `OPERATOR` (Operator Data), `STUDENT` (Siswa (portal)), `GUARDIAN` (Wali (portal)), `PPDB_APPLICANT` (Calon Peserta Didik) |
 | UI web generik `/modules/students` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 7 / 4 |
+| Jumlah endpoint / tabel | 10 / 4 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/students` | `list` | staff | AcademicRead | — | daftar `StudentRow` | — | — |
+| GET | `/students` | `list` | staff | AcademicRead + AcademicWrite | KeysetQuery | halaman `StudentRow` | — | — |
 | POST | `/students` | `create` | staff | AcademicWrite | StudentInput | `StudentRow` | gateway | — |
 | POST | `/students/import` | `import_students` | staff | AcademicWrite | ImportRequest | `Value` | gateway | — |
-| GET | `/students/export` | `export_students` | staff | AcademicRead | — | Response | — | — |
-| GET | `/students/{id}/guardians` | `list_guardians` | staff | AcademicRead | path:Uuid | Response | — | — |
+| GET | `/students/export` | `export_students` | staff | AcademicRead | KeysetQuery | Response | — | — |
+| GET | `/students/{id}` | `get_one` | staff | AcademicRead + AcademicWrite | path:Uuid | `StudentDetail` | domain + gateway | — |
+| PATCH | `/students/{id}` | `update` | staff | AcademicWrite | UpdateRequest | `StudentDetail` | domain + gateway | — |
+| POST | `/students/{id}/status` | `change_status` | staff | AcademicWrite | StatusRequest | `StudentDetail` | domain + gateway | — |
+| GET | `/students/{id}/guardians` | `list_guardians` | staff | AcademicRead | KeysetQuery | Response | — | — |
 | POST | `/students/{id}/guardians` | `link_guardian` | staff | AcademicWrite | GuardianInput | `Value` | gateway | — |
 | DELETE | `/students/{id}/guardians` | `unlink_guardian` | staff | AcademicWrite | GuardianLink | `Value` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /students`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`StudentInput`** — dipakai `POST /students`
 
@@ -327,12 +337,53 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | `full_name` | `String` | tidak | Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. |
 | `birth_date` | `String` | ya | — |
 | `grade` | `Option<String>` | tidak | — |
+| `nis` | `Option<String>` | tidak | Kolom biodata & lembaga dari formulir; sebelumnya diabaikan sehingga daftar/detail menampilkan "—" meski pengguna mengisinya. |
+| `nisn` | `Option<String>` | tidak | — |
+| `gender` | `Option<String>` | tidak | — |
+| `birth_place` | `Option<String>` | tidak | — |
+| `religion` | `Option<String>` | tidak | — |
+| `address` | `Option<String>` | tidak | — |
+| `study_group_id` | `Option<Uuid>` | tidak | — |
+| `enrolled_on` | `Option<String>` | tidak | — |
+| `boarding_status` | `Option<String>` | tidak | — |
+| `study_program_id` | `Option<Uuid>` | tidak | — |
+| `entry_year` | `Option<i32>` | tidak | — |
+| `advisor_employee_id` | `Option<Uuid>` | tidak | — |
 
 **`ImportRequest`** — dipakai `POST /students/import`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `rows` | `Vec<StudentInput>` | ya | — |
+
+**`UpdateRequest`** — dipakai `PATCH /students/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `nik` | `Option<String>` | tidak | — |
+| `full_name` | `Option<String>` | tidak | — |
+| `birth_date` | `Option<String>` | tidak | — |
+| `birth_place` | `Option<Option<String>>` | tidak | — |
+| `gender` | `Option<Option<String>>` | tidak | — |
+| `religion` | `Option<Option<String>>` | tidak | — |
+| `address` | `Option<Option<String>>` | tidak | — |
+| `grade` | `Option<Option<String>>` | tidak | — |
+| `nis` | `Option<Option<String>>` | tidak | — |
+| `nisn` | `Option<Option<String>>` | tidak | — |
+| `study_group_id` | `Option<Option<Uuid>>` | tidak | — |
+| `enrolled_on` | `Option<Option<String>>` | tidak | — |
+| `boarding_status` | `Option<Option<String>>` | tidak | — |
+| `study_program_id` | `Option<Option<Uuid>>` | tidak | — |
+| `entry_year` | `Option<Option<i32>>` | tidak | — |
+| `advisor_employee_id` | `Option<Option<Uuid>>` | tidak | — |
+
+**`StatusRequest`** — dipakai `POST /students/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `effective_on` | `Option<String>` | tidak | — |
+| `reason` | `Option<String>` | tidak | — |
 
 **`GuardianInput`** — dipakai `POST /students/{id}/guardians`
 
@@ -350,7 +401,8 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 ### A.4 DTO response
 
-- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `status`, `created_at`
+- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`
+- **`StudentDetail`**: `id`, `scope_type`, `scope_id`, `person_id`?, `nik`, `full_name`, `birth_date`, `birth_place`?, `gender`?, `religion`?, `address`?, `grade`?, `nis`?, `nisn`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `enrolled_on`?, `enrollment_verified_at`?, `status`, `created_at`
 
 ### A.5 Tabel dan kolom
 
@@ -397,7 +449,7 @@ Unik: `UNIQUE (scope_id, nik)`
 | `nik` | `VARCHAR(20)` | ya | — | — | — |
 | `full_name` | `VARCHAR(200)` | ya | — | — | — |
 | `birth_date` | `DATE` | ya | — | — | — |
-| `gender` | `CHAR(1)` | tidak | — | — | — |
+| `gender` | `CHAR(1)` | tidak | — | `L`, `P` | — |
 | `origin_school` | `VARCHAR(200)` | tidak | — | — | — |
 | `guardian_name` | `VARCHAR(200)` | tidak | — | — | — |
 | `guardian_phone` | `VARCHAR(30)` | tidak | — | — | — |
@@ -475,7 +527,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `bk_parent_summons.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |
 | `saf_discipline_points.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
 | `saf_warning_letters.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
-| `saf_evote_voter_roll.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
+| `saf_evote_voter_roll.student_id` (modul `evote`) | `mod_students` | `students` | masuk |
 | `ind_pkl_placements.student_id` (modul `industry`) | `mod_students` | `students` | masuk |
 | `lib_circulations.student_id` (modul `library`) | `mod_students` | `students` | masuk |
 | `lib_ebook_read_logs.student_id` (modul `library`) | `mod_students` | `students` | masuk |
@@ -512,14 +564,24 @@ Unik: `UNIQUE (scope_id, registration_number)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `EFFECTIVE_ON_IN_FUTURE` | BR-STU-01 | Tanggal berlaku tidak boleh di masa depan. | POST /students/{id}/status |
 | `EMPTY_IMPORT` | — | Tidak ada baris untuk diimpor. | POST /students/import |
-| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | POST /students; POST /students/import |
+| `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /students/{id} |
+| `ENROLLED_ON_IN_FUTURE` | BR-STU-01 | Tanggal terdaftar tidak boleh di masa depan. | PATCH /students/{id} |
+| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | PATCH /students/{id}; POST /students; POST /students/import |
 | `GUARDIAN_ALREADY_LINKED` | — | Wali ini sudah tertaut ke siswa tersebut. | POST /students/{id}/guardians |
-| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | POST /students; POST /students/import |
+| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
+| `INVALID_EFFECTIVE_ON` | — | Tanggal berlaku harus YYYY-MM-DD. | POST /students/{id}/status |
+| `INVALID_ENROLLED_ON` | — | Tanggal terdaftar harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
+| `INVALID_ENTRY_YEAR` | BR-STU-01 | Tahun masuk harus lebih dari 0. | PATCH /students/{id} |
+| `INVALID_GENDER` | BR-STU-01 | Jenis kelamin harus L atau P. | PATCH /students/{id}; POST /students; POST /students/import |
 | `INVALID_NIK` | BR-STU-01 | NIK harus 16 digit angka. | POST /students; POST /students/import; POST /students/{id}/guardians |
-| `NAME_REQUIRED` | — | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | POST /students; POST /students/import |
+| `INVALID_STATUS_TRANSITION` | BR-STU-01 | Status {} tidak dapat diubah menjadi {target}. | POST /students/{id}/status |
+| `NAME_REQUIRED` | BR-STU-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | PATCH /students/{id}; POST /students; POST /students/import |
 | `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /students |
-| `STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | DELETE /students/{id}/guardians; POST /students/{id}/guardians |
+| `NIK_IMMUTABLE` | BR-STU-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /students/{id} |
+| `REASON_REQUIRED` | BR-STU-01 | Mutasi keluar atau keluar wajib menyertakan alasan. | POST /students/{id}/status |
+| `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/{id}/guardians; GET /students/{id}; PATCH /students/{id}; POST /students/{id}/guardians; POST /students/{id}/status |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -527,7 +589,7 @@ Judul: **Peserta Didik** — layar `/students/<key>` dirender `DynamicModuleView
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
-| `siswa` | Peserta didik | `mod_students` | tidak (tab anak/tautan) |
+| `siswa` | Peserta didik | `mod_students` | ya |
 | `wali` | Wali | `core_guardianships` | tidak (tab anak/tautan) |
 | `pindah-lembaga` | Pindah lembaga & mutasi | `stu_transfers` | ya |
 | `mutasi` | Daftar mutasi | `stu_transfers` | ya |

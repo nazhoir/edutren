@@ -19,17 +19,17 @@ Otorisasi berlapis:
 4. **Pemeriksaan tambahan**:
    - `require_roles(&auth, ALLOWED)` → `ROLE_NOT_ALLOWED` (FR-CORE-01). Dipakai di `mod-wallet` dan `mod-sign` (jumlah total referensi di crate modul: 11 baris).
    - `require_superadmin` untuk operasi instance (`module_artifacts`, dll.).
-   - `module_guard`: entitlement modul, pembatasan `PPDB_APPLICANT`, dan pemasangan dependensi.
-   - `require_permission(&auth, Permission::X)` (WP-1.1) membaca `ROLE_GRANTS` di `edutren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
-   - Konteks **wali** dan **siswa** ditolak `require_permission` untuk semua izin selain `PORTAL_SELF`, dan ditolak seluruh rute staf oleh `module_guard(... RouteAudience::Staff)` (WP-1.1). Role string `GUARDIAN`/`STUDENT` dipetakan di `auth/mod.rs:1313-1314`.
+   - `module_guard`: modul aktif pada ruang kerja, peran staf (`RouteAudience::Staff`), dan pembatasan `PPDB_APPLICANT`. Tidak memasang dependensi (H-04 tertutup).
+   - `require_permission(&auth, Permission::X)` membaca `ROLE_GRANTS` di `edutren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
+   - Konteks **wali** dan **siswa** ditolak `require_permission` untuk semua izin selain `PORTAL_SELF`, dan ditolak seluruh rute staf oleh `module_guard(... RouteAudience::Staff)`. Role string `GUARDIAN`/`STUDENT` dipetakan di `auth/mod.rs:1313-1314`.
 5. **RLS PostgreSQL**: pembatas data per scope (`edutren_scope_allowed`), independen dari role.
 
 ### 1.1 Temuan otorisasi [AKTUAL]
 
-- Dari **179 endpoint tulis** pada crate modul (303 pasangan endpoint-method; lihat `07-endpoint-inventory.md`), **178** memanggil `require_permission`, `require_roles`, atau `role_matches_step` sejak WP-1.2. Satu-satunya sisa adalah `POST /public/sign/verify/{id}/check-file` yang publik tanpa autentikasi. Audit tulis masih **6/179** (WP-2.4).
+- Per 2026-12-19 (`check_endpoint_guards.py`): **221 dari 221** endpoint tulis ber-guard dan teraudit; 189 dari 189 endpoint baca ber-guard. Empat endpoint tulis terautentikasi belum memeriksa scope dari token (`/invoicing/{id}/gateway-charge`, `/invoicing/parent-invoices`, `/invoicing/parent-invoices/{id}/pay`, `/letters/`; tugas F1.02). Angka lama (179 endpoint, 6 teraudit) tidak berlaku. Lihat `07-endpoint-inventory.md`.
 - Contoh: `create_account` (`mod-accounting/src/lib.rs`) kini menolak peran tanpa `FINANCE_WRITE`; `expenses/pay`, `invoicing/pay`, `payroll/*`, `wallet/auto-debit` memakai `FINANCE_WRITE`; `time_off/decide` dan `letters/sign` memakai `APPROVE`.
-- Konteks `Guardian`/`Student` ditolak seluruh rute staf oleh `module_guard` (`RouteAudience::Staff`, WP-1.1) dan hanya boleh `PORTAL_SELF`/`SELF_SERVICE` di `require_permission`.
-- Masih terbuka: keputusan perorangan (approver ≠ pemohon) sudah dijaga di `mod-approvals::decide`; penolakan "pegawai memutuskan cutinya sendiri" menunggu pengikatan user↔pegawai (T-016). Status: **sedang diperbaiki**, bukan lagi C-01 penuh.
+- Konteks `Guardian`/`Student` ditolak seluruh rute staf oleh `module_guard` (`RouteAudience::Staff`) dan hanya boleh `PORTAL_SELF`/`SELF_SERVICE` di `require_permission`.
+- Keputusan perorangan (approver ≠ pemohon) dijaga di `mod-approvals` (`ensure_distinct_approver`, C-03 bagian a). Penolakan "pegawai memutuskan cutinya sendiri" di `mod-time-off` menunggu pengikatan user↔pegawai (H-12; tugas F2.05, F1.02).
 
 ---
 
@@ -44,8 +44,8 @@ Otorisasi berlapis:
 | Pimpinan | `HEAD`, `KEPALA` | Approver tahap | Terverifikasi |
 | Akademik | `TEACHER`, `GURU`, `STAFF` | Pengajar dan staf | Terverifikasi |
 | PPDB_APPLICANT | `RESTRICTED_ROLES` | Calon siswa/pendaftar | Terverifikasi |
-| Wali | role `GUARDIAN`, konteks `Guardian` | Orang tua/wali siswa | Terdefinisi (WP-1.1; hanya `PORTAL_SELF`) |
-| Siswa | role `STUDENT`, konteks `Student` | Peserta didik | Terdefinisi (WP-1.1; hanya `PORTAL_SELF`) |
+| Wali | role `GUARDIAN`, konteks `Guardian` | Orang tua/wali siswa | Terdefinisi; hanya `PORTAL_SELF` |
+| Siswa | role `STUDENT`, konteks `Student` | Peserta didik | Terdefinisi; hanya `PORTAL_SELF` |
 | Pegawai (diri sendiri) | Implisit (`employee_id` = pengguna) | Pengajuan cuti, klaim | **Perlu Klarifikasi** hubungan user ↔ employee |
 
 Persona di `docs/02-product/user-personas.md` (Yayasan, SDM, Akuntansi, Koperasi/Gudang, Asrama, Kursus Mandiri, Humas, Pengajar, Wali) belum semuanya dipetakan ke role string. **Rekomendasi**: tetapkan tabel pemetaan persona → role → permission.
@@ -78,7 +78,7 @@ Legenda sel:
 
 Kolom role: ADM = ADMIN, FIN = FINANCE family, HR = HR family, ACD = akademik (TEACHER/GURU/STAFF), PIM = HEAD/KEPALA, KSR = CASHIER/KASIR, PPDB = PPDB_APPLICANT, WLI = wali, SIS = siswa, SUP = superadmin.
 
-Catatan aktualisasi (WP-1.2): seluruh endpoint tulis kini memanggil `require_permission`; sel `S`, `?`, dan `(rek)` di tabel 4.1-4.5 adalah catatan rancangan/rekomendasi, bukan keadaan kode. Sumber izin yang berlaku adalah §4.0.
+Catatan: seluruh endpoint tulis memanggil `require_permission`, `require_roles`, atau `role_matches_step`; sel `S`, `?`, dan `(rek)` di tabel 4.1-4.5 adalah catatan rancangan/rekomendasi, bukan keadaan kode. Sumber izin yang berlaku adalah §4.0.
 
 ### 4.0 Matriks kanonik role → permission (dibaca uji)
 
@@ -91,9 +91,9 @@ Permission: `MANAGE`, `APPROVE`, `FINANCE_READ`, `FINANCE_WRITE`, `HR_READ`, `HR
 `PORTAL_SELF`, `SELF_SERVICE`, `PAYROLL_POST`.
 Konteks wali/siswa hanya boleh `PORTAL_SELF`/`SELF_SERVICE`; permission staf ditolak
 `require_permission` dan seluruh rute staf ditolak `module_guard` dengan
-`RouteAudience::Staff` (T-010, T-011). `SELF_SERVICE` menandai aksi swalayan (mengajukan
+`RouteAudience::Staff` (tugas F1.02). `SELF_SERVICE` menandai aksi swalayan (mengajukan
 cuti/klaim, mengikuti ujian, memilih, mencatat bacaan); identitas pelaku tetap diambil dari
-token dan pengikatan orang menunggu T-016.
+token dan pengikatan orang menunggu tugas F2.05.
 
 | Role | Permission |
 |---|---|
@@ -157,7 +157,7 @@ Catatan: `approvals` dan `letters` [AKTUAL] tidak memakai `require_roles` pada h
 | Inventory — barang & adjust | Edit | S | S | — | — | — | S | P | — | — | — |
 | Assets — aset, tiket, pinjam | Edit | S | S | S | — | — | — | P | — | — | — |
 
-Catatan: "R (rek)" = rekomendasi pembatasan. Data uang dengan permission tanpa pembatasan role (`S`) adalah risiko utama (C-01).
+Catatan: "R (rek)" = rekomendasi pembatasan. Data uang dengan permission tanpa pembatasan role (`S`) adalah risiko utama pada pengukuran lama; C-01 tertutup per 2026-12-19 (§1.1), tetapi pembatasan role per aksi belum diverifikasi untuk setiap sel.
 
 ### 4.3 SDM
 
@@ -287,7 +287,7 @@ Router publik yang sengaja terbuka: `/api/v1/setup`, `/api/v1/auth/ppdb-register
 | `/journal` | journal | 7 | Jurnal |
 | `/qa`, `/lppm` | quality_assurance, lppm_activities | 17 (qa), lppm_router | SPMI & LPPM |
 
-Total: 194 deklarasi `.route(` = 303 pasangan endpoint-method (193 path ter-parse) di crate modul; 297 memakai `AuthContext`, 6 publik.
+Hitungan pengukuran lama (2026-12-09): 194 deklarasi `.route(`. Hitungan terkini dari `inventory.py` (2026-12-19): 416 pasangan metode-path, 407 terautentikasi, 9 publik; rincian di `07-endpoint-inventory.md`.
 
 ### 6.4 Endpoint Publik Website [AKTUAL]
 
@@ -364,7 +364,7 @@ Dependensi di atas adalah **rancangan**. Dependensi aktual di `depends_on()` bel
 | Pola | Contoh | Catatan |
 |---|---|---|
 | Panggilan sinkron dalam proses | `module_guard` → `install_module` | Efek tulis di jalur baca (H-04) |
-| Event via outbox | `ApprovalBridge` → `core_integration_outbox` | Tidak ada konsumen (C-03) |
+| Event via outbox | `ApprovalBridge` → `core_integration_outbox` | Konsumen keputusan belum diverifikasi (C-03 sebagian) |
 | Hook/trait lintas modul | `edutren-core` trait | Belum diverifikasi per modul |
 | Proses terpisah (sidecar) | `module-host` menjalankan `edutren-mod-*` dengan port offset | Dibuang saat server berhenti (`kill_on_drop`) |
 | HTTP keluar | `mod-pddikti`, `org` integrasi | Timeout dan retry: **Perlu Klarifikasi** |

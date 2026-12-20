@@ -88,7 +88,7 @@ Semua **Belum**.
 | A-04 | BKD: lihat/simpan | login / `AcademicWrite` | `GET /lppm/bkd`, `POST /lppm/bkd` | Ada (API) |
 | A-05 | Kegiatan: lihat/tambah | login / `AcademicWrite` | `GET /lppm/activities`, `POST /lppm/activities` | Ada (API) |
 | A-06 | Ubah status kegiatan | `AcademicWrite` | `POST /lppm/activities/{id}/status` | Ada (API) |
-| A-07 | Unggah kontrak/laporan | `AcademicWrite` | target `POST /lppm/grants/{id}/documents` | Belum |
+| A-07 | Unggah kontrak/laporan | `AcademicWrite` | target, belum ada di kode: `POST /lppm/grants/{id}/documents` | Belum |
 
 ## 8. Operasi Massal
 
@@ -165,18 +165,25 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/lppm/grants` | `list_grants` | staff | AcademicRead | — | daftar `GrantRow` | — | — |
+| GET | `/lppm/grants` | `list_grants` | staff | AcademicRead | KeysetQuery | halaman `GrantRow` | — | — |
 | POST | `/lppm/grants` | `create_grant` | staff | AcademicWrite | CreateGrantRequest | `GrantRow` | gateway | — |
 | POST | `/lppm/grants/{id}/status` | `set_grant_status` | staff | AcademicWrite | GrantStatusRequest | `GrantRow` | gateway | — |
-| GET | `/lppm/outputs` | `list_outputs` | staff | AcademicRead | — | daftar `OutputRow` | — | — |
+| GET | `/lppm/outputs` | `list_outputs` | staff | AcademicRead | KeysetQuery | halaman `OutputRow` | — | — |
 | POST | `/lppm/outputs` | `create_output` | staff | AcademicWrite | CreateOutputRequest | `OutputRow` | gateway | — |
-| GET | `/lppm/bkd` | `list_bkd` | staff | AcademicRead | — | daftar `BkdRow` | — | — |
+| GET | `/lppm/bkd` | `list_bkd` | staff | AcademicRead | KeysetQuery | halaman `BkdRow` | — | — |
 | POST | `/lppm/bkd` | `upsert_bkd` | staff | AcademicWrite | UpsertBkdRequest | `BkdRow` | gateway | — |
-| GET | `/lppm/activities` | `list_activities` | staff | AcademicRead | — | daftar `ActivityRow` | — | — |
+| GET | `/lppm/activities` | `list_activities` | staff | AcademicRead | KeysetQuery | halaman `ActivityRow` | — | — |
 | POST | `/lppm/activities` | `create_activity` | staff | AcademicWrite | CreateActivityRequest | `ActivityRow` | gateway | — |
 | POST | `/lppm/activities/{id}/status` | `set_activity_status` | staff | AcademicWrite | StatusRequest | `ActivityRow` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /lppm/grants`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateGrantRequest`** — dipakai `POST /lppm/grants`
 
@@ -326,13 +333,13 @@ Unik: `UNIQUE (scope_id, employee_id, period_label)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `LPPM_ACTIVITY_NOT_FOUND` | — | Kegiatan tidak ditemukan pada ruang kerja ini. | POST /lppm/activities/{id}/status |
-| `LPPM_BUDGET_INVALID` | — | Budget tidak boleh negatif. | POST /lppm/activities; POST /lppm/grants |
+| `LPPM_BUDGET_INVALID` | FR-PT-04 | Budget tidak boleh negatif. | POST /lppm/activities; POST /lppm/grants |
 | `LPPM_EMPLOYEE_NOT_FOUND` | — | Dosen tidak ditemukan pada ruang kerja ini. | POST /lppm/bkd |
 | `LPPM_GRANT_NOT_FOUND` | — | Hibah tidak ditemukan pada ruang kerja ini. | POST /lppm/grants/{id}/status; POST /lppm/outputs |
 | `LPPM_LEADER_NOT_FOUND` | — | Ketua pelaksana tidak ditemukan pada ruang kerja ini. | POST /lppm/grants |
-| `LPPM_PERIOD_INVALID` | — | Periode BKD wajib diisi, maksimal 40 karakter. | POST /lppm/bkd |
-| `LPPM_RANGE_INVALID` | — | ends_on harus setelah starts_on. | POST /lppm/grants |
-| `LPPM_TITLE_INVALID` | — | Judul usulan wajib diisi, maksimal 300 karakter. | POST /lppm/activities; POST /lppm/grants; POST /lppm/outputs |
+| `LPPM_PERIOD_INVALID` | FR-PT-04 | Periode BKD wajib diisi, maksimal 40 karakter. | POST /lppm/bkd |
+| `LPPM_RANGE_INVALID` | FR-PT-04 | ends_on harus setelah starts_on. | POST /lppm/grants |
+| `LPPM_TITLE_INVALID` | FR-PT-04 | Judul usulan wajib diisi, maksimal 300 karakter. | POST /lppm/activities; POST /lppm/grants; POST /lppm/outputs |
 | `QA_STANDARD_NOT_FOUND` | — | Dokumen SPMI tidak ditemukan pada ruang kerja ini. | POST /lppm/activities |
 
 ### A.8 Konfigurasi UI web generik

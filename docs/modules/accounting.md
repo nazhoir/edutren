@@ -132,8 +132,8 @@ erDiagram
 | A-06 | Lihat/tambah anggaran | H-05 | `FinanceRead` / `FinanceWrite` | — | `GET /accounting/budgets`, `POST /accounting/budgets` | — | Ada (API) |
 | A-07 | Detail jurnal | H-03 | `FinanceRead` | — | target `GET /accounting/journals/{id}` | baris jurnal | Belum |
 | A-08 | Ubah/arsip akun | H-01 | `FinanceWrite` | ya | target `PATCH /accounting/accounts/{id}`, `.../archive` | — | Belum |
-| A-09 | Tutup buku | H-06 | `Manage` | ya | target `POST /accounting/periods/{period}/close` | kunci periode | Belum |
-| A-10 | Unduh laporan | H-06 | `FinanceRead` | - | target `GET /accounting/reports/{jenis}` | PDF/XLSX | Belum |
+| A-09 | Tutup buku | H-06 | `Manage` | ya | target, belum ada di kode: `POST /accounting/periods/{period}/close` | kunci periode | Belum |
+| A-10 | Unduh laporan | H-06 | `FinanceRead` | - | target, belum ada di kode: `GET /accounting/reports/{jenis}` | PDF/XLSX | Belum |
 | A-11 | Lihat pemetaan akun | - | `FinanceRead` | - | `GET /accounting/mappings` | daftar kunci → akun | Ada (API) |
 | A-12 | Simpan pemetaan akun | - | `FinanceWrite` | - | `POST /accounting/mappings` | pemetaan kunci akun (upsert) | Ada (API) |
 
@@ -217,7 +217,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing` |
 | Peran terkait | `TREASURER` (Bendahara) |
 | UI web generik `/modules/accounting` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/operations/+page.svelte` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 11 / 6 |
 
 ### A.2 Endpoint

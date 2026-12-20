@@ -104,8 +104,8 @@ tab Tugas: judul, tenggat, terkumpul/total, aksi Nilai; tab Peserta: daftar sisw
 | A-04 | Materi | login / `AcademicWrite` | `GET /elearning/courses/{id}/lessons`, `POST /elearning/courses/{id}/lessons` | Ada (API) |
 | A-05 | Tugas | login / `AcademicWrite` | `GET /elearning/courses/{id}/assignments`, `POST /elearning/courses/{id}/assignments` | Ada (API) |
 | A-06 | Kuis | login / `AcademicWrite` | `GET /elearning/courses/{id}/quizzes`, `POST /elearning/courses/{id}/quizzes` | Ada (API) |
-| A-07 | Kumpulkan tugas | `SelfService` | target `POST /portal/elearning/assignments/{id}/submissions` | Belum |
-| A-08 | Nilai pengumpulan | `AcademicWrite` | target `POST /elearning/submissions/{id}/grade` | Belum |
+| A-07 | Kumpulkan tugas | `SelfService` | `POST /elearning/assignments/{id}/submit` | API Ada |
+| A-08 | Nilai pengumpulan | `AcademicWrite` | `PATCH /elearning/submissions/{id}/grade` | API Ada |
 | A-09 | Ubah/arsip kelas, materi, tugas | `AcademicWrite` | target `PATCH …/{id}` | Belum |
 | A-10 | Portal siswa: kelas saya | `PortalSelf` | `GET /portal/elearning/courses` | API Ada |
 
@@ -186,20 +186,27 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/elearning/courses` | `list_courses` | staff | AcademicRead | — | daftar `CourseRow` | — | — |
+| GET | `/elearning/courses` | `list_courses` | staff | AcademicRead | KeysetQuery | halaman `CourseRow` | — | — |
 | POST | `/elearning/courses` | `create_course` | staff | AcademicWrite | CreateCourseRequest | `CourseRow` | gateway | — |
 | POST | `/elearning/courses/{id}/enroll` | `enroll` | staff | SelfService; identitas: require_self_student | EnrollRequest | `Value` | gateway | — |
-| GET | `/elearning/courses/{id}/announcements` | `list_announcements` | staff | AcademicRead | path:Uuid | daftar `AnnouncementRow` | — | — |
+| GET | `/elearning/courses/{id}/announcements` | `list_announcements` | staff | AcademicRead | KeysetQuery | halaman `AnnouncementRow` | — | — |
 | POST | `/elearning/courses/{id}/announcements` | `create_announcement` | staff | AcademicWrite | CreateAnnouncementRequest | `AnnouncementRow` | gateway | — |
-| GET | `/elearning/courses/{id}/lessons` | `list_lessons` | staff | AcademicRead | path:Uuid | daftar `LessonRow` | — | — |
+| GET | `/elearning/courses/{id}/lessons` | `list_lessons` | staff | AcademicRead | KeysetQuery | halaman `LessonRow` | — | — |
 | POST | `/elearning/courses/{id}/lessons` | `create_lesson` | staff | AcademicWrite | CreateLessonRequest | `LessonRow` | gateway | — |
-| GET | `/elearning/courses/{id}/assignments` | `list_assignments` | staff | AcademicRead | path:Uuid | daftar `AssignmentRow` | — | — |
+| GET | `/elearning/courses/{id}/assignments` | `list_assignments` | staff | AcademicRead | KeysetQuery | halaman `AssignmentRow` | — | — |
 | POST | `/elearning/courses/{id}/assignments` | `create_assignment` | staff | AcademicWrite | CreateAssignmentRequest | `AssignmentRow` | gateway | — |
-| GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | path:Uuid | daftar `QuizRow` | — | — |
+| GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | KeysetQuery | halaman `QuizRow` | — | — |
 | POST | `/elearning/courses/{id}/quizzes` | `create_quiz` | staff | AcademicWrite | CreateQuizRequest | `QuizRow` | gateway | — |
-| GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /elearning/courses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateCourseRequest`** — dipakai `POST /elearning/courses`
 
@@ -385,19 +392,19 @@ Unik: `UNIQUE (assignment_id, student_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `LMS_BODY_INVALID` | — | Isi pengumuman wajib diisi, maksimal 4000 karakter. | POST /elearning/courses/{id}/announcements |
+| `LMS_BODY_INVALID` | FR-EDU-07 | Isi pengumuman wajib diisi, maksimal 4000 karakter. | POST /elearning/courses/{id}/announcements |
 | `LMS_COURSE_DUPLICATE` | FR-EDU-07 | Course untuk rombel dan mapel itu sudah ada. | POST /elearning/courses |
 | `LMS_COURSE_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/enroll; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
-| `LMS_DUE_AT_INVALID` | — | due_at harus RFC 3339, mis. 2026-07-10T17:00:00+07:00. | POST /elearning/courses/{id}/assignments |
+| `LMS_DUE_AT_INVALID` | FR-EDU-07 | due_at harus RFC 3339, mis. 2026-07-10T17:00:00+07:00. | POST /elearning/courses/{id}/assignments |
 | `LMS_ENROLLMENT_DUPLICATE` | FR-EDU-07 | Siswa sudah terdaftar pada course ini. | POST /elearning/courses/{id}/enroll |
 | `LMS_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /elearning/courses |
-| `LMS_KKTP_INVALID` | — | kktp harus 0-100. | POST /elearning/courses/{id}/quizzes |
-| `LMS_MAX_SCORE_INVALID` | — | max_score harus 1-1000. | POST /elearning/courses/{id}/assignments |
-| `LMS_QUESTION_COUNT_INVALID` | — | question_count tidak boleh negatif. | POST /elearning/courses/{id}/quizzes |
-| `LMS_QUIZ_TYPE_INVALID` | — | quiz_type harus QUIZ atau REMEDIAL. | POST /elearning/courses/{id}/quizzes |
+| `LMS_KKTP_INVALID` | FR-EDU-07 | kktp harus 0-100. | POST /elearning/courses/{id}/quizzes |
+| `LMS_MAX_SCORE_INVALID` | FR-EDU-07 | max_score harus 1-1000. | POST /elearning/courses/{id}/assignments |
+| `LMS_QUESTION_COUNT_INVALID` | FR-EDU-07 | question_count tidak boleh negatif. | POST /elearning/courses/{id}/quizzes |
+| `LMS_QUIZ_TYPE_INVALID` | FR-EDU-07 | quiz_type harus QUIZ atau REMEDIAL. | POST /elearning/courses/{id}/quizzes |
 | `LMS_STUDENT_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/enroll |
-| `LMS_SUBJECT_INVALID` | — | Mapel wajib diisi, maksimal 80 karakter. | POST /elearning/courses |
-| `LMS_TITLE_INVALID` | — | Judul wajib diisi, maksimal 120 karakter. | POST /elearning/courses; POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
+| `LMS_SUBJECT_INVALID` | FR-EDU-07 | Mapel wajib diisi, maksimal 80 karakter. | POST /elearning/courses |
+| `LMS_TITLE_INVALID` | FR-EDU-07 | Judul wajib diisi, maksimal 120 karakter. | POST /elearning/courses; POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
 
 ### A.8 Konfigurasi UI web generik
 

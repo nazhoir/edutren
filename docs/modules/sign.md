@@ -88,8 +88,8 @@ tangan termasker; formulir "Periksa berkas" mengunggah PDF dan menampilkan cocok
 | A-02 | Segel dokumen | peran `HR_ROLES` (ADMIN, HR, SDM, HEAD, KEPALA) | ya: "Isi tidak dapat diubah setelah disegel." | `POST /sign` | Ada |
 | A-03 | Unduh PDF | login | — | `GET /sign/{id}/pdf` | Ada |
 | A-04 | Cabut | peran `ADMIN_ROLES` | ya + alasan | `POST /sign/{id}/revoke` | Ada (API) |
-| A-05 | Verifikasi (publik) | publik | — | `GET /public/sign/verify/{id}` | Sebagian (handler ada; rute belum dipasang) |
-| A-06 | Periksa berkas (publik) | publik | — | `POST /public/sign/verify/{id}/check-file` | Sebagian (handler ada; rute belum dipasang) |
+| A-05 | Verifikasi (publik) | publik | — | `GET /public/verify/{id}` | Ada |
+| A-06 | Periksa berkas (publik) | publik | — | `POST /public/verify/{id}/check-file` | Ada |
 
 ## 8. Operasi Massal
 
@@ -132,7 +132,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Rute verifikasi publik tidak terpasang (`mod_sign::public_router()` tidak di-merge; tidak ada di `MODULE_ROUTES` publik) dan halaman `/verify/{id}` tujuan QR tidak ada. | Keaslian dokumen bersegel **tidak dapat diverifikasi siapa pun**; QR pada SK/surat mengarah ke halaman 404. | P0 | — (perbaikan kecil di `main.rs` + `module_routes.rs` + halaman web) |
+| G-01 | Halaman web `/verify/{id}` tujuan QR belum ada (API verifikasi publik sudah terpasang di `/api/v1/public/verify/{id}`). | Keaslian dokumen bersegel belum dapat diverifikasi lewat peramban. | P0 | — |
 | G-01b | Detail dokumen belum ada. | — | P2 | T-110 |
 | G-02 | Segel PDF unggahan & multi penanda tangan belum ada. | Hanya dokumen teks yang dapat disegel. | P2 | — |
 | G-03 | Daftar & unduh tanpa izin baca khusus. | Dokumen internal terbaca semua pengguna login. | P2 | §10 standar |
@@ -153,7 +153,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Tier | Plugin |
 | Kategori | Tata Kelola (`Governance`) |
 | Crate | `mod-sign` |
-| Prefix API | `/api/v1/public/sign`, `/api/v1/sign` |
+| Prefix API | `/api/v1/public`, `/api/v1/sign` |
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
@@ -164,14 +164,21 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/sign` | `list` | staff | HrRead + LetterProcess | — | daftar `DocumentRow` | — | — |
+| GET | `/sign` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `DocumentRow` | — | — |
 | POST | `/sign` | `create` | staff | peran HR_ROLES | CreateRequest | `DocumentRow` | domain + gateway | — |
 | GET | `/sign/{id}/pdf` | `pdf` | staff | HrRead + LetterProcess | path:Uuid | Response | — | — |
 | POST | `/sign/{id}/revoke` | `revoke` | staff | peran ADMIN_ROLES | RevokeRequest | `Value` | domain + gateway | — |
-| GET | `/public/sign/verify/{id}` | `public_verify` | unmounted | TIDAK TERPASANG di gateway (handler ada, rute tidak terdaftar) | path:Uuid | `Value` | — | — |
-| POST | `/public/sign/verify/{id}/check-file` | `public_check_file` | unmounted | TIDAK TERPASANG di gateway (handler ada, rute tidak terdaftar) | path:Uuid, bytes:Bytes | `Value` | — | — |
+| GET | `/public/verify/{id}` | `public_verify` | public | publik (tanpa token) | path:Uuid | `Value` | — | — |
+| POST | `/public/verify/{id}/check-file` | `public_check_file` | public | publik (tanpa token) | path:Uuid, bytes:Bytes | `Value` | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /sign`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /sign`
 
@@ -227,7 +234,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `DOCUMENT_INCOMPLETE` | — | Judul dan isi dokumen wajib diisi. | POST /sign |
-| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/sign/verify/{id}; GET /sign/{id}/pdf; POST /public/sign/verify/{id}/check-file |
+| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/{id}/check-file |
 | `DOCUMENT_NOT_REVOCABLE` | — | Dokumen tidak ditemukan atau sudah dicabut. | POST /sign/{id}/revoke |
 | `REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi untuk Berita Acara. | POST /sign/{id}/revoke |
 

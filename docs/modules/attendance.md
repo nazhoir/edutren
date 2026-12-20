@@ -79,7 +79,7 @@ orang (UUID), jenis, tanggal, metode, check-in.
 |---|---|---|---|---|
 | FM-01 Presensi | `POST /attendance` | Orang (`person_id`, picker NIK/nama/kartu; ya), Jenis (`person_type`; ya), Tanggal (`attendance_date`; ya), Metode (`method`; ya), Latitude/Longitude (wajib untuk GPS) | `INVALID_METHOD`, `INVALID_PERSON_TYPE`, `INVALID_DATE`, `GPS_REQUIRED`, `OUTSIDE_GEOFENCE` (BR-ATT-01), `ALREADY_RECORDED` | Ada (UI: UUID) |
 | FM-02 Sidik jari | `POST /attendance/fingerprint` | Orang, jenis, tanggal (ya), Perangkat (`device_id`; ya) | `DEVICE_REQUIRED` + aturan FM-01 | Ada (API) |
-| FM-03 Koreksi (target) | `PATCH /attendance/{id}` | Status, jam, alasan (ya) | alasan wajib | Belum |
+| FM-03 Koreksi (target, belum ada di kode) | `PATCH /attendance/{id}` | Status, jam, alasan (ya) | alasan wajib | Belum |
 
 ## 7. Tombol dan Aksi
 
@@ -88,9 +88,9 @@ orang (UUID), jenis, tanggal, metode, check-in.
 | A-01 | Lihat presensi harian | `AcademicRead`/`HrRead` | `GET /attendance` | Ada (tanpa izin baca khusus) |
 | A-02 | Catat presensi | `AcademicWrite` | `POST /attendance` | Ada |
 | A-03 | Presensi sidik jari (perangkat) | `AcademicWrite` | `POST /attendance/fingerprint` | Ada (API) |
-| A-04 | Koreksi | `Manage` | target `PATCH /attendance/{id}` | Belum |
-| A-05 | Simpan lembar kelas | `AcademicWrite` | target `POST /attendance/bulk` | Belum |
-| A-06 | Ekspor rekap | `AcademicRead` | target `GET /attendance/export` | Belum |
+| A-04 | Koreksi | `Manage` | target, belum ada di kode: `PATCH /attendance/{id}` | Belum |
+| A-05 | Simpan lembar kelas | `AcademicWrite` | target, belum ada di kode: `POST /attendance/bulk` | Belum |
+| A-06 | Ekspor rekap | `AcademicRead` | target, belum ada di kode: `GET /attendance/export` | Belum |
 | A-07 | Portal siswa/pegawai: presensi sendiri | `PortalSelf` | `GET /portal/attendance` | API Ada |
 
 ## 8. Operasi Massal
@@ -169,10 +169,10 @@ endpoint ber-`AcademicWrite`).
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/attendance` | `list` | staff | AcademicRead + HrRead | DateQuery | daftar `AttendanceRow` | — | — |
+| GET | `/attendance` | `list` | staff | AcademicRead + HrRead | DateQuery | halaman `AttendanceRow` | — | — |
 | POST | `/attendance` | `create` | staff | AcademicWrite | CreateRequest | `AttendanceRow` | gateway | wajib |
 | POST | `/attendance/fingerprint` | `fingerprint` | staff | AcademicWrite | FingerprintRequest | `AttendanceRow` | gateway | — |
-| GET | `/portal/attendance` | `portal_attendance` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
+| GET | `/portal/attendance` | `portal_attendance` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
 
@@ -201,6 +201,13 @@ endpoint ber-`AcademicWrite`).
 | `person_type` | `String` | ya | — |
 | `attendance_date` | `String` | ya | — |
 | `device_id` | `String` | ya | — |
+
+**`KeysetQuery`** — dipakai `GET /portal/attendance`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 ### A.4 DTO response
 

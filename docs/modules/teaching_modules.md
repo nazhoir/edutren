@@ -83,9 +83,9 @@ status: **Ajukan** (DRAFT), **Setujui** (SUBMITTED, kepala), **Terbitkan ke kela
 | A-02 | Ajukan | `AcademicWrite` | `POST /teaching_modules/{id}/submit` | Ada (API) |
 | A-03 | Setujui | `Approve` | `POST /teaching_modules/{id}/approve` | Ada (API) |
 | A-04 | Terbitkan ke kelas | `ContentPublish` | `POST /teaching_modules/{id}/publish` | Ada (API) |
-| A-05 | Kembalikan untuk revisi | `Approve` | target `POST /teaching_modules/{id}/return` | Belum |
-| A-06 | Ubah draf | `AcademicWrite` (pemilik) | target `PATCH /teaching_modules/{id}` | Belum |
-| A-07 | Buat draf dengan AI | `AcademicWrite` | target `POST /teaching_modules/generate` | Belum |
+| A-05 | Kembalikan untuk revisi | `Approve` | target, belum ada di kode: `POST /teaching_modules/{id}/return` | Belum |
+| A-06 | Ubah draf | `AcademicWrite` (pemilik) | target, belum ada di kode: `PATCH /teaching_modules/{id}` | Belum |
+| A-07 | Buat draf dengan AI | `AcademicWrite` | target, belum ada di kode: `POST /teaching_modules/generate` | Belum |
 
 ## 8. Operasi Massal
 
@@ -169,13 +169,20 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/teaching_modules` | `list` | staff | AcademicRead | — | daftar `TeachingModuleRow` | — | — |
+| GET | `/teaching_modules` | `list` | staff | AcademicRead | KeysetQuery | halaman `TeachingModuleRow` | — | — |
 | POST | `/teaching_modules` | `create` | staff | AcademicWrite | CreateRequest | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/submit` | `submit` | staff | AcademicWrite | path:Uuid | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/approve` | `approve` | staff | Approve | path:Uuid | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/publish` | `publish` | staff | ContentPublish | PublishRequest | `TeachingModuleRow` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /teaching_modules`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /teaching_modules`
 
@@ -229,7 +236,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 |---|---|---|---|
 | `TEACHING_MODULE_COURSE_NOT_FOUND` | — | Course LMS tidak ditemukan pada ruang kerja ini. | POST /teaching_modules/{id}/publish |
 | `TEACHING_MODULE_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /teaching_modules |
-| `TEACHING_MODULE_INVALID` | FR-EDU-07 | — | POST /teaching_modules |
+| `TEACHING_MODULE_INVALID` | FR-EDU-07 | Mapel wajib diisi, maksimal 80 karakter. | POST /teaching_modules |
 | `TEACHING_MODULE_NOT_APPROVED` | FR-EDU-07 | Modul ajar harus berstatus APPROVED sebelum diterbitkan. | POST /teaching_modules/{id}/publish |
 | `TEACHING_MODULE_SCHEDULE_NOT_FOUND` | — | Jadwal tidak ditemukan pada ruang kerja ini. | POST /teaching_modules |
 | `TEACHING_MODULE_SUBJECT_MISMATCH` | FR-EDU-07 | Mapel course LMS harus sama dengan mapel modul ajar. | POST /teaching_modules/{id}/publish |

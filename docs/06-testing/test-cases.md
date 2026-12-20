@@ -1,6 +1,6 @@
 # Skenario & Kasus Uji Utama (Test Cases) - Edutren
 
-Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, integrasi antar-modul ERP & Pendidikan, serta aturan lisensi **Desktop Web (Gratis)** vs **Mobile Android/iOS (Berbayar & Custom Branding)**.
+Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, integrasi antar-modul ERP & Pendidikan, serta aturan pemakaian K-67: web dan mobile resmi gratis, hanya *Custom Branding* yang berbayar.
 
 ---
 
@@ -8,9 +8,10 @@ Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, i
 
 | ID Kasus Uji | Rujukan | Skenario & Langkah Uji | Hasil yang Diharapkan |
 | :--- | :--- | :--- | :--- |
-| **TC-MOD-01** | `BR-MOD-01`, `FR-MOD-01` | Pada ruang kerja baru yang belum memasang modul SDM apa pun, Admin membuka menu **Apps** lalu mengklik `Pasang` pada modul `Payroll`. | Resolver dependensi otomatis mengaktifkan modul prasyarat `Employees`, `Attendance`, dan `Time Off` terlebih dahulu, lalu mengaktifkan `Payroll`. |
+| **TC-MOD-01** | `BR-MOD-01`, `FR-MOD-01` | Pada ruang kerja baru yang belum memasang modul SDM apa pun, Admin membuka menu **Apps** lalu mengklik `Pasang` pada modul `Payroll`. | Pemasangan ditolak `MODULE_DEPENDENCY_MISSING` dengan daftar prasyarat (`Employees`, dst.); setelah prasyarat dipasang, `Payroll` dapat diaktifkan. |
 | **TC-MOD-02** | `BR-MOD-02`, `NFR-SEC-02` | Admin mencoba menonaktifkan modul `Employees` saat `Payroll` masih aktif; kemudian setelah `Payroll` dimatikan dan `Employees` dimatikan, klien mencoba memanggil `GET /api/v1/employees`. | Percobaan pertama ditolak karena `Payroll` masih bergantung pada `Employees`. Setelah keduanya dinonaktifkan, endpoint mengembalikan `403 MODULE_NOT_ENABLED`, sementara data historis di database tetap utuh. |
-| **TC-MOD-03** | `BR-MOD-03`, `BR-MOD-04` | Organisasi A berada pada paket *Desktop Web Gratis* (`mobile_app_enabled = false`). Pengguna login via Browser Web (`X-Client-Platform: web`), lalu mencoba login menggunakan akun yang sama di aplikasi Android/iOS (`X-Client-Platform: android`). | Login di Desktop Web Browser berhasil penuh tanpa biaya. Login di aplikasi Android ditolak dengan `403 MOBILE_SUBSCRIPTION_REQUIRED` dan menampilkan arahan berlangganan add-on Mobile atau gunakan Web Browser. |
+| **TC-MOD-03** | `BR-MOD-03`, `BR-MOD-04` | Ruang kerja tanpa langganan apa pun. Pengguna login via web (`X-Client-Platform: web`), lalu dengan akun yang sama di aplikasi Android resmi (`X-Client-Platform: android`, tanpa `X-Brand-App-Id`). | Kedua login berhasil penuh tanpa biaya dan tanpa gerbang langganan (K-67; `MOBILE_SUBSCRIPTION_REQUIRED` sudah dicabut). |
+| **TC-MOD-05** | `BR-MOD-02` | Admin mencoba mencopot modul `Library` yang sudah punya data peminjaman, lalu mencopot modul `Courses` yang belum punya data. | `Library` ditolak `409 MODULE_HAS_DATA` dengan jumlah data, tetapi tetap dapat dinonaktifkan; `Courses` tercopot dan dapat dipasang ulang. Kode `MODULE_HAS_DATA` masih target (F2.01). |
 | **TC-MOD-04** | `BR-MOD-05` | Aplikasi *Custom Branding* milik Yayasan Al-Hikmah (`X-Brand-App-Id: al-hikmah`) digunakan oleh pengguna untuk mencoba beralih konteks ke Lembaga Mandiri lain di luar Yayasan Al-Hikmah. | Backend menolak perpindahan konteks dengan `403 BRAND_TENANT_MISMATCH`; aplikasi *white-label* hanya mengizinkan ruang kerja milik Yayasan Al-Hikmah. |
 
 ---
@@ -57,3 +58,44 @@ Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, i
 | **TC-PT-01** | `BR-PT-01`, `BR-PT-02` | (a) Kaprodi Teknik Informatika mencoba mengubah kurikulum Prodi Hukum pada Fakultas lain; (b) Operator PDDikti menjalankan `pre-flight-validate` lalu `sync/push` 200 KRS ke Neo Feeder (diuji pula pengiriman ulang). | (a) Ditolak dengan `403 Forbidden`; (b) Baris tanpa NIK/kode Prodi ditandai sebelum kirim, push pertama menyimpan `pddikti_uuid`, dan push ulang bersifat idempoten tanpa menduplikasi data (serta tersedia ekspor Excel fallback). |
 | **TC-PT-02** | `BR-PT-03`, `FR-PT-05` | Mahasiswa dinyatakan lulus yudisium setelah mengunggah naskah final Skripsi (Bab 2-5 berstatus embargo internal); sementara seorang reviewer membuka naskah jurnal pada tahap *double-blind peer review*. | Skripsi otomatis terbit di `Repository` (terindeks via `/public/oai-pmh` Dublin Core) dengan hanya Bab 1 & Abstrak yang publik; reviewer jurnal hanya melihat naskah tanpa nama/afiliasi penulis. |
 | **TC-PT-03** | `BR-PT-04`, `FR-PT-06..08` | (a) Auditee mencoba menutup temuan `KTS` pada AMI tanpa mengunggah bukti PTK; (b) Tim akreditasi menjalankan `auto-populate-lkps` Prodi S1; (c) Mahasiswa KKN mengirim logbook harian berfoto+GPS dan unit Prodi mengunggah LPJ kegiatan. | (a) Penutupan `KTS` ditolak sampai bukti PTK diverifikasi auditor; (b) Tabel LKPS terisi otomatis dari SIAKAD, HR Dosen/NIDN, LPPM, & Accounting lengkap dengan *snapshot* audit; (c) Logbook KKN & LPJ kegiatan langsung tertaut sebagai bukti fisik SPMI. |
+
+---
+
+## 5. Status Otomasi
+
+Setiap kasus uji memiliki satu status: **Sebagian** (ada berkas uji yang menutup sebagian langkah) atau **Belum
+diotomasi** (tugas penutup disebut). Tidak ada kasus yang berstatus lulus otomatis penuh saat dokumen ini ditulis.
+Berkas uji yang disebut ada di `backend/tests/tenant/tests/`.
+
+| ID | Status | Berkas uji atau tugas penutup |
+|---|---|---|
+| TC-MOD-01 | Belum diotomasi | F3.04 (dependensi saat pasang) |
+| TC-MOD-02 | Sebagian | `crud_module_gate.rs` (403 `MODULE_NOT_ENABLED`); larangan copot modul berdependensi belum diuji |
+| TC-MOD-03 | Belum diotomasi | F2.10 |
+| TC-MOD-04 | Belum diotomasi | F2.10 (`BRAND_TENANT_MISMATCH` belum punya uji) |
+| TC-MOD-05 | Belum diotomasi | F2.01 |
+| TC-HR-01 | Belum diotomasi | F4.06 |
+| TC-HR-02 | Sebagian | `time_off_scope.rs`, `payroll.rs`; langkah per langkah belum dipetakan |
+| TC-GOV-01 | Sebagian | `crud_approval.rs`; urutan tahap belum diverifikasi |
+| TC-GOV-02 | Belum diotomasi | F4.08 |
+| TC-OPS-01 | Belum diotomasi | F4.07 |
+| TC-OPS-02 | Belum diotomasi | F3.04 |
+| TC-FIN-01 | Belum diotomasi | F4.07 (uji konkurensi belum ada) |
+| TC-FIN-02 | Belum diotomasi | F4.07 (deteksi duplikat; `wp102_finance.rs` belum diverifikasi cakupannya) |
+| TC-FIN-03 | Belum diotomasi | F4.07 |
+| TC-FIN-04 | Sebagian | `billing.rs` (auto-debit); sidik jari dan pemisahan kantong belum diuji |
+| TC-WEB-01 | Belum diotomasi | F5.02 |
+| TC-WEB-02 | Belum diotomasi | F4.03 |
+| TC-EDU-01 | Belum diotomasi | F4.04 (PPDB) |
+| TC-EDU-02 | Belum diotomasi | F4.03 |
+| TC-EDU-03 | Belum diotomasi | F4.04 |
+| TC-EDU-04 | Belum diotomasi | F4.03 |
+| TC-EDU-05 | Belum diotomasi | F4.02 |
+| TC-EDU-06 | Belum diotomasi | F4.03 (CBT) |
+| TC-EDU-07 | Belum diotomasi | F4.04 |
+| TC-EDU-08 | Belum diotomasi | belum ditugaskan (perpustakaan) |
+| TC-EDU-09 | Belum diotomasi | F4.02 |
+| TC-PT-01 | Belum diotomasi | F4.09 |
+| TC-PT-02 | Belum diotomasi | F4.09 |
+| TC-PT-03 | Belum diotomasi | F4.09 |
+

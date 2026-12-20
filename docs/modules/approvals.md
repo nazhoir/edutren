@@ -258,16 +258,17 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 | Peran terkait | `PRINCIPAL` (Kepala Sekolah) |
 | UI web generik `/modules/approvals` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx` |
-| Jumlah endpoint / tabel | 7 / 4 |
+| Jumlah endpoint / tabel | 8 / 4 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/approvals` | `list` | staff | SelfService | KeysetQuery | halaman `ApprovalRow` | — | — |
+| GET | `/approvals` | `list` | staff | SelfService | KeysetQuery | halaman `ApprovalListRow` | — | — |
 | POST | `/approvals` | `create` | staff | SelfService | CreateRequest | `ApprovalRow` | gateway | — |
-| GET | `/approvals/categories` | `list_categories` | staff | SelfService | — | daftar `CategoryWithSteps` | — | — |
+| GET | `/approvals/categories` | `list_categories` | staff | SelfService | KeysetQuery | halaman `CategoryWithSteps` | — | — |
 | POST | `/approvals/categories` | `create_category` | staff | Manage | CreateCategoryRequest | `CategoryWithSteps` | gateway | — |
+| GET | `/approvals/{id}` | `get_one` | staff | SelfService | path:Uuid | `ApprovalDetailRow` | — | — |
 | POST | `/approvals/{id}/decide` | `decide` | staff | peran langkah approval | DecideRequest | `ApprovalRow` | domain + gateway | — |
 | POST | `/approvals/{id}/cancel` | `cancel` | staff | SelfService | path:Uuid | `ApprovalRow` | domain + gateway | — |
 | POST | `/approvals/{id}/resubmit` | `resubmit` | staff | SelfService | path:Uuid | `ApprovalRow` | domain + gateway | — |
@@ -309,8 +310,10 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 ### A.4 DTO response
 
+- **`ApprovalListRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`, `current_step`, `approver_role`?
 - **`ApprovalRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`
 - **`CategoryWithSteps`**: `category`, `steps`
+- **`ApprovalDetailRow`**: `id`, `scope_type`, `scope_id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `requester_id`, `decided_by`?, `decided_at`?, `created_at`, `category_id`?, `current_step`, `feature_key`?, `action`?, `payload`?, `title`?, `approver_role`?
 
 ### A.5 Tabel dan kolom
 
@@ -395,7 +398,7 @@ Unik: `UNIQUE (category_id, step_order)`
 |---|---|---|---|
 | `AMOUNT_INVALID` | — | Jumlah tidak boleh negatif. | POST /approvals |
 | `APPROVAL_NOT_CANCELLABLE` | — | Hanya pemohon dapat membatalkan permintaan yang masih berjalan. | POST /approvals/{id}/cancel |
-| `APPROVAL_NOT_FOUND` | — | Permintaan approval tidak ditemukan. | POST /approvals/{id}/resubmit |
+| `APPROVAL_NOT_FOUND` | — | Permintaan persetujuan tidak ditemukan pada ruang kerja ini. | GET /approvals/{id}; POST /approvals/{id}/resubmit |
 | `APPROVAL_NOT_IN_REVISION` | — | Permintaan tidak sedang menunggu revisi. | POST /approvals/{id}/resubmit |
 | `APPROVAL_NOT_PENDING` | — | Permintaan tidak ditemukan atau sudah diputuskan. | POST /approvals/{id}/decide |
 | `APPROVAL_RESUBMIT_FORBIDDEN` | BR-GOV-01 | Hanya pemohon yang dapat mengirim ulang permintaan. | POST /approvals/{id}/resubmit |

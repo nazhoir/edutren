@@ -1,111 +1,152 @@
-# Referensi Domain Mendalam: Kurikulum Adaptif, Penilaian, BK, Rapor, & Akademik Pelengkap
+# Kurikulum, Penilaian, BK, dan Rapor
 
-Dokumen ini menjadi cetak biru fungsional bagi mesin akademik Edutren agar mampu melayani berbagai jenis lembaga pendidikan dan kurikulum secara bersamaan (termasuk multi-kurikulum di dalam satu lembaga), terhubung dengan **E-Learning**, **Bimbingan Konseling (BK)**, **Mesin Rapor Multi-Format**, serta layanan akademik pelengkap.
+Dokumen ini adalah rujukan kebutuhan pemilik untuk alur akademik: kurikulum, kelompok belajar, penilaian, bimbingan
+konseling (BK), rapor, dan CBT. Setiap bagian menyatakan:
+- **Kondisi kode [AKTUAL]**: tabel, rute, dan modul yang ada di kode dan migrasi (diverifikasi 2026-12-19).
+- **Celah [TARGET]**: yang belum ada, dengan tugas F-ID yang menutupnya.
 
----
-
-## 1. Struktur Multi Kelas/Level, Multi Peminatan, Multi Rombel, & Mesin Kurikulum Adaptif
-
-### 1.1 Hierarki Pengelompokan Fleksibel Ganda (*Multi-Level, Multi-Peminatan, Multi-Rombel, & Moving Class*)
-Setiap lembaga dapat menyusun struktur pengelompokan belajar secara bertingkat sekaligus fleksibel:
-1. **Multi Kelas / Level (`grade_levels`):** Tingkat 1-6 (SD/MI), 7-9 (SMP/MTs), 10-12/13 (SMA/MA/SMK), Marhalah/Ula-Wustha-Ulya (Pesantren/Madin), Level CEFR A1-C2 / Beginner-Advanced (Kursus), atau Semester/Tingkat Angkatan (PT).
-2. **Multi Peminatan / Jurusan / Program (`specializations`):** Mendukung banyak peminatan dalam satu lembaga (contoh: RPL, TKJ, Akuntansi di SMK; Paket Mapel Pilihan Fase F di SMA Merdeka; Program Reguler, Tahfidz, Bilingual/Cambridge, Riset/Olimpiade; Takhasus Fiqih/Bahasa/Tahfidz di Pesantren; serta Konsentrasi Prodi di PT).
-3. **Multi Rombel Induk (`PRIMARY_HOMEROOM`) + *Moving Class* (`ELECTIVE_MOVING_CLASS`):**
-   - Di bawah setiap kombinasi Level & Peminatan dapat dibuat banyak Rombel (misal `XI-RPL-1`, `XI-RPL-2`, `XI-Tahfidz-Putra`) lengkap dengan kuota maksimal dan Wali Kelas/Musyrif.
-   - Satu peserta didik terdaftar pada tepat 1 **Rombel Induk** sekaligus dapat bergabung di beberapa **Kelas Lintas Rombel (*Moving Class*)** untuk mata pelajaran pilihan (Fase F Kurikulum Merdeka) atau kelas takhasus/bahasa berbeda tanpa bentrok jadwal.
-
-### 1.2 Mesin Kurikulum Adaptif & Multi-Kurikulum
-Satu lembaga sering menjalankan lebih dari satu kurikulum secara bersamaan (misalnya masa transisi Kelas 7-8 memakai Kurikulum Merdeka sementara Kelas 9 masih K13, atau SMA yang memiliki Kelas Reguler Merdeka sekaligus Kelas Khusus Tahfidz/Cambridge). Karena itu, kurikulum di Edutren diikat pada tingkat **Kelompok Belajar / Program (`study_groups`)**, bukan dipaksakan tunggal di tingkat Lembaga.
-
-### 1.3 Struktur Pohon Kompetensi Universal (*Adaptive Competency Tree*)
-Seluruh kerangka kurikulum dipetakan ke satu model hierarki node fleksibel (`cur_competency_nodes`) dengan preset resmi siap pakai serta *Custom Curriculum Builder*:
-
-| Preset Kurikulum | Cakupan Lembaga | Hierarki Kompetensi | Skala Penilaian Bawaan | Jenis Rapor Bawaan |
-| :--- | :--- | :--- | :--- | :--- |
-| **Kurikulum Merdeka + P5 / P5RA** | SD/MI, SMP/MTs, SMA/MA/SMK | Fase -> Elemen -> CP -> TP; ditambah Proyek P5/P5RA (Dimensi -> Elemen -> Sub-elemen) | Angka `0-100` (Formatif/Sumatif) + Narasi TP; Proyek: `MB / SB / BSH / SAB` | Rapor Akademik + Rapor Proyek P5/P5RA |
-| **Kurikulum PAUD / TK / Montessori** | PAUD, TK, RA, KB | Elemen Capaian (Nilai Agama, Jati Diri, Literasi/STEAM) -> Indikator Observasi | Kualitatif Narasi + Portofolio Foto (`BB / MB / BSH / BSB`) | Rapor Narasi & Portofolio Perkembangan |
-| **Kurikulum 2013 (K13)** | Formal Transisi | KI-1/KI-2 (Sikap), KI-3 (Pengetahuan), KI-4 (Keterampilan) -> KD + KKM | Angka `0-100` terpisah Pengetahuan & Keterampilan + Predikat `A-D` | Rapor K13 (Pengetahuan, Keterampilan, Sikap) |
-| **Kurikulum Pesantren (Salafiyah / KMI / Tahfidz)** | Pondok Pesantren, Madin, TPQ, Rumah Tahfidz | Fan Ilmu -> Kitab -> Bab/Fashl; Target Hafalan (Juz -> Surah -> Ayat) + Adab/Akhlaq | Angka `0-100` / Predikat Arab (*Mumtaz*, *Jayyid Jiddan*, *Jayyid*, *Maqbul*) + Kelancaran Hafalan | Rapor Kepesantrenan (Kitab, Tahfidz, Akhlaq, Asrama) |
-| **Kurikulum Non-Formal / SKKNI / CEFR** | LKP/Kursus, Bimbel, PKBM | Program -> Unit Kompetensi (SKKNI) / Level (A1-C2) -> Modul/Pertemuan | Kompeten / Belum Kompeten (`K / BK`), Skor Tryout, atau Angka | Progress Report & E-Sertifikat Kompetensi |
-| **Kurikulum Perguruan Tinggi (OBE / KKNI)** | Universitas, STAI, Ma'had Aly | Prodi -> CPL -> CPMK -> Mata Kuliah (SKS & Prasyarat) | Bobot Komponen -> Nilai Akhir -> Huruf Mutu (`A..E`) & Bobot (`4.00..0.00`) | KHS (IPS) & Transkrip Akademik (IPK) |
-| **Kurikulum Kustom / Internasional** | Sekolah Cambridge / IB / Muatan Lokal | Disusun bebas oleh Admin Lembaga (level & label kustom) | Konfigurasi skala huruf (`A*-G`, `1-7 IB`), angka, atau rubrik | Rapor Kustom Template Builder |
+Sumber kebenaran tetap kode (lihat AGENTS.md §4). Bila dokumen ini bertentangan dengan kode, kode yang berlaku.
 
 ---
 
-## 2. Mesin Penilaian (*Assessment Engine*) & Integrasi Dua Arah *E-Learning*
+## 1. Kelompok Belajar, Peminatan, dan Kurikulum
 
-### 2.1 Skema Penilaian Fleksibel
-Setiap mata pelajaran/mata kuliah/program dapat menentukan komposisi komponen nilai sendiri (contoh: `Formatif 20%`, `Sumatif Lingkup Materi 40%`, `Sumatif Akhir Semester 40%`; atau `Presensi 10%`, `Tugas 25%`, `UTS 30%`, `UAS 35%`).
+### 1.1 Kondisi kode [AKTUAL]
+- **Tingkat** di `edu_grade_levels`.
+- **Kelompok belajar / rombel** di `edu_study_groups`, dengan keanggotaan di `edu_study_group_memberships`.
+- **Peminatan / jurusan / program** di `edu_specializations`.
+- **Mata pelajaran** di `edu_subjects`; penugasan guru di `edu_teaching_assignments`.
+- **Jadwal** di `edu_schedules`, slot waktu di `edu_time_slots`, ruang di `edu_rooms`, dan pengganti di
+  `edu_schedule_substitutions` (rekomendasi otomatis belum ada, lihat §5.3).
+- **Kurikulum** di `cur_curricula`; perangkat ajar di `cur_teaching_modules`.
+- **Kenaikan kelas** dengan batch dan item: `edu_promotion_batches`, `edu_promotion_items`.
+- **Kalender akademik**: `edu_academic_years`, `edu_academic_periods`, `edu_calendar_events`.
 
-### 2.2 Integrasi Mendalam dengan Modul *E-Learning*
-```mermaid
-flowchart LR
-    GB["Buku Nilai (Gradebook)\nKomponen: Sumatif 1 / UTS / Kuis"] <-->|"1. Tautkan Komponen"| EL["Modul E-Learning\n(Ujian CBT / Kuis / Tugas Daring)"]
-    EL -->|"2. Sinkronisasi Skor Otomatis"| GB
-    GB --> Cek{"Nilai < KKTP / KKM?"}
-    Cek -- "Belum Tuntas" --> Rem["3. Tugaskan Modul & Kuis Remedial Otomatis di E-Learning"]
-    Rem -->|"4. Sinkron Nilai Remedial\n(Aturan: Tertinggi / Batas KKM / Rata-Rata)"| GB
-    Cek -- "Tuntas" --> Enrich["Opsional: Materi Pengayaan di E-Learning"]
-    GB --> Desc["5. Pembangkit Deskripsi Capaian Otomatis\n(Bisa Disunting Pengajar) -> Siap Cetak Rapor"]
-```
+Pemisahan rombel induk dan peran "Wali Kelas" memakai nilai `PRIMARY_HOMEROOM` di kode; kelas pilihan lintas rombel
+memakai `ELECTIVE_MOVING_CLASS` (satu referensi di migrasi, belum ada alur penuh).
 
-- **Tarik Nilai Otomatis (*Gradebook Sync*):** Pengajar menautkan kolom penilaian di buku nilai ke kuis/ujian CBT atau penugasan di modul `E-Learning`. Begitu siswa menyelesaikan kuis atau tugas dinilai, skor masuk otomatis ke buku nilai.
-- **Alur Remedial & Pengayaan Terpadu:**
-  - Sistem menandai peserta yang nilainya di bawah ambang ketuntasan (KKTP/KKM).
-  - Pengajar dapat langsung memicu **Penugasan Remedial di E-Learning** (membuka materi pengulangan + kuis remedial khusus bagi daftar peserta yang belum tuntas).
-  - Nilai hasil remedial direkam terpisah dari nilai asli (*audit trail* tetap utuh), lalu nilai akhir dihitung mengikuti kebijakan lembaga: `Ambil Tertinggi`, `Dibatasi Maksimal KKM/KKTP`, atau `Rata-Rata`.
-- **Pembangkit Deskripsi Kompetensi Otomatis:** Untuk Kurikulum Merdeka dan K13, sistem menyusun draf narasi capaian secara otomatis berdasarkan Tujuan Pembelajaran (TP/KD) dengan nilai tertinggi dan yang masih perlu bimbingan, lalu guru dapat menyuntingnya sebelum dikunci.
-
----
-
-## 3. Modul Bimbingan Konseling (BK)
-
-Modul BK (`counseling`) beroperasi sebagai modul pendampingan menyeluruh bagi peserta didik (Sekolah Formal, Pesantren, maupun Kampus), bukan sekadar catatan pelanggaran:
-
-### 3.1 Layanan Inti BK
-1. **Penjadwalan & Booking Konseling:** Siswa, Santri, atau Mahasiswa dapat mengajukan janji temu konseling (individu maupun kelompok) melalui Web/Mobile, atau dijadwalkan atas rujukan Wali Kelas, Musyrif, maupun Dosen PA.
-2. **Peringatan Dini Otomatis (*Early Warning Triggers*):** Sistem memicu tiket rekomendasi pendampingan BK secara otomatis apabila peserta memenuhi ambang risiko (misal: Alpa >= 3 hari dalam 1 bulan pada `Attendance`, penurunan nilai drastis pada buku nilai, atau akumulasi poin pelanggaran/*ta'zir* melewati batas).
-3. **Pemetaan Minat-Bakat & Karir:** Menyimpan hasil asesmen gaya belajar, minat-bakat, rekomendasi peminatan jurusan SMA/SMK, serta pelacakan rencana studi lanjut/karir lulusan.
-4. **Manajemen Kasus, *Home Visit*, & Panggilan Orang Tua:** Pencatatan tindak lanjut kasus, berita acara kunjungan rumah (*home visit*), penerbitan Surat Peringatan (SP1-SP3), dan Surat Panggilan Orang Tua resmi ber-QR.
-
-### 3.2 Kebijakan Visibilitas & Kolaborasi Data BK
-- **Kolaborasi Internal Terbuka:** Seluruh catatan konseling dan riwayat tindak lanjut kasus dapat diakses secara kolaboratif oleh **Guru BK / Konselor**, **Kepala Lembaga**, serta **Wali Kelas / Musyrif / Dosen PA** yang mendampingi peserta didik terkait agar penanganan selaras di kelas maupun asrama.
-- **Isolasi dari Portal Eksternal:** Data konseling tetap tidak tampil pada guru mata pelajaran umum yang tidak relevan, dan **hanya** ringkasan pembinaan atau undangan yang secara eksplisit ditandai `Bagikan ke Orang Tua` yang muncul pada Portal Web/Mobile Wali.
+### 1.2 Celah
+- **Beberapa kurikulum dalam satu lembaga** (mis. Kurikulum Merdeka untuk kelas 7–8 dan K13 untuk kelas 9): kurikulum
+  belum diikat per kelompok belajar. Target F4.02 (kurikulum per kelompok belajar).
+- **Pohon kompetensi universal** (`cur_competency_nodes`, fase → elemen → CP → TP, atau preset K13, pesantren, CEFR,
+  SKKNI, dan OBE): tidak ada di kode. Hanya `cur_curricula` dan `cur_teaching_modules`. Target F4.02.
+- **Preset kurikulum** (Merdeka + P5, PAUD, K13, pesantren, non-formal, PT, kustom): tidak ada di kode. Target F4.02.
+- **Kelas pilihan lintas rombel tanpa bentrok jadwal**: belum ada validasi lintas rombel. Target F4.02.
 
 ---
 
-## 4. Mesin Rapor Multi-Format (*Report Card Engine*)
+## 2. Penilaian
 
-1. **Multi-Rapor dalam Satu Periode:** Satu peserta didik dapat memiliki beberapa dokumen rapor pada semester yang sama sesuai program/kurikulumnya (contoh: santri MTs menerima *Rapor Akademik Kemenag*, *Rapor P5RA*, dan *Rapor Tahfidz & Kepesantrenan* sekaligus).
-2. **Kustomisasi Templat per Lembaga (*Template Designer*):** Lembaga dapat memakai templat standar nasional/kemenag/pesantren atau menyesuaikan kop surat, logo, urutan tabel, kolom kehadiran/ekskul/catatan wali kelas, serta blok penanda tangan.
-3. **Pengesahan Digital (`Sign`):** Setelah nilai dikunci (*finalized*), rapor PDF dapat dikirim massal ke modul `Sign` untuk dibubuhi tanda tangan elektronik Wali Kelas & Kepala Lembaga/Mudir lengkap dengan segel hash SHA-256 dan QR verifikasi keaslian.
-4. **Kebijakan Syarat Akses Rapor Digital & Dispensasi:**
-   - Lembaga dapat mengonfigurasi kebijakan rilis rapor di Portal/Mobile Wali: `Terbuka Otomatis` saat tanggal rilis, ATAU `Prasyarat Administrasi/Keuangan` (misal verifikasi tunggakan `Invoicing` atau pengembalian buku perpustakaan).
-   - Wajib tersedia tombol **Dispensasi / Buka Akses Manual** oleh Kepala Lembaga atau Bendahara bagi penerima beasiswa atau wali dengan perjanjian cicilan agar hak akses informasi belajar tetap terjaga adil.
+### 2.1 Kondisi kode [AKTUAL]
+- **Komponen nilai** di `grd_components` dengan bobot.
+- **Skor** di `grd_scores` (rute `/grade-components/{id}/scores`).
+- **Capaian pembelajaran** di `grd_learning_objectives`.
+- **Remedial** dicatat di `grd_remedial_logs`.
+- **Nilai** di `/grades`; **asesmen** di `/assessments` (tabel `crs_assessments`).
+- **Tugas dan pengumpulan** di modul `elearning`: rute `/submissions/{id}/grade`.
+
+### 2.2 Celah
+- **Buku nilai terhubung otomatis ke CBT atau e-learning** (skor masuk tanpa input ulang): tidak ada sinkronisasi
+  otomatis yang terverifikasi di kode. Target F4.03.
+- **Remedial otomatis di e-learning** untuk peserta di bawah KKM, dengan kebijakan nilai akhir (tertinggi, dibatasi
+  KKM, atau rata-rata): belum ada. Log remedial ada; kebijakan nilai belum. Target F4.03.
+- **Deskripsi capaian otomatis** dari TP dengan nilai tertinggi dan yang perlu bimbingan: belum ada. Target F4.03.
+- **Bobot per mata pelajaran yang fleksibel** (formatif, sumatif, UTS, UAS, presensi, tugas): komponen sudah dapat
+  dikonfigurasi di `grd_components`; pemetaan ke skema per mapel belum diverifikasi. Target F4.03.
 
 ---
 
-## 5. Modul Ajar ("Satu Mapel Satu Klik"), CBT, LMS, & Fitur Akademik Pelengkap
+## 3. Bimbingan Konseling (BK)
 
-1. **Modul Ajar (*Satu Mapel Satu Klik*) & Asisten AI Opsional:**
-   - Setiap mata pelajaran/mata kuliah memiliki satu ruang paket perangkat ajar lengkap: CP/ATP/Silabus, Prota, Promes, Modul Ajar/RPP, KKTP, LKPD, dan Rubrik Penilaian.
-   - Guru dapat membuat perangkat ajar dari templat resmi, mengkloning perangkat ajar tahun sebelumnya dalam 1 klik, atau memakai **Asisten AI Generator opsional (BYOK / Add-on Cloud)** untuk menyusun draf Modul Ajar, LKPD, dan butir soal Bank Soal CBT sesuai CP/TP terpilih.
-   - Satu klik `Publikasikan ke LMS` otomatis membentuk struktur bab, materi, dan tugas pada ruang kelas **LMS** rombel terkait, sementara pengesahan perangkat ajar oleh Kepala Lembaga/Waka Kurikulum berjalan lewat `Approvals` & `Sign`.
-2. **CBT (*Bank Soal hingga Berita Acara*) & Mode Lokal LAN Offline-First:**
-   - Bank soal multi-tipe (PG, PG Kompleks, Menjodohkan, Isian Singkat, Esai, Audio/Gambar) yang dapat dibagikan lintas unit Yayasan, pengacakan soal/opsi, token sesi pengawas ruang, dan proteksi anti-curang (deteksi pindah tab/fullscreen, *Safe Exam Browser*, serta kunci layar aplikasi Mobile).
-   - Mendukung **Mode CBT Lokal LAN (*Local Exam Sync Node*)** agar ruang lab sekolah tetap dapat melaksanakan ujian ratusan peserta tanpa internet, lalu menyinkronkan jawaban dan **Berita Acara Pelaksanaan Ujian** (daftar hadir ruang, catatan kejadian khusus, TTD pengawas via `Sign`) beserta analisis butir soal ke server utama.
-3. **Jadwal Anti-Bentrok Lintas Unit & Guru Pengganti (*Substitute Teacher*):**
-   - Mesin jadwal memblokir bentrok ruangan, kelas, serta bentrok pengajar lintas unit Yayasan berdasarkan `person_id` (NIK).
-   - Apabila guru berhalangan/cuti (`Time Off` / izin), sistem merekomendasikan **Guru Pengganti** yang sedang jam kosong dan serumpun mapel, mencatat jurnal kelas pengganti, serta otomatis mengalihkan hitungan honor jam mengajar di `Payroll` ke guru pengganti.
-4. **Absensi Wajah per Jam Pelajaran (*Server-Side AI Face Recognition*):**
-   - Menggunakan layanan AI pengenalan wajah opsional (*Python/ONNX* + `pgvector`) yang mendukung **pengenalan banyak wajah sekaligus dari 1 foto kelas (*group photo*)** yang diambil guru saat memulai jam pelajaran, maupun scan wajah tunggal (*liveness*) di perangkat kelas.
-5. **Hubungan Industri / DU-DI (SMK & PT), Kesiswaan (OSIS & E-Vote), e-Perpus, & Aset:**
-   - **Industri (`industry`):** Database mitra DU/DI & MoU (`Sign`), penempatan PKL/Magang/Khidmah, **Jurnal Harian PKL** (foto + GPS + validasi pembimbing industri via tautan ringan), penilaian PKL, serta BKK (Bursa Kerja Khusus).
-   - **Kesiswaan (`student_affairs`):** Poin pelanggaran/prestasi, penerbitan SP1-SP3 (`Sign`), ekstrakurikuler (masuk Rapor/SKPI), organisasi **OSIS / OPPM / BEM** (pengurus, proker, proposal/LPJ), dan **E-Voting Digital** (1 pemilih = 1 suara anonim terverifikasi, rekap real-time).
-   - **e-Perpus (`library`):** Katalog buku (ISBN/DDC/barcode), sirkulasi peminjaman/denda (terhubung ke syarat bebas pustaka rapor & `Invoicing`), dan **E-Book Reader** (PDF/EPUB).
-   - **Aset (`assets`):** Inventaris aset tetap ber-QR Label, **Tiket Kerusakan / Pemeliharaan**, serta **Peminjaman Aset & Ruang** anti-bentrok.
-   - **Bimbingan Karya Tulis / Skripsi / Risalah & Sidang (*Munaqasyah*):** Pengajuan judul, kartu bimbingan digital, jadwal tim penguji, dan berita acara revisi.
-6. **Universal ID Card Studio (Kartu Anggota, Editor Visual 2 Sisi, & *E-Card*):**
-   - **Editor Visual Drag-and-Drop 2 Sisi (Depan & Belakang):** Mendukung ukuran standar kartu PVC CR80 (`85.6 × 53.98 mm` portrait/landscape) maupun kustom (kartu ujian/nametag), teks variabel dinamis (`{{nama}}`, `{{nisn}}`, `{{rombel}}`, `{{peminatan}}`, `{{jabatan}}`, `{{masa_berlaku}}`), foto *auto-crop/masking*, QR Code & Barcode dinamis, serta penyematan tanda tangan digital pimpinan dari `Sign`.
-   - **Semua Jenis Kartu dalam 1 Studio:** Kartu Pelajar/Siswa, Kartu Santri (terhubung UID RFID Cashless & Gerbang), KTM Mahasiswa, Kartu Peserta Kursus, Kartu Pegawai/GTK/Dosen, Kartu `e-Perpus`, dan Kartu Peserta Ujian `CBT`.
-   - **Cetak Massal, *E-Card*, & Siklus Hidup Kartu:** Cetak massal PDF siap potong/printer PVC per rombel/unit, tampilan **Kartu Digital (*E-Card*)** di Web & Mobile App, penautan massal UID kartu fisik RFID/NFC, pencabutan otomatis QR & RFID kartu lama saat hilang/cetak ulang, serta verifikasi QR publik tanpa membocorkan NIK/alamat sensitif.
+### 3.1 Kondisi kode [AKTUAL]
+Modul `counseling` memiliki tabel:
+- `bk_requests` (permintaan layanan), `bk_sessions` (sesi konseling), `bk_programs`, `bk_classical_services`.
+- `bk_cases` dan `bk_case_access` (akses kasus terbatas).
+- `bk_referrals` (rujukan), `bk_anecdotal_notes` (catatan anekdot).
+- `bk_home_visits` (kunjungan rumah) dan `bk_parent_summons` (panggilan orang tua).
+- `bk_behavior_contracts` (kontrak perilaku) dan `bk_interest_assessments` (asesmen minat).
+
+Akses kasus dibatasi lewat `bk_case_access`, bukan dibagi ke semua staf. Pembatasan ini perlu dijaga karena data BK
+bersifat sensitif (F1.06).
+
+### 3.2 Celah
+- **Peringatan dini otomatis** (mis. alpa tiga hari dalam sebulan, penurunan nilai tajam, atau melewati batas poin):
+  tidak ada pemicu di kode. Target F4.04.
+- **Surat peringatan SP1–SP3 bertanda tangan elektronik** dan panggilan orang tua ber-QR: panggilan ada di
+  `bk_parent_summons`; tanda tangan lewat `sign` belum diverifikasi. Target F4.08 (sign) dan F4.04.
+- **Ringkasan BK yang dibagikan ke wali** lewat portal: belum ada tanda "Bagikan ke Orang Tua". Target F5.03.
+- **Pemetaan minat dan rencana studi lanjut** lulusan: `bk_interest_assessments` ada; rencana studi lanjut belum
+  diverifikasi. Target F4.04.
+
+---
+
+## 4. Rapor
+
+### 4.1 Kondisi kode [AKTUAL]
+- **Periode rapor** di `rpt_report_periods` (rute `/report-periods`, `/report-periods/{id}`).
+- **Kartu rapor** di `rpt_cards`.
+- **Templat** di `rpt_templates` (rute `/report-templates`).
+- **Ekstrakurikuler dan kokurikuler** di `rpt_extracurricular_grades` dan `rpt_cocurricular`.
+- **Dispensasi akses rapor** di `rpt_dispensations` (rute `/report-cards/{id}/dispensations`).
+- **PDF rapor** lewat `/report-periods/{id}/pdf`.
+
+### 4.2 Celah
+- **Beberapa rapor dalam satu periode** (akademik, P5RA, dan kepesantrenan sekaligus): satu `rpt_cards` per periode
+  belum terverifikasi sebagai banyak rapor per peserta. Target F4.03.
+- **Editor templat (kop surat, logo, urutan tabel, blok tanda tangan)**: templat ada; editor visual belum
+  diverifikasi. Target F4.03.
+- **Pengesahan digital dengan hash SHA-256 dan QR verifikasi**: belum terverifikasi di modul `sign`. Target F4.08.
+- **Syarat rilis rapor oleh administrasi atau keuangan** (cek tunggakan `invoicing`, pengembalian buku
+  `library`): dispensasi ada; pemeriksaan otomatis terhadap tunggakan dan perpustakaan belum. Target F4.03.
+
+---
+
+## 5. Modul Ajar, CBT, dan Fitur Pelengkap
+
+### 5.1 Modul ajar dan LMS
+- **Perangkat ajar** di `cur_teaching_modules`.
+- **Publikasi ke ruang kelas daring** (struktur bab, materi, tugas otomatis dari perangkat ajar): belum ada. Target F4.03.
+- **Pembuatan draf dengan AI** (BYOK): tidak ada di kode. Di luar F0–F7 (lihat tugas F3 bila ada keputusan).
+
+### 5.2 CBT
+Tabel yang ada: `cbt_exams`, `cbt_exam_sessions`, `cbt_questions`, `cbt_question_banks`, `cbt_student_attempts`,
+`cbt_attempt_answers`, `cbt_anti_cheat_events`, `cbt_proctor_reports`. Rute proctor report ada di
+`/sessions/{id}/proctor-report`.
+- **Bank soal lintas unit Yayasan dan pengacakan**: bank soal ada; pembagian lintas unit belum diverifikasi.
+- **Mode LAN luring untuk ujian tanpa internet**: tidak ada di kode. Target F4.03 atau tugas baru (belum dijadwalkan).
+- **Berita acara ujian dan analisis butir soal**: laporan proctor ada; analisis butir belum diverifikasi.
+
+### 5.3 Jadwal dan guru pengganti
+- **Rekomendasi guru pengganti** (jam kosong, mapel serumpun, bentrok ditolak berdasarkan `person_id`): tabel
+  pengganti ada; rekomendasi otomatis belum. Target F4.02.
+- **Honor pengganti di `payroll`**: belum diverifikasi. Target F4.06.
+
+### 5.4 Absensi wajah
+- **Pengenalan wajah per jam pelajaran** (ONNX dan `pgvector`, foto kelas, liveness): tidak ada di kode. Tidak
+  ada di F0–F7. Dicatat sebagai rencana; keputusan lanjut atau tidak diperlukan dari pemilik.
+
+### 5.5 Kesiswaan, industri, perpustakaan, dan aset
+- **Kesiswaan**: poin pelanggaran dan prestasi, ekstrakurikuler, dan organisasi (`saf_extracurriculars`, modul
+  `student_affairs`). Pemilihan OSIS dengan e-voting ada di modul `evote` (lihat katalog modul).
+- **Industri (PKL, magang, DU/DI)**: modul `industry` dengan `ind_bkk_jobs` (BKK). Jurnal harian PKL dengan GPS:
+  belum diverifikasi.
+- **Perpustakaan**: modul `library`; sirkulasi dan syarat bebas pustaka ke rapor belum terhubung (lihat §4.2).
+- **Aset dan ruang**: modul `assets`; peminjaman anti-bentrok belum diverifikasi.
+- **Karya tulis, skripsi, dan sidang**: sebagian di `pt_*` (modul `higher-ed`); alur bimbingan digital belum
+  diverifikasi.
+
+---
+
+## 6. Tugas Penutup
+
+| Celah | Tugas |
+|---|---|
+| Kurikulum per kelompok belajar, pohon kompetensi, preset | F4.02 |
+| Buku nilai otomatis, remedial, deskripsi capaian, bobot per mapel | F4.03 |
+| Rapor ganda, editor templat, syarat rilis | F4.03 |
+| Pengesahan digital rapor dan SP | F4.08 |
+| Peringatan dini BK, rencana studi lanjut, minat | F4.04 |
+| Ringkasan BK ke wali | F5.03 |
+| Honor guru pengganti | F4.06 |
+| Akses kasus BK dan data sensitif | F1.06 |
+| Absensi wajah, CBT LAN luring, AI penyusun perangkat ajar | Belum dijadwalkan (keputusan pemilik) |

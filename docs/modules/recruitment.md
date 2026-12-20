@@ -181,12 +181,19 @@ Notifikasi (target): pelamar — perubahan tahap; HR — lamaran baru.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/recruitment` | `list` | staff | HrRead | — | daftar `ApplicantRow` | — | — |
+| GET | `/recruitment` | `list` | staff | HrRead + HrWrite | KeysetQuery | halaman `ApplicantRow` | — | — |
 | POST | `/recruitment` | `create` | staff | HrWrite | ApplicantRequest | `ApplicantRow` | gateway | — |
 | POST | `/recruitment/{id}/stage` | `move_stage` | staff | HrWrite | StageRequest | `ApplicantRow` | gateway | — |
 | POST | `/recruitment/{id}/convert` | `convert` | staff | HrWrite | path:Uuid | `Value` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /recruitment`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`ApplicantRequest`** — dipakai `POST /recruitment`
 

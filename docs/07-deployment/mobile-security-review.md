@@ -1,4 +1,4 @@
-# Tinjauan Keamanan & Kebijakan Toko Aplikasi Mobile (T-275, D-08)
+# Tinjauan Keamanan & Kebijakan Toko Aplikasi Mobile (F5.04, D-08)
 
 Tanggal tinjauan: 2026-12-16. Lingkup: manifest layar server-driven, verifikasi
 JWS, allowlist aksi, pencabutan fitur, cache offline, serta kebijakan App Store

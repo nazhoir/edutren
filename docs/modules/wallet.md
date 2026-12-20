@@ -36,7 +36,7 @@ wali (saldo anak, topup, mandat).
 |---|---|---|---|---|
 | F-01 | Dompet per orang | Satu dompet per orang per jenis (GTK/STUDENT) per ruang kerja. | Ada | — |
 | F-02 | Topup | Tambah saldo (tunai di loket) dengan `Idempotency-Key`; pelaku tercatat. | Ada | T-070 |
-| F-03 | Debit berotorisasi | Debit dengan UID kartu, template sidik jari, atau PIN; kartu dicabut ditolak. | Ada | BR-CARD-01 |
+| F-03 | Debit berotorisasi | Debit dengan UID kartu, ID sidik jari dari perangkat, atau PIN; kartu dicabut ditolak. | Ada | BR-CARD-01 |
 | F-04 | Batas harian | Batas belanja harian; reset per tanggal. | Ada | — |
 | F-05 | PIN + lockout | PIN 4–6 digit (hash); terkunci setelah gagal berulang. | Ada | T-062 |
 | F-06 | Tabungan bertarget | Kantong tabungan bernama dengan target. | Ada | 00 REFERENCE/06 |
@@ -101,7 +101,7 @@ Bayar Tagihan (ID tagihan).
 
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
-| FM-01 Buat dompet | `POST /wallet` | Pemilik (`person_id`, picker orang via NIK; ya), Jenis (`person_type` GTK/STUDENT; ya), UID kartu (`card_uid`; tidak), Template sidik jari (`fingerprint_template`, dari perangkat; tidak) | `INVALID_PERSON_TYPE`, `INVALID_CARD_UID`, `WALLET_EXISTS` | Ada (UI: UUID mentah) |
+| FM-01 Buat dompet | `POST /wallet` | Pemilik (`person_id`, picker orang via NIK; ya), Jenis (`person_type` GTK/STUDENT; ya), UID kartu (`card_uid`; tidak), ID sidik jari (`fingerprint_id`, alias `fingerprint_template`, ID pendaftaran dari perangkat, K-68; tidak) | `INVALID_PERSON_TYPE`, `INVALID_CARD_UID`, `FINGERPRINT_TEMPLATE_NOT_ACCEPTED`, `WALLET_EXISTS` | Ada (UI: UUID mentah) |
 | FM-02 Top up | `POST /wallet/{id}/topup` | Jumlah (`amount_minor`, `MoneyInput`; ya) | > 0 (`INVALID_AMOUNT`) | Ada |
 | FM-03 Debit | `POST /wallet/{id}/debit` | Jumlah (ya), UID kartu / sidik jari / PIN (salah satu) | `WALLET_FROZEN`, `CARD_REVOKED`, `PIN_NOT_ENROLLED`, `PIN_REQUIRED`, `INVALID_PIN`, `WALLET_PIN_LOCKED`, `DAILY_LIMIT_EXCEEDED`, `INSUFFICIENT_BALANCE` | Ada |
 | FM-04 Batas harian | `PATCH /wallet/{id}/limit` | Batas harian (`daily_limit_minor`; 0 = tanpa batas) | ≥ 0 (`INVALID_LIMIT`) | Ada (API) |
@@ -131,9 +131,9 @@ Bayar Tagihan (ID tagihan).
 | A-12 | Bayar tagihan (auto-debit) | H-02 | `FinanceWrite` | ya | `POST /wallet/{id}/auto-debit` | Ada |
 | A-13 | Buat mandat | H-02, portal wali | `FinanceWrite` (target: wali `PortalSelf`) | — | `POST /wallet/{id}/mandates` | Ada (API) |
 | A-14 | Cabut mandat | H-02, portal | `FinanceWrite` | ya | `POST /wallet/{id}/mandates/{mandate_id}/revoke` | Ada (API) |
-| A-15 | Bekukan / aktifkan | H-02 | `FinanceWrite` | ya | target `POST /wallet/{id}/freeze`, `.../unfreeze` | Belum |
-| A-16 | Buka kunci PIN | H-02 | `Manage` | ya | target `POST /wallet/{id}/pin/unlock` | Belum |
-| A-17 | Riwayat transaksi | H-02 | `FinanceRead` | — | target `GET /wallet/{id}/transactions` | Belum |
+| A-15 | Bekukan / aktifkan | H-02 | `FinanceWrite` | ya | target, belum ada di kode: `POST /wallet/{id}/freeze`, `.../unfreeze` | Belum |
+| A-16 | Buka kunci PIN | H-02 | `Manage` | ya | target, belum ada di kode: `POST /wallet/{id}/pin/unlock` | Belum |
+| A-17 | Riwayat transaksi | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /wallet/{id}/transactions` | Belum |
 | A-18 | Portal wali/siswa: dompet sendiri | portal | `PortalSelf` | — | `GET /portal/wallet` | identitas dari token | API Ada |
 | A-19 | Ekspor daftar dompet (CSV) | H-01 | `FinanceRead` | — | `GET /wallet/export` | UID kartu dimasker; saldo rupiah utuh | API Ada |
 
@@ -233,10 +233,10 @@ bila nominal di atas ambang (approval).
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/portal/wallet` | `portal_wallets` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
-| GET | `/wallet` | `list` | staff | FinanceRead | — | daftar `WalletRow` | — | — |
+| GET | `/portal/wallet` | `portal_wallets` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
+| GET | `/wallet` | `list` | staff | FinanceRead | KeysetQuery | halaman `WalletRow` | — | — |
 | POST | `/wallet` | `create` | staff | FinanceWrite | CreateRequest | `WalletRow` | gateway | — |
-| GET | `/wallet/export` | `export_wallets` | staff | FinanceRead | — | Response | — | — |
+| GET | `/wallet/export` | `export_wallets` | staff | FinanceRead | KeysetQuery | Response | — | — |
 | POST | `/wallet/{id}/topup` | `topup` | staff | peran FINANCE_ROLES | AmountRequest | `WalletRow` | gateway | wajib |
 | POST | `/wallet/{id}/debit` | `debit` | staff | peran FINANCE_ROLES | DebitRequest | `WalletRow` | gateway | wajib |
 | PATCH | `/wallet/{id}/limit` | `set_limit` | staff | peran FINANCE_ROLES | LimitRequest | `WalletRow` | gateway | — |
@@ -244,13 +244,20 @@ bila nominal di atas ambang (approval).
 | POST | `/wallet/{id}/pin` | `enroll_pin` | staff | peran FINANCE_ROLES | PinRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/savings` | `create_savings` | staff | peran FINANCE_ROLES | SavingsRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/savings/{savings_id}/save` | `save` | staff | FinanceWrite | AmountRequest | `Value` | gateway | wajib |
-| GET | `/wallet/{id}/savings/withdrawals` | `list_withdrawals` | staff | FinanceRead | path:Uuid | daftar `WithdrawalRow` | — | — |
+| GET | `/wallet/{id}/savings/withdrawals` | `list_withdrawals` | staff | FinanceRead | KeysetQuery | halaman `WithdrawalRow` | — | — |
 | POST | `/wallet/{id}/savings/{savings_id}/withdraw` | `withdraw_savings` | staff | peran FINANCE_ROLES | WithdrawalRequest | `WithdrawalRow` | gateway | wajib |
 | POST | `/wallet/{id}/auto-debit` | `auto_debit` | staff | FinanceWrite | AutoDebitRequest | `Value` | gateway | wajib |
 | POST | `/wallet/{id}/mandates` | `create_mandate` | staff | FinanceWrite; identitas: current_person | MandateRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/mandates/{mandate_id}/revoke` | `revoke_mandate` | staff | FinanceWrite | — | `Value` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /portal/wallet`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /wallet`
 
@@ -259,7 +266,7 @@ bila nominal di atas ambang (approval).
 | `person_id` | `Uuid` | ya | — |
 | `person_type` | `String` | ya | — |
 | `card_uid` | `Option<String>` | tidak | — |
-| `fingerprint_template` | `Option<String>` | tidak | — |
+| `fingerprint_template` | `Option<String>` | tidak | Reader enrollment identifier (K-68); `fingerprint_id` is the preferred name. |
 
 **`AmountRequest`** — dipakai `POST /wallet/{id}/topup`
 

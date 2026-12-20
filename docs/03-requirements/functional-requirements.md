@@ -9,10 +9,10 @@ Dokumen ini mendefinisikan daftar lengkap kebutuhan fungsional sistem Edutren be
 | Kode | Kebutuhan Fungsional | Prioritas |
 | :--- | :--- | :---: |
 | **FR-CORE-01** | Sistem menyediakan login *Single Account* (Email/No HP), rotasi JWT + *Refresh Token*, *Context Switcher* lintas Yayasan/Lembaga/Wali, dan RBAC per modul. | P0 |
-| **FR-CORE-02** | Pengguna dapat membuat ruang kerja **Yayasan** atau **Lembaga Mandiri (`STANDALONE`)**, memilih preset 4 rumpun lembaga, serta menghubungkan/melepas Lembaga dengan Yayasan dalam mode `MANAGED` atau `AFFILIATED`. | P0 |
+| **FR-CORE-02** | Pengguna dapat membuat ruang kerja **Yayasan** atau **Lembaga Mandiri (`STANDALONE`)**, memilih preset 4 rumpun lembaga, serta menempatkan Lembaga di bawah Yayasan dalam mode `MANAGED` (K-67; mode `AFFILIATED` ditiadakan). | P0 |
 | **FR-MOD-01** | Sistem menyediakan katalog **Apps** di mana Admin Yayasan/Lembaga dapat mengaktifkan (*install*) atau menonaktifkan modul sesuai kebutuhan, lengkap dengan pengaktifan otomatis modul prasyarat (*dependency resolution*). | P0 |
-| **FR-MOD-02** | Antarmuka **Desktop Web Browser** bebas diakses gratis; pada layanan Cloud berlaku kuota *One-App-Free* (1 aplikasi utama beserta prasyaratnya gratis), dan penagihan langganan dihitung saat organisasi mengaktifkan multi-modul ERP. | P0 |
-| **FR-MOD-03** | Backend memverifikasi header/klaim platform client: akses melalui **Aplikasi Mobile Android & iOS** hanya diizinkan bagi ruang kerja yang memiliki langganan *Mobile Access* aktif (pengguna tanpa langganan Mobile tetap dilayani penuh via Desktop Web Browser). | P1 |
+| **FR-MOD-02** | Semua modul dan antarmuka web gratis tanpa kuota jumlah modul (K-67); pembuatan Yayasan/Lembaga memerlukan token lisensi gratis dari `edutren-console`. | P0 |
+| **FR-MOD-03** | Aplikasi mobile resmi Android & iOS dapat dipakai semua ruang kerja tanpa langganan (K-67); backend hanya mengunci aplikasi *Custom Branding* ke merek pemiliknya (`X-Brand-App-Id`, BR-MOD-05). | P0 |
 | **FR-MOD-04** | Sistem menyimpan profil konfigurasi **Custom Branding Mobile App** per Yayasan/Lembaga (nama aplikasi, logo, ikon, warna tema, *bundle ID*, dan *tenant lock*) untuk pembangkitan aplikasi *white-label* Android & iOS berbiaya tambahan. | P2 |
 
 ---
@@ -89,6 +89,9 @@ Dokumen ini mendefinisikan daftar lengkap kebutuhan fungsional sistem Edutren be
 | **FR-EDU-08** | `student_affairs` | **Kesiswaan:** Buku poin pelanggaran & prestasi, penerbitan SP1-SP3 (`Sign`), ekstrakurikuler (masuk Rapor/SKPI), organisasi **OSIS / OPPM / BEM** (pengurus, proker, proposal/LPJ), dan **E-Voting Digital** (1 pemilih = 1 suara anonim, bilik suara QR/login). | P1 |
 | **FR-EDU-09** | `industry` | **Hubungan Industri / DU-DI (SMK & PT):** Database mitra DU/DI & MoU (`Sign`), penempatan PKL/Magang/Khidmah, **Jurnal Harian PKL** (foto + GPS + validasi pembimbing industri via tautan ringan), nilai PKL, dan BKK (Bursa Kerja Khusus). | P1 |
 | **FR-EDU-10** | `boarding` | Manajemen gedung/kamar asrama putra-putri terpisah, setoran Tahfidz (*Ziyadah*/*Muraja'ah*) & kitab, izin pulang ber-QR pos keamanan, Poskestren, Dompet Santri, serta ekspor templat Dapodik/EMIS. | P1 |
+| **FR-EDU-11** | `industry` | **Validasi Data DU/DI & PKL:** Nama mitra dan nama pembimbing wajib diisi dan dibatasi panjangnya; nama mitra unik per ruang kerja (`IND_PARTNER_DUPLICATE`); tanggal selesai PKL harus setelah tanggal mulai (`IND_INVALID`); satu siswa tidak boleh memiliki dua penempatan PKL pada tanggal mulai yang sama; jurnal harian unik per tanggal. Rincian fitur ada di FR-EDU-09. |
+| **FR-EDU-12** | `library` | **Validasi Katalog & Peminjaman e-Perpus:** Judul buku wajib diisi (maksimal 200 karakter); tahun terbit 1400–2200; ISBN unik per ruang kerja; barcode eksemplar wajib dan unik; eksemplar yang tidak tersedia tidak dapat dipinjam; peminjaman hanya dapat dikembalikan satu kali. |
+| **FR-EDU-13** | `boarding` | **Validasi Asrama & Penempatan Santri:** Nama asrama wajib dan unik per ruang kerja; kapasitas asrama 1–500 dan tidak boleh dilampaui; satu santri hanya memiliki satu penempatan kamar aktif; setoran hafalan wajib mencantumkan surah; waktu izin pulang wajib format RFC 3339. Rincian fitur ada di FR-EDU-10. |
 
 ---
 

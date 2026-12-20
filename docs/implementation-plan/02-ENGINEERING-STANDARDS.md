@@ -1,8 +1,16 @@
 # 02 — Standar Teknis dan Templat
 
-Pelengkap rinci [`GUIDELINE.md`](../../GUIDELINE.md). GUIDELINE memuat aturan singkat dan daftar pelanggaran aktual; dokumen ini memuat **cara menulisnya** (templat yang mengikuti API nyata di repo). Templat yang memakai API yang **belum ada** ditandai `[setelah WP-x.y]` beserta pengganti sementaranya.
+Pelengkap rinci [`GUIDELINE.md`](../../GUIDELINE.md). GUIDELINE memuat aturan singkat dan daftar pelanggaran aktual; dokumen ini memuat **cara menulisnya** (templat yang mengikuti API nyata di repo). Templat yang memakai API yang belum ada ditandai `[belum ada: F<x>.<yy>]` beserta tugas yang membuatnya.
 
-API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`edutren-core/src/middleware.rs`), `auth.active_module_scope()`, `begin_tenant_tx` (`edutren-core/src/db.rs`), `AppError::{bad_request, not_found, forbidden, conflict, validation}` (`edutren-shared/src/error.rs`), `ApiResponse::new`, `AuditRecorder::record` + `AuditEntry` (`edutren-shared/src/audit.rs`), `SequenceNumberEngine::next_formatted(conn, scope_id, key, prefix)` (`edutren-shared/src/sequence.rs`).
+API repo yang dirujuk (terverifikasi 2026-12-19):
+- `AuthContext`, `require_roles` (`edutren-core/src/middleware.rs`); `auth.active_module_scope()`.
+- `require_permission`, `require_read_permission`, `require_any_permission`, enum `Permission` (`edutren-core/src/permissions.rs`). Varian: `Manage`, `Approve`, `FinanceRead`, `FinanceWrite`, `HrRead`, `HrWrite`, `AcademicRead`, `AcademicWrite`, `CounselingRead`, `CounselingWrite`, `ContentPublish`, `PortalSelf`, `SelfService`, `LetterProcess`, `StoreSell`, `StoreManage`, `AssetManage`, `PayrollPost`.
+- `begin_tenant_tx(pool, foundation_id, institution_id)`, `begin_system_tx(pool)` (`edutren-core/src/db.rs`).
+- `AppError::{bad_request, not_found, forbidden, conflict, validation}` (`edutren-shared/src/error.rs`); `edutren_shared::http_helpers` (`invalid`, `clean_text`, `allowed`, `parse_date`, `in_scope`).
+- `ApiResponse::new`, `KeysetQuery { cursor, limit }`, `PaginatedResponse::from_keyset` (`edutren-shared/src/response.rs`).
+- `AuditRecorder::record` + `AuditEntry` (`edutren-shared/src/audit.rs`).
+- `SequenceNumberEngine::next_formatted(conn, scope_id, key, prefix)` (`edutren-shared/src/numbering.rs`).
+- `ApprovalBridge::enqueue` (`edutren-shared/src/approval.rs`) dan `notifications::publish` (`edutren-core/src/notifications.rs`), keduanya menulis `core_integration_outbox`.
 
 ---
 
@@ -12,26 +20,29 @@ API repo yang dirujuk (terverifikasi): `AuthContext` dan `require_roles` (`edutr
 |---|---|---|
 | Identifier kode (Rust, TS, SQL) | bahasa Inggris, `snake_case` (Rust/SQL), `camelCase`/`PascalCase` (TS) | `record_payment`, `InvoiceRow` |
 | Pesan untuk pengguna (`AppError`, UI) | bahasa Indonesia, kalimat lengkap, tanpa detail internal | "Tagihan tidak ditemukan." |
-| Komentar | bahasa Indonesia, menjelaskan **mengapa**, bukan mengulang kode; rujuk aturan (`BR-…`, `T-…`) bila relevan | `// BR-FIN-01: koreksi lewat entri balik` |
-| Kode galat | `UPPER_SNAKE`, diawali domain bila baru | `INVOICING_OVERPAYMENT` |
+| Komentar | bahasa Indonesia, menjelaskan **mengapa**, bukan mengulang kode; rujuk aturan (`BR-…`, `FR-…`) atau keputusan (`K-…`) bila relevan. Jangan merujuk ID tugas (`F…`) di kode: tugas berganti, aturan tetap | `// BR-FIN-01: koreksi lewat entri balik` |
+| Kode galat | `UPPER_SNAKE` berbahasa Inggris, diawali domain bila baru | `INVOICING_OVERPAYMENT` |
+| URL dan slug | bahasa Inggris, `kebab-case` atau kata tunggal (K-52) | `/employees/new`, `/modules/academic/academic-years` |
 | `rule_ref` | `BR-…`, `FR-…`, `NFR-…` dari `docs/01-business` / `docs/03-requirements` | `Some("BR-GOV-01")` |
-| Izin | `modul.entitas.aksi` | `invoicing.payment.record` |
+| Izin manifest | `modul.aksi` (`read`, `write`, `portal`, `self_service`, …); dipetakan ke varian `Permission` | `invoicing.write` |
 | Event | `modul.entitas.kejadian.v<n>` | `invoicing.invoice.paid.v1` |
-| Migrasi | `YYYYMMDDNNNNNN_nama_singkat.sql` | `20261210000011_rls_app_role.sql` |
+| Migrasi | `YYYYMMDDNNNNNN_nama_singkat.sql` | `20261210000094_core_memberships_rls.sql` |
 | Branch | `feat|fix|refactor|docs|chore/<cakupan>-<ringkas>` | `fix/invoicing-atomic-payment` |
 | Commit | Conventional Commits `<tipe>(<cakupan>): <deskripsi imperatif>`, cakupan = nama modul/area | `fix(invoicing): kunci baris saat mencatat pembayaran` |
 
 ## 2. Struktur Crate Modul
 
-**Aktual**: setiap modul satu berkas `src/lib.rs` (159–2.132 baris) berisi router, DTO, handler, query, dan test.
+**Aktual**: 24 dari 35 crate modul masih satu berkas `src/lib.rs` berisi router, DTO, handler, query, dan test; sisanya sudah dipecah per area (mis. `mod-employees/src/hr_admin.rs`).
 
-**Target** (dipakai untuk modul baru; modul lama dipecah **hanya** saat WP-nya menyentuh sebagian besar berkas, tidak sebagai pekerjaan terpisah tanpa WP):
+**Target** (dipakai untuk modul baru; modul lama dipecah **hanya** saat tugasnya menyentuh sebagian besar berkas, tidak sebagai pekerjaan terpisah):
 
 ```
 crates/modules/mod-<id>/
 ├── Cargo.toml          dependensi hanya ke edutren-core, edutren-shared (dan modul dependensi keras)
-├── module.json         manifest (WP-3.1; skema: docs/system-analysis/specs/module-manifest.schema.json)
-├── migrations/         migrasi milik modul (setelah WP-5.2; sebelumnya tetap di backend/migrations/)
+├── <kode>.module.json  manifest, dibangkitkan tools/analysis/gen_module_manifests.py
+│                       (skema: docs/system-analysis/specs/module-manifest.schema.json)
+├── api/<kode>.openapi.json   OpenAPI modul, dibangkitkan gen_module_openapi.py
+├── migrations/         migrasi milik modul untuk paket .pmod (K-32); migrasi lama tetap di backend/migrations/
 └── src/
     ├── lib.rs          router() + ekspor publik (port) + daftar OpenAPI
     ├── dto.rs          request/response (serde, utoipa::ToSchema, validasi)
@@ -58,9 +69,8 @@ pub async fn record_payment(
     Path(id): Path<Uuid>,
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
-    // (1) [setelah WP-1.1] require_permission(&auth, Permission::InvoicingPaymentRecord)?;
-    //     sementara: require_roles(&auth, FINANCE_ROLES)?;
-    require_roles(&auth, FINANCE_ROLES)?;
+    // (1) izin di baris pertama
+    require_permission(&auth, Permission::FinanceWrite)?;
 
     // (2) validasi di batas kepercayaan
     if req.amount_minor <= 0 {
@@ -105,7 +115,7 @@ pub async fn record_payment(
         action: "PAYMENT_RECORDED",
         before_state: AuditRecorder::to_json_opt(Some(&invoice)),
         after_state: Some(serde_json::json!({ "paid_minor": new_paid })),
-        ip_address: auth.client_ip.as_deref(), // [setelah WP-1.7] IP dari proxy tepercaya
+        ip_address: auth.client_ip.as_deref(), // IP dari proxy tepercaya (config)
     }).await?;
 
     // (9) commit, (10) respons
@@ -115,8 +125,8 @@ pub async fn record_payment(
 ```
 
 Catatan:
-- Event lintas modul ditulis ke outbox **di transaksi yang sama** (setelah WP-2.1).
-- Identitas pelaku swalayan (pegawai, siswa) diambil dari token [setelah WP-1.3], bukan body.
+- Event lintas modul ditulis ke `core_integration_outbox` **di transaksi yang sama** (mis. `ApprovalBridge::enqueue`, `notifications::publish`).
+- Identitas pelaku swalayan (pegawai, siswa, wali) diambil dari token lewat `core_users.person_id` (`portal_self`), bukan body.
 - Endpoint yang memindahkan uang diberi `Idempotency-Key` (middleware `idempotency_guard` + `key_required`).
 
 ## 4. Templat Handler Baca (daftar)
@@ -125,11 +135,11 @@ Catatan:
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    Query(page): Query<KeysetQuery>, // after: Option<Uuid>, limit: Option<i64>
-) -> Result<Json<ApiResponse<Page<InvoiceRow>>>, AppError> {
-    // izin baca [setelah WP-1.1]; konteks portal hanya melihat miliknya (WP-1.3)
+    Query(page): Query<KeysetQuery>, // cursor: Option<Uuid>, limit: Option<i64>
+) -> Result<Json<PaginatedResponse<InvoiceRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.limit.unwrap_or(50).clamp(1, 200);
+    let limit = page.clamped_limit(); // bawaan 25, batas 1..100
     let rows = sqlx::query_as::<_, InvoiceRow>(
         r#"SELECT ... FROM mod_invoices
            WHERE scope_type = $1 AND scope_id = $2
@@ -137,12 +147,13 @@ pub async fn list(
            ORDER BY id DESC
            LIMIT $4"#,
     )
-    .bind(scope_type.as_str()).bind(scope_id).bind(page.after).bind(limit + 1)
+    .bind(scope_type.as_str()).bind(scope_id).bind(page.cursor).bind(limit + 1)
     .fetch_all(&state.pool).await?;
-    Ok(Json(ApiResponse::new(Page::from_rows(rows, limit))))
+    // ambil limit + 1 baris; from_keyset memotong dan mengisi next_cursor/has_more
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |r| r.id)))
 }
 ```
-`KeysetQuery`/`Page` belum ada: dibuat di `edutren-shared` pada WP-2.4 (T-103). UUIDv7 membuat urutan `id` sama dengan urutan waktu.
+UUIDv7 membuat urutan `id` sama dengan urutan waktu. Kondisi aktual: baru 5 handler memakai `PaginatedResponse::from_keyset`; 71 query masih `LIMIT 200` tanpa kursor (F4.01).
 
 ## 5. SQL
 
@@ -157,33 +168,32 @@ pub async fn list(
 ## 6. Templat Migrasi
 
 ```sql
--- 20261210000011_rls_app_role.sql
--- WP-1.5 / T-020. Tahap: EXPAND (tidak menghapus apa pun).
--- Tujuan: role aplikasi non-owner dan FORCE RLS pada tabel ber-tenant.
--- Pembatalan: lihat bagian ROLLBACK di task file (migrasi maju-saja).
+-- 20261210000094_invoice_payment_notes.sql
+-- Tahap: EXPAND (tidak menghapus apa pun).
+-- Tujuan: catatan kasir per pembayaran tagihan.
+-- Pembatalan: lihat bagian Pembatalan di task file (migrasi maju-saja).
 
--- 1. objek baru
-CREATE TABLE IF NOT EXISTS mod_invoice_payments (
+-- 1. objek baru, nama tabel selalu berkualifikasi skema modul
+CREATE TABLE IF NOT EXISTS m_invoicing.mod_invoice_payment_notes (
     id UUID PRIMARY KEY,
     scope_type VARCHAR(20) NOT NULL CHECK (scope_type IN ('FOUNDATION', 'INSTITUTION')),
     scope_id UUID NOT NULL,
-    invoice_id UUID NOT NULL REFERENCES mod_invoices(id),
-    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
-    channel VARCHAR(20) NOT NULL,
-    idempotency_key VARCHAR(120),
-    paid_by_user_id UUID NOT NULL,
-    paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    payment_id UUID NOT NULL REFERENCES m_invoicing.mod_invoice_payments(id),
+    note TEXT NOT NULL CHECK (length(note) BETWEEN 1 AND 500),
+    created_by UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_invoice_payments_scope ON mod_invoice_payments (scope_type, scope_id, id);
+CREATE INDEX IF NOT EXISTS idx_invoice_payment_notes_scope
+    ON m_invoicing.mod_invoice_payment_notes (scope_type, scope_id, id);
 
 -- 2. RLS standar (setiap tabel ber-tenant baru)
-ALTER TABLE mod_invoice_payments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE mod_invoice_payments FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation_mod_invoice_payments ON mod_invoice_payments
+ALTER TABLE m_invoicing.mod_invoice_payment_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE m_invoicing.mod_invoice_payment_notes FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation_mod_invoice_payment_notes ON m_invoicing.mod_invoice_payment_notes
     USING (edutren_scope_allowed(scope_type, scope_id));
 ```
 
-Aturan: satu tujuan per migrasi; header menyebut WP/T dan tahap (EXPAND/MIGRATE/CONTRACT); `IF NOT EXISTS` bila aman; tidak ada `DROP` tanpa tugas CONTRACT yang disetujui; tidak mengedit migrasi lama.
+Aturan: satu tujuan per migrasi; header menyebut tahap (EXPAND/MIGRATE/CONTRACT) dan tujuan; tabel modul dibuat di skema `m_<modul>`; `IF NOT EXISTS` bila aman; tidak ada `DROP` tanpa tugas CONTRACT yang disetujui; tidak mengedit migrasi lama.
 
 ## 7. OpenAPI
 
@@ -197,30 +207,48 @@ Setiap handler baru/diubah:
     responses((status = 200, body = ApiResponse<InvoiceRow>), (status = 404), (status = 409))
 )]
 ```
-Daftarkan ke dokumen OpenAPI (inti: `CoreApiDoc`; modul: dokumen modul yang digabung gateway [setelah WP-3.1]).
+Daftarkan ke dokumen OpenAPI (inti: `CoreApiDoc` di `edutren-core/src/lib.rs`; modul: daftar OpenAPI modul yang dibangkitkan `gen_module_openapi.py` lalu digabung gateway di `/api/docs/openapi.json`).
 
 ## 8. Pengujian
 
 | Jenis | Lokasi | Kapan wajib |
 |---|---|---|
 | Unit (fungsi murni) | `#[cfg(test)] mod tests` di crate | setiap aturan bisnis baru/diubah; setiap perbaikan bug (regresi) |
-| Integrasi API + DB | `backend/tests/` (crate uji baru, WP-1.1) memakai PostgreSQL nyata | otorisasi (matriks peran × endpoint), lintas tenant, alur uang, alur approval |
-| Kontrak | `tools/` + skema manifest/event | perubahan manifest, event, OpenAPI |
-| Smoke | `tools/smoke/` (baru, WP-0.2) | sebelum menutup milestone |
+| Matriks otorisasi | `backend/tests/authz/` | setiap endpoint tulis baru |
+| Integrasi API + DB | `backend/tests/tenant/` memakai PostgreSQL nyata | lintas tenant, alur uang, alur approval, siklus modul |
+| Kontrak console | `backend/tests/license-contract/` + `infra/license-contract-test.sh` | perubahan lisensi |
+| Kontrak artefak | `tools/analysis/*` (`--check`), skema manifest/event | perubahan manifest, event, OpenAPI, rute |
+| Web | `bun run test` (konformansi UI, logika murni `lib/app/*.ts`) | setiap perubahan konfigurasi tampilan atau logika |
+| Ujung-ke-ujung browser | belum ada (F5.02) | alur kritis sebelum rilis |
 
-Kondisi aktual: 119 unit test, **0 test integrasi**; skrip smoke "449 assertion" yang disebut dokumen fase **tidak ada di repo**.
+Kondisi aktual (2026-12-19): `cargo test --workspace` menjalankan 497 uji (493 lulus; 1 uji usang dan 3 uji rapuh saat paralel, F0.11); web 164 uji lulus.
+
+Gerbang analisis di `tools/analysis/`:
+
+| Alat | Fungsi |
+|---|---|
+| `check_endpoint_guards.py` | menolak endpoint tulis tanpa guard/audit (baseline `endpoint_guards.json`) |
+| `scope_lint.py` | menolak pembacaan ulang tanpa predikat scope baru (baseline `scope_debt.json`) |
+| `db_lint.py` | RLS, FK/SQL lintas modul, uang `float` (baseline `db_debt.json`) |
+| `fkscan.py` | daftar FK lintas modul |
+| `check_event_contracts.py` | kontrak event beku (`event_contract_frozen.json`) |
+| `check_module_conformance.py` | kelengkapan modul |
+| `check_plan.py` | konsistensi rencana `docs/implementation-plan/` |
+| `gen_module_manifests.py`, `gen_module_openapi.py`, `gen_module_specs.py`, `gen_writable_columns.py`, `gen_ui_capabilities.py`, `gen_demo_schema.py`, `gen_role_grants.py`, `gen_event_catalog.py` | generator artefak; jalankan dengan `--check` di gerbang bila tersedia |
+| `inventory.py`, `gen_inventory_md.py` | inventaris endpoint (`gen_inventory_md.py` langsung menulis ulang `docs/system-analysis/07-endpoint-inventory.md`) |
 
 Aturan:
-1. Test integrasi memakai database uji terpisah dan role non-owner (setelah WP-1.5) agar RLS ikut teruji.
+1. Test integrasi memakai database uji terpisah dan role non-owner agar RLS ikut teruji.
 2. Setiap test memakai minimal dua tenant (A dan B) bila menyentuh data ber-scope.
 3. Penamaan: `<aksi>_<kondisi>_<hasil>` (mis. `pay_by_guardian_is_forbidden`).
 
 ## 9. Manifest Modul
 
 Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Aturan pelaksanaan:
-1. `module.json` di akar crate modul; divalidasi CI (`validate_manifests.py`).
-2. Manifest adalah satu-satunya sumber metadata modul (nama, dependensi, izin, menu, kapabilitas); konstanta `ModuleCode`/`MODULE_ROUTES` di `edutren-shared` dipertahankan sebagai **fallback** sampai WP-3.2 selesai, lalu dibangkitkan dari manifest atau dihapus.
-3. Perubahan dependensi di manifest = perubahan `Cargo.toml` yang sama (GUIDELINE §5.4).
+1. `<kode>.module.json` di akar crate modul, dibangkitkan `tools/analysis/gen_module_manifests.py` dan divalidasi `docs/system-analysis/specs/validate_manifests.py`. Jangan menyunting manifest dengan tangan; ubah generatornya.
+2. Kunci manifest: `id`, `name`, `summary`, `version`, `kind`, `publisher`, `trust_tier`, `category`, `applies_to`, `dependencies`, `runtime`, `data`, `sharing`, `contracts`, `permissions`, `ui`, `license`.
+3. Manifest adalah sumber metadata modul untuk katalog, kecocokan, menu web (`ui.web`, K-48), dan berbagi data. `ModuleCode` dan `MODULE_ROUTES` di `edutren-shared` tetap sumber rute dan guard untuk modul bawaan; selisih dependensinya diselaraskan di F3.04 (K-25).
+4. Perubahan dependensi di manifest = perubahan `Cargo.toml` yang sama (GUIDELINE §5.4).
 
 ## 10. Frontend Web (SvelteKit)
 
@@ -255,7 +283,7 @@ Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Atur
 Nama fungsi klien (`api.invoicing.list`) ilustratif; ikuti ekspor nyata `@edutren/api-client`. Aturan: tiga state wajib; tidak ada input UUID manual; tombol aksi disembunyikan bila tidak berizin **dan** server tetap menolak; teks tidak ditulis ulang di banyak tempat (gunakan `@edutren/i18n-terms` untuk istilah per jenis lembaga).
 
 ## 11. Mobile (Expo)
-Mengikuti GUIDELINE §11. Tambahan: layar baru berbentuk daftar/form/persetujuan dibuat sebagai **layar server-driven** setelah WP-9.2; sebelum itu, layar statis baru harus memakai `lib/api.ts` dan tidak menyimpan token selain di `expo-secure-store`.
+Mengikuti GUIDELINE §11. Tambahan: layar baru berbentuk daftar/form/persetujuan dibuat sebagai **layar server-driven** (SDUI deklaratif, D-08); layar statis memakai `lib/api.ts` dan tidak menyimpan token selain di `expo-secure-store`. Aplikasi resmi tidak mengirim header merek; build white-label mengirim `x-tenant-brand-id`/`x-brand-app-id`.
 
 ## 12. Larangan Ringkas
 
@@ -266,5 +294,6 @@ Mengikuti GUIDELINE §11. Tambahan: layar baru berbentuk daftar/form/persetujuan
 - Mengedit migrasi lama; `DROP` tanpa tugas CONTRACT.
 - Rahasia di repo, log, atau environment proses modul.
 - `bun run check` tanpa sengaja (menulis ulang berkas); mengubah `bun.lock` manual.
-- Menulis "sudah diuji" tanpa menjalankan perintah; menutup WP tanpa bukti.
-- Mengerjakan WP di luar urutan tanpa catatan di PROGRESS.md.
+- Menulis "sudah diuji" tanpa menjalankan perintah; menandai tugas `DONE` tanpa bukti di task file.
+- Mengerjakan tugas di luar urutan fase tanpa catatan di PROGRESS.md.
+- Teks untuk pengguna berbahasa Inggris; URL, identifier, atau kode galat berbahasa Indonesia (K-67 butir 12).

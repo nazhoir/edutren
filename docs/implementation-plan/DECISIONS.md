@@ -1,305 +1,723 @@
-# DECISIONS — Catatan Keputusan Arsitektur (ADR ringkas)
+# DECISIONS — Keputusan yang Berlaku
 
-Status: `DIPUTUSKAN` (mengikat) · `REKOMENDASI` (asumsi kerja; konfirmasi sebelum WP terkait ditutup) · `TERBUKA` (WP terkait `BLOCKED`) · `DIGANTIKAN`.
+Berkas ini hanya memuat keputusan yang **masih berlaku**. Keputusan lama yang sudah digantikan dihapus pada konsolidasi 2026-12-19 (lihat [Riwayat konsolidasi](#riwayat-konsolidasi)). Bila kode dan berkas ini berbeda, kode yang benar; perbaiki berkas ini lewat tugas yang sedang dikerjakan.
 
-Aturan: keputusan tidak dihapus; bila berubah, tambahkan entri baru dengan `Menggantikan: <ID>` dan tandai entri lama `DIGANTIKAN`. Pada 2026-12-09 pemilik **mendelegasikan** semua keputusan yang tersisa ke rekomendasi terbaik dan teraman; entri bertanda "(delegasi)" diputuskan atas dasar itu dan dapat diganti pemilik kapan pun lewat entri baru.
+## Aturan
 
-Prinsip pemilihan: (1) keamanan dan kepatuhan hukum lebih dulu, (2) paling sedikit komponen yang harus dioperasikan, (3) dapat dibalik tanpa kehilangan data, (4) konsisten dengan keputusan sebelumnya (D-06 lembaga bebas bergabung/keluar yayasan; D-11 Linux saja).
+1. **Status**:
+   - `DIPUTUSKAN`: mengikat; belum atau baru sebagian terlaksana di kode.
+   - `DITERAPKAN`: mengikat dan sudah terlaksana di kode.
+   - `REKOMENDASI`: asumsi kerja. Konfirmasi pemilik sebelum tugas terkait ditandai DONE.
+   - `DICATAT`: fakta atau celah yang dicatat, belum menjadi keputusan.
+2. **Mengubah keputusan**: tambahkan entri baru dengan nomor berikutnya (`K-68`, `K-69`, …) dan baris `Menggantikan: <ID>`. Hapus entri lama pada konsolidasi berikutnya dan catat di Riwayat konsolidasi. Nomor tidak dipakai ulang.
+3. **Rujukan kode** memakai nomor ini (`K-51`, `K-53`, `K-60`, …). Nomor yang masih dirujuk kode tidak boleh dihapus tanpa memperbarui kodenya.
+4. **Tautan ke tugas** memakai ID rencana `F<fase>.<nomor>` di `TASKS.md`. Celah yang diterima selalu menyebut tugas yang menutupnya.
+5. Pada 2026-12-09 pemilik **mendelegasikan** keputusan teknis yang belum diputuskan ke rekomendasi terbaik dan teraman. Entri bertanda "(delegasi)" diputuskan atas dasar itu dan dapat diganti pemilik kapan pun.
+
+Prinsip pemilihan, berurutan:
+1. Keamanan dan kepatuhan hukum (UU 27/2022 PDP).
+2. Paling sedikit komponen yang harus dioperasikan.
+3. Dapat dibalik tanpa kehilangan data.
+4. Konsisten dengan model produk K-67.
 
 ## Ringkasan
 
-| ID | Topik | Status | Memengaruhi |
+| ID | Topik | Status | Tugas terkait |
 |---|---|---|---|
-| D-01 | Modul pihak ketiga nanti; standar sejak awal | DIPUTUSKAN | WP-3.1, WP-11.2 |
-| D-02 | Runtime modul sidecar | DIPUTUSKAN | WP-4.2 |
-| D-03 | Pemasangan modul hanya superadmin; aktivasi oleh admin yayasan/lembaga | DIPUTUSKAN (delegasi) | WP-3.4, WP-4.4 |
-| D-04 | Matriks jenis lembaga | DIPUTUSKAN | WP-3.3 |
-| D-05 | SSO: IdP OIDC minimal bawaan, wajib lulus uji konformitas; plus klien IdP eksternal | DIPUTUSKAN (delegasi, bersyarat spike) | WP-6.2 |
-| D-06 | Lembaga mandiri, bebas terhubung ke yayasan | DIPUTUSKAN | WP-7.2, WP-7.3 |
-| D-07 | Kebijakan retensi per kategori + anonimisasi | DIPUTUSKAN (delegasi) | WP-5.4 |
-| D-08 | Lisensi mobile per fitur, SDUI deklaratif, tanpa pembelian di aplikasi | DIPUTUSKAN (delegasi) | WP-9.1, WP-9.2 |
-| D-09 | Satu database per instance; isolasi kuat = instance terpisah | DIPUTUSKAN (delegasi) | WP-5.3 |
-| D-10 | Distribusi `.deb` bertanda tangan + repo apt; OCI untuk tingkat 2 | DIPUTUSKAN (delegasi) | WP-4.3 |
-| D-11 | Target produksi Linux Ubuntu/Debian | DIPUTUSKAN | WP-4.x |
-| D-12 | Hapus `frontend/edutren/` (setelah arsip) | DIPUTUSKAN (delegasi) | WP-0.1 |
-| K-01 | Rahasia dianggap bocor → rotasi | DIPUTUSKAN (delegasi) | WP-0.1 |
-| K-06 | Satu modul Academic adaptif per rumpun | DIPUTUSKAN (delegasi) | WP-3.2 |
-| K-10 | Adaptor gateway pembayaran netral penyedia | DIPUTUSKAN (delegasi); penyedia pertama dipilih di WP-10.2 | WP-10.2 |
-| K-19 | Akses kasus BK: konselor penanggung jawab + koordinator BK | DIPUTUSKAN (delegasi) | WP-2.3 |
-| K-20 | Denda sebagai `BIGINT *_minor` | DIPUTUSKAN (delegasi) | WP-2.4 |
-| K-21 | Tarif BPJS/PPh21 sebagai data berlaku-tanggal, bukan konstanta | DONE (WP-10.1); nilai tarif resmi tetap diisi admin, verifikasi sumber primer belum | WP-10.1 |
-| K-43 | Tingkat kepercayaan manifest ditegakkan di preflight dan runtime | DIPUTUSKAN | WP-11.1 |
-| K-44 | WASM hanya logika ekstensi read-only; gerbang pihak ketiga tertutup sampai 8 syarat | DIPUTUSKAN | WP-11.2 |
-| K-22 | Profil orang dimiliki lembaga; yayasan lewat tautan | DIPUTUSKAN (delegasi) | WP-5.1 |
-| K-23 | Opsi B: person kernel + peran + tautan identitas | DIPUTUSKAN (delegasi) | WP-5.1, WP-5.3 |
-| K-25 | Dependensi manifest memakai target dokumen 09 §9 | REKOMENDASI (delegasi) | WP-3.1, WP-3.2 |
-| K-26 | Tanda tangan paket/index modul bersifat opt-in sampai kunci disebar | REKOMENDASI (delegasi) | WP-3.1, WP-4.x |
-| K-27 | Kapabilitas platform opsional menyembunyikan fitur; cache registri TTL 5 dtk | DIPUTUSKAN (delegasi) | WP-3.2, WP-10.2 |
-| K-28 | Matriks kecocokan modul–jenis lembaga memakai usulan dokumen 08 §3.3 sebagai default | REKOMENDASI (delegasi) | WP-3.3 |
-| K-29 | Grup modul = data (`core_module_groups`); operasi lifecycle = catatan (`core_module_operations`) | DIPUTUSKAN (delegasi) | WP-3.4, WP-4.x |
-| K-42 | Nilai akhir akademik dihitung dari kebijakan remedial; sumber CBT/LMS lewat port academic | DIPUTUSKAN (implementasi WP-10.3) | WP-10.3 |
+| **A. Model produk dan pemasangan** | | | |
+| K-67 | Model produk: bebas dipakai, satu instalasi satu ruang kerja, modul gratis dan lepas-pasang, lintas server dan domain | DIPUTUSKAN (pemilik) | F2.01–F2.10, F3.07, F6.01, F6.02 |
+| D-11 | Target produksi hanya Linux Ubuntu/Debian (systemd) | DIPUTUSKAN (pemilik) | F6.01 |
+| D-09 | Satu database per instalasi, skema per modul, RLS per tenant | DITERAPKAN | F1.03, F1.04 |
+| D-10 | Distribusi: biner/`.deb` bertanda tangan dan image Docker | DIPUTUSKAN | F6.01–F6.03 |
+| K-46 | Token lisensi Ed25519 diverifikasi luring, status dicek daring | DITERAPKAN | F2.02 |
+| K-47 | Satu token lisensi untuk satu IP server | DITERAPKAN | F2.02 |
+| D-08 | Mobile: aplikasi resmi gratis, white-label berbayar, SDUI deklaratif | DITERAPKAN | F2.09, F2.10, F5.04 |
+| K-48 | Navigasi dari manifest, URL publik Inggris, kunci lisensi wajib di produksi, pemeriksaan kesiapan | DITERAPKAN | F1.01 |
+| **B. Platform modul** | | | |
+| D-01 | Modul pihak ketiga ditunda; standar isolasi berlaku sejak awal | DIPUTUSKAN (pemilik) | — |
+| D-02 | Runtime modul sidecar lewat abstraksi runner | DIPUTUSKAN (pemilik) | F3.05, F3.06 |
+| K-45 | `EMBEDDED` bawaan satu server; sidecar per modul bila perlu isolasi | REKOMENDASI | F3.06, F6.06 |
+| D-03 | Pasang biner modul: superadmin; aktifkan modul: admin ruang kerja | DITERAPKAN (delegasi) | F2.01 |
+| K-06 | Satu modul Academic adaptif per rumpun lembaga | DITERAPKAN (delegasi) | F4.02 |
+| K-25 | Dependensi manifest mengikuti tabel target dokumen 09 §9 | REKOMENDASI (delegasi) | F3.04 |
+| K-26 | Tanda tangan paket/index modul wajib | DITERAPKAN (delegasi) | F3.08 |
+| K-27 | Kapabilitas platform opsional; cache registri modul TTL 5 detik | DITERAPKAN (delegasi) | F1.08 |
+| K-28 | Matriks kecocokan modul dan jenis lembaga | REKOMENDASI (delegasi) | F4.02 |
+| K-29 | Grup modul sebagai data; setiap operasi modul dicatat | DITERAPKAN (delegasi) | — |
+| K-30 | Scheduler ber-kunci DB; notifikasi lewat outbox | DITERAPKAN (delegasi) | F4.12 |
+| K-31 | Driver runtime ditentukan data penempatan, bukan kode modul | DITERAPKAN (delegasi) | F3.07, F3.10 |
+| K-32 | Registry migrasi modul dan pemetaan `legacy` | DITERAPKAN (delegasi) | F3.09 |
+| K-33 | Format arsip modul NDJSON dan kebijakan hapus permanen | DITERAPKAN (delegasi) | F2.03, F2.04 |
+| K-43 | Tingkat kepercayaan manifest ditegakkan di preflight dan runtime | DITERAPKAN | F3.05, F3.10 |
+| K-49 | E-Vote modul sendiri dengan nama tabel lama | DITERAPKAN | — |
+| **C. Domain, identitas, dan akses** | | | |
+| K-34 | Pengikatan domain ber-target dan validasi Host | DITERAPKAN (delegasi) | F2.06 |
+| K-50 | Halaman `/domain` tiga langkah | DITERAPKAN | F2.06 |
+| K-35 | SSO: IdP OIDC minimal di inti dan klien IdP eksternal | DITERAPKAN (delegasi) | F1.10 |
+| K-36 | Akun layanan berkunci API dan MFA TOTP | DITERAPKAN (delegasi) | F1.07 |
+| K-23 | Entitas orang: person kernel, peran, tautan identitas | DITERAPKAN (delegasi) | F2.04 |
+| K-24 | NIK sebagai kunci orang lintas modul | DITERAPKAN (pemilik) | F1.06 |
+| K-57 | Peran kustom dapat ditugaskan; Akses fitur ditegakkan server | DITERAPKAN | F2.05 |
+| K-58 | Satu pengguna memegang banyak peran pada satu ruang kerja | DITERAPKAN | F2.05 |
+| K-59 | Katalog peran `/users`: hanya peran inti dan peran kustom | DITERAPKAN | F2.05, F4.06 |
+| **D. Data dan privasi** | | | |
+| D-07 | Retensi per kategori data dan anonimisasi | DIPUTUSKAN (delegasi) | F1.06 |
+| K-68 | Sidik jari: pencocokan di perangkat, server hanya menyimpan hash ID pendaftaran; template/gambar ditolak | DITERAPKAN (delegasi) | F1.11, F4.07 |
+| K-37 | Berbagi data Yayasan–lembaga: katalog manifest, kebijakan dua sisi, gateway pemilik | DITERAPKAN (delegasi) | F4.01 |
+| **E. Antarmuka** | | | |
+| K-40 | Token desain di `@edutren/ui`; komponen baku tetap di kit web | DITERAPKAN (delegasi) | F5.01 |
+| K-52 | Aktivasi tahun ajaran/semester dan slug URL berbahasa Inggris | DITERAPKAN | F2.07 |
+| K-55 | Pilihan jenis kelamin pada form dan parser CHECK bersyarat | DITERAPKAN | F4.06 |
+| **F. Aturan domain bisnis** | | | |
+| K-51 | Batas tugas Admin Yayasan, penomoran per jenis dokumen, tanpa kode demo | DITERAPKAN (lewat K-53) | F2.08 |
+| K-53 | Penomoran satu sumber, settings berdaftar putih, skala modul Yayasan | DITERAPKAN | F4.08 |
+| K-54 | Helper bersama, satu jalur tulis per tabel berinvarian, satu pintu per layar | DITERAPKAN | F3.03 |
+| K-56 | Nomor statistik per jenis lembaga dan warisan modul Yayasan | DITERAPKAN | F4.02 |
+| K-60 | Data dasar akademik dikelola Yayasan dan diturunkan ke lembaga | DITERAPKAN | F4.02 |
+| K-61 | Lembaga di bawah Yayasan hanya membaca data dasar akademik | DITERAPKAN | F4.02 |
+| K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
+| K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
+| K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
+| K-64 | GTK/Siswa: detail baris, satu NIK satu orang per Yayasan, pesan SK | DITERAPKAN | F4.06 |
+| K-65 | Ubah/status GTK-Siswa lewat rute modul; notifikasi approval tertahan | DITERAPKAN | F4.06 |
+| K-66 | Kepegawaian: klasifikasi, registri SK, penugasan, unit kerja, portal, impor | DITERAPKAN | F4.06 |
+| K-10 | Port gateway pembayaran netral penyedia | DITERAPKAN (delegasi); penyedia nyata belum | F4.07 |
+| K-20 | Denda sebagai `BIGINT *_minor` | DITERAPKAN (delegasi) | F4.07 |
+| K-21 | Tarif BPJS/PPh 21 sebagai data berlaku-tanggal | DITERAPKAN (delegasi); nilai tarif belum diverifikasi | F4.06, F4.07 |
+| K-41 | Keuangan: jurnal otomatis, tagihan induk, gateway sandbox, POS harga master | DITERAPKAN | F4.07 |
 
 ---
 
-## D-01 — Modul pihak ketiga
-- **Status**: DIPUTUSKAN (pemilik)
-- **Isi**: diizinkan setelah seluruh modul resmi berjalan. Manifest, tanda tangan, tingkat kepercayaan 0/1/2, dan isolasi berlaku sejak awal; modul resmi diperlakukan seolah pihak ketiga (hanya port/event, tidak menyentuh tabel modul lain).
-- **Rujukan**: 08-modular-platform-blueprint, 09-module-manifest-spec.
+## A. Model produk dan pemasangan
 
-## D-02 — Runtime modul sidecar
-- **Status**: DIPUTUSKAN (pemilik)
-- **Isi**: modul sebagai proses terpisah lewat abstraksi `Runner`. Produksi: unit systemd `edutren-module@<id>` untuk tingkat 0/1, container untuk tingkat 2.
-- **Rujukan**: 11-module-runtime-analysis.
-
-## D-03 — Wewenang pemasangan modul
-- **Status**: DIPUTUSKAN (delegasi)
+### K-67 — Model produk
+- **Status**: DIPUTUSKAN (pemilik, 2026-12-19).
 - **Isi**:
-  1. **Pasang/upgrade/copot biner modul** (tingkat instance) hanya **superadmin instance**, karena operasi ini menjalankan kode baru di server, mengubah skema database, dan memerlukan `edutren-agent` (root).
-  2. **Aktivasi/nonaktivasi modul** yang sudah terpasang dilakukan **admin yayasan** (untuk lembaga di bawahnya) atau **admin lembaga** (lembaga mandiri), dibatasi matriks jenis lembaga (D-04) dan lisensi.
-  3. Pada SaaS, admin yayasan dapat **meminta** pemasangan dari katalog resmi; permintaan dieksekusi operator platform (superadmin), bukan langsung.
-- **Alasan**: memisahkan "menjalankan kode baru" (risiko seluruh instance) dari "memakai fitur" (risiko satu tenant). Satu tenant tidak boleh memengaruhi tenant lain.
+  1. **Bebas dipakai.** Tidak ada fitur yang dikunci pembayaran kecuali aplikasi mobile bermerek sendiri (white-label).
+  2. **Lisensi gratis tetap wajib.** Token `EDT1` dari `edutren-console` diminta saat membuat Yayasan atau lembaga mandiri (K-46, K-47) dan diterbitkan gratis. Klaim `limits` tidak boleh membatasi modul atau fitur.
+  3. **Satu instalasi = satu ruang kerja**: satu Yayasan dengan lembaga di bawahnya tanpa batas, **atau** satu lembaga mandiri. Penguncian ada di `org/mod.rs` (`WORKSPACE_CREATION_LOCK`). Tidak ada SaaS multi-yayasan dalam satu instalasi.
+  4. **Instalasi Yayasan: seluruh data terikat ke Yayasan**, termasuk data lembaga di bawahnya dan profil orang (K-64). Lembaga di instalasi Yayasan selalu `MANAGED`; lembaga di instalasi sendiri `STANDALONE`. Tidak ada status ketiga dan tidak ada alur gabung/lepas di dalam satu instalasi.
+  5. **Lembaga yang keluar** dari Yayasan: Yayasan mengekspor arsip lembaga itu, lalu lembaga mengimpornya ke instalasi mandiri baru (F2.03, F2.04).
+  6. **Pemasangan resmi** lewat biner (`edutren-server install`, unit systemd, kelak `.deb`) **atau** image Docker (gateway, web, node modul). Keduanya didukung setara.
+  7. **Semua modul gratis.** Tidak ada kuota modul atau entitlement berbayar (tabel `core_workspace_entitlements` dihapus migrasi `20261210000093`). **Aplikasi mobile resmi gratis.** White-label (nama, logo, publikasi toko atas nama lembaga) layanan berbayar di luar aplikasi.
+  8. **Lepas-pasang modul bebas selama modul belum punya data** di ruang kerja itu. Bila ada data: copot ditolak dengan pesan yang menyebut jumlah data, nonaktifkan tetap boleh (menu hilang, data tetap). Copot baru boleh setelah data diarsipkan dan dihapus (`/apps/{code}/archive` lalu `/purge`). Aturan prasyarat (`MODULE_DEPENDENT_ACTIVE`) dan skala (`MODULE_NOT_APPLICABLE`, K-53/K-60) tetap berlaku.
+  9. **Satu pengguna, satu akun, banyak peran** di Yayasan, lembaga, dan portal (K-58); berpindah konteks tanpa login ulang.
+  10. **Modul dapat dipisah ke server lain** lewat penempatan `REMOTE` (node modul), dipasang dengan biner atau image Docker.
+  11. **Domain**: satu domain untuk semua, atau domain/subdomain per modul (mis. `cbt.domain.example`) lewat `core_domain_bindings` target `MODULE`, dengan sesi tunggal lintas subdomain.
+  12. **Bahasa**: semua UI dan teks yang tampil ke pengguna berbahasa Indonesia. URL, identifier kode, dan kode galat berbahasa Inggris.
+- **Sudah terlaksana**: penghapusan entitlement modul/mobile dan `subscription_tier`, modul `federation`, status `AFFILIATED`, tautan yayasan–lembaga dan token integrasi (`20261210000093_k67_cleanup.sql`); gerbang merek mobile (`BRAND_TENANT_MISMATCH`, `middleware.rs::load_brand_slug`); rute `/pegawai/*` menjadi `/employees/*`.
+- **Belum terlaksana**: copot dengan pemeriksaan data (F2.01), lisensi tanpa batas modul (F2.02), ekspor/impor lembaga (F2.03, F2.04), uji satu akun banyak peran (F2.05), domain per modul ujung-ke-ujung (F2.06), gerbang bahasa (F2.07), white-label (F2.09), mobile resmi (F2.10), node modul lintas server (F3.07), pemasang biner (F6.01), image Docker lengkap (F6.02).
+- **Celah yang diterima**: pembuatan ruang kerja butuh token dari console; bila `EDUTREN_LICENSE_ACTIVATE_URL` diisi, juga butuh internet saat aktivasi.
 
-## D-04 — Matriks jenis lembaga
-- **Status**: DIPUTUSKAN (pemilik). **Rujukan**: 08 §3.3.
+### D-11 — Platform target
+- **Status**: DIPUTUSKAN (pemilik).
+- **Isi**: produksi hanya Ubuntu LTS dan Debian stabil dengan systemd. Pengembangan boleh di sistem lain, tetapi tidak ada skrip atau dukungan produksi untuk Windows/macOS.
 
-## D-05 — SSO
-- **Status**: DIPUTUSKAN (delegasi), bersyarat hasil spike T-247
-- **Isi**: modul `mod-sso` = IdP OpenID Connect **minimal**: hanya *authorization code + PKCE*, tanpa *implicit*/*password grant*, tanpa registrasi klien dinamis; klien hanya didaftarkan admin; token ID ditandatangani kunci asimetris (EdDSA/ES256) dengan rotasi dan endpoint JWKS; `redirect_uri` dicocokkan persis; sesi IdP di cookie `HttpOnly; Secure; SameSite=Lax`. Ditambah klien OIDC ke IdP eksternal (Google Workspace, Microsoft Entra, Keycloak) untuk lembaga yang sudah punya.
-- **Syarat keamanan**: implementasi memakai pustaka OIDC/JOSE yang teruji (bukan kriptografi buatan sendiri) dan **lulus OpenID Connect Conformance Suite** (profil Basic OP) sebelum rilis. Bila spike menunjukkan biaya konformitas tidak sepadan, alternatif yang disetujui: menyertakan IdP sumber terbuka matang (mis. Keycloak/Authentik) sebagai komponen opsional — catat sebagai entri baru.
-- **Alasan**: satu domain/subdomain bersama butuh SSO tanpa menambah server Java berat di instalasi kecil; risiko IdP buatan sendiri dikendalikan dengan cakupan sempit + uji konformitas.
-
-## D-06 — Lembaga dan yayasan
-- **Status**: DIPUTUSKAN (pemilik)
-- **Isi**: lembaga dapat berdiri sendiri; terhubung/lepas dari yayasan kapan pun tanpa kehilangan histori; yayasan dapat di instance lain (federasi dirancang sejak awal, dibangun di WP-7.3).
-
-## D-07 — Retensi dan hak penghapusan data
-- **Status**: DIPUTUSKAN (delegasi); angka retensi dapat diubah per instance lewat konfigurasi, bukan kode.
-- **Dasar hukum yang diacu**: UU 27/2022 (Pelindungan Data Pribadi), UU 8/1997 (Dokumen Perusahaan: dokumen keuangan 10 tahun), UU KUP (pembukuan pajak 10 tahun), aturan kearsipan pendidikan untuk buku induk/ijazah.
+### D-09 — Model database
+- **Status**: DITERAPKAN (delegasi).
 - **Isi**:
-  1. Tabel kebijakan retensi per **kategori data** (bukan per tabel), default:
+  1. Satu database PostgreSQL per instalasi. Tabel modul di skema `m_<modul>`; skema `public` hanya tabel inti `core_*` dan `_sqlx_migrations`. Daftar skema: `MODULE_SCHEMAS` di `backend/crates/edutren-core/src/db.rs`.
+  2. RLS per tenant: role aplikasi `edutren_app` (DML, `NOBYPASSRLS`) untuk `DATABASE_URL`, role `edutren_migrator` (pemilik skema) untuk `MIGRATION_DATABASE_URL`, `FORCE ROW LEVEL SECURITY` di semua tabel ber-RLS.
+  3. Konteks tenant diisi per checkout koneksi dari klaim JWT (`tenant_scope` → `app.current_*`). Rute publik memakai `public_scope`; migrasi berjalan di scope bypass.
+  4. Karena satu instalasi satu ruang kerja (K-67), RLS memisahkan lembaga di dalam satu Yayasan. Pelanggan yang butuh isolasi fisik memakai instalasi sendiri.
+  5. Pengecualian transaksi sistem (`begin_system_tx`, F1.04, disetujui pemilik 2026-12-20) hanya untuk pembacaan yang memang lintas ruang kerja atau terjadi sebelum konteks diketahui: penentuan merek (`fetch_brand_slug`) dan host, status setup publik, keanggotaan milik pengguna sendiri (`fetch_user_contexts`, `mfa::required_by_policy`, dibatasi `user_id`), serta pemeriksaan keunikan lintas ruang kerja (`brand_slug`, hostname binding domain). Pembacaan data milik ruang kerja sendiri memakai konteks tenant (`begin_tenant_tx`/`scope_tx`).
+  6. Migrasi modul dijalankan peran migrasi. Setelah migrasi modul diterapkan, runner memberi `edutren_app` USAGE dan DML atas skema `m_<modul>` (sama dengan skema bawaan), sehingga paket yang dipasang saat runtime tetap terbaca aplikasi (`migrate::grant_module_schema`).
+- **Alasan**: satu jalur kode, satu runner migrasi, pengoperasian sederhana.
+- **Celah yang diterima**: 112 pembacaan ulang tanpa predikat scope (`tools/analysis/scope_debt.json`, F1.03). RLS 4 tabel inti ber-scope (`core_context_memberships`, `core_mobile_brand_configs`, `core_workspace_domains`, `core_workspace_modules`) ada di migrasi `20261210000095`; diterapkan di basis data test dan `edutren_dev` (dev: otomatis oleh migrasi start gateway 2026-12-19 23:50 WIB, dikonfirmasi pemilik 2026-12-20; F1.04).
+
+### D-10 — Distribusi
+- **Status**: DIPUTUSKAN (delegasi).
+- **Isi**:
+  1. Biner gateway dan modul dipasang lewat `edutren-server install` (unit systemd). Paket `.deb` di repositori apt bertanda tangan (`signed-by`) menyusul (F6.03).
+  2. Image Docker/OCI resmi untuk gateway, web, dan node modul setara dengan biner (K-67 butir 6). Modul tingkat kepercayaan 2 hanya sebagai image bertanda tangan dengan digest tersemat (K-43).
+  3. Manifest modul otoritatif dan diverifikasi gateway sebelum aktivasi.
+  4. Kunci penandatanganan disimpan luring/HSM. CI memakai subkey bermasa berlaku terbatas.
+
+### K-46 — Token lisensi
+- **Status**: DITERAPKAN (2026-12-17).
+- **Isi**:
+  1. **Penerbit terpisah**: token diterbitkan `edutren-console` (repo sebelah, Rust Axum + PostgreSQL + SvelteKit), bukan platform. Penerbitan otomatis dan gratis setelah akun dibuat, email diverifikasi, dan pengguna masuk.
+  2. **Format** `EDT1.<payload_base64url>.<signature_base64url>`; tanda tangan Ed25519 atas `EDT1.<payload>`; klaim `v`, `iss`, `sub`, `org_name`, `org_type`, `iat`, `exp`, `limits`.
+  3. **Verifikasi luring wajib**: tanda tangan, versi, penerbit, dan kedaluwarsa diperiksa hanya dengan `EDUTREN_LICENSE_PUBLIC_KEY`, tanpa jaringan.
+  4. **Cek daring harian**: job `core.license_status` bertanya ke `EDUTREN_LICENSE_VERIFY_URL`. `REVOKED`/`EXPIRED` disimpan di `core_license_status`. Galat jaringan mempertahankan status terakhir dengan tenggang 30 hari (`EDUTREN_LICENSE_GRACE_DAYS`) sebelum `UNVERIFIED`.
+  5. **Tanpa kunci publik**: di `APP_ENV=production` pembuatan ruang kerja ditolak `LICENSE_KEY_NOT_CONFIGURED` (K-48). Di dev/uji token hanya dicek panjangnya (≥ 8 karakter).
+- **Alasan**: lisensi tetap terverifikasi saat console mati atau instalasi tanpa internet, tetapi pencabutan tetap efektif. Platform tidak dapat menerbitkan lisensinya sendiri.
+- **Kontrak**: `infra/license-contract-test.sh` menguji platform terhadap console.
+- **Celah yang diterima**: klaim `limits` belum dipastikan tidak membatasi modul (F2.02); penegakan `REVOKED` baru pada pembuatan ruang kerja (F2.02).
+
+### K-47 — Satu token lisensi untuk satu IP server
+- **Status**: DITERAPKAN (2026-12-17).
+- **Isi**:
+  1. Platform memanggil `POST /api/v1/licenses/activate` di console sebelum membuat Yayasan/lembaga. Aktivasi pertama mengisi `bound_ip`, `bound_at`, `bound_hostname`.
+  2. Aktivasi atau verifikasi dari IP lain dijawab console `409 LICENSE_IP_MISMATCH`. Platform membatalkan pembuatan ruang kerja dengan `403 LICENSE_IP_MISMATCH`.
+  3. IP yang dikirim: `EDUTREN_LICENSE_SERVER_IP` bila diisi, selain itu alamat antarmuka keluar. Console memercayai `x-forwarded-for` hanya dari proksi loopback.
+  4. Ikatan disimpan di database console, bukan di klaim token.
+  5. Pindah server tidak otomatis: cabut lisensi lama lalu terbitkan yang baru.
+- **Celah yang diterima**: bila `EDUTREN_LICENSE_VERIFY_URL`/`EDUTREN_LICENSE_ACTIVATE_URL` kosong, ikatan IP tidak ditegakkan; aktivasi gagal `503 LICENSE_ACTIVATION_UNAVAILABLE` saat console tidak terjangkau; beberapa server di balik NAT yang sama berbagi satu IP.
+
+### D-08 — Aplikasi mobile
+- **Status**: DITERAPKAN (delegasi; butir 1 diputuskan pemilik lewat K-67).
+- **Isi**:
+  1. **Aplikasi mobile resmi gratis** untuk semua instalasi, tanpa langganan dan tanpa gerbang fitur. Klien tanpa header merek diperlakukan sebagai aplikasi resmi.
+  2. **White-label berbayar**: aplikasi bermerek lembaga mengirim `x-tenant-brand-id`/`x-brand-app-id`. Nilainya harus cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif; lembaga `MANAGED` mewarisi merek Yayasan. Ketidakcocokan dijawab `403 BRAND_TENANT_MISMATCH`. Cache merek di `AppState.brand_slugs` (TTL 60 detik).
+  3. **SDUI deklaratif**: fitur tambahan dikirim sebagai JSON yang hanya merangkai komponen yang sudah ada di biner. Manifest ditandatangani JWS EdDSA, diverifikasi klien terhadap JWKS, aksi dibatasi allowlist dan tetap diotorisasi server, cache berversi + ETag + fallback luring. Aplikasi tidak mengunduh kode eksekusi.
+  4. OTA `expo-updates` hanya untuk perbaikan dalam lingkup fitur yang sudah ditinjau toko.
+  5. **Tidak ada pembelian di dalam aplikasi** dan tidak ada harga atau tautan pembelian. White-label dijual ke lembaga di luar aplikasi.
+- **Rujukan**: `backend/crates/edutren-core/src/mobile.rs`, `middleware.rs`, `docs/07-deployment/mobile-security-review.md`.
+- **Celah yang diterima**: alur white-label belum teruji ujung-ke-ujung (F2.09); aplikasi resmi belum terbit di toko (F5.04).
+
+### K-48 — Navigasi dari manifest, URL publik Inggris, kesiapan produksi
+- **Status**: DITERAPKAN (pemilik, 2026-12-18).
+- **Isi**:
+  1. `ui.web` pada manifest modul adalah sumber menu dan halaman web; registri frontend hanya penimpa visual. Modul bawaan dan paket `.pmod` sama-sama dibaca lewat `GET /api/v1/apps/ui`.
+  2. URL publik berbahasa Inggris di akar domain: `/news`, `/admission`, `/repository`, `/journals`, `/careers`. `/verify` dan `/verify/[id]` tidak diubah karena tercetak di QR dokumen.
+  3. Di `APP_ENV=production` tanpa `EDUTREN_LICENSE_PUBLIC_KEY`, pembuatan ruang kerja ditolak `LICENSE_KEY_NOT_CONFIGURED`. `/workspace-options` melaporkan `license_signed` dan `license_console_url`.
+  4. `GET /api/v1/system/readiness` (superadmin) mengembalikan `production`, `ready`, dan `checks[]` (`key`, `label`, `ok`, `required`, `hint`) tanpa nilai rahasia.
+  5. Installer menulis `EDUTREN_LICENSE_PUBLIC_KEY`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`, dan `PUBLIC_APP_URL`, masing-masing dapat ditimpa flag `--license-public-key`, `--license-verify-url`, `--license-activate-url`, `--module-public-key`, `--domain`.
+- **Rujukan**: `backend/crates/edutren-core/src/readiness.rs`, `backend/bins/edutren-server/src/installer.rs`, `frontend/apps/web/src/lib/app/setup.ts`.
+- **Celah yang diterima**: konfigurasi produksi lain (rahasia JWT bawaan dev, CORS, cookie) belum divalidasi saat start (F1.01).
+
+## B. Platform modul
+
+### D-01 — Modul pihak ketiga
+- **Status**: DIPUTUSKAN (pemilik).
+- **Isi**:
+  1. Modul pihak ketiga baru diterima setelah rilis 1.0 dan setelah semua syarat ini terpenuhi dan disetujui tertulis oleh pemilik:
+     - runner container resmi (F3.10) dan tingkat 2 teruji;
+     - tanda tangan dan pencabutan kunci (F3.08);
+     - lisensi dan aspek hukum katalog;
+     - tinjauan keamanan;
+     - SDK/API modul berversi.
+  2. Sejak awal manifest, tanda tangan, tingkat kepercayaan 0/1/2, dan isolasi berlaku untuk semua modul. Modul resmi diperlakukan seolah pihak ketiga: hanya lewat port/event, tidak menyentuh tabel modul lain.
+- **Rujukan**: `docs/system-analysis/08-modular-platform-blueprint.md`, `docs/system-analysis/09-module-manifest-spec.md`.
+
+### D-02 — Runtime modul sidecar
+- **Status**: DIPUTUSKAN (pemilik).
+- **Isi**: modul dapat berjalan sebagai proses terpisah lewat abstraksi runner (K-31). Produksi: unit systemd `edutren-module@<id>` untuk tingkat 0/1, container untuk tingkat 2. Bawaan instalasi satu server mengikuti K-45.
+- **Rujukan**: `docs/system-analysis/11-module-runtime-analysis.md`.
+
+### K-45 — Varian runtime bawaan
+- **Status**: REKOMENDASI (hasil ukur 2026-12-16). Konfirmasi pemilik dan pengukuran ulang pada unit sistem (`system.slice`) di F6.06.
+- **Isi**:
+  1. Bawaan satu server: `EMBEDDED` (memori dan koneksi DB paling kecil, latensi baca terbaik, satu proses).
+  2. Sidecar satu unit per modul (`PROCESS`) dipakai bila butuh isolasi kegagalan atau batas tingkat kepercayaan. Biayanya pada uji: sekitar 6× memori dan 5× koneksi DB dibanding embedded.
+  3. Unit gabungan multi-modul bukan bawaan sidecar: memori turun, tetapi p95 baca melonjak karena satu pool kecil dipakai banyak modul. Bila dipakai, batasi pada modul jarang dipakai dan naikkan `DATABASE_MAX_CONNECTIONS` (F3.06).
+  4. Prasyarat sidecar produksi: PostgreSQL `max_connections` minimal `4 × jumlah modul + pool gateway` (±150 untuk 36 modul). Bawaan PostgreSQL 100 tidak cukup.
+- **Celah yang diterima**: pengukuran di `systemd --user` dengan database uji kecil dan beban baca publik saja (F6.06).
+
+### D-03 — Wewenang pemasangan modul
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. **Pasang/upgrade/copot biner atau paket modul** (tingkat instalasi) hanya **superadmin**, karena menjalankan kode baru, mengubah skema, dan dapat memerlukan `edutren-agent` (root).
+  2. **Aktifkan/nonaktifkan modul** yang sudah terpasang: admin Yayasan (untuk Yayasan dan lembaga di bawahnya) atau admin lembaga mandiri, dibatasi kecocokan jenis lembaga (K-28) dan skala (K-53, K-60). Lisensi tidak membatasi modul (K-67).
+- **Alasan**: memisahkan "menjalankan kode baru" (risiko seluruh instalasi) dari "memakai fitur" (risiko satu ruang kerja).
+
+### K-06 — Satu modul Academic adaptif
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**: `academic` tetap satu modul dengan profil per rumpun (formal, pesantren/diniyah, non-formal, perguruan tinggi) yang ditentukan kategori lembaga. Fitur PT yang punya integrasi eksternal atau siklus rilis sendiri menjadi modul terpisah: `pddikti_connector`, `repository`, `journal`, `quality_assurance`, `lppm_activities`. Tidak ada `ModuleCode::HigherEd`; rute `/higher_ed` digerbang `ModuleCode::Academic`.
+- **Alasan**: rombel/kelas, mata pelajaran/kuliah, dan nilai adalah konsep yang sama; memecahnya menggandakan kode dan data.
+
+### K-25 — Dependensi manifest
+- **Status**: REKOMENDASI (delegasi).
+- **Isi**: `dependencies.requires/recommends` di manifest mengikuti tabel target dokumen 09 §9, bukan `ModuleCode::depends_on`. Selisih keduanya dicetak `tools/analysis/gen_module_manifests.py` dan diselaraskan di F3.04.
+- **Alasan**: dokumen 09 menetapkan prasyarat sebenarnya (mis. `expenses` butuh `approvals`, `time_off` cukup `employees`).
+
+### K-26 — Tanda tangan paket dan index modul wajib
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Paket `.pmod` dan `index.json` ditandatangani Ed25519 dan dapat diverifikasi luring oleh `edutren_pack.py`.
+  2. Gateway wajib punya `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`. Tanpa kunci, pemasangan ditolak `409 MODULE_ARTIFACT_PUBLIC_KEY_MISSING`; tanda tangan index yang hilang atau tidak cocok ditolak `MODULE_INDEX_SIGNATURE_MISSING`/`MODULE_INDEX_SIGNATURE_INVALID`.
+  3. Tidak ada jalur checksum `.sha256` dari origin yang sama. Agen menolak artefak yang tidak tercantum di katalog bertanda tangan.
+- **Celah yang diterima**: rotasi dan pencabutan kunci belum ada (F3.08).
+
+### K-27 — Kapabilitas platform dan cache registri modul
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Kebutuhan antar modul yang bukan dependensi kode dinyatakan sebagai kapabilitas (`provides`/`requires`) di manifest. Penyedianya modul `kind: platform` (`files`, `notifications`, `payments_gateway`, `webhooks`) tanpa rute/tabel sendiri.
+  2. Kapabilitas `optional` tanpa penyedia **menyembunyikan fitur**, bukan menggagalkan pemasangan.
+  3. Status modul per ruang kerja disiarkan lewat `pg_notify` dengan cache TTL 5 detik sebagai jaring bila NOTIFY terlewat.
+- **Celah yang diterima**: cache merek, izin, dan modul belum diinvalidasi seketika saat konfigurasi berubah (F1.08).
+
+### K-28 — Matriks kecocokan modul dan jenis lembaga
+- **Status**: REKOMENDASI (delegasi); konfirmasi pemilik di F4.02.
+- **Isi**:
+  1. `applies_to` tiap modul mengikuti matriks dokumen 08 §3.3:
+     - lima modul PT (`journal`, `lppm_activities`, `pddikti_connector`, `quality_assurance`, `repository`) hanya `HIGHER_ED`;
+     - `teaching_modules` tidak untuk PT;
+     - `student_affairs` untuk formal dan PT;
+     - `boarding` menuntut kapabilitas `boarding`;
+     - `industry` menuntut `vocational`.
+  2. Label `fit` (`required`, `recommended`, `optional`, `hidden`) hanya mengatur urutan katalog, tidak memblokir.
+  3. Matriks diubah di `tools/analysis/gen_module_manifests.py` lalu manifest dibangkitkan ulang, tanpa menyentuh kode Rust.
+
+### K-29 — Grup modul dan operasi siklus hidup
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Komposisi grup (`core_module_groups` + anggota wajib/opsional, `kind` `BUNDLE`/`SUITE`) adalah data dan disaring mesin kecocokan (K-28) saat dipasang.
+  2. Setiap perubahan status modul menulis satu baris `core_module_operations` (langkah, hasil, pelaku, galat) dan satu audit domain.
+  3. Pemasangan grup all-or-nothing dalam satu transaksi. Pencopotan grup melewati anggota yang masih dibutuhkan dan melaporkannya.
+  4. Operasi modul per ruang kerja diserialkan advisory lock. `/apps/bundle/install` tetap "sebisanya" karena bersifat saran.
+
+### K-30 — Scheduler dan notifikasi
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Job berkala di `core_scheduled_jobs`. Klaim memakai `FOR UPDATE SKIP LOCKED` dengan lease `locked_until`, sehingga beberapa proses tidak menjalankan job yang sama dan proses yang mati kehilangan kuncinya.
+  2. Definisi job dari `JobRegistry`. `sync_definitions` tidak menimpa `cron`/`enabled` yang diubah operator. Cron 5 kolom dievaluasi UTC. Job menerima `now` eksplisit. Kegagalan dicatat di `core_job_runs`, diulang dengan backoff 1 menit–1 jam.
+  3. Notifikasi in-app satu tabel dengan `dedupe_key` dan preferensi per pengguna per ruang kerja. Email/push lewat `core_integration_outbox` target `notifications` (retry dan dead-letter). Kanal yang belum dikonfigurasi dilewati tanpa galat.
+- **Celah yang diterima**: kanal email, push, dan WhatsApp produksi belum lengkap (F4.12).
+
+### K-31 — Driver runtime dari data penempatan
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Setiap layanan modul punya `runner` di `core_module_placements`: `EMBEDDED` (ikut proses gateway), `PROCESS` (anak proses diawasi), `CONTAINER` (lewat `edutren-agent`), `REMOTE` (node lain lewat `base_url`).
+  2. Tanpa baris: `PROCESS` di mode sidecar, `EMBEDDED` di mode embedded. `EMBEDDED` tidak dapat dipilih lewat API penempatan.
+  3. `REMOTE` wajib `base_url`; runner lokal wajib tanpa `base_url` (CHECK database dan validasi API).
+  4. Anak proses dihidupkan ulang dengan backoff 1–60 detik, maksimal 5 percobaan, lalu `FAILED` beserta alasannya.
+- **Celah yang diterima**: driver `CONTAINER` menolak `MODULE_RUNNER_UNSUPPORTED` (F3.10); node `REMOTE` belum punya pemasang dan identitas node (F3.07).
+
+### K-32 — Registry migrasi modul
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Migrasi inti di `backend/migrations/`, dijalankan `sqlx::migrate!` saat start.
+  2. Migrasi modul dari `<EDUTREN_MODULES_DIR>/migrations/<module_id>/NNNN_nama.sql`, satu transaksi per berkas, di bawah `pg_advisory_lock` per modul, dicatat di `core_module_migrations` (`module_id`, `version`, `name`, `checksum`, `legacy`, `applied_at`, `execution_ms`).
+  3. Checksum SHA-256 berbeda untuk versi tercatat ditolak `409 MODULE_MIGRATION_CHECKSUM`: perubahan skema harus versi baru.
+  4. Migrasi inti lama dicatat `legacy = TRUE` dan dipetakan ke modul pemilik tabel menurut manifest `data.tables`.
+- **Rujukan**: `backend/crates/edutren-core/src/migrate/`, `tools/analysis/gen_module_migration.py`.
+- **Celah yang diterima**: siklus pasang–copot–upgrade belum diuji di instalasi bersih (F3.09).
+
+### K-33 — Arsip modul dan hapus permanen
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Arsip NDJSON berversi `edutren-archive/1`. Baris pertama manifest (`format`, `module`, `scope_type`, `scope_id`, `exported_at`, daftar `{name, rows, sha256}`); baris berikutnya `{"table", "rows"}`.
+  2. Impor memverifikasi format, checksum tiap tabel, dan ruang kerja setiap baris lebih dulu, lalu menulis `ON CONFLICT DO NOTHING` (idempoten).
+  3. Hapus permanen hanya setelah ada arsip modul pada ruang kerja itu, dari konteks Yayasan atau superadmin, dan hanya menyentuh tabel modul itu.
+  4. Isi arsip disimpan di `core_tenant_archives` (RLS + FORCE).
+- **Rujukan**: `backend/crates/edutren-core/src/archive.rs`.
+- **Celah yang diterima**: arsip per lembaga lintas semua modul untuk pindah instalasi belum ada (F2.03, F2.04).
+
+### K-43 — Tingkat kepercayaan manifest
+- **Status**: DITERAPKAN (2026-12-16).
+- **Isi**:
+  1. `trust_tier` (0/1/2) wajib di manifest.
+     - Tingkat 0 boleh `embedded` hanya dengan `isolation: none`.
+     - Tingkat 1 sidecar wajib `isolation`, `data_access`, dan `resources`.
+     - Tingkat 2 wajib `isolation: container`, `data_access: api_only`, `image.reference` dengan `@sha256:<64 hex>`, dan `network.egress_mode` `none`/`allowlist`, tanpa `sharing`.
+  2. Penegakan:
+     - pemasangan paket menolak manifest yang melanggar (`module_trust::validate`);
+     - `PUT /system/placements` menolak runner yang tidak cocok (`MODULE_TRUST_TIER_RUNNER`);
+     - layanan `isolation: container` tidak pernah dijalankan `ProcessRunner`;
+     - `sidecar_env` tidak menyuntikkan `DATABASE_URL` untuk tingkat 2 atau `api_only`.
+- **Celah yang diterima**: tingkat 1 masih memakai kredensial DB gateway dan env belum dibersihkan (F3.05); verifikasi image bertanda tangan menunggu driver container (F3.10).
+
+### K-49 — E-Vote sebagai modul sendiri
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. Kode `evote`, crate `mod-evote`, prefix `/api/v1/evote` dan portal `/api/v1/portal/evote`, skema `m_evote`.
+  2. Nama tabel `saf_evote_*` dipertahankan; pemilik ditentukan peta prefiks `saf_evote_` → `evote` di `fkscan`/`module_facts`.
+  3. Izin `evote.read`, `evote.write`, `evote.self_service`, `evote.portal` dari permission kasar yang ada. Dependensi `evote → students`. Kode galat berprefiks `EVT_*`.
+- **Celah yang diterima**: bilik suara siswa di web, kandidat terstruktur, dan DPT massal belum ada (F4.04).
+
+## C. Domain, identitas, dan akses
+
+### K-34 — Pengikatan domain dan validasi Host
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. `core_domain_bindings` adalah sumber perutean berbasis Host: target `WORKSPACE`/`GROUP`/`MODULE`, `hostname` + `path_prefix` unik, satu `is_primary` per target. `core_workspace_domains` hanya arsip historis.
+  2. Resolusi: `path_prefix` terpanjang, lalu MODULE > GROUP > WORKSPACE. Hanya binding `VERIFIED` yang dilayani. Cache resolver TTL 5 detik.
+  3. Token hanya sah di Host milik ruang kerjanya (`403 HOST_CONTEXT_MISMATCH`). Konteks Yayasan boleh membuka domain lembaganya; superadmin dikecualikan; Host tak dikenal tidak mengikat.
+  4. Domain kustom diverifikasi lewat TXT `_edutren-verify.<host>` atau CNAME `<token>.<tujuan>` via DNS-over-HTTPS. Reverse proxy wajib memanggil `/api/v1/internal/domain-ask` sebelum menerbitkan sertifikat (on-demand TLS).
+- **Rujukan**: `backend/crates/edutren-core/src/domains.rs`, `binding.rs`.
+- **Celah yang diterima**: domain per modul dengan sesi tunggal belum diuji ujung-ke-ujung (F2.06).
+
+### K-50 — Halaman `/domain` tiga langkah
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. Langkah: (1) pola alamat `SINGLE`/`SUBDOMAIN` + domain dasar, (2) label per modul/grup + rekaman DNS, (3) alamat tambahan opsional (domain kustom) dengan status verifikasi/TLS.
+  2. Mundur lewat indikator; maju selalu melewati validasi. Langkah 3 baru tercapai setelah pola tersimpan (`PUT /api/v1/domains`).
+  3. **Pola alamat** (`kind = 'PLATFORM_SUBDOMAIN'`) berbeda dari **alamat tambahan** (`kind = 'CUSTOM'`, wajib verifikasi DNS, tidak terhapus saat pola diubah).
+- **Rujukan**: `frontend/apps/web/src/routes/domain/+page.svelte`, `frontend/apps/web/src/lib/app/domainFlow.ts`.
+- **Celah yang diterima**: `path_prefix` dan `is_primary` belum diekspos di UI (F2.06).
+
+### K-35 — SSO
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Penyedia OIDC hidup di inti (`backend/crates/edutren-core/src/sso.rs`), bukan modul yang dapat dicopot.
+  2. Cakupan sempit: Authorization Code + PKCE, discovery, JWKS EdDSA dengan `kid`, token, userinfo, logout. Tanpa implicit grant, password grant, atau registrasi klien dinamis. `redirect_uri` dicocokkan persis.
+  3. Klien hasil daftar otomatis domain tidak punya secret, sehingga dianggap publik dan wajib PKCE S256. `plain` hanya untuk klien rahasia. Redirect native `edutren://` / `edutren-<slug>://`.
+  4. IdP eksternal (Google, Microsoft) dengan kebijakan per ruang kerja di DB. Rahasia provider hanya di env `EDUTREN_SSO_*`. State HS256 10 menit. Tiket login sekali pakai 120 detik di `core_sso_login_tickets`. `EDUTREN_SSO_UPSTREAM_BASE_URL` mengarahkan endpoint ke IdP uji untuk CI luring.
+  5. Sebelum rilis 1.0 penyedia harus lulus OpenID Connect Conformance Suite profil Basic OP. Bila biayanya tidak sepadan, alternatifnya IdP sumber terbuka matang (Keycloak/Authentik) sebagai komponen opsional, dicatat sebagai entri baru.
+- **Alasan**: satu domain atau banyak subdomain butuh SSO tanpa server Java berat di instalasi kecil.
+- **Celah yang diterima**: uji konformitas belum dijalankan (F1.10).
+
+### K-36 — Akun layanan dan MFA
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Akun layanan terikat satu ruang kerja. Kunci `pk_<24 byte heksadesimal>` disimpan hanya sebagai hash SHA-256; nilai mentah tampil sekali saat dibuat/dirotasi. Rotasi mencabut kunci lama dalam transaksi yang sama. Peran ber-izin manage ditolak, sehingga integrasi tidak pernah mendapat hak admin.
+  2. MFA TOTP RFC 6238 (6 digit, 30 detik, toleransi ±1 langkah) + 8 kode pemulihan sekali pakai yang di-hash. Kebijakan wajib per peran di `core_mfa_role_policies` (RLS).
+  3. Login yang butuh MFA mengembalikan `mfa_challenge` (JWT 5 menit, `purpose=mfa`), yang juga menjadi bukti pendaftaran pertama.
+- **Celah yang diterima**: kebijakan MFA hanya diperiksa saat login; MFA wajib untuk admin dan layar MFA mobile belum ada (F1.07, F5.04).
+
+### K-23 — Entitas orang
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. `core_persons` di inti; peran orang (siswa, pegawai, wali, alumni) dicatat modul pemiliknya.
+  2. Di dalam satu instalasi Yayasan, NIK yang sama adalah satu orang dan digabung otomatis (K-64).
+  3. `core_person_links` menautkan identitas yang sama antara data impor dan data lokal (pencocokan NIK + konfirmasi manual), dipakai saat impor arsip lembaga dari instalasi lain (F2.04).
+
+### K-24 — NIK sebagai kunci orang
+- **Status**: DITERAPKAN (pemilik, 2026-12-11).
+- **Isi**:
+  1. Setiap akun (`core_users.nik`, unik, 16 digit) ber-NIK sejak setup, undangan, dan pendaftaran PPDB. NIK menautkan akun ke `core_persons`.
+  2. Modul boleh mengirim `full_name` kosong; nama diisi dari akun pemilik NIK (`edutren_person_name`). Bila keduanya kosong, ditolak `NAME_REQUIRED`.
+  3. NIK tidak dapat diubah dari UI. Akun lama tanpa NIK tidak diblokir login.
+- **Celah yang diterima**: masking NIK dan pembatasan akses data pribadi belum seragam di semua modul (F1.06).
+
+### K-57 — Peran kustom dan Akses fitur
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. Peran kustom aktif (`core_custom_roles`) dapat ditugaskan lewat undangan dan ubah peran (`ensure_role_available`, galat `ROLE_UNAVAILABLE`).
+  2. Izin efektif ditanam di klaim `permissions` token: dari `core_custom_role_permissions` untuk peran kustom, selain itu dari katalog statis `ROLE_GRANTS`. `require_permission`, `require_read_permission`, dan `require_any_permission` memakai klaim ini; token tanpa klaim jatuh ke katalog statis.
+  3. `require_roles` menilai peran kustom dari izinnya: `ADMIN_ROLES` → `MANAGE`, `FINANCE_ROLES` → `FINANCE_*`, `HR_ROLES` → `HR_*`, `ACADEMIC_ROLES` → `ACADEMIC_*`. Nama kode kustom tidak memberi hak.
+  4. Kunci fitur kanonik `modul/tabel`, sama dengan `generic_crud::feature_key`.
+  5. Override Akses fitur (`core_role_feature_grants`) ditegakkan server pada `list`, `get`, `create`, `update`, `delete` jalur `/api/v1/rows/{module}/{table}`; aksi `false` ditolak `403 FEATURE_FORBIDDEN`. Superadmin dikecualikan.
+  6. UI memakai aturan yang sama dari `/auth/me` (`permissions`, `feature_grants`).
+  7. `POST /roles` menolak izin tak dikenal (`INVALID_PERMISSION`). Menghapus peran kustom ikut menghapus override-nya.
+- **Celah yang diterima**: perubahan izin baru berlaku pada login/refresh berikutnya; override belum berlaku pada endpoint khusus modul; akun layanan memakai izin statis (F1.08, F2.05).
+
+### K-58 — Satu pengguna banyak peran
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. Peran adalah penugasan: `core_context_memberships` satu baris per penugasan; peran ganda = beberapa baris aktif pada pengguna dan ruang kerja yang sama.
+  2. Operasi: `POST /auth/users/{user_id}/memberships` (tambah), `PATCH /auth/memberships/{id}` (ganti peran satu penugasan), `DELETE /auth/memberships/{id}` (akhiri: `is_active = FALSE`, `ends_on` diisi; riwayat tetap).
+  3. Peran yang sudah aktif ditolak `409 ROLE_ALREADY_ASSIGNED`. Tambah peran hanya untuk pengguna yang sudah bertugas di ruang kerja itu (`404 USER_NOT_IN_WORKSPACE`). Penugasan yang diakhiri diaktifkan kembali, bukan digandakan.
+  4. Audit `MEMBERSHIP_CREATED`, `MEMBERSHIP_ROLE_CHANGED`, `MEMBERSHIP_ENDED` dalam transaksi yang sama.
+  5. Pengguna tidak dapat melepas perannya sendiri (`400 CANNOT_REMOVE_SELF`).
+- **Celah yang diterima**: belum ada keunikan `(user_id, scope, role_code) WHERE is_active` di DB; pemindahan penugasan antar lembaga belum ada; alur lintas konteks belum diuji ujung-ke-ujung (F2.05).
+
+### K-59 — Katalog peran `/users`
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. `GET /api/v1/roles` mengembalikan peran inti sesuai jenis ruang kerja (Yayasan → `FOUNDATION_ADMIN`, lembaga → `INSTITUTION_ADMIN`) ditambah peran kustom (`GET /roles/custom`). Aturan di `edutren_shared::roles::core_roles_for_scope`.
+  2. Peran milik modul (Guru, Tata Usaha, Keuangan, Bendahara, Operator, …) ditugaskan dari layar modul pemiliknya, tidak dari `/users`. Penugasan modul yang sudah ada tampil terkunci dengan nama modulnya.
+  3. Daftar `/users` satu baris per orang; semua peran tampil sebagai label.
+  4. Body galat non-JSON (mis. `422` Axum) ditampilkan sebagai "Data yang dikirim tidak sesuai format server; periksa kembali isian formulir."
+- **Celah yang diterima**: layar penugasan peran di modul masing-masing belum ada; sementara itu peran modul hanya lewat API (F4.06, F2.05).
+
+## D. Data dan privasi
+
+### D-07 — Retensi dan hak penghapusan data
+- **Status**: DIPUTUSKAN (delegasi). Angka retensi dapat diubah per instalasi lewat konfigurasi, bukan kode.
+- **Dasar hukum**: UU 27/2022 (PDP), UU 8/1997 (Dokumen Perusahaan), UU KUP (pembukuan 10 tahun), aturan kearsipan pendidikan (buku induk, ijazah).
+- **Isi**:
+  1. Kebijakan retensi per kategori data, default:
 
      | Kategori | Default | Akhir masa |
      |---|---|---|
-     | Buku induk, nilai/rapor, ijazah, kelulusan | permanen (arsip) | tidak dihapus; akses dibatasi setelah lulus |
+     | Buku induk, nilai/rapor, ijazah, kelulusan | permanen | tidak dihapus; akses dibatasi setelah lulus |
      | Keuangan, payroll, pajak, jurnal | 10 tahun | anonimisasi identitas, angka tetap |
-     | Log audit | 10 tahun untuk audit keuangan; 5 tahun lainnya | hapus |
-     | Kasus BK, kesehatan, disabilitas (data spesifik) | 5 tahun setelah siswa keluar | hapus |
+     | Log audit | 10 tahun (audit keuangan), 5 tahun (lainnya) | hapus |
+     | Kasus BK, kesehatan, disabilitas | 5 tahun setelah siswa keluar | hapus |
      | Biometrik (sidik jari, wajah) | selama aktif + 30 hari | hapus template |
-     | Pelamar tidak diterima, pendaftar PPDB tidak diterima | 1 tahun | hapus |
+     | Pelamar/pendaftar tidak diterima | 1 tahun | hapus |
      | Log aplikasi/akses teknis | 90 hari | hapus |
-  2. **Permintaan penghapusan** subjek data: dicatat, diverifikasi, dieksekusi sebagai **anonimisasi** bila ada kewajiban simpan hukum, **hapus fisik** bila tidak. Status dan alasan dilaporkan ke peminta.
-  3. Data spesifik (biometrik, kesehatan, BK, anak) memerlukan **persetujuan eksplisit** yang dicatat, dan dienkripsi di tingkat kolom atau disimpan terpisah.
-  4. Penghapusan dijalankan scheduler (WP-3.5) dengan jejak audit; cadangan (backup) mengikuti masa paling lama 35 hari agar penghapusan efektif.
+  2. Permintaan penghapusan subjek data dicatat, diverifikasi, lalu dieksekusi sebagai anonimisasi bila ada kewajiban simpan hukum atau hapus fisik bila tidak. Status dan alasan dilaporkan ke peminta.
+  3. Data spesifik (biometrik, kesehatan, BK, anak) memerlukan persetujuan eksplisit yang dicatat, dan dienkripsi di tingkat kolom atau disimpan terpisah.
+  4. Penghapusan dijalankan scheduler (K-30) dengan jejak audit. Backup mengikuti masa paling lama 35 hari agar penghapusan efektif.
+- **Celah yang diterima**: tabel kebijakan, job retensi, alur permintaan subjek data, dan enkripsi kolom belum dibangun (F1.06).
 
-## D-08 — Lisensi dan fitur mobile
-- **Status**: DIPUTUSKAN (delegasi)
+### K-68 — Sidik jari: hash ID pendaftaran saja
+- **Status**: DITERAPKAN (delegasi pemilik "setuju semua selama itu saran dari kamu", 2026-12-20).
 - **Isi**:
-  1. Lisensi **per fitur** (entitlement), diperiksa **di server** pada setiap request; klien hanya menyembunyikan menu.
-  2. Fitur tambahan dikirim sebagai **SDUI deklaratif**: JSON yang hanya merangkai komponen yang sudah ada di biner (daftar, form, detail, persetujuan, grafik). **Tidak mengunduh kode eksekusi** baru.
-  3. OTA `expo-updates` hanya untuk perbaikan dalam lingkup fitur yang sudah ditinjau toko; perubahan fungsi besar lewat rilis toko.
-  4. **Tidak ada pembelian di dalam aplikasi**; lisensi dijual ke lembaga di luar aplikasi (kontrak/web), sesuai pengecualian layanan untuk organisasi pada kebijakan App Store dan aturan Google Play untuk aplikasi B2B. Aplikasi tidak menampilkan harga atau tautan pembelian.
-- **Alasan**: memenuhi permintaan "superadmin mengatur fitur tambahan" tanpa melanggar larangan mengunduh kode yang mengubah fungsi aplikasi.
-- **Terlaksana (WP-9.2)**: manifest SDUI deklaratif JSON di inti ditandatangani JWS EdDSA dan diverifikasi klien terhadap JWKS; aksi dibatasi allowlist manifest dan tetap diotorisasi server; cache bootstrap berversi + ETag/TTL + fallback offline; tinjauan keamanan/kebijakan toko di `docs/07-deployment/mobile-security-review.md`.
+  1. Pencocokan sidik jari dilakukan **di perangkat** pembaca/POS (match-on-device). Server tidak pernah menerima, menyimpan, atau mendekripsi template minutiae (ISO 19794-2 / ANSI 378) maupun gambar sidik jari.
+  2. Perangkat mengirim **ID pendaftaran stabil** dari pembaca (field `fingerprint_id`; nama lama `fingerprint_template` tetap diterima sebagai alias). Server menyimpan SHA-256-nya di `fingerprint_hash` dan mencocokkan hash itu saat transaksi.
+  3. `HardwareBridge::validate_fingerprint_reference` menolak masukan yang tampak sebagai template atau gambar (awalan `FMR\0`, base64 `Rk1SA`, PNG/JPEG/BMP/TIFF, data URL), berisi karakter di luar `[A-Za-z0-9-_:.]`, atau lebih dari 128 byte, dengan `400 FINGERPRINT_TEMPLATE_NOT_ACCEPTED`.
+  4. Tidak ada kolom template terenkripsi, kunci AES, atau tabel biometrik. Retensi D-07 untuk biometrik berlaku pada `fingerprint_hash` (dihapus bersama dompet).
+- **Alasan**: template berubah tiap pemindaian sehingga hash template tidak dapat dicocokkan; menyimpan template terenkripsi menambah data pribadi spesifik (UU 27/2022) dan kunci yang harus dikelola tanpa memberi manfaat, karena pembaca USB umum sudah mencocokkan di perangkat.
+- **Rujukan**: `backend/services/pos-hardware-bridge/src/lib.rs`, `mod-wallet` (`CreateRequest`, `DebitRequest`), `mod-pos` (`SaleRequest`).
+- **Celah yang diterima**: integrasi perangkat nyata dan alur kartu hilang ujung-ke-ujung di F4.07.
 
-## D-09 — Model database tenant
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: satu database PostgreSQL per instance; skema per modul (`m_<modul>`), RLS per tenant dengan role non-owner dan `FORCE`. Pelanggan yang butuh isolasi fisik (yayasan besar, persyaratan regulasi) diberi **instance sendiri** (self-host atau instance khusus di SaaS), bukan banyak database dalam satu instance. Federasi (D-06) menghubungkan instance.
-- **Alasan**: satu jalur kode, satu runner migrasi, pengoperasian sederhana; isolasi fisik tetap tersedia tanpa kompleksitas routing multi-database.
-- **Terlaksana (WP-1.5)**: role `edutren_app` (DML, `NOBYPASSRLS`) untuk `DATABASE_URL`; `edutren_migrator` (pemilik skema) untuk `MIGRATION_DATABASE_URL`; `FORCE ROW LEVEL SECURITY` pada semua tabel ber-RLS. Konteks tenant diisi per checkout koneksi dari klaim JWT (`tenant_scope` → `app.current_*`), rute publik memakai `public_scope` (baca lintas tenant yang disengaja), dan migrasi berjalan di scope bypass karena migrator tetap tunduk `FORCE`.
-
-## D-10 — Distribusi modul
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: tingkat 0/1 sebagai paket `.deb` di repositori apt Edutren yang ditandatangani (kunci dipasang via `signed-by`); tingkat 2 sebagai image OCI bertanda tangan. Manifest modul tetap otoritatif dan diverifikasi gateway sebelum aktivasi. Kunci penandatanganan disimpan offline/HSM; kunci subkey untuk CI dengan masa berlaku terbatas.
-- **Rujukan**: 11 §6.4.
-
-## D-11 — Platform target
-- **Status**: DIPUTUSKAN (pemilik). Produksi hanya Ubuntu LTS dan Debian stabil (systemd). Windows hanya pengembangan/demo.
-
-## D-12 — `frontend/edutren/`
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: dihapus di WP-0.1 setelah diarsipkan (`.tar.zst` di luar repo). Terverifikasi 2026-12-09: bukan anggota workspace (`frontend/package.json` hanya `apps/web`, `apps/fumadocs`, `packages/*`) dan tidak dirujuk berkas apa pun di `apps/`/`packages/`.
-
-## K-01 — Rahasia `.env`
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: karena tidak dapat dipastikan tidak pernah dibagikan, **anggap bocor**: rotasi `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, dan kata sandi DB di WP-0.1. Dampak: semua pengguna login ulang di lingkungan dev — dapat diterima.
-
-## K-06 — Cakupan `ModuleCode::Academic`
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: tetap **satu modul** `academic` dengan **profil per rumpun** (formal, pesantren/diniyah, non-formal, PT) yang ditentukan jenis lembaga. Fitur khusus PT yang punya integrasi eksternal atau siklus rilis sendiri tetap modul terpisah (sudah: `pddikti_connector`, `repository`, `journal`, `quality_assurance`, `lppm`).
-- **Alasan**: konsep inti (rombel/kelas, mata pelajaran/kuliah, nilai) sama; memecah menjadi dua modul menggandakan kode dan data.
-- **Penegasan WP-3.2 (2026-12-15)**: keputusan berlaku; tidak ada `ModuleCode::HigherEd`, tidak ada migrasi data. Rute `/higher_ed` tetap digerbang `ModuleCode::Academic`, dan perbedaan rumpun dilayani `RuntimeProfile`/kategori lembaga. T-120 ditutup oleh catatan ini.
-
-## K-27 — Kapabilitas platform dan batas keterlambatan registri modul
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: kebutuhan antar modul yang tidak berupa dependensi kode dinyatakan sebagai kapabilitas (`provides`/`requires`) di manifest; penyedianya modul `kind: platform` (`files`, `notifications`, `payments_gateway`, `webhooks`) yang tidak punya rute/tabel sendiri. Kapabilitas `optional` yang belum punya penyedia **menyembunyikan fitur**, bukan menggagalkan pemasangan. Status modul per ruang kerja disiarkan lewat `pg_notify` + cache TTL 5 detik: perubahan di instance lain wajib terlihat ≤ 5 detik.
-- **Alasan**: memisahkan "butuh modul X" (dependensi, memblokir) dari "butuh kemampuan Y" (kapabilitas, dapat diganti penyedia); TTL 5 detik menjadi jaring bila NOTIFY terlewat saat koneksi listener putus.
-
-## K-28 — Matriks kecocokan modul dengan jenis lembaga
-- **Status**: REKOMENDASI (delegasi); perlu persetujuan pemilik produk sebagaimana dokumen 08 §3.3
-- **Isi**: `applies_to` tiap modul mengikuti matriks dokumen 08 §3.3: lima modul PT (`journal`, `lppm_activities`, `pddikti_connector`, `quality_assurance`, `repository`) hanya `HIGHER_ED`; `teaching_modules` tidak untuk PT; `student_affairs` untuk formal dan PT; `boarding` menuntut kapabilitas `boarding`; `industry` menuntut `vocational`. Label `fit` per kategori (`required` untuk modul inti, `recommended` untuk modul lazim, `optional`, `hidden`) dipakai untuk urutan katalog, bukan untuk memblokir.
-- **Alasan**: aturan keras (lingkup, kategori, jenis, kapabilitas) mencegah modul PT terpasang di sekolah formal dan sebaliknya; label memberi rekomendasi tanpa memaksa. Perubahan matriks cukup di `tools/analysis/gen_module_manifests.py` (regenerasi manifest), tanpa menyentuh kode Rust.
-
-## K-29 — Grup modul dan operasi siklus hidup
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: komposisi grup (`core_module_groups` + anggota wajib/opsional, `kind` `BUNDLE`/`SUITE`) adalah **data** yang dapat diubah tanpa kompilasi ulang dan disaring mesin kecocokan (K-28) saat dipasang; setiap perubahan status modul menulis satu baris `core_module_operations` (langkah, hasil, pelaku, galat) dan satu audit domain. Pemasangan grup bersifat all-or-nothing dalam satu transaksi; pencopotan grup melewati anggota yang masih dibutuhkan dan melaporkannya. Operasi modul per ruang kerja diserialkan dengan advisory lock sesi database. Endpoint `/apps/bundle/install` (T-282) tetap "sebisanya" karena bersifat saran, bukan operasi grup.
-- **Alasan**: memisahkan data (komposisi grup) dari kode membuat publisher dan superadmin dapat menyesuaikan paket per instalasi; mencatat setiap operasi memenuhi T-070 tanpa bergantung pada `module_guard` yang tidak menjangkau rute inti; transaksi tunggal mencegah status setengah jadi.
-
-## K-30 — Scheduler ber-kunci DB dan kanal notifikasi
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: job berkala disimpan di `core_scheduled_jobs`; klaim memakai `FOR UPDATE SKIP LOCKED` + lease `locked_until`, jadi dua instance tidak menjalankan job yang sama dan instance yang mati kehilangan kuncinya setelah lease habis. Definisi job berasal dari `JobRegistry` di proses (inti + registrasi gateway/modul); `sync_definitions` tidak menimpa `cron`/`enabled` yang diubah operator. Cron ditulis 5 kolom gaya Unix dan dievaluasi **UTC** (zona lembaga hanya untuk aritmetika tanggal). Setiap job menerima `now` eksplisit agar dapat diuji dengan jam tetap; kegagalan dicatat di `core_job_runs` dan diulang dengan backoff eksponensial 1 menit–1 jam. Notifikasi memakai satu tabel in-app dengan `dedupe_key`, preferensi per pengguna per ruang kerja, dan pengiriman email/push lewat `core_integration_outbox` target `notifications` (retry/dead-letter T-030). Kanal yang belum dikonfigurasi dilewati tanpa galat.
-- **Alasan**: kunci di database membuat profil SaaS (banyak instance) aman tanpa koordinator tambahan; cron UTC menghindari ambiguitas DST/`TZ=` yang tidak didukung crate; menaruh notifikasi di outbox menyatukan kebijakan percobaan ulang dengan integrasi lain, bukan menulis worker kedua.
-
-## K-31 — Driver runtime modul dari penempatan, bukan kode modul
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: setiap layanan modul punya `runner` di `core_module_placements`: `EMBEDDED` (ikut proses inti), `PROCESS` (anak proses gateway yang diawasi), `CONTAINER` (Podman rootless lewat `edutren-agent`, T-295), atau `REMOTE` (node lain lewat `base_url`). Tanpa baris berarti `PROCESS` di mode sidecar dan `EMBEDDED` di mode embedded; `EMBEDDED` tidak boleh dipilih lewat API penempatan karena ditentukan `EDUTREN_MODULES`. Baris `REMOTE` wajib punya `base_url`; runner lokal wajib tanpa `base_url` (dijaga CHECK di database dan validasi API). Anak proses dihidupkan ulang dengan backoff 1 dtk–60 dtk (maks 5 percobaan) lalu ditandai `FAILED` dengan alasan; status pengawasan disimpan di memori proses (`AppState.runners`) dan hanya driver `REMOTE`/`CONTAINER` yang statusnya persisten di tabel. Driver `CONTAINER` menolak dengan `MODULE_RUNNER_UNSUPPORTED` sampai T-295.
-- **Alasan**: kriteria T-292 menuntut modul yang sama bisa pindah `Process` → `Remote` hanya dengan mengubah data penempatan; memisahkan pilihan driver dari kode modul menjaga rute, guard, dan manifest tetap satu sumber. Supervisi di gateway adalah jembatan sampai unit systemd (T-304) menggantikannya, sehingga kegagalan modul tidak lagi diam-diam mati.
-
-## K-32 — Registry migrasi modul dan pemetaan `legacy`
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: migrasi inti tetap di `backend/migrations/` dan dijalankan `sqlx::migrate!` saat start; migrasi modul dibaca dari `<EDUTREN_MODULES_DIR>/migrations/<module_id>/*.sql` saat start, satu transaksi per berkas, di bawah `pg_advisory_lock` per modul, dan dicatat di `core_module_migrations (module_id, version, name, checksum, legacy, applied_at, execution_ms)`. Nama berkas wajib `NNNN_nama.sql` (angka > 0); checksum SHA-256 yang berbeda untuk versi yang sudah tercatat ditolak `409 MODULE_MIGRATION_CHECKSUM` — perubahan skema harus versi baru. Migrasi inti yang sudah berjalan dicatat `legacy = TRUE` dan dipetakan ke modul pemilik tabelnya menurut manifest `data.tables` (seri → id modul terkecil, tanpa tabel dikenal → `core`).
-- **Alasan**: kriteria T-221 menuntut checksum dan kunci per modul tanpa memindahkan 59 migrasi lama secara fisik (P6/P7 dokumen 10 belum dijalankan); memetakan lewat manifest menjaga satu sumber kepemilikan tabel. Tabel `core_module_migrations` menyimpan metadata platform tanpa kolom scope, jadi tidak ber-RLS.
-- **Rujukan**: 10-database-modularity-plan §7/§9 (P1, P7), `docs/1797362624_WP52_MIGRASI_MODUL_TEMPLATE_RLS.md`.
-
-## K-33 — Format arsip modul dan kebijakan hapus permanen
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: arsip data modul memakai NDJSON berversi `edutren-archive/1`: baris pertama manifest (`format`, `module`, `scope_type`, `scope_id`, `exported_at`, daftar `{name, rows, sha256}`), baris berikutnya `{"table", "rows"}`; checksum SHA-256 seluruh isi disimpan bersama arsip. Impor memverifikasi format, checksum tiap tabel, dan ruang kerja setiap baris lebih dulu, lalu menulis `ON CONFLICT DO NOTHING` (idempoten). Hapus permanen hanya boleh setelah ada arsip modul pada ruang kerja itu, dijalankan dari konteks yayasan/superadmin, dan tidak menyentuh tabel di luar `uninstall.protected_tables`/daftar tabel modul. Isi arsip disimpan di `core_tenant_archives` (RLS + FORCE) sampai file service tersedia.
-- **Alasan**: dokumen 09 §7 sudah menetapkan NDJSON berversi dan hook `export`/`purge`; checksum per tabel membuat impor dapat menolak arsip rusak tanpa membandingkan seluruh basis data, dan menyimpan arsip di DB menghindari ketergantungan file service yang belum ada (T-046). Menolak purge dari token lembaga menjaga BR-ORG-01 (yayasan pemilik kebijakan penghapusan).
-- **Rujukan**: 09-module-manifest-spec §7/§8 butir 8–9, `docs/1797365554_WP54_ARSIP_PURGE_IMPOR.md`.
-
-## K-34 — Pengikatan domain ber-target dan validasi Host
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: `core_domain_bindings` menjadi sumber perutean berbasis Host (target `WORKSPACE`/`GROUP`/`MODULE`, `hostname`+`path_prefix` unik global, satu `is_primary` per target); `core_workspace_domains` hanya arsip historis dan di-backfill saat migrasi. Prioritas resolusi: `path_prefix` terpanjang lalu MODULE > GROUP > WORKSPACE. Hanya binding `VERIFIED` yang dilayani. Token hanya sah pada Host milik ruang kerjanya (`403 HOST_CONTEXT_MISMATCH`); konteks yayasan induk boleh membuka domain lembaganya, superadmin dikecualikan, host tak dikenal tidak mengikat. Cache resolver TTL 5 detik. Verifikasi domain kustom lewat TXT `_edutren-verify.<host>` atau CNAME `<token>.<tujuan>`, diperiksa via DNS-over-HTTPS; reverse proxy wajib memanggil `/api/v1/internal/domain-ask` sebelum menerbitkan sertifikat.
-- **Alasan**: blueprint §6.2–6.4 menetapkan prioritas modul > grup > ruang kerja dan validasi token terhadap Host untuk mencegah token lembaga A dipakai di domain lembaga B (NFR-SEC-02). Menyimpan binding di DB (bukan hanya config) membuat perubahan efektif ≤ 5 detik lewat TTL, tanpa deploy ulang. DoH dipilih karena runtime container sering tidak punya resolver lokal.
-- **Rujukan**: `08-modular-platform-blueprint.md` §6.2–6.4, `docs/1797366476_WP61_DOMAIN_BINDING_DAN_RESOLVER_HOST.md`.
-
-## K-10 — Gateway pembayaran VA/QRIS
-- **Status**: DIPUTUSKAN (delegasi) untuk arsitektur; implementasi WP-10.2 (2026-12-16): port netral `PaymentGateway` di `mod-invoicing` + adapter `HmacSandboxGateway` (HMAC-SHA256 atas body mentah, env `EDUTREN_PAYMENT_GATEWAY_PROVIDER`/`EDUTREN_PAYMENT_GATEWAY_SECRET`, tanpa secret callback ditolak), tabel `mod_invoice_payment_charges` (idempoten per `(scope_id, idempotency_key)` dan `(provider, provider_ref)`), `POST /invoicing/{id}/gateway-charge` wajib kapabilitas `payments.gateway`, webhook publik `POST /api/v1/public/payments/webhook` mencatat pembayaran + audit domain, job harian `invoicing.gateway_reconcile`. Pemilihan penyedia PJP berizin BI + E2E sandbox penyedia nyata BELUM (keputusan bisnis/akun penyedia); adapter sandbox + simulasi webhook lokal sudah diuji.
-- **Isi**: port `PaymentGateway` netral penyedia di modul `invoicing` (buat tagihan VA/QRIS, verifikasi callback bertanda tangan, rekonsiliasi). Callback idempoten berdasarkan ID transaksi penyedia, diverifikasi tanda tangan/IP, dicatat ke outbox. Penyedia yang memenuhi syarat: berizin Bank Indonesia sebagai PJP dan mendukung VA + QRIS (mis. Midtrans, Xendit, DOKU). Kredensial per yayasan/lembaga disimpan terenkripsi.
-
-## K-19 — Akses kasus BK
-- **Status**: DIPUTUSKAN (delegasi)
+### K-37 — Berbagi data Yayasan–lembaga
+- **Status**: DITERAPKAN (delegasi).
 - **Isi**:
-  1. Detail kasus hanya dapat dibaca **konselor penanggung jawab** dan **koordinator BK** lembaga.
-  2. **Wali kelas** (relasi aktual: `homeroom_employee_id` di rombel `PRIMARY_HOMEROOM`, dibaca lewat port modul academic) hanya melihat **status rujukan dan ringkasan tindak lanjut**, kecuali konselor memberi akses per kasus.
-  3. Kepala sekolah/yayasan hanya **statistik agregat** tanpa identitas.
-  4. Wali/orang tua sesuai `share_with_guardian` (sudah ada).
-  5. Tambahan skema (migrasi baru): `counselor_user_id` pada `bk_cases` dan tabel `bk_case_access (case_id, user_id, granted_by, granted_at, expires_at)`. Setiap baca detail dicatat audit.
-- **Asumsi pelaksanaan (WP-2.3, 2026-12-10)**: "koordinator BK" = admin lembaga (izin `Manage`) atau peran ber-izin `CounselingRead` yang kodenya memuat `KOORDINATOR`/`COORDINATOR` (mis. `KOORDINATOR_BK`), sampai ada peran granular (WP-5.x). Wali kelas membaca daftar siswa rombel induk lewat port `mod_academic::homeroom_student_ids`, bukan SQL ke tabel `edu_*`.
+  1. Dataset dideklarasikan di `sharing.datasets` manifest (dibangkitkan `tools/analysis/gen_module_manifests.py`) dan dibaca `module_catalog::sharing_datasets()`.
+  2. Kebijakan `core_sharing_policies` ber-RLS + FORCE, berlaku setelah **kedua sisi** menyetujui, dapat dicabut sepihak seketika. Pasangan kebijakan hanya antara Yayasan dan lembaga `MANAGED` miliknya (`core_institutions`), tidak dari body.
+  3. `GET /api/v1/shared/{dataset}` membaca baris pemilik dalam satu transaksi sistem dengan predikat scope eksplisit, menerapkan masker/agregasi, dan menulis `core_sharing_access_log` append-only. Tanpa kebijakan aktif dijawab `404 SHARING_POLICY_NOT_FOUND` tanpa menyebut pemilik.
+  4. Akses antar-lembaga hanya lewat Yayasan (pemilik → Yayasan → penerima) dengan mode tersempit dan masker gabungan.
+- **Catatan K-67**: karena seluruh data instalasi Yayasan terikat ke Yayasan, kebijakan berbagi mengatur **visibilitas antar ruang kerja di dalam satu instalasi**, bukan kepemilikan.
+- **Rujukan**: `backend/crates/edutren-core/src/sharing.rs`.
+- **Celah yang diterima**: gateway tanpa paginasi (`LIMIT 500`, F4.01); filter baris hanya di mode READ; log akses belum punya retensi (F1.06).
 
-## K-20 — Representasi denda
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: `BIGINT fine_amount_minor` (konsisten dengan seluruh uang di sistem). Expand–migrate–contract: tambah kolom baru, isi dari `NUMERIC(12,2)` × 100, alihkan kode, hapus kolom lama di tugas CONTRACT. DTO `f64` diganti `i64`.
+## E. Antarmuka
 
-## K-21 - Tarif BPJS dan PPh 21
-- **Status**: DIPUTUSKAN (delegasi); implementasi WP-10.1 selesai (2026-12-16). Verifikasi nilai tarif resmi ke sumber primer BELUM dilakukan karena jaringan terbatas; tarif diisi admin per ruang kerja beserta `source`, berlaku-tanggal, dan disalin ke `mod_payslips.rate_snapshot`.
-- **Isi**: tarif disimpan sebagai **data berlaku-tanggal** (`effective_from`, `effective_to`, sumber regulasi) yang dapat diperbarui admin tanpa rilis kode: PPh 21 skema TER (PP 58/2023, PMK 168/2023) dan BPJS Kesehatan/Ketenagakerjaan (JHT, JP, JKK per kelas risiko, JKM) beserta batas atas upah yang berubah berkala. Perhitungan menyimpan **salinan tarif yang dipakai** di setiap slip agar histori tidak berubah. Test memakai contoh perhitungan resmi DJP/BPJS; tanpa konstanta tarif keras di kode.
-
-## K-22 — Pemilik profil orang pada lembaga `MANAGED`
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: profil `core_persons` **dimiliki lembaga** tempat orang itu terdaftar (pengendali data). Yayasan mendapat akses lewat `core_person_links` dan Sharing Gateway sesuai perjanjian berbagi data. Bila lembaga keluar dari yayasan, tautan dicabut dan data tetap utuh di lembaga.
-- **Alasan**: konsisten dengan D-06 (keluar tanpa kehilangan data) dan prinsip minimisasi UU PDP; tidak perlu memindah kepemilikan saat bergabung/keluar.
-
-## K-23 — Entitas orang
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: Opsi B — `core_persons` di inti + `person_roles` (siswa, pegawai, wali, alumni) + `core_person_links` untuk menautkan identitas yang sama antarlembaga saat bergabung yayasan (pencocokan NIK + konfirmasi manual, tanpa penggabungan otomatis).
-- **Rujukan**: 10-database-modularity-plan §4.
-
-## K-24 — NIK sebagai kunci orang lintas modul
-- **Status**: DIPUTUSKAN (permintaan pemilik, 2026-12-11)
-- **Isi**: setiap akun (`core_users.nik`, unik, 16 digit) wajib ber-NIK mulai dari setup, undangan, dan pendaftaran PPDB. NIK menautkan akun ke `core_persons`; modul yang butuh identitas orang boleh mengirim `full_name` kosong lalu nama diisi dari akun pemilik NIK (`edutren_person_name`), dan menolak dengan `NAME_REQUIRED` bila keduanya kosong. NIK tidak dapat diubah dari UI.
-- **Alasan**: satu orang satu identitas; modul tidak menanyakan ulang nama/NIK dan admin dapat mencari pengguna lewat NIK. Akun lama dibiarkan `NULL` sampai dilengkapi admin (tidak memblokir login).
-
-## K-25 — Dependensi manifest memakai target dokumen 09 §9
-- **Status**: REKOMENDASI (delegasi)
-- **Isi**: `dependencies.requires/recommends` pada manifest hasil T-215 mengikuti tabel target dokumen 09 §9, bukan `ModuleCode::depends_on` di kode. Selisih 8 modul (`accounting`, `letters`, `payroll`, `pos`, `student_affairs`, `teaching_modules`, `time_off`, `wallet`) dicetak generator. Perilaku runtime belum berubah karena registri masih konstanta sampai WP-3.2/T-210; saat itu `depends_on` diselaraskan ke manifest.
-- **Alasan**: dokumen 09 sudah menetapkan prasyarat sebenarnya (mis. `expenses` butuh `approvals`, `time_off` cukup `employees`); menyimpang tanpa catatan akan membuat manifest dan kode saling bertentangan.
-- **Rujukan**: 09-module-manifest-spec §9, `docs/1797340069_WP31_MANIFEST_PAKET_KONFORMANSI.md`.
-
-## K-26 — Tanda tangan paket/index modul wajib (T-125)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: paket `.pmod` dan `index.json` selalu dapat ditandatangani (Ed25519) dan diverifikasi offline oleh `edutren_pack.py`. Gateway **wajib** punya `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`: tanpa kunci, pemasangan modul ditolak `409 MODULE_ARTIFACT_PUBLIC_KEY_MISSING`, dan `index.json.sig` yang tidak ada/tidak cocok ditolak `MODULE_INDEX_SIGNATURE_MISSING`/`MODULE_INDEX_SIGNATURE_INVALID`. Jalur checksum `.sha256` dari origin yang sama dihapus (checksum tidak membuktikan apa pun bila origin disusupi). Agen juga menolak artefak yang tidak tercantum di katalog bertanda tangan.
-- **Alasan**: kriteria T-125 adalah "artefak dengan checksum benar tetapi tanpa tanda tangan sah ditolak"; membiarkan fallback membuat kriteria itu tidak pernah terpenuhi. Instalasi baru wajib mengisi kunci publisher lewat `edutren-server install` (variabel sudah ditulis ke berkas env, tinggal diisi).
-- **Rujukan**: 09-module-manifest-spec §5, `docs/1797340069_WP31_MANIFEST_PAKET_KONFORMANSI.md`, `docs/1797354571_WP42_AGENT_DAN_UNIT_SYSTEMD.md`.
-
-## K-35 — SSO: IdP OIDC minimal di inti + klien IdP eksternal (T-247/T-240–T-243)
-- **Status**: DIPUTUSKAN (delegasi, hasil spike T-247)
-- **Isi**: penyedia OIDC hidup di inti (edutren-core/src/sso.rs), bukan modul yang dapat dicopot; modul sso nanti hanya UI pengelolaan. Cakupan sempit: Authorization Code + PKCE, discovery, JWKS EdDSA dengan kid, token, userinfo, logout. Klien hasil auto-daftar domain tidak punya secret ⇒ **publik** ⇒ wajib PKCE S256 (native redirect edutren:///edutren-<slug>://); plain hanya untuk klien rahasia. IdP eksternal (Google/Microsoft) memakai kebijakan per ruang kerja di DB, rahasia provider hanya di env, state HS256 10 menit, tiket login sekali pakai 120 dtk di core_sso_login_tickets, dan EDUTREN_SSO_UPSTREAM_BASE_URL untuk mengarahkan endpoint ke IdP uji (CI offline).
-- **Alasan**: identitas Edutren kontekstual; IdP terpisah memerlukan lapisan pemetaan kedua yang harus diaudit. Tidak ada ketergantungan kripto baru (jsonwebtoken EdDSA, 
-ing, sha2, ase64 sudah dipakai).
-- **Rujukan**: docs/1797367000_WP62_SSO_SPIKE_DAN_PENYEDIA_OIDC.md §1, §3.
-
-## K-36 — Kredensial integrasi: API key dan MFA (T-244/T-246)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: (1) Akun layanan selalu terikat satu ruang kerja, kunci berbentuk pk_<24 byte heksadesimal> yang **hanya hash SHA-256** disimpan, nilai mentah tampil sekali saat dibuat/dirotasi; rotasi mencabut kunci lama dalam transaksi yang sama; peran ber-izin manage (admin) ditolak sehingga integrasi tidak pernah mendapat hak admin. (2) MFA bersifat opsional: TOTP RFC 6238 (6 digit, 30 dtk, toleransi ±1 langkah) + 8 kode pemulihan sekali pakai; kebijakan wajib per peran disimpan per ruang kerja (core_mfa_role_policies, RLS). Login yang butuh MFA mengembalikan mfa_challenge (JWT 5 menit, purpose=mfa) alih-alih sesi; tantangan yang sama menjadi bukti pendaftaran pertama agar tidak ada jalan buntu.
-- **Alasan**: integrasi tidak boleh menjadi akun admin bayangan, dan pengguna yang diwajibkan MFA harus tetap bisa masuk. Kerahasiaan TOTP disimpan di server karena tidak ada KMS di profil lite; kode pemulihan di-hash agar kebocoran tabel tidak langsung memberi akses.
-- **Celah yang diterima**: kebijakan MFA hanya diperiksa saat login (sesi aktif tidak diputus), dan klien mobile belum punya layar MFA.
-
-## K-37 — Berbagi data: katalog dari manifest, kebijakan dua sisi, gateway pemilik (T-250–T-252)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: (1) `sharing.datasets` dideklarasikan di `tools/analysis/gen_module_manifests.py` (manifest dibangkitkan) dan dibaca `module_catalog::sharing_datasets()`; read model tetap di kode gateway. (2) Kebijakan `core_sharing_policies` ber-RLS+FORCE, berlaku hanya setelah **kedua sisi** menyetujui, dapat dicabut sepihak dan berlaku seketika; pasangan kebijakan hanya dari relasi yayasan–lembaga `ACTIVE` (bukan body). (3) `GET /api/v1/shared/{dataset}` membaca baris pemilik dalam satu transaksi `begin_system_tx` dengan predikat scope eksplisit, menerapkan masker/agregasi, dan menulis `core_sharing_access_log` append-only; tanpa kebijakan aktif → 404 `SHARING_POLICY_NOT_FOUND` tanpa menyebut pemilik. (4) Akses antar-lembaga hanya lewat yayasan (dua rantai: pemilik→yayasan→penerima) dengan mode tersempit dan masker gabungan. (5) JSON lama `core_foundation_institution_links.sharing_policy` dimigrasikan sebagai kebijakan READ yang kedua persetujuannya sudah terisi.
-- **Alasan**: data milik ruang kerja asalnya (D-06/BR-ORG-05) sehingga otorisasi harus di sisi pemilik, bukan di query pemanggil; penolakan 404 mencegah enumerasi dataset/pemilik.
-- **Celah yang diterima**: gateway tanpa paginasi (`LIMIT 500`), filter baris hanya di mode READ, read model baru empat dataset prioritas, log akses belum punya retensi.
-- **Rujukan**: docs/1797368000_WP71_KATALOG_DATASET_KEBIJAKAN_DUA_SISI_GATEWAY.md.
-
-## K-38 — Gabung/lepas yayasan: preflight, tautan identitas, pencabutan kebijakan (T-255)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: (1) Preflight `GET /organization-links/{id}/preflight` boleh dipanggil sejak `PENDING_INSTITUTION` dan melaporkan modul kedua lingkup, prasyarat yang diwarisi (`inheritable`) vs konflik, domain, serta ringkasan identitas; kebijakan berbagi dinyatakan mulai `OFF`. (2) Rekonsiliasi identitas membuat `core_person_links` ber-RLS tanpa memindahkan `core_persons.owner_*`: NIK+tanggal lahir sama → `CONFIRMED`, tanggal lahir berbeda → `PROPOSED`, nama berbeda → anomali; NIK dimasker di laporan; idempoten. (3) `detach` mencabut semua `core_sharing_policies` pasangan lembaga–yayasan di kedua arah dalam transaksi yang sama; data tetap milik lembaga (BR-ORG-05).
-- **Alasan**: lembaga harus dapat memeriksa dampak sebelum menyetujui, dan kepemilikan data tidak boleh berubah hanya karena relasi organisasi berubah.
-- **Celah yang diterima**: belum ada endpoint konfirmasi/tolak tautan `PROPOSED`; preflight belum memeriksa benturan merek; UI preflight/rekonsiliasi belum dibuat.
-- **Rujukan**: docs/1797369000_WP72_PREFLIGHT_REKONSILIASI_DAN_DESAIN_MODUL_YAYASAN.md.
-
-## K-39 — Federasi lintas instance: registry peer, hibah per ruang kerja, baca dari sisi pemilik (T-253)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: (1) Modul ederation menyimpan registry peer di ed_peers (tanpa kolom tenant, hanya hash SHA-256 kunci) dan hibah di ed_dataset_grants ber-RLS+FORCE dengan pemilik owner_scope_type/owner_scope_id diambil dari token, bukan badan permintaan. (2) Peer masuk lewat POST /api/v1/public/federation/{dataset} dengan header peer+kunci (bukan JWT pengguna), membaca lewat transaksi sistem dengan predikat pemilik eksplisit dari hibah, lalu menulis ed_access_log. (3) Mode mengikuti peringkat AGGREGATE < READ; masker selalu disaring ke dataset maskable; 
-ow_filter tidak diterima dari peer. (4) Kunci keluar instance hanya dari env EDUTREN_FEDERATION_PEER_ID/EDUTREN_FEDERATION_KEY. (5) Pencabutan peer/hibah berlaku pada permintaan berikutnya tanpa sinkronisasi.
-- **Alasan**: kepemilikan data tidak boleh berpindah karena federasi (BR-ORG-05), dan nilai yang disusun menjadi SQL (
-ow_filter) tidak boleh berasal dari instance lain.
-- **Celah yang diterima**: belum ada uji dua host sungguhan (menunggu T-290 B), hasil pull belum diletakkan di tabel lokal, belum ada pembatasan laju per peer, dan formulir daftar/rotasi peer belum ada di UI.
-- **Rujukan**: docs/1797370000_WP73_FEDERASI_LINTAS_INSTANCE.md.
-
-## K-40 — Komponen baku tetap di kit yang sudah dipakai, token di `@edutren/ui` (T-260/T-264)
-- **Status**: DIPUTUSKAN (delegasi)
-- **Isi**: (1) `frontend/packages/ui` menyimpan token desain (`src/tokens.css`, diekspor sebagai `@edutren/ui/tokens.css`) dan tiga state (kosong/memuat/gagal) + `ContextSwitcher`. (2) Komponen baku lain (DataTable, StatusBadge, Timeline, Dialog/ConfirmDialog, FieldInput, FileInput, EntityPicker, ActionDialog, pencarian+saringan renderer) tetap pada berkas kanoniknya di `apps/web/src/lib` (kit `lib/demo/ui` + `lib/app`) dan dipetakan satu nama satu berkas di `ui-conformance.test.ts`. (3) Uji konformansi UI memakai `bun test` statis (tanpa DOM); uji render/axe ditunda sampai ada keputusan menambah dependensi uji.
-- **Alasan**: kit itu sudah dipakai seluruh rute nyata; memindahkannya ke paket berarti menggandakan ~30 komponen dan mengubah ratusan baris impor tanpa satu pun perilaku baru, sedangkan yang dijaga T-260/T-264 adalah satu sumber token, kontrak komponen, dan gerbang CI — bukan lokasi berkas.
-- **Celah yang diterima**: komponen tidak tinggal di satu paket bersama; uji aksesibilitas bersifat statis, belum memakai axe-core/DOM; berkas uji dikecualikan dari `svelte-check` karena `bun-types` belum terpasang.
-- **Rujukan**: docs/1797371000_WP81_SISTEM_DESAIN_DAN_RENDERER_SKEMA.md.
-
-## K-41 - Keuangan M10: jurnal otomatis, Single Invoice, gateway sandbox, POS harga master (T-044/T-045/T-046/T-092)
-
-- **Status**: DIPUTUSKAN (implementasi WP-10.2, 2026-12-16).
+### K-40 — Token desain dan komponen baku
+- **Status**: DITERAPKAN (delegasi).
 - **Isi**:
-  1. **Jurnal (T-092)**: engine di `edutren-shared/src/journal.rs` (`post_journal_in_tx`, `reverse_source_journal_in_tx`), idempoten per `(scope_type, scope_id, source_type, source_id)` dengan `mod_journal_sources` + advisory lock; pemetaan kunci `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE` di `mod_journal_account_mappings` (`GET/POST /accounting/mappings`, `FinanceRead`/`FinanceWrite`); pemetaan belum lengkap menghasilkan `Ok(None)` tanpa menggagalkan transaksi sumber. Hook: `invoice_payment`, `invoice_credit_note`, `wallet_topup`, `pos_sale` (balik saat void), `expense_claim`, `payroll_run` (debit `SALARY_EXPENSE` bruto, kredit `SALARY_PAYABLE` neto + `TAX_PAYABLE` potongan).
-  2. **Single Invoice (T-044)**: tagihan induk `FOUNDATION` + anak `INSTITUTION` + `mod_invoice_allocations` (unik per induk+lembaga, total wajib sama); pembayaran induk idempoten dipecah ke anak (kunci `SPLIT:{payment_id}:{child_id}`) dan dijurnal per unit; identitas siswa divalidasi lewat port `people::student_person_in_foundation`; siswa/lembaga anak harus milik yayasan. Rincian desain di `docs/1797410000_WP102_JURNAL_TAGIHAN_INDUK_GATEWAY_POS.md`.
-  3. **Gateway (T-045)**: lihat K-10 di atas; port netral + adapter sandbox HMAC; webhook publik idempoten per `(provider, provider_ref)` dan beraudit eksplisit karena tidak melewati `module_guard`.
-  4. **POS & inventory (T-046)**: `mod_inventory_items.price_minor` + `PATCH /inventory/items/{id}/price` (`FinanceWrite`); saat `inventory` aktif POS wajib `item_id` dan memakai nama/harga master, override hanya `StoreManage`; tanpa inventory wajib `item_name` + `price_minor`; void lewat approval `pos/POS_VOID` (kategori `pos` bawaan) dengan handler outbox `"pos"` yang mengembalikan stok, refund dompet (`REVERSAL`), dan membalik jurnal dalam satu transaksi.
-- **Celah yang diterima**: penyedia PJP nyata + E2E sandbox penyedia; piutang tagihan terbit, debit/auto-debit dompet, persediaan, penyusutan belum dijurnal; laporan konsolidasi `accounting` lewat gateway dan PPDB bersama (§4.8 butir 4-5) belum ada.
-- **Rujukan**: `docs/1797410000_WP102_JURNAL_TAGIHAN_INDUK_GATEWAY_POS.md`, WP-7.2 `docs/1797369000_WP72_PREFLIGHT_REKONSILIASI_DAN_DESAIN_MODUL_YAYASAN.md` §4.6-§4.8.
+  1. `frontend/packages/ui` menyimpan token desain (`src/tokens.css`, diekspor `@edutren/ui/tokens.css`), tiga state (`EmptyState`, `LoadingState`, `ErrorState`), dan `ContextSwitcher`.
+  2. Komponen baku lain tetap di berkas kanoniknya di `frontend/apps/web/src/lib`. Peta satu nama satu berkas ada di `lib/app/ui-conformance.test.ts` (`KIT`):
+     - `FilterBar` → `lib/app/DynamicModuleView.svelte`;
+     - `EntityPicker` → `lib/app/EntityPicker.svelte`;
+     - `FormField` → `lib/app/TypedInput.svelte`;
+     - `StatusBadge` → `lib/shared/ui/StatusBadge.svelte`;
+     - `FileUploader` → `lib/shared/ui/form/FileInput.svelte`;
+     - `ConfirmDialog` → `lib/shared/ui/Dialog.svelte`.
+  3. Uji konformansi UI memakai `bun test` statis (tanpa DOM).
+- **Alasan**: memindahkan kit ke paket hanya mengubah impor tanpa perilaku baru; yang dijaga adalah satu sumber token, kontrak komponen, dan gerbang CI.
+- **Celah yang diterima**: uji aksesibilitas masih statis, belum axe-core/DOM (F5.01).
 
-## K-42 — Remedial akademik dan sinkron nilai CBT/LMS (T-053)
-- **Status**: DIPUTUSKAN (implementasi WP-10.3, 2026-12-16).
+### K-52 — Tahun ajaran, semester, dan slug URL Inggris
+- **Status**: DITERAPKAN (2026-12-18).
 - **Isi**:
-  1. **Kebijakan remedial** pada `grd_components.remedial_policy` (kanonik `HIGHEST`/`CAPPED_KKM`/`AVERAGE`; alias `HIGHEST_SCORE`/`CAPPED_AT_KKM` dinormalkan saat komponen dibuat): `HIGHEST` = nilai tertinggi seluruh percobaan; `CAPPED_KKM` = bila nilai asli pertama `>= kktp` ambil tertinggi, selain itu `min(tertinggi, kktp)`; `AVERAGE` = rata-rata seluruh percobaan dibulatkan 2 desimal. Nilai akhir disimpan di `grd_scores.score` (dibaca rapor); nilai asli tiap percobaan di `grd_remedial_logs.raw_score` (migrasi `000078`).
-  2. **Jejak dan idempotensi**: setiap percobaan manual/eksternal dicatat di `grd_remedial_logs` dengan `source_type` (`MANUAL`/`CBT`/`LMS`) dan `source_id`; indeks unik parsial `(score_id, source_type, source_id)` membuat penilaian ulang sumber yang sama memperbarui `raw_score` lalu menghitung ulang tanpa menggandakan percobaan. Upsert manual bernilai sama dengan percobaan terakhir diabaikan.
-  3. **Sinkron lintas modul**: `mod-cbt::submit_attempt` (source `CBT`, id attempt) dan `mod-elearning::grade_submission` (nilai ternormalisasi `score/max_score*100`, source `LMS`, id submission) memanggil port `mod_academic::sync_external_score_tx` dalam transaksi pemanggil. Komponen dicocokkan berdasarkan scope + `study_group_id` + `subject` (tanpa peka huruf); bila belum ada, sinkron dilewati tanpa menggagalkan penilaian.
-- **Celah yang diterima**: kuis LMS belum punya soal/pengerjaan (G-04 `elearning`) sehingga baru nilai tugas yang tersinkron; penugasan remedial otomatis ke siswa belum ada; skor akademik masih `f64` di API.
-- **Rujukan**: `docs/1797410400_WP103_SINKRON_CBT_LMS_REMEDIAL_RAPOR.md`.
+  1. Mengaktifkan tahun ajaran mengarsipkan tahun `ACTIVE` lain pada skala yang sama dan menonaktifkan semester aktif milik tahun lain. Hanya satu tahun `ACTIVE` per lembaga (indeks unik).
+  2. Semester milik satu tahun ajaran, bernomor GANJIL/GENAP, nama otomatis "<tahun> <semester>" bila kosong, rentang di dalam tahun ajaran. Mengaktifkan semester mengaktifkan tahunnya.
+  3. URL aplikasi berbahasa Inggris: `/modules/<modul>/<slug>` dan `/teacher|student|guardian/<segmen>`. Slug berasal dari `frontend/apps/web/src/lib/app/viewSlugs.ts` dan dipakai generator manifest untuk `ui.web`. `ViewConfig.key` tetap pengenal internal; alamat lama (key Indonesia) diterima dan dialihkan.
+- **Celah yang diterima**: belum ada gerbang otomatis yang menolak URL/kode galat berbahasa Indonesia dan teks UI berbahasa Inggris (F2.07).
 
-## K-43 - Tingkat kepercayaan manifest ditegakkan di preflight dan runtime (T-297)
-- **Status**: DIPUTUSKAN (implementasi WP-11.1, 2026-12-16).
+### K-55 — Pilihan jenis kelamin dan parser CHECK bersyarat
+- **Status**: DITERAPKAN (2026-12-18).
 - **Isi**:
-  1. **Manifest**: `trust_tier` (0/1/2) wajib; `runtime` boleh memuat `isolation`, `data_access`, `resources`, `network`, `image`. Aturan: tingkat 0 boleh `embedded` hanya dengan `isolation: none`; tingkat 1 sidecar wajib `isolation`/`data_access`/`resources`; tingkat 2 wajib `isolation: container`, `data_access: api_only`, `image.reference` bersematan `@sha256:<64 hex>`, `network.egress_mode` `none`/`allowlist`, tanpa `sharing`.
-  2. **Penegakan**: `POST /system/modules/packages/install` menolak manifest yang melanggar (`module_trust::validate`); `PUT /system/placements` menolak runner yang tidak cocok (`MODULE_TRUST_TIER_RUNNER`); layanan ber-`isolation: container` tidak pernah dijalankan `ProcessRunner` meski belum ada baris penempatan; `sidecar_env` tidak menyuntikkan `DATABASE_URL`/`DATABASE_MAX_CONNECTIONS` untuk tingkat 2 atau `api_only`.
-  3. **Driver container** (T-295) tetap ditunda sampai host Linux Ubuntu 24.04+/Debian 13 dengan Podman rootless tersedia; `ContainerRunner` sengaja menolak `MODULE_RUNNER_UNSUPPORTED`.
-- **Alasan**: modul tidak tepercaya tidak boleh menyentuh database langsung atau berjalan sebagai proses gateway; aturan yang sama harus dipakai preflight, penempatan, dan runtime agar tidak ada jalur lolos.
-- **Celah yang diterima**: driver container dan verifikasi image bertanda tangan (T-298) belum ada; tingkat 1 `db_role` masih memakai kredensial DB gateway sampai role per modul (T-290 B) tersedia.
-- **Rujukan**: `docs/1797418936_WP111_TINGKAT_KEPERCAYAAN_DAN_DRIVER_CONTAINER.md`.
+  1. `fields.gender` di `lib/shared/modules/hr.ts` dan `education.ts` memakai opsi eksplisit `GENDER` (`L` Laki-laki, `P` Perempuan).
+  2. `lib/app/form.ts` `enumOptions()` memberi opsi `L`/`P` untuk kolom `gender` bertipe teks.
+  3. `tools/analysis/module_facts.py` membaca CHECK bersyarat `CHECK (col IS NULL OR col IN (...))`.
+  4. Uji `ui-conformance.test.ts`: semua field radio/select wajib beropsi.
+- **Celah yang diterima**: `mod_employees.gender`, `mod_applicants.gender`, `mod_students.gender` belum punya CHECK di DB; PATCH generik menerima teks bebas (F4.06).
 
-## K-44 - WASM hanya untuk logika ekstensi read-only; gerbang pihak ketiga tetap tertutup (T-301/T-302)
-- **Status**: DIPUTUSKAN (delegasi, hasil spike T-301, 2026-12-16).
+## F. Aturan domain bisnis
+
+### K-51 — Batas tugas Admin Yayasan, penomoran per jenis, tanpa kode demo
+- **Status**: DITERAPKAN lewat K-53 (2026-12-18). Butir 1 untuk `academic` direvisi K-60.
 - **Isi**:
-  1. **Ruang lingkup**: WASM hanya untuk validator aturan, templat laporan, dan aturan turunan read-only. WASM bukan runner modul domain; modul yang butuh tabel/migrasi/transaksi tetap memakai runner yang ada.
-  2. **Runtime acuan**: Wasmtime + Component Model dengan impor host buatan sendiri (`log`, `read-input`, `emit-output`; tanpa SQL/HTTP/berkas); `StoreLimits` + fuel/epoch; fallback interpreter untuk host dengan `MemoryDenyWriteExecute=yes`. Belum ada dependensi yang ditambahkan sampai gerbang T-302 dibuka.
-  3. **Gerbang T-302**: delapan syarat (runner resmi, tingkat 2 teruji, tanda tangan/pencabutan, lisensi/hukum, model bisnis katalog, tinjauan keamanan, SDK/API berversi, persetujuan tertulis pemilik produk) harus lengkap dan ditandatangani sebelum modul pihak ketiga pertama diterima.
-- **Alasan**: WASM memberi sandbox untuk logika kecil tanpa memberi jalan pintas ke database; membuka katalog sebelum keamanan dan rantai pasok siap akan memindahkan risiko ke operator sekolah.
-- **Celah yang diterima**: prototipe berjalan di Node (WebAssembly inti), bukan Wasmtime/Component Model; fuel/epoch/RSS belum diukur; `ExtensionHost` belum dibuat.
-- **Rujukan**: `docs/1797419000_WP112_SPIKE_WASM_GERBANG_PIHAK_KETIGA.md`.
+  1. Skala Yayasan memuat modul data dasar dan data pengguna: lembaga/unit, orang, pengguna dan penugasan, peran, domain, berbagi data, katalog modul, audit, persetujuan, keuangan ringkas tagihan induk, dan data dasar akademik (K-60). Modul operasional lembaga tidak tampil di sidebar Yayasan.
+  2. Admin Yayasan mengoperasikan modul lembaga hanya lewat "Kelola lembaga" (masuk ke konteks lembaga).
+  3. Penomoran: satu sumber `core_number_formats`, format dapat berbeda per jenis dokumen.
+  4. Tidak ada kode demo dan seed fiksi di build produksi.
+  5. Setelan ruang kerja hanya kunci yang punya pembaca nyata (rincian K-53 butir 2).
+- **Celah yang diterima**: sisa data contoh dan placeholder demo di web (F2.08).
+
+### K-53 — Penomoran, settings, dan skala modul Yayasan
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. **Penomoran**:
+     - `core_number_formats` berkunci `(scope_id, subject, kind)`; `kind` kosong = bawaan subjek.
+     - Satu urutan `core_sequences` per subjek.
+     - `SequenceNumberEngine::next_formatted` jatuh ke `{prefix}/{YYYY}/{MM}/{seq:05}`; pola wajib memuat `{SEQ}`/`{SEQ:n}`/`{SEQn}`.
+     - Pratinjau dan penerbitan memakai renderer yang sama. Pengelolaan di `/numbering`.
+  2. **Settings**:
+     - Daftar putih: `notification_digest` (bool), `session_timeout_minutes` (int 5–480), `maintenance_banner` (teks ≤ 500).
+     - Kunci lain ditolak `SETTING_KEY_NOT_ALLOWED`; nilai salah ditolak `SETTING_INVALID_VALUE`.
+     - `GET /system/status` publik hanya mengembalikan spanduk.
+  3. **Skala modul**: 15 modul operasional lembaga hanya `institution` di `applies_to.scopes`: `attendance`, `boarding`, `cbt`, `counseling`, `courses`, `elearning`, `evote`, `student_affairs`, `teaching_modules`, `library`, `pos`, `inventory`, `assets`, `industry`, `id_cards`. Aktivasi di Yayasan ditolak `MODULE_NOT_APPLICABLE`. Sidebar Yayasan memakai `moduleAllowedForScope`.
+  4. **Tabel berinvarian** (uang/status/nomor yang ditulis handler modul) ada di `READ_ONLY_TABLES` jalur generik. `gen_writable_columns.py` menolak kolom uang/kuota/saldo tanpa akhiran `_minor`.
+- **Celah yang diterima**: pemisahan token `FOUNDATION_ADMIN` tidak wajib.
+
+### K-54 — Satu sumber perilaku
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. Helper bersama backend `edutren_shared::http_helpers` (`invalid`, `clean_text`, `allowed`, `parse_date`, `in_scope`). Modul menyuplai kode galat dan rujukan `FR-*` sendiri.
+  2. Tabel berinvarian hanya punya satu jalur tulis, yaitu handler modul (K-53 butir 4).
+  3. Satu pintu per layar:
+     - `/reports` untuk periode rapor;
+     - `/operations` dialihkan 307 ke modul operasional aktif;
+     - wizard ruang kerja di `/setup/workspace`, profil dan unit di `/onboarding`.
+  4. `canManageWorkspace()` dan `rolesLabel()` satu sumber untuk sidebar dan `/roles`. `portalHref()` di `portalRoutes.ts` satu sumber path portal.
+  5. Istilah jurnal akademik "Publikasi Ilmiah", terpisah dari jurnal akuntansi.
+- **Celah yang diterima**: 26 tabel data dasar yang juga di-UPDATE handler modul tetap di `UPDATABLE_TABLES` karena kolom status/uangnya sudah ditolak allowlist; 15 crate modul masih mengimpor crate modul lain (F3.03).
+
+### K-56 — Nomor statistik lembaga dan warisan modul Yayasan
+- **Status**: DITERAPKAN (2026-12-18).
+- **Isi**:
+  1. Form tambah lembaga hanya menampilkan nomor statistik yang relevan:
+     - sekolah formal: NPSN, ditambah NSM untuk madrasah (MI/MTs/MA);
+     - pondok pesantren: NSPP;
+     - pendidikan diniyah: NSM (PDF/SPM) atau NSMD (MDT);
+     - kursus/non-formal dan perguruan tinggi: NPSN.
+     
+     Aturan murni ada di `lib/app/institutionIdentity.ts`; field tersembunyi tidak dikirim.
+  2. "Bentuk lembaga (opsional)" hanya muncul bila kategori punya bentuk terdaftar (`GET /api/v1/institution-types`).
+  3. `POST /api/v1/institutions` di bawah Yayasan mewarisi modul Yayasan yang aktif dalam transaksi yang sama (`ModuleRegistry::inherit_from_foundation`), disaring kecocokan kategori, bentuk, dan kapabilitas lembaga.
+- **Celah yang diterima**: modul yang dipasang di Yayasan setelah lembaga dibuat tidak menyebar otomatis; server belum memvalidasi silang nomor statistik dengan jenis lembaga (F4.02).
+
+### K-60 — Data dasar akademik dikelola Yayasan
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. Modul `academic` berlaku di dua skala (`applies_to.scopes = ["foundation", "institution"]`).
+  2. Yayasan hanya melihat layar data dasar: tahun ajaran, semester, mapel, tingkat, peminatan, kurikulum, kalender, pengaturan akademik, kebijakan penilaian. Layar operasional (penugasan guru, jam, ruang, rombel, jadwal, penilaian, nilai, rapor, kenaikan, kitab, fakultas/prodi, KRS/KHS, KKN/MBKM, wisuda) khusus lembaga lewat `ViewConfig.scopes = ["INSTITUTION"]`.
+  3. Lembaga membaca baris Yayasannya dan barisnya sendiri; Yayasan hanya barisnya. Baris daftar mengembalikan `scope_type` agar UI menandai "Yayasan".
+  4. Baris warisan hanya baca di lembaga. `PATCH`/`DELETE` baris Yayasan dari konteks lembaga dijawab `404`.
+  5. Penulisan dari lembaga selalu ber-scope lembaga. Aktivasi tahun ajaran hanya memengaruhi baris pada skala yang sama.
+- **Celah yang diterima**: warisan satu tingkat; data dasar khusus satu lembaga hanya lewat lembaga mandiri (F4.02).
+
+### K-61 — Lembaga di bawah Yayasan hanya membaca data dasar akademik
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. Penulisan data dasar akademik dari konteks lembaga ber-induk Yayasan ditolak `403 ACADEMIC_BASIC_DATA_MANAGED_BY_FOUNDATION`. Lembaga mandiri dan Yayasan menulis penuh.
+  2. Deteksi tanpa query: `AuthContext::is_foundation_managed_institution()` = `institution_id` dan `foundation_id` terisi.
+  3. Tabel yang dijaga (`foundation_basic::FOUNDATION_BASIC_TABLES`): `edu_academic_years`, `edu_academic_periods`, `edu_subjects`, `edu_grade_levels`, `edu_specializations`, `edu_calendar_events`, `cur_curricula`.
+  4. Dua jalur tulis dijaga: endpoint `mod-academic` (`ensure_foundation_basic_writable` setelah `require_permission`) dan jalur generik `/api/v1/rows/...` sebelum `stage_change`.
+  5. UI: `ViewConfig.foundationManaged` + `foundationManagedInContext()` menyembunyikan aksi tulis dan menampilkan banner "Data dasar akademik ini dikelola Yayasan…".
+- **Celah yang diterima**: akun layanan (`foundation_id = None`) tidak terkena aturan berbasis token ini (F1.02).
+
+### K-42 — Remedial akademik dan sinkron nilai CBT/LMS
+- **Status**: DITERAPKAN (2026-12-16).
+- **Isi**:
+  1. Kebijakan remedial di `grd_components.remedial_policy`:
+     - `HIGHEST`: nilai tertinggi;
+     - `CAPPED_KKM`: bila nilai asli pertama ≥ KKTP, ambil tertinggi; selain itu `min(tertinggi, KKTP)`;
+     - `AVERAGE`: rata-rata dibulatkan 2 desimal.
+     
+     Alias `HIGHEST_SCORE`/`CAPPED_AT_KKM` dinormalkan. Nilai akhir di `grd_scores.score`; nilai asli tiap percobaan di `grd_remedial_logs.raw_score`.
+  2. Setiap percobaan dicatat dengan `source_type` (`MANUAL`/`CBT`/`LMS`) dan `source_id`. Indeks unik parsial `(score_id, source_type, source_id)` membuat penilaian ulang sumber yang sama memperbarui, bukan menggandakan.
+  3. `mod-cbt::submit_attempt` dan `mod-elearning::grade_submission` (nilai `score/max_score*100`) memanggil port `mod_academic::sync_external_score_tx` dalam transaksi pemanggil. Komponen dicocokkan scope + `study_group_id` + `subject`; bila tidak ada, sinkron dilewati.
+- **Celah yang diterima**: kuis LMS belum punya soal/pengerjaan; penugasan remedial otomatis belum ada; skor akademik masih `f64` di API (F4.03).
+
+### K-19 — Akses kasus BK
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**:
+  1. Detail kasus hanya dibaca konselor penanggung jawab (`counselor_user_id`) dan koordinator BK.
+  2. Wali kelas (rombel `PRIMARY_HOMEROOM`, dibaca lewat port `mod_academic::homeroom_student_ids`) hanya melihat status rujukan dan ringkasan tindak lanjut, kecuali diberi akses per kasus (`bk_case_access`).
+  3. Kepala sekolah/Yayasan hanya statistik agregat tanpa identitas.
+  4. Wali/orang tua sesuai `share_with_guardian`.
+  5. Setiap baca detail dicatat audit.
+- **Asumsi**: "koordinator BK" = admin lembaga (izin `Manage`) atau peran ber-izin `CounselingRead` yang kodenya memuat `KOORDINATOR`/`COORDINATOR`, sampai ada peran granular (F4.04).
+
+### K-62 — Guru/Tendik dan detail persetujuan
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. `mod_employees.gtk_type` (`GURU`/`TENDIK`, migrasi `20261210000088`) opsional di DB, wajib di formulir. `position` tetap teks jabatan.
+  2. `GET /api/v1/approvals/{id}` (izin `SELF_SERVICE`, filter scope, `404 APPROVAL_NOT_FOUND`) mengembalikan detail lengkap termasuk `approver_role` yang dihitung dari langkah aktif.
+  3. Balasan `202` menyebut tujuan: "Diajukan untuk persetujuan kepada <label peran>."
+  4. Tautan notifikasi: pembuatan → `/modules/approvals/inbox/{id}`; keputusan → `/modules/approvals/requests/{id}`.
+- **Celah yang diterima**: `requester_id` di daftar masih UUID pendek; `approver_role` mengikuti langkah aktif saat dibaca (F4.08).
+
+### K-64 — GTK/Siswa: detail, identitas, pesan SK
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. `GET /api/v1/employees/{id}` dan `GET /api/v1/students/{id}` dengan filter ruang kerja.
+  2. **Satu NIK satu orang per Yayasan**: `edutren_ensure_person` me-resolve Yayasan induk dari `core_institutions` dan mencari profil lintas lembaga dalam Yayasan yang sama. Migrasi `20261210000090` menggabungkan duplikat lama. Lembaga mandiri memakai kepemilikan lembaga.
+  3. Data GTK/Siswa per ruang kerja (Yayasan atau lembaga), tanpa warisan Yayasan → lembaga. Menambah orang yang sama di lembaga lain membuat baris baru dengan `core_persons` yang sama.
+  4. Pegawai baru di lembaga `MANAGED` berstatus `PENDING_SK`. Terbitkan SK menjawab `202` dengan peran penyetuju. Pemohon tidak boleh memutuskan pengajuannya sendiri.
+  5. Label approval berbahasa Indonesia (`stage_label`, `module_label`, `status_label`).
+  6. Validasi riwayat pendidikan per kolom (`educations[i].year_out`), bukan `422` body.
+- **Celah yang diterima**: 284 baris `core_persons` lama tanpa pemilik (sisa dev) tidak di-backfill; dibersihkan bersama data contoh (F2.08).
+
+### K-65 — Ubah dan status GTK/Siswa lewat rute modul
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. `PATCH /api/v1/employees/{id}` dan `PATCH /api/v1/students/{id}`. NIK tidak dapat diubah. Kolom nullable memakai `Option<Option<T>>`. `mod_employees`/`mod_students` di `READ_ONLY_TABLES`, sehingga `PATCH`/`DELETE /rows/...` ditolak `404 TABLE_NOT_UPDATABLE`.
+  2. Aksi status:
+     - `POST /api/v1/employees/{id}/status`: `ACTIVE↔INACTIVE`, `ACTIVE/INACTIVE→RETIRED/TERMINATED`;
+     - `POST /api/v1/students/{id}/status`: `ACTIVE↔ON_LEAVE`, `ACTIVE→TRANSFERRED_OUT/GRADUATED/DROPPED_OUT`, alasan wajib untuk keluar/mutasi.
+     
+     Audit `STATUS_CHANGED`.
+  3. `generic_crud::stage_change` mengirim notifikasi `approval.request.created` ke peran penyetuju langkah pertama (dedupe `approval-created:{request_id}`).
+- **Celah yang diterima**: `status` pegawai/siswa belum memakai CHECK di DB (F4.06).
+
+### K-66 — Kepegawaian
+- **Status**: DITERAPKAN (2026-12-19).
+- **Isi**:
+  1. **Lima atribut terpisah**:
+     - `employee_class`: Yayasan / satuan pendidikan / PT;
+     - `workforce_category`: pendidik / tenaga kependidikan;
+     - `functional_role`: guru, dosen, ustadz, …;
+     - `employment_status`: GTY, PTY, GTT, PTT, DPK, …;
+     - `lifecycle_status`: status hidup/administratif.
+     
+     `gtk_type` dan `employment_type` tetap sebagai kolom lama.
+  2. **Satu registri SK** `hr_sk_documents`:
+     - `purpose`, `decree_kind`, penerbit (`issuer_type`/`issuer_id`/`issuer_name`);
+     - jalur terbit sistem (`letter_id`/`sign_document_id`) atau unggah berkas;
+     - status `DRAFT…REVOKED/SUPERSEDED` dan `supersedes_id`.
+     
+     SK terbit tidak diubah; koreksi = SK baru + pencabutan/penggantian. Persetujuan hanya untuk `APPOINTMENT`/`TERMINATION`/`PROMOTION` (`SK_REVIEW`).
+  3. **Penugasan** memperluas `hr_position_assignments` (unit, `assignment_kind`, snapshot status, `sk_id`, TMT). `hr_transfers` tetap untuk mutasi.
+  4. **Unit kerja/Satminkal** di `core_org_units` (migrasi `20261210000092`), dikelola `GET/POST/PATCH /api/v1/org-units` dengan izin `Manage` atau `HrWrite`.
+  5. **Portal pegawai**: `GET/PATCH /portal/employees/me` (profil, penugasan aktif, SK terbit sendiri; ubah telepon/email dengan audit `EMPLOYEE_SELF_UPDATED`).
+  6. **Laporan dan impor**:
+     - `GET /employees/summary`, `/employees/reports/expiring-sk`, `/employees/reports/unverified`;
+     - `GET /employees/export` (NIK termasker);
+     - `POST /employees/import?dry_run=`: CSV RFC 4180, kolom wajib `nik,full_name,birth_date,gender`, atomik, duplikat NIK dilewati, baris baru `NEEDS_REVIEW`.
+  7. UI: tambah bertahap `/employees/new`, detail bertab `/employees/{id}`, impor `/modules/employees/employees/import`.
+  8. Migrasi aditif: kolom baru nullable, CHECK pada kolom lama `NOT VALID`, data lama `UNVERIFIED`, tabel baru `ENABLE` + `FORCE` RLS.
+- **Rujukan**: `backend/crates/modules/mod-employees/src/`, migrasi `20261210000091`, `20261210000092`.
+- **Celah yang diterima**:
+  - portal pegawai belum punya halaman web staf;
+  - laporan belum dipecah per unit;
+  - unit kerja satu tingkat;
+  - SK terbitan sistem belum membuat/menandatangani surat sungguhan;
+  - impor belum memperbarui baris lama;
+  - data dev belum mewakili produksi.
+  
+  Semuanya ditutup F4.06 dan F4.11.
+
+### K-10 — Gateway pembayaran
+- **Status**: DITERAPKAN (delegasi) untuk port dan adapter sandbox. Penyedia nyata belum dipilih.
+- **Isi**:
+  1. Port netral `PaymentGateway` di `mod-invoicing` (buat tagihan VA/QRIS, verifikasi callback bertanda tangan, rekonsiliasi). Adapter `HmacSandboxGateway` (HMAC-SHA256 atas body mentah; env `EDUTREN_PAYMENT_GATEWAY_PROVIDER`, `EDUTREN_PAYMENT_GATEWAY_SECRET`; tanpa secret callback ditolak).
+  2. `mod_invoice_payment_charges` idempoten per `(scope_id, idempotency_key)` dan `(provider, provider_ref)`. `POST /invoicing/{id}/gateway-charge` wajib kapabilitas `payments.gateway`. Webhook publik `POST /api/v1/public/payments/webhook` mencatat pembayaran + audit. Job harian `invoicing.gateway_reconcile`.
+  3. Penyedia yang memenuhi syarat: berizin Bank Indonesia sebagai PJP dan mendukung VA + QRIS (mis. Midtrans, Xendit, DOKU). Kredensial per ruang kerja disimpan terenkripsi.
+- **Celah yang diterima**: adapter penyedia nyata dan uji sandbox penyedia (F4.07); pemilihan penyedia adalah keputusan bisnis pemilik.
+
+### K-20 — Representasi denda
+- **Status**: DITERAPKAN (delegasi).
+- **Isi**: denda `BIGINT fine_amount_minor`, sama dengan seluruh nilai uang di sistem. DTO memakai `i64`, bukan `f64`.
+
+### K-21 — Tarif BPJS dan PPh 21
+- **Status**: DITERAPKAN (delegasi). Nilai tarif resmi belum diverifikasi ke sumber primer.
+- **Isi**:
+  1. Tarif disimpan sebagai data berlaku-tanggal (`effective_from`, `effective_to`, `source`) yang diisi admin per ruang kerja: PPh 21 skema TER (PP 58/2023, PMK 168/2023), BPJS Kesehatan dan Ketenagakerjaan (JHT, JP, JKK per kelas risiko, JKM), batas atas upah.
+  2. Setiap slip menyimpan salinan tarif di `mod_payslips.rate_snapshot` agar histori tidak berubah.
+  3. Tidak ada konstanta tarif di kode. Uji memakai contoh perhitungan resmi DJP/BPJS.
+- **Celah yang diterima**: verifikasi nilai tarif dan contoh resmi (F4.06, F4.07).
+
+### K-41 — Keuangan
+- **Status**: DITERAPKAN (2026-12-16).
+- **Isi**:
+  1. **Jurnal otomatis**:
+     - Engine `edutren-shared/src/journal.rs` (`post_journal_in_tx`, `reverse_source_journal_in_tx`), idempoten per `(scope_type, scope_id, source_type, source_id)` lewat `mod_journal_sources` + advisory lock.
+     - Pemetaan akun `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE` di `mod_journal_account_mappings`. Pemetaan belum lengkap menghasilkan `Ok(None)` tanpa menggagalkan transaksi sumber.
+     - Hook: `invoice_payment`, `invoice_credit_note`, `wallet_topup`, `pos_sale` (dibalik saat void), `expense_claim`, `payroll_run`.
+  2. **Tagihan induk (Single Invoice)**:
+     - Tagihan `FOUNDATION` + anak `INSTITUTION` + `mod_invoice_allocations`; total wajib sama.
+     - Pembayaran induk dipecah ke anak (kunci `SPLIT:{payment_id}:{child_id}`) dan dijurnal per unit.
+     - Siswa divalidasi lewat port `people::student_person_in_foundation`.
+  3. **Gateway**: K-10.
+  4. **POS dan inventory**:
+     - `mod_inventory_items.price_minor`. Saat `inventory` aktif, POS wajib `item_id` dan memakai harga master; override hanya `StoreManage`.
+     - Void lewat approval `pos/POS_VOID`; handler outbox mengembalikan stok, me-refund dompet, dan membalik jurnal dalam satu transaksi.
+- **Celah yang diterima**:
+  - piutang tagihan terbit, debit dompet, persediaan, dan penyusutan belum dijurnal;
+  - laporan konsolidasi Yayasan belum ada;
+  - SQL lintas modul `invoicing` → `wallet` masih ada (F3.02).
+  
+  Lainnya ditutup F4.07 dan F4.10.
+
+---
+
+## Riwayat konsolidasi
+
+### 2026-12-19 — F0.03
+
+Konsolidasi ini menyusul K-67 dan penghapusan kode lama di F0.01.
+
+**Entri dihapus karena digantikan atau sudah tidak relevan**:
+- D-06: lembaga bebas terhubung/lepas Yayasan; digantikan K-67 butir 3–5.
+- D-12: penghapusan `frontend/edutren/`; sudah selesai.
+- K-01: rotasi rahasia dev; sudah selesai. Prosedur rotasi ada di `docs/07-deployment/backup-restore-runbook.md`.
+- K-22: profil orang dimiliki lembaga; digantikan K-67 butir 4 dan K-64.
+- K-38: preflight gabung/lepas Yayasan; kodenya dihapus.
+- K-39: federasi lintas instalasi; modul `federation` dihapus.
+- K-44: spike WASM; prototipenya dihapus dan syarat modul pihak ketiga dipindah ke D-01.
+- K-63: catatan uji GTK/Siswa; ditutup K-64/K-65.
+
+**Entri digabung**:
+- D-04 ke K-28.
+- D-05 ke K-35.
+
+**Isi yang digantikan, dihapus dari entri yang tetap**:
+- D-03 butir 3 (SaaS).
+- D-08 butir 1 (lisensi mobile per fitur).
+- Federasi di D-09 dan K-23.
+- Tautan yayasan–lembaga di K-37.
+- `/demo` di K-48.
+- `org/reconcile.rs` di K-54.
+
+Teks lengkap sebelum konsolidasi ada di arsip luar repo `/mnt/backup/project/01/edutren/_arsip/edutren-platform-pra-pembersihan-20261219.tar.zst`. Arsip itu memuat `backend/.env` dev, jadi jangan dibagikan.

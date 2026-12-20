@@ -1,53 +1,85 @@
 # Rencana Pengujian (Test Plan) - Edutren
 
-Dokumen ini menetapkan strategi, tingkatan, dan perkakas pengujian untuk memverifikasi keandalan sistem **Modular ERP + Pendidikan (34 Kode Modul ala Odoo)**, isolasi multi-tenant Yayasan/Lembaga, serta perilaku lisensi antarmuka **Desktop Web Browser (Gratis)** dan **Mobile Android/iOS (Berbayar & Custom Branding)**.
+Dokumen ini menetapkan strategi, lapisan, dan perkakas pengujian untuk platform modular Edutren (36 kode modul). Yang
+sudah berjalan ditandai **[AKTUAL]**; yang belum ada ditandai **[TARGET]** dengan tugas penutupnya. Kasus uji per
+skenario ada di [test-cases.md](./test-cases.md), termasuk status otomasinya.
+
+Model produk yang mengikat (K-67): satu instalasi adalah satu ruang kerja (Yayasan dengan lembaga `MANAGED`, atau lembaga
+`STANDALONE`); semua modul gratis; aplikasi mobile resmi gratis; hanya aplikasi white-label yang berbayar.
 
 ---
 
-## 1. Fokus Risiko & Sasaran Pengujian
+## 1. Fokus Risiko dan Sasaran
 
-1. **Kombinasi Pasang-Lepas Modul (*Module Matrix Safety*):** Memastikan sistem tidak pernah mengalami galat ketika suatu organisasi hanya mengaktifkan sebagian modul (contoh: memakai `POS` tanpa `Inventory`, atau `Employees` tanpa `Payroll`), sekaligus memastikan jembatan otomatis aktif presisi saat kedua modul dipasang bersamaan.
-2. **Penegakan Lisensi UI Web vs Mobile & *White-Label Lock*:** Memastikan akses `Desktop Web Browser` berjalan gratis sesuai skema *One-App-Free*, akses aplikasi native Android/iOS diblokir rapi apabila ruang kerja belum berlangganan Mobile, dan aplikasi *Custom Branding* mustahil dipakai masuk ke tenant institusi lain.
-3. **Integritas Keuangan, Persediaan, & Tanda Tangan Digital:** Nol selisih Rupiah pada `Accounting` (ISAK 35), `Invoicing` (*Split Ledger*), `Payroll`, dan `Expenses`; nol stok/saldo minus saat transaksi serentak di `POS` & `Inventory`; serta keutuhan segel SHA-256 pada dokumen `Sign`.
-4. **Isolasi Multi-Tenant Yayasan & Lembaga:** Memastikan batasan mode `STANDALONE`, `MANAGED`, dan `AFFILIATED` ditegakkan hingga tingkat *Row-Level Security* (RLS) PostgreSQL.
+1. **Pasang dan copot modul.** Tidak ada galat ketika suatu ruang kerja hanya memasang sebagian modul (mis. `pos` tanpa
+   `inventory`), dan modul berdata hanya dapat dinonaktifkan. Status: sebagian [AKTUAL] (`crud_module_gate.rs`,
+   `module_registry.rs`); larangan copot modul berdata [TARGET] F2.01.
+2. **Akses gratis dan kunci white-label (K-67).** Aplikasi mobile resmi tidak diberi gerbang langganan; aplikasi
+   white-label hanya masuk ke ruang kerja merek yang sama (`BRAND_TENANT_MISMATCH`). Status: [TARGET] F2.10.
+3. **Integritas keuangan dan persediaan.** Saldo dan stok tidak boleh minus saat transaksi bersamaan; jurnal seimbang;
+   segel dokumen utuh. Status: sebagian [AKTUAL] (`billing.rs`, `wp102_finance.rs`, `payroll.rs`); lintas modul POS →
+   inventaris → akuntansi [TARGET] F4.07.
+4. **Isolasi data antar-tenant.** Baris dibatasi `scope_type/scope_id`, RLS `FORCE` aktif, dan peran aplikasi bukan
+   pemilik. Status: [AKTUAL] `cross_tenant.rs`; peran `edutren` memiliki `BYPASSRLS` sehingga uji harus memakai
+   `edutren_app` (F1.04).
 
 ---
 
-## 2. Piramida & Perkakas Pengujian
+## 2. Piramida dan Perkakas
 
 ```mermaid
 flowchart TB
-    E2E["4. End-to-End Web & Mobile UI\n(Playwright untuk SvelteKit Web & Maestro untuk Expo Android/iOS)"]
-    Int["3. API, Module Hooks, Concurrency, & RLS Tests\n(Rust #[sqlx::test] + Axum TestClient: Kombinasi Modul & Race Condition)"]
-    Unit["2. Domain Unit Tests\n(Rust cargo test & Bun test: Dependensi Modul, Payroll, SKS, Pajak/Diskon, Hash Sign)"]
-    Static["1. Pemeriksaan Statis & Kontrak OpenAPI\n(rustc, SQLx Check, Clippy, Biome, svelte-check, tsc Mobile)"]
+    E2E["4. E2E browser dan mobile\n(Playwright dan Maestro: belum ada, F5.02 dan F5.04)"]
+    Int["3. Integrasi API dan basis data\n(backend/tests/tenant, database edutren_test) [AKTUAL]"]
+    Unit["2. Uji unit\n(cargo test; bun test di apps/web dan apps/mobile) [AKTUAL]"]
+    Static["1. Pemeriksaan statis dan kontrak\n(fmt, clippy -D warnings, check-types, alat audit gerbang) [AKTUAL]"]
 
     Static --> Unit --> Int --> E2E
 ```
 
-### Rincian Lapisan Uji:
-- **Unit Testing (`cargo test` & `bun test`):** Menguji resolver graf dependensi modul (`BR-MOD-01/02`), kalkulator slip gaji & *employer costs*, aturan pendidikan GTK, kuota cuti `Time Off`, serta skema tema `BrandThemeContext` di Expo.
-- **Integration & Concurrency Testing (`#[sqlx::test]`):** Menguji transaksi lintas modul (`POS` -> `Inventory` -> `Accounting`), penguncian baris `SELECT ... FOR UPDATE` pada dompet santri dan stok gudang, serta penolakan endpoint modul nonaktif (`403 MODULE_NOT_ENABLED`).
-- **E2E Web (Playwright) & E2E Mobile (Maestro):**
-  - **Playwright:** Menguji alur Desktop Web Browser mulai dari pemasangan modul di menu **Apps**, builder `Website`/`Blog`, `E-Learning`, hingga `Accounting`.
-  - **Maestro:** Menguji alur aplikasi React Native / Expo pada simulator Android & iOS (login terproteksi langganan mobile, presensi kamera GPS, unggah struk `Expenses`, ketuk `Approvals`, goresan tanda tangan `Sign`, dan tampilan *Custom Branding*).
+### 2.1 Rincian lapisan
+
+- **Statis dan kontrak [AKTUAL].** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `bun run check-types`, dan alat di `tools/analysis/` (`check_endpoint_guards.py`, `scope_lint.py`, `db_lint.py`,
+  `fkscan.py`, `check_plan.py`, `inventory.py`). Dijalankan di CI (`.github/workflows/ci.yml`).
+- **Unit [AKTUAL].** `cargo test --workspace` mencakup uji crate dan modul. Frontend: `bun test` (`apps/web`) untuk
+  navigasi, izin, dan konformansi UI. `apps/mobile` memiliki `sdui.test.ts`, tetapi `package.json` mobile tidak punya
+  skrip `test` (hanya `check-types`).
+- **Integrasi [AKTUAL].** `backend/tests/tenant` dijalankan terhadap database `edutren_test` (`infra/dev-test.sh`). Uji
+  berjalan seri untuk berkas yang memakai fixture bersama (`CATALOG_LOCK`). Status terakhir: 497 uji lulus pada
+  2026-12-19 (F0.11). Makro `#[sqlx::test]` tidak dipakai: setiap uji membuat datanya sendiri.
+- **Konkurensi [TARGET] F4.07.** Penguncian `FOR UPDATE` ada di jalur pembayaran tagihan (kode), tetapi uji konkurensi
+  belum ditemukan. Uji dua kasir pada stok dan saldo yang sama (TC-FIN-01) belum ada.
+- **E2E browser [TARGET] F5.02.** Playwright belum terpasang.
+- **E2E mobile [TARGET] F5.04.** Maestro belum terpasang.
+- **Beban dan memori [TARGET] F6.06.** `infra/loadtest/` berisi skrip `k6` dan `bench-runtime.sh` untuk uji lokal; belum
+  ada batas RSS yang diuji otomatis di CI.
 
 ---
 
-## 3. Profil Lingkungan Uji (*Seed Fixtures*)
+## 3. Profil Lingkungan Uji
 
-1. **Yayasan Terpadu Penuh (34 Kode Modul + Custom Branding Mobile):** Menaungi Pondok, MTs, MA, dan Ma'had Aly (`MANAGED`), seluruh modul ERP & Pendidikan aktif, serta *Custom Branding Mobile App* aktif.
-2. **LKP Kursus Ringkas (Skema *One-App-Free* / Freemium Web):** Lembaga `STANDALONE` yang hanya memasang `Website`, `E-Learning`, dan `Invoicing`, tanpa langganan Mobile App (menguji akses Web Gratis & penolakan login Mobile).
-3. **Jaringan Yayasan Mode Afiliasi (`AFFILIATED`):** Menguji isolasi kas `Accounting`, stok `Inventory`, dan SK `Employees` antar-unit otonom.
+Profil uji yang akan dipakai untuk kasus end-to-end. Belum ada seed yang menyiapkan semua profil ini [TARGET] (F0.11
+menutup gerbang uji; profil ditambahkan bersama F5.02).
+
+1. **Yayasan dengan lembaga `MANAGED`.** Dua atau lebih lembaga di bawah satu Yayasan, modul yang relevan aktif, dan
+   satu aplikasi white-label aktif (K-67).
+2. **Lembaga `STANDALONE`.** Satu lembaga tanpa Yayasan yang hanya memasang `website`, `elearning`, dan `invoicing`
+   (menguji pasang dan copot modul tanpa data serta penolakan copot modul berdata, F2.01).
+3. **Impor arsip lembaga mandiri ke Yayasan.** Setelah F2.11, lembaga `STANDALONE` diimpor ke Yayasan dan data
+   diverifikasi utuh.
 
 ---
 
-## 4. Kriteria Kelulusan Rilis (*Quality Gate*)
+## 4. Kriteria Kelulusan Rilis (Quality Gate)
 
-1. 100% pemeriksaan statis di `backend/`, `apps/web`, `apps/mobile`, dan `packages/*` lulus bersih.
-2. Seluruh skenario uji matriks modul, isolasi RLS, konkurensi kasir/gudang, dan validasi lisensi Mobile/White-Label berstatus **PASS**.
-3. Build uji profil *Custom Branding* pada Expo (`npx expo config --type public` & pratinjau bundle) berhasil tanpa aset atau warna merek yang bocor ke default.
-4. **Gerbang Performa, Memori, & Database (*Performance Gate*):**
-   - Uji pasang/matikan ke-30 modul satu per satu membuktikan modul berstatus `OFF` tidak menjalankan cron/query latar belakang dan tidak ikut dimuat pada bundle JS awal.
-   - Pemeriksaan log SQL pada seluruh integration test menjamin **0 query `N+1`** dan tidak ada *Sequential Scan* pada tabel terpartisi bervolume uji > 100.000 baris (`EXPLAIN (ANALYZE, BUFFERS)`).
-   - Uji beban (*load test* menggunakan `k6`) pada profil `lite` memverifikasi RSS memori `edutren-server` tetap stabil di bawah anggaran **350 MB RAM** saat mengekspor 10.000 baris Excel secara *streaming*.
+1. Pemeriksaan statis di `backend/`, `frontend/apps/web`, dan `frontend/packages/*` lulus tanpa galat. **[AKTUAL]**
+2. Uji integrasi dan unit lulus seluruhnya pada `edutren_test`. **[AKTUAL]**
+3. Skenario uji dengan status "belum diotomasi" di `test-cases.md` harus diotomasi atau tetap berstatus belum diotomasi
+   dengan tugas penutupnya dicatat. **[AKTUAL sebagai aturan]**
+4. Performa dan memori [TARGET] F6.06: modul yang tidak aktif tidak menjalankan job latar dan tidak ikut dimuat pada
+   bundel awal; tidak ada N+1 pada uji integrasi; ekspor besar berjalan dengan streaming dan memori dalam anggaran
+   profil yang dipilih.
+
+Tidak ada angka anggaran RAM yang diuji otomatis saat dokumen ini ditulis. Anggaran 350 MB yang pernah tercatat di
+dokumen lama belum punya dasar pengukuran dan tidak dipakai sebagai gerbang.

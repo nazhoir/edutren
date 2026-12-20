@@ -1,92 +1,116 @@
-# Desain API (API Design) - Edutren
+# Desain API (API Design) — Edutren
 
-Dokumen ini menetapkan kontrak komunikasi RESTful JSON API (`/api/v1`) antara **Desktop Web Browser (`apps/web`)**, **Aplikasi Mobile Android & iOS (`apps/mobile`)**, dan **Edutren API Server (`Rust Axum + Utoipa OpenAPI 3.1`)**.
-
-> **Catatan aktualisasi (2026-12-09):** dokumen ini adalah rancangan. Kontrak aktual terverifikasi ada di [`docs/system-analysis/07-endpoint-inventory.md`](../system-analysis/07-endpoint-inventory.md) dan [`04-roles-permissions-api.md`](../system-analysis/04-roles-permissions-api.md): 303 endpoint-method pada 34 kode modul. Header `X-Client-Platform`/`X-Brand-App-Id` belum dipakai sebagai gerbang berbayar; entitlement modul diperiksa `module_guard`. Bila bertentangan, ikuti kode.
-
----
-
-## 1. Header Standar, Konteks, & Identifikasi Platform UI
-
-| Header | Kewajiban | Keterangan |
-| :--- | :---: | :--- |
-| `Authorization` | Wajib (kecuali publik) | `Bearer <access_token_jwt>` memuat `user_id`, konteks aktif (`ctx_type`, `ctx_id`), dan peran RBAC. |
-| `X-Client-Platform` | Wajib | Bernilai `web`, `android`, atau `ios`. Digunakan oleh *ClientEntitlementGuard* untuk menggratiskan akses `web` dan memvalidasi langganan berbayar pada `android` / `ios`. |
-| `X-Brand-App-Id` | Opsional (Khusus White-Label) | Slug merek pada aplikasi *Custom Branding Mobile App* untuk memverifikasi penguncian tenant institusi pemesan. |
-| `Idempotency-Key` | Wajib pada mutasi kritis | UUIDv4 unik per aksi pembayaran, transaksi kasir `POS`, klaim `Expenses`, dan presensi. |
+Dokumen ini menjelaskan kontrak REST JSON di `/api/v1` sebagaimana diimplementasikan oleh `edutren-server`. Daftar
+endpoint lengkap dibangkitkan dari kode dan ada di [`docs/system-analysis/07-endpoint-inventory.md`](../system-analysis/07-endpoint-inventory.md).
+Spesifikasi OpenAPI per modul ada di `backend/crates/edutren-core/src/module_openapi_paths.json`, dan diperiksa oleh
+`tools/analysis/gen_module_openapi.py --check`.
 
 ---
 
-## 2. Kode Galat Standar Modular & Lisensi
+## 1. Header
 
-Selain validasi domain (`422`), API mengembalikan kode terstruktur berikut agar Web dan Mobile menampilkan layar informasi yang tepat:
-- `403 MODULE_NOT_ENABLED` : Modul tujuan belum dipasang pada ruang kerja Yayasan/Lembaga aktif.
-- `402 MODULE_QUOTA_EXCEEDED` : Pemasangan modul tambahan melampaui kuota *One-App-Free* dan memerlukan aktivasi paket Cloud Modular.
-- `403 MOBILE_SUBSCRIPTION_REQUIRED` : Pengguna login melalui aplikasi native Android/iOS tetapi organisasi belum berlangganan add-on Mobile App (pengguna diarahkan membuka via Desktop Web Browser yang gratis).
-- `403 BRAND_TENANT_MISMATCH` : Akun mencoba mengakses ruang kerja di luar institusi pemilik aplikasi *Custom Branding*.
+| Header | Kewajiban | Keterangan (sesuai kode) |
+|---|---|---|
+| `Authorization` | Wajib kecuali endpoint publik | `Bearer <jwt>`. Token memuat pengguna dan konteks aktif. Scope diambil dari token, bukan dari body. |
+| `X-Client-Platform` | Dibaca bila ada | `web`, `android`, atau `ios`. Hanya dipakai untuk pemeriksaan merek (lihat `X-Brand-App-Id`). Aplikasi resmi tidak diperiksa langganannya (K-67). |
+| `X-Brand-App-Id` | Hanya aplikasi white-label | Slug merek. Harus cocok dengan merek ruang kerja (`BRAND_TENANT_MISMATCH`). |
+| `Idempotency-Key` | Wajib pada transaksi tertentu | String unik per transaksi. Permintaan ulang dengan kunci yang sama mengembalikan hasil tersimpan (`backend/crates/edutren-core/src/idempotency.rs`, NFR-INT-03). |
 
 ---
 
-## 3. Katalog Endpoint Utama per Rumpun Modul (`/api/v1`)
+## 2. Kode Galat
 
-### 3.1 Core, Organisasi, Apps Manager, & Branding Mobile
-- **Auth & Context:** `POST /auth/login`, `POST /auth/refresh`, `POST /auth/switch-context`, `GET /auth/me` (mengembalikan daftar modul aktif, kamus istilah rumpun, & status lisensi mobile), `POST /auth/push-devices` (registrasi token FCM/APNs).
-- **Yayasan & Lembaga:** `POST /foundations`, `POST /institutions`, `POST /organization-links/invite`, `POST /organization-links/{id}/respond`, `PATCH /organization-links/{id}/policy`, `POST /organization-links/{id}/detach`.
-- **Apps Manager (Ala Odoo):**
-  - `GET /apps` : Menampilkan katalog seluruh 34 kode modul, status pasang pada ruang kerja aktif, serta pohon dependensinya.
-  - `POST /apps/{module_code}/install` : Mengaktifkan modul beserta prasyaratnya.
-  - `POST /apps/{module_code}/disable` : Menonaktifkan modul (menolak jika masih menjadi prasyarat modul aktif lain).
-- **Custom Branding Mobile:**
-  - `GET /public/mobile-brand/{brand_slug}` : Mengambil tema warna, logo, dan nama institusi untuk layar login aplikasi *white-label*.
-  - `PUT /settings/mobile-branding` : Memperbarui aset merek dan memicu permintaan pembaruan aplikasi *Custom Branding*.
+Kode galat mengikuti format `AppError` (`edutren-shared`). Kode berikut diverifikasi ada di kode:
 
-### 3.2 Finance Suite (`invoicing`, `accounting`, `expenses`)
-- **Invoicing:** `POST /invoicing/invoices/generate`, `POST /invoicing/invoices/{id}/pay-manual`, `GET /guardian/billing-summary`, `POST /guardian/checkouts` (*Single Invoice* VA/QRIS), `POST /webhooks/payments/{provider}`.
-- **Accounting (ISAK 35, RAPBS, & SPJ BOS):** `GET /accounting/coa`, `POST /accounting/journals`, `POST /accounting/bank-statements/reconcile`, `GET /accounting/rapbs`, `POST /accounting/bos-spj/generate` (BKU, buku pembantu pajak, & bundel kuitansi `Sign`), `GET /accounting/bos-spj/export?format=arkas|erkam`, `GET /accounting/reports/isak35`.
-- **Expenses:** `POST /expenses/claims`, `POST /expenses/claims/{id}/submit`, `POST /expenses/claims/{id}/reimburse`.
-- **Wallet (Cashless Kartu + Sidik Jari, Tabungan, & Bayar Tagihan):** `GET /wallet/accounts` (saldo Dompet Belanja & Tabungan multi-tujuan), `POST /wallet/topup`, `POST /wallet/savings/deposit` & `withdraw`, `POST /wallet/internal-transfer` (pindah saldo Dompet <-> Tabungan), `POST /wallet/biometric/enroll` (daftarkan template sidik jari ISO terenkripsi), `POST /wallet/authorize` (otorisasi via `RFID_CARD` / `QR_CARD` / `FINGERPRINT`), `POST /wallet/pay-invoices`, & `PUT /wallet/auto-debit-mandates`.
+| Kode HTTP | Kode galat | Arti |
+|---|---|---|
+| 403 | `MODULE_NOT_ENABLED` | Modul tujuan belum dipasang pada ruang kerja aktif. |
+| 403 | `BRAND_TENANT_MISMATCH` | Merek aplikasi tidak cocok dengan ruang kerja. |
+| 403 | `CONTEXT_NOT_ACCESSIBLE` | Pengguna tidak memiliki akses ke ruang kerja yang dipilih (BR-IDN-03). |
+| 403 | `OUTSIDE_GEOFENCE` | Lokasi absensi di luar radius lembaga (BR-ATT-01). |
+| 422 | `INVALID_NIK` dan lainnya | Validasi domain; lihat setiap modul. |
 
-### 3.3 Operations & Facilities Suite (`pos`, `inventory`, `assets`)
-- **Point of Sale:** `POST /pos/sessions/open`, `POST /pos/orders`, `POST /pos/sessions/{id}/close`, `POST /pos/settlements`.
-- **Inventory:** `GET /inventory/products`, `GET /inventory/warehouses`, `POST /inventory/moves`, `POST /inventory/stock-takes`, `GET /inventory/stock-quants`.
-- **Assets:** `GET /assets`, `POST /assets/{id}/qr-label`, `POST /assets/maintenance-tickets` (tiket kerusakan dengan foto), `POST /assets/loans` (peminjaman aset/ruang anti-bentrok).
+Kode yang **tidak ada lagi** di kode dan tidak boleh didokumentasikan sebagai aktif: `MOBILE_SUBSCRIPTION_REQUIRED`
+(dicabut dengan K-67).
 
-### 3.4 Human Resources Suite (`employees`, `recruitment`, `time_off`, `payroll`, `appraisals`)
-- **Employees:** `GET /persons/lookup-nik`, `GET /employees`, `POST /employees` (validasi biodata + pendidikan SD & terakhir + alur SK sesuai mode lembaga), `POST /employees/{person_id}/assignments`.
-- **Recruitment:** `GET /recruitment/jobs`, `POST /public/recruitment/jobs/{slug}/apply`, `PATCH /recruitment/applicants/{id}/stage`, `POST /recruitment/applicants/{id}/hire` (konversi 1-klik ke draf `Employees`).
-- **Time Off:** `GET /time-off/balances`, `POST /time-off/allocations`, `POST /time-off/requests`, `GET /time-off/calendar`.
-- **Payroll:** `GET /payroll/structures`, `POST /payroll/runs/calculate` (tarik otomatis kehadiran, cuti, klaim `Expenses`, & hitung *employer costs*), `POST /payroll/runs/{id}/finalize`, `GET /payroll/payslips/{id}/pdf`.
-- **Appraisals:** `POST /appraisals/cycles`, `PUT /appraisals/reviews/{id}/self-evaluation`, `PUT /appraisals/reviews/{id}/manager-review`.
+Kode yang **direncanakan** tetapi belum ada: `MODULE_HAS_DATA` (modul berdata tidak dapat dicopot, F2.01).
 
-### 3.5 Governance Suite (`approvals`, `sign`)
-- **Approvals:** `GET /approvals/categories`, `POST /approvals/requests`, `GET /approvals/inbox`, `POST /approvals/requests/{id}/decide` (`APPROVE` / `REJECT` / `REVISE`).
-- **Sign:** `POST /sign/documents` (unggah PDF & simpan peta koordinat kolom tanda tangan), `POST /sign/documents/{id}/send`, `POST /sign/signer/{token}/execute` (bubuhkan tanda tangan & segel SHA-256), `GET /public/sign/verify/{code}`.
+---
 
-### 3.6 Web, LMS, CBT, & e-Perpus Suite (`website`, `blog`, `elearning`, `cbt`, `library`)
-- **Website & Blog:** `GET /public/sites/{domain_or_slug}/pages/{path}`, `PUT /website/pages/{id}`, `GET /public/sites/{slug}/blog`, `POST /blog/posts`.
-- **LMS / E-Learning:** `GET /lms/classrooms/{group_id}/stream` (pengumuman, materi, tugas kelas), `POST /lms/courses/{id}/enroll`, `POST /lms/assignments/{id}/submit`, `GET /lms/enrollments/{id}/certificate`.
-- **CBT:** `GET /cbt/question-banks`, `POST /cbt/exams/{id}/release-token`, `POST /cbt/lan-node/sync-package` & `POST /cbt/lan-node/upload-results` (sinkronisasi **Mode CBT Lokal LAN**), `POST /cbt/sessions/{id}/anti-cheat-event`, `POST /cbt/sessions/{id}/proctor-report` (Berita Acara Ujian ke `Sign`), `GET /cbt/exams/{id}/item-analysis`.
-- **e-Perpus:** `GET /library/books`, `POST /library/circulations/borrow` & `return`, `GET /library/clearance/{enrollment_id}` (status bebas pustaka), `GET /library/ebooks/{id}/stream` (reader terproteksi).
+## 3. Paginasi
 
-### 3.7 Education, Absensi Wajah AI, Modul Ajar, BK, Kesiswaan, Industri, & Pesantren Suite
-- **Students, PPDB Hibrida, & ID Card Studio:** `GET /students`, `POST /students`, `POST /students/import/preview` & `commit`, `POST /admissions/waves`, `POST /public/admissions/apply`, `POST /admissions/applications/{id}/decide`; **ID Card Studio:** `GET /cards/templates`, `PUT /cards/templates/{id}` (simpan kanvas 2 sisi), `POST /cards/batch-print` (generate PDF siap potong/PVC per rombel/unit), `POST /cards/bulk-bind-rfid` (penautan massal UID RFID), `POST /cards/{id}/reissue` (cetak ulang + blokir otomatis versi lama), `GET /me/ecards` (Kartu Digital di Web & Mobile), dan `GET /public/cards/verify/{qr_token}` (verifikasi publik tanpa bocor NIK/alamat).
-- **Attendance & Face AI:** `POST /attendance/sessions`, `POST /attendance/sessions/{id}/face-group-checkin` (kirim 1 foto kelas ke *Face Recognition Service* untuk absensi per jam pelajaran), `POST /attendance/tap`, `POST /attendance/selfie-checkin`, `POST /webhooks/attendance/{device_token}`.
-- **Multi-Level/Peminatan/Rombel, Kurikulum, Modul Ajar, Jadwal/Guru Pengganti, & Penilaian (`academic`):**
-  - `/academic/grade-levels`, `/academic/specializations` (multi peminatan/jurusan/program), `/academic/study-groups` (`PRIMARY_HOMEROOM` & `ELECTIVE_MOVING_CLASS`), `GET /academic/curricula`, `POST /academic/teaching-modules` (clone 1-klik / `POST .../ai-generate-draft` opsional BYOK / `POST .../publish-to-lms`).
-  - `POST /academic/schedules` (anti-bentrok lintas unit Yayasan) & `POST /academic/schedules/{id}/substitute` (rekomendasi & penetapan **Guru Pengganti** -> sinkron ke `Payroll`).
-  - `PUT /academic/gradebook/{component_id}/scores`, `POST .../sync-cbt-or-lms`, `POST .../assign-remedial-elearning`, `POST /academic/reports/generate-batch`, `POST /academic/reports/{enrollment_id}/dispensation`, `/academic/theses`.
-- **Bimbingan Konseling (`counseling`):** `GET /counseling/early-warnings`, `POST /counseling/sessions`, `GET /counseling/cases`, `POST /counseling/cases/{id}/home-visits`, `POST /counseling/cases/{id}/parent-summons`.
-- **Kesiswaan (`student_affairs`):** `/student-affairs/points`, `/student-affairs/warning-letters`, `/student-affairs/extracurriculars`, `/student-affairs/osis`, `POST /student-affairs/evote/{election_id}/cast-ballot` (kotak suara anonim) & `GET .../live-tally`.
-- **Industri / DU-DI (`industry`):** `/industry/partners`, `/industry/pkl/placements`, `POST /industry/pkl/journals` (jurnal harian + foto + GPS), `POST /public/industry/mentor-verify/{token}` (validasi pembimbing DU/DI tanpa akun rumit), `/industry/bkk`.
-- **Boarding & Pesantren:** `/boarding/dormitories`, `/boarding/tahfidz-logs`, `/boarding/permits` & `gate-scan`, `/boarding/health-visits`, `PATCH /guardian/wallets/{id}/limit`, `POST /exports/regulatory`.
+Daftar memakai paginasi keyset. Respons `PaginatedResponse` (`backend/crates/edutren-shared/src/response.rs`)
+memuat `items` dan `next_cursor`. `from_keyset` dan `from_keyset_with_total` adalah dua pembangkitnya. Pagination
+dengan `OFFSET` besar tidak boleh dipakai untuk daftar baru (NFR-DB-01).
 
-### 3.8 Higher Education Suite (`siakad`, `pddikti_connector`, `repository_journal`, `quality_assurance`, `lppm_activities`)
-- **SIAKAD, Bimbingan TA, & KKN (`siakad`):** `/siakad/org-tree` (Fakultas -> Jurusan -> Prodi -> Konsentrasi), `/siakad/krs` & `/siakad/bap`, `/siakad/yudisium` & `/siakad/skpi/{enrollment_id}`, `/siakad/theses` (Sempro, bimbingan, sidang -> auto-ingest Repository), serta `/siakad/kkn/batches`, `/siakad/kkn/groups`, & `POST /siakad/kkn/daily-logs` (foto + GPS).
-- **Konektor Neo Feeder PDDIKTI & EMIS Pendis (`pddikti_connector`):** `POST /pddikti/pre-flight-validate`, `POST /pddikti/sync/pull` & `POST /pddikti/sync/push` (via WebService API atau *Local Bridge*), `GET /pddikti/sync-jobs/{id}/logs`, serta `POST /pddikti/export-excel` & `import-excel` (fallback file).
-- **Website Repository & Jurnal Ilmiah (`repository_journal`):**
-  - **Publik & Standar Indeksasi:** `GET /public/oai-pmh` (endpoint standar **OAI-PMH 2.0** untuk GARUDA/Google Scholar), `GET /public/repository/items`, `GET /public/journals/{slug}/issues`.
-  - **Manajemen Jurnal (OJS-Style):** `POST /journals/{id}/submissions`, `POST /journals/submissions/{id}/assign-reviewers` (*double-blind*), `POST /journals/issues/{id}/export-crossref-xml`, `POST /journals/ojs-external/sync`.
-- **Penjaminan Mutu SPMI & SPME (`quality_assurance`):**
-  - **SPMI (PPEPP):** `/qa/spmi/standards`, `/qa/ami/cycles`, `POST /qa/ami/findings` (KTS/OB), `POST /qa/ptk/{id}/submit-evidence` & `verify-close`, `/qa/rtm/minutes`.
-  - **SPME (Akreditasi BAN-PT / LAM):** `POST /qa/spme/{id}/auto-populate-lkps` (tarik otomatis dari SIAKAD, HR, LPPM, & Accounting), `GET /qa/spme/{id}/score-simulation`, `POST /qa/spme/{id}/export-dossier`.
-- **LPPM, BKD, & Pelaporan Kegiatan (`lppm_activities`):** `/lppm/grants` (hibah penelitian/PkM), `/lppm/outputs-hki`, `GET /lppm/bkd/{staff_id}/summary` (ekspor bantu SISTER), serta `POST /lppm/activities/proposals` & `POST /lppm/activities/{id}/submit-lpj` (otomatis tertaut sebagai bukti SPMI).
+Status: 71 daftar masih memakai `LIMIT 200` tanpa paginasi keyset penuh. Penyelesaian ada di F4.01.
+
+---
+
+## 4. Otorisasi dan Scope
+
+- Setiap endpoint tulis diperiksa izinnya (`require_permission`) dan dicatat di audit. Pemeriksaan
+  `tools/analysis/check_endpoint_guards.py` menolak endpoint tulis tanpa guard atau audit.
+- 221 endpoint tulis ber-guard dan teraudit (baseline 221).
+- Endpoint baca terautentikasi: 189, semuanya ber-guard.
+- Empat endpoint tulis masih menerima token tanpa pembatasan scope: `/invoicing/{id}/gateway-charge`,
+  `/invoicing/parent-invoices`, `/invoicing/parent-invoices/{id}/pay`, dan `/letters/`. Ini hutang F1.02.
+
+---
+
+## 5. Katalog per Modul
+
+Jumlah path dari `module_openapi_paths.json` (36 modul, 286 path). `inventory.py` menghitung 416 pasangan
+metode-path, termasuk endpoint inti dan endpoint publik; kedua angka tidak dibandingkan langsung.
+
+| Kode modul | Jumlah path | Contoh path |
+|---|---:|---|
+| `academic` | 42 | `/api/v1/academic/curricula`, `/api/v1/academic/grade-components` |
+| `accounting` | 6 | `/api/v1/accounting`, `/api/v1/accounting/accounts` |
+| `appraisals` | 4 | `/api/v1/appraisals`, `/api/v1/appraisals/cycles` |
+| `approvals` | 6 | `/api/v1/approvals`, `/api/v1/approvals/categories` |
+| `assets` | 5 | `/api/v1/assets`, `/api/v1/assets/loans/{id}/return` |
+| `attendance` | 3 | `/api/v1/attendance`, `/api/v1/attendance/fingerprint` |
+| `blog` | 3 | `/api/v1/blog/categories`, `/api/v1/blog/posts` |
+| `boarding` | 13 | `/api/v1/boarding/dormitories`, `/api/v1/boarding/health-visits` |
+| `cbt` | 14 | `/api/v1/cbt/attempts`, `/api/v1/cbt/banks` |
+| `counseling` | 13 | `/api/v1/counseling/cases`, `/api/v1/counseling/cases/homeroom` |
+| `courses` | 6 | `/api/v1/courses/assessments`, `/api/v1/courses/batches` |
+| `elearning` | 7 | `/api/v1/elearning/courses`, `/api/v1/elearning/courses/{id}/announcements` |
+| `employees` | 18 | `/api/v1/employees`, `/api/v1/employees/export` |
+| `evote` | 6 | `/api/v1/evote/elections`, `/api/v1/evote/elections/{id}/results` |
+| `expenses` | 3 | `/api/v1/expenses`, `/api/v1/expenses/{id}/pay` |
+| `id_cards` | 4 | `/api/v1/id_cards`, `/api/v1/id_cards/templates` |
+| `industry` | 6 | `/api/v1/industry/bkk-jobs`, `/api/v1/industry/journals/{id}/validate` |
+| `inventory` | 5 | `/api/v1/inventory`, `/api/v1/inventory/items` |
+| `invoicing` | 11 | `/api/v1/invoicing`, `/api/v1/invoicing/export` |
+| `journal` | 7 | `/api/v1/journal/journals`, `/api/v1/journal/journals/{id}/issues` |
+| `letters` | 3 | `/api/v1/letters`, `/api/v1/letters/{id}/sign` |
+| `library` | 7 | `/api/v1/library/books`, `/api/v1/library/books/{id}/copies` |
+| `lppm_activities` | 6 | `/api/v1/lppm/activities`, `/api/v1/lppm/activities/{id}/status` |
+| `payroll` | 9 | `/api/v1/payroll`, `/api/v1/payroll/payslips` |
+| `pddikti_connector` | 6 | `/api/v1/pddikti/configs`, `/api/v1/pddikti/jobs` |
+| `pos` | 2 | `/api/v1/pos`, `/api/v1/pos/{id}/void` |
+| `quality_assurance` | 11 | `/api/v1/qa/accreditations`, `/api/v1/qa/accreditations/{id}/lkps/{table_code}/generate` |
+| `recruitment` | 3 | `/api/v1/recruitment`, `/api/v1/recruitment/{id}/convert` |
+| `repository` | 7 | `/api/v1/public/repository/items`, `/api/v1/public/repository/oai` |
+| `sign` | 5 | `/api/v1/public/verify/{id}`, `/api/v1/public/verify/{id}/check-file` |
+| `student_affairs` | 5 | `/api/v1/portal/student_affairs/discipline-points`, `/api/v1/student_affairs/discipline-points` |
+| `students` | 6 | `/api/v1/students`, `/api/v1/students/export` |
+| `teaching_modules` | 4 | `/api/v1/teaching_modules`, `/api/v1/teaching_modules/{id}/approve` |
+| `time_off` | 5 | `/api/v1/portal/time_off/requests`, `/api/v1/time_off` |
+| `wallet` | 15 | `/api/v1/portal/wallet`, `/api/v1/wallet` |
+| `website` | 10 | `/api/v1/public/websites`, `/api/v1/public/websites/{slug}` |
+
+Daftar lengkap metode HTTP per path ada di `07-endpoint-inventory.md`.
+
+---
+
+## 6. Target
+
+| Item | Tugas |
+|---|---|
+| Paginasi keyset untuk 71 daftar `LIMIT 200` | F4.01 |
+| Pembatasan scope untuk empat endpoint | F1.02 |
+| Kode `MODULE_HAS_DATA` untuk pencopotan modul | F2.01 |
+| Spesifikasi OpenAPI sinkron dengan klien | F7.01 |

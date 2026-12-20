@@ -96,8 +96,8 @@ massal: cetak label QR, ekspor. Kondisi kode: kolom kode, nama, nilai (sen), sta
 | A-06 | Kembalikan | `FinanceWrite` | ya | `POST /assets/loans/{id}/return` | Ada (API) |
 | A-07 | Ubah aset | `FinanceWrite` | — | target `PATCH /assets/{id}` | Belum |
 | A-08 | Proses tiket (mulai/selesai) | `FinanceWrite` | — | target `PATCH /assets/tickets/{id}` | Belum |
-| A-09 | Hapus aset (disposal) | `FinanceWrite` + approval | ya | target `POST /assets/{id}/dispose` | Belum |
-| A-10 | Cetak label QR | `FinanceRead` | — | target `GET /assets/{id}/label` | Belum |
+| A-09 | Hapus aset (disposal) | `FinanceWrite` + approval | ya | target, belum ada di kode: `POST /assets/{id}/dispose` | Belum |
+| A-10 | Cetak label QR | `FinanceRead` | — | target, belum ada di kode: `GET /assets/{id}/label` | Belum |
 
 ## 8. Operasi Massal
 
@@ -177,7 +177,7 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/assets` | `list` | staff | AssetManage + FinanceRead | — | daftar `AssetRow` | — | — |
+| GET | `/assets` | `list` | staff | AssetManage + FinanceRead | KeysetQuery | halaman `AssetRow` | — | — |
 | POST | `/assets` | `create_asset` | staff | FinanceWrite | CreateRequest | `AssetRow` | gateway | — |
 | GET | `/assets/{id}/depreciation` | `depreciation` | staff | AssetManage + FinanceRead | path:Uuid | `Value` | — | — |
 | POST | `/assets/{id}/tickets` | `create_ticket` | staff | FinanceWrite | TicketRequest | `Value` | gateway | — |
@@ -185,6 +185,13 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 | POST | `/assets/loans/{id}/return` | `return_loan` | staff | FinanceWrite | path:Uuid | `Value` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /assets`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateRequest`** — dipakai `POST /assets`
 

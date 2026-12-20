@@ -1,61 +1,69 @@
 # Topologi Infrastruktur (Infrastructure Architecture) - Edutren
 
-Dokumen ini merinci topologi infrastruktur produksi Edutren untuk melayani **Desktop Web Browser (SvelteKit)**, **Aplikasi Mobile Android & iOS (Expo)**, serta build farm **Custom Branding Mobile App**, baik pada skema Cloud SaaS maupun Self-Hosted.
+Dokumen ini merinci topologi produksi Edutren sesuai keputusan **K-67**: satu instalasi melayani **satu Yayasan** (dengan lembaga di bawahnya) **atau satu lembaga mandiri**, dipasang lewat **biner** (systemd) atau **image Docker**, dengan modul tertentu dapat dijalankan di server lain. Platform tidak memakai Redis.
 
 ---
 
-## 1. Topologi Edutren Cloud SaaS & Build Farm Mobile
+## 1. Topologi Satu Instalasi
 
 ```mermaid
 flowchart TB
-    UsersWeb(["Pengguna Desktop & Mobile Web\n(Akses UI Gratis)"]) --> CF["Cloudflare DNS, WAF, CDN,\n& Custom Website SSL"]
-    UsersMob(["Pengguna Android & iOS\n(Edutren Mobile & White-Label Apps)"]) --> CF
+    UsersWeb(["Pengguna web"]) --> Proxy["Reverse proxy (Caddy/Nginx)\nTLS on-demand via /api/v1/internal/domain-ask"]
+    UsersMob(["Aplikasi Android & iOS\n(resmi gratis / white-label)"]) --> Proxy
 
-    CF --> LB["Ingress / Reverse Proxy (Caddy)"]
-
-    subgraph AppCluster["Cluster Aplikasi Utama"]
-        Web["SvelteKit SSR Cluster (apps/web)\n(Workspace ERP + Public Website/Blog/LMS)"]
-        API["Edutren Rust API Cluster\n(edutren-api --mode=api)"]
-        Worker["Edutren Rust Worker Cluster\n(edutren-api --mode=worker)"]
+    subgraph Main["Server utama"]
+        Web["edutren-web (SvelteKit SSR)\n:3000, memproksikan /api"]
+        API["edutren-server (gateway + inti)\n127.0.0.1:8080"]
+        Side["Sidecar modul (opsional)\n127.0.0.1:8100+"]
+        PG[("PostgreSQL 17\nRLS + skema m_<modul>")]
+        Files[("Penyimpanan berkas\n(disk lokal atau S3/MinIO)")]
     end
 
-    subgraph DataServices["Penyimpanan & Antrean"]
-        PG[("PostgreSQL 17 Primary + Replica\n(RLS Multi-Tenant)")]
-        Redis[("Redis 7 HA\n(Module Cache, Session, Queue)")]
-        S3Priv[("Bucket Privat S3/R2\n(Sign PDF, SK, Ijazah, Nota Expenses)")]
-        S3Pub[("Bucket Publik S3/R2 + CDN\n(Aset Website, Blog, Video E-Learning)")]
+    subgraph Node["Server modul (opsional, penempatan REMOTE)"]
+        Mod["Biner modul, mis. CBT\n(HTTPS ke gateway, DB pusat)"]
     end
 
-    subgraph MobileInfra["Infrastruktur Mobile & Push"]
-        EAS["Expo EAS Build & Submit Pipeline\n(Kompilasi Otomatis Custom Branding .aab & .ipa)"]
-        Push["FCM (Android) & APNs (iOS) Push Gateway"]
-    end
-
-    LB --> Web
-    LB --> API
-    API --> PG & Redis & S3Priv & S3Pub
-    Worker --> PG & Redis & S3Priv & Push
-    EAS -. "Tarik Aset Brand" .-> S3Pub
+    Proxy --> Web
+    Web --> API
+    API --> Side
+    API --> PG
+    API --> Files
+    API -. "proksi rute modul" .-> Mod
+    Mod --> PG
 ```
 
-### Pemisahan Penyimpanan Objek:
-1. **Bucket Privat (`edutren-private`):** Tanpa akses publik langsung; seluruh dokumen `Sign`, SK `Employees`, KK/Akta `Students`, dan struk `Expenses` diakses hanya melalui *Presigned URL* berumur pendek.
-2. **Bucket Publik Terakselerasi CDN (`edutren-public`):** Melayani gambar halaman `Website`, sampul artikel `Blog`, materi publik `E-Learning`, serta ikon *Custom Branding* agar halaman publik institusi dimuat sangat cepat.
+- **Domain**: satu domain untuk semua modul (`erp.yayasan.or.id`), atau domain/subdomain per modul (`cbt.yayasan.or.id`) lewat `core_domain_bindings` target `MODULE`; sesi tunggal lintas subdomain lewat cookie berdomain dasar. Panduan: `deployment-guide.md` §1.5.
+- **Modul di server lain**: penempatan diatur di halaman `/server` (`core_module_placements`, driver `REMOTE`). Pemasang node modul belum ada (F3.07).
+- **Antrean dan cache**: outbox (`core/src/outbox.rs`) dan scheduler (`core/src/scheduler/`) memakai `FOR UPDATE SKIP LOCKED` di PostgreSQL; cache di memori proses (TTL 60 detik).
+
+### Penyimpanan berkas
+1. **Privat** (F1.06, sudah ada): KTP, KK, akta, ijazah (`/persons/{id}/documents`), SK pegawai, nota pengeluaran,
+   lampiran pelamar disimpan di `EDUTREN_PRIVATE_STORAGE_DIR` (mode `0700`), metadata di `core_private_files`.
+   Unduhan hanya lewat tautan bertanda tangan berumur ≤ 10 menit (`POST /api/v1/files/{id}/link`). Rincian:
+   `kebijakan-data-pribadi.md`. PDF `Sign` masih disimpan di basis data.
+2. **Publik**: aset halaman `Website`, sampul `Blog`, materi publik `E-Learning`, ikon *Custom Branding*.
 
 ---
 
-## 2. Topologi Self-Hosted / On-Premise (Docker Compose)
+## 2. Jalur Pemasangan
 
-Yayasan atau Lembaga yang menjalankan Edutren di server sendiri tetap menggunakan satu bundel Docker Compose (`caddy`, `edutren-web`, `edutren-api` dalam `MODE=all`, `postgres:17`, `redis:7`, dan `minio` dengan 2 bucket terpisah). Apabila institusi Self-Hosted berlangganan add-on **Mobile App** atau **Custom Branding Mobile App**, aplikasi Android/iOS dari Play Store/App Store dapat langsung diarahkan ke URL domain server lokal/publik institusi tersebut.
+| Jalur | Isi | Rincian |
+|---|---|---|
+| Biner (systemd) | `edutren-server install`: PostgreSQL dari apt, `edutren.service`, `edutren-web.service`, sidecar modul opsional | `deployment-guide.md` §1.2 |
+| Image Docker | `infra/docker-compose.selfhosted.yml`: `db`, `api`, `web` | `deployment-guide.md` §1.3; kelengkapan image di F6.02 |
+
+Aplikasi mobile resmi dari Play Store/App Store dapat diarahkan ke alamat instalasi mana pun; aplikasi *white-label* dikunci ke merek ruang kerja pemesannya.
 
 ---
 
-## 3. Rekomendasi Spesifikasi Server Self-Hosted
+## 3. Rekomendasi Spesifikasi Server
 
-| Skala Penggunaan & Profil | Peserta Didik & Staf | vCPU Minimum | RAM Minimum | SSD NVMe | Catatan Arsitektur Hemat Sumber Daya |
+| Skala | Peserta didik & staf | vCPU | RAM | SSD | Catatan |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Ultra-Lean (`--profile=lite`, 1-5 Modul)** | s/d 1.000 | 1-2 Core | **2 GB** | 40 GB | Tanpa Redis & MinIO terpisah (cukup `edutren-server` < 300 MB RAM + PostgreSQL + `Moka` L1 + antrean `SKIP LOCKED` + disk lokal). |
-| **Menengah (`--profile=scale`, ERP + Pondok)** | 1.000 s/d 5.000 | 4 Core | 8 GB | 200 GB | Mengaktifkan L1 `Moka` + L2 Redis + MinIO/S3 untuk multi-modul penuh. |
-| **Penuh (`--profile=scale`, semua 30 Modul)** | > 5.000 | 8 Core | 16 GB | 500 GB | Pisahkan replika `api` dan `worker` + `PgBouncer` + partisi tabel & CDN eksternal. |
-| **Layanan Sidecar Opsional: Face AI (`face-recognition`)** | Per Lembaga aktif | +4 Core (atau GPU NVIDIA/ONNX) | +4 GB | +10 GB | Hanya dinyalakan bila lembaga mengaktifkan **Absensi Wajah AI (*Group Photo*)**; PostgreSQL mengaktifkan ekstensi `pgvector`. |
-| **Node Opsional: CBT Lokal LAN (`cbt-lan-node`)** | 100-500 Peserta/Lab | 2 Core | 2 GB | 20 GB | Berjalan di PC/Mini-PC ruang lab sekolah tanpa internet selama ujian, sinkronisasi terenkripsi ke server pusat sebelum & sesudah sesi. |
+| **Kecil (beberapa modul)** | s/d 1.000 | 1-2 | **2 GB** | 40 GB | satu server: `edutren-server` + PostgreSQL + disk lokal |
+| **Menengah (ERP + pondok)** | 1.000 s/d 5.000 | 4 | 8 GB | 200 GB | sidecar modul; penyimpanan berkas S3/MinIO bila perlu (target, F1.06) |
+| **Besar (semua 36 kode modul)** | > 5.000 | 8 | 16 GB | 500 GB | `PgBouncer` (rancangan, belum ada di `infra/`); modul berat (CBT, presensi wajah) dipindah ke server modul |
+| **Sidecar opsional: Face AI (`face-recognition`)** | per lembaga aktif | +4 (atau GPU) | +4 GB | +10 GB | hanya bila absensi wajah dipakai; PostgreSQL memakai `pgvector` |
+| **Node opsional: CBT LAN (`cbt-lan-node`)** | 100-500 peserta/lab | 2 | 2 GB | 20 GB | PC/mini-PC lab tanpa internet selama ujian, sinkron terenkripsi ke server pusat |
+
+Angka ini perkiraan rancangan, belum hasil ukur. Laporan benchmark lama sudah tidak ada di `docs/`; pengukuran ulang (RAM per unit sidecar, `infra/loadtest/`) belum ditugaskan.

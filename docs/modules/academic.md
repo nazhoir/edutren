@@ -40,7 +40,7 @@ ujian (`cbt`), sinkron PDDIKTI (`pddikti_connector`).
 
 | ID | Fitur | Ketentuan | Status | Rujukan |
 |---|---|---|---|---|
-| F-01 | Periode akademik | Tahun ajaran/semester dengan rentang tanggal; tepat satu periode aktif per ruang kerja. | Ada (API) | FR-EDU-01 |
+| F-01 | Periode akademik | Tahun ajaran/semester dengan rentang tanggal; tepat satu periode aktif per ruang kerja. Ubah lewat `PATCH /academic/periods/{id}`. | Ada (API) | FR-EDU-01 |
 | F-02 | Tingkat & peminatan | Tingkat berurutan (`sequence`); peminatan/jurusan ber-kode. | Ada (API) | FR-EDU-01 |
 | F-03 | Kurikulum multi-kerangka | Merdeka, PAUD, K13, KMI, Salaf, SKKNI/kursus, OBE PT, kustom; konfigurasi skala nilai. | Ada (API) | FR-EDU-02, 00 REFERENCE/03 |
 | F-04 | Rombel/kelas | Rombel induk (`PRIMARY_HOMEROOM`) atau kelas bergerak (`ELECTIVE_MOVING_CLASS`), kuota, wali kelas, kurikulum. | Ada (API) | FR-EDU-03 |
@@ -293,11 +293,11 @@ Siswa*, Nilai* 0–100 (`ACADEMIC_SCORE_INVALID`), Huruf (`ACADEMIC_LETTER_INVAL
 | A-26 | KKN angkatan | H-15 | baca / tulis | `GET /higher_ed/kkn/batches`, `POST /higher_ed/kkn/batches` | — | API Ada |
 | A-27 | KKN kelompok | H-15 | baca / tulis | `GET /higher_ed/kkn/groups`, `POST /higher_ed/kkn/groups` | — | API Ada |
 | A-28 | KKN log harian | H-15 | baca / tulis | `GET /higher_ed/kkn/logs`, `POST /higher_ed/kkn/logs` | — | API Ada |
-| A-29 | Ubah (semua entitas struktur) | semua | `AcademicWrite` | target `PATCH /academic/<entitas>/{id}` | — | Belum |
-| A-30 | Keluarkan/pindahkan anggota | H-05 | `AcademicWrite` | target `DELETE /academic/study-groups/{id}/members/{student_id}`, `.../move` | — | Belum |
-| A-31 | Hapus jadwal | H-06 | `AcademicWrite` | target `DELETE /academic/schedules/{id}` | — | Belum |
-| A-32 | Kunci nilai (FINAL) | H-07 | `AcademicWrite` | target `POST /academic/grade-components/{id}/finalize` | nilai FINAL tidak dapat diubah tanpa remedial resmi | Belum |
-| A-33 | Terbitkan rapor | H-08 | `AcademicWrite` (wali kelas/kepala) | target `POST /academic/report-cards/{id}/publish` | `PUBLISHED`, PDF bersegel, tampil di portal | Belum |
+| A-29 | Ubah (semua entitas struktur) | semua | `AcademicWrite` | target, belum ada di kode: `PATCH /academic/<entitas>/{id}` | — | Belum |
+| A-30 | Keluarkan/pindahkan anggota | H-05 | `AcademicWrite` | target, belum ada di kode: `DELETE /academic/study-groups/{id}/members/{student_id}`, `.../move` | — | Belum |
+| A-31 | Hapus jadwal | H-06 | `AcademicWrite` | target, belum ada di kode: `DELETE /academic/schedules/{id}` | — | Belum |
+| A-32 | Kunci nilai (FINAL) | H-07 | `AcademicWrite` | target, belum ada di kode: `POST /academic/grade-components/{id}/finalize` | nilai FINAL tidak dapat diubah tanpa remedial resmi | Belum |
+| A-33 | Terbitkan rapor | H-08 | `AcademicWrite` (wali kelas/kepala) | target, belum ada di kode: `POST /academic/report-cards/{id}/publish` | `PUBLISHED`, PDF bersegel, tampil di portal | Belum |
 | A-34 | Daftar/detail periode rapor | H-08 | `AcademicRead` | `GET /academic/report-periods`, `GET /academic/report-periods/{id}` | filter `ReportPeriodFilter` | API Ada |
 | A-35 | Buat/ubah/hapus periode rapor | H-08 | `AcademicWrite` | `POST /academic/report-periods`, `PATCH /academic/report-periods/{id}`, `DELETE /academic/report-periods/{id}` | tolak hapus bila sudah punya rapor | API Ada |
 | A-36 | Cetak rekap periode rapor | H-08 | `AcademicRead` | `GET /academic/report-periods/{id}/pdf` | PDF mentah (`Response`) | API Ada |
@@ -314,7 +314,7 @@ Siswa*, Nilai* 0–100 (`ACADEMIC_SCORE_INVALID`), Huruf (`ACADEMIC_LETTER_INVAL
 | B-01 | Tambah anggota massal | Pilih banyak siswa → rombel; laporan per siswa (kuota, sudah punya rombel induk). | Belum |
 | B-02 | Kenaikan kelas / salin rombel | Salin rombel periode lama ke periode baru + pindahkan anggota sesuai keputusan naik/tinggal. | Belum |
 | B-03 | Impor jadwal | CSV (rombel, mapel, guru NIK, hari, jam, ruang) dengan pratinjau bentrok. | Belum |
-| B-04 | Simpan nilai massal | Buku nilai mengirim banyak sel; target `POST /academic/grade-components/{id}/scores/bulk`. | Belum |
+| B-04 | Simpan nilai massal | Buku nilai mengirim banyak sel; target, belum ada di kode: `POST /academic/grade-components/{id}/scores/bulk`. | Belum |
 | B-05 | Impor nilai | CSV (NIK/NIS, nilai) per komponen. | Belum |
 | B-06 | Buat & terbitkan rapor massal | Per rombel: buat rapor semua siswa dari templat, terbitkan sekaligus (kecuali tanpa dispensasi bila ada tunggakan). | Belum |
 | B-07 | Cetak rapor massal | PDF gabungan per rombel. | Belum |
@@ -414,15 +414,15 @@ status apa pun tanpa memeriksa status asal (G-03).
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI web seluruh modul belum ada. | Modul inti akademik tidak dapat dipakai dari web. | P0 | T-111 (urutan pertama WP-8.3) |
-| G-02 | Semua `GET` hanya butuh login; guru dapat membaca nilai semua rombel. | Kebocoran nilai. | P1 | §10 standar |
-| G-03 | KRS dan tahap TA tanpa aturan transisi; nilai FINAL tidak terkunci. | Status akademik dapat dimanipulasi. | P1 | — |
-| G-04 | Tidak ada ubah/hapus/arsip untuk 25 entitas. | Salah input tidak dapat diperbaiki. | P1 | T-110 |
-| G-05 | Terbitkan rapor + PDF + portal belum ada. | Rapor tidak sampai ke wali. | P1 | T-112 |
-| G-06 | Buku nilai massal dan kenaikan kelas belum ada. | Input nilai per sel lewat API. | P1 | — |
-| G-07 | KRS tanpa rincian mata kuliah. | KRS belum memenuhi kebutuhan PDDIKTI. | P2 | WP-10.x |
-| G-08 | `student_id` pada tabel `pt_*` tanpa FK ke `mod_students`. | Integritas data PT lemah. | P2 | T-120/T-222 |
-| G-09 | `ModuleCode::Academic` melingkupi sekolah dan PT sekaligus. | Profil per rumpun belum terpisah. | P2 | T-120, K-06 |
+| G-01 | UI web seluruh modul belum ada. | Modul inti akademik tidak dapat dipakai dari web. | P0 | F4.02 |
+| G-02 | Semua `GET` hanya butuh login; guru dapat membaca nilai semua rombel. | Kebocoran nilai. | P1 | F4.02 (prosedur audit F4) |
+| G-03 | KRS dan tahap TA tanpa aturan transisi; nilai FINAL tidak terkunci. | Status akademik dapat dimanipulasi. | P1 | F4.09 (KRS/TA); F4.02 (kunci nilai) |
+| G-04 | Tidak ada ubah/hapus/arsip untuk 25 entitas. | Salah input tidak dapat diperbaiki. | P1 | F4.02 |
+| G-05 | Terbitkan rapor + PDF + portal belum ada. | Rapor tidak sampai ke wali. | P1 | F4.02 (rapor PDF); F5.03 (portal wali) |
+| G-06 | Buku nilai massal dan kenaikan kelas belum ada. | Input nilai per sel lewat API. | P1 | F4.02 |
+| G-07 | KRS tanpa rincian mata kuliah. | KRS belum memenuhi kebutuhan PDDIKTI. | P2 | F4.09 |
+| G-08 | `student_id` pada tabel `pt_*` tanpa FK ke `mod_students`. | Integritas data PT lemah. | P2 | F4.09 |
+| G-09 | `ModuleCode::Academic` melingkupi sekolah dan PT sekaligus. | Profil per rumpun belum terpisah. | P2 | F4.09 (K-06) |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -444,93 +444,114 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Prasyarat (informasi, tidak ditegakkan) | `students`, `employees` |
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 69 / 46 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Jumlah endpoint / tabel | 71 / 46 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/academic/periods` | `list_periods` | staff | AcademicRead | — | daftar `PeriodRow` | — | — |
+| GET | `/academic/periods` | `list_periods` | staff | AcademicRead | KeysetQuery | halaman `PeriodRow` | — | — |
 | POST | `/academic/periods` | `create_period` | staff | AcademicWrite | CreatePeriodRequest | `PeriodRow` | gateway | — |
+| PATCH | `/academic/periods/{id}` | `update_period` | staff | AcademicWrite | UpdatePeriodRequest | `PeriodRow` | gateway | — |
 | POST | `/academic/periods/{id}/activate` | `activate_period` | staff | AcademicWrite | path:Uuid | `PeriodRow` | gateway | — |
-| GET | `/academic/grade-levels` | `list_grade_levels` | staff | AcademicRead | — | daftar `GradeLevelRow` | — | — |
+| GET | `/academic/grade-levels` | `list_grade_levels` | staff | AcademicRead | KeysetQuery | halaman `GradeLevelRow` | — | — |
 | POST | `/academic/grade-levels` | `create_grade_level` | staff | AcademicWrite | CreateGradeLevelRequest | `GradeLevelRow` | gateway | — |
-| GET | `/academic/specializations` | `list_specializations` | staff | AcademicRead | — | daftar `SpecializationRow` | — | — |
+| GET | `/academic/specializations` | `list_specializations` | staff | AcademicRead | KeysetQuery | halaman `SpecializationRow` | — | — |
 | POST | `/academic/specializations` | `create_specialization` | staff | AcademicWrite | CreateSpecializationRequest | `SpecializationRow` | gateway | — |
-| GET | `/academic/curricula` | `list_curricula` | staff | AcademicRead | — | daftar `CurriculumRow` | — | — |
+| GET | `/academic/curricula` | `list_curricula` | staff | AcademicRead | KeysetQuery | halaman `CurriculumRow` | — | — |
 | POST | `/academic/curricula` | `create_curriculum` | staff | AcademicWrite | CreateCurriculumRequest | `CurriculumRow` | gateway | — |
-| GET | `/academic/study-groups` | `list_study_groups` | staff | AcademicRead | GroupFilter | daftar `StudyGroupRow` | — | — |
+| GET | `/academic/study-groups` | `list_study_groups` | staff | AcademicRead | GroupFilter | halaman `StudyGroupRow` | — | — |
 | POST | `/academic/study-groups` | `create_study_group` | staff | AcademicWrite | CreateStudyGroupRequest | `StudyGroupRow` | gateway | — |
-| GET | `/academic/study-groups/{id}/members` | `list_members` | staff | AcademicRead | path:Uuid | daftar `MemberRow` | — | — |
+| GET | `/academic/study-groups/{id}/members` | `list_members` | staff | AcademicRead | KeysetQuery | halaman `MemberRow` | — | — |
 | POST | `/academic/study-groups/{id}/members` | `join_group` | staff | AcademicWrite | JoinGroupRequest | `MemberRow` | gateway | — |
-| GET | `/academic/schedules` | `list_schedules` | staff | AcademicRead | ScheduleFilter | daftar `ScheduleRow` | — | — |
+| DELETE | `/academic/study-groups/{id}/members/{student_id}` | `leave_group` | staff | terautentikasi (tanpa izin khusus) | — | `Value` | gateway | — |
+| GET | `/academic/schedules` | `list_schedules` | staff | AcademicRead | ScheduleFilter | halaman `ScheduleRow` | — | — |
 | POST | `/academic/schedules` | `create_schedule` | staff | AcademicWrite | CreateScheduleRequest | `ScheduleRow` | gateway | — |
 | POST | `/academic/schedules/{id}/substitutions` | `create_substitution` | staff | AcademicWrite | CreateSubstitutionRequest | `SubstitutionRow` | gateway | — |
-| GET | `/academic/grade-components` | `list_components` | staff | AcademicRead | ComponentFilter | daftar `ComponentRow` | — | — |
+| GET | `/academic/grade-components` | `list_components` | staff | AcademicRead | ComponentFilter | halaman `ComponentRow` | — | — |
 | POST | `/academic/grade-components` | `create_component` | staff | AcademicWrite | CreateComponentRequest | `ComponentRow` | gateway | — |
-| GET | `/academic/grade-components/{id}/scores` | `list_scores` | staff | AcademicRead | path:Uuid | daftar `ScoreRow` | — | — |
+| GET | `/academic/grade-components/{id}/scores` | `list_scores` | staff | AcademicRead | KeysetQuery | halaman `ScoreRow` | — | — |
 | POST | `/academic/grade-components/{id}/scores` | `upsert_score` | staff | AcademicWrite | ScoreRequest | `ScoreRow` | gateway | — |
-| GET | `/academic/teaching-assignments` | `list_teaching_assignments` | staff | AcademicRead | TeachingAssignmentFilter | daftar `TeachingAssignmentRow` | — | — |
+| GET | `/academic/teaching-assignments` | `list_teaching_assignments` | staff | AcademicRead | TeachingAssignmentFilter | halaman `TeachingAssignmentRow` | — | — |
 | POST | `/academic/teaching-assignments` | `create_teaching_assignment` | staff | AcademicWrite | CreateTeachingAssignmentRequest | `TeachingAssignmentRow` | gateway | — |
 | GET | `/academic/teaching-assignments/{id}/members` | `list_teaching_group_members` | staff | AcademicRead | path:Uuid | daftar `TeachingGroupMemberRow` | — | — |
 | PUT | `/academic/teaching-assignments/{id}/members` | `set_teaching_group_members` | staff | AcademicWrite | SetTeachingGroupMembersRequest | daftar `TeachingGroupMemberRow` | gateway | — |
-| GET | `/academic/scores` | `list_all_scores` | staff | AcademicRead | ScoreFilter | daftar `ScoreRow` | — | — |
-| GET | `/academic/report-templates` | `list_report_templates` | staff | AcademicRead | — | daftar `ReportTemplateRow` | — | — |
+| GET | `/academic/scores` | `list_all_scores` | staff | AcademicRead | ScoreFilter | halaman `ScoreRow` | — | — |
+| GET | `/academic/report-templates` | `list_report_templates` | staff | AcademicRead | KeysetQuery | halaman `ReportTemplateRow` | — | — |
 | POST | `/academic/report-templates` | `create_report_template` | staff | AcademicWrite | CreateReportTemplateRequest | `ReportTemplateRow` | gateway | — |
-| GET | `/academic/report-cards` | `list_report_cards` | staff | AcademicRead | CardFilter | daftar `ReportCardRow` | — | — |
+| GET | `/academic/report-cards` | `list_report_cards` | staff | AcademicRead | CardFilter | halaman `ReportCardRow` | — | — |
 | POST | `/academic/report-cards` | `create_report_card` | staff | AcademicWrite | CreateReportCardRequest | `ReportCardRow` | gateway | — |
 | POST | `/academic/report-cards/{id}/dispensations` | `grant_dispensation` | staff | AcademicWrite | DispensationRequest | `Value` | gateway | — |
-| GET | `/academic/report-periods` | `list_report_periods` | staff | AcademicRead | ReportPeriodFilter | daftar `ReportPeriodRow` | — | — |
+| GET | `/academic/report-periods` | `list_report_periods` | staff | AcademicRead | ReportPeriodFilter | halaman `ReportPeriodRow` | — | — |
 | POST | `/academic/report-periods` | `create_report_period` | staff | AcademicWrite | CreateReportPeriodRequest | `ReportPeriodRow` | gateway | — |
 | GET | `/academic/report-periods/{id}` | `get_report_period` | staff | AcademicRead | path:Uuid | `ReportPeriodRow` | — | — |
 | PATCH | `/academic/report-periods/{id}` | `update_report_period` | staff | AcademicWrite | UpdateReportPeriodRequest | `ReportPeriodRow` | gateway | — |
 | DELETE | `/academic/report-periods/{id}` | `delete_report_period` | staff | AcademicWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/academic/report-periods/{id}/pdf` | `report_period_pdf` | staff | AcademicRead | path:Uuid | Response | — | — |
-| GET | `/portal/academic/grades` | `portal_grades` | portal | PortalSelf; identitas: current_person | — | daftar `ScoreRow` | — | — |
-| GET | `/portal/academic/semesters` | `portal_semesters` | portal | PortalSelf; identitas: current_person | — | daftar `Value` | — | — |
-| GET | `/portal/academic/schedules` | `portal_schedules` | portal | terautentikasi (tanpa izin khusus) | PortalScheduleFilter | daftar `Value` | — | — |
+| GET | `/portal/academic/grades` | `portal_grades` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `ScoreRow` | — | — |
+| GET | `/portal/academic/semesters` | `portal_semesters` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `Value` | — | — |
+| GET | `/portal/academic/schedules` | `portal_schedules` | portal | terautentikasi (tanpa izin khusus) | PortalScheduleFilter | halaman `Value` | — | — |
 | GET | `/portal/academic/classes` | `portal_classes` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
-| GET | `/portal/academic/krs` | `portal_krs` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
+| GET | `/portal/academic/krs` | `portal_krs` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/academic/report-cards` | `portal_report_cards` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
-| GET | `/higher_ed/faculties` | `list_faculties` | staff | AcademicRead | — | daftar `FacultyRow` | — | — |
+| GET | `/higher_ed/faculties` | `list_faculties` | staff | AcademicRead | KeysetQuery | halaman `FacultyRow` | — | — |
 | POST | `/higher_ed/faculties` | `create_faculty` | staff | AcademicWrite | CreateFacultyRequest | `FacultyRow` | gateway | — |
-| GET | `/higher_ed/student-semesters` | `list_student_semesters` | staff | AcademicRead | — | daftar `StudentSemesterRow` | — | — |
-| GET | `/higher_ed/grades` | `list_grades` | staff | AcademicRead | — | daftar `GradeRow` | — | — |
-| GET | `/higher_ed/study-programs` | `list_programs` | staff | AcademicRead | FacultyQuery | daftar `ProgramRow` | — | — |
+| GET | `/higher_ed/student-semesters` | `list_student_semesters` | staff | AcademicRead | KeysetQuery | halaman `StudentSemesterRow` | — | — |
+| GET | `/higher_ed/grades` | `list_grades` | staff | AcademicRead | KeysetQuery | halaman `GradeRow` | — | — |
+| GET | `/higher_ed/study-programs` | `list_programs` | staff | AcademicRead | FacultyQuery | halaman `ProgramRow` | — | — |
 | POST | `/higher_ed/study-programs` | `create_program` | staff | AcademicWrite | CreateProgramRequest | `ProgramRow` | gateway | — |
-| GET | `/higher_ed/concentrations` | `list_concentrations` | staff | AcademicRead | ProgramQuery | daftar `ConcentrationRow` | — | — |
+| GET | `/higher_ed/concentrations` | `list_concentrations` | staff | AcademicRead | ProgramQuery | halaman `ConcentrationRow` | — | — |
 | POST | `/higher_ed/concentrations` | `create_concentration` | staff | AcademicWrite | CreateConcentrationRequest | `ConcentrationRow` | gateway | — |
-| GET | `/higher_ed/krs` | `list_krs` | staff | AcademicRead | KrsQuery | daftar `KrsRow` | — | — |
+| GET | `/higher_ed/krs` | `list_krs` | staff | AcademicRead | KrsQuery | halaman `KrsRow` | — | — |
 | POST | `/higher_ed/krs` | `create_krs` | staff | AcademicWrite | CreateKrsRequest | `KrsRow` | gateway | — |
 | POST | `/higher_ed/krs/{id}/status` | `set_krs_status` | staff | AcademicWrite | StatusRequest | `KrsRow` | gateway | — |
-| GET | `/higher_ed/bap` | `list_bap` | staff | AcademicRead | ScheduleQuery | daftar `BapRow` | — | — |
+| GET | `/higher_ed/bap` | `list_bap` | staff | AcademicRead | ScheduleQuery | halaman `BapRow` | — | — |
 | POST | `/higher_ed/bap` | `create_bap` | staff | AcademicWrite | CreateBapRequest | `BapRow` | gateway | — |
-| GET | `/higher_ed/mbkm` | `list_mbkm` | staff | AcademicRead | StudentQuery | daftar `MbkmRow` | — | — |
+| GET | `/higher_ed/mbkm` | `list_mbkm` | staff | AcademicRead | StudentQuery | halaman `MbkmRow` | — | — |
 | POST | `/higher_ed/mbkm` | `create_mbkm` | staff | AcademicWrite | CreateMbkmRequest | `MbkmRow` | gateway | — |
 | POST | `/higher_ed/mbkm/{id}/status` | `set_mbkm_status` | staff | AcademicWrite | StatusRequest | `MbkmRow` | gateway | — |
-| GET | `/higher_ed/theses` | `list_theses` | staff | AcademicRead | — | daftar `ThesisRow` | — | — |
+| GET | `/higher_ed/theses` | `list_theses` | staff | AcademicRead | KeysetQuery | halaman `ThesisRow` | — | — |
 | POST | `/higher_ed/theses` | `create_thesis` | staff | AcademicWrite | CreateThesisRequest | `ThesisRow` | gateway | — |
 | POST | `/higher_ed/theses/{id}/stage` | `set_thesis_stage` | staff | AcademicWrite | StatusRequest | `ThesisRow` | gateway | — |
-| GET | `/higher_ed/yudisium` | `list_yudisium` | staff | AcademicRead | — | daftar `YudisiumRow` | — | — |
+| GET | `/higher_ed/yudisium` | `list_yudisium` | staff | AcademicRead | KeysetQuery | halaman `YudisiumRow` | — | — |
 | POST | `/higher_ed/yudisium` | `create_yudisium` | staff | AcademicWrite | CreateYudisiumRequest | `YudisiumRow` | gateway | — |
-| GET | `/higher_ed/kkn/batches` | `list_batches` | staff | AcademicRead | — | daftar `BatchRow` | — | — |
+| GET | `/higher_ed/kkn/batches` | `list_batches` | staff | AcademicRead | KeysetQuery | halaman `BatchRow` | — | — |
 | POST | `/higher_ed/kkn/batches` | `create_batch` | staff | AcademicWrite | CreateBatchRequest | `BatchRow` | gateway | — |
-| GET | `/higher_ed/kkn/groups` | `list_groups` | staff | AcademicRead | BatchQuery | daftar `GroupRow` | — | — |
+| GET | `/higher_ed/kkn/groups` | `list_groups` | staff | AcademicRead | BatchQuery | halaman `GroupRow` | — | — |
 | POST | `/higher_ed/kkn/groups` | `create_group` | staff | AcademicWrite | CreateGroupRequest | `GroupRow` | gateway | — |
-| GET | `/higher_ed/kkn/logs` | `list_kkn_logs` | staff | AcademicRead | GroupQuery | daftar `KknLogRow` | — | — |
+| GET | `/higher_ed/kkn/logs` | `list_kkn_logs` | staff | AcademicRead | GroupQuery | halaman `KknLogRow` | — | — |
 | POST | `/higher_ed/kkn/logs` | `create_kkn_log` | staff | AcademicWrite | CreateKknLogRequest | `KknLogRow` | gateway | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /academic/periods`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreatePeriodRequest`** — dipakai `POST /academic/periods`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `name` | `String` | ya | — |
+| `name` | `Option<String>` | tidak | Opsional bila `academic_year_id` + `semester` diisi: nama dibentuk dari keduanya. |
 | `starts_on` | `String` | ya | — |
 | `ends_on` | `String` | ya | — |
 | `is_active` | `bool` | tidak | — |
+| `academic_year_id` | `Option<Uuid>` | tidak | — |
+| `semester` | `Option<String>` | tidak | — |
+
+**`UpdatePeriodRequest`** — dipakai `PATCH /academic/periods/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `Option<String>` | tidak | — |
+| `starts_on` | `Option<String>` | tidak | — |
+| `ends_on` | `Option<String>` | tidak | — |
+| `academic_year_id` | `Option<Uuid>` | tidak | — |
+| `semester` | `Option<String>` | tidak | — |
 
 **`CreateGradeLevelRequest`** — dipakai `POST /academic/grade-levels`
 
@@ -906,10 +927,10 @@ status apa pun tanpa memeriksa status asal (G-03).
 
 ### A.4 DTO response
 
-- **`PeriodRow`**: `id`, `name`, `starts_on`, `ends_on`, `is_active`, `created_at`
-- **`GradeLevelRow`**: `id`, `name`, `sequence`, `created_at`
-- **`SpecializationRow`**: `id`, `code`, `name`, `created_at`
-- **`CurriculumRow`**: `id`, `framework_type`, `name`, `grading_scale_config`, `created_at`
+- **`PeriodRow`**: `id`, `name`, `starts_on`, `ends_on`, `is_active`, `academic_year_id`?, `semester`?, `created_at`, `scope_type`
+- **`GradeLevelRow`**: `id`, `name`, `sequence`, `created_at`, `scope_type`
+- **`SpecializationRow`**: `id`, `code`, `name`, `created_at`, `scope_type`
+- **`CurriculumRow`**: `id`, `framework_type`, `name`, `grading_scale_config`, `created_at`, `scope_type`
 - **`StudyGroupRow`**: `id`, `period_id`, `grade_level_id`, `grade_level_name`, `name`, `group_type`, `specialization_id`?, `curriculum_id`?, `homeroom_employee_id`?, `quota`, `member_count`, `created_at`
 - **`MemberRow`**: `student_id`, `full_name`, `joined_on`
 - **`ScheduleRow`**: `id`, `period_id`, `study_group_id`, `subject`, `employee_id`?, `assignment_id`?, `group_label`?, `day_of_week`, `starts_at`, `ends_at`, `room`?, `schedule_mode`, `cycle_length`, `active_weeks`, `cycle_anchor_date`?, `specific_dates`, `week_label`?, `created_at`
@@ -1047,7 +1068,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `average_score` | `NUMERIC(6, 2)` | tidak | — | — | — |
 | `attendance_pct` | `NUMERIC(5, 2)` | tidak | — | — | — |
 | `below_kktp_count` | `INTEGER` | tidak | — | — | — |
-| `recommendation` | `VARCHAR(16)` | tidak | — | — | — |
+| `recommendation` | `VARCHAR(16)` | tidak | — | `NAIK`, `TINGGAL`, `LULUS`, `TIDAK_LULUS` | — |
 | `decision` | `VARCHAR(16)` | ya | 'PENDING' | `PENDING`, `NAIK`, `TINGGAL`, `LULUS`, `TIDAK_LULUS` | — |
 | `reason` | `TEXT` | tidak | — | — | — |
 | `certificate_number` | `VARCHAR(80)` | tidak | — | — | — |
@@ -1831,7 +1852,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_CURRICULUM_NAME_INVALID` | FR-EDU-04 | Nama kurikulum wajib diisi, maksimal 80 karakter. | POST /academic/curricula |
 | `ACADEMIC_CURRICULUM_NOT_FOUND` | — | Kurikulum tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
 | `ACADEMIC_CYCLE_LENGTH_INVALID` | FR-EDU-05 | cycle_length harus antara 1 dan 52 pekan. | POST /academic/schedules |
-| `ACADEMIC_DATE_INVALID` | FR-EDU-04 | {field} harus berformat YYYY-MM-DD. | PATCH /academic/report-periods/{id}; POST /academic/periods; POST /academic/report-cards/{id}/dispensations; POST /academic/report-periods; POST /academic/schedules/{id}/substitutions |
+| `ACADEMIC_DATE_INVALID` | FR-EDU-04 | {field} harus berformat YYYY-MM-DD. | PATCH /academic/periods/{id}; PATCH /academic/report-periods/{id}; POST /academic/periods; POST /academic/report-cards/{id}/dispensations; POST /academic/report-periods; POST /academic/schedules/{id}/substitutions |
 | `ACADEMIC_DAY_INVALID` | FR-EDU-05 | day_of_week harus 1 (Senin) sampai 7 (Minggu). | POST /academic/schedules |
 | `ACADEMIC_DISPENSATION_DUPLICATE` | FR-EDU-06 | Dispensasi untuk rapor ini sudah ada. | POST /academic/report-cards/{id}/dispensations |
 | `ACADEMIC_DISPENSATION_REASON_INVALID` | FR-EDU-06 | Alasan dispensasi wajib diisi, maksimal 200 karakter. | POST /academic/report-cards/{id}/dispensations |
@@ -1853,11 +1874,13 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_LAYOUT_INVALID` | FR-EDU-06 | layout harus berupa objek JSON. | POST /academic/report-templates |
 | `ACADEMIC_LETTER_INVALID` | FR-EDU-06 | letter maksimal 4 karakter. | POST /academic/grade-components/{id}/scores |
 | `ACADEMIC_MEMBER_DUPLICATE` | FR-EDU-04 | Siswa sudah terdaftar di rombel ini. | POST /academic/study-groups/{id}/members |
+| `ACADEMIC_MEMBER_NOT_FOUND` | — | Siswa tidak terdaftar pada rombel ini. | DELETE /academic/study-groups/{id}/members/{student_id} |
 | `ACADEMIC_PAYLOAD_INVALID` | FR-EDU-06 | payload harus berupa objek JSON. | POST /academic/report-cards |
-| `ACADEMIC_PERIOD_DUPLICATE` | FR-EDU-04 | Nama periode sudah dipakai pada ruang kerja ini. | POST /academic/periods |
-| `ACADEMIC_PERIOD_NAME_INVALID` | FR-EDU-04 | Nama periode wajib diisi, maksimal 60 karakter. | POST /academic/periods |
-| `ACADEMIC_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan. | POST /academic/periods/{id}/activate; POST /academic/study-groups |
-| `ACADEMIC_PERIOD_RANGE_INVALID` | FR-EDU-04 | ends_on harus setelah starts_on. | POST /academic/periods |
+| `ACADEMIC_PERIOD_DUPLICATE` | FR-EDU-04 | Semester atau periode ini sudah ada: nama yang sama, atau semester yang sama pada tahun ajaran itu. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `ACADEMIC_PERIOD_NAME_INVALID` | FR-EDU-04 | Nama periode wajib diisi, maksimal 60 karakter. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `ACADEMIC_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan. | PATCH /academic/periods/{id}; POST /academic/periods/{id}/activate; POST /academic/study-groups |
+| `ACADEMIC_PERIOD_OUTSIDE_YEAR` | FR-EDU-04 | Rentang semester harus berada di dalam rentang tahun ajaran. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `ACADEMIC_PERIOD_RANGE_INVALID` | FR-EDU-04 | Tanggal selesai harus setelah tanggal mulai. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | {field} tidak ditemukan pada ruang kerja ini. | PATCH /academic/report-periods/{id}; POST /academic/report-cards; POST /academic/report-periods; POST /academic/teaching-assignments |
 | `ACADEMIC_REMEDIAL_POLICY_INVALID` | FR-EDU-06 | remedial_policy tidak dikenal. | POST /academic/grade-components |
 | `ACADEMIC_REPORT_DUPLICATE` | FR-EDU-06 | Nama rapor sudah ada pada ruang kerja ini. | PATCH /academic/report-periods/{id}; POST /academic/report-periods |
@@ -1869,6 +1892,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_SCHEDULE_NOT_FOUND` | — | Jadwal tidak ditemukan pada ruang kerja ini. | POST /academic/schedules/{id}/substitutions |
 | `ACADEMIC_SCHEDULE_PERIOD_MISMATCH` | FR-EDU-05 | Periode jadwal harus sama dengan periode rombel. | POST /academic/schedules |
 | `ACADEMIC_SCORE_INVALID` | FR-EDU-06 | score harus 0-100. | POST /academic/grade-components/{id}/scores |
+| `ACADEMIC_SEMESTER_INVALID` | FR-EDU-04 | Semester harus Ganjil atau Genap. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_SPECIALIZATION_DUPLICATE` | FR-EDU-04 | Kode peminatan sudah ada pada ruang kerja ini. | POST /academic/specializations |
 | `ACADEMIC_SPECIALIZATION_INVALID` | FR-EDU-04 | Kode peminatan wajib huruf/angka/-/_ maksimal 20 karakter. | POST /academic/specializations |
 | `ACADEMIC_SPECIALIZATION_NOT_FOUND` | — | Peminatan tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
@@ -1883,30 +1907,32 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_TIME_RANGE_INVALID` | FR-EDU-05 | ends_at harus setelah starts_at. | POST /academic/schedules |
 | `ACADEMIC_WEEKLY_HOURS_INVALID` | FR-EDU-05 | weekly_hours tidak boleh negatif. | POST /academic/teaching-assignments |
 | `ACADEMIC_WEEK_LABEL_INVALID` | FR-EDU-05 | week_label maksimal 60 karakter. | POST /academic/schedules |
-| `PT_ACTIVITY_INVALID` | — | Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter. | POST /higher_ed/kkn/logs; POST /higher_ed/mbkm |
+| `ACADEMIC_YEAR_NOT_FOUND` | FR-EDU-04 | Tahun ajaran tidak ditemukan pada ruang kerja ini. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `ACADEMIC_YEAR_REQUIRED` | FR-EDU-04 | Pilih tahun ajaran lebih dulu untuk semester ini. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `PT_ACTIVITY_INVALID` | FR-EDU-01 | Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter. | POST /higher_ed/kkn/logs; POST /higher_ed/mbkm |
 | `PT_BAP_DUPLICATE` | FR-EDU-01 | BAP untuk jadwal dan tanggal itu sudah ada. | POST /higher_ed/bap |
-| `PT_CODE_INVALID` | — | Kode fakultas wajib diisi, maksimal 20 karakter. | POST /higher_ed/faculties; POST /higher_ed/study-programs |
+| `PT_CODE_INVALID` | FR-EDU-01 | Kode fakultas wajib diisi, maksimal 20 karakter. | POST /higher_ed/faculties; POST /higher_ed/study-programs |
 | `PT_CONCENTRATION_DUPLICATE` | FR-EDU-01 | Peminatan itu sudah ada pada prodi ini. | POST /higher_ed/concentrations |
 | `PT_EVIDENCE_REQUIRED` | FR-EDU-01 | Bukti konversi wajib diunggah sebelum APPROVED. | POST /higher_ed/mbkm/{id}/status |
 | `PT_FACULTY_DUPLICATE` | FR-EDU-01 | Kode fakultas sudah ada pada ruang kerja ini. | POST /higher_ed/faculties |
-| `PT_GPA_INVALID` | — | IPK harus 0-4. | POST /higher_ed/yudisium |
+| `PT_GPA_INVALID` | FR-EDU-01 | IPK harus 0-4. | POST /higher_ed/yudisium |
 | `PT_GROUP_DUPLICATE` | FR-EDU-01 | Posko desa itu sudah ada pada batch ini. | POST /higher_ed/kkn/groups |
 | `PT_KKN_LOG_DUPLICATE` | FR-EDU-01 | Log posko untuk tanggal itu sudah ada. | POST /higher_ed/kkn/logs |
 | `PT_KRS_DUPLICATE` | FR-EDU-01 | KRS mahasiswa untuk periode itu sudah ada. | POST /higher_ed/krs |
-| `PT_KRS_INVALID` | — | Semester 1-14 dan total SKS 1-30. | POST /higher_ed/krs |
+| `PT_KRS_INVALID` | FR-EDU-01 | Semester 1-14 dan total SKS 1-30. | POST /higher_ed/krs |
 | `PT_KRS_NOT_FOUND` | — | KRS tidak ditemukan pada ruang kerja ini. | POST /higher_ed/krs/{id}/status |
 | `PT_MBKM_NOT_FOUND` | — | Konversi MBKM tidak ditemukan pada ruang kerja ini. | POST /higher_ed/mbkm/{id}/status |
-| `PT_NAME_INVALID` | — | Nama fakultas wajib diisi, maksimal 160 karakter. | POST /higher_ed/concentrations; POST /higher_ed/faculties; POST /higher_ed/kkn/batches; POST /higher_ed/study-programs |
+| `PT_NAME_INVALID` | FR-EDU-01 | Nama fakultas wajib diisi, maksimal 160 karakter. | POST /higher_ed/concentrations; POST /higher_ed/faculties; POST /higher_ed/kkn/batches; POST /higher_ed/study-programs |
 | `PT_PROGRAM_DUPLICATE` | FR-EDU-01 | Kode prodi sudah ada pada ruang kerja ini. | POST /higher_ed/study-programs |
-| `PT_RANGE_INVALID` | — | ends_on harus setelah starts_on. | POST /higher_ed/kkn/batches |
-| `PT_SKS_INVALID` | — | SKS konversi harus 1-30. | POST /higher_ed/mbkm |
+| `PT_RANGE_INVALID` | FR-EDU-01 | ends_on harus setelah starts_on. | POST /higher_ed/kkn/batches |
+| `PT_SKS_INVALID` | FR-EDU-01 | SKS konversi harus 1-30. | POST /higher_ed/mbkm |
 | `PT_THESIS_DUPLICATE` | FR-EDU-01 | Mahasiswa itu sudah punya tugas akhir. | POST /higher_ed/theses |
 | `PT_THESIS_NOT_FOUND` | — | Tugas akhir tidak ditemukan pada ruang kerja ini. | POST /higher_ed/theses/{id}/stage |
 | `PT_THESIS_NOT_GRADUATED` | FR-EDU-01 | Tahap tugas akhir harus GRADUATED sebelum yudisium. | POST /higher_ed/yudisium |
 | `PT_THESIS_REQUIRED` | FR-EDU-01 | Yudisium memerlukan tugas akhir yang sudah lulus. | POST /higher_ed/yudisium |
-| `PT_TITLE_INVALID` | — | Judul tugas akhir wajib diisi, maksimal 300 karakter. | POST /higher_ed/theses |
-| `PT_TOPIC_INVALID` | — | Topik perkuliahan wajib diisi, maksimal 300 karakter. | POST /higher_ed/bap |
-| `PT_VILLAGE_INVALID` | — | Desa posko wajib diisi, maksimal 160 karakter. | POST /higher_ed/kkn/groups |
+| `PT_TITLE_INVALID` | FR-EDU-01 | Judul tugas akhir wajib diisi, maksimal 300 karakter. | POST /higher_ed/theses |
+| `PT_TOPIC_INVALID` | FR-EDU-01 | Topik perkuliahan wajib diisi, maksimal 300 karakter. | POST /higher_ed/bap |
+| `PT_VILLAGE_INVALID` | FR-EDU-01 | Desa posko wajib diisi, maksimal 160 karakter. | POST /higher_ed/kkn/groups |
 | `PT_YUDISIUM_DUPLICATE` | FR-EDU-01 | Mahasiswa itu sudah diyudisium. | POST /higher_ed/yudisium |
 
 ### A.8 Konfigurasi UI web generik
@@ -1943,7 +1969,7 @@ Judul: **Akademik** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `remedial` | Log remedial | `grd_remedial_logs` | ya |
 | `kokurikuler` | Kokurikuler | `rpt_cocurricular` | ya |
 | `nilai-ekskul` | Nilai ekstrakurikuler | `rpt_extracurricular_grades` | ya |
-| `periode-rapor` | Periode rapor | `rpt_report_periods` | ya |
+| `periode-rapor` | Periode rapor | `rpt_report_periods` | tidak (tab anak/tautan) |
 | `rapor` | Rapor | `rpt_cards` | ya |
 | `templat-rapor` | Templat rapor | `rpt_templates` | ya |
 | `dispensasi` | Dispensasi rapor | `rpt_dispensations` | tidak (tab anak/tautan) |

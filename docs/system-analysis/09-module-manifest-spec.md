@@ -40,18 +40,18 @@ Aturan evaluasi: gagal pada `scopes`, `categories`, `institution_types`, atau `r
 - `conflicts`: modul yang tidak boleh bersama.
 - `capabilities.provides/requires`: abstraksi kapabilitas (`identity.sso`, `payments.gateway`, …); `optional: true` untuk kebutuhan yang tidak wajib.
 - Aturan semantik yang diperiksa validator: modul tidak boleh sekaligus di `requires` dan `recommends`, tidak boleh bergantung pada dirinya sendiri.
-- Aturan yang diperiksa resolver saat runtime (Epic 14): siklus, ketersediaan penyedia kapabilitas, kecocokan versi, lingkup (ruang kerja vs yayasan).
+- Aturan yang diperiksa resolver saat runtime (F3.04): siklus, ketersediaan penyedia kapabilitas, kecocokan versi, lingkup (ruang kerja vs yayasan).
 
 ### 3.2a `trust_tier` (wajib)
 `0` resmi Edutren, `1` mitra terverifikasi, `2` tidak tepercaya. Skema menegakkan: `embedded` hanya tingkat 0 dengan `isolation: none`; `sidecar` wajib menyatakan `isolation` (`os_sandbox`|`container`), `data_access`, dan `resources`; **tingkat 2** wajib `container` + `data_access: api_only` + `image` bersematan digest + `network.egress_mode` ∈ {`none`,`allowlist`} dan tidak boleh mendeklarasikan `sharing`. Lihat [11-module-runtime-analysis.md](./11-module-runtime-analysis.md) §7.
 
 ### 3.3 `runtime`
-- `model`: `embedded` atau `sidecar`. Sidecar **wajib** punya `binary.targets[]` (`os` = `linux` saja, `arch`, `libc` = `gnu`|`musl`, `sha256`) dan `health`. Gerbang memverifikasi checksum **dan tanda tangan paket** (T-125) sebelum menjalankan.
+- `model`: `embedded` atau `sidecar`. Sidecar **wajib** punya `binary.targets[]` (`os` = `linux` saja, `arch`, `libc` = `gnu`|`musl`, `sha256`) dan `health`. Gerbang memverifikasi checksum **dan tanda tangan paket** (F3.08) sebelum menjalankan.
 - `api_prefix`: prefix di `/api/v1/` (mis. `invoicing`).
 - `unit`: unit runtime; beberapa modul bertingkat kepercayaan sama dapat berbagi satu proses/container (menekan jumlah proses).
 - `isolation`: `none` (embedded), `os_sandbox` (unit systemd dengan pengguna OS terpisah, cgroup, sandbox), `container` (image OCI).
 - `data_access`: `db_role` (role DB khusus skema modul) atau `api_only` (tanpa kredensial DB; wajib tingkat 2).
-- `resources`: `memory_mb`, `cpu_millicores`, `db_connections`, `disk_mb` — ditegakkan runner (T-296, T-295); gateway menolak pasang bila melampaui kebijakan instance.
+- `resources`: `memory_mb`, `cpu_millicores`, `db_connections`, `disk_mb` — ditegakkan runner (tugas F3.06); gateway menolak pasang bila melampaui kebijakan instance.
 - `network`: `egress_mode` (`none`|`allowlist`|`admin_configured`) dan `egress_hosts`.
 - `image`: referensi image OCI **bersematan digest** dan tanda tangan, untuk runner container.
 - `idempotent_paths`: endpoint yang mewajibkan `Idempotency-Key` (menggantikan `ModuleRoute.idempotent` dan fungsi `key_required` yang hardcode) [AKTUAL: `idempotency.rs`].
@@ -72,7 +72,7 @@ Lihat [10-database-modularity-plan.md](./10-database-modularity-plan.md). Di man
 - `ports`: kontrak sinkron antar modul (mis. `people.lookup`, `attendance.record_leave`) sebagai pengganti pembacaan tabel modul lain.
 
 ### 3.6 `permissions`
-Kunci `modul.entitas.aksi` (wajib berawalan `id` modul; diperiksa validator), deskripsi, peran bawaan, dan `portal: true` bila boleh dipanggil konteks wali/siswa. Menjadi sumber `Permission` (T-010) dan matriks akses.
+Kunci `modul.entitas.aksi` (wajib berawalan `id` modul; diperiksa validator), deskripsi, peran bawaan, dan `portal: true` bila boleh dipanggil konteks wali/siswa. Menjadi sumber `Permission` (F1.02) dan matriks akses.
 
 ### 3.7 `sharing`
 `datasets[]` yang dapat dibagikan lewat yayasan: `id`, `classification`, mode yang didukung, `default_mode` (bawaan `OFF`).
@@ -84,9 +84,9 @@ Kunci `modul.entitas.aksi` (wajib berawalan `id` modul; diperiksa validator), de
 
 ### 3.9 `domain`, `jobs`, `settings_schema`, `license`
 - `domain.default_subdomain`, `path_prefix`, `allow_custom_domain`: usulan alamat modul (nilai awal; admin dapat mengubah).
-- `jobs`: tugas terjadwal (`cron` atau `on_event:`), didaftarkan ke scheduler (T-080).
+- `jobs`: tugas terjadwal (`cron` atau `on_event:`), didaftarkan ke scheduler (F4.12).
 - `settings_schema`: JSON Schema pengaturan per ruang kerja (membentuk formulir pengaturan otomatis).
-- `license`: `free|paid|addon` dan `sku` (selaras `max_paid_modules` dan entitlement [AKTUAL]).
+- `license`: **tidak berlaku** (K-67: semua modul gratis). Skema dan contoh masih memuat kolom ini; kode tidak memakainya. Penghapusan dari skema dan contoh: F3.04.
 
 ## 4. Grup Modul
 
@@ -132,11 +132,11 @@ Modul tidak menulis alur pasang sendiri; ia **menyatakan** data (manifest, migra
 
 ## 8. Daftar Periksa Konformansi Modul
 
-Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapat diotomasi di CI, T-264 dan T-226):
+Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapat diotomasi di CI, F0.11 dan F1.09):
 
 1. Manifest valid dan semantik lulus (`validate_manifests.py`).
 2. Tidak ada FK atau SQL ke tabel privat modul lain; referensi lintas lewat entitas inti, ID lunak, port, atau tabel `public_tables` dengan dependensi keras.
-3. Semua tabel ber-tenant memakai `scope_type/scope_id` dan kebijakan RLS standar; migrasi menyertakan `FORCE ROW LEVEL SECURITY` (T-020).
+3. Semua tabel ber-tenant memakai `scope_type/scope_id` dan kebijakan RLS standar; migrasi menyertakan `FORCE ROW LEVEL SECURITY` (F1.04).
 4. Semua endpoint tulis memiliki izin di `permissions` dan guard di handler; mencatat audit.
 5. Uang `*_minor BIGINT`; tidak ada `f64` untuk uang.
 6. Event diterbitkan lewat outbox, skema tercantum, konsumen idempoten.
@@ -147,7 +147,7 @@ Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapa
 
 ## 9. Manifest 34 Modul Saat Ini (usulan nilai)
 
-Tabel ini adalah **bahan** untuk membuat manifest otomatis dari kode (T-215). Kolom "Dependensi saat ini" dari `ModuleCode::depends_on` [AKTUAL]; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint) dan **perlu persetujuan**. Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
+Tabel ini adalah **bahan** untuk membuat manifest otomatis dari kode (F3.04). Kolom "Dependensi saat ini" dari `ModuleCode::depends_on` [AKTUAL]; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint) dan **perlu persetujuan**. Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
 
 | Modul | Lingkup | Kategori | Dependensi saat ini | Target `requires` | Target `recommends` | Catatan |
 |---|---|---|---|---|---|---|
@@ -174,7 +174,7 @@ Tabel ini adalah **bahan** untuk membuat manifest otomatis dari kode (T-215). Ko
 | library | L | * | students | students | employees | |
 | students | Y+L | * | — | — | — | entitas inti peserta didik |
 | attendance | Y+L | * | — | — | students, employees | |
-| academic | L | * (mode SIAKAD: H + `siakad_pt`) | students, employees | students, employees | — | memuat rute `/higher_ed` (lihat T-120) |
+| academic | L | * (mode SIAKAD: H + `siakad_pt`) | students, employees | students, employees | — | memuat rute `/higher_ed` (lihat F4.02) |
 | teaching_modules | L | F, P, ◐N | academic, elearning | academic | elearning, cbt, ai | |
 | counseling | L | F, P, ◐N, ◐H | students, employees | students, employees | student_affairs | |
 | student_affairs | L | F, P, H | students, employees | students | employees, sign | FK pembina → ID lunak |

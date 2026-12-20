@@ -1,6 +1,6 @@
 # Edutren — System Analysis (Index Utama)
 
-Dokumen ini adalah titik masuk analisis sistem Edutren berdasarkan **kondisi kode aktual** di repository pada 2026-12-09. Analisis dilakukan dengan membaca source code, migrasi, konfigurasi, dan dokumen root. **Build, test, dan runtime tidak dijalankan**; setiap status di bawah berasal dari pembacaan kode, bukan dari uji perilaku.
+Dokumen ini adalah titik masuk analisis sistem Edutren berdasarkan **kondisi kode aktual** di repository, diverifikasi ulang pada 2026-12-19 (analisis awal 2026-12-09). Analisis dilakukan dengan membaca source code, migrasi, konfigurasi, dan dokumen root. **Build, test, dan runtime tidak dijalankan**; setiap status di bawah berasal dari pembacaan kode, bukan dari uji perilaku.
 
 ## Daftar Berkas
 
@@ -13,13 +13,13 @@ Dokumen ini adalah titik masuk analisis sistem Edutren berdasarkan **kondisi kod
 | 4 | [04-roles-permissions-api.md](./04-roles-permissions-api.md) | Role & permission matrix, API dan integrasi |
 | 5 | [05-gap-and-recommendations.md](./05-gap-and-recommendations.md) | Gap analysis, issue, rekomendasi, prioritas, klarifikasi |
 | 6 | [06-business-rule-conformance.md](./06-business-rule-conformance.md) | Kesesuaian 45 aturan bisnis (BR) terhadap kode |
-| 7 | [07-endpoint-inventory.md](./07-endpoint-inventory.md) | Inventaris 303 pasangan endpoint-method (dihasilkan dari kode) |
+| 7 | [07-endpoint-inventory.md](./07-endpoint-inventory.md) | Inventaris pasangan endpoint-method (dihasilkan dari kode; 416 pada 2026-12-19) |
 | 8 | [08-modular-platform-blueprint.md](./08-modular-platform-blueprint.md) | Blueprint platform modul: pasang/copot, jenis lembaga, dependensi, grup, domain, SSO, berbagi data yayasan, mobile dinamis |
 | 9 | [09-module-manifest-spec.md](./09-module-manifest-spec.md) | Standar format modul (manifest, paket, konvensi) + [specs/](./specs/) skema dan contoh tervalidasi |
 | 10 | [10-database-modularity-plan.md](./10-database-modularity-plan.md) | Rencana database agar modul dapat dilepas-pasang (45 FK lintas modul, kernel orang, skema per modul, migrasi bertahap) |
 | 11 | [11-module-runtime-analysis.md](./11-module-runtime-analysis.md) | Analisis runtime modul: biner vs container vs orkestrator, rekomendasi Runner, tingkat kepercayaan, keamanan sidecar |
-| T | [TASKS.md](./TASKS.md) | Daftar tugas perbaikan dan pengembangan dengan kriteria penerimaan |
-| W | [SYSTEM_WORKFLOW.drawio](./SYSTEM_WORKFLOW.drawio) | Diagram Draw.io (17 halaman): halaman 1–10 kondisi aktual dan temuan; halaman 11–15 platform modul (arsitektur target, siklus pasang/copot, domain+SSO, berbagi data, mobile dinamis); halaman 16–17 runtime modul (Runner, topologi, hardening sidecar) |
+| T | [TASKS.md](../implementation-plan/TASKS.md) | Daftar tugas perbaikan dan pengembangan dengan kriteria penerimaan |
+| W | `SYSTEM_WORKFLOW.drawio` | Dihapus 2026-12-19 bersama rencana lama; isinya tidak lagi berlaku. Sumber diagram terkini: `04-architecture/system-architecture.md` |
 
 Konvensi status yang dipakai di seluruh dokumen:
 
@@ -35,26 +35,49 @@ Pemisahan jenis informasi: **[F]** = fakta dari kode (ada path/baris), **[A]** =
 
 ## 1. Executive Summary
 
-Edutren adalah **modular monolith** berbasis Rust (Axum + sqlx + PostgreSQL 17) dengan frontend SvelteKit 5, aplikasi mobile Expo, dan dokumentasi Fumadocs. Backend berisi 34 `ModuleCode` (katalog produk) yang diimplementasikan sebagai 33 crate `mod-*`, ditambah dua crate inti (`edutren-core`, `edutren-shared`) dan binary server.
+Edutren adalah **modular monolith** berbasis Rust (Axum 0.8 + sqlx 0.8 + PostgreSQL 17), dengan web SvelteKit 5,
+aplikasi mobile Expo, dan dokumentasi Fumadocs di repo terpisah. Satu instalasi melayani satu ruang kerja (K-67):
+satu Yayasan beserta lembaga di bawahnya, atau satu lembaga mandiri.
 
-### Maksud aplikasi
+Dokumen ini diverifikasi ulang pada 2026-12-19. Angka di bawah diambil dari alat audit dan basis data dev, bukan
+dari ingatan. Analisis per 2026-12-09 telah dikoreksi: sebagian temuannya sudah ditutup, dan sebagian lain
+diganti oleh temuan baru.
 
-Edutren dirancang agar yayasan atau lembaga pendidikan Indonesia memperoleh **satu identitas, satu aliran persetujuan, dan satu buku besar** untuk SDM, keuangan (SPP, kantin/koperasi, dompet cashless, klaim, gaji), dan akademik empat rumpun (formal, pesantren, non-formal, perguruan tinggi). Modul dapat dinyalakan sesuai kebutuhan dan dijual bertingkat (web gratis, mobile berbayar, white-label). Aplikasi berhasil bila (1) siapa boleh melakukan apa ditegakkan di server, (2) data satu lembaga tidak bocor ke lembaga lain, dan (3) keputusan membawa akibat. Lihat [06-business-rule-conformance.md](./06-business-rule-conformance.md): dari 45 aturan bisnis, **15 terpenuhi, 20 sebagian, 10 belum**.
+### Kondisi aktual (terverifikasi)
 
-### Kondisi aktual (terverifikasi dari kode)
+1. **Otorisasi tulis [F]**: 221 endpoint tulis ber-guard izin dan teraudit (`check_endpoint_guards.py`, baseline 221).
+   Endpoint baca terautentikasi: 189, semuanya ber-guard. Empat endpoint tulis masih menerima token tanpa
+   pembatasan scope: `/invoicing/{id}/gateway-charge`, `/invoicing/parent-invoices`,
+   `/invoicing/parent-invoices/{id}/pay`, dan `/letters/` (F1.02).
+2. **Isolasi tenant [F]**: 211 dari 211 tabel modul memakai `FORCE ROW LEVEL SECURITY`; 30 dari 66 tabel inti
+   juga. Peran `edutren_app` tanpa `BYPASSRLS`. Peran `edutren` yang dipakai URL dev dan uji **memiliki**
+   `BYPASSRLS`, sehingga uji tenant biasa tidak menegakkan RLS (dicatat di
+   [database-design.md](../04-architecture/database-design.md)). Hutang baca tanpa predikat tenant: 112 temuan
+   (`scope_debt.json`, F1.03). Empat tabel ber-scope tanpa RLS (F1.04).
+3. **Cakupan modul [F]**: 36 kode modul (`ModuleCode`), 35 crate `mod-*`, 36 skema `m_<modul>` dengan 211 tabel.
+   Indeks OpenAPI modul: 286 path (`module_openapi_paths.json`). Inventaris: 416 pasangan metode-path termasuk
+   endpoint inti dan publik (`inventory.py`).
+4. **Keterkaitan antar-modul [F]**: 373 FK total; 91 ke tabel inti; 85 FK lintas modul (`fkscan.py`). Pemisahan
+   keterkaitan lintas modul adalah tugas F3.01. Lint modularitas tidak menemukan pelanggaran baru (`db_lint.py`).
+5. **Penyimpanan berkas [F]**: belum ada penyimpanan berkas terpusat di backend. `file_key` di
+   `core_person_documents` dan `repo_item_files` hanya kunci teks; `mod_sign_documents.pdf_bytes` menyimpan PDF di
+   basis data. Target: NFR-SEC-04 (F1.06).
+6. **Runtime modul [F]**: empat penempatan `EMBEDDED`, `PROCESS`, `CONTAINER`, `REMOTE` (`module_placement.rs`).
+   Driver `CONTAINER` dan node `REMOTE` belum teruji end-to-end (F3.07, F3.10). Agen lokal `edutren-agent`
+   memiliki 7 operasi tetap.
+7. **Sidecar [F]**: empat crate di `backend/services/` (`pos-hardware-bridge`, `cbt-lan-node`,
+   `face-recognition`, `neofeeder-bridge`) berisi logika library tanpa binary.
+8. **Model produk K-67 [F]**: `governance_mode` hanya `MANAGED` atau `STANDALONE`. Tabel
+   `core_workspace_entitlements` dan `core_foundation_institution_links` sudah dihapus (migrasi `20261210000093`).
+   Aplikasi mobile resmi tidak diperiksa langganannya; white-label dijaga oleh `BRAND_TENANT_MISMATCH`.
+9. **Gerbang uji [F]**: `cargo test --workspace` hijau tiga kali berturut-turut, 497 uji (F0.11). Basis data uji
+   terpisah: `edutren_test`.
+10. **Keputusan terbuka**: kuantitas stok bukan pecahan (`INTEGER`/`BIGINT`). Tidak ada kebutuhan bisnis yang
+    mensyaratkannya; keputusan pemilik diperlukan sebelum tipe diubah.
 
-1. **Fondasi data kuat [F]**: 36 file migrasi, 146 nama tabel, RLS aktif di 129 tabel, constraint dan trigger yang menegakkan aturan penting (jurnal append-only, dokumen tersegel, audit append-only, rombel induk unik, bentrok jadwal `EXCLUDE gist`, NIK unik, stok tidak negatif).
-2. **Cakupan backend luas [F]**: 194 deklarasi `.route(` = **303 pasangan endpoint-method** (179 tulis) pada 33 crate; kedalaman tidak merata. Terdalam: `mod-academic` (2.132 baris), `mod-higher-ed`, `mod-qa`; modul terbaik kualitasnya: `mod-wallet`. Tertipis: `mod-pos`, `mod-attendance`.
-3. **UI web terbatas [F]**: 14 route SvelteKit; halaman generik `/modules/[code]` mendukung **18 modul**; 16 modul belum punya UI. Mobile: 9 layar.
-4. **Otorisasi lemah (C-01) [F]**: hanya **10 dari 179** endpoint tulis modul yang ber-guard peran saat audit. Endpoint yang memindahkan uang (`invoicing/pay`, `expenses/pay`, `wallet/auto-debit`, `accounting/*`, `payroll/*`) tidak ber-guard. Konteks wali/siswa tidak diblokir di luar `require_roles`. **Status WP-1.2 (2026-12-09): 178/179 sudah memakai `require_permission`; audit tetap 6/179 (WP-2.4).**
-5. **Isolasi tenant mengandalkan filter aplikasi (C-04) [F]**: RLS ada, tetapi aplikasi terhubung sebagai pemilik/superuser tanpa `FORCE ROW LEVEL SECURITY`, sehingga RLS tidak efektif; 4 endpoint tidak memeriksa scope sama sekali.
-6. **Persetujuan tidak menghasilkan akibat (C-03) [F]**: outbox ditulis tanpa konsumen; request tanpa kategori dapat disetujui siapa pun termasuk pengaju; SK pegawai `MANAGED` tidak pernah terbit; reimburse payroll selalu 0.
-7. **Integritas pembayaran dan ujian (C-05, C-06) [F]**: pembayaran tagihan rentan lost-update dan tidak punya riwayat; CBT mengirim kunci jawaban ke siapa pun dan menerima skor dari klien; E-Vote menerima identitas pemilih dari body.
-8. **Rahasia tidak diabaikan Git (C-02) [F]**: `.gitignore` root kosong; `backend/.env` dan `infra/.env` berisi JWT secret dan kredensial DB.
-9. **Event, notifikasi, job belum ada [F]**: tidak ada worker outbox, pengirim notifikasi, scheduler, maupun gateway pembayaran.
-10. **Audit hampir tidak dipakai [F]**: 9 pemanggilan `AuditRecorder::record`; 6 dari 179 endpoint tulis tercatat.
-
-Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar adalah **menegakkan otorisasi, isolasi tenant, dan penyelesaian approval di lapisan aplikasi**, lalu pembayaran dan integritas akademik. Daftar kerja terperinci ada di [TASKS.md](./TASKS.md).
+Kesimpulan: fondasi data dan otorisasi tulis sudah jauh lebih kuat daripada analisis 2026-12-09. Pekerjaan terbesar
+yang tersisa adalah penegakan scope dan RLS untuk sisa endpoint dan tabel (F1), pemisahan lintas modul (F3), dan
+kelengkapan fungsional tiap modul (F4). Daftar kerja terperinci ada di [TASKS.md](../implementation-plan/TASKS.md).
 
 ---
 
@@ -65,7 +88,7 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 | Nama produk | Edutren: platform ERP modular + manajemen lembaga pendidikan (`README.md`, `GLOSARIUM.md`) |
 | Pengguna target | Yayasan dan lembaga pendidikan (formal, pesantren, non-formal/kursus, perguruan tinggi) |
 | Model bisnis | Web gratis (SvelteKit); mobile berbayar (Expo); white-label mobile sebagai add-on (`docs/00 REFERENCE/05`, `docs/README.md`) |
-| Mode organisasi | `STANDALONE`, `MANAGED`, `AFFILIATED` (`GLOSARIUM.md` §1; `core_foundations`, `core_institutions`, `core_foundation_institution_links`) |
+| Mode organisasi | `STANDALONE`, `MANAGED` (K-67; `core_foundations`, `core_institutions`). Mode `AFFILIATED` dan tabel tautan sudah dicabut; CHECK lama di `core_institutions` masih memuat nilainya (lihat `database-design.md`) |
 | Mode deployment | **Target resmi: Linux Ubuntu/Debian** (D-11). Self-hosted satu server: `edutren-server install` (systemd + PostgreSQL native via apt). SaaS: `docker-compose.saas.yml` (dua instance API di balik LB eksternal). Compose self-hosted dan `infra/install.ps1` (Windows + Podman, bundel offline `dist/edutren-installer.zip`) = alat pengembangan/demo, bukan target dukungan |
 | Status repo | Folder belum menjadi git repository (`GUIDELINE.md` §2). Analisis ini tidak memiliki riwayat perubahan. |
 
@@ -93,7 +116,6 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 |---|---|
 | Monorepo | Bun workspace + Turborepo (`frontend/package.json`, `packageManager: bun@1.4.5`) |
 | `apps/web` | SvelteKit (`@sveltejs/kit ^3.5.2`), Svelte `^5.60.2`, Vite `^8.4.2`, Tailwind `^4.3.5`, adapter-node |
-| `apps/fumadocs` | Dokumentasi: TanStack Start + Fumadocs (SPA statis), output di `.output/` |
 | `apps/mobile` | Expo / React Native, `bun.lock` sendiri, `eas.json`, `lib/push.ts` (push), `lib/api.ts`, 9 layar |
 | `packages/api-client` | Klien HTTP ke `/api/v1` (432 baris `index.ts`) |
 | `packages/schemas` | Skema Zod (83 baris) |
@@ -124,13 +146,13 @@ Kesimpulan: fondasi data sudah dekat dengan maksud produk; pekerjaan terbesar ad
 
 ## 4. Existing Architecture
 
-Diagram tingkat tinggi ada di halaman **High-Level System Architecture** pada `SYSTEM_WORKFLOW.drawio`.
+Diagram arsitektur yang diverifikasi ke kode ada di [system-architecture.md](../04-architecture/system-architecture.md). Berkas `SYSTEM_WORKFLOW.drawio` dihapus 2026-12-19 bersama rencana lama dan tidak dipakai lagi.
 
 ### 4.1 Pola arsitektur [F]
 
 1. **Modular monolith + sidecar modul.** `edutren-server` memasang router inti (`/api/v1/auth`, `/api/v1/org`, `/api/v1/apps`, `/api/v1/domains`, dll.) dan router modul (`embedded_module_routes`, `bins/edutren-server/src/main.rs:176+`). `module-host` dapat menjalankan binary modul sebagai sidecar dengan port offset (`edutren-shared::service_port_offset`).
 2. **Registry modul.** `ModuleRegistry` (`edutren-core/src/registry.rs`) menyimpan status aktif per scope di `core_workspace_modules`, dengan cache 60 detik. `install_module` memasang dependensi transitif (BR-MOD-01), `disable_module` memblokir bila ada dependent aktif (BR-MOD-02), dan dependensi juga dipakai di `module_guard`.
-3. **Guard berlapis.** Urutan middleware pada router modul: `AuthContext` (JWT) → `idempotency_guard` (hanya router transaksi) → `module_guard` (entitlement + dependensi) → handler. Lihat `module_route` di `main.rs:38`.
+3. **Guard berlapis.** Urutan middleware pada router modul: `AuthContext` (JWT) → `idempotency_guard` (hanya router transaksi) → `module_guard` (modul aktif pada ruang kerja, peran staf) → handler. Lihat `module_route` di `main.rs:38`.
 4. **Tenancy via scope.** Data modul memakai pasangan `(scope_type, scope_id)` dengan `scope_type ∈ {FOUNDATION, INSTITUTION}`. RLS memakai `edutren_scope_allowed(scope_type, scope_id)` (`migrations/20261206000040_rls_modules.sql`).
 5. **Shared engines** (`edutren-shared`): `SequenceNumberEngine` (`core_sequences`), `DocumentPdfQrEngine` (`pdf_qr.rs`), `TabularStreamEngine` (`tabular.rs`, dipakai impor siswa), `ApprovalBridge` (`approval.rs`), `AuditRecorder` (`audit.rs`), `money.rs`, `error.rs` (`AppError`).
 6. **Lintas modul** lewat trait/hook dan shared engine, bukan impor langsung antar crate `mod-*` (sesuai GUIDELINE §3.1). Pemeriksaan impor antar-crate belum dilakukan dalam analisis ini (**Perlu Klarifikasi**).
@@ -143,7 +165,7 @@ Client (web/mobile)
   → Axum router
       → AuthContext (JWT, konteks aktif: scope + role)
       → idempotency_guard (jika router transaksi & header Idempotency-Key)
-      → module_guard (entitlement, prasyarat, install dependensi)  [modul]
+      → module_guard (modul aktif pada ruang kerja, peran staf)  [modul]
       → handler (crate mod-*)
           → begin_tenant_tx → SQL (RLS aktif)
           → AuditRecorder / ApprovalBridge / outbox (bila relevan)
@@ -175,7 +197,6 @@ edutren/
 │   └── docs/openapi.rs            README + generator dokumen OpenAPI
 ├── frontend/
 │   ├── apps/web/                  SvelteKit (14 route, ±2.900 baris Svelte/TS)
-│   ├── apps/fumadocs/             dokumentasi
 │   ├── apps/mobile/               Expo (9 layar, 781 baris lib+app)
 │   └── packages/{api-client,schemas,i18n-terms,ui,config}
 ├── infra/                         compose, Dockerfile, installer, loadtest
@@ -402,60 +423,71 @@ Lihat [04-roles-permissions-api.md](./04-roles-permissions-api.md) bagian 3–4.
 
 ## 16. Gap Analysis
 
-Rincian lengkap di [05-gap-and-recommendations.md](./05-gap-and-recommendations.md); matriks aturan bisnis di [06-business-rule-conformance.md](./06-business-rule-conformance.md); inventaris endpoint di [07-endpoint-inventory.md](./07-endpoint-inventory.md). Temuan utama:
+Status per 2026-12-19 (revisi 3 `05`). Rincian bukti di [05-gap-and-recommendations.md](./05-gap-and-recommendations.md); matriks aturan bisnis di [06-business-rule-conformance.md](./06-business-rule-conformance.md); inventaris endpoint di [07-endpoint-inventory.md](./07-endpoint-inventory.md). Tugas penutup memakai F-ID dari [TASKS.md](../implementation-plan/TASKS.md).
 
-| ID | Prioritas | Temuan | Tugas |
-|---|---|---|---|
-| C-01 | Critical | 169 dari 179 endpoint tulis modul tanpa guard peran (termasuk pembayaran dan jurnal) | T-010…T-016 |
-| C-02 | Critical | Rahasia (`.env`) tidak diabaikan Git | T-001 |
-| C-03 | Critical | Persetujuan tanpa akibat: outbox tanpa konsumen, request tanpa kategori dapat disetujui sendiri, SK dan klaim tidak tuntas | T-030…T-035 |
-| C-04 | Critical | RLS tidak efektif (koneksi pemilik/superuser, tanpa FORCE); 4 endpoint tanpa scope | T-020…T-023 |
-| C-05 | Critical | CBT: kunci jawaban terbuka, skor dari klien; E-Vote: identitas pemilih dari body | T-050, T-051 |
-| C-06 | Critical | Pembayaran SPP: lost update, tanpa riwayat, auto-debit tanpa mandat — **diperbaiki WP-2.2** | T-040…T-043 |
-| H-01 | High | Sesi: cookie dapat dibaca JS, fallback `localStorage`, tanpa revokasi | T-060, T-061 |
-| H-02 | High | Tidak ada notification service | T-081 |
-| H-03 | High | Tidak ada scheduler | T-080, T-082 |
-| H-04 | High | `module_guard` memasang dependensi pada request | T-122 |
-| H-05 | High | Gateway VA/QRIS belum ada | T-045 |
-| H-08 | High | Tanpa rate limit/lockout (login, PIN) | T-062 |
-| H-09 | High | Audit minim; IP dari `X-Forwarded-For` dapat dipalsukan | T-063, T-070 |
-| H-10 | High | BK: tanpa guard dan `share_with_guardian` tidak ditegakkan | T-052 |
-| H-11 | High | Payroll: input manual, tanpa posting, reimburse 0 | T-033, T-090, T-091 |
-| H-12 | High | Tanpa pengikatan user ↔ orang | T-016 |
-| H-13 | High | Harga POS dari klien, tanpa jurnal dan void | T-046 |
-| U-03 | High | 16 dari 34 modul tanpa UI web | T-110, T-111 |
-| M-xx | Medium | Lihat 05 §4.3 (denda `f64` di DTO, cache multi-instance, keyset, dokumentasi, binary modul tanpa tanda tangan, Swagger publik, dll.) | T-100…T-126 |
-| L-xx | Low | Lihat 05 §4.4 | — |
+| ID | Prioritas | Status | Temuan ringkas | Tugas |
+|---|---|---|---|---|
+| C-01 | Critical | Tertutup | 221 dari 221 endpoint tulis ber-guard dan teraudit | — |
+| C-02 | Critical | Tertutup | `.env` diabaikan Git | — |
+| C-03 | Critical | Sebagian | Self-approval ditolak; permintaan tanpa kategori belum diperiksa peran; cakupan konsumen outbox belum diverifikasi | F4.08 |
+| C-04 | Critical | Sebagian | RLS `FORCE` pada tabel modul; 112 hutang baca tanpa predikat; peran `edutren` `BYPASSRLS` | F1.03, F1.04 |
+| C-05 | Critical | Sebagian | Kunci jawaban dan skor sudah tertutup; `start_attempt` masih menerima `student_id` dari body | F4.03 |
+| C-06 | Critical | Sebagian | Lost-update tertutup (`FOR UPDATE`); riwayat pembayaran belum diverifikasi | F4.07 |
+| H-01 | High | Tertutup | Token di cookie HttpOnly lewat proksi SvelteKit | — |
+| H-02 | High | Sebagian | Notifikasi ada di gateway; kanal email, push, WhatsApp belum diverifikasi | F4.12 |
+| H-03 | High | Sebagian | Runner scheduler ada; cakupan job belum diverifikasi | F4.12 |
+| H-04 | High | Tertutup | `module_guard` tidak memasang modul saat request | — |
+| H-05 | High | Terbuka | Gateway VA/QRIS dan webhook belum ada | F4.07 |
+| H-08 | High | Sebagian | Lockout login ada; rate limit PIN belum ditemukan | F1.07 |
+| H-09 | High | Tertutup (pemanggilan), Sebagian (IP) | 79 pemanggilan audit; IP `X-Forwarded-For` hanya dari proxy tepercaya | F1.10 |
+| H-10 | High | Belum diverifikasi | Guard BK dan `share_with_guardian` | F1.06 |
+| H-11 | High | Belum diverifikasi | Payroll: komponen slip dan posting periode | F4.06 |
+| H-12 | High | Sebagian | Ikatan user ↔ orang ada di `core_persons`; `student_id`/`employee_id` dari body masih ada di beberapa handler | F1.02, F2.05 |
+| H-13 | High | Belum diverifikasi | Harga POS dan jurnal penjualan/void | F4.07 |
+| H-14 | High | Tertutup | Sidecar `env_clear()` | — |
+| H-15 | High | Sebagian | Soket Unix didukung; TCP loopback masih dibuka | F3.05 |
+| H-16 | High | Belum diverifikasi | Supervisor sidecar (restart, backoff, log) | F3.06 |
+| H-17 | High | Terbuka | Satu kredensial DB untuk semua modul | F3.05 |
+| H-18 | High | Sebagian | Pengerasan systemd ada; unit terpasang belum diperiksa | F6.01 |
+| H-19 | High | Terbuka | Perubahan modul masih memerlukan restart gateway | F3.06 |
+| U-03 | High | Terbuka | 16 dari 34 modul belum punya UI web (angka lama; dihitung ulang di F5.03) | F5.03 |
+| M-03 | Medium | Sebagian | Cache TTL 60 detik ada; profil `lite`/`scale` tidak ada (K-14) | F6.06 |
+| M-04 | Medium | Terbuka | 71 daftar memakai `LIMIT 200` tanpa keyset | F4.01 |
+| M-06 | Medium | Belum diverifikasi | `unwrap`/`expect` di kode produksi | F7.02 |
+| M-09 | Medium | Terbuka | Binary modul belum ditandatangani (paket `.pmod` memakai Ed25519, K-26) | F3.08 |
+| M-10 | Medium | Belum diverifikasi | Swagger UI publik | F1.05 |
+| M-11 | Medium | Terbuka | Sign: satu penanda tangan; PDF di `BYTEA` | F1.06 |
+| M-16 | Medium | Belum diverifikasi | `fine_amount` memakai `f64` di Rust | — |
+| A-01 | Medium | Belum diverifikasi | `ModuleCode::Academic` digerbang dua pohon route | F4.02 |
+| DM-02 | Medium | Belum diverifikasi | `mod_students.grade` teks bebas | F4.04 |
+| U-01…U-04 | Medium | Belum diverifikasi | Form dengan UUID manual | F5.03 |
+| U-07 | Low | Belum diverifikasi | Mobile hanya 9 layar | F5.04 |
+
+Temuan yang sudah tertutup (P-01 CI, DM-01 identitas orang, L-03 indeks dokumen, M-01 jumlah modul, M-05 `core_tenants`) tidak lagi memerlukan tugas.
+
+Fitur yang belum tersedia: PPDB hibrida (F4.04, belum diverifikasi), gateway VA/QRIS (F4.07), mandat auto-debit (F4.07), verifikasi QR kartu publik (belum ada tugas), absensi wajah (F3.05), portal wali dan siswa (F5.03).
 
 ---
 
 ## 17. Improvement Recommendations
 
-Urutan rekomendasi (alasan pada 05 §4 dan tugas pada TASKS.md):
+Urutan mengikuti dependensi di [PROGRESS.md](../implementation-plan/PROGRESS.md) (fase F0–F7). Fase aktif saat ini: F0.
 
-1. **Dasar aman (S0)**: `.gitignore` dan rotasi secret, baseline build/test (T-000, T-001).
-2. **Otorisasi dan isolasi tenant (S1)**: permission per aksi, blokir konteks wali/siswa pada endpoint staf, role DB non-owner + `FORCE RLS`, scope pada semua query, dan uji otomatis lintas role dan lintas tenant (T-010…T-023).
-3. **Uang dan persetujuan (S2)**: worker outbox, penyelesaian approval per modul, wajib kategori dan larangan self-approval, pembayaran tagihan atomik beserta riwayat dan mandat auto-debit (T-030…T-043).
-4. **Integritas akademik dan privasi (S3)**: CBT, E-Vote, BK (T-050…T-052).
-5. **Sesi, audit, notifikasi (S4)**: cookie `HttpOnly`, rate limit, audit lengkap, scheduler dan notifikasi (T-060…T-082).
-6. **Kelengkapan (S5)**: payroll, gateway, POS, UI modul prioritas (T-044…T-046, T-090…T-113).
-7. **Arsitektur dan operasional (S6)**: CI, dokumentasi, pemisahan modul, tanda tangan binary (T-120…T-126).
+1. **F0 — Pembersihan dan fondasi**: dokumen ditulis ulang dari kode, gerbang uji, baseline.
+2. **F1 — Keamanan dan isolasi**: scope token (F1.02), RLS efektif dan peran non-owner (F1.03–F1.04), audit IP (F1.10), lockout dan rate limit (F1.07), berkas privat (F1.06).
+3. **F2 — Organisasi dan identitas**: ikatan user ↔ orang (F2.05), impor arsip lembaga mandiri ke Yayasan (F2.11).
+4. **F3 — Runtime modul**: soket sidecar, role DB per modul, supervisor, tanda tangan binary (F3.05–F3.08).
+5. **F4 — Modul inti dan kelengkapan**: persetujuan (F4.08), CBT (F4.03), keuangan dan pembayaran (F4.07), payroll (F4.06), notifikasi dan scheduler (F4.12).
+6. **F5 — Antarmuka**: UI modul tanpa layar dan mobile (F5.03–F5.04).
+7. **F6–F7 — Operasional dan kualitas**: unit systemd, cache dan profil, `unwrap`/`expect`, uji akhir.
+
+Angka pasti dan urutan sprint lama (S0–S6, T-xxx) tidak lagi dipakai.
 
 ---
 
 ## 18. Implementation Priority
 
-| Sprint | Isi | Alasan |
-|---|---|---|
-| S0 | T-000…T-003 | Baseline dan higienis; tidak ada kerja lain tanpa baseline build |
-| S1 | T-010…T-016, T-020…T-023 | Menutup C-01 dan C-04; syarat sebelum data nyata diisi |
-| S2 | T-030…T-035, T-040…T-043 | Menutup C-03 dan C-06; kebenaran uang dan persetujuan |
-| S3 | T-050…T-053 | Menutup C-05 dan H-10 |
-| S4 | T-060…T-063, T-070, T-080…T-082 | H-01, H-02, H-03, H-08, H-09 |
-| S5 | T-044…T-046, T-090…T-092, T-100…T-105, T-110…T-113 | Kelengkapan fitur dan UI |
-| S6 | T-120…T-126 | Maintainability |
-
-Rincian tugas, ukuran, dependensi, dan kriteria penerimaan: [TASKS.md](./TASKS.md).
+Prioritas mengikuti fase dan dependensi di `PROGRESS.md`, bukan sprint lama. Setiap tugas memiliki kriteria penerimaan di [TASKS.md](../implementation-plan/TASKS.md).
 
 ---
 
@@ -463,22 +495,22 @@ Rincian tugas, ukuran, dependensi, dan kriteria penerimaan: [TASKS.md](./TASKS.m
 
 **Asumsi dan batasan**:
 
-- A-1: Seluruh angka berasal dari pembacaan dan pencarian kode (parser route, grep, pembacaan handler). Build, test, dan runtime tidak dijalankan.
-- A-2: Deteksi guard pada `07-endpoint-inventory.md` membaca teks handler dan fungsi pembantu lokal satu tingkat; guard yang dipanggil lewat middleware atau modul lain tidak terdeteksi. Handler uang dan sensitif (`invoicing`, `wallet`, `expenses`, `approvals`, `time_off`, `cbt`, `counseling`) dibaca penuh untuk memastikannya.
-- A-3: Efektivitas RLS disimpulkan dari konfigurasi koneksi (pengguna bootstrap/pemilik, tanpa FORCE) dan pola akses (`&state.pool` tanpa konteks tenant); belum diuji dengan query nyata (T-020, T-023).
-- A-4: Modul tipis (`mod-pos`, `mod-attendance`) tetap mengandung logika bisnis yang benar pada bagian yang ada; kedalaman tidak diukur dari jumlah baris semata.
+- A-1: Angka berasal dari alat audit dan pembacaan kode (`inventory.py`, `check_endpoint_guards.py`, `scope_lint.py`, `fkscan.py`, `db_lint.py`). Build dan uji dijalankan lewat gerbang F0.11.
+- A-2: Deteksi guard oleh alat membaca handler dan fungsi pembantu lokal satu tingkat; guard lewat middleware atau modul lain dapat tidak terdeteksi.
+- A-3: Efektivitas RLS diuji terhadap peran `edutren_app` (uji `cross_tenant.rs`). Peran `edutren` memiliki `BYPASSRLS` dan tidak dipakai sebagai bukti.
+- A-4: Modul tipis (`mod-pos`, `mod-attendance`) tetap berisi logika bisnis yang ada; kedalaman tidak diukur dari jumlah baris.
 
-**Perlu Klarifikasi**: daftar terkini ada di [05-gap-and-recommendations.md](./05-gap-and-recommendations.md) bagian 7 dan di akhir [TASKS.md](./TASKS.md). Yang paling berpengaruh:
+**Pertanyaan terbuka** (daftar lengkap di 05 §6):
 
-1. Apakah `.env` pernah dibagikan di luar mesin ini? (urgensi rotasi secret)
-2. Apakah `ModuleCode::Academic` sengaja digerbangi dua pohon route (`/academic`, `/higher_ed`)?
-3. Penyedia gateway VA/QRIS.
-4. Hasil `cargo test --workspace` dan build frontend saat ini (T-000).
-5. Representasi denda perpustakaan, tarif BPJS/PPh21, dan pemilik profil `core_persons` pada institusi `MANAGED`.
+1. Apakah `.env` pernah dibagikan di luar mesin ini? (K-01)
+2. Apakah `ModuleCode::Academic` sengaja mencakup sekolah dan PT? (K-06)
+3. Penyedia gateway VA/QRIS. (K-10)
+4. Representasi denda: integer minor atau `NUMERIC`? (K-20)
+5. Tarif BPJS/PPh21 dan sumbernya. (K-21)
 
 ---
 
 ## Catatan Verifikasi Dokumen Ini
 
-- Revisi 2 (2026-12-09) menggantikan beberapa klaim revisi 1 setelah pemeriksaan lebih dalam; daftar koreksi ada di 05 §5.
-- Diagram Draw.io: halaman *Actual* menggambarkan kondisi kode, halaman *Recommended* rancangan; keduanya dibedakan dengan warna dan garis.
+- Revisi 3 (2026-12-19) mengganti angka dan status bagian 1, 16–19 dengan hasil pemeriksaan kode dan F-ID. Revisi 2 (2026-12-09) memakai T-xxx lama yang sudah dihapus.
+- Berkas Draw.io `SYSTEM_WORKFLOW.drawio` dihapus 2026-12-19 (rencana lama). Tidak ada diagram Draw.io yang berlaku saat ini.

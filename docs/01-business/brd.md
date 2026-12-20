@@ -26,14 +26,14 @@ Edutren adalah **Platform ERP & Manajemen Pendidikan Modular (ala Odoo)** yang d
 
 Sasaran utama bisnis Edutren meliputi:
 1. **Arsitektur Pilih-Sesuai-Kebutuhan (*Modular Apps*):** Setiap Yayasan atau Lembaga dapat memulai dari 1-2 modul yang paling dibutuhkan hari ini, lalu mengaktifkan modul lainnya kapan saja seiring pertumbuhan organisasi, di mana setiap modul yang dipasang langsung saling terhubung tanpa integrasi manual.
-2. **Fleksibilitas Organisasi Yayasan & Lembaga:** Mendukung penuh Lembaga Mandiri (`STANDALONE`), Lembaga Terkelola Yayasan (`MANAGED`), serta Lembaga Otonom Berjejaring (`AFFILIATED`).
-3. **Model Monetisasi Berjenjang yang Rendah Hambatan Masuk:** Menggratiskan antarmuka **Desktop Web Browser** untuk skema *One-App-Free* / modul dasar guna mendorong adopsi masif, kemudian memonetisasi penambahan multi-modul ERP di Cloud, langganan **Aplikasi Mobile Native (Android & iOS)**, serta layanan **Custom Branding (White-Label) Mobile App** bagi Yayasan/Lembaga.
+2. **Fleksibilitas Organisasi Yayasan & Lembaga:** Mendukung penuh Lembaga Mandiri (`STANDALONE`), Lembaga Terkelola Yayasan (`MANAGED`), dan Lembaga Mandiri (`STANDALONE`) pada instalasi tersendiri. Mode `AFFILIATED` tidak ada (K-67).
+3. **Bebas Dipakai (K-67):** Semua modul, antarmuka web, dan aplikasi mobile resmi gratis untuk mendorong adopsi; pendapatan hanya dari layanan **Custom Branding (White-Label) Mobile App** bagi Yayasan/Lembaga.
 
 ---
 
 ## 3. Katalog Ekosistem Modul Edutren (Modular App Suite)
 
-Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri; kode aktual memiliki 34 kode modul dalam 33 crate `mod-*` (lihat [`docs/system-analysis/01-module-catalog.md`](../system-analysis/01-module-catalog.md)).
+Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri; kode aktual memiliki 37 kode modul dalam 36 crate `mod-*` (lihat [`docs/system-analysis/01-module-catalog.md`](../system-analysis/01-module-catalog.md)).
 
 ### A. Rumpun Keuangan (*Finance*)
 1. **Invoicing:** Penagihan SPP/Syahriah/UKT/Kursus, faktur berulang otomatis, *Single Invoice* lintas unit Yayasan, dan integrasi Payment Gateway (VA/QRIS).
@@ -86,41 +86,34 @@ Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun apl
 Edutren mempertahankan pemisahan fleksibel antara **Yayasan (`Foundation`)** dan **Lembaga (`Institution`)**:
 - **Mandiri (`STANDALONE`):** Lembaga berdiri sendiri tanpa Yayasan; seluruh persetujuan (*Approvals*, SK *Employees*, dan *Accounting*) dikelola mandiri di dalam Lembaga.
 - **Terkelola (`MANAGED`):** Lembaga berada di bawah tata kelola Yayasan; pengangkatan GTK melalui persetujuan & SK Yayasan, mendukung *Single Invoice* lintas unit, pengajuan RAB, dan konsolidasi *Accounting* tingkat Yayasan.
-- **Afiliasi / Penghubung (`AFFILIATED`):** Lembaga otonom penuh secara keuangan dan kepegawaian, sementara Yayasan berfungsi sebagai penghubung jejaring antar-lembaga (rujukan profil induk NIK dan mutasi lanjut jenjang).
+
+**Satu instalasi = satu ruang kerja (K-67):** instalasi Yayasan memuat Yayasan dan lembaga di bawahnya (`MANAGED`), dan seluruh data terikat ke Yayasan; instalasi Lembaga memuat satu lembaga `STANDALONE`. Lembaga yang keluar dari Yayasan memakai ekspor arsip lalu impor ke instalasi mandiri baru.
 
 Setiap Lembaga juga memilih preset rumpun (**Formal**, **Kepesantrenan & Diniyah**, **Non-Formal/Kursus**, atau **Perguruan Tinggi/Ma'had Aly**) yang menyarankan bundel modul awal dan menyesuaikan kamus istilah antarmuka.
 
 ---
 
-## 5. Model Lisensi, Harga Modul, & Monetisasi Antarmuka (UI)
+## 5. Model Pemakaian & Lisensi (K-67)
 
-Edutren menerapkan struktur komersial **Mirip Odoo (Freemium Modular)** yang dipadukan dengan monetisasi platform antarmuka pengguna:
+Model pemakaian mengikuti keputusan pemilik **K-67** (`docs/implementation-plan/DECISIONS.md`): aplikasi bebas dipakai, semua modul gratis, dan satu-satunya layanan berbayar adalah aplikasi mobile bermerek sendiri.
 
 ```mermaid
 flowchart TB
-    subgraph WebUI["Antarmuka Desktop Web Browser: GRATIS"]
-        FreeTier["Paket Satu Modul / Dasar (One-App-Free) & Self-Hosted CE\nRp 0 untuk Akses Browser Web"]
-        MultiMod["Paket Multi-Modul Cloud ERP\nLangganan sesuai jumlah modul aktif & kuota di Cloud"]
+    subgraph Free["GRATIS"]
+        Web["Antarmuka Web (SvelteKit)\nSemua modul, tanpa batas jumlah modul"]
+        StdApp["Aplikasi Resmi Edutren Mobile (Android & iOS)"]
     end
-
-    subgraph MobileUI["Antarmuka Mobile Native (Android & iOS): BERBAYAR"]
-        StdApp["Aplikasi Resmi Edutren Mobile (Play Store & App Store)\nLangganan Akses Mobile untuk Guru/Staf, Siswa, & Wali"]
-        WhiteLabel["Add-on Custom Branding Mobile App (White-Label)\nBiaya Tambahan Setup + Pemeliharaan Aplikasi Beridentitas Yayasan/Lembaga"]
+    subgraph Paid["BERBAYAR"]
+        WhiteLabel["Custom Branding Mobile App (White-Label)\nNama, logo, dan publikasi toko atas nama Yayasan/Lembaga"]
     end
-
-    WebUI --> Core["Satu Backend API & Database Terpadu"]
-    MobileUI --> Core
+    Free --> Core["Satu instalasi = satu Yayasan atau satu Lembaga\n(biner systemd atau image Docker)"]
+    Paid --> Core
 ```
 
-### Ketentuan Komersial Utama:
-1. **Desktop Web Browser (Gratis Antarmuka):**
-   - Seluruh pengelolaan melalui peramban web tidak dikenakan biaya lisensi antarmuka.
-   - Mengikuti pola **One-App-Free / Freemium ala Odoo**: penggunaan 1 aplikasi mandiri di Cloud (misal hanya memakai *Invoicing* saja, *Website + Blog* saja, atau *E-Learning* saja) gratis selamanya dalam batas pemakaian wajar, begitu pula edisi komunitas *Self-Hosted*.
-   - Apabila organisasi di Cloud mengaktifkan kombinasi banyak modul ERP sekaligus (misal *Employees + Payroll + Accounting + Inventory + POS + Academic*), dikenakan biaya langganan bulanan/tahunan proporsional terhadap modul yang dipilih.
-2. **Aplikasi Mobile Android & iOS (Berbayar):**
-   - Akses menggunakan aplikasi mobile native resmi Edutren (dibangun dengan **React Native / Expo** untuk performa optimal kamera presensi GPS, notifikasi *push* instan, portal Wali Santri, pengajuan *Time Off*/*Expenses*, dan persetujuan *Approvals*/*Sign* di ponsel) merupakan fitur berbayar berlangganan.
-   - Lembaga yang belum berlangganan paket Mobile tetap dapat mengoperasikan sistem secara penuh melalui Desktop Web Browser.
-3. **Custom Branding Mobile App (Biaya Tambahan / Add-on White-Label):**
+### Ketentuan Pemakaian Utama:
+1. **Semua modul dan antarmuka web gratis**, tanpa kuota jumlah modul. Pembuatan Yayasan/Lembaga memerlukan token lisensi **gratis** dari `edutren-console`.
+2. **Aplikasi mobile resmi Android & iOS gratis** untuk semua ruang kerja.
+3. **Custom Branding Mobile App (Berbayar, White-Label):**
    - Yayasan atau Pondok Pesantren/Kampus dapat memesan aplikasi Android & iOS dengan **nama aplikasi, logo, ikon, warna tema, dan akun toko aplikasi milik institusi sendiri** (misal *"Al-Hikmah Mobile"* di Google Play Store dan Apple App Store) dengan biaya tambahan pembuatan dan pemeliharaan rilis berkala.
 
 ---
@@ -129,4 +122,4 @@ flowchart TB
 
 - **Adopsi Bertahap (*Land and Expand*):** Lembaga dapat mulai aktif dalam waktu singkat hanya dengan memasang 1-2 modul inti tanpa terbebani konfigurasi modul yang belum dibutuhkan.
 - **Integrasi Silang Otomatis Tanpa Input Ganda:** Penjualan di *POS* otomatis memotong stok *Inventory* dan mencatat jurnal di *Accounting*; pelamar di *Recruitment* otomatis menjadi *Employees*; cuti di *Time Off* dan klaim di *Expenses* otomatis masuk ke perhitungan *Payroll*.
-- **Konversi Nilai Tambah Mobile & White-Label:** Pengalaman aplikasi native Android/iOS bagi Wali Murid/Santri dan pengajar mendorong konversi dari pengguna Desktop Web gratis ke pelanggan berbayar serta pemesan aplikasi *Custom Branding*.
+- **Konversi ke White-Label:** Pengalaman aplikasi mobile resmi (gratis) bagi Wali Murid/Santri dan pengajar mendorong Yayasan/Lembaga memesan aplikasi *Custom Branding* atas nama sendiri.

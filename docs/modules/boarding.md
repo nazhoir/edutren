@@ -102,7 +102,7 @@ Semua **Belum**.
 | FM-04 Izin keluar | `POST /boarding/leave-permits` | Santri (ya), Keperluan (ya, ≤200), Keluar/Kembali (waktu; ya) | `BOARDING_PURPOSE_INVALID`, `BOARDING_RANGE_INVALID` | Ada (API) |
 | FM-05 Status izin | `POST /boarding/leave-permits/{id}/status` | Status (APPROVED/REJECTED/RETURNED) | `BOARDING_PERMIT_NOT_FOUND` | Ada (API) |
 | FM-06 Kesehatan | `POST /boarding/health-visits` | Santri (ya), Keluhan (ya, ≤200), Tindakan, Dirujuk | `BOARDING_COMPLAINT_INVALID` | Ada (API) |
-| FM-07 Presensi sholat | `POST /boarding/prayer` | Santri (picker; ya), Tanggal (ya), Waktu (SUBUH…ISYA; ya), Status (PRESENT/LATE/SICK/PERMIT/ABSENT), Catatan | `BOARDING_INVALID` | Ada (API) |
+| FM-07 Presensi sholat | `POST /api/v1/rows/boarding/pst_prayer_attendance` | Santri (picker; ya), Tanggal (ya), Waktu (SUBUH…ISYA; ya), Status (PRESENT/LATE/SICK/PERMIT/ABSENT), Catatan | `BOARDING_INVALID` | Ada (API) |
 
 ## 7. Tombol dan Aksi
 
@@ -115,8 +115,8 @@ Semua **Belum**.
 | A-05 | Izin: lihat/ajukan | login / `AcademicWrite` | `GET /boarding/leave-permits`, `POST /boarding/leave-permits` | Ada (API) |
 | A-06 | Setujui/Tolak/Tandai kembali | `AcademicWrite` | `POST /boarding/leave-permits/{id}/status` | Ada (API) |
 | A-07 | Kesehatan: lihat/catat | login / `AcademicWrite` | `GET /boarding/health-visits`, `POST /boarding/health-visits` | Ada (API) |
-| A-08 | Pindai QR izin | `AcademicWrite` | target `POST /boarding/leave-permits/scan` | Belum |
-| A-09 | Presensi sholat | login / `AcademicWrite` | `GET /boarding/prayer`, `POST /boarding/prayer` | API Ada |
+| A-08 | Pindai QR izin | `AcademicWrite` | target, belum ada di kode: `POST /boarding/leave-permits/scan` | Belum |
+| A-09 | Presensi sholat | login / `AcademicWrite` | `GET /boarding/prayer`; tulis lewat `POST /api/v1/rows/boarding/pst_prayer_attendance` | API Ada |
 | A-10 | Portal santri/wali | `PortalSelf` | `GET /portal/boarding/tahfidz`, `GET /portal/boarding/placements`, `GET /portal/boarding/leave-permits`, `GET /portal/boarding/visits`, `GET /portal/boarding/prayer` | API Ada |
 
 ## 8. Operasi Massal
@@ -199,26 +199,33 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/boarding/dormitories` | `list_dormitories` | staff | AcademicRead | — | daftar `DormitoryRow` | — | — |
+| GET | `/boarding/dormitories` | `list_dormitories` | staff | AcademicRead | KeysetQuery | halaman `DormitoryRow` | — | — |
 | POST | `/boarding/dormitories` | `create_dormitory` | staff | AcademicWrite | CreateDormitoryRequest | `DormitoryRow` | gateway | — |
-| GET | `/boarding/placements` | `list_placements` | staff | AcademicRead | — | daftar `PlacementRow` | — | — |
+| GET | `/boarding/placements` | `list_placements` | staff | AcademicRead | KeysetQuery | halaman `PlacementRow` | — | — |
 | POST | `/boarding/placements` | `create_placement` | staff | AcademicWrite | CreatePlacementRequest | `PlacementRow` | gateway | — |
 | POST | `/boarding/placements/{id}/checkout` | `checkout` | staff | AcademicWrite | path:Uuid | `PlacementRow` | gateway | — |
-| GET | `/boarding/tahfidz` | `list_tahfidz` | staff | AcademicRead | — | daftar `TahfidzRow` | — | — |
+| GET | `/boarding/tahfidz` | `list_tahfidz` | staff | AcademicRead | KeysetQuery | halaman `TahfidzRow` | — | — |
 | POST | `/boarding/tahfidz` | `create_tahfidz` | staff | AcademicWrite | CreateTahfidzRequest | `TahfidzRow` | gateway | — |
-| GET | `/boarding/prayer` | `list_prayer` | staff | AcademicRead | — | daftar `PrayerRow` | — | — |
-| GET | `/boarding/leave-permits` | `list_permits` | staff | AcademicRead | — | daftar `PermitRow` | — | — |
+| GET | `/boarding/prayer` | `list_prayer` | staff | AcademicRead | KeysetQuery | halaman `PrayerRow` | — | — |
+| GET | `/boarding/leave-permits` | `list_permits` | staff | AcademicRead | KeysetQuery | halaman `PermitRow` | — | — |
 | POST | `/boarding/leave-permits` | `create_permit` | staff | AcademicWrite | CreatePermitRequest | `PermitRow` | gateway | — |
 | POST | `/boarding/leave-permits/{id}/status` | `set_permit_status` | staff | AcademicWrite | PermitStatusRequest | `PermitRow` | gateway | — |
-| GET | `/boarding/health-visits` | `list_health` | staff | AcademicRead | — | daftar `HealthRow` | — | — |
+| GET | `/boarding/health-visits` | `list_health` | staff | AcademicRead | KeysetQuery | halaman `HealthRow` | — | — |
 | POST | `/boarding/health-visits` | `create_health` | staff | AcademicWrite | CreateHealthVisitRequest | `HealthRow` | gateway | — |
-| GET | `/portal/boarding/prayer` | `portal_prayer` | portal | PortalSelf; identitas: current_person | — | daftar `PrayerRow` | — | — |
-| GET | `/portal/boarding/tahfidz` | `portal_tahfidz` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
+| GET | `/portal/boarding/prayer` | `portal_prayer` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `PrayerRow` | — | — |
+| GET | `/portal/boarding/tahfidz` | `portal_tahfidz` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/boarding/placements` | `portal_placements` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
-| GET | `/portal/boarding/leave-permits` | `portal_permits` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
-| GET | `/portal/boarding/visits` | `portal_visits` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
+| GET | `/portal/boarding/leave-permits` | `portal_permits` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
+| GET | `/portal/boarding/visits` | `portal_visits` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 
 ### A.3 DTO request
+
+**`KeysetQuery`** — dipakai `GET /boarding/dormitories`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateDormitoryRequest`** — dipakai `POST /boarding/dormitories`
 
@@ -550,20 +557,20 @@ Unik: `UNIQUE (student_id, prayer_date, prayer)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `BOARDING_AYAH_INVALID` | — | Rentang ayat tidak valid. | POST /boarding/tahfidz |
-| `BOARDING_CAPACITY_INVALID` | — | capacity harus 1-500. | POST /boarding/dormitories |
-| `BOARDING_COMPLAINT_INVALID` | — | Keluhan wajib diisi, maksimal 200 karakter. | POST /boarding/health-visits |
+| `BOARDING_AYAH_INVALID` | FR-EDU-13 | Rentang ayat tidak valid. | POST /boarding/tahfidz |
+| `BOARDING_CAPACITY_INVALID` | FR-EDU-13 | capacity harus 1-500. | POST /boarding/dormitories |
+| `BOARDING_COMPLAINT_INVALID` | FR-EDU-13 | Keluhan wajib diisi, maksimal 200 karakter. | POST /boarding/health-visits |
 | `BOARDING_DORM_DUPLICATE` | FR-EDU-13 | Nama asrama sudah ada pada ruang kerja ini. | POST /boarding/dormitories |
 | `BOARDING_DORM_FULL` | FR-EDU-13 | Kapasitas asrama sudah penuh. | POST /boarding/placements |
 | `BOARDING_DORM_NOT_FOUND` | — | Asrama tidak ditemukan pada ruang kerja ini. | POST /boarding/placements |
-| `BOARDING_NAME_INVALID` | — | Nama asrama wajib diisi, maksimal 80 karakter. | POST /boarding/dormitories |
+| `BOARDING_NAME_INVALID` | FR-EDU-13 | Nama asrama wajib diisi, maksimal 80 karakter. | POST /boarding/dormitories |
 | `BOARDING_PERMIT_NOT_FOUND` | — | Izin tidak ditemukan pada ruang kerja ini. | POST /boarding/leave-permits/{id}/status |
 | `BOARDING_PLACEMENT_NOT_ACTIVE` | FR-EDU-13 | Penempatan tidak ditemukan atau sudah berakhir. | POST /boarding/placements/{id}/checkout |
-| `BOARDING_PURPOSE_INVALID` | — | Keperluan izin wajib diisi, maksimal 200 karakter. | POST /boarding/leave-permits |
-| `BOARDING_RANGE_INVALID` | — | ends_at harus setelah starts_at. | POST /boarding/leave-permits |
+| `BOARDING_PURPOSE_INVALID` | FR-EDU-13 | Keperluan izin wajib diisi, maksimal 200 karakter. | POST /boarding/leave-permits |
+| `BOARDING_RANGE_INVALID` | FR-EDU-13 | ends_at harus setelah starts_at. | POST /boarding/leave-permits |
 | `BOARDING_STUDENT_NOT_FOUND` | — | Santri tidak ditemukan pada ruang kerja ini. | POST /boarding/health-visits; POST /boarding/leave-permits; POST /boarding/placements; POST /boarding/tahfidz |
 | `BOARDING_STUDENT_PLACED` | FR-EDU-13 | Santri masih menempati kamar aktif; akhiri penempatan lama lebih dulu. | POST /boarding/placements |
-| `BOARDING_SURAH_INVALID` | — | Surah wajib diisi, maksimal 60 karakter. | POST /boarding/tahfidz |
+| `BOARDING_SURAH_INVALID` | FR-EDU-13 | Surah wajib diisi, maksimal 60 karakter. | POST /boarding/tahfidz |
 
 ### A.8 Konfigurasi UI web generik
 

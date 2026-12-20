@@ -179,13 +179,13 @@ Editor: `AcademicWrite`/`Approve`. Reviewer & penulis eksternal: target tautan b
 |---|---|---|---|---|---|---|---|---|
 | GET | `/journal/journals` | `list_journals` | staff | AcademicRead + ContentPublish | — | daftar `JournalRow` | — | — |
 | POST | `/journal/journals` | `create_journal` | staff | AcademicWrite | CreateJournalRequest | `JournalRow` | gateway | — |
-| GET | `/journal/journals/{id}/issues` | `list_issues` | staff | AcademicRead + ContentPublish | path:Uuid | daftar `IssueRow` | — | — |
+| GET | `/journal/journals/{id}/issues` | `list_issues` | staff | AcademicRead + ContentPublish | KeysetQuery | halaman `IssueRow` | — | — |
 | POST | `/journal/journals/{id}/issues` | `create_issue` | staff | AcademicWrite | CreateIssueRequest | `IssueRow` | gateway | — |
-| GET | `/journal/submissions` | `list_submissions` | staff | AcademicRead + ContentPublish | SubmissionQuery | daftar `SubmissionRow` | — | — |
+| GET | `/journal/submissions` | `list_submissions` | staff | AcademicRead + ContentPublish | SubmissionQuery | halaman `SubmissionRow` | — | — |
 | POST | `/journal/submissions` | `create_submission` | staff | AcademicWrite | CreateSubmissionRequest | `SubmissionRow` | gateway | — |
 | POST | `/journal/submissions/{id}/status` | `set_submission_status` | staff | Approve | StatusRequest | `SubmissionRow` | gateway | — |
 | GET | `/journal/submissions/{id}/review-package` | `review_package` | staff | AcademicRead + ContentPublish | path:Uuid | `ReviewPackage` | — | — |
-| GET | `/journal/submissions/{id}/reviews` | `list_reviews` | staff | AcademicRead + ContentPublish | path:Uuid | daftar `ReviewRow` | — | — |
+| GET | `/journal/submissions/{id}/reviews` | `list_reviews` | staff | AcademicRead + ContentPublish | KeysetQuery | halaman `ReviewRow` | — | — |
 | POST | `/journal/submissions/{id}/reviews` | `create_review` | staff | AcademicWrite | CreateReviewRequest | `ReviewRow` | gateway | — |
 | POST | `/journal/submissions/{id}/reviews/{review_id}/complete` | `complete_review` | staff | AcademicWrite | CompleteReviewRequest | `ReviewRow` | gateway | — |
 
@@ -200,6 +200,13 @@ Editor: `AcademicWrite`/`Approve`. Reviewer & penulis eksternal: target tautan b
 | `eissn` | `Option<String>` | tidak | — |
 | `doi_prefix` | `Option<String>` | tidak | — |
 | `ojs_url` | `Option<String>` | tidak | — |
+
+**`KeysetQuery`** — dipakai `GET /journal/journals/{id}/issues`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateIssueRequest`** — dipakai `POST /journal/journals/{id}/issues`
 
@@ -338,33 +345,33 @@ Unik: `UNIQUE (submission_id, reviewer_ref)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `JOURNAL_ABSTRACT_INVALID` | — | Abstrak wajib diisi. | POST /journal/submissions |
-| `JOURNAL_AUTHOR_INVALID` | — | Nama penulis wajib diisi. | POST /journal/submissions |
+| `JOURNAL_ABSTRACT_INVALID` | FR-PT-03 | Abstrak wajib diisi. | POST /journal/submissions |
+| `JOURNAL_AUTHOR_INVALID` | FR-PT-03 | Nama penulis wajib diisi. | POST /journal/submissions |
 | `JOURNAL_DUPLICATE` | FR-PT-03 | Nama jurnal sudah ada pada ruang kerja ini. | POST /journal/journals |
-| `JOURNAL_EMAIL_INVALID` | — | Email penulis wajib diisi. | POST /journal/submissions |
-| `JOURNAL_ISSN_REQUIRED` | — | Minimal ISSN atau e-ISSN wajib diisi. | POST /journal/journals |
+| `JOURNAL_EMAIL_INVALID` | FR-PT-03 | Email penulis wajib diisi. | POST /journal/submissions |
+| `JOURNAL_ISSN_REQUIRED` | FR-PT-03 | Minimal ISSN atau e-ISSN wajib diisi. | POST /journal/journals |
 | `JOURNAL_ISSUE_DUPLICATE` | FR-PT-03 | Terbitan volume/nomor/tahun itu sudah ada. | POST /journal/journals/{id}/issues |
-| `JOURNAL_ISSUE_INVALID` | — | Volume/nomor harus positif dan tahun 1900-2200. | POST /journal/journals/{id}/issues |
+| `JOURNAL_ISSUE_INVALID` | FR-PT-03 | Volume/nomor harus positif dan tahun 1900-2200. | POST /journal/journals/{id}/issues |
 | `JOURNAL_ISSUE_NOT_FOUND` | — | Terbitan tidak ditemukan pada ruang kerja ini. | POST /journal/submissions |
 | `JOURNAL_ISSUE_REQUIRED` | FR-PT-03 | Naskah harus ditempatkan pada terbitan sebelum PUBLISHED. | POST /journal/submissions/{id}/status |
-| `JOURNAL_NAME_INVALID` | — | Nama jurnal wajib diisi, maksimal 200 karakter. | POST /journal/journals |
+| `JOURNAL_NAME_INVALID` | FR-PT-03 | Nama jurnal wajib diisi, maksimal 200 karakter. | POST /journal/journals |
 | `JOURNAL_NOT_FOUND` | — | Jurnal tidak ditemukan pada ruang kerja ini. | POST /journal/journals/{id}/issues; POST /journal/submissions |
 | `JOURNAL_REVIEWER_DUPLICATE` | FR-PT-03 | Reviewer itu sudah ditugaskan pada naskah ini. | POST /journal/submissions/{id}/reviews |
-| `JOURNAL_REVIEWER_INVALID` | — | Reviewer wajib diisi, maksimal 80 karakter. | POST /journal/submissions/{id}/reviews |
+| `JOURNAL_REVIEWER_INVALID` | FR-PT-03 | Reviewer wajib diisi, maksimal 80 karakter. | POST /journal/submissions/{id}/reviews |
 | `JOURNAL_REVIEW_NOT_PENDING` | FR-PT-03 | Review tidak ditemukan atau sudah selesai. | POST /journal/submissions/{id}/reviews/{review_id}/complete |
 | `JOURNAL_SUBMISSION_NOT_FOUND` | — | Naskah tidak ditemukan pada ruang kerja ini. | GET /journal/submissions/{id}/review-package; POST /journal/submissions/{id}/reviews; POST /journal/submissions/{id}/status |
-| `JOURNAL_TITLE_INVALID` | — | Judul naskah wajib diisi, maksimal 300 karakter. | POST /journal/submissions |
+| `JOURNAL_TITLE_INVALID` | FR-PT-03 | Judul naskah wajib diisi, maksimal 300 karakter. | POST /journal/submissions |
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Jurnal Ilmiah** — layar `/journal/<key>` dirender `DynamicModuleView`.
+Judul: **Publikasi Ilmiah** — layar `/journal/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `naskah-papan` | Papan naskah | `jrn_submissions` | ya |
 | `naskah` | Naskah | `jrn_submissions` | ya |
 | `review` | Review | `jrn_peer_reviews` | tidak (tab anak/tautan) |
-| `jurnal` | Jurnal | `jrn_journals` | ya |
+| `jurnal` | Daftar jurnal ilmiah | `jrn_journals` | ya |
 | `terbitan` | Terbitan | `jrn_issues` | ya |
 
 <!-- AUTO:END -->

@@ -1,225 +1,129 @@
-# 03 — Database & Data Flow
+# 03 — Basis Data dan Aliran Data (revisi 2026-12-19)
 
-Sumber: 36 file migrasi di `backend/migrations/` (urut `20261202000001` → `20261209000240`), 146 nama tabel termasuk partisi default, dan RLS diaktifkan pada 129 tabel (sebagian lewat loop `DO` pada `20261206000040_rls_modules.sql`). Nama tabel di bawah diambil dari `CREATE TABLE` dan dikelompokkan berdasarkan prefiks dan modul pemilik. Kolom detail (tipe, FK, index) belum diinventarisasi satu per satu; **Perlu Klarifikasi** untuk relasi yang hanya diketahui dari nama.
-
----
-
-## 1. Kelompok Tabel & Pemilik
-
-| Kelompok | Prefiks | Pemilik | Tabel utama [AKTUAL] |
-|---|---|---|---|
-| Core identitas & org | `core_` | edutren-core | `core_foundations`, `core_institutions`, `core_foundation_institution_links`, `core_persons`, `core_users`, `core_context_memberships`, `core_refresh_tokens`, `core_activation_tokens`, `core_workspace_modules`, `core_workspace_entitlements`, `core_workspace_domains`, `core_module_placements`, `core_mobile_brand_configs`, `core_sequences`, `core_idempotency_keys`, `core_integration_outbox`, `core_audit_logs` (+ `_default`) |
-| Modul umum | `mod_` | mod-* | Lihat §2 |
-| Pendidikan | `edu_` | mod-academic, mod-boarding | `edu_academic_periods`, `edu_grade_levels`, `edu_specializations`, `edu_study_groups`, `edu_study_group_memberships`, `edu_schedules`, `edu_schedule_substitutions`, `edu_dormitories`, `edu_dorm_placements`, `edu_tahfidz_logs`, `edu_leave_permits`, `edu_health_visits` |
-| Kurikulum & penilaian | `cur_`, `grd_`, `rpt_` | mod-academic, mod-teaching-modules | `cur_curricula`, `cur_teaching_modules`, `grd_components`, `grd_scores`, `grd_remedial_logs`, `rpt_templates`, `rpt_cards`, `rpt_dispensations` |
-| LMS | `lms_` | mod-elearning | `lms_courses`, `lms_lessons`, `lms_assignments`, `lms_quizzes`, `lms_enrollments`, `lms_class_announcements` |
-| CBT | `cbt_` | mod-cbt | `cbt_question_banks`, `cbt_questions`, `cbt_exams`, `cbt_exam_sessions`, `cbt_student_attempts`, `cbt_anti_cheat_events`, `cbt_proctor_reports` |
-| BK | `bk_` | mod-counseling | `bk_cases`, `bk_sessions`, `bk_home_visits`, `bk_interest_assessments`, `bk_parent_summons` |
-| Kesiswaan | `saf_` | mod-student-affairs | `saf_discipline_points`, `saf_warning_letters`, `saf_extracurriculars`, `saf_student_orgs`, `saf_evote_elections`, `saf_evote_ballots`, `saf_evote_voter_roll` |
-| Industri | `ind_` | mod-industry | `ind_partners_dudi`, `ind_pkl_placements`, `ind_pkl_daily_journals`, `ind_bkk_jobs` |
-| Perpustakaan | `lib_` | mod-library | `lib_catalog_books`, `lib_book_copies`, `lib_circulations`, `lib_ebooks`, `lib_ebook_read_logs` |
-| Perguruan tinggi | `pt_` | mod-higher-ed | `pt_faculties`, `pt_study_programs`, `pt_concentrations`, `pt_krs_entries`, `pt_bap_logs`, `pt_theses`, `pt_kkn_batches`, `pt_kkn_groups`, `pt_kkn_daily_logs`, `pt_mbkm_rpl_conversions`, `pt_yudisium_graduations` |
-| PDDIKTI | `pddikti_` | mod-pddikti | `pddikti_sync_configs`, `pddikti_sync_jobs`, `pddikti_entity_mappings` |
-| Repository | `repo_` | mod-repository | `repo_items`, `repo_item_files` |
-| Jurnal | `jrn_` | mod-journal | `jrn_journals`, `jrn_submissions`, `jrn_peer_reviews`, `jrn_issues` |
-| Penjaminan mutu | `qa_` | mod-qa | `qa_spmi_standards`, `qa_ami_cycles`, `qa_ami_findings`, `qa_ptk_actions`, `qa_rtm_minutes`, `qa_spme_accreditations`, `qa_lkps_snapshots` |
-| LPPM | `lppm_` | mod-qa | `lppm_grants`, `lppm_outputs_hki`, `lppm_bkd_summaries`, `lppm_campus_activities` |
-| Website | `cms_` | mod-website | `cms_websites`, `cms_pages`, `cms_page_blocks`, `cms_blog_categories`, `cms_blog_posts` |
-
-Catatan: `core_tenants` disebut di `GLOSARIUM.md` dan nama file migrasi `20261202000001_core_tenants.sql`, tetapi **tidak ada `CREATE TABLE core_tenants`** pada hasil pemindaian. Tenancy aktual dilakukan oleh `core_foundations`/`core_institutions` dan kolom `scope_type`/`scope_id` [AKTUAL]. Ini inkonsistensi dokumentasi (lihat M-05 di gap).
+Dokumen ini menggantikan revisi 2026-12-09. Angka dan daftar tabel diambil dari basis data dev (`edutren_dev`,
+migrasi sampai `20261210000093`) pada 2026-12-19. Desain konvensi ada di
+[`database-design.md`](../04-architecture/database-design.md).
 
 ---
 
-## 2. Tabel Modul Umum (`mod_*`) per Modul
+## 1. Ringkasan
 
-| Modul | Tabel | Pola |
+| Item | Nilai | Sumber |
 |---|---|---|
-| approvals | `mod_approval_categories`, `mod_approval_requests`, `mod_approval_steps` | master kategori + transaksi request + detail step |
-| sign | `mod_sign_documents` | transaksi (dokumen bersegel) |
-| letters | `mod_letters` | transaksi |
-| employees | `mod_employees`, `mod_employee_educations` | master (pegawai) + detail (pendidikan) |
-| recruitment | `mod_applicants` | transaksi |
-| time_off | `mod_leave_requests`, `mod_time_off_balances`, `mod_substitute_triggers` | transaksi + saldo + pemicu |
-| payroll | `mod_payroll_runs`, `mod_payslips` | header periode + detail slip |
-| appraisals | `mod_appraisal_cycles`, `mod_appraisals` | header siklus + transaksi |
-| students | `mod_students` | master |
-| attendance | `mod_attendance` | transaksi |
-| invoicing | `mod_invoices`, `mod_invoice_ledgers` | transaksi + ledger |
-| accounting | `mod_accounts`, `mod_journals`, `mod_journal_lines`, `mod_budgets` | master akun + jurnal header/detail + anggaran |
-| expenses | `mod_expense_claims` | transaksi |
-| wallet | `mod_wallets`, `mod_wallet_transactions`, `mod_savings`, `mod_savings_withdrawals` | master dompet + ledger + tabungan |
-| pos | `mod_pos_sales`, `mod_pos_sale_items` | header + detail |
-| inventory | `mod_inventory_warehouses`, `mod_inventory_items`, `mod_inventory_stock` | master gudang & barang + saldo stok |
-| assets | `mod_assets`, `mod_asset_loans`, `mod_asset_tickets` | master + transaksi |
-| id_cards | `mod_id_card_templates`, `mod_id_cards` | master template + kartu |
+| Migrasi inti (`backend/migrations/`) | sampai `20261210000093_k67_cleanup.sql` | direktori migrasi |
+| Migrasi modul tercatat | 120 baris `_sqlx_migrations` | `_sqlx_migrations` |
+| Tabel `public` (`core_*`) | 66 tabel dasar, plus `_sqlx_migrations` | `information_schema` |
+| Skema modul `m_<modul>` | 36 | `pg_namespace` |
+| Tabel modul | 211 | `information_schema` |
+| Tabel modul dengan `FORCE` RLS | 211 dari 211 | `pg_class.relforcerowsecurity` |
+| Tabel inti dengan `FORCE` RLS | 30 dari 66 | `pg_class.relforcerowsecurity` |
+| Partisi | `core_audit_logs` (`relkind = p`) dengan partisi bulanan dan default | `pg_class` |
 
-Tabel `mod_*` memakai pola yang sama: `id` (UUID, UUIDv7 menurut GUIDELINE §3.5), `scope_type`, `scope_id`, dan kolom uang `*_minor BIGINT`.
+**Penamaan tabel tidak seragam.** Awalan seperti `cbt_`, `lms_`, `bk_`, `saf_`, `cur_`, dan `mod_` dipakai oleh
+pengembang modul tanpa aturan tunggal. Banyak modul memakai `mod_` sebagai awalan utama, sementara modul lain
+(mis. `edu_`, `pst_`, `ppdb_`, `stu_`) memakai awalan lain di skema yang sama. Dokumen lama yang mengelompokkan
+tabel berdasarkan awalan tidak mencerminkan skema nyata dan sudah dihapus dari dokumen ini.
+
+**Nama `core_tenants` tidak ada sebagai tabel.** Nama itu hanya muncul di nama berkas migrasi
+`20261202000001_core_tenants.sql`. Tenancy memakai `core_foundations` dan `core_institutions` dengan `scope_type`
+dan `scope_id`.
 
 ---
 
-## 3. Primary Key, Foreign Key, dan Partial Unique Index
+## 2. Tabel Inti (`public`)
 
-| Aspek | Keterangan [AKTUAL / REKOMENDASI] |
+66 tabel `core_*`. Pengelompokan dan daftar lengkap ada di
+[`database-design.md`](../04-architecture/database-design.md) §4.
+
+Tabel yang sudah dihapus oleh `20261210000093_k67_cleanup.sql` dan tidak boleh dibuat ulang:
+`core_workspace_entitlements` dan `core_foundation_institution_links`.
+
+---
+
+## 3. Tabel Modul per Skema (`m_<modul>`)
+
+Daftar ini dibangkitkan dari basis data dev pada 2026-12-19. Setiap tabel berada di skema modulnya, dan setiap
+skema memiliki RLS `FORCE`.
+
+| Skema | Jumlah | Tabel |
+|---|---:|---|
+| `m_academic` | 46 | `cur_curricula`, `edu_academic_periods`, `edu_academic_years`, `edu_calendar_events`, `edu_grade_levels`, `edu_promotion_batches`, `edu_promotion_items`, `edu_rooms`, `edu_schedule_substitutions`, `edu_schedules`, `edu_specializations`, `edu_study_group_memberships`, `edu_study_groups`, `edu_subjects`, `edu_teaching_assignments`, `edu_teaching_group_members`, `edu_time_slots`, `grd_components`, `grd_learning_objectives`, `grd_remedial_logs`, `grd_scores`, `pt_academic_leaves`, `pt_bap_logs`, `pt_ceremonies`, `pt_class_offerings`, `pt_concentrations`, `pt_courses`, `pt_faculties`, `pt_grades`, `pt_kkn_batches`, `pt_kkn_daily_logs`, `pt_kkn_groups`, `pt_krs_entries`, `pt_krs_items`, `pt_mbkm_rpl_conversions`, `pt_student_semesters`, `pt_study_programs`, `pt_theses`, `pt_tracer_studies`, `pt_yudisium_graduations`, `rpt_cards`, `rpt_cocurricular`, `rpt_dispensations`, `rpt_extracurricular_grades`, `rpt_report_periods`, `rpt_templates` |
+| `m_accounting` | 6 | `mod_accounts`, `mod_budgets`, `mod_journal_account_mappings`, `mod_journal_lines`, `mod_journal_sources`, `mod_journals` |
+| `m_appraisals` | 2 | `mod_appraisal_cycles`, `mod_appraisals` |
+| `m_approvals` | 4 | `mod_approval_categories`, `mod_approval_policies`, `mod_approval_requests`, `mod_approval_steps` |
+| `m_assets` | 4 | `mod_asset_depreciations`, `mod_asset_loans`, `mod_asset_tickets`, `mod_assets` |
+| `m_attendance` | 1 | `mod_attendance` |
+| `m_blog` | 2 | `cms_blog_categories`, `cms_blog_posts` |
+| `m_boarding` | 14 | `edu_dorm_placements`, `edu_dormitories`, `edu_health_visits`, `edu_leave_permits`, `edu_tahfidz_logs`, `pst_halaqah_members`, `pst_halaqahs`, `pst_kitab_progress`, `pst_kitabs`, `pst_prayer_attendance`, `pst_room_inspections`, `pst_tahfidz_exams`, `pst_violations`, `pst_visits` |
+| `m_cbt` | 8 | `cbt_anti_cheat_events`, `cbt_attempt_answers`, `cbt_exam_sessions`, `cbt_exams`, `cbt_proctor_reports`, `cbt_question_banks`, `cbt_questions`, `cbt_student_attempts` |
+| `m_counseling` | 12 | `bk_anecdotal_notes`, `bk_behavior_contracts`, `bk_case_access`, `bk_cases`, `bk_classical_services`, `bk_home_visits`, `bk_interest_assessments`, `bk_parent_summons`, `bk_programs`, `bk_referrals`, `bk_requests`, `bk_sessions` |
+| `m_courses` | 10 | `crs_assessments`, `crs_batches`, `crs_certificates`, `crs_competency_units`, `crs_enrollments`, `crs_placements`, `crs_programs`, `crs_ratings`, `crs_session_attendance`, `crs_sessions` |
+| `m_elearning` | 7 | `lms_assignments`, `lms_class_announcements`, `lms_courses`, `lms_enrollments`, `lms_lessons`, `lms_quizzes`, `lms_submissions` |
+| `m_employees` | 9 | `hr_employment_status_history`, `hr_employment_statuses`, `hr_functional_roles`, `hr_position_assignments`, `hr_positions`, `hr_sk_documents`, `hr_transfers`, `mod_employee_educations`, `mod_employees` |
+| `m_evote` | 3 | `saf_evote_ballots`, `saf_evote_elections`, `saf_evote_voter_roll` |
+| `m_expenses` | 1 | `mod_expense_claims` |
+| `m_id_cards` | 2 | `mod_id_card_templates`, `mod_id_cards` |
+| `m_industry` | 4 | `ind_bkk_jobs`, `ind_partners_dudi`, `ind_pkl_daily_journals`, `ind_pkl_placements` |
+| `m_inventory` | 3 | `mod_inventory_items`, `mod_inventory_stock`, `mod_inventory_warehouses` |
+| `m_invoicing` | 6 | `mod_invoice_adjustments`, `mod_invoice_allocations`, `mod_invoice_ledgers`, `mod_invoice_payment_charges`, `mod_invoice_payments`, `mod_invoices` |
+| `m_journal` | 4 | `jrn_issues`, `jrn_journals`, `jrn_peer_reviews`, `jrn_submissions` |
+| `m_letters` | 5 | `ltr_dispositions`, `ltr_incoming`, `ltr_requests`, `ltr_templates`, `mod_letters` |
+| `m_library` | 5 | `lib_book_copies`, `lib_catalog_books`, `lib_circulations`, `lib_ebook_read_logs`, `lib_ebooks` |
+| `m_lppm_activities` | 4 | `lppm_bkd_summaries`, `lppm_campus_activities`, `lppm_grants`, `lppm_outputs_hki` |
+| `m_payroll` | 4 | `mod_payroll_rate_configs`, `mod_payroll_runs`, `mod_payroll_ter_brackets`, `mod_payslips` |
+| `m_pddikti_connector` | 3 | `pddikti_entity_mappings`, `pddikti_sync_configs`, `pddikti_sync_jobs` |
+| `m_pos` | 11 | `mod_pos_sale_items`, `mod_pos_sales`, `mod_pos_void_requests`, `pos_categories`, `pos_outlets`, `pos_products`, `pos_purchase_items`, `pos_purchases`, `pos_shifts`, `pos_stock_moves`, `pos_suppliers` |
+| `m_quality_assurance` | 7 | `qa_ami_cycles`, `qa_ami_findings`, `qa_lkps_snapshots`, `qa_ptk_actions`, `qa_rtm_minutes`, `qa_spme_accreditations`, `qa_spmi_standards` |
+| `m_recruitment` | 1 | `mod_applicants` |
+| `m_repository` | 2 | `repo_item_files`, `repo_items` |
+| `m_sign` | 1 | `mod_sign_documents` |
+| `m_student_affairs` | 4 | `saf_discipline_points`, `saf_extracurriculars`, `saf_student_orgs`, `saf_warning_letters` |
+| `m_students` | 4 | `mod_students`, `ppdb_applications`, `ppdb_waves`, `stu_transfers` |
+| `m_teaching_modules` | 1 | `cur_teaching_modules` |
+| `m_time_off` | 3 | `mod_leave_requests`, `mod_substitute_triggers`, `mod_time_off_balances` |
+| `m_wallet` | 5 | `mod_savings`, `mod_savings_withdrawals`, `mod_wallet_mandates`, `mod_wallet_transactions`, `mod_wallets` |
+| `m_website` | 3 | `cms_page_blocks`, `cms_pages`, `cms_websites` |
+
+---
+
+## 4. Hubungan Lintas Modul
+
+- FK total: 373. Ke tabel inti: 91. Lintas modul (non-inti): 85 (`tools/analysis/fkscan.py`).
+- Penghapusan 85 FK lintas modul ini adalah F3.01. Hingga itu, hubungan lintas modul tetap ada.
+- Contoh yang tercatat: `m_teaching_modules` ke `m_academic` (`cur_teaching_modules.schedule_id`,
+  `study_group_id`); `m_time_off` ke `m_approvals` (`mod_leave_requests.approval_id`); `m_time_off` ke
+  `m_employees` (`employee_id` pada tiga tabel).
+
+---
+
+## 5. Kebijakan Akses Data
+
+- Konteks tenant dibawa per koneksi dari token. Peran `edutren_app` tanpa `BYPASSRLS`.
+- Peran `edutren` (URL dev dan uji) memiliki `BYPASSRLS`; uji tenant biasa tidak menegakkan RLS. Penegakan RLS
+  diuji lewat `SET ROLE edutren_app` di `backend/tests/tenant/tests/cross_tenant.rs`.
+- Hutang baca tanpa predikat scope: 112 temuan di `scope_debt.json` (F1.03).
+- Empat tabel ber-scope belum memakai RLS (F1.04).
+
+---
+
+## 6. Aliran Data Utama
+
+| Alur | Dari | Ke | Mekanisme |
+|---|---|---|---|
+| Persetujuan | `m_approvals.mod_approval_requests` | modul pemilik | outbox `core_integration_outbox`; konsumen keputusan belum diverifikasi (C-03 di 05) |
+| Pembayaran tagihan | `m_invoicing.mod_invoice_payments` | `m_invoicing.mod_invoices` | `FOR UPDATE` dan `idempotency_key` |
+| Penjualan POS | `m_pos.mod_pos_sales` | `m_wallet`, stok, jurnal | satu transaksi |
+| Audit | modul apa pun | `core_audit_logs` | `AuditRecorder::record`, append-only |
+| Jadwal dan job | `core_scheduled_jobs` | worker | `FOR UPDATE SKIP LOCKED` |
+
+---
+
+## 7. Yang Belum Ada
+
+| Item | Tugas |
 |---|---|
-| Primary key | UUID (UUIDv7 untuk paginasi keyset, GUIDELINE §3.5). Verifikasi generator UUID per tabel: **Perlu Klarifikasi** |
-| Foreign key | Tidak diverifikasi satu per satu. Lintas modul sebaiknya memakai UUID tanpa FK keras, sesuai batas modul (GUIDELINE §3.1) [R] |
-| Partial unique index | `uq_edu_study_group_primary` (satu rombel induk per siswa per periode) [AKTUAL: GLOSARIUM] |
-| Invarian periode aktif | Satu `is_active` per workspace untuk `edu_academic_periods` [AKTUAL: GLOSARIUM]; mekanisme dua langkah (GUIDELINE §4.6) |
-| Sequence dokumen | `core_sequences` dipakai `SequenceNumberEngine` (nomor surat, faktur) [AKTUAL: `edutren-shared/src/sequence.rs`] |
-
----
-
-## 4. Tenancy & RLS
-
-- Setiap tabel modul memiliki `scope_type` ∈ {`FOUNDATION`, `INSTITUTION`} dan `scope_id`.
-- Kebijakan RLS pada tabel modul: `USING (edutren_scope_allowed(scope_type, scope_id))` [AKTUAL: `20261206000040_rls_modules.sql:45`]. Migrasi itu memakai `EXECUTE format(...)` dalam loop untuk seluruh tabel modul.
-- `begin_tenant_tx` (`edutren-core/src/db.rs`) menyetel konteks sesi sebelum query [AKTUAL: dipanggil di `mod-accounting`].
-- Pertanyaan terbuka: apakah `edutren_scope_allowed` menerima hanya scope aktif, atau seluruh scope yang dimiliki pengguna? **Perlu Klarifikasi** (fungsi tidak dibaca pada analisis ini).
-- Batas per unit kerja (misalnya guru hanya melihat rombelnya sendiri): **Missing**. Tenancy hanya sampai level scope lembaga.
-
----
-
-## 5. Data Master vs Transaksi
-
-| Jenis | Contoh | Catatan |
-|---|---|---|
-| Master (referensi) | `mod_accounts`, `mod_students`, `mod_employees`, `mod_inventory_items`, `mod_assets`, `edu_academic_periods`, `edu_grade_levels`, `edu_specializations`, `cur_curricula`, `pt_study_programs`, `core_workspace_modules` | Diubah jarang; perubahan perlu audit |
-| Transaksi | `mod_invoices`, `mod_wallet_transactions`, `mod_pos_sales`, `mod_attendance`, `mod_leave_requests`, `mod_expense_claims`, `mod_approval_requests`, `cbt_student_attempts` | Volume tinggi; keyset pagination |
-| Ledger (append-only) | `mod_invoice_ledgers`, `mod_wallet_transactions`, `mod_journal_lines`, `core_audit_logs` | Tidak boleh diubah; koreksi dengan entri baru [R] |
-| Snapshot | `qa_lkps_snapshots`, `rpt_cards` | Dibekukan pada waktu tertentu |
-| Staging/outbox | `core_integration_outbox`, `pddikti_sync_jobs` | Perlu worker dan retensi [Missing: worker] |
-
----
-
-## 6. Status & Lifecycle Data
-
-Status dari CHECK constraint [AKTUAL]: approval `PENDING/APPROVED/REJECTED/REVISION_REQUESTED`; tagihan `UNPAID/PARTIAL/PAID`; klaim `PENDING/APPROVED/REJECTED/PAID`; cuti `PENDING/APPROVED/REJECTED`; pelamar `APPLIED/SCREENING/INTERVIEW/OFFER/HIRED/REJECTED`; dompet `ACTIVE/FROZEN`; kartu `ACTIVE/REVOKED/EXPIRED`; dokumen sign `SEALED/REVOKED`; jurnal `POSTED/REVERSED`; payroll `DRAFT/POSTED`; aset `IN_USE/DAMAGED/DISPOSED`; tiket aset `OPEN/IN_PROGRESS/CLOSED`; outbox `PENDING/PROCESSED/FAILED`.
-
-Lifecycle yang direkomendasikan per entitas utama:
-
-```
-Approval request : PENDING ──approve (langkah terakhir)──► APPROVED
-                  │ └─approve (langkah berikut)──► PENDING (current_step+1)
-                  ├─reject──► REJECTED                    (final)
-                  └─REVISE──► REVISION_REQUESTED ──resubmit (pemohon)──► PENDING (langkah 1)
-                  [CANCELLED: tidak ada di CHECK; rekomendasi T-034]
-Invoice          : UNPAID ──bayar sebagian──► PARTIAL ──bayar sisa──► PAID
-                  [VOID/CREDITED: tidak ada; rekomendasi T-043]
-Leave            : PENDING ──► APPROVED | REJECTED         (keputusan di modul time_off)
-Expense claim    : PENDING ──► PAID | REJECTED             (APPROVED ada di CHECK tetapi tidak pernah ditulis; lihat C-03)
-Sign document    : SEALED ──► REVOKED (isi tak berubah, trigger BR-GOV-02; revisi = dokumen baru)
-Payroll run      : DRAFT ──► POSTED                        (belum ada endpoint posting; T-090)
-Wallet           : ACTIVE ◄──► FROZEN
-CBT attempt      : IN_PROGRESS ──► SUBMITTED ──► GRADED    (skor dari klien; lihat C-05)
-E-Vote           : DRAFT ──► OPEN ──► CLOSED ──► PUBLISHED
-```
-
-Status modul akademik/PT (dari CHECK constraint): sesi CBT `SCHEDULED/OPEN/CLOSED`; kasus BK `OPEN/MONITORING/CLOSED`; sesi BK `REQUESTED/SCHEDULED/DONE/CANCELLED`; PKL `PLANNED/ACTIVE/COMPLETED`; izin asrama `REQUESTED/APPROVED/REJECTED/RETURNED`; eksemplar buku `AVAILABLE/LOANED/LOST/DAMAGED`; modul ajar `DRAFT/SUBMITTED/APPROVED/PUBLISHED`; KRS `DRAFT/SUBMITTED/APPROVED/REJECTED`; tesis `PROPOSAL/SEMINAR/DEFENSE/REVISION/GRADUATED`; naskah jurnal `SUBMITTED/UNDER_REVIEW/ACCEPTED/REJECTED/PUBLISHED`; item repository `DRAFT/PUBLISHED/WITHDRAWN`; job PDDIKTI `QUEUED/RUNNING/SUCCESS/FAILED`; website `DRAFT/LIVE`, halaman `DRAFT/PUBLISHED`, artikel `DRAFT/PUBLISHED/ARCHIVED`.
-
----
-
-## 7. Data yang Dibagikan Antar-Modul
-
-| Data | Sumber | Pemakai | Mekanisme | Catatan |
-|---|---|---|---|---|
-| Identitas orang (NIK, nama, tanggal lahir) | `core_persons` [AKTUAL: tabel ada], `mod_students`, `mod_employees`, `mod_applicants` | semua modul | **Duplikasi** (lihat DM-01) | Belum ada satu referensi identitas |
-| Pegawai | `mod_employees` | approvals, time_off, payroll, expenses, appraisals | UUID `employee_id` | Form memakai UUID manual (ketik) — rawan salah |
-| Siswa | `mod_students` | invoicing, attendance, academic, cbt, library | UUID `student_id` | Form tagihan meminta UUID; tidak ada picker |
-| Dompet | `mod_wallets` | pos, invoicing (auto-debit), id_cards | UUID dan `card_uid` | Kartu dan sidik jari |
-| Persetujuan | `mod_approval_requests` | employees, letters, invoicing, expenses, time_off | `ApprovalBridge` + outbox | Outbox tanpa konsumen (C-03) |
-| Dokumen tertanda tangan | `mod_sign_documents` | letters, cbt (berita acara), student_affairs (SP) | `sign_document_id` | |
-| Nomor dokumen | `core_sequences` | letters, invoicing | `SequenceNumberEngine` | |
-| Stok | `mod_inventory_stock` | pos | Potong stok (**Perlu Klarifikasi** apakah ada) | |
-| Jurnal | `mod_journals` | expenses, invoicing, pos, payroll | Dugaan manual/event | **Perlu Klarifikasi** |
-| Rombel & periode | `edu_study_groups`, `edu_academic_periods` | attendance, cbt, lms, rapor | UUID | Sumber kebenaran periode aktif |
-
----
-
-## 8. Potensi Duplikasi Data (DM)
-
-| ID | Temuan | Dampak | Rekomendasi |
-|---|---|---|---|
-| DM-01 (diturunkan) | Identitas orang: `core_persons` sudah terhubung lewat kolom `person_id` pada `mod_employees`, `mod_students`, `mod_applicants` dan fungsi `edutren_ensure_person()` (migrasi `20261207000010`, `20261209000190`). Yang tersisa: salinan nik/nama/tgl lahir di tiap `mod_*`, `person_id` masih nullable, dan pencarian berdasarkan scope aktif (institusi) sehingga NIK yang sama pada dua institusi satu yayasan dapat menjadi dua profil | Perbedaan data antar-modul; NIK bisa tidak konsisten; wali/siswa/GTK ganda | Satu sumber identitas di `core_persons` dengan referensi `person_id`; modul hanya menyimpan atribut modul-spesifik |
-| DM-02 | Kelas siswa disimpan sebagai teks bebas (`mod_students.grade` diisi dari input teks) sementara ada `edu_grade_levels` dan `edu_study_groups` | Penulisan "VII-A" vs "7A" tidak seragam; laporan dan rapor tidak akurat | Ganti dengan FK ke `edu_study_groups`/`edu_grade_levels` |
-| DM-03 | Status approval dan status sumber (`mod_expense_claims.status`, `approval_id`, `mod_leave_requests.status`) disimpan terpisah | Dua status bisa tidak sinkron (klaim APPROVED tetapi request masih PENDING) | Status sumber diturunkan dari approval atau diperbarui di transaksi yang sama, dengan invarian yang diuji |
-| DM-04 | Dua tabel jurnal: `mod_journals` (accounting) dan `jrn_journals` (jurnal ilmiah PT) | Nama mirip, rawan salah pakai dan salah query | Ganti nama fisik (misal `acc_journals`) atau dokumentasikan secara eksplisit |
-| DM-05 | Rumpun sekolah dan PT memakai prefiks berbeda (`edu_*` untuk periode/rombel, `pt_*` untuk fakultas/prodi/KRS), sementara `mod-higher-ed` dan `mod-academic` sama-sama digerbang `ModuleCode::Academic` (lihat SYSTEM_ANALYSIS §19 no. 2). Belum jelas tabel periode mana yang dipakai KRS dan BAP | Ambiguitas sumber periode akademik untuk PT | Tetapkan satu sumber periode akademik per workspace; dokumentasikan relasi `pt_krs_entries` ke periode |
-| DM-06 | Saldo dompet (`mod_wallets`) dapat diturunkan dari `mod_wallet_transactions`; keduanya disimpan | Potensi selisih saldo | Pastikan update saldo dan ledger dalam satu transaksi dengan kunci baris; tambahkan pemeriksaan rekonsiliasi |
-| DM-07 | Kolom `fine_amount NUMERIC(12,2)` (tepat), tetapi DTO Rust `f64` dan `::float8` pada SELECT (`mod-library/src/lib.rs:67,325,331,418`) | Pembulatan hanya di batas API | Representasi integer minor atau desimal di DTO (lihat M-16, T-100) |
-
----
-
-## 9. ERD (Ringkas, Relasi Utama)
-
-Diagram berikut menampilkan relasi inti. Relasi antar-modul lewat UUID tanpa FK keras (keputusan batas modul [R]). Relasi yang tidak dapat dipastikan ditandai `??`.
-
-```mermaid
-erDiagram
-    core_foundations ||--o{ core_institutions : "menaungi (MANAGED)"
-    core_foundation_institution_links }o--|| core_foundations : "yayasan"
-    core_foundation_institution_links }o--|| core_institutions : "lembaga"
-    core_persons ||--o{ core_context_memberships : "memiliki peran"
-    core_users ||--o{ core_context_memberships : "menjadi anggota"
-    core_users ||--o{ core_refresh_tokens : "sesi"
-    core_institutions ||--o{ core_workspace_modules : "modul aktif (scope)"
-    core_institutions ||--o{ core_workspace_domains : "domain"
-    core_persons ||--o| mod_students : "identitas siswa ??"
-    core_persons ||--o| mod_employees : "identitas pegawai ??"
-    mod_students ||--o{ mod_invoices : "tagihan"
-    mod_invoices ||--o{ mod_invoice_ledgers : "pembayaran"
-    mod_students ||--o| mod_wallets : "dompet"
-    mod_wallets ||--o{ mod_wallet_transactions : "ledger"
-    mod_pos_sales ||--o{ mod_pos_sale_items : "item"
-    mod_inventory_items ||--o{ mod_inventory_stock : "stok per gudang"
-    mod_inventory_warehouses ||--o{ mod_inventory_stock : "lokasi"
-    mod_employees ||--o{ mod_expense_claims : "klaim"
-    mod_expense_claims }o--o| mod_approval_requests : "approval_id"
-    mod_approval_requests ||--o{ mod_approval_steps : "tahap"
-    mod_approval_categories ||--o{ mod_approval_requests : "kategori"
-    mod_employees ||--o{ mod_leave_requests : "cuti"
-    mod_employees ||--o{ mod_time_off_balances : "saldo"
-    mod_letters }o--o| mod_sign_documents : "sign_document_id"
-    edu_academic_periods ||--o{ edu_study_groups : "rombel"
-    edu_study_groups ||--o{ edu_study_group_memberships : "anggota"
-    edu_study_group_memberships }o--|| mod_students : "siswa ??"
-    mod_students ||--o{ mod_attendance : "presensi ??"
-```
-
----
-
-## 10. Data Flow Antar-Proses
-
-```
-[Klien] ──JWT + scope──► [AuthContext] ──► [module_guard] ──► [Handler]
-                                                              │
-                         ┌────────────────────────────────────┤
-                         ▼                                    ▼
-                 [Tabel modul mod_*]              [ApprovalBridge]──► [core_integration_outbox]
-                         │                                    │                 │
-                         │                                    ▼                 ▼
-                 [AuditRecorder]──► [core_audit_logs]   [mod_approval_*]   [worker ?? MISSING]
-                         │
-                 [SequenceNumberEngine]──► [core_sequences]
-                 [DocumentPdfQrEngine]──► [mod_sign_documents] (PDF, SHA-256, QR)
-                 [TabularStreamEngine]──► [mod_students] (impor Excel)
-                 [pddikti client]──► [Neo Feeder API] ──► [pddikti_sync_jobs]
-```
-
-Ringkasan jalur tulis (keuangan): request → idempotency → guard → handler → transaksi (ledger + saldo) → audit → (jurnal, bila ada) → respons. Jalur baca: request → guard → SQL (RLS) → `ApiResponse`.
-
----
-
-## 11. Rekomendasi Perubahan Struktur
-
-| ID | Perubahan | Alasan | Prioritas |
-|---|---|---|---|
-| DB-01 | Ganti `f64` denda ke `BIGINT` sen | Integritas uang (DM-07) | High |
-| DB-02 | Satukan identitas di `core_persons` | DM-01 | High |
-| DB-03 | Ganti `mod_students.grade` teks ke FK | DM-02 | High |
-| DB-04 | Invarian status approval vs sumber (trigger atau transaksi tunggal) | DM-03 | High |
-| DB-05 | Tabel `core_notifications` dan `core_scheduled_jobs` | Notifikasi dan jadwal Missing | High |
-| DB-06 | Pastikan `core_integration_outbox` punya `status`, `attempts`, `next_attempt_at`, `locked_at` untuk worker | C-03 | Critical |
-| DB-07 | Partisi `core_audit_logs` yang sudah ada dipantau (partisi default menampung data yang belum punya partisi bulanan) | Risiko data masuk ke default partition | Medium |
-| DB-08 | Ganti nama `mod_journals` atau tambah prefiks | DM-04 | Low |
-| DB-09 | Tambah index keyset `(scope_type, scope_id, id)` pada tabel transaksi besar | Paginasi keyset (GUIDELINE §3.5) | Medium |
-| DB-10 | Uji RLS: pengguna scope A tidak bisa membaca scope B (test integrasi) | Verifikasi isolasi | Critical |
+| Penyimpanan berkas privat (`file_key` tanpa penyimpanan) | F1.06 |
+| Penghapusan FK lintas modul (85) | F3.01 |
+| Partisi tabel transaksi selain audit, materialized view, PgBouncer | F6.06 |
+| Constraint lama `AFFILIATED` di `core_institutions` dibersihkan lewat migrasi baru | belum ada tugas; migrasi `20261210000094_…` (lihat 06) |
+| Kuantitas stok pecahan | keputusan pemilik |

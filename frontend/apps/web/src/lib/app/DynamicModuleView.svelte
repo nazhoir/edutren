@@ -1,372 +1,755 @@
 <script lang="ts">
-	// Satu tampilan modul di aplikasi nyata: remah, judul, pencarian, tabel bertipe,
-	// form tambah/ubah bertipe (relasi lewat pemilih entitas, uang, tanggal, enum),
-	// detail baris, dan tombol yang hanya tampil bila endpoint backend mendukungnya.
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import { ErrorState, LoadingState } from "@edutren/ui";
-	import { session } from "#lib";
-	import { readEndpointForTable, httpApiAdapter, isPending, isReadOnlyTable, staffReadEndpointForTable, UnmappedTableError, writeEndpointForTable } from "./adapter";
-	import { actionsFor, actionsForRow, statusColumnOf, type RowAction } from "./actions";
-	import ActionDialog from "./ActionDialog.svelte";
-	import { GENERIC_READ_ONLY_TABLES, routeAllows } from "./capabilities";
-	import {
-		formSections,
-		initialValues,
-		listColumns,
-		toPayload,
-		typedField,
-		type TypedField,
-	} from "./form";
-	import { liveViewLabel } from "./liveNav";
-	import { ensureRelationLabels, invalidateRelationLabels } from "./relationLabels.svelte";
-	import TypedCell from "./TypedCell.svelte";
-	import TypedInput from "./TypedInput.svelte";
-	import { SCHEMA } from "../demo/data/schema";
-	import { titleOf } from "../demo/data/titles";
-	import { moduleByCode } from "../demo/modules/registry";
-	import type { ColumnDef, Row } from "../demo/core/types";
-	import type { ViewConfig } from "../demo/modules/types";
-	import Button from "../demo/ui/Button.svelte";
-	import EmptyState from "../demo/ui/EmptyState.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import PageHeader from "../demo/ui/PageHeader.svelte";
+// Satu tampilan modul di aplikasi nyata: remah, judul, pencarian, tabel bertipe,
+// form tambah/ubah bertipe (relasi lewat pemilih entitas, uang, tanggal, enum),
+// detail baris, dan tombol yang hanya tampil bila endpoint backend mendukungnya.
 
-	let {
-		code,
-		viewKey = "",
-		readonly = false,
-		portal = false,
-		home = "/",
-		approval = false,
-	}: {
-		code: string;
-		viewKey?: string;
-		readonly?: boolean;
-		/** Dirender di kerangka portal: remah "Beranda" menuju `home`, bukan "Admin". */
-		portal?: boolean;
-		home?: string;
-		/** Form tulis dipakai untuk mengusulkan perubahan (dipasang pada layar persetujuan). */
-		approval?: boolean;
-	} = $props();
+import { ErrorState, LoadingState } from "@edutren/ui";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import type { ColumnDef, Row } from "../shared/core/index";
+import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
+import { moduleByCode } from "../shared/modules/index";
+import { SCHEMA } from "../shared/schema/schema";
+import { titleOf } from "../shared/schema/titles";
+import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import ActionDialog from "./ActionDialog.svelte";
+import {
+	actionsFor,
+	actionsForRow,
+	type RowAction,
+	statusColumnOf,
+} from "./actions";
+import {
+	endpointForTable,
+	httpApiAdapter,
+	isPending,
+	isReadOnlyTable,
+	readEndpointForTable,
+	staffReadEndpointForTable,
+	UnmappedTableError,
+	writeEndpointForTable,
+} from "./adapter";
+import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
+import {
+	GENERIC_READ_ONLY_TABLES,
+	routeAllows,
+	tableModule,
+} from "./capabilities";
+import {
+	formSections,
+	initialValues,
+	listColumns,
+	liveColumns,
+	repeaterRowPayload,
+	type TypedField,
+	toPayload,
+	typedField,
+} from "./form";
+import {
+	foundationManagedInContext,
+	liveViewLabel,
+	viewAllowedInContext,
+} from "./liveNav";
+import {
+	ensureRelationLabels,
+	invalidateRelationLabels,
+} from "./relationLabels.svelte";
+import ServerModuleView from "./ServerModuleView.svelte";
+import TypedCell from "./TypedCell.svelte";
+import TypedInput from "./TypedInput.svelte";
+import { viewHref } from "./viewSlugs";
 
-	const mod = $derived(moduleByCode(code));
-	const category = $derived(session.activeContext?.institution_category ?? null);
-	// Izin efektif peran aktif; kosong (belum dimuat) diperlakukan optimistis agar tombol
-	// tidak berkedip hilang, dan server tetap menjadi penentu akhir.
-	const permissions = $derived(session.permissions);
-	const roleCan = (needed: string): boolean =>
-		session.isSuperadmin || permissions.length === 0 || permissions.includes(needed);
-	/** Menulis master data memerlukan `MANAGE`; aksi alur kerja diperiksa per aksi. */
-	const canWriteRows = $derived(roleCan("MANAGE"));
-	const canAct = $derived(
-		roleCan("APPROVE") ||
-			roleCan("FINANCE_WRITE") ||
-			roleCan("ACADEMIC_WRITE") ||
-			roleCan("HR_WRITE"),
-	);
-	const views = $derived((mod?.views ?? []).filter((v) => !v.custom && !v.hidden));
-	const customView = $derived(
-		viewKey ? mod?.views.find((v) => v.key === viewKey && v.custom && !v.hidden) : undefined,
-	);
-	const fullView = $derived(
-		customView ? views.find((v) => v.table === customView.table) : undefined,
-	);
-	const activeView = $derived(
-		views.find((v) => v.key === viewKey) ??
-			(customView ? ({ ...customView, custom: undefined, readonly: true } as ViewConfig) : undefined) ??
-			(viewKey ? undefined : views[0]),
-	);
+let {
+	code,
+	viewKey = "",
+	readonly = false,
+	portal = false,
+	home = "/",
+	approval = false,
+}: {
+	code: string;
+	viewKey?: string;
+	readonly?: boolean;
+	/** Dirender di kerangka portal: remah "Beranda" menuju `home`, bukan "Admin". */
+	portal?: boolean;
+	home?: string;
+	/** Form tulis dipakai untuk mengusulkan perubahan (dipasang pada layar persetujuan). */
+	approval?: boolean;
+} = $props();
 
-	const schema = $derived(activeView ? SCHEMA[activeView.table] : undefined);
-	const columns = $derived((schema?.columns ?? []) as ColumnDef[]);
-	// Rute langsung modul, atau jalur generik `/rows` untuk data master — sama dengan yang
-	// dipakai adapter, agar tombol dan isi tabel memutuskan dari sumber yang sama.
-	const base = $derived(readEndpointForTable(activeView?.table ?? "", activeView?.module ?? code));
-	const canList = $derived(Boolean(base && routeAllows(base, "get")));
-	/** Tabel jalur generik yang hanya baca (transaksi/ledger): ubah/hapus hanya lewat aksi. */
-	const genericReadOnly = $derived(
-		Boolean(activeView && GENERIC_READ_ONLY_TABLES.has(activeView.table)),
-	);
-	const table = $derived(activeView?.table ?? "");
-	const moduleCode = $derived(activeView?.module ?? code);
-	// Tiap tombol ditanya ke endpoint dengan metode yang sama dengan yang akan dikirim,
-	// jadi tombol tidak pernah tampil untuk rute yang hanya GET/POST.
-	const postBase = $derived(writeEndpointForTable(table, moduleCode, "post"));
-	const patchBase = $derived(writeEndpointForTable(table, moduleCode, "patch"));
-	const deleteBase = $derived(writeEndpointForTable(table, moduleCode, "delete"));
-	const writable = $derived(
-		Boolean(!readonly && !activeView?.readonly && activeView && !isReadOnlyTable(table)),
-	);
-	const canCreate = $derived(Boolean(writable && postBase && canWriteRows && !genericReadOnly));
-	const canEdit = $derived(Boolean(writable && patchBase && canWriteRows && !genericReadOnly));
-	const canDelete = $derived(Boolean(writable && deleteBase && canWriteRows && !genericReadOnly));
-	const canImport = $derived(Boolean(postBase && routeAllows(`${postBase}/import`, "post")));
-	// Ekspor CSV tersedia bila rute `.../export` benar-benar ada.
-	const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
-	const canExport = $derived(Boolean(exportBase && routeAllows(`${exportBase}/export`, "get")));
-	const canDetail = $derived(Boolean(base && routeAllows(`${base}/{id}`, "get")));
-	// Aksi alur kerja diturunkan dari rute POST nyata; kosong bila tampilan hanya baca.
-	const actions = $derived(
-		readonly || !canAct ? [] : activeView ? actionsFor(activeView.table, code) : [],
-	);
-	const statusColumn = $derived(activeView ? statusColumnOf(activeView.table) : "status");
-	const hasRowActions = $derived(actions.length > 0);
+const mod = $derived(moduleByCode(code));
+const category = $derived(session.activeContext?.institution_category ?? null);
+const scopeType = $derived(session.activeContext?.scope_type ?? null);
+// Izin efektif peran aktif; kosong (belum dimuat) diperlakukan optimistis agar tombol
+// tidak berkedip hilang, dan server tetap menjadi penentu akhir.
+const permissions = $derived(session.permissions);
+const roleCan = (needed: string): boolean =>
+	session.isSuperadmin ||
+	permissions.length === 0 ||
+	permissions.includes(needed);
+/** Menulis master data memerlukan `MANAGE`; aksi alur kerja diperiksa per aksi. */
+const canWriteRows = $derived(roleCan("MANAGE"));
+const canAct = $derived(
+	roleCan("APPROVE") ||
+		roleCan("FINANCE_WRITE") ||
+		roleCan("ACADEMIC_WRITE") ||
+		roleCan("HR_WRITE"),
+);
+const views = $derived(
+	(mod?.views ?? []).filter(
+		(v) =>
+			!v.custom && !v.hidden && viewAllowedInContext(v, category, scopeType),
+	),
+);
+const customView = $derived(
+	viewKey
+		? mod?.views.find(
+				(v) =>
+					v.key === viewKey &&
+					v.custom &&
+					!v.hidden &&
+					viewAllowedInContext(v, category, scopeType),
+			)
+		: undefined,
+);
+const fullView = $derived(
+	customView ? views.find((v) => v.table === customView.table) : undefined,
+);
+const activeView = $derived(
+	views.find((v) => v.key === viewKey) ??
+		(customView
+			? ({ ...customView, custom: undefined, readonly: true } as ViewConfig)
+			: undefined) ??
+		(viewKey ? undefined : views[0]),
+);
 
-	const sections = $derived(
-		activeView ? formSections(activeView, columns, category) : [],
-	);
-	const allFields = $derived(sections.flatMap((section) => section.fields));
-	const tableColumns = $derived(
-		activeView ? listColumns(activeView, columns).map((column) => typedField(activeView, column)) : [],
-	);
-	const detailFields = $derived(
-		activeView
-			? columns
-					.filter((column) => column.name !== "id" && column.kind !== "bytes")
-					.map((column) => typedField(activeView, column))
+const schema = $derived(activeView ? SCHEMA[activeView.table] : undefined);
+const columns = $derived(
+	liveColumns(schema?.columns as ColumnDef[] | undefined),
+);
+// Rute langsung modul, atau jalur generik `/rows` untuk data master — sama dengan yang
+// dipakai adapter, agar tombol dan isi tabel memutuskan dari sumber yang sama.
+const base = $derived(
+	readEndpointForTable(activeView?.table ?? "", activeView?.module ?? code),
+);
+const canList = $derived(Boolean(base && routeAllows(base, "get")));
+/** Tabel jalur generik yang hanya baca (transaksi/ledger): ubah/hapus hanya lewat aksi. */
+// Tabel yang hanya boleh dibaca lewat jalur generik `/rows` (backend menjawab
+// `404 TABLE_NOT_UPDATABLE`) tetap dapat ditulis bila tabelnya punya endpoint
+// langsung, mis. tahun ajaran (`/academic/years`) dan semester (`/academic/periods`).
+const genericReadOnly = $derived(
+	Boolean(
+		activeView &&
+			GENERIC_READ_ONLY_TABLES.has(activeView.table) &&
+			!endpointForTable(activeView.table),
+	),
+);
+const table = $derived(activeView?.table ?? "");
+const moduleCode = $derived(activeView?.module ?? code);
+// K-61: lembaga di bawah Yayasan hanya membaca data dasar akademik.
+const foundationManaged = $derived(
+	foundationManagedInContext(
+		activeView,
+		scopeType,
+		session.activeContext?.foundation_id,
+	),
+);
+/**
+ * Layar boleh dibuka hanya bila modul pemilik tabelnya aktif. Beberapa menu
+ * (mis. Kitab di modul Akademik) memakai tabel modul lain; membiarkannya
+ * terbuka berarti daftar kosong plus 403 di konsol.
+ */
+const missingOwner = $derived.by(() => {
+	const owner = table ? tableModule(table) : null;
+	if (!owner || session.enabledModules.includes(owner)) return null;
+	return moduleByCode(owner)?.label ?? owner;
+});
+// Tiap tombol ditanya ke endpoint dengan metode yang sama dengan yang akan dikirim,
+// jadi tombol tidak pernah tampil untuk rute yang hanya GET/POST.
+const postBase = $derived(writeEndpointForTable(table, moduleCode, "post"));
+const patchBase = $derived(writeEndpointForTable(table, moduleCode, "patch"));
+const deleteBase = $derived(writeEndpointForTable(table, moduleCode, "delete"));
+const writable = $derived(
+	Boolean(
+		!readonly &&
+			!activeView?.readonly &&
+			activeView &&
+			!isReadOnlyTable(table) &&
+			!foundationManaged,
+	),
+);
+// Override "Akses fitur" pada `/roles`: bila peran diatur untuk layar ini, aturan itulah
+// yang menang. `undefined` berarti belum diatur dan izin peran tetap berlaku.
+const featureViewBlocked = $derived(
+	session.featureAccess(moduleCode, table, "view") === false,
+);
+const featureCreate = $derived(
+	session.featureAccess(moduleCode, table, "create"),
+);
+const featureEdit = $derived(session.featureAccess(moduleCode, table, "edit"));
+const featureDelete = $derived(
+	session.featureAccess(moduleCode, table, "delete"),
+);
+const canCreate = $derived(
+	Boolean(
+		writable &&
+			postBase &&
+			canWriteRows &&
+			!genericReadOnly &&
+			featureCreate !== false,
+	),
+);
+const canEdit = $derived(
+	Boolean(
+		writable &&
+			patchBase &&
+			canWriteRows &&
+			!genericReadOnly &&
+			featureEdit !== false,
+	),
+);
+const canDelete = $derived(
+	Boolean(
+		writable &&
+			deleteBase &&
+			canWriteRows &&
+			!genericReadOnly &&
+			featureDelete !== false,
+	),
+);
+const canImport = $derived(
+	Boolean(postBase && routeAllows(`${postBase}/import`, "post")),
+);
+// Ekspor CSV tersedia bila rute `.../export` benar-benar ada.
+const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
+const canExport = $derived(
+	Boolean(exportBase && routeAllows(`${exportBase}/export`, "get")),
+);
+let exporting = $state(false);
+let exportError = $state<string | null>(null);
+/** Unduh seluruh halaman ekspor (mengikuti `X-Next-Cursor`) sebagai satu berkas CSV. */
+async function downloadExport() {
+	if (!exportBase || exporting) return;
+	exporting = true;
+	exportError = null;
+	try {
+		const csv = await session.client.exportCsvAll(`${exportBase}/export`);
+		const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `${table}.csv`;
+		a.click();
+		URL.revokeObjectURL(url);
+	} catch (e) {
+		exportError = e instanceof Error ? e.message : "Ekspor gagal.";
+	} finally {
+		exporting = false;
+	}
+}
+const canDetail = $derived(Boolean(base && routeAllows(`${base}/{id}`, "get")));
+// Aksi alur kerja diturunkan dari rute POST nyata; kosong bila tampilan hanya baca.
+const actions = $derived(
+	readonly || !canAct
+		? []
+		: activeView
+			? actionsFor(activeView.table, code)
 			: [],
+);
+const statusColumn = $derived(
+	activeView ? statusColumnOf(activeView.table) : "status",
+);
+const hasRowActions = $derived(actions.length > 0);
+
+const sections = $derived(
+	activeView ? formSections(activeView, columns, category) : [],
+);
+const allFields = $derived(sections.flatMap((section) => section.fields));
+/** Bagian formulir berisi larik baris anak (mis. riwayat pendidikan pegawai). */
+const repeaterSections = $derived(
+	sections.filter((section) => section.repeater),
+);
+/** Bagian biasa; bagian berlarik dirender terpisah di bawahnya. */
+const plainSections = $derived(sections.filter((section) => !section.repeater));
+const tableColumns = $derived(
+	activeView
+		? listColumns(activeView, columns).map((column) =>
+				typedField(activeView, column),
+			)
+		: [],
+);
+const detailFields = $derived(
+	activeView
+		? columns
+				.filter((column) => column.name !== "id" && column.kind !== "bytes")
+				.map((column) => typedField(activeView, column))
+		: [],
+);
+const title = $derived(
+	activeView ? liveViewLabel(activeView, category) : "Halaman tidak ditemukan",
+);
+const description = $derived(
+	activeView?.description ??
+		(activeView
+			? `${activeView.readonly ? "Daftar" : "Kelola"} ${activeView.singular.toLowerCase()} pada modul ${mod?.label ?? ""}.`
+			: (mod?.description ?? "")),
+);
+const crumbs = $derived(
+	portal
+		? [{ label: "Beranda", href: home }, { label: title }]
+		: [
+				{ label: "Admin", href: "/" },
+				{ label: mod?.label ?? code, href: `/modules/${code}` },
+				{ label: title },
+			],
+);
+
+let rows = $state<Row[]>([]);
+let loading = $state(false);
+let saving = $state(false);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
+let search = $state("");
+let loadToken = 0;
+/** Cursor halaman berikutnya dari `meta.next_cursor`; `null` = sudah habis. */
+let nextCursor = $state<string | null>(null);
+let loadingMore = $state(false);
+let moreError = $state<string | null>(null);
+
+let formOpen = $state(false);
+let editingId = $state<string | null>(null);
+let formValues = $state<Record<string, unknown>>({});
+let fieldErrors = $state<Record<string, string>>({});
+/** Baris larik anak per kunci payload (mis. `educations`). */
+let repeaterRows = $state<Record<string, Record<string, unknown>[]>>({});
+
+let detailRow = $state<Row | null>(null);
+let detailLoading = $state(false);
+
+let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
+let actionBusy = $state(false);
+let actionError = $state<string | null>(null);
+let actionFieldErrors = $state<Record<string, string>>({});
+/** Kanal bayar dari kapabilitas `payments.gateway`; null = belum dimuat. */
+let paymentChannels = $state<string[] | null>(null);
+
+const SKIP_COLS = new Set([
+	"id",
+	"scope_type",
+	"scope_id",
+	"created_at",
+	"updated_at",
+]);
+
+/**
+ * K-60: baris data dasar akademik milik Yayasan yang diwarisi ke lembaga hanya
+ * boleh dibaca dari lembaga; ubah/hapus/aksi tetap di ruang kerja Yayasan.
+ */
+function isInherited(row: Row): boolean {
+	return scopeType === "INSTITUTION" && row.scope_type === "FOUNDATION";
+}
+
+const filteredRows = $derived.by(() => {
+	const needle = search.trim().toLowerCase();
+	if (!needle) return rows;
+	return rows.filter((row) =>
+		Object.entries(row).some(
+			([key, value]) =>
+				!SKIP_COLS.has(key) &&
+				value != null &&
+				String(value).toLowerCase().includes(needle),
+		),
 	);
-	const title = $derived(activeView ? liveViewLabel(activeView, category) : "Halaman tidak ditemukan");
-	const description = $derived(
-		activeView?.description ??
-			(activeView
-				? `${activeView.readonly ? "Daftar" : "Kelola"} ${activeView.singular.toLowerCase()} pada modul ${mod?.label ?? ""}.`
-				: (mod?.description ?? "")),
+});
+
+function fieldByName(name: string): TypedField | undefined {
+	return allFields.find((field) => field.name === name);
+}
+
+function labelOf(column: string): string {
+	return (
+		fieldByName(column)?.label ??
+		column.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
 	);
-	const crumbs = $derived(
-		portal
-			? [{ label: "Beranda", href: home }, { label: title }]
-			: [
-					{ label: "Admin", href: "/" },
-					{ label: mod?.label ?? code, href: `/modules/${code}` },
-					{ label: title },
-				],
+}
+
+function rowLink(row: Row): string | null {
+	if (!activeView || !canDetail || row.id == null) return null;
+	// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
+	if (portal) return null;
+	if (activeView.detailPath) {
+		return activeView.detailPath.replace("{id}", encodeURIComponent(String(row.id)));
+	}
+	return `${viewHref(code, activeView.key)}/${String(row.id)}`;
+}
+
+async function ensureLabels() {
+	const refs = tableColumns
+		.filter((field) => field.ref)
+		.map((field) => field.ref as string);
+	if (refs.length) ensureRelationLabels(refs);
+}
+
+async function loadView() {
+	if (!activeView || !canList || missingOwner || featureViewBlocked) return;
+	const token = ++loadToken;
+	loading = true;
+	error = null;
+	try {
+		const res = await httpApiAdapter.listRows(activeView, {
+			q: search.trim() || undefined,
+		});
+		if (token !== loadToken) return;
+		rows = res.items;
+		nextCursor = res.nextCursor ?? null;
+		moreError = null;
+		void ensureLabels();
+	} catch (e) {
+		if (token !== loadToken) return;
+		rows = [];
+		nextCursor = null;
+		error =
+			e instanceof UnmappedTableError
+				? "Layar ini belum tersambung ke server: endpoint belum tersedia."
+				: e instanceof Error
+					? e.message
+					: "Gagal memuat data modul.";
+	} finally {
+		if (token === loadToken) loading = false;
+	}
+}
+
+/** Memuat halaman berikutnya dan menambahkannya ke daftar yang sudah tampil. */
+async function loadMore() {
+	if (!activeView || !nextCursor || loadingMore) return;
+	const cursor = nextCursor;
+	const token = loadToken;
+	loadingMore = true;
+	moreError = null;
+	try {
+		const res = await httpApiAdapter.listRows(activeView, {
+			q: search.trim() || undefined,
+			cursor,
+		});
+		if (token !== loadToken) return;
+		rows = [...rows, ...res.items];
+		nextCursor = res.nextCursor ?? null;
+		void ensureLabels();
+	} catch (e) {
+		if (token !== loadToken) return;
+		moreError =
+			e instanceof Error ? e.message : "Gagal memuat halaman berikutnya.";
+	} finally {
+		loadingMore = false;
+	}
+}
+
+/** Konfigurasi layar anak pemilik tabel (untuk override input per kolom). */
+function childViewFor(table: string): ViewConfig {
+	return (
+		mod?.views.find((view) => view.table === table) ?? {
+			key: table,
+			table,
+			label: table,
+			singular: table,
+		}
 	);
+}
 
-	let rows = $state<Row[]>([]);
-	let loading = $state(false);
-	let saving = $state(false);
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
-	let search = $state("");
-	let loadToken = 0;
+/** Kolom larik anak yang ditampilkan sebagai input, memakai override layar anak. */
+function repeaterFields(repeater: RepeaterConfig): TypedField[] {
+	const childView = childViewFor(repeater.table);
+	const byName = new Map(
+		((SCHEMA[repeater.table]?.columns ?? []) as ColumnDef[]).map((column) => [
+			column.name,
+			column,
+		]),
+	);
+	return repeater.fields
+		.map((name) => byName.get(name))
+		.filter((column): column is ColumnDef => Boolean(column))
+		.map((column) => typedField(childView, column));
+}
 
-	let formOpen = $state(false);
-	let editingId = $state<string | null>(null);
-	let formValues = $state<Record<string, unknown>>({});
-	let fieldErrors = $state<Record<string, string>>({});
+function emptyRepeaterRow(repeater: RepeaterConfig): Record<string, unknown> {
+	return Object.fromEntries(
+		repeaterFields(repeater).map((field) => [field.name, ""]),
+	);
+}
 
-	let detailRow = $state<Row | null>(null);
-	let detailLoading = $state(false);
+function addRepeaterRow(repeater: RepeaterConfig) {
+	const rows = repeaterRows[repeater.field] ?? [];
+	repeaterRows = {
+		...repeaterRows,
+		[repeater.field]: [...rows, emptyRepeaterRow(repeater)],
+	};
+}
 
-	let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
-	let actionBusy = $state(false);
-	let actionError = $state<string | null>(null);
-	let actionFieldErrors = $state<Record<string, string>>({});
-	/** Kanal bayar dari kapabilitas `payments.gateway`; null = belum dimuat. */
-	let paymentChannels = $state<string[] | null>(null);
+function removeRepeaterRow(repeater: RepeaterConfig, index: number) {
+	const rows = repeaterRows[repeater.field] ?? [];
+	repeaterRows = {
+		...repeaterRows,
+		[repeater.field]: rows.filter((_, position) => position !== index),
+	};
+}
 
-	const SKIP_COLS = new Set(["id", "scope_type", "scope_id", "created_at", "updated_at"]);
+function updateRepeaterRow(
+	repeater: RepeaterConfig,
+	index: number,
+	name: string,
+	value: unknown,
+) {
+	const rows = [...(repeaterRows[repeater.field] ?? [])];
+	rows[index] = { ...rows[index], [name]: value };
+	repeaterRows = { ...repeaterRows, [repeater.field]: rows };
+}
 
-	const filteredRows = $derived.by(() => {
-		const needle = search.trim().toLowerCase();
-		if (!needle) return rows;
-		return rows.filter((row) =>
-			Object.entries(row).some(
-				([key, value]) =>
-					!SKIP_COLS.has(key) && value != null && String(value).toLowerCase().includes(needle),
-			),
-		);
-	});
-
-	function fieldByName(name: string): TypedField | undefined {
-		return allFields.find((field) => field.name === name);
+function openCreate() {
+	if (foundationManaged) {
+		notice =
+			"Data dasar akademik ini dikelola Yayasan; tambah data dari ruang kerja Yayasan.";
+		return;
 	}
-
-	function labelOf(column: string): string {
-		return fieldByName(column)?.label ?? column.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+	// Layar dengan formulir tambah khusus (mis. pegawai bertahap) membuka rutenya.
+	if (activeView?.createPath) {
+		void goto(activeView.createPath);
+		return;
 	}
+	editingId = null;
+	formValues = initialValues(sections);
+	fieldErrors = {};
+	repeaterRows = Object.fromEntries(
+		repeaterSections.map((section) => {
+			const repeater = section.repeater as RepeaterConfig;
+			const count = Math.max(1, repeater.min ?? 1);
+			return [
+				repeater.field,
+				Array.from({ length: count }, () => emptyRepeaterRow(repeater)),
+			];
+		}),
+	);
+	formOpen = true;
+	notice = null;
+	error = null;
+}
 
-	function rowLink(row: Row): string | null {
-		if (!activeView || !canDetail || row.id == null) return null;
-		// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
-		if (portal) return null;
-		return `/modules/${code}/${activeView.key}/${String(row.id)}`;
+async function openEdit(row: Row) {
+	if (isInherited(row)) {
+		notice = "Data ini milik Yayasan; ubah dari ruang kerja Yayasan.";
+		return;
 	}
-
-	async function ensureLabels() {
-		const refs = tableColumns
-			.filter((field) => field.ref)
-			.map((field) => field.ref as string);
-		if (refs.length) ensureRelationLabels(refs);
+	if (foundationManaged) {
+		notice =
+			"Data dasar akademik ini dikelola Yayasan; ubah dari ruang kerja Yayasan.";
+		return;
 	}
-
-	async function loadView() {
-		if (!activeView || !canList) return;
-		const token = ++loadToken;
-		loading = true;
-		error = null;
+	const editBlocked = activeView?.editBlocked?.(row);
+	if (editBlocked) {
+		notice = editBlocked;
+		return;
+	}
+	// Baris daftar hanya memuat kolom tampilan; muat rincian agar formulir ubah
+	// tidak mengosongkan kolom yang tidak ikut di daftar (mis. NIP, kontak).
+	let source = row;
+	if (activeView && canDetail) {
 		try {
-			const res = await httpApiAdapter.listRows(activeView, { q: search.trim() || undefined });
-			if (token !== loadToken) return;
-			rows = res.items;
-			void ensureLabels();
-		} catch (e) {
-			if (token !== loadToken) return;
-			rows = [];
-			error =
-				e instanceof UnmappedTableError
-					? "Layar ini belum tersambung ke server: endpoint belum tersedia."
-					: e instanceof Error
-						? e.message
-						: "Gagal memuat data modul.";
-		} finally {
-			if (token === loadToken) loading = false;
+			source = await httpApiAdapter.getRow(activeView.table, String(row.id));
+		} catch {
+			source = row;
 		}
 	}
+	editingId = String(row.id ?? "");
+	formValues = initialValues(sections, source);
+	fieldErrors = {};
+	// Larik anak hanya diisi saat menambah agar ubah tidak menimpa riwayat.
+	repeaterRows = {};
+	formOpen = true;
+	notice = null;
+	error = null;
+}
 
-	function openCreate() {
-		editingId = null;
-		formValues = initialValues(sections);
-		fieldErrors = {};
-		formOpen = true;
-		notice = null;
-		error = null;
+async function openDetail(row: Row) {
+	if (!activeView || !canDetail) return;
+	detailRow = row;
+	detailLoading = true;
+	try {
+		detailRow = await httpApiAdapter.getRow(activeView.table, String(row.id));
+		void ensureLabels();
+	} catch (e) {
+		notice =
+			e instanceof Error
+				? e.message
+				: "Detail tidak dapat dimuat; menampilkan data daftar.";
+	} finally {
+		detailLoading = false;
 	}
+}
 
-	function openEdit(row: Row) {
-		editingId = String(row.id ?? "");
-		formValues = initialValues(sections, row);
-		fieldErrors = {};
-		formOpen = true;
-		notice = null;
-		error = null;
-	}
+function closeForm() {
+	formOpen = false;
+	editingId = null;
+	fieldErrors = {};
+}
 
-	async function openDetail(row: Row) {
-		if (!activeView || !canDetail) return;
-		detailRow = row;
-		detailLoading = true;
-		try {
-			detailRow = await httpApiAdapter.getRow(activeView.table, String(row.id));
-			void ensureLabels();
-		} catch (e) {
-			notice = e instanceof Error ? e.message : "Detail tidak dapat dimuat; menampilkan data daftar.";
-		} finally {
-			detailLoading = false;
-		}
-	}
-
-	function closeForm() {
-		formOpen = false;
-		editingId = null;
-		fieldErrors = {};
-	}
-
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		if (!activeView) return;
-		saving = true;
-		error = null;
-		notice = null;
-		try {
-			const payload = approval
-				? {
-						feature_key: `${code}/${activeView.key}`,
-						action: editingId ? "edit" : "create",
-						entity_id: editingId,
-						title: `${editingId ? "Ubah" : "Tambah"} ${activeView.singular}`,
-						payload: toPayload(allFields, formValues),
+async function handleSubmit(event: SubmitEvent) {
+	event.preventDefault();
+	if (!activeView) return;
+	saving = true;
+	error = null;
+	notice = null;
+	try {
+		const repeaterPayload: Record<string, unknown> = {};
+		const repeaterErrors: Record<string, string> = {};
+		if (!editingId) {
+			for (const section of repeaterSections) {
+				const repeater = section.repeater as RepeaterConfig;
+				const fields = repeaterFields(repeater);
+				const rows = (repeaterRows[repeater.field] ?? []).filter((row) =>
+					Object.values(row).some(
+						(value) => value !== "" && value !== null && value !== undefined,
+					),
+				);
+				if (rows.length < (repeater.min ?? 0)) {
+					repeaterErrors[repeater.field] =
+						repeater.hint ??
+						`Minimal ${repeater.min} baris pada ${section.title.toLowerCase()} wajib diisi.`;
+				}
+				repeaterPayload[repeater.field] = rows.map((row, index) => {
+					const parsed = repeaterRowPayload(fields, row);
+					for (const field of fields) {
+						const value = parsed[field.name];
+						if (field.required && (value === null || value === "")) {
+							repeaterErrors[`${repeater.field}[${index}].${field.name}`] =
+								`${field.label} wajib diisi.`;
+						}
 					}
-				: toPayload(allFields, formValues);
-			const result = editingId
-				? await httpApiAdapter.updateRow(activeView, editingId, payload)
-				: await httpApiAdapter.createRow(activeView, payload);
-			notice = isPending(result)
-				? "Diajukan untuk persetujuan."
-				: editingId
-					? `${activeView.singular} diperbarui.`
-					: `${activeView.singular} ditambahkan.`;
-			invalidateRelationLabels();
-			closeForm();
-			await loadView();
-		} catch (e) {
-			const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
-			if (errors) fieldErrors = errors;
-			error = e instanceof Error ? e.message : "Gagal menyimpan data.";
-		} finally {
-			saving = false;
+					return parsed;
+				});
+			}
 		}
-	}
-
-	async function handleDelete(row: Row) {
-		if (!activeView || row.id == null) return;
-		const name = titleOf(activeView.table, row);
-		if (!confirm(`Hapus ${activeView.singular.toLowerCase()} "${name}"?`)) return;
-		error = null;
-		notice = null;
-		try {
-			const result = await httpApiAdapter.deleteRow(activeView, String(row.id));
-			notice = isPending(result)
-				? "Permintaan hapus diajukan untuk persetujuan."
-				: `${activeView.singular} dihapus.`;
-			await loadView();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menghapus data.";
+		if (Object.keys(repeaterErrors).length > 0) {
+			fieldErrors = repeaterErrors;
+			error = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			return;
 		}
+		const base = { ...toPayload(allFields, formValues), ...repeaterPayload };
+		const payload = approval
+			? {
+					feature_key: `${code}/${activeView.key}`,
+					action: editingId ? "edit" : "create",
+					entity_id: editingId,
+					title: `${editingId ? "Ubah" : "Tambah"} ${activeView.singular}`,
+					payload: base,
+				}
+			: base;
+		const result = editingId
+			? await httpApiAdapter.updateRow(activeView, editingId, payload)
+			: await httpApiAdapter.createRow(activeView, payload);
+		notice = isPending(result)
+			? pendingApprovalNotice(approverRoles(result.request))
+			: editingId
+				? `${activeView.singular} diperbarui.`
+				: `${activeView.singular} ditambahkan.`;
+		invalidateRelationLabels();
+		closeForm();
+		await loadView();
+	} catch (e) {
+		const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+		if (errors) fieldErrors = errors;
+		error = e instanceof Error ? e.message : "Gagal menyimpan data.";
+	} finally {
+		saving = false;
 	}
+}
 
-	function openAction(action: RowAction, row: Row) {
-		actionDialog = { action, row };
-		actionError = null;
-		actionFieldErrors = {};
-		// T-245: pilihan kanal bayar mengikuti modul penyedia; kegagalan tidak
-		// memblokir dialog (opsi bawaan dipakai).
-		if (action.fields.some((field) => field.name === "channel") && !paymentChannels) {
-			void session.client
-				.getPaymentChannels()
-				.then((result) => (paymentChannels = result.channels))
-				.catch(() => (paymentChannels = null));
-		}
+async function handleDelete(row: Row) {
+	if (!activeView || row.id == null) return;
+	if (isInherited(row)) {
+		notice = "Data ini milik Yayasan; hapus dari ruang kerja Yayasan.";
+		return;
 	}
-
-	async function submitAction(values: Record<string, unknown>) {
-		if (!activeView || !actionDialog) return;
-		actionBusy = true;
-		actionError = null;
-		actionFieldErrors = {};
-		try {
-			const result = await httpApiAdapter.runAction(
-				activeView,
-				String(actionDialog.row.id),
-				actionDialog.action.key,
-				values,
-			);
-			notice = result.message;
-			if (detailRow) detailRow = null;
-			actionDialog = null;
-			await loadView();
-		} catch (e) {
-			const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
-			if (errors) actionFieldErrors = errors;
-			actionError = e instanceof Error ? e.message : "Aksi gagal dijalankan.";
-		} finally {
-			actionBusy = false;
-		}
+	if (foundationManaged) {
+		notice =
+			"Data dasar akademik ini dikelola Yayasan; hapus dari ruang kerja Yayasan.";
+		return;
 	}
-
-	function rowActions(row: Row): RowAction[] {
-		return actionsForRow(actions, row);
+	const name = titleOf(activeView.table, row);
+	const deleteBlocked = activeView.deleteBlocked?.(row);
+	if (deleteBlocked) {
+		notice = deleteBlocked;
+		return;
 	}
+	if (!confirm(`Hapus ${activeView.singular.toLowerCase()} "${name}"?`)) return;
+	error = null;
+	notice = null;
+	try {
+		const result = await httpApiAdapter.deleteRow(activeView, String(row.id));
+		notice = isPending(result)
+			? pendingApprovalNotice(
+					approverRoles(result.request),
+					"Permintaan hapus diajukan untuk persetujuan.",
+				)
+			: `${activeView.singular} dihapus.`;
+		await loadView();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menghapus data.";
+	}
+}
 
-	$effect(() => {
-		if (!activeView) return;
-		formOpen = false;
-		editingId = null;
-		detailRow = null;
-		void loadView();
-	});
+function openAction(action: RowAction, row: Row) {
+	actionDialog = { action, row };
+	actionError = null;
+	actionFieldErrors = {};
+	// Pilihan kanal bayar mengikuti modul penyedia; kegagalan tidak
+	// memblokir dialog (opsi bawaan dipakai).
+	if (
+		action.fields.some((field) => field.name === "channel") &&
+		!paymentChannels
+	) {
+		void session.client
+			.getPaymentChannels()
+			.then((result) => (paymentChannels = result.channels))
+			.catch(() => (paymentChannels = null));
+	}
+}
+
+async function submitAction(values: Record<string, unknown>) {
+	if (!activeView || !actionDialog) return;
+	actionBusy = true;
+	actionError = null;
+	actionFieldErrors = {};
+	try {
+		const result = await httpApiAdapter.runAction(
+			activeView,
+			String(actionDialog.row.id),
+			actionDialog.action.key,
+			values,
+		);
+		notice = result.message;
+		if (detailRow) detailRow = null;
+		actionDialog = null;
+		await loadView();
+	} catch (e) {
+		const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+		if (errors) actionFieldErrors = errors;
+		actionError = e instanceof Error ? e.message : "Aksi gagal dijalankan.";
+	} finally {
+		actionBusy = false;
+	}
+}
+
+function rowActions(row: Row): RowAction[] {
+	if (isInherited(row)) return [];
+	return actionsForRow(actions, row);
+}
+
+$effect(() => {
+	if (!activeView) return;
+	formOpen = false;
+	editingId = null;
+	detailRow = null;
+	void loadView();
+});
 </script>
 
 <svelte:head>
@@ -374,7 +757,24 @@
 </svelte:head>
 
 {#if !mod}
-	<EmptyState title="Modul tidak ditemukan" description={`Kode modul '${code}' belum terdaftar.`} />
+	<!-- Modul tanpa konfigurasi layar lokal (paket): halaman generik dari manifest. -->
+	<ServerModuleView {code} pageId={viewKey} />
+{:else if missingOwner}
+	<EmptyState
+		icon="lock"
+		title="Modul {missingOwner} belum aktif"
+		description={`Layar ${title} membaca data modul ${missingOwner} yang belum dipasang pada ruang kerja ini. Pasang modulnya di katalog, lalu buka kembali halaman ini.`}
+	>
+		{#snippet children()}
+			<Button variant="primary" icon="box" iconRight="arrow-right" href="/apps">Buka katalog modul</Button>
+		{/snippet}
+	</EmptyState>
+{:else if featureViewBlocked}
+	<EmptyState
+		icon="lock"
+		title="Akses layar dibatasi"
+		description={`Peran Anda belum diberi akses melihat ${title}. Admin dapat mengubahnya di Peran & izin → Akses fitur.`}
+	></EmptyState>
 {:else}
 	<div class="space-y-5">
 		<PageHeader title={title} {description} icon={activeView?.icon ?? mod.icon} {crumbs}>
@@ -384,15 +784,32 @@
 						{activeView?.createLabel ?? `Tambah ${activeView?.singular ?? "data"}`}
 					</Button>
 				{:else if fullView && !portal}
-					<Button href={`/modules/${code}/${fullView.key}`} icon="arrow-right">
+					<Button href={viewHref(code, fullView.key)} icon="arrow-right">
 						Buka {liveViewLabel(fullView, category)}
 					</Button>
 				{/if}
 				{#if canExport}
-					<Button icon="download" href={`${exportBase}/export`}>Ekspor CSV</Button>
+					<Button icon="download" disabled={exporting} onclick={() => void downloadExport()}>
+						{exporting ? "Mengekspor…" : "Ekspor CSV"}
+					</Button>
 				{/if}
 			{/snippet}
 		</PageHeader>
+{#if exportError}
+	<p role="alert" class="mb-3 text-sm text-red-700">{exportError}</p>
+{/if}
+
+		{#if foundationManaged}
+			<div
+				class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+			>
+				<Icon name="lock" size={16} />
+				<span>
+					Data dasar akademik ini dikelola Yayasan. Lembaga hanya dapat membaca dan
+					memakainya; perubahan dilakukan admin Yayasan.
+				</span>
+			</div>
+		{/if}
 
 		{#if notice}
 			<div
@@ -432,7 +849,7 @@
 					</div>
 				{/if}
 
-				{#each sections as section (section.title)}
+				{#each plainSections as section (section.title)}
 					<section class="mb-4">
 						<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
 						{#if section.description}
@@ -450,6 +867,58 @@
 						</div>
 					</section>
 				{/each}
+
+				{#if !editingId}
+					{#each repeaterSections as section (section.title)}
+						{@const repeater = section.repeater as RepeaterConfig}
+						<section class="mb-4">
+							<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
+							{#if section.description}
+								<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
+							{/if}
+							{#if repeater.hint}
+								<p class="mt-0.5 text-xs text-amber-700">{repeater.hint}</p>
+							{/if}
+							{#if fieldErrors[repeater.field]}
+								<p class="mt-1 text-xs font-medium text-rose-700" role="alert">
+									{fieldErrors[repeater.field]}
+								</p>
+							{/if}
+							<div class="mt-3 space-y-3">
+								{#each repeaterRows[repeater.field] ?? [] as row, index (index)}
+									<div class="rounded-md border border-slate-200 p-3">
+										<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+											{#each repeaterFields(repeater) as field (field.name)}
+												<TypedInput
+													{field}
+													idPrefix={`${repeater.field}-${index}`}
+													value={row[field.name]}
+													error={fieldErrors[`${repeater.field}[${index}].${field.name}`]}
+													onChange={(value) =>
+														updateRepeaterRow(repeater, index, field.name, value)}
+												/>
+											{/each}
+										</div>
+										<div class="mt-2 flex justify-end">
+											<Button
+												size="sm"
+												variant="ghost"
+												icon="trash"
+												onclick={() => removeRepeaterRow(repeater, index)}
+											>Hapus baris</Button>
+										</div>
+									</div>
+								{/each}
+							</div>
+							<Button
+								size="sm"
+								variant="subtle"
+								icon="plus"
+								onclick={() => addRepeaterRow(repeater)}
+							>{repeater.addLabel ?? "Tambah baris"}</Button>
+						</section>
+					{/each}
+				{/if}
 
 				<div class="mt-5 flex justify-end gap-2">
 					<button
@@ -518,7 +987,7 @@
 				</div>
 				<div class="flex items-center gap-3 text-xs text-slate-500">
 					{#if canImport}
-						<Button href={`/modules/${code}/${activeView.key}/import`} size="sm" icon="upload">
+						<Button href={`${viewHref(code, activeView.key)}/import`} size="sm" icon="upload">
 							Impor
 						</Button>
 					{/if}
@@ -583,8 +1052,17 @@
 						{#each filteredRows as row, index (row.id ?? index)}
 							{@const href = rowLink(row)}
 							<tr class="hover:bg-slate-50/70">
-								{#each tableColumns as column (column.name)}
-									<td class="px-4 py-2.5 text-slate-800"><TypedCell field={column} {row} /></td>
+								{#each tableColumns as column, columnIndex (column.name)}
+									<td class="px-4 py-2.5 text-slate-800">
+										<TypedCell field={column} {row} />
+										{#if columnIndex === 0 && isInherited(row)}
+											<span
+												class="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"
+												title="Data dasar akademik milik Yayasan; hanya baca di lembaga"
+												>Yayasan</span
+											>
+										{/if}
+									</td>
 								{/each}
 								{#if hasRowActions}
 									<td class="px-4 py-2.5 whitespace-nowrap">
@@ -609,7 +1087,7 @@
 										<div class="inline-flex items-center gap-1">
 											{#if canDetail}
 												<a
-													href={href ?? `/modules/${code}/${activeView?.key}/${String(row.id)}`}
+													href={href ?? `${viewHref(code, activeView?.key ?? "")}/${String(row.id)}`}
 													onclick={(event) => {
 														// Tanpa halaman detail, tetap tampilkan panel di tempat.
 														if (!href) {
@@ -624,7 +1102,7 @@
 													<Icon name="eye" size={15} />
 												</a>
 											{/if}
-											{#if canEdit}
+											{#if canEdit && !isInherited(row)}
 												<button
 													type="button"
 													onclick={() => openEdit(row)}
@@ -635,7 +1113,7 @@
 													<Icon name="edit" size={15} />
 												</button>
 											{/if}
-											{#if canDelete}
+											{#if canDelete && !isInherited(row)}
 												<button
 													type="button"
 													onclick={() => void handleDelete(row)}
@@ -653,6 +1131,23 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if nextCursor || moreError}
+					<div class="flex flex-col items-center gap-2 border-t border-slate-100 py-3">
+						{#if nextCursor}
+							<button
+								type="button"
+								onclick={() => void loadMore()}
+								disabled={loadingMore}
+								class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+							>
+								{loadingMore ? "Memuat…" : "Muat lebih banyak"}
+							</button>
+						{/if}
+						{#if moreError}
+							<p class="text-xs text-red-700">{moreError}</p>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>

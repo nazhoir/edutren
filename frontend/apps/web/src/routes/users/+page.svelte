@@ -1,204 +1,225 @@
 <script lang="ts">
-	// Pengguna & penugasan ruang kerja — selaras penuh dengan `/demo/admin/users` (`lib/demo/pages/admin/Users.svelte`).
-	import { EdutrenApiError, type ManagedUser, type RoleSpec } from "@edutren/api-client";
-	import { inviteUserSchema } from "@edutren/schemas";
-	import { maskNik } from "../../lib/demo/core/format";
-	import { roleByCode } from "../../lib/demo/core/permissions";
-	import Avatar from "../../lib/demo/ui/Avatar.svelte";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Dialog from "../../lib/demo/ui/Dialog.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import StatusBadge from "../../lib/demo/ui/StatusBadge.svelte";
-	import Tabs from "../../lib/demo/ui/Tabs.svelte";
-	import { session } from "#lib";
+// Pengguna & penugasan ruang kerja.
+import {
+	EdutrenApiError,
+	type ManagedUser,
+	type RoleSpec,
+} from "@edutren/api-client";
+import { inviteUserSchema } from "@edutren/schemas";
+import { session } from "#lib";
+import { maskNik } from "../../lib/shared/core/format";
+import { roleByCode } from "../../lib/shared/core/permissions";
+import Avatar from "../../lib/shared/ui/Avatar.svelte";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Dialog from "../../lib/shared/ui/Dialog.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import {
+	controlClass,
+	controlMonoClass,
+	searchClass,
+} from "../../lib/shared/ui/form/control";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import StatusBadge from "../../lib/shared/ui/StatusBadge.svelte";
+import Tabs from "../../lib/shared/ui/Tabs.svelte";
 
-	let roles = $state<RoleSpec[]>([]);
-	let users = $state<ManagedUser[]>([]);
-	let loading = $state(true);
-	let errorMessage = $state<string | null>(null);
-	let notice = $state<string | null>(null);
+let roles = $state<RoleSpec[]>([]);
+let users = $state<ManagedUser[]>([]);
+let loading = $state(true);
+let errorMessage = $state<string | null>(null);
+let notice = $state<string | null>(null);
 
-	let tab = $state("");
-	let search = $state("");
-	let roleFilter = $state("");
-	let inviting = $state(false);
-	let fullName = $state("");
-	let nik = $state("");
-	let email = $state("");
-	let roleCode = $state("");
-	let lookupHint = $state<string | null>(null);
-	let submitting = $state(false);
-	let activationLink = $state<string | null>(null);
-	let integrationToken = $state<string | null>(null);
+let tab = $state("");
+let search = $state("");
+let roleFilter = $state("");
+let inviting = $state(false);
+let fullName = $state("");
+let nik = $state("");
+let email = $state("");
+let roleCode = $state("");
+let lookupHint = $state<string | null>(null);
+let submitting = $state(false);
+let activationLink = $state<string | null>(null);
 
-	const activeCount = $derived(users.filter((u) => u.is_active).length);
-	const invitedCount = $derived(users.filter((u) => !u.is_active).length);
+interface PersonRow {
+	user_id: string;
+	full_name: string;
+	email?: string | null;
+	nik?: string | null;
+	is_active: boolean;
+	memberships: ManagedUser[];
+}
 
-	const filteredUsers = $derived.by(() => {
-		const q = search.trim().toLowerCase();
-		return users.filter((user) => {
-			if (tab === "ACTIVE" && !user.is_active) return false;
-			if (tab === "INVITED" && user.is_active) return false;
-			if (roleFilter && user.role_code !== roleFilter) return false;
-			if (!q) return true;
-			return (
-				user.full_name.toLowerCase().includes(q) ||
-				(user.email ?? "").toLowerCase().includes(q) ||
-				(user.nik ?? "").includes(q)
-			);
-		});
-	});
-
-	function describe(err: unknown): string {
-		return err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
-	}
-
-	function roleOptions(current?: string): RoleSpec[] {
-		if (current && !roles.some((role) => role.code === current)) {
-			return [...roles, { code: current, label: `${current} (modul nonaktif)`, module: null }];
-		}
-		return roles;
-	}
-
-	async function load() {
-		loading = true;
-		errorMessage = null;
-		try {
-			const [rList, uList, cRes] = await Promise.all([
-				session.client.listRoles(),
-				session.client.listUsers(),
-				fetch("/api/v1/roles/custom", { credentials: "same-origin" }).catch(() => null),
-			]);
-			let mergedRoles = [...rList];
-			if (cRes?.ok) {
-				const cJson = await cRes.json();
-				const customs = (cJson.data ?? []) as { code: string; label: string }[];
-				for (const cr of customs) {
-					if (!mergedRoles.some((x) => x.code === cr.code)) {
-						mergedRoles.push({ code: cr.code, label: `${cr.label} (kustom)`, module: null });
-					}
-				}
-			}
-			roles = mergedRoles;
-			if (!roleCode || !roles.some((role) => role.code === roleCode)) {
-				roleCode = roles[0]?.code ?? "";
-			}
-			users = uList;
-		} catch (err) {
-			errorMessage = describe(err);
-		} finally {
-			loading = false;
-		}
-	}
-
-	$effect(() => {
-		if (session.hydrated && session.authenticated) {
-			void load();
-		}
-	});
-
-	async function checkNik() {
-		const trimmed = nik.trim();
-		lookupHint = null;
-		if (!/^\d{16}$/.test(trimmed)) return;
-		try {
-			const res = await fetch(`/api/v1/persons/lookup?nik=${encodeURIComponent(trimmed)}`, {
-				credentials: "same-origin",
+/// Satu baris per orang: seluruh perannya pada ruang kerja aktif ditampilkan
+/// sebagai label, bukan satu baris per penugasan.
+const people = $derived.by(() => {
+	const grouped = new Map<string, PersonRow>();
+	for (const user of users) {
+		const person = grouped.get(user.user_id);
+		if (person) {
+			person.memberships.push(user);
+		} else {
+			grouped.set(user.user_id, {
+				user_id: user.user_id,
+				full_name: user.full_name,
+				email: user.email,
+				nik: user.nik,
+				is_active: user.is_active,
+				memberships: [user],
 			});
-			if (res.ok) {
-				const json = await res.json();
-				if (json.data?.full_name) {
-					fullName = json.data.full_name;
-					lookupHint = `Data orang ditemukan: ${json.data.full_name}.`;
+		}
+	}
+	return [...grouped.values()];
+});
+const activeCount = $derived(people.filter((p) => p.is_active).length);
+const invitedCount = $derived(people.filter((p) => !p.is_active).length);
+/// Label peran dari katalog ruang kerja (termasuk peran kustom) agar kode mentah
+/// tidak pernah tampil ke pengguna.
+const roleLabels = $derived(
+	new Map(roles.map((role) => [role.code, role.label] as const)),
+);
+function roleLabel(code: string): string {
+	return roleLabels.get(code) ?? roleByCode(code).label;
+}
+/// Filter peran memakai peran yang benar-benar ada pada data, termasuk peran modul.
+const roleFilterOptions = $derived.by(() => {
+	const codes = [...new Set(users.map((user) => user.role_code))];
+	return codes
+		.map((code) => ({ code, label: roleLabel(code) }))
+		.sort((a, b) => a.label.localeCompare(b.label, "id"));
+});
+
+const filteredPeople = $derived.by(() => {
+	const q = search.trim().toLowerCase();
+	return people.filter((person) => {
+		if (tab === "ACTIVE" && !person.is_active) return false;
+		if (tab === "INVITED" && person.is_active) return false;
+		if (
+			roleFilter &&
+			!person.memberships.some((m) => m.role_code === roleFilter)
+		)
+			return false;
+		if (!q) return true;
+		return (
+			person.full_name.toLowerCase().includes(q) ||
+			(person.email ?? "").toLowerCase().includes(q) ||
+			(person.nik ?? "").includes(q)
+		);
+	});
+});
+
+function describe(err: unknown): string {
+	return err instanceof EdutrenApiError
+		? err.message
+		: "Gagal terhubung ke server.";
+}
+
+async function load() {
+	loading = true;
+	errorMessage = null;
+	try {
+		const [rList, uList, customs] = await Promise.all([
+			session.client.listRoles(),
+			session.client.listUsers(),
+			session.client.listCustomRoles().catch(() => null),
+		]);
+		let mergedRoles = [...rList];
+		if (customs) {
+			for (const cr of customs) {
+				if (!mergedRoles.some((x) => x.code === cr.code)) {
+					mergedRoles.push({
+						code: cr.code,
+						label: `${cr.label} (kustom)`,
+						module: null,
+					});
 				}
 			}
-		} catch {
-			// biarkan input manual bila NIK baru
 		}
+		roles = mergedRoles;
+		if (!roleCode || !roles.some((role) => role.code === roleCode)) {
+			roleCode = roles[0]?.code ?? "";
+		}
+		users = uList;
+	} catch (err) {
+		errorMessage = describe(err);
+	} finally {
+		loading = false;
+	}
+}
+
+$effect(() => {
+	if (session.hydrated && session.authenticated) {
+		void load();
+	}
+});
+
+async function checkNik() {
+	const trimmed = nik.trim();
+	lookupHint = null;
+	if (!/^\d{16}$/.test(trimmed)) return;
+	try {
+		const person = await session.client.personLookupByNik(trimmed);
+		if (person?.full_name) {
+			fullName = person.full_name;
+			lookupHint = `Data orang ditemukan: ${person.full_name}.`;
+		}
+	} catch {
+		// biarkan input manual bila NIK baru
+	}
+}
+
+async function handleInvite(event: SubmitEvent) {
+	event.preventDefault();
+	errorMessage = null;
+	notice = null;
+	activationLink = null;
+
+	const parsed = inviteUserSchema.safeParse({
+		full_name: fullName.trim(),
+		nik: nik.trim(),
+		email: email.trim(),
+		role_code: roleCode,
+	});
+	if (!parsed.success) {
+		errorMessage =
+			parsed.error.issues[0]?.message ?? "Periksa kembali isian undangan.";
+		return;
 	}
 
-	async function handleInvite(event: SubmitEvent) {
-		event.preventDefault();
-		errorMessage = null;
-		notice = null;
-		activationLink = null;
-
-		const parsed = inviteUserSchema.safeParse({
-			full_name: fullName.trim(),
-			nik: nik.trim(),
-			email: email.trim(),
-			role_code: roleCode,
-		});
-		if (!parsed.success) {
-			errorMessage = parsed.error.issues[0]?.message ?? "Periksa kembali isian undangan.";
-			return;
-		}
-
-		submitting = true;
-		try {
-			const res = await session.client.inviteUser(parsed.data);
-			const origin = typeof window === "undefined" ? "" : window.location.origin;
-			activationLink = `${origin}/activate?token=${encodeURIComponent(res.activation_token)}`;
-			notice = `Undangan untuk ${parsed.data.email} dibuat. Bagikan tautan aktivasi sekali pakai (berlaku 7 hari).`;
-			fullName = "";
-			nik = "";
-			email = "";
-			lookupHint = null;
-			inviting = false;
-			await load();
-		} catch (err) {
-			errorMessage = describe(err);
-		} finally {
-			submitting = false;
-		}
+	submitting = true;
+	try {
+		const res = await session.client.inviteUser(parsed.data);
+		const origin = typeof window === "undefined" ? "" : window.location.origin;
+		activationLink = `${origin}/activate?token=${encodeURIComponent(res.activation_token)}`;
+		notice = `Undangan untuk ${parsed.data.email} dibuat. Bagikan tautan aktivasi sekali pakai (berlaku 7 hari).`;
+		fullName = "";
+		nik = "";
+		email = "";
+		lookupHint = null;
+		inviting = false;
+		await load();
+	} catch (err) {
+		errorMessage = describe(err);
+	} finally {
+		submitting = false;
 	}
+}
 
-	async function handleResend(user: ManagedUser) {
-		errorMessage = null;
-		notice = null;
-		activationLink = null;
-		try {
-			const res = await session.client.reissueActivation(user.user_id);
-			const origin = typeof window === "undefined" ? "" : window.location.origin;
-			activationLink = `${origin}/activate?token=${encodeURIComponent(res.activation_token)}`;
-			notice = `Tautan aktivasi baru untuk ${user.email ?? user.full_name}.`;
-			await load();
-		} catch (err) {
-			errorMessage = describe(err);
-		}
+async function handleResend(person: PersonRow) {
+	errorMessage = null;
+	notice = null;
+	activationLink = null;
+	try {
+		const res = await session.client.reissueActivation(person.user_id);
+		const origin = typeof window === "undefined" ? "" : window.location.origin;
+		activationLink = `${origin}/activate?token=${encodeURIComponent(res.activation_token)}`;
+		notice = `Tautan aktivasi baru untuk ${person.email ?? person.full_name}.`;
+		await load();
+	} catch (err) {
+		errorMessage = describe(err);
 	}
-
-	async function handleRole(user: ManagedUser, role: string) {
-		errorMessage = null;
-		notice = null;
-		try {
-			await session.client.updateMembershipRole(user.membership_id, role);
-			notice = `Peran ${user.full_name} diperbarui menjadi ${roleByCode(role).label}.`;
-			await load();
-		} catch (err) {
-			errorMessage = describe(err);
-		}
-	}
-
-	async function handleIntegrationToken() {
-		const foundationId = session.activeContext?.foundation_id;
-		if (!foundationId) return;
-		errorMessage = null;
-		notice = null;
-		try {
-			const res = await session.client.createFoundationIntegrationToken(
-				foundationId,
-				typeof window === "undefined" ? undefined : window.location.origin,
-			);
-			integrationToken = res.token;
-			notice = `Token integrasi Yayasan ${res.foundation_code} dibuat. Token sebelumnya tidak lagi berlaku.`;
-		} catch (err) {
-			errorMessage = describe(err);
-		}
-	}
+}
 </script>
 
 <svelte:head>
@@ -207,14 +228,11 @@
 
 <PageHeader
 	title="Pengguna & penugasan"
-	description="Setiap akun terhubung ke satu NIK; pengguna dapat bertugas di beberapa lembaga dalam satu yayasan."
+	description="Setiap akun terhubung ke satu NIK; pengguna dapat bertugas di beberapa lembaga dan memegang beberapa peran. Buka detail pengguna untuk menambah atau melepas peran."
 	icon="users"
 	crumbs={[{ label: "Admin", href: "/" }, { label: "Pengguna" }]}
 >
 	{#snippet actions()}
-		{#if session.activeContext?.scope_type === "FOUNDATION"}
-			<Button icon="key" onclick={() => void handleIntegrationToken()}>Token integrasi</Button>
-		{/if}
 		<Button variant="primary" icon="user-plus" onclick={() => (inviting = true)}>Undang pengguna</Button>
 	{/snippet}
 </PageHeader>
@@ -229,16 +247,13 @@
 			{#if activationLink}
 				<code class="mt-2 block overflow-x-auto rounded bg-white px-3 py-2 font-mono text-xs text-slate-900">{activationLink}</code>
 			{/if}
-			{#if integrationToken}
-				<code class="mt-2 block overflow-x-auto rounded bg-white px-3 py-2 font-mono text-xs text-slate-900">{integrationToken}</code>
-			{/if}
 		</Banner>
 	</div>
 {/if}
 
 <Tabs
 	tabs={[
-		{ key: "", label: "Semua", count: users.length },
+		{ key: "", label: "Semua", count: people.length },
 		{ key: "ACTIVE", label: "Aktif", count: activeCount },
 		{ key: "INVITED", label: "Diundang", count: invitedCount },
 	]}
@@ -254,50 +269,55 @@
 			bind:value={search}
 			placeholder="Cari nama, e-mail, atau NIK…"
 			aria-label="Cari pengguna"
-			class="min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm"
+		 class={searchClass}
 		/>
 	</div>
 	<label class="sr-only" for="u-role-filter">Filter peran</label>
 	<select id="u-role-filter" bind:value={roleFilter} class="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm">
 		<option value="">Semua peran</option>
-		{#each roles as r (r.code)}
+		{#each roleFilterOptions as r (r.code)}
 			<option value={r.code}>{r.label}</option>
 		{/each}
 	</select>
 </div>
 
+<p class="mb-3 text-xs text-slate-500">
+	Satu baris per orang; seluruh peran yang dipegang ditampilkan. Peran inti dan peran
+	kustom diatur dari halaman ini, sedangkan peran milik modul (mis. Guru, Staf Tata Usaha)
+	ditugaskan dari layar modulnya agar hak aksesnya tetap selaras.
+</p>
+
 {#if loading}
 	<p class="py-12 text-center text-sm text-slate-500">Memuat daftar pengguna…</p>
-{:else if filteredUsers.length === 0}
+{:else if filteredPeople.length === 0}
 	<EmptyState icon="users" title="Tidak ada pengguna" description="Tidak ada pengguna yang cocok dengan filter atau pencarian saat ini." />
 {:else}
 	<ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-		{#each filteredUsers as user (user.membership_id)}
+		{#each filteredPeople as person (person.user_id)}
 			<li class="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
-				<Avatar name={user.full_name} size="sm" />
-				<a href="/users/{user.user_id}" class="min-w-0 flex-1">
+				<Avatar name={person.full_name} size="sm" />
+				<a href="/users/{person.user_id}" class="min-w-0 flex-1">
 					<span class="block truncate text-sm font-medium text-slate-900 hover:text-teal-800">
-						{user.full_name}
+						{person.full_name}
 					</span>
 					<span class="block truncate text-xs text-slate-500">
-						{user.email ?? "Tanpa e-mail"} · {roleByCode(user.role_code).label}
-						{user.nik ? ` · NIK ${maskNik(user.nik)}` : ""}
+						{person.email ?? "Tanpa e-mail"}
+						{person.nik ? ` · NIK ${maskNik(person.nik)}` : ""}
 					</span>
 				</a>
-				<StatusBadge value={user.is_active ? "ACTIVE" : "INVITED"} />
-				<label class="sr-only" for="role-{user.membership_id}">Peran {user.full_name}</label>
-				<select
-					id="role-{user.membership_id}"
-					value={user.role_code}
-					onchange={(e) => void handleRole(user, e.currentTarget.value)}
-					class="min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
-				>
-					{#each roleOptions(user.role_code) as r (r.code)}
-						<option value={r.code}>{r.label}</option>
+				<span class="flex flex-wrap items-center gap-1">
+					{#each person.memberships as membership (membership.membership_id)}
+						<span
+							class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
+							title={roleByCode(membership.role_code).description}
+						>
+							{roleLabel(membership.role_code)}
+						</span>
 					{/each}
-				</select>
-				{#if !user.is_active}
-					<Button size="sm" variant="subtle" onclick={() => void handleResend(user)}>Kirim ulang</Button>
+				</span>
+				<StatusBadge value={person.is_active ? "ACTIVE" : "INVITED"} />
+				{#if !person.is_active}
+					<Button size="sm" variant="subtle" onclick={() => void handleResend(person)}>Kirim ulang</Button>
 				{/if}
 			</li>
 		{/each}
@@ -324,7 +344,7 @@
 				onblur={() => void checkNik()}
 				placeholder="16 digit angka sesuai KTP"
 				required
-				class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm"
+				class={controlMonoClass}
 			/>
 			<span class="mt-1 block text-xs text-slate-500">
 				{lookupHint ?? "NIK menghubungkan akun ke data pegawai/siswa/wali di seluruh modul."}
@@ -333,25 +353,26 @@
 
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Nama lengkap <span class="text-rose-600">*</span></span>
-			<input type="text" bind:value={fullName} required class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
+			<input type="text" bind:value={fullName} required class={controlClass} />
 		</label>
 
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">E-mail <span class="text-rose-600">*</span></span>
-			<input type="email" bind:value={email} required placeholder="staf@lembaga.sch.id" class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
+			<input type="email" bind:value={email} required placeholder="staf@lembaga.sch.id" class={controlClass} />
 		</label>
 
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Peran <span class="text-rose-600">*</span></span>
-			<select bind:value={roleCode} required class="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
+			<select bind:value={roleCode} required class={controlClass}>
 				{#each roles as r (r.code)}
-					<option value={r.code}>{r.label} ({r.code})</option>
+					<option value={r.code}>{r.label}</option>
 				{/each}
 			</select>
 		</label>
 
 		<Banner tone="info">
-			{roles.length} peran tersedia mengikuti modul yang aktif pada ruang kerja ini.
+			{roles.length} peran inti &amp; kustom tersedia pada ruang kerja ini. Peran milik modul
+			(mis. Guru, Staf Tata Usaha) ditugaskan dari layar modulnya.
 		</Banner>
 	</form>
 	{#snippet footer()}

@@ -1,12 +1,10 @@
 <script lang="ts">
-	let { data } = $props();
-	const published = $derived(
-		data.post.published_at
-			? new Date(data.post.published_at).toLocaleDateString("id-ID", {
-					dateStyle: "long",
-				})
-			: null,
-	);
+import { dateLongId } from "../../../../lib/shared/core/format";
+
+let { data } = $props();
+const published = $derived(
+	data.post.published_at ? dateLongId(data.post.published_at) : null,
+);
 </script>
 
 <svelte:head>

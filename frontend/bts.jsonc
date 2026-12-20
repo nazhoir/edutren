@@ -16,6 +16,7 @@
   "backend": "none",
   "runtime": "none",
   "frontend": ["svelte"],
+  // fumadocs tetap tercatat agar `add` tidak memasangnya lagi; situsnya kini di ../edutren-docs.
   "addons": ["biome", "fumadocs", "skills", "turborepo"],
   "examples": [],
   "auth": "none",

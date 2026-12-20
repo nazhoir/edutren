@@ -1,10 +1,10 @@
-// Uji batas menu per domain (T-233): Host tanpa batas menampilkan semua modul aktif,
+// Uji batas menu per domain: Host tanpa batas menampilkan semua modul aktif,
 // sedangkan domain modul/grup hanya menampilkan anggotanya.
 import { describe, expect, test } from "bun:test";
 
 import { hostsModule } from "./hostScope";
 
-describe("batas modul per domain (T-233)", () => {
+describe("batas modul per domain", () => {
 	test("Host tanpa batas menerima semua modul", () => {
 		expect(hostsModule(undefined, "invoicing")).toBe(true);
 		expect(hostsModule([], "invoicing")).toBe(true);

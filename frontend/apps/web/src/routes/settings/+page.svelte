@@ -1,144 +1,244 @@
 <script lang="ts">
-	// Pengaturan lembaga — selaras penuh 5 tab `/demo/admin/settings` (`lib/demo/pages/admin/Settings.svelte`),
-	// tersimpan langsung ke PostgreSQL melalui `GET /api/v1/settings` dan `PUT /api/v1/settings/{key}`.
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import Tabs from "../../lib/demo/ui/Tabs.svelte";
-	import { session } from "#lib";
+import { controlClass } from "../../lib/shared/ui/form/control";
+// Pengaturan ruang kerja (K-51): hanya setelan yang punya pembaca di backend.
+// Tab "Setelan ruang kerja" memakai daftar putih `/api/v1/settings`
+// (notification_digest, session_timeout_minutes, maintenance_banner);
+// tab "Keamanan akun" memakai `/api/v1/auth/mfa/*` (status, daftar, verifikasi,
+// nonaktifkan, kebijakan per peran). Setelan identitas/penomoran/merek/pembayaran
+// berada di halaman masing-masing dan diarahkan lewat tautan di bawah.
 
-	type SettingRow = { setting_key: string; value: Record<string, unknown>; updated_at: string };
+import type {
+	MfaEnrollResult,
+	MfaRolePolicy,
+	SettingKey,
+	SettingRow,
+} from "@edutren/api-client";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { gotoLogin } from "../../lib/app/navigation";
+import {
+	changedSettings,
+	formProblem,
+	SETTING_SPECS,
+	type SettingDefaults,
+	settingDefaults,
+} from "../../lib/app/settings";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import Tabs from "../../lib/shared/ui/Tabs.svelte";
 
-	let tab = $state("identitas");
-	let dirty = $state(false);
-	let loading = $state(true);
-	let saving = $state(false);
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
+let tab = $state("setelan");
+let loading = $state(true);
+let saving = $state(false);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
 
-	let identity = $state({
-		institution_name: "",
-		statistical_id: "",
-		leader_name: "",
-		phone: "",
-		timezone: "Asia/Jakarta",
-		calendar: "MASEHI",
-		academic_year: "2026/2027",
-		address: "",
-	});
+// ----- Setelan ruang kerja -----
+let original = $state<SettingDefaults>({
+	notification_digest: false,
+	session_timeout_minutes: null,
+	maintenance_banner: "",
+});
+let current = $state<SettingDefaults>({
+	notification_digest: false,
+	session_timeout_minutes: null,
+	maintenance_banner: "",
+});
+// Input angka disimpan sebagai teks agar kekosongan (= pakai bawaan) bisa dibedakan dari 0.
+let timeoutText = $state("");
+const dirtySettings = $derived(
+	current.notification_digest !== original.notification_digest ||
+		current.session_timeout_minutes !== original.session_timeout_minutes ||
+		current.maintenance_banner.trim() !== original.maintenance_banner.trim(),
+);
 
-	let numbering = $state({
-		invoice: "INV/{YYYY}/{SEQ5}",
-		letter: "{SEQ3}/LMB/{ROMAN_MONTH}/{YYYY}",
-		journal: "JU/{YYYY}/{SEQ4}",
-		reset: "YEARLY",
-	});
+// ----- MFA akun & kebijakan per peran -----
+let mfaEnabled = $state(false);
+let mfaRequired = $state(false);
+let recoveryLeft = $state(0);
+let policy = $state<MfaRolePolicy[]>([]);
+let policyDirty = $state(false);
+let enroll = $state<MfaEnrollResult | null>(null);
+let verifyCode = $state("");
+let disablePassword = $state("");
+let disableCode = $state("");
+let mfaBusy = $state(false);
+let mfaError = $state<string | null>(null);
+let mfaNotice = $state<string | null>(null);
 
-	let brand = $state({
-		app_name: "Edutren Mobile",
-		primary_color: "#0F766E",
-		slug: "edutren",
-		min_version: "1.0.0",
-	});
+function applyRows(rows: SettingRow[]) {
+	// Hanya kunci yang masih dikenali yang dibaca; kunci lama diabaikan.
+	const known = rows.filter((row) =>
+		SETTING_SPECS.some((spec) => spec.key === row.setting_key),
+	);
+	const loaded = settingDefaults(known);
+	original = { ...loaded };
+	current = { ...loaded };
+	timeoutText =
+		loaded.session_timeout_minutes === null
+			? ""
+			: String(loaded.session_timeout_minutes);
+}
 
-	let payments = $state({
-		va_enabled: true,
-		qris_enabled: true,
-		provider: "Bank Syariah Indonesia",
-	});
-
-	let security = $state({
-		access_token_minutes: 15,
-		lockout_attempts: 5,
-		require_admin_mfa: false,
-		ip_allowlist: "",
-	});
-
-	const preview = (pat: string) =>
-		pat
-			.replaceAll("{YYYY}", String(new Date().getFullYear()))
-			.replaceAll("{SEQ5}", "00042")
-			.replaceAll("{SEQ4}", "0042")
-			.replaceAll("{SEQ3}", "042")
-			.replaceAll("{ROMAN_MONTH}", "XII");
-
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			identity.institution_name = session.activeContext?.workspace_name ?? "";
-			const cat = session.activeContext?.institution_category;
-			if (cat === "PESANTREN" || cat === "DINIYAH") {
-				identity.calendar = "HIJRI";
-			}
-			const res = await fetch("/api/v1/settings", { credentials: "same-origin" });
-			const json = await res.json();
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal memuat pengaturan.");
-			const rows = (json.data ?? []) as SettingRow[];
-			for (const row of rows) {
-				if (row.setting_key === "identitas" || row.setting_key === "general") {
-					identity = { ...identity, ...(row.value as Partial<typeof identity>) };
-				} else if (row.setting_key === "penomoran") {
-					numbering = { ...numbering, ...(row.value as Partial<typeof numbering>) };
-				} else if (row.setting_key === "mobile") {
-					brand = { ...brand, ...(row.value as Partial<typeof brand>) };
-				} else if (row.setting_key === "pembayaran") {
-					payments = { ...payments, ...(row.value as Partial<typeof payments>) };
-				} else if (row.setting_key === "keamanan") {
-					security = { ...security, ...(row.value as Partial<typeof security>) };
-				}
-			}
-			dirty = false;
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat pengaturan.";
-		} finally {
-			loading = false;
-		}
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
-
-	function currentPayload(): Record<string, unknown> {
-		if (tab === "identitas") return { ...identity };
-		if (tab === "penomoran") return { ...numbering };
-		if (tab === "mobile") return { ...brand };
-		if (tab === "pembayaran") return { ...payments };
-		return { ...security };
-	}
-
-	async function save() {
-		error = null;
-		notice = null;
-		if (tab === "penomoran" && !numbering.invoice.includes("{SEQ")) {
-			error = "Pola penomoran tagihan wajib memuat token {SEQn}.";
-			return;
+	loading = true;
+	error = null;
+	try {
+		const [rows, status, policyRows] = await Promise.allSettled([
+			session.client.listSettings(),
+			session.client.mfaStatus(),
+			session.client.mfaPolicy(),
+		]);
+		if (rows.status === "fulfilled") applyRows(rows.value);
+		else throw rows.reason;
+		if (status.status === "fulfilled") {
+			mfaEnabled = status.value.enabled;
+			mfaRequired = status.value.required_by_policy;
+			recoveryLeft = status.value.recovery_codes_left;
 		}
-		saving = true;
-		try {
-			const res = await fetch(`/api/v1/settings/${encodeURIComponent(tab)}`, {
-				method: "PUT",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ value: currentPayload() }),
+		if (policyRows.status === "fulfilled") {
+			policy = policyRows.value;
+			policyDirty = false;
+		} else {
+			// Bukan admin yayasan/lembaga: kebijakan peran memang tidak boleh diubah.
+			policy = [];
+		}
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat pengaturan.";
+	} finally {
+		loading = false;
+	}
+}
+
+async function saveSettings() {
+	error = null;
+	notice = null;
+	// Sinkronkan teks batas sesi ke state numerik: kosong = null (hapus baris).
+	const trimmed = timeoutText.trim();
+	current.session_timeout_minutes = trimmed === "" ? null : Number(trimmed);
+	const problem = formProblem(current);
+	if (problem) {
+		error = problem;
+		return;
+	}
+	const changes = changedSettings(original, current);
+	if (changes.length === 0) {
+		notice = "Tidak ada perubahan setelan.";
+		return;
+	}
+	saving = true;
+	try {
+		for (const change of changes) {
+			if (change.key === "session_timeout_minutes" && change.value === null) {
+				await session.client.deleteSetting(change.key as SettingKey);
+			} else {
+				await session.client.putSetting(change.key as SettingKey, change.value);
+			}
+		}
+		original = { ...current };
+		notice = "Setelan ruang kerja disimpan dan langsung berlaku.";
+	} catch (err) {
+		error = err instanceof Error ? err.message : "Gagal menyimpan pengaturan.";
+	} finally {
+		saving = false;
+	}
+}
+
+async function startEnroll() {
+	mfaError = null;
+	mfaNotice = null;
+	mfaBusy = true;
+	try {
+		enroll = await session.client.mfaEnroll({});
+		verifyCode = "";
+	} catch (err) {
+		mfaError =
+			err instanceof Error ? err.message : "Gagal memulai pendaftaran MFA.";
+	} finally {
+		mfaBusy = false;
+	}
+}
+
+async function confirmEnroll() {
+	if (!enroll) return;
+	mfaError = null;
+	mfaNotice = null;
+	mfaBusy = true;
+	try {
+		await session.client.mfaVerify({ code: verifyCode.trim() });
+		enroll = null;
+		verifyCode = "";
+		mfaNotice =
+			"Verifikasi dua langkah aktif. Simpan kode pemulihan di tempat aman.";
+		await session.hydrate().catch(() => undefined);
+		await load();
+	} catch (err) {
+		mfaError = err instanceof Error ? err.message : "Kode verifikasi salah.";
+	} finally {
+		mfaBusy = false;
+	}
+}
+
+async function disableMfa() {
+	mfaError = null;
+	mfaNotice = null;
+	if (!disablePassword || !disableCode) {
+		mfaError = "Isi kata sandi dan kode verifikasi untuk menonaktifkan MFA.";
+		return;
+	}
+	mfaBusy = true;
+	try {
+		await session.client.mfaDisable({
+			password: disablePassword,
+			code: disableCode.trim(),
+		});
+		disablePassword = "";
+		disableCode = "";
+		mfaNotice = "Verifikasi dua langkah dinonaktifkan untuk akun ini.";
+		await load();
+	} catch (err) {
+		mfaError = err instanceof Error ? err.message : "Gagal menonaktifkan MFA.";
+	} finally {
+		mfaBusy = false;
+	}
+}
+
+function togglePolicy(code: string, required: boolean) {
+	policy = policy.map((item) =>
+		item.role_code === code ? { ...item, required } : item,
+	);
+	policyDirty = true;
+}
+
+async function savePolicy() {
+	mfaError = null;
+	mfaNotice = null;
+	mfaBusy = true;
+	try {
+		for (const item of policy) {
+			await session.client.updateMfaPolicy({
+				role_code: item.role_code,
+				required: item.required,
 			});
-			const json = await res.json();
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal menyimpan pengaturan.");
-			notice = "Pengaturan berhasil disimpan.";
-			dirty = false;
-		} catch (err) {
-			error = err instanceof Error ? err.message : "Gagal menyimpan pengaturan.";
-		} finally {
-			saving = false;
 		}
+		policyDirty = false;
+		mfaNotice = "Kebijakan MFA per peran disimpan.";
+	} catch (err) {
+		mfaError =
+			err instanceof Error ? err.message : "Gagal menyimpan kebijakan MFA.";
+	} finally {
+		mfaBusy = false;
 	}
+}
 
-	onMount(() => {
-		void load();
-	});
+onMount(() => {
+	void load();
+});
 </script>
 
 <svelte:head>
@@ -147,20 +247,32 @@
 
 <PageHeader
 	title="Pengaturan"
-	description="Berlaku untuk {session.activeContext?.workspace_name ?? 'ruang kerja aktif'}; pengaturan yayasan dapat diwariskan ke unit."
+	description="Setelan yang berlaku untuk {session.activeContext?.workspace_name ?? 'ruang kerja aktif'} dan keamanan akun Anda."
 	icon="settings"
 	crumbs={[{ label: "Admin", href: "/" }, { label: "Pengaturan" }]}
 >
 	{#snippet actions()}
-		<Button
-			variant="primary"
-			icon="check"
-			loading={saving}
-			reason={dirty ? null : "Belum ada perubahan pada tab ini."}
-			onclick={() => void save()}
-		>
-			Simpan
-		</Button>
+		{#if tab === "setelan"}
+			<Button
+				variant="primary"
+				icon="check"
+				loading={saving}
+				reason={dirtySettings ? null : "Belum ada perubahan setelan."}
+				onclick={() => void saveSettings()}
+			>
+				Simpan
+			</Button>
+		{:else if policy.length > 0}
+			<Button
+				variant="primary"
+				icon="check"
+				loading={mfaBusy}
+				reason={policyDirty ? null : "Belum ada perubahan kebijakan."}
+				onclick={() => void savePolicy()}
+			>
+				Simpan kebijakan
+			</Button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -173,11 +285,8 @@
 
 <Tabs
 	tabs={[
-		{ key: "identitas", label: "Identitas" },
-		{ key: "penomoran", label: "Penomoran dokumen" },
-		{ key: "mobile", label: "Merek aplikasi" },
-		{ key: "pembayaran", label: "Pembayaran" },
-		{ key: "keamanan", label: "Keamanan" },
+		{ key: "setelan", label: "Setelan ruang kerja" },
+		{ key: "keamanan", label: "Keamanan akun" },
 	]}
 	active={tab}
 	onChange={(k) => (tab = k)}
@@ -185,149 +294,200 @@
 
 {#if loading}
 	<p class="py-12 text-center text-sm text-slate-500">Memuat pengaturan…</p>
-{:else}
-	<section
-		class="rounded-lg border border-slate-200 bg-white p-5"
-		oninput={() => (dirty = true)}
-		onchange={() => (dirty = true)}
-	>
-		{#if tab === "identitas"}
-			<div class="grid gap-4 sm:grid-cols-2">
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Nama lembaga</span>
-					<input bind:value={identity.institution_name} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Identitas statistik (NPSN / NSM / NSPP / NSMD)</span>
-					<input bind:value={identity.statistical_id} placeholder="Mis. NPSN 20212345" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">{session.terms.headmaster}</span>
-					<input bind:value={identity.leader_name} placeholder="Nama lengkap pimpinan" class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Telepon resmi</span>
-					<input bind:value={identity.phone} placeholder="022-7801234" class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Zona waktu</span>
-					<select bind:value={identity.timezone} class="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
-						<option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
-						<option value="Asia/Makassar">Asia/Makassar (WITA)</option>
-						<option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
-					</select>
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Kalender utama</span>
-					<select bind:value={identity.calendar} class="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
-						<option value="MASEHI">Masehi</option>
-						<option value="HIJRI">Hijriah</option>
-					</select>
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">{session.terms.period} aktif</span>
-					<input bind:value={identity.academic_year} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm sm:col-span-2">
-					<span class="mb-1 block font-medium text-slate-800">Alamat resmi (kop surat)</span>
-					<textarea rows="2" bind:value={identity.address} class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></textarea>
-				</label>
-			</div>
-		{:else if tab === "penomoran"}
-			<div class="space-y-4">
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Tagihan</span>
-					<input bind:value={numbering.invoice} class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-					<span class="mt-1 block text-xs text-slate-500">Contoh: <span class="font-mono">{preview(numbering.invoice)}</span></span>
-				</label>
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Surat keluar</span>
-					<input bind:value={numbering.letter} class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-					<span class="mt-1 block text-xs text-slate-500">Contoh: <span class="font-mono">{preview(numbering.letter)}</span></span>
-				</label>
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Jurnal umum</span>
-					<input bind:value={numbering.journal} class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-					<span class="mt-1 block text-xs text-slate-500">Contoh: <span class="font-mono">{preview(numbering.journal)}</span></span>
-				</label>
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Reset nomor urut</span>
-					<select bind:value={numbering.reset} class="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm">
-						<option value="YEARLY">Setiap tahun</option>
-						<option value="MONTHLY">Setiap bulan</option>
-						<option value="NEVER">Tidak pernah</option>
-					</select>
-				</label>
-				<Banner tone="info">
-					Variabel: {"{YYYY}"}, {"{MM}"}, {"{ROMAN_MONTH}"}, {"{SEQn}"}. Nomor dikunci saat dokumen terbit dan tidak dipakai ulang.
-				</Banner>
-			</div>
-		{:else if tab === "mobile"}
-			<div class="grid gap-4 sm:grid-cols-2">
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Nama aplikasi</span>
-					<input bind:value={brand.app_name} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Warna utama</span>
-					<input type="color" bind:value={brand.primary_color} class="h-11 w-24 rounded-md border border-slate-300" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Slug merek</span>
-					<input bind:value={brand.slug} class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Versi minimum</span>
-					<input bind:value={brand.min_version} class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-				</label>
-				<div class="sm:col-span-2">
-					<Banner tone="info" title="Aplikasi mobile bermerek">
-						Konfigurasi ini dibaca oleh aplikasi mobile saat pengguna masuk ke alamat instans ini.
-					</Banner>
+{:else if tab === "setelan"}
+	<div class="space-y-4">
+		<section class="rounded-lg border border-slate-200 bg-white p-5">
+			{#each SETTING_SPECS as spec (spec.key)}
+				<div class="border-b border-slate-100 py-4 first:pt-0 last:border-b-0 last:pb-0">
+					{#if spec.kind === "BOOLEAN"}
+						<label class="flex min-h-11 items-start justify-between gap-4 text-sm">
+							<span>
+								<span class="block font-medium text-slate-900">{spec.label}</span>
+								<span class="mt-0.5 block text-xs text-slate-500">{spec.hint}</span>
+							</span>
+							<input
+								type="checkbox"
+								bind:checked={current.notification_digest}
+								class="mt-1 size-4 shrink-0 accent-teal-700"
+							/>
+						</label>
+					{:else if spec.kind === "INTEGER"}
+						<label class="block text-sm">
+							<span class="mb-1 block font-medium text-slate-900">{spec.label}</span>
+							<input
+								type="number"
+								min={spec.min}
+								max={spec.max}
+								bind:value={timeoutText}
+								placeholder="Pakai bawaan ({spec.min}–{spec.max} menit)"
+								class="min-h-11 w-full max-w-xs rounded-md border border-slate-300 px-3 text-sm sm:w-56"
+							/>
+							<span class="mt-1 block text-xs text-slate-500">{spec.hint}</span>
+						</label>
+					{:else}
+						<label class="block text-sm">
+							<span class="mb-1 block font-medium text-slate-900">{spec.label}</span>
+							<textarea
+								rows="3"
+								maxlength={spec.max_len}
+								bind:value={current.maintenance_banner}
+								placeholder="Kosongkan bila tidak ada pemeliharaan"
+								class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+							></textarea>
+							<span class="mt-1 block text-xs text-slate-500">{spec.hint}</span>
+						</label>
+					{/if}
 				</div>
-			</div>
-		{:else if tab === "pembayaran"}
-			<div class="space-y-3 text-sm">
-				<label class="flex min-h-11 items-center justify-between">
-					<span>Virtual Account</span>
-					<input type="checkbox" bind:checked={payments.va_enabled} class="size-4 accent-teal-700" />
-				</label>
-				<label class="flex min-h-11 items-center justify-between">
-					<span>QRIS</span>
-					<input type="checkbox" bind:checked={payments.qris_enabled} class="size-4 accent-teal-700" />
-				</label>
-				<label class="block">
-					<span class="mb-1 block font-medium text-slate-800">Penyedia gerbang pembayaran</span>
-					<select bind:value={payments.provider} class="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm">
-						<option>Bank Syariah Indonesia</option>
-						<option>Bank Mandiri</option>
-						<option>Xendit</option>
-						<option>Midtrans</option>
-					</select>
-				</label>
-				<Banner tone="info" title="Rahasia kredensial">
-					Kunci API dan rahasia tanda tangan webhook disimpan di variabel lingkungan server, tidak pernah ditampilkan di antarmuka web.
-				</Banner>
-			</div>
-		{:else}
-			<div class="grid gap-4 sm:grid-cols-2">
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Masa berlaku token akses (menit)</span>
-					<input type="number" min="5" max="60" bind:value={security.access_token_minutes} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Kunci akun setelah gagal masuk</span>
-					<input type="number" min="3" max="10" bind:value={security.lockout_attempts} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
-				</label>
-				<label class="flex min-h-11 items-center justify-between text-sm sm:col-span-2">
-					<span>Wajibkan verifikasi dua langkah untuk admin</span>
-					<input type="checkbox" bind:checked={security.require_admin_mfa} class="size-4 accent-teal-700" />
-				</label>
-				<label class="text-sm sm:col-span-2">
-					<span class="mb-1 block font-medium text-slate-800">Batasi akses admin ke IP (opsional)</span>
-					<input bind:value={security.ip_allowlist} placeholder="10.10.0.0/16, 103.28.12.45" class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm" />
-				</label>
-			</div>
+			{/each}
+		</section>
+
+		<section class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+			<p class="font-semibold text-slate-900">Pengaturan lain ada di halaman masing-masing</p>
+			<p class="mt-1 text-xs text-slate-600">
+				Setelan di sini hanya yang benar-benar dibaca oleh sistem. Pengaturan lain tidak
+				disimpan di halaman ini agar tidak ada setelan yang tampak tersimpan tetapi tidak berlaku.
+			</p>
+			<ul class="mt-3 grid gap-1.5 text-xs sm:grid-cols-2">
+				<li>
+					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/onboarding">Identitas lembaga &amp; unit</a>
+					<span class="text-slate-500"> — Profil &amp; lembaga</span>
+				</li>
+				<li>
+					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/numbering">Format penomoran dokumen</a>
+					<span class="text-slate-500"> — Nomor induk</span>
+				</li>
+				<li>
+					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/mobile">Merek aplikasi mobile</a>
+					<span class="text-slate-500"> — Aplikasi mobile</span>
+				</li>
+				<li>
+					<span class="font-medium text-slate-800">Pembayaran &amp; kanal tagihan</span>
+					<span class="text-slate-500"> — modul Tagihan (Invoicing)</span>
+				</li>
+			</ul>
+		</section>
+	</div>
+{:else}
+	<div class="space-y-4">
+		{#if mfaError}
+			<div><Banner tone="danger">{mfaError}</Banner></div>
 		{/if}
-	</section>
+		{#if mfaNotice}
+			<div><Banner tone="success">{mfaNotice}</Banner></div>
+		{/if}
+
+		<section class="rounded-lg border border-slate-200 bg-white p-5">
+			<h2 class="text-sm font-semibold text-slate-900">Verifikasi dua langkah (MFA) akun saya</h2>
+			<p class="mt-1 text-xs text-slate-500">
+				Status:
+				<strong class="text-slate-800">{mfaEnabled ? "Aktif" : "Belum aktif"}</strong>
+				{#if mfaRequired} · diwajibkan oleh kebijakan ruang kerja ini{/if}
+				{#if mfaEnabled} · sisa kode pemulihan: {recoveryLeft}{/if}
+			</p>
+
+			{#if enroll}
+				<div class="mt-4 space-y-3">
+					<Banner tone="info" title="Daftarkan aplikasi autentikator">
+						Masukkan kunci berikut ke Google Authenticator, Authy, atau aplikasi sejenis, lalu isi kode 6 digit yang muncul.
+					</Banner>
+					<div class="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+						<p class="font-medium text-slate-800">Kunci rahasia</p>
+						<p class="font-mono break-all">{enroll.secret}</p>
+						{#if enroll.recovery_codes.length > 0}
+							<p class="mt-2 font-medium text-slate-800">Kode pemulihan (simpan sekarang, hanya tampil sekali)</p>
+							<p class="font-mono break-all">{enroll.recovery_codes.join(" · ")}</p>
+						{/if}
+					</div>
+					<form
+						class="flex flex-wrap items-end gap-2"
+						onsubmit={(e) => {
+							e.preventDefault();
+							void confirmEnroll();
+						}}
+					>
+						<label class="block text-sm">
+							<span class="mb-1 block font-medium text-slate-800">Kode verifikasi</span>
+							<input
+								type="text"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								bind:value={verifyCode}
+								required
+								class="min-h-11 w-40 rounded-md border border-slate-300 px-3 text-sm"
+							/>
+						</label>
+						<Button type="submit" variant="primary" loading={mfaBusy}>Aktifkan MFA</Button>
+						<Button
+							onclick={() => {
+								enroll = null;
+								verifyCode = "";
+							}}
+						>
+							Batal
+						</Button>
+					</form>
+				</div>
+			{:else if !mfaEnabled}
+				<div class="mt-4">
+					<Button variant="primary" icon="shield-check" loading={mfaBusy} onclick={() => void startEnroll()}>
+						Daftarkan aplikasi autentikator
+					</Button>
+				</div>
+			{:else}
+				<form
+					class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+					onsubmit={(e) => {
+						e.preventDefault();
+						void disableMfa();
+					}}
+				>
+					<label class="block text-sm">
+						<span class="mb-1 block font-medium text-slate-800">Kata sandi</span>
+						<input
+							type="password"
+							autocomplete="current-password"
+							bind:value={disablePassword}
+						 class={controlClass}
+						/>
+					</label>
+					<label class="block text-sm">
+						<span class="mb-1 block font-medium text-slate-800">Kode TOTP atau kode pemulihan</span>
+						<input
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							bind:value={disableCode}
+						 class={controlClass}
+						/>
+					</label>
+					<Button type="submit" loading={mfaBusy}>Nonaktifkan MFA</Button>
+				</form>
+			{/if}
+		</section>
+
+		{#if policy.length > 0}
+			<section class="rounded-lg border border-slate-200 bg-white p-5">
+				<h2 class="text-sm font-semibold text-slate-900">Kebijakan MFA per peran</h2>
+				<p class="mt-1 text-xs text-slate-500">
+					Peran yang dicentang wajib mendaftarkan aplikasi autentikator saat masuk pertama kali.
+					Perubahan berlaku untuk semua pengguna ruang kerja ini.
+				</p>
+				<ul class="mt-3 grid gap-1.5 sm:grid-cols-2">
+					{#each policy as item (item.role_code)}
+						<li>
+							<label class="flex min-h-11 items-center justify-between gap-3 rounded-md border border-slate-200 px-3 text-sm">
+								<span class="font-mono text-xs text-slate-800">{item.role_code}</span>
+								<input
+									type="checkbox"
+									checked={item.required}
+									onchange={(e) => togglePolicy(item.role_code, e.currentTarget.checked)}
+									class="size-4 accent-teal-700"
+								/>
+							</label>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
 {/if}

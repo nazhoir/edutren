@@ -1,8 +1,20 @@
 // Definisi field form generik dari skema tabel + konfigurasi tampilan.
-// Berdiri sendiri (tanpa store demo) agar dipakai UI nyata maupun layar demo.
-import { columnLabel, enumLabel, LONG_TEXT_COLUMNS, SECRET_COLUMNS, SYSTEM_COLUMNS } from "../demo/core/labels";
-import type { ColumnDef, ColumnKind, InputKind, Row } from "../demo/core/types";
-import type { ViewConfig } from "../demo/modules/types";
+// Berdiri sendiri (tanpa store) agar dipakai semua layar modul.
+
+import type {
+	ColumnDef,
+	ColumnKind,
+	InputKind,
+	Row,
+} from "../shared/core/index";
+import {
+	columnLabel,
+	enumLabel,
+	LONG_TEXT_COLUMNS,
+	SECRET_COLUMNS,
+	SYSTEM_COLUMNS,
+} from "../shared/core/index";
+import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
 
 /** Kolom yang bermakna hanya di jenis lembaga tertentu. */
 const CATEGORY_ONLY: Record<string, string[]> = {
@@ -15,24 +27,110 @@ const CATEGORY_ONLY: Record<string, string[]> = {
 	functional_position: ["HIGHER_ED"],
 };
 
+/**
+ * Jaring pengaman radio `gender`: migrasi `mod_employees`/`mod_applicants` hanya
+ * `CHAR(1)` tanpa CHECK, sehingga `schema.generated.ts` membacanya sebagai `text`.
+ * Konfigurasi tampilan (`hr.ts`/`education.ts`) memberi `options` eksplisit; fungsi
+ * ini memastikan `typedField` tak pernah menghasilkan radio tanpa pilihan.
+ */
+export const GENDER_VALUES = ["L", "P"] as const;
+
+/** Opsi pilihan (nilai + label Indonesia) untuk field enum/radio/select. */
+export function enumOptions(column: ColumnDef): TypedField["options"] {
+	const values = column.enum?.length
+		? column.enum
+		: column.name === "gender"
+			? [...GENDER_VALUES]
+			: [];
+	return values.map((value) => ({ value, label: enumLabel(value) }));
+}
+
 /** Kolom yang diisi sistem/aksi, bukan diketik pengguna di form tambah/ubah. */
 export const AUTO_COLUMNS = new Set([
-	"invoice_number", "journal_number", "sale_number", "registration_number", "requester_id",
-	"requested_by_user_id", "paid_by_user_id", "created_by", "signed_by", "signed_at",
-	"actor_user_id", "decided_by", "decided_at", "authorized_by", "granted_by", "granted_at",
-	"idempotency_key", "client_nonce", "sha256_hex", "pdf_sha256", "receipt_sha256",
-	"verification_url", "qr_payload", "qr_token", "card_version", "validation_token",
-	"generated_at", "transport_status", "transport_attempts", "synced_at", "applied_at",
-	"voided_at", "void_reason", "published_at", "completed_at", "verified_at", "verified_by",
-	"read_at", "cast_at", "has_voted", "balance_minor", "spent_today_minor", "spending_date",
-	"pin_failed_count", "pin_locked_until", "paid_minor", "current_step", "total_rows",
-	"error_rows", "errors", "started_at", "finished_at", "last_error", "preflight_passed",
-	"reversed_by_journal_id", "reverses_journal_id", "duplicate_of_claim_id",
-	"converted_employee_id", "sign_document_id", "approval_id", "ip_address", "user_agent",
-	"revoked_at", "revoked_by", "revocation_note", "validated_at", "published_lesson_id",
-	"sk_letter_id", "sk_issued_at", "person_id", "score_simulation", "issued_at", "returned_at",
-	"returned_on", "decided_on", "last_login_at", "fine_amount", "local_uuid", "pddikti_uuid",
-	"embargo_until_auto", "review_note", "letter_number", "channel", "is_superadmin",
+	"invoice_number",
+	"journal_number",
+	"sale_number",
+	"registration_number",
+	"requester_id",
+	"requested_by_user_id",
+	"paid_by_user_id",
+	"created_by",
+	"signed_by",
+	"signed_at",
+	"actor_user_id",
+	"decided_by",
+	"decided_at",
+	"authorized_by",
+	"granted_by",
+	"granted_at",
+	"idempotency_key",
+	"client_nonce",
+	"sha256_hex",
+	"pdf_sha256",
+	"receipt_sha256",
+	"verification_url",
+	"qr_payload",
+	"qr_token",
+	"card_version",
+	"validation_token",
+	"generated_at",
+	"transport_status",
+	"transport_attempts",
+	"synced_at",
+	"applied_at",
+	"voided_at",
+	"void_reason",
+	"published_at",
+	"completed_at",
+	"verified_at",
+	"verified_by",
+	"read_at",
+	"cast_at",
+	"has_voted",
+	"balance_minor",
+	"spent_today_minor",
+	"spending_date",
+	"pin_failed_count",
+	"pin_locked_until",
+	"paid_minor",
+	"current_step",
+	"total_rows",
+	"error_rows",
+	"errors",
+	"started_at",
+	"finished_at",
+	"last_error",
+	"preflight_passed",
+	"reversed_by_journal_id",
+	"reverses_journal_id",
+	"duplicate_of_claim_id",
+	"converted_employee_id",
+	"sign_document_id",
+	"approval_id",
+	"ip_address",
+	"user_agent",
+	"revoked_at",
+	"revoked_by",
+	"revocation_note",
+	"validated_at",
+	"published_lesson_id",
+	"sk_letter_id",
+	"sk_issued_at",
+	"person_id",
+	"score_simulation",
+	"issued_at",
+	"returned_at",
+	"returned_on",
+	"decided_on",
+	"last_login_at",
+	"fine_amount",
+	"local_uuid",
+	"pddikti_uuid",
+	"embargo_until_auto",
+	"review_note",
+	"letter_number",
+	"channel",
+	"is_superadmin",
 ]);
 
 /** Rujukan tanpa FK di database tetapi bermakna sama. */
@@ -95,10 +193,29 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	payment_method: "—",
 };
 
-const PERSON_TABLES = new Set(["mod_students", "mod_employees", "core_persons", "mod_applicants"]);
+const PERSON_TABLES = new Set([
+	"mod_students",
+	"mod_employees",
+	"core_persons",
+	"mod_applicants",
+]);
+
+/**
+ * Kolom nyata sebuah tabel di aplikasi: skema gabungan memuat kolom "target" (rencana UI
+ * yang belum ada di basis data); menampilkannya membuat kolom kosong dan form menolak.
+ */
+export function liveColumns(
+	columns: readonly ColumnDef[] | undefined,
+): ColumnDef[] {
+	return (columns ?? []).filter(
+		(column) => !(column as { target?: boolean }).target,
+	);
+}
 
 export function refOf(column: ColumnDef): string | undefined {
-	return IMPLICIT_REFS[column.name] === "—" ? undefined : (column.ref ?? IMPLICIT_REFS[column.name]);
+	return IMPLICIT_REFS[column.name] === "—"
+		? undefined
+		: (column.ref ?? IMPLICIT_REFS[column.name]);
 }
 
 export function kindOf(column: ColumnDef): InputKind {
@@ -139,7 +256,10 @@ export function kindOf(column: ColumnDef): InputKind {
 }
 
 /** Nilai boleh tampil di lembaga berkategori ini? */
-export function relevantColumn(column: string, category?: string | null): boolean {
+export function relevantColumn(
+	column: string,
+	category?: string | null,
+): boolean {
 	const only = CATEGORY_ONLY[column];
 	return !only || !category || only.includes(category);
 }
@@ -169,42 +289,53 @@ export interface TypedField {
 export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 	const override = view.fields?.[column.name] ?? {};
 	const kind = override.kind ?? kindOf(column);
-	const options =
-		override.options ??
-		column.enum?.map((value) => ({ value, label: enumLabel(value) })) ??
-		[];
+	const options = override.options ?? enumOptions(column);
 	return {
 		name: column.name,
 		label: override.label ?? columnLabel(column.name),
 		kind,
 		column,
-		required: override.required ?? (column.required && !AUTO_COLUMNS.has(column.name)),
+		required:
+			override.required ?? (column.required && !AUTO_COLUMNS.has(column.name)),
 		readonly: Boolean(override.readonly),
 		hidden: Boolean(override.hidden),
 		options,
 		ref: override.ref ?? refOf(column),
 		placeholder: override.placeholder,
 		hint: override.hint,
-		min: override.min ?? (kind === "money" || kind === "number" ? 0 : undefined),
+		min:
+			override.min ?? (kind === "money" || kind === "number" ? 0 : undefined),
 		max: override.max,
 		maxLength: override.maxLength,
 		pattern: override.pattern,
 		patternMessage: override.patternMessage,
 		accept: override.accept,
 		rows: override.rows,
-		span: override.span ?? (kind === "textarea" || kind === "richtext" || kind === "json" || kind === "tags" ? 2 : 1),
+		span:
+			override.span ??
+			(kind === "textarea" ||
+			kind === "richtext" ||
+			kind === "json" ||
+			kind === "tags"
+				? 2
+				: 1),
 	};
 }
 
 /** Kolom yang bisa diisi lewat form (bukan rahasia, bukan sistem, bukan status alur). */
-export function writableColumns(view: ViewConfig, columns: ColumnDef[], category?: string | null): ColumnDef[] {
+export function writableColumns(
+	view: ViewConfig,
+	columns: ColumnDef[],
+	category?: string | null,
+): ColumnDef[] {
 	return columns.filter((column) => {
 		const override = view.fields?.[column.name];
 		if (override?.hidden === true) return false;
 		if (SYSTEM_COLUMNS.has(column.name)) return false;
 		if (!relevantColumn(column.name, category)) return false;
 		if (override && (override.hidden === false || override.kind)) return true;
-		if (SECRET_COLUMNS.has(column.name) || AUTO_COLUMNS.has(column.name)) return false;
+		if (SECRET_COLUMNS.has(column.name) || AUTO_COLUMNS.has(column.name))
+			return false;
 		if (column.kind === "json" || column.kind === "bytes") return false;
 		return true;
 	});
@@ -218,26 +349,47 @@ export function formSections(
 	view: ViewConfig,
 	columns: ColumnDef[],
 	category?: string | null,
-): { title: string; description?: string; fields: TypedField[] }[] {
+): {
+	title: string;
+	description?: string;
+	fields: TypedField[];
+	repeater?: RepeaterConfig;
+}[] {
 	const byName = new Map(columns.map((column) => [column.name, column]));
-	const allowed = new Set(writableColumns(view, columns, category).map((c) => c.name));
+	const allowed = new Set(
+		writableColumns(view, columns, category).map((c) => c.name),
+	);
 	const sections = view.form?.length
 		? view.form
-		: [{ title: view.singular, fields: allowed.size ? [...allowed] : columns.map((c) => c.name) }];
+		: [
+				{
+					title: view.singular,
+					fields: allowed.size ? [...allowed] : columns.map((c) => c.name),
+				},
+			];
 	return sections
 		.map((section) => ({
 			title: section.title,
 			description: section.description,
+			repeater: section.repeater,
 			fields: section.fields
 				.map((name) => byName.get(name))
-				.filter((column): column is ColumnDef => Boolean(column) && allowed.has(column!.name))
+				.filter(
+					(column): column is ColumnDef =>
+						Boolean(column) && allowed.has(column?.name ?? ""),
+				)
 				.map((column) => typedField(view, column)),
 		}))
-		.filter((section) => section.fields.length > 0);
+		.filter(
+			(section) => section.fields.length > 0 || Boolean(section.repeater),
+		);
 }
 
 /** Kolom daftar: konfigurasi tampilan, atau kolom identitas utama dari skema. */
-export function listColumns(view: ViewConfig, columns: ColumnDef[]): ColumnDef[] {
+export function listColumns(
+	view: ViewConfig,
+	columns: ColumnDef[],
+): ColumnDef[] {
 	const byName = new Map(columns.map((column) => [column.name, column]));
 	const names =
 		view.columns ??
@@ -252,11 +404,16 @@ export function listColumns(view: ViewConfig, columns: ColumnDef[]): ColumnDef[]
 			)
 			.slice(0, 6)
 			.map((column) => column.name);
-	return names.map((name) => byName.get(name)).filter((column): column is ColumnDef => Boolean(column));
+	return names
+		.map((name) => byName.get(name))
+		.filter((column): column is ColumnDef => Boolean(column));
 }
 
 /** Kolom detail: semua kolom yang boleh dibaca. */
-export function detailColumns(columns: ColumnDef[], category?: string | null): ColumnDef[] {
+export function detailColumns(
+	columns: ColumnDef[],
+	category?: string | null,
+): ColumnDef[] {
 	return columns.filter(
 		(column) =>
 			column.name !== "id" &&
@@ -268,10 +425,13 @@ export function detailColumns(columns: ColumnDef[], category?: string | null): C
 
 /** Konversi nilai form (string dari input) ke tipe yang diterima API. */
 export function coerceValue(field: TypedField, raw: unknown): unknown {
-	if (raw === "" || raw === undefined) return null;
+	// `null` dari baris daftar (kolom yang tidak dikirim endpoint) harus tetap
+	// kosong, bukan menjadi teks "null" saat dikirim balik lewat PATCH.
+	if (raw === "" || raw === undefined || raw === null) return null;
 	const kind = field.kind;
 	const columnKind = field.column.kind as ColumnKind;
-	if (kind === "money") return typeof raw === "number" ? raw : Math.round(Number(raw));
+	if (kind === "money")
+		return typeof raw === "number" ? raw : Math.round(Number(raw));
 	if (kind === "number" || kind === "decimal") return Number(raw);
 	if (kind === "switch" || kind === "checkbox") return Boolean(raw);
 	if (kind === "tags" || columnKind === "json") {
@@ -279,13 +439,18 @@ export function coerceValue(field: TypedField, raw: unknown): unknown {
 		try {
 			return JSON.parse(raw);
 		} catch {
-			return raw.split(",").map((s) => s.trim()).filter(Boolean);
+			return raw
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
 		}
 	}
 	const text = typeof raw === "string" ? raw : String(raw);
 	switch (columnKind) {
 		case "int":
-			return /_minute$/.test(field.name) ? Number(text) : Number.parseInt(text, 10);
+			return /_minute$/.test(field.name)
+				? Number(text)
+				: Number.parseInt(text, 10);
 		case "decimal":
 			return Number(text);
 		case "bool":
@@ -298,24 +463,55 @@ export function coerceValue(field: TypedField, raw: unknown): unknown {
 }
 
 /** Payload tulis dari nilai form, membuang field kosong dan kolom sistem. */
-export function toPayload(fields: TypedField[], values: Record<string, unknown>): Record<string, unknown> {
+export function toPayload(
+	fields: TypedField[],
+	values: Record<string, unknown>,
+): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	for (const field of fields) {
-		if (field.readonly || SYSTEM_COLUMNS.has(field.name) || AUTO_COLUMNS.has(field.name)) continue;
+		if (
+			field.readonly ||
+			SYSTEM_COLUMNS.has(field.name) ||
+			AUTO_COLUMNS.has(field.name)
+		)
+			continue;
 		if (!(field.name in values)) continue;
 		out[field.name] = coerceValue(field, values[field.name]);
 	}
 	return out;
 }
 
+/**
+ * Satu baris larik anak (mis. riwayat pendidikan) untuk payload induk. Nilai kosong
+ * menjadi `null` agar kolom opsional tidak terkirim sebagai string kosong.
+ */
+export function repeaterRowPayload(
+	fields: TypedField[],
+	row: Record<string, unknown>,
+): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const field of fields) {
+		const raw = row[field.name];
+		const text = typeof raw === "string" ? raw.trim() : raw;
+		out[field.name] =
+			text === "" || text === null ? null : coerceValue(field, raw);
+	}
+	return out;
+}
+
 /** Nilai awal form: baris yang ada, atau `initial` dari konfigurasi. */
-export function initialValues(sections: { fields: TypedField[] }[], row?: Row | null): Record<string, unknown> {
+export function initialValues(
+	sections: { fields: TypedField[] }[],
+	row?: Row | null,
+): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	for (const section of sections) {
 		for (const field of section.fields) {
 			if (row && field.name in row) out[field.name] = row[field.name];
 			else if (!row && field.column.default) {
-				const cleaned = String(field.column.default).replace(/::[a-z0-9_ ]+$/i, "").replace(/^'|'$/g, "");
+				const cleaned = String(field.column.default)
+					.replace(/::[a-z0-9_ ]+$/i, "")
+					.replace(/^'|'$/g, "");
 				if (field.column.kind === "json") {
 					try {
 						out[field.name] = JSON.parse(cleaned);
@@ -325,8 +521,7 @@ export function initialValues(sections: { fields: TypedField[] }[], row?: Row | 
 				} else {
 					out[field.name] = cleaned;
 				}
-			}
-			else out[field.name] = field.kind === "switch" ? false : "";
+			} else out[field.name] = field.kind === "switch" ? false : "";
 		}
 	}
 	return out;

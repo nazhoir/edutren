@@ -40,9 +40,9 @@ export interface AuthTokenResponse {
 	expires_in_secs: number;
 	active_context?: ContextMembership | null;
 	available_contexts: ContextMembership[];
-	/** T-246: langkah MFA belum selesai; tukar lewat `/auth/mfa/verify`. */
+	/** Langkah MFA belum selesai; tukar lewat `/auth/mfa/verify`. */
 	mfa_challenge?: string | null;
-	/** T-246: peran pengguna mewajibkan MFA tetapi belum didaftarkan. */
+	/** Peran pengguna mewajibkan MFA tetapi belum didaftarkan. */
 	mfa_enrollment_required?: boolean | null;
 }
 
@@ -54,15 +54,65 @@ export interface MeResponse {
 	active_context?: ContextMembership | null;
 	available_contexts: ContextMembership[];
 	enabled_modules: string[];
-	mobile_app_enabled: boolean;
 	is_superadmin: boolean;
 	terminology?: Record<string, unknown>;
 	/** Izin efektif peran aktif (`MANAGE`, `APPROVE`, `FINANCE_WRITE`, …). */
 	permissions?: string[];
+	/** Override akses fitur per layar (`module/table`) untuk peran aktif. */
+	feature_grants?: FeatureGrant[];
+}
+
+export interface FeatureGrant {
+	feature_key: string;
+	can_view: boolean;
+	can_create: boolean;
+	can_edit: boolean;
+	can_delete: boolean;
 }
 
 export interface SetupStatus {
 	needs_setup: boolean;
+}
+
+/** Satu butir daftar periksa kesiapan server (`GET /system/readiness`). */
+export interface ReadinessCheck {
+	key: string;
+	label: string;
+	ok: boolean;
+	/** Wajib untuk produksi; selain itu disarankan. */
+	required: boolean;
+	hint: string;
+}
+
+/** Metadata berkas privat (F1.06); isinya hanya lewat tautan unduh sementara. */
+export interface PrivateFileDto {
+	id: string;
+	purpose: string;
+	file_name: string;
+	mime_type: string;
+	size_bytes: number;
+	sha256: string;
+	created_at: string;
+}
+
+/** Kebijakan sandi dan penguncian login (F1.07), satu baris per instalasi. */
+export interface SecuritySettingsInput {
+	password_min_length: number;
+	login_max_failures_account: number;
+	login_max_failures_ip: number;
+	lockout_minutes: number;
+	/** F1.06: lama simpan log audit (365–3650 hari). */
+	audit_retention_days?: number;
+	/** F1.06: masa tunggu anonimisasi data orang terhapus (7–3650 hari). */
+	deleted_person_retention_days?: number;
+}
+
+export type SecuritySettingsDto = SecuritySettingsInput;
+
+export interface ReadinessDto {
+	production: boolean;
+	ready: boolean;
+	checks: ReadinessCheck[];
 }
 
 export interface ActivationToken {
@@ -96,6 +146,37 @@ export interface WorkspaceOptions {
 	can_create_institution_under_foundation: boolean;
 	foundation_exists: boolean;
 	standalone_institutions: number;
+	/** Token lisensi diverifikasi tanda tangannya (`EDT1.<payload>.<sig>`). */
+	license_signed?: boolean;
+	/** Origin Edutren Console untuk memperoleh token lisensi. */
+	license_console_url?: string | null;
+}
+
+/** Menu web satu modul aktif dari manifest (`GET /apps/ui`, audit 1797561512 Fase 3). */
+export interface ModuleUiMenuItem {
+	id: string;
+	label: string;
+	icon?: string | null;
+	route: string;
+	/** Kunci izin manifest `<modul>.<aksi>`; kosong = terbuka bagi staf. */
+	permission?: string | null;
+}
+
+export interface ModuleUiPage {
+	id: string;
+	type: "list" | "detail" | "form" | "dashboard" | "report" | "custom" | string;
+	/** Tabel milik modul yang ditampilkan halaman. */
+	entity?: string | null;
+	route: string;
+	permission?: string | null;
+}
+
+export interface ModuleUi {
+	code: string;
+	name: string;
+	category: string;
+	menu: ModuleUiMenuItem[];
+	pages: ModuleUiPage[];
 }
 
 export interface AppCatalogItem {
@@ -109,29 +190,29 @@ export interface AppCatalogItem {
 	tier: "core" | "plugin";
 	depends_on: string[];
 	is_enabled: boolean;
-	/** T-211/T-281: `required`, `recommended`, `optional`, atau `hidden`. */
+	/** `required`, `recommended`, `optional`, atau `hidden`. */
 	fit?: string;
 	/** Kebutuhan kapabilitas lembaga yang belum dipenuhi. */
 	unavailable_reason?: string | null;
-	/** T-282: termasuk paket yang disarankan untuk kategori lembaga ini. */
+	/** Termasuk paket yang disarankan untuk kategori lembaga ini. */
 	in_bundle?: boolean;
 }
 
-/** T-280: jenis lembaga terkontrol. */
+/** Jenis lembaga terkontrol. */
 export interface InstitutionTypeDto {
 	code: string;
 	category: string;
 	label: string;
 }
 
-/** T-282: saran paket modul untuk kategori lembaga. */
+/** Saran paket modul untuk kategori lembaga. */
 export interface ModuleBundle {
 	id: string;
 	label: string;
 	modules: string[];
 }
 
-/** T-213: satu operasi siklus hidup modul (tercatat, dapat dipratinjau). */
+/** Satu operasi siklus hidup modul (tercatat, dapat dipratinjau). */
 export interface ModuleOperation {
 	id: string;
 	module_id: string | null;
@@ -145,7 +226,7 @@ export interface ModuleOperation {
 	finished_at: string | null;
 }
 
-/** T-216: grup modul (paket pasang bersama atau kelompok runtime satu menu). */
+/** Grup modul (paket pasang bersama atau kelompok runtime satu menu). */
 export interface ModuleGroup {
 	code: string;
 	label: string;
@@ -242,7 +323,6 @@ export interface FoundationDto {
 	id: string;
 	code: string;
 	name: string;
-	subscription_tier: string;
 }
 
 export interface InstitutionDto {
@@ -269,6 +349,23 @@ export interface ApiClientOptions {
 	getToken?: () => string | null;
 	// Perbarui token akses yang kedaluwarsa. Kembalikan true bila token baru tersedia.
 	refresh?: () => Promise<boolean>;
+	/** Dipanggil untuk setiap respons galat sebelum dilempar (mis. `MODULE_NOT_ENABLED`). */
+	onError?: (error: EdutrenApiError) => void;
+}
+
+export interface ApiRequestOptions {
+	/** `false` = jangan mencoba refresh token lalu mengulang saat 401 (rute auth). */
+	refresh?: boolean;
+	/** `false` = server mengirim body galat mentah; klien membungkus jadi `EdutrenApiError`. */
+	unwrap?: boolean;
+	/** `true` = kembalikan `Response` mentah (mis. pengalihan 302 atau unduhan berkas). */
+	raw?: boolean;
+}
+
+/** Opsi `request` yang dipakai adapter & komponen generik: galat mentah `{ error }`. */
+export interface RawRequestOptions {
+	/** `true` = jangan lewati body galat `{ error, code }` (adapter generik & tabel `/rows`). */
+	keepError?: boolean;
 }
 
 export class EdutrenClient {
@@ -276,12 +373,14 @@ export class EdutrenClient {
 	private readonly platform: "web" | "android" | "ios";
 	private readonly getToken?: () => string | null;
 	private readonly refresh?: () => Promise<boolean>;
+	private readonly onError?: (error: EdutrenApiError) => void;
 
 	constructor(options: ApiClientOptions) {
 		this.baseUrl = options.baseUrl.replace(/\/$/, "");
 		this.platform = options.platform ?? "web";
 		this.getToken = options.getToken;
 		this.refresh = options.refresh;
+		this.onError = options.onError;
 	}
 
 	private async send(path: string, init: RequestInit): Promise<Response> {
@@ -297,16 +396,64 @@ export class EdutrenClient {
 		return fetch(`${this.baseUrl}${path}`, { ...init, headers });
 	}
 
-	async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+	async request<T>(
+		path: string,
+		init: RequestInit = {},
+		options: ApiRequestOptions & RawRequestOptions = {},
+	): Promise<T> {
 		let response = await this.send(path, init);
 		// Token akses hanya 15 menit; coba sekali dengan token hasil refresh sebelum menyerah.
 		const isAuthEntry = /^\/auth\/(login|register|refresh|logout)$/.test(path);
-		if (response.status === 401 && !isAuthEntry && this.refresh) {
+		const allowRefresh = options.refresh !== false;
+		if (
+			response.status === 401 &&
+			!isAuthEntry &&
+			allowRefresh &&
+			this.refresh
+		) {
 			if (await this.refresh()) {
 				response = await this.send(path, init);
 			}
 		}
+		// Login bisa terjadi sebelum ruang kerja dibuat (mis. sesudah `/setup`):
+		// token lama belum membawa scope, sehingga endpoint modul menjawab
+		// `NO_ACTIVE_WORKSPACE` walau `/auth/me` sudah punya konteks. Satu kali
+		// refresh menerbitkan token dengan scope dari konteks terbaru.
+		if (
+			response.status === 400 &&
+			!isAuthEntry &&
+			allowRefresh &&
+			this.refresh
+		) {
+			const code = await response
+				.clone()
+				.json()
+				.then((body) => (body as { error?: ApiErrorBody } | null)?.error?.code)
+				.catch(() => undefined);
+			if (code === "NO_ACTIVE_WORKSPACE" && (await this.refresh())) {
+				response = await this.send(path, init);
+			}
+		}
 
+		if (options.raw) return response as unknown as T;
+		if (options.unwrap === false) {
+			// Body API mentah `{ data, error }` (mis. rute login yang membaca `challenge` MFA).
+			const body = (await response.json().catch(() => null)) as {
+				data?: T;
+				error?: ApiErrorBody;
+			} | null;
+			if (!response.ok) {
+				const errBody: ApiErrorBody = body?.error ?? {
+					code: "HTTP_ERROR",
+					message: `Permintaan gagal dengan status ${response.status}.`,
+					trace_id: "unknown",
+				};
+				const error = new EdutrenApiError(response.status, errBody);
+				this.onError?.(error);
+				throw error;
+			}
+			return body as T;
+		}
 		const json = (await response.json().catch(() => null)) as {
 			data?: T;
 			error?: ApiErrorBody;
@@ -317,17 +464,589 @@ export class EdutrenClient {
 				message: `Permintaan gagal dengan status ${response.status}.`,
 				trace_id: "unknown",
 			};
-			throw new EdutrenApiError(response.status, errBody);
+			const error = new EdutrenApiError(response.status, errBody);
+			this.onError?.(error);
+			throw error;
 		}
 
+		// Adapter generik membaca `data.data`; rute lain kadang sudah berupa `{ data }`.
+		if (options.keepError) return json as unknown as T;
 		return json?.data as T;
+	}
+
+	listSettings() {
+		return this.request<SettingRow[]>("/settings");
+	}
+
+	putSetting(key: SettingKey, value: unknown) {
+		return this.request<SettingRow>(`/settings/${encodeURIComponent(key)}`, {
+			method: "PUT",
+			body: JSON.stringify({ value }),
+		});
+	}
+
+	deleteSetting(key: SettingKey) {
+		return this.request<{ deleted: boolean }>(
+			`/settings/${encodeURIComponent(key)}`,
+			{
+				method: "DELETE",
+			},
+		);
+	}
+
+	// --- Jalur generik (adapter tabel, komponen referensi/pemilih) ---
+	/** GET/POST/PATCH/DELETE mentah pada path relatif `/api/v1` (mis. `/rows/<modul>/<tabel>`). */
+	api<T = unknown>(
+		path: string,
+		init: RequestInit = {},
+		options: RawRequestOptions = {},
+	): Promise<T> {
+		return this.request<T>(path.replace(/^\/api\/v1/, ""), init, options);
+	}
+
+	/** `GET <path>?<query>` dengan hasil utuh `{ data, error }` (adapter generik). */
+	apiList<T = unknown>(path: string, query = ""): Promise<T> {
+		const clean = path.replace(/^\/api\/v1/, "");
+		const sep = clean.includes("?") ? "&" : "?";
+		return this.request<T>(
+			query ? `${clean}${sep}${query}` : clean,
+			{},
+			{ keepError: true },
+		);
+	}
+
+	/**
+	 * Mengunduh seluruh ekspor CSV berhalaman: mengikuti header `X-Next-Cursor`
+	 * dan menggabungkan halaman menjadi satu teks (baris judul hanya di halaman pertama).
+	 */
+	async exportCsvAll(exportPath: string, maxPages = 1000): Promise<string> {
+		const clean = exportPath.replace(/^\/api\/v1/, "");
+		const sep = clean.includes("?") ? "&" : "?";
+		let cursor: string | null = null;
+		let out = "";
+		for (let page = 0; page < maxPages; page++) {
+			const query: string = `limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+			const res: Response = await this.request<Response>(
+				`${clean}${sep}${query}`,
+				{ headers: { Accept: "text/csv" } },
+				{ raw: true },
+			);
+			if (!res.ok) {
+				throw new Error(`Ekspor gagal (status ${res.status}).`);
+			}
+			const text = await res.text();
+			if (page === 0) {
+				out = text;
+			} else {
+				const newline = text.indexOf("\n");
+				out += newline >= 0 ? text.slice(newline + 1) : "";
+			}
+			cursor = res.headers.get("x-next-cursor");
+			if (!cursor) return out;
+		}
+		throw new Error("Ekspor terlalu besar: batas halaman tercapai.");
+	}
+
+	/** `GET <path>/<id>` dengan hasil utuh `{ data, error }` (adapter generik). */
+	apiGet<T = unknown>(path: string, id: string): Promise<T> {
+		return this.request<T>(
+			`${path.replace(/^\/api\/v1/, "")}/${encodeURIComponent(id)}`,
+			{},
+			{ keepError: true },
+		);
+	}
+
+	/** Panggilan tulis generik; mengembalikan status + data utuh (kode idempotensi otomatis). */
+	async apiWrite<T = unknown>(
+		path: string,
+		init: RequestInit = {},
+	): Promise<{ status: number; data: T }> {
+		const method = (init.method ?? "GET").toUpperCase();
+		const write =
+			method === "POST" ||
+			method === "PUT" ||
+			method === "PATCH" ||
+			method === "DELETE";
+		const headers = new Headers(init.headers);
+		headers.set("content-type", "application/json");
+		if (write && !headers.has("idempotency-key")) {
+			headers.set("idempotency-key", crypto.randomUUID());
+		}
+		const res = await this.request<Response>(
+			path.replace(/^\/api\/v1/, ""),
+			{ ...init, headers },
+			{ raw: true },
+		);
+		const status = res.status;
+		const text = await res.text();
+		let body: Record<string, unknown> = {};
+		if (text) {
+			try {
+				body = JSON.parse(text) as Record<string, unknown>;
+			} catch {
+				// Penolakan body oleh server (mis. 422 Axum) tidak ber-JSON; jangan
+				// sampai pengguna melihat galat parser "Unexpected token".
+				body = res.ok
+					? {}
+					: {
+							message:
+								status === 422
+									? "Data yang dikirim tidak sesuai format server; periksa kembali isian formulir."
+									: text.slice(0, 300),
+						};
+			}
+		}
+		if (!res.ok) {
+			const err = (body.error as Record<string, unknown> | undefined) ?? body;
+			const code = String(err.code ?? `HTTP_${status}`);
+			const message = String(
+				err.message ?? res.statusText ?? "Permintaan gagal.",
+			);
+			throw new EdutrenApiError(status, {
+				code,
+				message,
+				trace_id: String(err.trace_id ?? "unknown"),
+				field_errors: Array.isArray(err.field_errors)
+					? (err.field_errors as ApiFieldError[])
+					: undefined,
+			});
+		}
+		return { status, data: (body.data !== undefined ? body.data : body) as T };
+	}
+
+	// --- Penomoran dokumen (K-51/K-53) ---
+	listNumberFormats() {
+		return this.request<NumberFormat[]>("/number-formats");
+	}
+
+	createNumberFormat(payload: NumberFormatInput) {
+		return this.request<NumberFormat>("/number-formats", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	updateNumberFormat(id: string, payload: NumberFormatInput) {
+		return this.request<NumberFormat>(
+			`/number-formats/${encodeURIComponent(id)}`,
+			{ method: "PATCH", body: JSON.stringify(payload) },
+		);
+	}
+
+	deleteNumberFormat(id: string) {
+		return this.request<{ deleted: boolean }>(
+			`/number-formats/${encodeURIComponent(id)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	previewNumberFormat(payload: {
+		pattern: string;
+		seq: number;
+		padding: number;
+	}) {
+		return this.request<{ preview: string }>("/number-formats/preview", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	// --- Notifikasi & persetujuan (header, lonceng, kotak) ---
+	listNotifications() {
+		return this.request<NotificationDto[]>("/notifications");
+	}
+
+	listNotificationPreferences() {
+		return this.request<unknown>("/notifications/preferences");
+	}
+
+	updateNotificationPreferences(payload: unknown) {
+		return this.request<unknown>("/notifications/preferences", {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	markNotificationRead(id: string) {
+		return this.request<unknown>(
+			`/notifications/${encodeURIComponent(id)}/read`,
+			{ method: "POST" },
+		);
+	}
+
+	markAllNotificationsRead() {
+		return this.request<unknown>("/notifications/read-all", {
+			method: "POST",
+		});
+	}
+
+	listApprovals() {
+		return this.request<Record<string, unknown>[]>("/approvals");
+	}
+
+	// --- Beranda, pengumuman, dasbor ---
+	dashboard() {
+		return this.request<Record<string, unknown>>("/dashboard");
+	}
+
+	announcements() {
+		return this.request<AnnouncementDto[]>("/announcements");
+	}
+
+	reportPeriods() {
+		return this.request<ReportPeriodDto[]>("/academic/report-periods");
+	}
+
+	// --- Kapabilitas & katalog ---
+	sharingDatasets() {
+		return this.request<SharingDatasetDto[]>("/sharing/datasets");
+	}
+
+	mobileFeaturePolicies() {
+		return this.request<Record<string, unknown>[]>("/mobile/feature-policies");
+	}
+
+	mobileOtaChannels() {
+		return this.request<Record<string, unknown>[]>("/mobile/ota-channels");
+	}
+
+	// --- Berkas pribadi orang (NIK) ---
+	personDocuments(personId: string) {
+		return this.request<PersonDocumentDto[]>(
+			`/persons/${encodeURIComponent(personId)}/documents`,
+		);
+	}
+
+	/** F1.06: unggah berkas privat (KTP, KK, ijazah, nota, lampiran). */
+	uploadPrivateFile(payload: {
+		purpose:
+			| "PERSON_DOCUMENT"
+			| "EMPLOYEE_DOCUMENT"
+			| "EXPENSE_RECEIPT"
+			| "APPLICANT_ATTACHMENT";
+		file_name: string;
+		mime_type: string;
+		content_base64: string;
+	}) {
+		return this.request<PrivateFileDto>("/files", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	/** Tautan unduh sementara (berlaku paling lama 10 menit). */
+	privateFileLink(fileId: string) {
+		return this.request<{ url: string; expires_at: string }>(
+			`/files/${fileId}/link`,
+			{ method: "POST" },
+		);
+	}
+
+	uploadPersonDocument(
+		personId: string,
+		payload: {
+			kind: string;
+			file_key: string;
+			file_name: string;
+			mime_type: string;
+			size_bytes: number;
+		},
+	) {
+		return this.request<PersonDocumentDto>(
+			`/persons/${encodeURIComponent(personId)}/documents`,
+			{ method: "POST", body: JSON.stringify(payload) },
+		);
+	}
+
+	verifyPersonDocument(
+		personId: string,
+		docId: string,
+		payload: { status: "VERIFIED" | "REJECTED"; note: string | null },
+	) {
+		return this.request<PersonDocumentDto>(
+			`/persons/${encodeURIComponent(personId)}/documents/${encodeURIComponent(docId)}/verify`,
+			{ method: "PATCH", body: JSON.stringify(payload) },
+		);
+	}
+
+	deletePersonDocument(personId: string, docId: string) {
+		return this.request<{ deleted: boolean }>(
+			`/persons/${encodeURIComponent(personId)}/documents/${encodeURIComponent(docId)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	// --- Portal & referensi ---
+	portalGet<T = unknown>(path: string) {
+		return this.request<T>(`/portal${path}`);
+	}
+
+	referenceList<T = unknown>(path: string, query: string) {
+		return this.request<T>(`${path}?${query}`);
+	}
+
+	referenceGet<T = unknown>(path: string) {
+		return this.request<T>(path);
+	}
+
+	// --- SSO klien (otorisasi OAuth/OIDC) ---
+	ssoAuthorize(query: string) {
+		return this.request<{ code?: string; state?: string }>(
+			`/sso/authorize?${query}`,
+			{},
+			{ unwrap: false },
+		);
+	}
+
+	// --- Person lookup by NIK ---
+	personLookupByNik(nik: string) {
+		return this.request<PersonLookup | null>(
+			`/persons/lookup?nik=${encodeURIComponent(nik)}`,
+		);
+	}
+
+	// --- Roles kustom & kebijakan persetujuan ---
+	listCustomRoles() {
+		return this.request<CustomRoleDto[]>("/roles/custom");
+	}
+
+	createCustomRole(payload: CustomRoleInput) {
+		return this.request<CustomRoleDto>("/roles/custom", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteCustomRole(id: string) {
+		return this.request<{ deleted: boolean }>(
+			`/roles/custom/${encodeURIComponent(id)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	listApprovalPolicies() {
+		return this.request<ApprovalPolicyDto[]>("/approval-policies");
+	}
+
+	createApprovalPolicy(payload: ApprovalPolicyInput) {
+		return this.request<ApprovalPolicyDto>("/approval-policies", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteApprovalPolicy(id: string) {
+		return this.request<{ deleted: boolean }>(
+			`/approval-policies/${encodeURIComponent(id)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	roleFeatureGrantsList(roleCode: string) {
+		return this.request<FeatureGrantDto[]>(
+			`/roles/${encodeURIComponent(roleCode)}/features`,
+		);
+	}
+
+	roleFeatureGrants(roleCode: string, grants: unknown[]) {
+		return this.request<unknown>(
+			`/roles/${encodeURIComponent(roleCode)}/features`,
+			{ method: "PUT", body: JSON.stringify({ grants }) },
+		);
+	}
+
+	// --- Sharing policies ---
+	listSharingPolicies() {
+		return this.request<SharingPolicyDto[]>("/sharing/policies");
+	}
+
+	createSharingPolicy(payload: SharingPolicyInput) {
+		return this.request<SharingPolicyDto>("/sharing/policies", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	approveSharingPolicy(id: string) {
+		return this.request<SharingPolicyDto>(
+			`/sharing/policies/${encodeURIComponent(id)}/approve`,
+			{ method: "POST" },
+		);
+	}
+
+	revokeSharingPolicy(id: string) {
+		return this.request<SharingPolicyDto>(
+			`/sharing/policies/${encodeURIComponent(id)}/revoke`,
+			{ method: "POST" },
+		);
+	}
+
+	// --- Mobile feature policies & OTA channels ---
+	createMobileFeaturePolicy(payload: unknown) {
+		return this.request<Record<string, unknown>>("/mobile/feature-policies", {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteMobileFeaturePolicy(id: string) {
+		return this.request<{ deleted: boolean }>(
+			`/mobile/feature-policies/${encodeURIComponent(id)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	createMobileOtaChannel(payload: unknown) {
+		return this.request<Record<string, unknown>>("/mobile/ota-channels", {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteMobileOtaChannel(id: string) {
+		return this.request<{ deleted: boolean }>(
+			`/mobile/ota-channels/${encodeURIComponent(id)}`,
+			{ method: "DELETE" },
+		);
+	}
+
+	// --- Audit dengan kueri bebas ---
+	auditLogs(query = "limit=200") {
+		return this.request<Record<string, unknown>[]>(`/audit-logs?${query}`);
+	}
+
+	/** Halaman log audit keyset: `{ data, meta.next_cursor }` utuh. */
+	auditLogsPage(query = "limit=200") {
+		return this.request<{
+			data: Record<string, unknown>[];
+			meta?: { next_cursor?: string | null; has_more?: boolean };
+		}>(`/audit-logs?${query}`, {}, { keepError: true });
+	}
+
+	// --- Entitas & referensi ---
+	studentsSearch(q: string) {
+		return this.request<Record<string, unknown>[]>(
+			`/students?q=${encodeURIComponent(q)}`,
+		);
+	}
+
+	employeesSearch(q: string) {
+		return this.request<Record<string, unknown>[]>(
+			`/employees?q=${encodeURIComponent(q)}`,
+		);
+	}
+
+	// --- Publik ---
+	publicHostContext(host: string, path?: string) {
+		const qs = new URLSearchParams({ host });
+		if (path) qs.set("path", path);
+		return this.request<Record<string, unknown>>(
+			`/public/host-context?${qs.toString()}`,
+		);
+	}
+
+	publicSsoUpstreams(host: string) {
+		return this.request<{ provider: string; label: string }[]>(
+			`/public/sso/upstreams?host=${encodeURIComponent(host)}`,
+		);
+	}
+
+	// `unwrap: false` → server mengirim `{ data }` / `{ error, challenge }` mentah.
+	publicSsoRedeem(ticket: string) {
+		return this.request<Record<string, unknown>>(
+			"/public/sso/upstreams/redeem",
+			{ method: "POST", body: JSON.stringify({ ticket }) },
+			{ unwrap: false, refresh: false },
+		);
+	}
+
+	publicSsoStart(provider: string, host: string) {
+		return this.request<{ authorize_url?: string }>(
+			`/public/sso/upstream/${encodeURIComponent(provider)}/start?host=${encodeURIComponent(host)}`,
+		);
+	}
+
+	verifyCheckFile(docId: string, init: RequestInit) {
+		return this.request<unknown>(
+			`/public/verify/${encodeURIComponent(docId)}/check-file`,
+			init,
+		);
+	}
+
+	// Publik: dipakai layout untuk spanduk pemeliharaan.
+	systemStatus() {
+		return this.request<SystemStatus>("/system/status");
+	}
+
+	mfaStatus() {
+		return this.request<MfaStatus>("/auth/mfa/status");
+	}
+
+	mfaEnroll(payload: { challenge?: string } = {}) {
+		return this.request<MfaEnrollResult>("/auth/mfa/enroll", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	mfaVerify(payload: { challenge?: string; code: string }) {
+		return this.request<AuthTokenResponse>("/auth/mfa/verify", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	mfaDisable(payload: { password: string; code: string }) {
+		return this.request<boolean>("/auth/mfa/disable", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	mfaPolicy() {
+		return this.request<MfaRolePolicy[]>("/auth/mfa/policy");
+	}
+
+	updateMfaPolicy(payload: { role_code: string; required: boolean }) {
+		return this.request<boolean>("/auth/mfa/policy", {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
 	}
 
 	setupStatus() {
 		return this.request<SetupStatus>("/setup");
 	}
 
-	setup(payload: { full_name: string; nik: string; email: string; password: string }) {
+	/** Ganti sandi akun sendiri; seluruh sesi lain dicabut. */
+	changePassword(payload: { current_password: string; new_password: string }) {
+		return this.request<{ changed: boolean; sessions_revoked: number }>(
+			"/auth/password",
+			{ method: "POST", body: JSON.stringify(payload) },
+		);
+	}
+
+	securitySettings() {
+		return this.request<SecuritySettingsDto>("/system/security-settings");
+	}
+
+	updateSecuritySettings(payload: SecuritySettingsInput) {
+		return this.request<SecuritySettingsDto>("/system/security-settings", {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	systemReadiness() {
+		return this.request<ReadinessDto>("/system/readiness");
+	}
+
+	setup(payload: {
+		full_name: string;
+		nik: string;
+		email: string;
+		password: string;
+	}) {
 		return this.request<AuthTokenResponse>("/setup", {
 			method: "POST",
 			body: JSON.stringify(payload),
@@ -367,7 +1086,12 @@ export class EdutrenClient {
 		return this.request<WorkspaceOptions>("/workspace-options");
 	}
 
-	inviteUser(payload: { full_name: string; nik: string; email: string; role_code: string }) {
+	inviteUser(payload: {
+		full_name: string;
+		nik: string;
+		email: string;
+		role_code: string;
+	}) {
 		return this.request<ActivationToken>("/auth/users", {
 			method: "POST",
 			body: JSON.stringify(payload),
@@ -379,6 +1103,23 @@ export class EdutrenClient {
 			method: "PATCH",
 			body: JSON.stringify({ role_code: roleCode }),
 		});
+	}
+
+	/** Tambah peran pada anggota yang sudah ada; peran lama tetap berlaku. */
+	addMembershipRole(userId: string, roleCode: string) {
+		return this.request<ManagedUser>(`/auth/users/${userId}/memberships`, {
+			method: "POST",
+			body: JSON.stringify({ role_code: roleCode }),
+		});
+	}
+
+	/** Akhiri satu penugasan peran; peran lain milik pengguna tidak tersentuh. */
+	removeMembership(membershipId: string) {
+		return this.request<{
+			deleted: boolean;
+			membership_id: string;
+			role_code: string;
+		}>(`/auth/memberships/${membershipId}`, { method: "DELETE" });
 	}
 
 	reissueActivation(userId: string) {
@@ -441,10 +1182,8 @@ export class EdutrenClient {
 		diniyah_type?: string;
 		parent_institution_id?: string;
 		calendar?: string;
-		governance_mode?: string;
 		edutren_token?: string;
-		yayasan_token?: string;
-		/** T-280: kapabilitas operasional awal. */
+		/** Kapabilitas operasional awal. */
 		capabilities?: string[];
 	}) {
 		return this.request<InstitutionDto>("/institutions", {
@@ -454,16 +1193,8 @@ export class EdutrenClient {
 	}
 
 	listFoundationInstitutions(foundationId: string) {
-		return this.request<InstitutionDto[]>(`/foundations/${foundationId}/institutions`);
-	}
-
-	createFoundationIntegrationToken(foundationId: string, publicUrl?: string) {
-		return this.request<{ foundation_code: string; token: string }>(
-			`/foundations/${foundationId}/integration-token`,
-			{
-				method: "POST",
-				body: JSON.stringify({ public_url: publicUrl }),
-			},
+		return this.request<InstitutionDto[]>(
+			`/foundations/${foundationId}/institutions`,
 		);
 	}
 
@@ -471,7 +1202,12 @@ export class EdutrenClient {
 		return this.request<AppCatalogItem[]>("/apps");
 	}
 
-	// T-245: kanal bayar mengikuti modul penyedia `payments.gateway`.
+	/** Menu dan halaman web modul yang aktif pada ruang kerja token. */
+	listModuleUi() {
+		return this.request<ModuleUi[]>("/apps/ui");
+	}
+
+	// Kanal bayar mengikuti modul penyedia `payments.gateway`.
 	getPaymentChannels() {
 		return this.request<{ channels: string[]; unavailable: string[] }>(
 			"/invoicing/payment-channels",
@@ -484,19 +1220,20 @@ export class EdutrenClient {
 		});
 	}
 
-	// T-282: paket modul per kategori lembaga.
+	// Paket modul per kategori lembaga.
 	getModuleBundle() {
 		return this.request<ModuleBundle | null>("/apps/bundle");
 	}
 
 	installModuleBundle() {
-		return this.request<{ bundle: string; installed_modules: string[]; skipped: string[] }>(
-			"/apps/bundle/install",
-			{ method: "POST" },
-		);
+		return this.request<{
+			bundle: string;
+			installed_modules: string[];
+			skipped: string[];
+		}>("/apps/bundle/install", { method: "POST" });
 	}
 
-	// T-213: operasi modul — riwayat dan pratinjau (dry-run).
+	// Operasi modul — riwayat dan pratinjau (dry-run).
 	listModuleOperations() {
 		return this.request<ModuleOperation[]>("/apps/operations");
 	}
@@ -512,7 +1249,7 @@ export class EdutrenClient {
 		});
 	}
 
-	// T-216: grup modul (pasang/copot bersama).
+	// Grup modul (pasang/copot bersama).
 	listModuleGroups() {
 		return this.request<ModuleGroup[]>("/apps/groups");
 	}
@@ -529,22 +1266,26 @@ export class EdutrenClient {
 		});
 	}
 
-	// T-280: taksonomi jenis lembaga + kapabilitas operasional.
+	// Taksonomi jenis lembaga + kapabilitas operasional.
 	listInstitutionTypes() {
 		return this.request<InstitutionTypeDto[]>("/institution-types");
 	}
 
 	getInstitutionCapabilities(institutionId: string) {
-		return this.request<{ institution_type: string | null; capabilities: string[] }>(
-			`/institutions/${institutionId}/capabilities`,
-		);
+		return this.request<{
+			institution_type: string | null;
+			capabilities: string[];
+		}>(`/institutions/${institutionId}/capabilities`);
 	}
 
 	updateInstitutionCapabilities(institutionId: string, capabilities: string[]) {
-		return this.request<{ institution_type: string | null; capabilities: string[] }>(
-			`/institutions/${institutionId}/capabilities`,
-			{ method: "PUT", body: JSON.stringify({ capabilities }) },
-		);
+		return this.request<{
+			institution_type: string | null;
+			capabilities: string[];
+		}>(`/institutions/${institutionId}/capabilities`, {
+			method: "PUT",
+			body: JSON.stringify({ capabilities }),
+		});
 	}
 
 	listModuleBinaries() {
@@ -552,15 +1293,21 @@ export class EdutrenClient {
 	}
 
 	installModuleBinary(service: string) {
-		return this.request<ModuleBinaryAction>(`/system/modules/${service}/install`, {
-			method: "POST",
-		});
+		return this.request<ModuleBinaryAction>(
+			`/system/modules/${service}/install`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	uninstallModuleBinary(service: string) {
-		return this.request<ModuleBinaryAction>(`/system/modules/${service}/uninstall`, {
-			method: "POST",
-		});
+		return this.request<ModuleBinaryAction>(
+			`/system/modules/${service}/uninstall`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	getModulePlacements() {
@@ -585,6 +1332,13 @@ export class EdutrenClient {
 	disableApp(code: string) {
 		return this.request<{ disabled: string }>(`/apps/${code}/disable`, {
 			method: "POST",
+		});
+	}
+
+	/** Copot modul (F2.01). Ditolak 409 MODULE_HAS_DATA bila modul masih berdata. */
+	uninstallApp(code: string) {
+		return this.request<{ uninstalled: string }>(`/apps/${code}`, {
+			method: "DELETE",
 		});
 	}
 
@@ -644,7 +1398,12 @@ export class EdutrenClient {
 		});
 	}
 
-	moduleAction(code: string, id: string, action: string, payload?: Record<string, unknown>) {
+	moduleAction(
+		code: string,
+		id: string,
+		action: string,
+		payload?: Record<string, unknown>,
+	) {
 		return this.request<unknown>(`/${code}/${id}/${action}`, {
 			method: "POST",
 			body: payload ? JSON.stringify(payload) : undefined,
@@ -652,10 +1411,13 @@ export class EdutrenClient {
 	}
 
 	importModule(code: string, rows: Record<string, string>[]) {
-		return this.request<{ submitted: number; inserted: number }>(`/${code}/import`, {
-			method: "POST",
-			body: JSON.stringify({ rows }),
-		});
+		return this.request<{ submitted: number; inserted: number }>(
+			`/${code}/import`,
+			{
+				method: "POST",
+				body: JSON.stringify({ rows }),
+			},
+		);
 	}
 
 	moduleFileUrl(code: string, id: string, file: string) {
@@ -666,4 +1428,190 @@ export class EdutrenClient {
 export interface ModuleRecord {
 	id: string;
 	[key: string]: unknown;
+}
+
+/** Setelan ruang kerja yang diizinkan backend (daftar putih K-51). */
+export type SettingKey =
+	| "notification_digest"
+	| "session_timeout_minutes"
+	| "maintenance_banner";
+
+export interface SettingRow {
+	setting_key: string;
+	value: unknown;
+	updated_at: string;
+}
+
+export interface SystemStatus {
+	maintenance_banner: string | null;
+}
+
+/** Status MFA akun yang sedang masuk (`GET /auth/mfa/status`). */
+export interface MfaStatus {
+	enabled: boolean;
+	required_by_policy: boolean;
+	recovery_codes_left: number;
+}
+
+/** Kebijakan MFA per peran ruang kerja (`GET /auth/mfa/policy`). */
+export interface MfaRolePolicy {
+	role_code: string;
+	required: boolean;
+}
+
+export interface MfaEnrollResult {
+	secret: string;
+	otpauth_url: string;
+	recovery_codes: string[];
+}
+
+/** Satu spesifikasi kunci setelan untuk UI (cermin `settings::SETTING_KEYS`). */
+export interface SettingKeySpec {
+	key: SettingKey;
+	label: string;
+	kind: "BOOLEAN" | "INTEGER" | "TEXT";
+	min?: number;
+	max?: number;
+	max_len?: number;
+	reader: string;
+	hint: string;
+}
+
+/** Format penomoran tersimpan (`core_number_formats`, K-51/K-53). */
+export interface NumberFormat {
+	id: string;
+	subject: string;
+	kind: string | null;
+	pattern: string;
+	reset_period: string;
+	padding: number;
+	next_value: number;
+	description: string | null;
+}
+
+export interface NumberFormatInput {
+	subject: string;
+	kind: string | null;
+	pattern: string;
+	reset_period: string;
+	padding: number;
+	next_value: number;
+	description: string | null;
+}
+
+export interface PersonDocumentDto {
+	id: string;
+	person_id: string;
+	kind: string;
+	file_key: string;
+	file_name: string;
+	mime_type: string;
+	size_bytes: number;
+	status: string;
+	verified_by: string | null;
+	verified_at: string | null;
+	note: string | null;
+	created_at: string;
+}
+
+export interface PersonLookup {
+	id: string;
+	full_name?: string;
+	birth_place?: string | null;
+	birth_date?: string | null;
+	nik?: string;
+}
+
+export interface CustomRoleDto {
+	id: string;
+	code: string;
+	label: string;
+	description?: string | null;
+	permissions?: string[];
+}
+
+export interface CustomRoleInput {
+	code?: string;
+	label: string;
+	description?: string | null;
+	permissions: string[];
+}
+
+export interface ApprovalPolicyDto {
+	id: string;
+	feature_key: string;
+	actions: string[];
+	approver_roles: string[];
+	is_active: boolean;
+}
+
+export interface ApprovalPolicyInput {
+	feature_key: string;
+	actions: string[];
+	approver_roles: string[];
+	is_active: boolean;
+}
+
+export interface FeatureGrantDto {
+	feature_key: string;
+	can_view: boolean;
+	can_create: boolean;
+	can_edit: boolean;
+	can_delete: boolean;
+}
+
+export interface NotificationDto {
+	id: string;
+	kind: string;
+	title: string;
+	body: string | null;
+	link: string | null;
+	read_at: string | null;
+	created_at: string;
+	[key: string]: unknown;
+}
+
+export interface SharingDatasetDto {
+	id: string;
+	classification: string;
+	modes: string[];
+	maskable: string[];
+	supported: boolean;
+}
+
+export interface SharingPolicyDto {
+	id: string;
+	dataset_id: string;
+	owner_scope_type: string;
+	owner_scope_id: string;
+	grantee_scope_type: string;
+	grantee_scope_id: string;
+	mode: string;
+	mask_columns: string[];
+	owner_approved_at: string | null;
+	grantee_approved_at: string | null;
+	revoked_at: string | null;
+}
+
+export interface SharingPolicyInput {
+	dataset_id: string;
+	mode: string;
+	mask_columns: string[];
+	grantee_scope_id?: string;
+}
+
+export interface AnnouncementDto {
+	id: string;
+	title: string;
+	body: string;
+	audience: string;
+	published_at: string | null;
+}
+
+export interface ReportPeriodDto {
+	id: string;
+	name: string;
+	report_type: string;
+	semester: string;
+	status: string;
 }

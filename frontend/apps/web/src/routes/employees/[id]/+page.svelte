@@ -1,0 +1,1467 @@
+<script lang="ts">
+// K-66 Tahap 4: halaman detail pegawai bertab (biodata, penugasan, SK, riwayat).
+//
+// Semua data diambil dari API modul kepegawaian; klasifikasi ditampilkan sebagai
+// lima atribut terpisah, SK tidak pernah diubah setelah terbit (ganti/cabut),
+// dan aksi tulis hanya tampil bagi pemegang HR_WRITE.
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { page } from "$app/state";
+import { dateId, dateTimeId } from "../../../lib/shared/core/format";
+import Banner from "../../../lib/shared/ui/Banner.svelte";
+import Button from "../../../lib/shared/ui/Button.svelte";
+import {
+	controlClass,
+	fieldLabelClass,
+	fieldLabelTextClass,
+} from "../../../lib/shared/ui/form/control";
+import Icon from "../../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
+import StatusBadge from "../../../lib/shared/ui/StatusBadge.svelte";
+import Tabs from "../../../lib/shared/ui/Tabs.svelte";
+
+type Employee = {
+	id: string;
+	nik: string;
+	full_name: string;
+	birth_place: string | null;
+	birth_date: string;
+	gender: string | null;
+	marital_status: string | null;
+	spouse_name: string | null;
+	education: string | null;
+	position: string | null;
+	gtk_type: string | null;
+	employment_type: string | null;
+	member_number: string | null;
+	nip: string | null;
+	nuptk: string | null;
+	nidn: string | null;
+	nidk: string | null;
+	nup: string | null;
+	employee_class: string | null;
+	workforce_category: string | null;
+	employment_status: string | null;
+	functional_role: string | null;
+	started_on: string | null;
+	appointed_on: string | null;
+	satminkal_type: string | null;
+	satminkal_name: string | null;
+	functional_position: string | null;
+	phone: string | null;
+	email: string | null;
+	status: string;
+	data_verification_status: string;
+};
+
+type Assignment = {
+	id: string;
+	position_id: string;
+	position_name: string;
+	sk_id: string | null;
+	sk_number: string | null;
+	assignment_kind: string | null;
+	unit_type: string | null;
+	unit_id: string | null;
+	unit_label: string | null;
+	workforce_category: string | null;
+	employment_status: string | null;
+	starts_on: string;
+	ends_on: string | null;
+	tmt: string | null;
+	decided_on: string | null;
+	status: string;
+	notes: string | null;
+};
+
+type SkDocument = {
+	id: string;
+	purpose: string;
+	decree_kind: string;
+	issuer_type: string;
+	issuer_name: string | null;
+	number: string | null;
+	issued_on: string | null;
+	effective_on: string | null;
+	ends_on: string | null;
+	title: string;
+	notes: string | null;
+	has_file: boolean;
+	status: string;
+	supersedes_id: string | null;
+	revoked_at: string | null;
+	revocation_reason: string | null;
+};
+
+type StatusHistory = {
+	id: string;
+	status: string;
+	effective_on: string;
+	ends_on: string | null;
+	reason: string | null;
+	sk_id: string | null;
+	created_at: string;
+};
+
+type AuditEntry = {
+	id: string;
+	action: string;
+	created_at: string;
+};
+
+type History = {
+	status_history: StatusHistory[];
+	sk_documents: SkDocument[];
+	assignments: Assignment[];
+	audit: AuditEntry[];
+};
+
+type Position = { id: string; name: string; status: string };
+type OrgUnit = {
+	id: string;
+	name: string;
+	code: string;
+	kind: string;
+	institution_id: string | null;
+};
+
+const id = $derived(page.params.id ?? "");
+const canWrite = $derived(
+	session.isSuperadmin || session.permissions.includes("HR_WRITE"),
+);
+
+let tab = $state("biodata");
+let loading = $state(true);
+let busy = $state(false);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
+
+let employee = $state<Employee | null>(null);
+let assignments = $state<Assignment[]>([]);
+let skDocuments = $state<SkDocument[]>([]);
+let history = $state<History | null>(null);
+let positions = $state<Position[]>([]);
+let orgUnits = $state<OrgUnit[]>([]);
+
+const EMPLOYEE_CLASSES = [
+	{ value: "YAYASAN", label: "Yayasan" },
+	{ value: "SATUAN_PENDIDIKAN", label: "Satuan pendidikan" },
+	{ value: "PERGURUAN_TINGGI", label: "Perguruan tinggi" },
+	{ value: "LAINNYA", label: "Lainnya" },
+];
+const WORKFORCE_CATEGORIES = [
+	{ value: "PENDIDIK", label: "Pendidik" },
+	{ value: "TENAGA_KEPENDIDIKAN", label: "Tenaga kependidikan" },
+];
+const EMPLOYMENT_STATUSES = [
+	"GTY",
+	"PTY",
+	"GTT",
+	"PTT",
+	"DPK",
+	"DIPERKERJAKAN",
+	"PNS",
+	"PPPK",
+	"HONORER",
+	"KONTRAK",
+	"MAGANG",
+	"LAINNYA",
+];
+const LIFECYCLE_STATUSES = [
+	"PENDING_SK",
+	"ACTIVE",
+	"INACTIVE",
+	"LEAVE",
+	"SUSPENDED",
+	"RETIRED",
+	"TERMINATED",
+	"DECEASED",
+];
+const ASSIGNMENT_KINDS = ["UTAMA", "TAMBAHAN", "RANGKAP", "SEMENTARA"];
+const UNIT_TYPES = ["FOUNDATION", "INSTITUTION", "UNIT"];
+const SK_PURPOSES = [
+	{ value: "APPOINTMENT", label: "Pengangkatan" },
+	{ value: "ASSIGNMENT", label: "Penugasan" },
+	{ value: "TRANSFER", label: "Mutasi" },
+	{ value: "PROMOTION", label: "Promosi" },
+	{ value: "TERMINATION", label: "Pemberhentian" },
+	{ value: "OTHER", label: "Lainnya" },
+];
+const DECREE_KINDS = [
+	"SK_YAYASAN",
+	"SK_LEMBAGA",
+	"SK_PNS",
+	"SK_KEMENAG",
+	"SK_DINAS",
+	"SK_PT",
+	"LAINNYA",
+];
+const ISSUER_TYPES = [
+	{ value: "FOUNDATION", label: "Yayasan" },
+	{ value: "INSTITUTION", label: "Lembaga" },
+	{ value: "EXTERNAL", label: "Instansi eksternal" },
+];
+const VERIFICATION_LABEL: Record<string, string> = {
+	UNVERIFIED: "Belum diverifikasi",
+	NEEDS_REVIEW: "Perlu ditinjau",
+	VERIFIED: "Terverifikasi",
+};
+
+function messageOf(err: unknown): string {
+	return err instanceof Error ? err.message : "Permintaan gagal.";
+}
+
+async function apiData<T>(path: string): Promise<T> {
+	// `api()` sudah membuka amplop `{ data }`; jangan membungkusnya lagi.
+	return session.client.api<T>(`/api/v1${path}`);
+}
+
+async function apiSend<T>(
+	path: string,
+	method: string,
+	payload?: unknown,
+): Promise<T> {
+	const res = await session.client.apiWrite<T>(`/api/v1${path}`, {
+		method,
+		body: payload === undefined ? undefined : JSON.stringify(payload),
+	});
+	return res.data;
+}
+
+async function load() {
+	loading = true;
+	error = null;
+	try {
+		const [profile, assignmentRows, skRows, historyRow] = await Promise.all([
+			apiData<Employee>(`/employees/${encodeURIComponent(id)}`),
+			apiData<Assignment[]>(`/employees/${encodeURIComponent(id)}/assignments`),
+			apiData<SkDocument[]>(`/employees/${encodeURIComponent(id)}/sk`),
+			apiData<History>(`/employees/${encodeURIComponent(id)}/history`),
+		]);
+		employee = profile;
+		assignments = assignmentRows;
+		skDocuments = skRows;
+		history = historyRow;
+		resetForms(profile);
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		loading = false;
+	}
+}
+
+async function loadReferences() {
+	try {
+		const [positionRows, unitRows] = await Promise.all([
+			apiData<Position[]>("/employees/positions"),
+			apiData<OrgUnit[]>("/org-units"),
+		]);
+		positions = positionRows;
+		orgUnits = unitRows;
+	} catch {
+		// Referensi opsional; formulir tetap bisa diisi manual.
+	}
+}
+
+onMount(() => {
+	void load();
+	void loadReferences();
+});
+
+// ---------------------------------------------------------------- Biodata --
+type ProfileForm = {
+	full_name: string;
+	birth_place: string;
+	birth_date: string;
+	gender: string;
+	marital_status: string;
+	spouse_name: string;
+	education: string;
+	position: string;
+	gtk_type: string;
+	employment_type: string;
+	member_number: string;
+	nip: string;
+	nuptk: string;
+	nidn: string;
+	nidk: string;
+	nup: string;
+	employee_class: string;
+	workforce_category: string;
+	employment_status: string;
+	functional_role: string;
+	functional_position: string;
+	started_on: string;
+	appointed_on: string;
+	satminkal_type: string;
+	satminkal_name: string;
+	phone: string;
+	email: string;
+	data_verification_status: string;
+};
+
+let profileForm = $state<ProfileForm>(blankProfile());
+
+function blankProfile(): ProfileForm {
+	return {
+		full_name: "",
+		birth_place: "",
+		birth_date: "",
+		gender: "",
+		marital_status: "",
+		spouse_name: "",
+		education: "",
+		position: "",
+		gtk_type: "",
+		employment_type: "",
+		member_number: "",
+		nip: "",
+		nuptk: "",
+		nidn: "",
+		nidk: "",
+		nup: "",
+		employee_class: "",
+		workforce_category: "",
+		employment_status: "",
+		functional_role: "",
+		functional_position: "",
+		started_on: "",
+		appointed_on: "",
+		satminkal_type: "",
+		satminkal_name: "",
+		phone: "",
+		email: "",
+		data_verification_status: "UNVERIFIED",
+	};
+}
+
+function resetForms(row: Employee | null) {
+	if (!row) return;
+	profileForm = {
+		full_name: row.full_name ?? "",
+		birth_place: row.birth_place ?? "",
+		birth_date: row.birth_date ?? "",
+		gender: row.gender ?? "",
+		marital_status: row.marital_status ?? "",
+		spouse_name: row.spouse_name ?? "",
+		education: row.education ?? "",
+		position: row.position ?? "",
+		gtk_type: row.gtk_type ?? "",
+		employment_type: row.employment_type ?? "",
+		member_number: row.member_number ?? "",
+		nip: row.nip ?? "",
+		nuptk: row.nuptk ?? "",
+		nidn: row.nidn ?? "",
+		nidk: row.nidk ?? "",
+		nup: row.nup ?? "",
+		employee_class: row.employee_class ?? "",
+		workforce_category: row.workforce_category ?? "",
+		employment_status: row.employment_status ?? "",
+		functional_role: row.functional_role ?? "",
+		functional_position: row.functional_position ?? "",
+		started_on: row.started_on ?? "",
+		appointed_on: row.appointed_on ?? "",
+		satminkal_type: row.satminkal_type ?? "",
+		satminkal_name: row.satminkal_name ?? "",
+		phone: row.phone ?? "",
+		email: row.email ?? "",
+		data_verification_status: row.data_verification_status ?? "UNVERIFIED",
+	};
+}
+
+async function saveProfile() {
+	if (!employee || !canWrite) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const payload: Record<string, unknown> = {};
+		const current = profileForm;
+		const original = employee;
+		const pairs: Array<[keyof ProfileForm, keyof Employee]> = [
+			["full_name", "full_name"],
+			["birth_place", "birth_place"],
+			["birth_date", "birth_date"],
+			["gender", "gender"],
+			["marital_status", "marital_status"],
+			["spouse_name", "spouse_name"],
+			["education", "education"],
+			["position", "position"],
+			["gtk_type", "gtk_type"],
+			["employment_type", "employment_type"],
+			["member_number", "member_number"],
+			["nip", "nip"],
+			["nuptk", "nuptk"],
+			["nidn", "nidn"],
+			["nidk", "nidk"],
+			["nup", "nup"],
+			["employee_class", "employee_class"],
+			["workforce_category", "workforce_category"],
+			["employment_status", "employment_status"],
+			["functional_role", "functional_role"],
+			["functional_position", "functional_position"],
+			["started_on", "started_on"],
+			["appointed_on", "appointed_on"],
+			["satminkal_type", "satminkal_type"],
+			["satminkal_name", "satminkal_name"],
+			["phone", "phone"],
+			["email", "email"],
+		];
+		for (const [formKey, rowKey] of pairs) {
+			const next = current[formKey];
+			const prev = (original[rowKey] as string | null | undefined) ?? "";
+			if (next !== prev) payload[formKey] = next === "" ? null : next;
+		}
+		if (
+			current.data_verification_status !== original.data_verification_status
+		) {
+			// Verifikasi hanya dapat dinaikkan staf SDM lewat ubah data; kirim eksplisit.
+			payload.data_verification_status = current.data_verification_status;
+		}
+		if (Object.keys(payload).length === 0) {
+			notice = "Tidak ada perubahan untuk disimpan.";
+			return;
+		}
+		await apiSend<Employee>(
+			`/employees/${encodeURIComponent(id)}`,
+			"PATCH",
+			payload,
+		);
+		notice = "Data pegawai diperbarui.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+// ------------------------------------------------------------- Penugasan --
+let assignmentForm = $state({
+	position_id: "",
+	assignment_kind: "",
+	unit_type: "",
+	unit_id: "",
+	unit_label: "",
+	starts_on: new Date().toISOString().slice(0, 10),
+	ends_on: "",
+	tmt: "",
+	decided_on: "",
+	status: "ACTIVE",
+	notes: "",
+});
+let assignmentFormOpen = $state(false);
+
+function openAssignmentForm() {
+	assignmentForm = {
+		position_id: "",
+		assignment_kind: "",
+		unit_type: "",
+		unit_id: "",
+		unit_label: "",
+		starts_on: new Date().toISOString().slice(0, 10),
+		ends_on: "",
+		tmt: "",
+		decided_on: "",
+		status: "ACTIVE",
+		notes: "",
+	};
+	assignmentFormOpen = true;
+}
+
+async function createAssignment() {
+	if (!canWrite) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const payload: Record<string, unknown> = {
+			position_id: assignmentForm.position_id,
+			starts_on: assignmentForm.starts_on,
+			status: assignmentForm.status,
+		};
+		for (const key of [
+			"assignment_kind",
+			"unit_type",
+			"unit_id",
+			"unit_label",
+			"ends_on",
+			"tmt",
+			"decided_on",
+			"notes",
+		] as const) {
+			const value = assignmentForm[key];
+			if (value) payload[key] = value;
+		}
+		await apiSend<Assignment>(
+			`/employees/${encodeURIComponent(id)}/assignments`,
+			"POST",
+			payload,
+		);
+		assignmentFormOpen = false;
+		notice = "Penugasan dicatat.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+let endDate = $state("");
+
+async function endAssignment(row: Assignment) {
+	if (!canWrite) return;
+	if (!endDate) {
+		error = "Isi tanggal selesai sebelum mengakhiri penugasan.";
+		return;
+	}
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		await apiSend<Assignment>(
+			`/employees/${encodeURIComponent(id)}/assignments/${row.id}`,
+			"PATCH",
+			{ status: "ENDED", ends_on: endDate },
+		);
+		endDate = "";
+		notice = "Penugasan diakhiri.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+// -------------------------------------------------------------------- SK --
+type SkForm = {
+	id: string | null;
+	purpose: string;
+	decree_kind: string;
+	issuer_type: string;
+	issuer_name: string;
+	number: string;
+	issued_on: string;
+	effective_on: string;
+	ends_on: string;
+	title: string;
+	notes: string;
+	file_key: string;
+	file_name: string;
+	mime_type: string;
+	size_bytes: number;
+	submit_for_approval: boolean;
+};
+
+function blankSk(): SkForm {
+	return {
+		id: null,
+		purpose: "ASSIGNMENT",
+		decree_kind: "SK_YAYASAN",
+		issuer_type: "FOUNDATION",
+		issuer_name: "",
+		number: "",
+		issued_on: "",
+		effective_on: "",
+		ends_on: "",
+		title: "",
+		notes: "",
+		file_key: "",
+		file_name: "",
+		mime_type: "",
+		size_bytes: 0,
+		submit_for_approval: false,
+	};
+}
+
+let skForm = $state<SkForm>(blankSk());
+let skFormOpen = $state(false);
+let revokeSkId = $state<string | null>(null);
+let revokeReason = $state("");
+
+function openSkForm(base?: SkDocument) {
+	skForm = base
+		? {
+				id: base.id,
+				purpose: base.purpose,
+				decree_kind: base.decree_kind,
+				issuer_type: base.issuer_type,
+				issuer_name: base.issuer_name ?? "",
+				number: "",
+				issued_on: "",
+				effective_on: base.effective_on ?? "",
+				ends_on: base.ends_on ?? "",
+				title: base.title,
+				notes: "",
+				file_key: "",
+				file_name: "",
+				mime_type: "",
+				size_bytes: 0,
+				submit_for_approval: false,
+			}
+		: blankSk();
+	skFormOpen = true;
+}
+
+async function onSkFile(event: Event) {
+	const input = event.currentTarget as HTMLInputElement;
+	const file = input.files?.[0];
+	if (!file) {
+		skForm.file_key = "";
+		skForm.file_name = "";
+		skForm.mime_type = "";
+		skForm.size_bytes = 0;
+		return;
+	}
+	if (file.size > 2 * 1024 * 1024) {
+		error = "Berkas SK maksimum 2 MB.";
+		input.value = "";
+		return;
+	}
+	const dataUrl = await new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result ?? ""));
+		reader.onerror = () =>
+			reject(reader.error ?? new Error("Berkas gagal dibaca."));
+		reader.readAsDataURL(file);
+	});
+	skForm.file_key = dataUrl;
+	skForm.file_name = file.name;
+	skForm.mime_type = file.type || "application/octet-stream";
+	skForm.size_bytes = file.size;
+}
+
+async function saveSk() {
+	if (!canWrite) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const payload: Record<string, unknown> = {
+			purpose: skForm.purpose,
+			decree_kind: skForm.decree_kind,
+			issuer_type: skForm.issuer_type,
+		};
+		for (const key of [
+			"issuer_name",
+			"number",
+			"issued_on",
+			"effective_on",
+			"ends_on",
+			"title",
+			"notes",
+		] as const) {
+			const value = skForm[key];
+			if (value) payload[key] = value;
+		}
+		if (skForm.file_key) {
+			payload.file_key = skForm.file_key;
+			payload.file_name = skForm.file_name;
+			payload.mime_type = skForm.mime_type;
+			payload.size_bytes = skForm.size_bytes;
+		}
+		if (skForm.id) {
+			await apiSend<SkDocument>(
+				`/employees/${encodeURIComponent(id)}/sk/${skForm.id}/supersede`,
+				"POST",
+				payload,
+			);
+			notice = "Draf SK pengganti dibuat; terbitkan setelah diperiksa.";
+		} else {
+			payload.submit_for_approval = skForm.submit_for_approval;
+			await apiSend<SkDocument | { pending: boolean }>(
+				`/employees/${encodeURIComponent(id)}/sk`,
+				"POST",
+				payload,
+			);
+			notice = skForm.submit_for_approval
+				? "SK diajukan dan menunggu persetujuan."
+				: "Draf SK dicatat.";
+		}
+		skFormOpen = false;
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+async function issueSk(row: SkDocument) {
+	if (!canWrite) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const result = await apiSend<SkDocument | { pending: boolean }>(
+			`/employees/${encodeURIComponent(id)}/sk/${row.id}/issue`,
+			"POST",
+		);
+		notice =
+			result && typeof result === "object" && "pending" in result
+				? "SK menunggu persetujuan."
+				: "SK diterbitkan.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+async function revokeSk() {
+	if (!canWrite || !revokeSkId) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		await apiSend<SkDocument>(
+			`/employees/${encodeURIComponent(id)}/sk/${revokeSkId}/revoke`,
+			"POST",
+			{ reason: revokeReason },
+		);
+		revokeSkId = null;
+		revokeReason = "";
+		notice = "SK dicabut.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+async function downloadSk(row: SkDocument) {
+	try {
+		// F1.06: berkas privat datang sebagai tautan unduh berumur 10 menit;
+		// `data_url` hanya untuk SK lama yang isinya masih di basis data.
+		const file = await apiData<{
+			file_name: string | null;
+			data_url: string | null;
+			download_url: string | null;
+		}>(`/employees/${encodeURIComponent(id)}/sk/${row.id}/file`);
+		const href = file.download_url ?? file.data_url;
+		if (!href) return;
+		const link = document.createElement("a");
+		link.href = href;
+		link.download = file.file_name ?? "sk";
+		link.click();
+	} catch (err) {
+		error = messageOf(err);
+	}
+}
+
+// -------------------------------------------------------- Status hidup ----
+let statusForm = $state({
+	status: "",
+	effective_on: "",
+	reason: "",
+	sk_id: "",
+});
+let statusFormOpen = $state(false);
+
+function openStatusForm() {
+	statusForm = {
+		status: employee?.status ?? "ACTIVE",
+		effective_on: new Date().toISOString().slice(0, 10),
+		reason: "",
+		sk_id: "",
+	};
+	statusFormOpen = true;
+}
+
+async function saveStatus() {
+	if (!canWrite) return;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const payload: Record<string, unknown> = {
+			status: statusForm.status,
+			effective_on: statusForm.effective_on,
+		};
+		if (statusForm.reason) payload.reason = statusForm.reason;
+		if (statusForm.sk_id) payload.sk_id = statusForm.sk_id;
+		await apiSend<Employee>(
+			`/employees/${encodeURIComponent(id)}/status`,
+			"POST",
+			payload,
+		);
+		statusFormOpen = false;
+		notice = "Status hidup pegawai diperbarui.";
+		await load();
+	} catch (err) {
+		error = messageOf(err);
+	} finally {
+		busy = false;
+	}
+}
+
+const fmtDate = dateId;
+const fmtDateTime = dateTimeId;
+
+const issuedAssignments = $derived(
+	assignments.filter((row) => row.status === "ACTIVE"),
+);
+</script>
+
+<PageHeader
+	title={employee?.full_name ?? "Detail pegawai"}
+	description={employee
+		? `${employee.nik} · ${employee.member_number ?? "tanpa nomor anggota"} · ${employee.position ?? "belum ada jabatan"}`
+		: "Memuat data pegawai…"}
+	crumbs={[
+		{ label: "Beranda", href: "/" },
+		{ label: "Pegawai (GTK)", href: "/modules/employees/employees" },
+		{ label: employee?.full_name ?? "Detail" },
+	]}
+	icon="users"
+>
+	{#snippet actions()}
+		<Button variant="secondary" href="/modules/employees/employees" icon="arrow-left">Daftar</Button>
+		{#if canWrite && employee}
+			<Button variant="secondary" icon="refresh" onclick={openStatusForm}>Ubah status</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
+
+{#if error}
+	<div class="mb-4"><Banner tone="danger" title="Gagal">{error}</Banner></div>
+{/if}
+{#if notice}
+	<div class="mb-4"><Banner tone="success" title="Berhasil">{notice}</Banner></div>
+{/if}
+
+{#if loading}
+	<div class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+		Memuat data pegawai…
+	</div>
+{:else if employee}
+	<section class="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+		<div>
+			<p class="text-xs text-slate-500">Status hidup</p>
+			<div class="mt-1"><StatusBadge value={employee.status} /></div>
+		</div>
+		<div>
+			<p class="text-xs text-slate-500">Verifikasi data</p>
+			<p class="mt-1 text-sm font-medium text-slate-900">
+				{VERIFICATION_LABEL[employee.data_verification_status] ?? employee.data_verification_status}
+			</p>
+		</div>
+		<div>
+			<p class="text-xs text-slate-500">Penugasan aktif</p>
+			<p class="mt-1 text-sm font-medium text-slate-900">{issuedAssignments.length}</p>
+		</div>
+		<div>
+			<p class="text-xs text-slate-500">SK tercatat</p>
+			<p class="mt-1 text-sm font-medium text-slate-900">{skDocuments.length}</p>
+		</div>
+	</section>
+
+	<Tabs
+		tabs={[
+			{ key: "biodata", label: "Biodata & klasifikasi" },
+			{ key: "penugasan", label: "Penugasan", count: assignments.length },
+			{ key: "sk", label: "SK", count: skDocuments.length },
+			{ key: "riwayat", label: "Riwayat" },
+		]}
+		active={tab}
+		onChange={(key) => (tab = key)}
+	/>
+
+	{#if tab === "biodata"}
+		<form
+			class="space-y-4"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveProfile();
+			}}
+		>
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<h2 class="text-base font-semibold text-slate-900">Identitas</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					NIK tidak diubah dari sini; koreksi identitas mengikuti prosedur data orang.
+				</p>
+				<dl class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div><dt class="text-xs text-slate-500">NIK</dt><dd class="text-sm text-slate-900">{employee.nik}</dd></div>
+					<div><dt class="text-xs text-slate-500">Tanggal lahir</dt><dd class="text-sm text-slate-900">{fmtDate(employee.birth_date)}</dd></div>
+					<div><dt class="text-xs text-slate-500">Jenis kelamin</dt><dd class="text-sm text-slate-900">{employee.gender === "L" ? "Laki-laki" : employee.gender === "P" ? "Perempuan" : "—"}</dd></div>
+					<div><dt class="text-xs text-slate-500">Anggota sejak</dt><dd class="text-sm text-slate-900">{fmtDate(employee.started_on)}</dd></div>
+					<div><dt class="text-xs text-slate-500">SK terbit</dt><dd class="text-sm text-slate-900">{fmtDateTime((employee as unknown as { sk_issued_at?: string }).sk_issued_at)}</dd></div>
+					<div><dt class="text-xs text-slate-500">Satminkal</dt><dd class="text-sm text-slate-900">{employee.satminkal_name ?? "—"}</dd></div>
+				</dl>
+			</section>
+
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<h2 class="text-base font-semibold text-slate-900">Klasifikasi kepegawaian</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Lima atribut terpisah: jenis pegawai, kategori tenaga kerja, peran fungsional,
+					status kepegawaian, dan status hidup.
+				</p>
+				<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis pegawai</span>
+						<select class={controlClass} bind:value={profileForm.employee_class} disabled={!canWrite}>
+							<option value="">— Belum ditetapkan —</option>
+							{#each EMPLOYEE_CLASSES as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Kategori tenaga kerja</span>
+						<select class={controlClass} bind:value={profileForm.workforce_category} disabled={!canWrite}>
+							<option value="">— Belum ditetapkan —</option>
+							{#each WORKFORCE_CATEGORIES as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Status kepegawaian</span>
+						<select class={controlClass} bind:value={profileForm.employment_status} disabled={!canWrite}>
+							<option value="">— Belum ditetapkan —</option>
+							{#each EMPLOYMENT_STATUSES as option (option)}
+								<option value={option}>{option}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Peran fungsional</span>
+						<input
+							class={controlClass}
+							bind:value={profileForm.functional_role}
+							disabled={!canWrite}
+							placeholder="mis. GURU_KELAS, KEPALA_SEKOLAH"
+						/>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Mulai bekerja</span>
+						<input type="date" class={controlClass} bind:value={profileForm.started_on} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tanggal penetapan</span>
+						<input type="date" class={controlClass} bind:value={profileForm.appointed_on} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis Satminkal</span>
+						<select class={controlClass} bind:value={profileForm.satminkal_type} disabled={!canWrite}>
+							<option value="">—</option>
+							<option value="FOUNDATION">Yayasan</option>
+							<option value="INSTITUTION">Lembaga</option>
+							<option value="EXTERNAL">Instansi eksternal</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nama Satminkal</span>
+						<input class={controlClass} bind:value={profileForm.satminkal_name} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Verifikasi data</span>
+						<select class={controlClass} bind:value={profileForm.data_verification_status} disabled={!canWrite}>
+							<option value="UNVERIFIED">Belum diverifikasi</option>
+							<option value="NEEDS_REVIEW">Perlu ditinjau</option>
+							<option value="VERIFIED">Terverifikasi</option>
+						</select>
+					</label>
+				</div>
+			</section>
+
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<h2 class="text-base font-semibold text-slate-900">Biodata & kontak</h2>
+				<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nama lengkap</span>
+						<input class={controlClass} bind:value={profileForm.full_name} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tempat lahir</span>
+						<input class={controlClass} bind:value={profileForm.birth_place} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tanggal lahir</span>
+						<input type="date" class={controlClass} bind:value={profileForm.birth_date} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis kelamin</span>
+						<select class={controlClass} bind:value={profileForm.gender} disabled={!canWrite}>
+							<option value="">—</option>
+							<option value="L">Laki-laki</option>
+							<option value="P">Perempuan</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Status perkawinan</span>
+						<select class={controlClass} bind:value={profileForm.marital_status} disabled={!canWrite}>
+							<option value="">—</option>
+							<option value="BELUM KAWIN">Belum kawin</option>
+							<option value="KAWIN">Kawin</option>
+							<option value="CERAI HIDUP">Cerai hidup</option>
+							<option value="CERAI MATI">Cerai mati</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nama pasangan</span>
+						<input class={controlClass} bind:value={profileForm.spouse_name} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis GTK</span>
+						<select class={controlClass} bind:value={profileForm.gtk_type} disabled={!canWrite}>
+							<option value="">—</option>
+							<option value="GURU">Guru</option>
+							<option value="TENDIK">Tenaga kependidikan</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jabatan (data lama)</span>
+						<input class={controlClass} bind:value={profileForm.position} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Pendidikan terakhir</span>
+						<input class={controlClass} bind:value={profileForm.education} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Telepon</span>
+						<input class={controlClass} bind:value={profileForm.phone} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Email</span>
+						<input type="email" class={controlClass} bind:value={profileForm.email} disabled={!canWrite} />
+					</label>
+				</div>
+				<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>NIP</span>
+						<input class={controlClass} bind:value={profileForm.nip} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>NUPTK</span>
+						<input class={controlClass} bind:value={profileForm.nuptk} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>NIDN</span>
+						<input class={controlClass} bind:value={profileForm.nidn} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>NIDK</span>
+						<input class={controlClass} bind:value={profileForm.nidk} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>NUP</span>
+						<input class={controlClass} bind:value={profileForm.nup} disabled={!canWrite} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nomor anggota</span>
+						<input class={controlClass} bind:value={profileForm.member_number} disabled={!canWrite} />
+					</label>
+				</div>
+				{#if canWrite}
+					<div class="mt-4 flex justify-end">
+						<Button variant="primary" type="submit" loading={busy} icon="save">Simpan perubahan</Button>
+					</div>
+				{/if}
+			</section>
+		</form>
+	{:else if tab === "penugasan"}
+		<section class="rounded-xl border border-slate-200 bg-white">
+			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+				<div>
+					<h2 class="text-base font-semibold text-slate-900">Penugasan jabatan & unit</h2>
+					<p class="text-sm text-slate-600">
+						Riwayat penugasan tidak dihapus; akhiri dengan tanggal selesai. Wali kelas
+						diatur di Penempatan rombel dan jabatan mengajar di Penjadwalan mapel.
+					</p>
+				</div>
+				{#if canWrite}
+					<Button size="sm" icon="plus" onclick={openAssignmentForm}>Tambah penugasan</Button>
+				{/if}
+			</div>
+			{#if assignmentFormOpen}
+				<form
+					class="grid gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void createAssignment();
+					}}
+				>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jabatan</span>
+						<select class={controlClass} bind:value={assignmentForm.position_id} required>
+							<option value="">— Pilih jabatan —</option>
+							{#each positions.filter((p) => p.status === "ACTIVE") as position (position.id)}
+								<option value={position.id}>{position.name}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis penugasan</span>
+						<select class={controlClass} bind:value={assignmentForm.assignment_kind}>
+							<option value="">—</option>
+							{#each ASSIGNMENT_KINDS as kind (kind)}
+								<option value={kind}>{kind}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis unit</span>
+						<select class={controlClass} bind:value={assignmentForm.unit_type}>
+							<option value="">—</option>
+							{#each UNIT_TYPES as type (type)}
+								<option value={type}>{type}</option>
+							{/each}
+						</select>
+					</label>
+					{#if assignmentForm.unit_type === "UNIT"}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Unit kerja</span>
+							<select class={controlClass} bind:value={assignmentForm.unit_id}>
+								<option value="">— Pilih unit —</option>
+								{#each orgUnits as unit (unit.id)}
+									<option value={unit.id}>{unit.name} ({unit.code})</option>
+								{/each}
+							</select>
+						</label>
+					{:else}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Label unit</span>
+							<input class={controlClass} bind:value={assignmentForm.unit_label} placeholder="mis. SD Yayasan" />
+						</label>
+					{/if}
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Mulai</span>
+						<input type="date" class={controlClass} bind:value={assignmentForm.starts_on} required />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Selesai</span>
+						<input type="date" class={controlClass} bind:value={assignmentForm.ends_on} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>TMT</span>
+						<input type="date" class={controlClass} bind:value={assignmentForm.tmt} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tanggal keputusan</span>
+						<input type="date" class={controlClass} bind:value={assignmentForm.decided_on} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Status</span>
+						<select class={controlClass} bind:value={assignmentForm.status}>
+							<option value="PLANNED">Direncanakan</option>
+							<option value="ACTIVE">Aktif</option>
+							<option value="ENDED">Berakhir</option>
+						</select>
+					</label>
+					<label class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
+						<span class={fieldLabelTextClass}>Catatan</span>
+						<input class={controlClass} bind:value={assignmentForm.notes} />
+					</label>
+					<div class="flex gap-2 sm:col-span-2 lg:col-span-3">
+						<Button variant="primary" type="submit" loading={busy} icon="save">Simpan penugasan</Button>
+						<Button variant="secondary" onclick={() => (assignmentFormOpen = false)}>Batal</Button>
+					</div>
+				</form>
+			{/if}
+			{#if assignments.length === 0}
+				<p class="px-5 py-6 text-sm text-slate-500">Belum ada penugasan tercatat.</p>
+			{:else}
+				<div class="divide-y divide-slate-100">
+					{#each assignments as row (row.id)}
+						<div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+							<div>
+								<p class="text-sm font-medium text-slate-900">{row.position_name}</p>
+								<p class="mt-0.5 text-xs text-slate-600">
+									{row.unit_label ?? row.unit_type ?? "tanpa unit"} · {fmtDate(row.starts_on)} –
+									{row.ends_on ? fmtDate(row.ends_on) : "sekarang"}
+									{row.assignment_kind ? ` · ${row.assignment_kind}` : ""}
+								</p>
+								{#if row.sk_number}
+									<p class="mt-0.5 text-xs text-slate-500">SK {row.sk_number}</p>
+								{/if}
+							</div>
+							<div class="flex items-center gap-2">
+								<StatusBadge value={row.status} />
+								{#if canWrite && row.status !== "ENDED"}
+									<input
+										type="date"
+										class="min-h-9 rounded-md border border-slate-300 px-2 text-xs"
+										bind:value={endDate}
+										aria-label={`Tanggal selesai ${row.position_name}`}
+									/>
+									<Button size="sm" variant="danger" onclick={() => void endAssignment(row)}>
+										Akhiri
+									</Button>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{:else if tab === "sk"}
+		<section class="rounded-xl border border-slate-200 bg-white">
+			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+				<div>
+					<h2 class="text-base font-semibold text-slate-900">Surat Keputusan</h2>
+					<p class="text-sm text-slate-600">
+						SK terbit tidak diubah. Koreksi dilakukan dengan SK pengganti atau pencabutan.
+					</p>
+				</div>
+				{#if canWrite}
+					<Button size="sm" icon="plus" onclick={() => openSkForm()}>Catat SK</Button>
+				{/if}
+			</div>
+			{#if skFormOpen}
+				<form
+					class="grid gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void saveSk();
+					}}
+				>
+					{#if skForm.id}
+						<div class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
+							<Banner tone="info" title="SK pengganti">
+								Draf baru akan menggantikan SK terpilih saat diterbitkan.
+							</Banner>
+						</div>
+					{/if}
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tujuan SK</span>
+						<select class={controlClass} bind:value={skForm.purpose}>
+							{#each SK_PURPOSES as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis SK</span>
+						<select class={controlClass} bind:value={skForm.decree_kind}>
+							{#each DECREE_KINDS as kind (kind)}
+								<option value={kind}>{kind}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Penerbit</span>
+						<select class={controlClass} bind:value={skForm.issuer_type}>
+							{#each ISSUER_TYPES as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nama penerbit</span>
+						<input class={controlClass} bind:value={skForm.issuer_name} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Nomor SK</span>
+						<input class={controlClass} bind:value={skForm.number} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tanggal SK</span>
+						<input type="date" class={controlClass} bind:value={skForm.issued_on} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Berlaku sejak</span>
+						<input type="date" class={controlClass} bind:value={skForm.effective_on} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Berakhir</span>
+						<input type="date" class={controlClass} bind:value={skForm.ends_on} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Judul SK</span>
+						<input class={controlClass} bind:value={skForm.title} required />
+					</label>
+					<label class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
+						<span class={fieldLabelTextClass}>Catatan</span>
+						<input class={controlClass} bind:value={skForm.notes} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Berkas SK (PDF/gambar, maks. 2 MB)</span>
+						<input
+							type="file"
+							accept="application/pdf,image/*"
+							class="block w-full text-sm text-slate-700"
+							onchange={onSkFile}
+						/>
+						{#if skForm.file_name}
+							<span class="mt-1 block text-xs text-slate-500">{skForm.file_name}</span>
+						{/if}
+					</label>
+					{#if !skForm.id}
+						<label class="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+							<input type="checkbox" bind:checked={skForm.submit_for_approval} />
+							Ajukan persetujuan setelah dicatat
+						</label>
+					{/if}
+					<div class="flex gap-2 sm:col-span-2 lg:col-span-3">
+						<Button variant="primary" type="submit" loading={busy} icon="save">
+							{skForm.id ? "Buat draf pengganti" : "Simpan SK"}
+						</Button>
+						<Button variant="secondary" onclick={() => (skFormOpen = false)}>Batal</Button>
+					</div>
+				</form>
+			{/if}
+			{#if revokeSkId}
+				<form
+					class="grid gap-3 border-b border-rose-200 bg-rose-50 px-5 py-4"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void revokeSk();
+					}}
+				>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Alasan pencabutan</span>
+						<input class={controlClass} bind:value={revokeReason} required />
+					</label>
+					<div class="flex gap-2">
+						<Button variant="danger" type="submit" loading={busy}>Cabut SK</Button>
+						<Button variant="secondary" onclick={() => (revokeSkId = null)}>Batal</Button>
+					</div>
+				</form>
+			{/if}
+			{#if skDocuments.length === 0}
+				<p class="px-5 py-6 text-sm text-slate-500">Belum ada SK tercatat.</p>
+			{:else}
+				<div class="divide-y divide-slate-100">
+					{#each skDocuments as row (row.id)}
+						<div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+							<div class="min-w-0">
+								<div class="flex flex-wrap items-center gap-2">
+									<p class="text-sm font-medium text-slate-900">{row.title}</p>
+									<StatusBadge value={row.status} />
+								</div>
+								<p class="mt-0.5 text-xs text-slate-600">
+									{row.purpose} · {row.decree_kind}
+									{row.issuer_name ? ` · ${row.issuer_name}` : ""}
+									{row.number ? ` · No. ${row.number}` : ""}
+								</p>
+								<p class="mt-0.5 text-xs text-slate-500">
+									SK {fmtDate(row.issued_on)} · berlaku {fmtDate(row.effective_on)}
+									{#if row.ends_on} · berakhir {fmtDate(row.ends_on)}{/if}
+								</p>
+								{#if row.revocation_reason}
+									<p class="mt-1 text-xs text-rose-700">Dicabut: {row.revocation_reason}</p>
+								{/if}
+								{#if row.supersedes_id}
+									<p class="mt-1 text-xs text-slate-500">Menggantikan SK sebelumnya.</p>
+								{/if}
+							</div>
+							<div class="flex flex-wrap items-center gap-2">
+								{#if row.has_file}
+									<Button size="sm" variant="secondary" icon="download" onclick={() => void downloadSk(row)}>
+										Berkas
+									</Button>
+								{/if}
+								{#if canWrite && (row.status === "DRAFT" || row.status === "SUBMITTED" || row.status === "APPROVED")}
+									<Button size="sm" variant="primary" onclick={() => void issueSk(row)}>Terbitkan</Button>
+								{/if}
+								{#if canWrite && row.status === "ISSUED"}
+									<Button size="sm" variant="secondary" onclick={() => openSkForm(row)}>Ganti</Button>
+									<Button size="sm" variant="danger" onclick={() => (revokeSkId = row.id)}>Cabut</Button>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{:else if tab === "riwayat"}
+		<div class="grid gap-4 lg:grid-cols-2">
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<h2 class="text-base font-semibold text-slate-900">Riwayat status</h2>
+				{#if !history || history.status_history.length === 0}
+					<p class="mt-3 text-sm text-slate-500">Belum ada riwayat status.</p>
+				{:else}
+					<ol class="mt-3 space-y-3">
+						{#each history.status_history as row (row.id)}
+							<li class="border-l-2 border-teal-600 pl-3">
+								<div class="flex flex-wrap items-center gap-2">
+									<StatusBadge value={row.status} />
+									<span class="text-xs text-slate-500">{fmtDate(row.effective_on)}</span>
+								</div>
+								{#if row.reason}
+									<p class="mt-1 text-sm text-slate-700">{row.reason}</p>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				{/if}
+			</section>
+			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				<h2 class="text-base font-semibold text-slate-900">Jejak audit</h2>
+				{#if !history || history.audit.length === 0}
+					<p class="mt-3 text-sm text-slate-500">Belum ada catatan audit.</p>
+				{:else}
+					<ul class="mt-3 divide-y divide-slate-100">
+						{#each history.audit as row (row.id)}
+							<li class="flex items-center justify-between gap-3 py-2 text-sm">
+								<span class="font-medium text-slate-800">{row.action}</span>
+								<span class="text-xs text-slate-500">{fmtDateTime(row.created_at)}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		</div>
+	{:else if tab === "status"}
+		<p class="text-sm text-slate-500">Tab tidak dikenal.</p>
+	{/if}
+
+	{#if statusFormOpen}
+		<div class="fixed inset-0 z-40 grid place-items-center bg-slate-900/40 p-4">
+			<form
+				class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void saveStatus();
+				}}
+			>
+				<h2 class="text-base font-semibold text-slate-900">Ubah status hidup pegawai</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Status hidup terpisah dari status kepegawaian. Riwayat lama tetap tersimpan.
+				</p>
+				<div class="mt-4 space-y-3">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Status baru</span>
+						<select class={controlClass} bind:value={statusForm.status}>
+							{#each LIFECYCLE_STATUSES as option (option)}
+								<option value={option}>{option}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Berlaku sejak</span>
+						<input type="date" class={controlClass} bind:value={statusForm.effective_on} required />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Alasan</span>
+						<input class={controlClass} bind:value={statusForm.reason} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>SK terkait (opsional)</span>
+						<select class={controlClass} bind:value={statusForm.sk_id}>
+							<option value="">—</option>
+							{#each skDocuments.filter((row) => row.status === "ISSUED") as row (row.id)}
+								<option value={row.id}>{row.title}</option>
+							{/each}
+						</select>
+					</label>
+				</div>
+				<div class="mt-4 flex justify-end gap-2">
+					<Button variant="secondary" onclick={() => (statusFormOpen = false)}>Batal</Button>
+					<Button variant="primary" type="submit" loading={busy} icon="save">Simpan</Button>
+				</div>
+			</form>
+		</div>
+	{/if}
+{:else}
+	<div class="rounded-xl border border-slate-200 bg-white p-8 text-center">
+		<Icon name="users" size={28} class="mx-auto text-slate-400" />
+		<p class="mt-2 text-sm text-slate-600">Pegawai tidak ditemukan atau tidak dapat dibaca.</p>
+		<Button class="mt-3" href="/modules/employees/employees">Kembali ke daftar</Button>
+	</div>
+{/if}

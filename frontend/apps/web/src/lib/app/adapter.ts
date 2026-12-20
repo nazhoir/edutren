@@ -1,16 +1,32 @@
 // Kontrak adapter data tunggal untuk UI Edutren.
-// - `/demo` memakai `lib/demo/data/api.ts` langsung (halaman demo), tanpa server.
 // - Rute nyata memakai HttpApiAdapter (memanggil `/api/v1/*` lewat cookie HttpOnly).
-import type { BulkResult, ListParams, Row } from "../demo/core/types";
-import type { ListResult, PendingChange, WriteResult } from "../demo/data/api";
-import type { ViewConfig } from "../demo/modules/types";
-import { ApiError } from "../demo/state/query.svelte";
-import { GENERIC_READABLE_TABLES, GENERIC_WRITABLE_TABLES, routeAllows } from "./capabilities";
+
+import { EdutrenApiError } from "@edutren/api-client";
+import { session } from "#lib";
+import type {
+	ListResult,
+	PendingChange,
+	WriteResult,
+} from "../shared/core/errors";
+import { ApiError } from "../shared/core/errors";
+import type { BulkResult, ListParams, Row } from "../shared/core/index";
+import type { ViewConfig } from "../shared/modules/index";
+import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
+import {
+	GENERIC_READABLE_TABLES,
+	GENERIC_WRITABLE_TABLES,
+	routeAllows,
+} from "./capabilities";
+import { signalApiError } from "./moduleSignals";
 
 export type { ListResult, PendingChange, WriteResult };
 /** Penanda balasan `202`: perubahan ditahan untuk persetujuan (lihat `generic_crud`). */
 export function isPending(value: unknown): value is PendingChange {
-	return typeof value === "object" && value !== null && (value as { pending?: unknown }).pending === true;
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		(value as { pending?: unknown }).pending === true
+	);
 }
 
 /** Hasil aksi alur kerja (mis. `POST /invoicing/{id}/pay`). */
@@ -21,25 +37,37 @@ export interface ActionResult {
 }
 
 export interface DataAdapter {
-	readonly mode: "demo" | "live";
+	readonly mode: "live";
 	listRows(
 		view: ViewConfig,
 		params?: ListParams & { searchFields?: string[]; archived?: boolean },
 	): ListResult | Promise<ListResult>;
 	getRow(table: string, id: string, view?: ViewConfig): Row | Promise<Row>;
-	createRow(view: ViewConfig, values: Record<string, unknown>): WriteResult | Promise<WriteResult>;
+	createRow(
+		view: ViewConfig,
+		values: Record<string, unknown>,
+	): WriteResult | Promise<WriteResult>;
 	updateRow(
 		view: ViewConfig,
 		id: string,
 		values: Record<string, unknown>,
 	): WriteResult | Promise<WriteResult>;
 	deleteRow(view: ViewConfig, id: string): WriteResult | Promise<WriteResult>;
-	archiveRow(view: ViewConfig, id: string, archived: boolean): Row | Promise<Row>;
+	archiveRow(
+		view: ViewConfig,
+		id: string,
+		archived: boolean,
+	): Row | Promise<Row>;
 	importRows(
 		view: ViewConfig,
 		records: Record<string, unknown>[],
 		options?: { dryRun?: boolean },
-	): Promise<{ valid: number; failed: number; queued: number; errors: { row: number; message: string }[] }>;
+	): Promise<{
+		valid: number;
+		failed: number;
+		queued: number;
+		errors: { row: number; message: string }[];
+	}>;
 	/** Jalankan aksi alur kerja `POST /{id}/{action}` pada satu baris. */
 	runAction(
 		view: ViewConfig,
@@ -48,7 +76,6 @@ export interface DataAdapter {
 		values: Record<string, unknown>,
 	): ActionResult | Promise<ActionResult>;
 }
-
 
 /** Peta tabel/view -> prefix API backend `/api/v1/...` (hanya rute yang benar-benar ada). */
 const TABLE_ENDPOINT: Record<string, string> = {
@@ -187,7 +214,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	saf_warning_letters: "/api/v1/student_affairs/warning-letters",
 	saf_extracurriculars: "/api/v1/student_affairs/extracurriculars",
 	saf_student_orgs: "/api/v1/student_affairs/orgs",
-	saf_evote_elections: "/api/v1/student_affairs/evote/elections",
+	saf_evote_elections: "/api/v1/evote/elections",
 	// industri
 	ind_partners_dudi: "/api/v1/industry/partners",
 	ind_pkl_placements: "/api/v1/industry/placements",
@@ -203,6 +230,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cms_websites: "/api/v1/website/websites",
 	cms_blog_posts: "/api/v1/blog/posts",
 	cms_blog_categories: "/api/v1/blog/categories",
+	// federasi lintas instance
 	// pddikti & penjaminan mutu
 	pddikti_sync_configs: "/api/v1/pddikti/configs",
 	pddikti_sync_jobs: "/api/v1/pddikti/jobs",
@@ -299,20 +327,25 @@ export function writeEndpointForTable(
 	if (direct) {
 		// Rute bersarang (`students/{id}/guardians`) sudah memuat kunci induknya; jangan
 		// ditambah `/{id}` lagi karena URL itu tidak ada.
-		const needed = method === "post" || direct.includes("{id}") ? direct : `${direct}/{id}`;
+		const needed =
+			method === "post" || direct.includes("{id}") ? direct : `${direct}/{id}`;
 		if (routeAllows(needed, method)) return direct;
 	}
 	const module = GENERIC_WRITABLE_TABLES[table];
 	if (!module) return null;
 	const generic = `/api/v1/rows/${module}/${table}`;
-	return routeAllows(method === "post" ? generic : `${generic}/{id}`, method) ? generic : null;
+	return routeAllows(method === "post" ? generic : `${generic}/{id}`, method)
+		? generic
+		: null;
 }
 
 /** Deskripsi tabel yang belum punya endpoint, untuk pesan layar. */
 export class UnmappedTableError extends Error {
 	readonly table: string;
 	constructor(table: string) {
-		super(`Layar ini belum tersambung: tabel ${table} belum memiliki endpoint API.`);
+		super(
+			`Layar ini belum tersambung: tabel ${table} belum memiliki endpoint API.`,
+		);
 		this.name = "UnmappedTableError";
 		this.table = table;
 	}
@@ -332,44 +365,32 @@ export function isReadOnlyTable(table: string): boolean {
 	return READ_ONLY_TABLES.has(table);
 }
 
-async function parseResponse<T>(res: Response): Promise<T> {
-	const text = await res.text();
-	const body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-	if (!res.ok) {
-		const err = (body.error as Record<string, unknown> | undefined) ?? body;
-		const code = String(err.code ?? `HTTP_${res.status}`);
-		const message = String(err.message ?? res.statusText ?? "Permintaan gagal.");
-		const fieldErrorsRaw = err.field_errors ?? err.fieldErrors;
-		const fieldErrors = Array.isArray(fieldErrorsRaw)
-			? Object.fromEntries(
-					fieldErrorsRaw.map((f: { field: string; message: string }) => [f.field, f.message]),
-				)
-			: (fieldErrorsRaw as Record<string, string> | undefined);
-		throw new ApiError(res.status, code, message, { fieldErrors });
-	}
-	return (body.data !== undefined ? body.data : body) as T;
-}
-
-async function httpJson<T>(url: string, init?: RequestInit): Promise<{ status: number; data: T }> {
-	const method = (init?.method ?? "GET").toUpperCase();
-	const write = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
-	const headers = new Headers(init?.headers);
-	headers.set("content-type", "application/json");
-	// Transaksi uang/presensi/kasir menolak tanpa kunci idempotensi (NFR-INT-03).
-	// Kunci unik per permintaan aman untuk semuanya: pengulangan kiriman tidak menggandakan data.
-	if (write && !headers.has("idempotency-key")) {
-		headers.set("idempotency-key", crypto.randomUUID());
-	}
-	const res = await fetch(url, {
-		credentials: "same-origin",
-		...init,
-		headers,
+/** Terjemahkan galat klien API ke bentuk adapter (plus sinyal modul nonaktif). */
+function rethrowApi<T>(run: () => Promise<T>): Promise<T> {
+	return run().catch((err: unknown) => {
+		if (err instanceof EdutrenApiError) {
+			const fieldErrors = err.body.field_errors
+				? Object.fromEntries(
+						err.body.field_errors.map((f) => [f.field, f.issue]),
+					)
+				: undefined;
+			signalApiError(err.body.code);
+			throw new ApiError(err.status, err.body.code, err.message, {
+				fieldErrors,
+			});
+		}
+		throw err;
 	});
-	const data = await parseResponse<T>(res);
-	return { status: res.status, data };
 }
 
-/** Adapter HTTP nyata untuk seluruh rute aplikasi di luar `/demo`. */
+function httpJson<T>(
+	url: string,
+	init?: RequestInit,
+): Promise<{ status: number; data: T }> {
+	return rethrowApi(() => session.client.apiWrite<T>(url, init));
+}
+
+/** Adapter HTTP nyata untuk seluruh rute aplikasi. */
 function requireEndpoint(table: string): string {
 	const base = endpointForTable(table);
 	if (!base) throw new UnmappedTableError(table);
@@ -380,7 +401,10 @@ function requireEndpoint(table: string): string {
  * Endpoint baca: jalur langsung modul, selain itu jalur generik `/api/v1/rows`.
  * Dipakai daftar & detail agar tabel data master tanpa rute khusus tetap terbaca.
  */
-export function readEndpointForTable(table: string, moduleCode?: string): string | null {
+export function readEndpointForTable(
+	table: string,
+	moduleCode?: string,
+): string | null {
 	const direct = endpointForTable(table);
 	if (direct) return direct;
 	const module = GENERIC_READABLE_TABLES[table] ?? moduleCode;
@@ -403,6 +427,8 @@ export const httpApiAdapter: DataAdapter = {
 		const qs = new URLSearchParams();
 		if (params.q) qs.set("q", params.q);
 		if (params.archived) qs.set("archived", "true");
+		if (params.cursor) qs.set("cursor", params.cursor);
+		if (params.limit) qs.set("limit", String(params.limit));
 		if (params.sort) {
 			qs.set("sort", params.sort.field);
 			qs.set("dir", params.sort.dir);
@@ -416,24 +442,42 @@ export const httpApiAdapter: DataAdapter = {
 		// memegang `Manage` yang dibutuhkan jalur generik `/rows`.
 		const base = staffReadEndpointForTable(view.table, view.module);
 		if (!base) throw new UnmappedTableError(view.table);
-		const url = qs.toString() ? `${base}?${qs.toString()}` : base;
-		const { data } = await httpJson<unknown>(url);
+		const body = await rethrowApi(() =>
+			session.client.apiList<{ data?: unknown }>(base, qs.toString()),
+		);
+		const data = body.data;
+		// Halaman keyset membawa `meta` di samping `data` (lihat `PaginatedResponse`).
+		const meta = (
+			body as { meta?: { next_cursor?: string | null; has_more?: boolean } }
+		).meta;
+		const nextCursor = meta?.next_cursor ?? null;
+		const hasMore = meta?.has_more ?? false;
 		if (Array.isArray(data)) {
-			return { items: data as Row[], total: data.length, counts: {} };
+			return {
+				items: data as Row[],
+				total: data.length,
+				counts: {},
+				nextCursor,
+				hasMore,
+			};
 		}
 		const obj = data as Partial<ListResult> & { data?: Row[] };
 		const items = (obj.items ?? obj.data ?? []) as Row[];
 		return {
 			items,
 			total: obj.total ?? items.length,
+			nextCursor,
+			hasMore,
 			counts: obj.counts ?? {},
 		};
 	},
 	async getRow(table, id, view) {
 		const base = readEndpointForTable(table, view?.module);
 		if (!base) throw new UnmappedTableError(table);
-		const { data } = await httpJson<Row>(`${base}/${encodeURIComponent(id)}`);
-		return data;
+		const body = await rethrowApi(() =>
+			session.client.apiGet<{ data?: Row }>(base, id),
+		);
+		return body.data as Row;
 	},
 	async createRow(view, values) {
 		const base = requireWriteEndpoint(view.table, view.module, "post");
@@ -446,18 +490,24 @@ export const httpApiAdapter: DataAdapter = {
 	},
 	async updateRow(view, id, values) {
 		const base = requireWriteEndpoint(view.table, view.module, "patch");
-		const { status, data } = await httpJson<WriteResult>(`${base}/${encodeURIComponent(id)}`, {
-			method: "PATCH",
-			body: JSON.stringify(values),
-		});
+		const { status, data } = await httpJson<WriteResult>(
+			`${base}/${encodeURIComponent(id)}`,
+			{
+				method: "PATCH",
+				body: JSON.stringify(values),
+			},
+		);
 		if (status === 202) return data as PendingChange;
 		return data;
 	},
 	async deleteRow(view, id) {
 		const base = requireWriteEndpoint(view.table, view.module, "delete");
-		const { status, data } = await httpJson<WriteResult>(`${base}/${encodeURIComponent(id)}`, {
-			method: "DELETE",
-		});
+		const { status, data } = await httpJson<WriteResult>(
+			`${base}/${encodeURIComponent(id)}`,
+			{
+				method: "DELETE",
+			},
+		);
 		if (status === 202) return data as PendingChange;
 		return data;
 	},
@@ -478,7 +528,10 @@ export const httpApiAdapter: DataAdapter = {
 			errors: { row: number; message: string }[];
 		}>(`${base}/import`, {
 			method: "POST",
-			body: JSON.stringify({ dry_run: options?.dryRun ?? false, rows: records }),
+			body: JSON.stringify({
+				dry_run: options?.dryRun ?? false,
+				rows: records,
+			}),
 		});
 		return {
 			valid: data.valid ?? 0,
@@ -489,11 +542,21 @@ export const httpApiAdapter: DataAdapter = {
 	},
 	async runAction(view, id, action, values) {
 		const base = requireEndpoint(view.table);
-		const { status, data } = await httpJson<Row | PendingChange>(`${base}/${encodeURIComponent(id)}/${action}`, {
-			method: "POST",
-			body: JSON.stringify(values),
-		});
-		if (status === 202) return { message: "Aksi diajukan untuk persetujuan.", pending: true };
+		const { status, data } = await httpJson<Row | PendingChange>(
+			`${base}/${encodeURIComponent(id)}/${action}`,
+			{
+				method: "POST",
+				body: JSON.stringify(values),
+			},
+		);
+		if (status === 202)
+			return {
+				message: pendingApprovalNotice(
+					approverRoles((data as PendingChange).request),
+					"Aksi diajukan untuk persetujuan.",
+				),
+				pending: true,
+			};
 		return { row: data as Row, message: "Aksi berhasil." };
 	},
 };

@@ -1,197 +1,176 @@
 <script lang="ts">
-	// T-270/T-272: kebijakan fitur aplikasi mobile dan kanal OTA per merek.
-	// Perubahan berlaku pada sinkron aplikasi berikutnya, tanpa rilis toko.
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import { session } from "#lib";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+// Kebijakan fitur aplikasi mobile dan kanal OTA per merek.
+// Perubahan berlaku pada sinkron aplikasi berikutnya, tanpa rilis toko.
+import { gotoLogin } from "../../lib/app/navigation";
+import { enumLabel } from "../../lib/shared/core/labels";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
-	type Policy = {
-		id: string;
-		brand_slug: string | null;
-		module_code: string | null;
-		feature_code: string;
-		role_code: string | null;
-		enabled: boolean;
-		min_app_version: string | null;
-		rollout_percent: number;
-		channel: string;
-	};
+type Policy = {
+	id: string;
+	brand_slug: string | null;
+	module_code: string | null;
+	feature_code: string;
+	role_code: string | null;
+	enabled: boolean;
+	min_app_version: string | null;
+	rollout_percent: number;
+	channel: string;
+};
 
-	type Channel = {
-		id: string;
-		brand_slug: string;
-		platform: string;
-		channel: string;
-		runtime_version: string;
-		min_app_version: string | null;
-		rollout_percent: number;
-		is_active: boolean;
-		release_notes: string | null;
-	};
+type Channel = {
+	id: string;
+	brand_slug: string;
+	platform: string;
+	channel: string;
+	runtime_version: string;
+	min_app_version: string | null;
+	rollout_percent: number;
+	is_active: boolean;
+	release_notes: string | null;
+};
 
-	const FEATURES: [string, string][] = [
-		["absen", "Presensi GPS"],
-		["expenses", "Klaim nota"],
-		["approvals", "Persetujuan"],
-		["sign", "Tanda tangan dokumen"],
-		["ecard", "Kartu digital"],
-		["ecard.tap", "Tap kartu (NFC)"],
-		["wallet", "Dompet"],
-		["operasional", "Operasional batch"],
-	];
+const FEATURES: [string, string][] = [
+	["absen", "Presensi GPS"],
+	["expenses", "Klaim nota"],
+	["approvals", "Persetujuan"],
+	["sign", "Tanda tangan dokumen"],
+	["ecard", "Kartu digital"],
+	["ecard.tap", "Tap kartu (NFC)"],
+	["wallet", "Dompet"],
+	["operasional", "Operasional massal"],
+];
 
-	let policies = $state<Policy[]>([]);
-	let channels = $state<Channel[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
-	let busy = $state(false);
+let policies = $state<Policy[]>([]);
+let channels = $state<Channel[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
+let busy = $state(false);
 
-	let feature = $state("absen");
-	let brand = $state("");
-	let enabled = $state(true);
-	let rollout = $state(100);
-	let minVersion = $state("");
-	let channel = $state("production");
+let feature = $state("absen");
+let brand = $state("");
+let enabled = $state(true);
+let rollout = $state(100);
+let minVersion = $state("");
+let channel = $state("production");
 
-	let otaBrand = $state("");
-	let otaPlatform = $state("android");
-	let otaChannel = $state("production");
-	let otaRuntime = $state("");
-	let otaMinVersion = $state("");
-	let otaRollout = $state(100);
-	let otaActive = $state(true);
-	let otaNotes = $state("");
+let otaBrand = $state("");
+let otaPlatform = $state("android");
+let otaChannel = $state("production");
+let otaRuntime = $state("");
+let otaMinVersion = $state("");
+let otaRollout = $state(100);
+let otaActive = $state(true);
+let otaNotes = $state("");
 
-	function featureLabel(code: string) {
-		return FEATURES.find(([key]) => key === code)?.[1] ?? code;
+function featureLabel(code: string) {
+	return FEATURES.find(([key]) => key === code)?.[1] ?? code;
+}
+
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
-
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			const [policyRes, channelRes] = await Promise.all([
-				fetch("/api/v1/mobile/feature-policies", { credentials: "same-origin" }),
-				fetch("/api/v1/mobile/ota-channels", { credentials: "same-origin" }),
-			]);
-			if (!policyRes.ok || !channelRes.ok) throw new Error("Gagal memuat kebijakan aplikasi.");
-			policies = (await policyRes.json()).data ?? [];
-			channels = (await channelRes.json()).data ?? [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat kebijakan aplikasi.";
-		} finally {
-			loading = false;
-		}
+	loading = true;
+	error = null;
+	try {
+		const [policyList, channelList] = await Promise.all([
+			session.client.mobileFeaturePolicies(),
+			session.client.mobileOtaChannels(),
+		]);
+		policies = policyList as unknown as Policy[];
+		channels = channelList as unknown as Channel[];
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat kebijakan aplikasi.";
+	} finally {
+		loading = false;
 	}
+}
 
-	async function savePolicy() {
-		busy = true;
-		error = null;
-		notice = null;
-		try {
-			const res = await fetch("/api/v1/mobile/feature-policies", {
-				method: "PUT",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					feature_code: feature,
-					brand_slug: brand.trim() || null,
-					enabled,
-					rollout_percent: rollout,
-					min_app_version: minVersion.trim() || null,
-					channel,
-				}),
-			});
-			const json = await res.json();
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal menyimpan kebijakan.");
-			notice = `Kebijakan ${featureLabel(feature)} disimpan; berlaku pada sinkron berikutnya.`;
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menyimpan kebijakan.";
-		} finally {
-			busy = false;
-		}
+async function savePolicy() {
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		await session.client.createMobileFeaturePolicy({
+			feature_code: feature,
+			brand_slug: brand.trim() || null,
+			enabled,
+			rollout_percent: rollout,
+			min_app_version: minVersion.trim() || null,
+			channel,
+		});
+		notice = `Kebijakan ${featureLabel(feature)} disimpan; berlaku pada sinkron berikutnya.`;
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menyimpan kebijakan.";
+	} finally {
+		busy = false;
 	}
+}
 
-	async function removePolicy(id: string) {
-		busy = true;
-		error = null;
-		try {
-			const res = await fetch(`/api/v1/mobile/feature-policies/${id}`, {
-				method: "DELETE",
-				credentials: "same-origin",
-			});
-			if (!res.ok) throw new Error("Gagal menarik kebijakan.");
-			notice = "Kebijakan ditarik; fitur kembali ke pengaturan bawaan.";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menarik kebijakan.";
-		} finally {
-			busy = false;
-		}
+async function removePolicy(id: string) {
+	busy = true;
+	error = null;
+	try {
+		await session.client.deleteMobileFeaturePolicy(id);
+		notice = "Kebijakan ditarik; fitur kembali ke pengaturan bawaan.";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menarik kebijakan.";
+	} finally {
+		busy = false;
 	}
+}
 
-	async function saveChannel() {
-		busy = true;
-		error = null;
-		notice = null;
-		try {
-			const res = await fetch("/api/v1/mobile/ota-channels", {
-				method: "PUT",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					brand_slug: otaBrand.trim(),
-					platform: otaPlatform,
-					channel: otaChannel,
-					runtime_version: otaRuntime.trim(),
-					min_app_version: otaMinVersion.trim() || null,
-					rollout_percent: otaRollout,
-					is_active: otaActive,
-					release_notes: otaNotes.trim() || null,
-				}),
-			});
-			const json = await res.json();
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal menyimpan kanal.");
-			notice = "Kanal OTA disimpan.";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menyimpan kanal.";
-		} finally {
-			busy = false;
-		}
+async function saveChannel() {
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		await session.client.createMobileOtaChannel({
+			brand_slug: otaBrand.trim(),
+			platform: otaPlatform,
+			channel: otaChannel,
+			runtime_version: otaRuntime.trim(),
+			min_app_version: otaMinVersion.trim() || null,
+			rollout_percent: otaRollout,
+			is_active: otaActive,
+			release_notes: otaNotes.trim() || null,
+		});
+		notice = "Kanal OTA disimpan.";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menyimpan kanal.";
+	} finally {
+		busy = false;
 	}
+}
 
-	async function removeChannel(id: string) {
-		busy = true;
-		error = null;
-		try {
-			const res = await fetch(`/api/v1/mobile/ota-channels/${id}`, {
-				method: "DELETE",
-				credentials: "same-origin",
-			});
-			if (!res.ok) throw new Error("Gagal menghapus kanal.");
-			notice = "Kanal OTA dihapus.";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menghapus kanal.";
-		} finally {
-			busy = false;
-		}
+async function removeChannel(id: string) {
+	busy = true;
+	error = null;
+	try {
+		await session.client.deleteMobileOtaChannel(id);
+		notice = "Kanal OTA dihapus.";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menghapus kanal.";
+	} finally {
+		busy = false;
 	}
+}
 
-	onMount(() => {
-		void load();
-	});
+onMount(() => {
+	void load();
+});
 </script>
 
 <svelte:head>
@@ -366,7 +345,7 @@
 						<tr>
 							<td class="px-3 py-2 font-medium text-slate-900">{item.brand_slug}</td>
 							<td class="px-3 py-2 text-xs uppercase text-slate-600">{item.platform}</td>
-							<td class="px-3 py-2 text-xs text-slate-600">{item.channel}</td>
+							<td class="px-3 py-2 text-xs text-slate-600">{enumLabel(item.channel)}</td>
 							<td class="px-3 py-2 text-xs">{item.runtime_version}</td>
 							<td class="px-3 py-2 text-xs">{item.rollout_percent}%</td>
 							<td class="px-3 py-2 text-xs">{item.is_active ? "Aktif" : "Ditarik"}</td>

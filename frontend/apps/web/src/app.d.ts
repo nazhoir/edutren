@@ -3,8 +3,14 @@
 declare global {
   namespace App {
     // interface Error {}
-    // interface Locals {}
-    // interface PageData {}
+    interface Locals {
+      /** Ada cookie sesi (access/refresh); belum tentu sah. Diisi `hooks.server.ts`. */
+      sessionHint: boolean;
+    }
+    interface PageData {
+      /** Lihat `Locals.sessionHint`; dipakai sebelum hidrasi sesi selesai. */
+      sessionHint?: boolean;
+    }
     // interface PageState {}
     // interface Platform {}
   }

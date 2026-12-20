@@ -1,0 +1,59 @@
+<script lang="ts">
+// Gerbang modul: isi hanya dirender bila (salah satu) modul aktif pada ruang
+// kerja ini. Rute API sudah menolak dengan `MODULE_NOT_ENABLED`; tanpa gerbang
+// ini halaman modul nonaktif tetap terbuka lewat URL langsung dan tampak bisa
+// dipakai. Dipakai `/modules/<kode>`, layar portal, dan halaman lintas modul.
+import type { Snippet } from "svelte";
+import { session } from "#lib";
+import { moduleByCode } from "../shared/modules/index";
+import { Button, EmptyState } from "../shared/ui/index";
+
+interface Props {
+	/** Kode modul; daftar berarti cukup salah satu aktif. */
+	code: string | readonly string[];
+	children: Snippet;
+	/** Portal siswa/wali/guru: tanpa tautan katalog (bukan wewenang mereka). */
+	portal?: boolean;
+}
+
+const { code, children, portal = false }: Props = $props();
+const codes = $derived(typeof code === "string" ? [code] : [...code]);
+const enabled = $derived(
+	codes.length === 0 || codes.some((c) => session.enabledModules.includes(c)),
+);
+// Nama dari registri ("Perpustakaan"), bukan kode mentah (`library`).
+const names = $derived(
+	codes.map((c) => moduleByCode(c)?.label ?? c).join(" / "),
+);
+const canOpenCatalog = $derived(
+	!portal && (session.isSuperadmin || session.permissions.includes("MANAGE")),
+);
+</script>
+
+{#if enabled}
+	{@render children()}
+{:else if !session.hydrated}
+	<p class="py-16 text-center text-sm text-slate-500">Memeriksa modul…</p>
+{:else if portal}
+	<div class="mx-auto max-w-2xl px-4 py-16">
+		<EmptyState
+			icon="box"
+			title="Layanan belum tersedia"
+			description={`Layanan ${names} belum diaktifkan oleh lembaga Anda. Hubungi admin lembaga bila Anda membutuhkannya.`}
+		/>
+	</div>
+{:else}
+	<div class="mx-auto max-w-2xl px-4 py-16">
+		<EmptyState
+			icon="box"
+			title="Modul belum aktif"
+			description={canOpenCatalog
+				? `Modul ${names} belum diaktifkan pada ruang kerja ini, jadi menunya belum muncul dan datanya tidak dibuka. Aktifkan lebih dulu di katalog modul.`
+				: `Modul ${names} belum diaktifkan pada ruang kerja ini. Minta admin lembaga mengaktifkannya di katalog modul.`}
+		>
+			{#if canOpenCatalog}
+				<Button href="/apps" icon="box">Buka katalog modul</Button>
+			{/if}
+		</EmptyState>
+	</div>
+{/if}

@@ -70,7 +70,7 @@ interface Props {
 }
 
 /**
- * Renderer SDUI v1 (T-271/T-274): merangkai komponen yang sudah ada di biner
+ * Renderer SDUI v1: merangkai komponen yang sudah ada di biner
  * dari manifest layar bertanda tangan. Semua aksi diperiksa allowlist manifest
  * dan tetap diotorisasi server.
  */

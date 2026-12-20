@@ -1,0 +1,93 @@
+<script lang="ts">
+import type { Snippet } from "svelte";
+import { page } from "$app/state";
+import type { HostSite } from "../public";
+import { Icon } from "../shared/ui/index";
+import { isActiveNav, publicNav } from "./publicNav";
+
+// Kerangka situs publik (Fase 4): menu dari modul publik yang aktif pada
+// ruang kerja Host. Di domain utama platform (Host tak terikat) hanya beranda
+// dan verifikasi dokumen yang tampil.
+const { site, children }: { site: HostSite; children: Snippet } = $props();
+
+let open = $state(false);
+const nav = $derived(publicNav(site.public_modules));
+const name = $derived(
+	site.brand?.display_name ?? site.workspace_name ?? "Edutren",
+);
+const initial = $derived(name.trim().charAt(0).toUpperCase() || "E");
+const tagline = $derived(
+	site.workspace_name ? "Situs resmi lembaga" : "Platform pendidikan terpadu",
+);
+</script>
+
+<div class="flex min-h-svh flex-col bg-slate-50 text-slate-900">
+	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+		<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+			<a href="/" class="flex min-w-0 items-center gap-2.5">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white"
+					style:background-color={site.brand?.primary_color}
+				>
+					{initial}
+				</span>
+				<span class="min-w-0 leading-tight">
+					<span class="block truncate font-semibold text-slate-900">{name}</span>
+					<span class="block text-xs text-slate-500">{tagline}</span>
+				</span>
+			</a>
+			<nav class="ml-auto hidden items-center gap-1 md:flex" aria-label="Navigasi situs">
+				{#each nav as item (item.href)}
+					<a
+						href={item.href}
+						class="rounded-md px-3 py-2 text-sm {isActiveNav(item.href, page.url.pathname)
+							? 'bg-teal-50 font-medium text-teal-900'
+							: 'text-slate-700 hover:bg-slate-100'}"
+						aria-current={isActiveNav(item.href, page.url.pathname) ? "page" : undefined}
+					>
+						{item.label}
+					</a>
+				{/each}
+				<a
+					href="/login"
+					class="ml-2 inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800"
+				>
+					<Icon name="log-in" size={16} /> Masuk
+				</a>
+			</nav>
+			<button
+				type="button"
+				class="ml-auto grid size-10 place-items-center rounded-md hover:bg-slate-100 md:hidden"
+				aria-label="Menu navigasi"
+				aria-expanded={open}
+				onclick={() => (open = !open)}
+			>
+				<Icon name="menu" />
+			</button>
+		</div>
+		{#if open}
+			<nav class="border-t border-slate-100 bg-white px-4 py-2 md:hidden" aria-label="Navigasi situs (ponsel)">
+				{#each [...nav, { label: "Masuk", href: "/login", module: null }] as item (item.href)}
+					<a
+						href={item.href}
+						class="block rounded-md px-3 py-2.5 text-sm {isActiveNav(item.href, page.url.pathname)
+							? 'bg-teal-50 font-medium text-teal-900'
+							: 'text-slate-700 hover:bg-slate-100'}"
+						onclick={() => (open = false)}
+					>
+						{item.label}
+					</a>
+				{/each}
+			</nav>
+		{/if}
+	</header>
+
+	<main class="flex-1">{@render children()}</main>
+
+	<footer class="border-t border-slate-200 bg-white">
+		<div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+			<p><span class="font-semibold text-slate-900">{name}</span> · {tagline}</p>
+			<p class="text-xs text-slate-500">Didukung Edutren</p>
+		</div>
+	</footer>
+</div>

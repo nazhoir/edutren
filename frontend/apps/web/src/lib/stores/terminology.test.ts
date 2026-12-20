@@ -1,10 +1,10 @@
-// Uji terminologi per jenis lembaga (T-263): istilah berubah tanpa mengubah kode modul,
+// Uji terminologi per jenis lembaga: istilah berubah tanpa mengubah kode modul,
 // dan penimpaan lembaga menang atas preset jenis lembaga.
 import { describe, expect, test } from "bun:test";
 
 import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";
 
-describe("terminologi per jenis lembaga (T-263)", () => {
+describe("terminologi per jenis lembaga", () => {
 	test.each<[InstitutionCategory, string]>([
 		["FORMAL", "Siswa"],
 		["PESANTREN", "Santri"],

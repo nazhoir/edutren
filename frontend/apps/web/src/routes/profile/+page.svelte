@@ -1,52 +1,63 @@
 <script lang="ts">
-	// Profil saya — selaras dengan `/demo/admin/profile` (`lib/demo/pages/shared/Profile.svelte`).
-	import { goto } from "$app/navigation";
-	import { onMount } from "svelte";
-	import { roleByCode } from "../../lib/demo/core/permissions";
-	import { maskNik } from "../../lib/demo/core/format";
-	import PersonDocumentsCard from "../../lib/app/PersonDocumentsCard.svelte";
-	import Avatar from "../../lib/demo/ui/Avatar.svelte";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import { session } from "#lib";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+// Profil saya.
+import ChangePasswordCard from "../../lib/app/ChangePasswordCard.svelte";
+import { gotoLogin } from "../../lib/app/navigation";
+import PersonDocumentsCard from "../../lib/app/PersonDocumentsCard.svelte";
+import { scopeLabel } from "../../lib/app/terms";
+import { maskNik } from "../../lib/shared/core/format";
+import { roleByCode } from "../../lib/shared/core/permissions";
+import Avatar from "../../lib/shared/ui/Avatar.svelte";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import { controlClass } from "../../lib/shared/ui/form/control";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
-	let nik = $state<string | null>(null);
-	let personId = $state<string | null>(null);
-	let photoUrl = $state<string | null>(null);
-	let phone = $state("");
-	let contactSaved = $state(false);
+let nik = $state<string | null>(null);
+let personId = $state<string | null>(null);
+let photoUrl = $state<string | null>(null);
+let phone = $state("");
+let contactSaved = $state(false);
 
-	const roleCode = $derived(session.activeContext?.role_code ?? (session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"));
-	const role = $derived(roleByCode(roleCode));
+const roleCode = $derived(
+	session.activeContext?.role_code ??
+		(session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
+);
+const role = $derived(roleByCode(roleCode));
 
-	onMount(async () => {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		phone = session.userPhone ?? "";
-		// Bila admin memiliki akses daftar pengguna, ambil NIK lalu resolusi person_id untuk widget berkas pribadi.
-		try {
-			const users = await session.client.listUsers();
-			const mine = users.find((u) => u.user_id === session.userId || (session.userEmail && u.email === session.userEmail));
-			if (mine?.nik) {
-				nik = mine.nik;
-				const pRes = await fetch(`/api/v1/persons/lookup?nik=${encodeURIComponent(mine.nik)}`, { credentials: "same-origin" });
-				if (pRes.ok) {
-					const pJson = await pRes.json();
-					personId = pJson.data?.id ?? null;
-				}
-			}
-		} catch {
-			// Peran non-admin tidak membaca daftar pengguna; tetap tampilkan profil sesi aktif.
-		}
-	});
-
-	function handleLogout() {
-		session.logout();
-		void goto("/login");
+onMount(async () => {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
+	phone = session.userPhone ?? "";
+	// Bila admin memiliki akses daftar pengguna, ambil NIK lalu resolusi person_id untuk widget berkas pribadi.
+	try {
+		const users = await session.client.listUsers();
+		const mine = users.find(
+			(u) =>
+				u.user_id === session.userId ||
+				(session.userEmail && u.email === session.userEmail),
+		);
+		if (mine?.nik) {
+			nik = mine.nik;
+			const person = await session.client
+				.personLookupByNik(mine.nik)
+				.catch(() => null);
+			personId = person?.id ?? null;
+		}
+	} catch {
+		// Peran non-admin tidak membaca daftar pengguna; tetap tampilkan profil sesi aktif.
+	}
+});
+
+async function handleLogout() {
+	// Tunggu cookie dihapus server; kalau tidak, guard `/login` mengembalikan ke beranda.
+	await session.logout();
+	await goto("/login");
+}
 </script>
 
 <svelte:head>
@@ -65,7 +76,7 @@
 			{/if}
 			<div class="min-w-0">
 				<p class="truncate font-semibold text-slate-900">{session.userName ?? "Pengguna"}</p>
-				<p class="truncate text-xs text-slate-500">{role.label} ({roleCode})</p>
+				<p class="truncate text-xs text-slate-500">{role.label}</p>
 				{#if session.userEmail}
 					<p class="truncate text-xs text-slate-500">{session.userEmail}</p>
 				{/if}
@@ -98,7 +109,7 @@
 		<h2 class="text-sm font-semibold text-slate-900">Kontak</h2>
 		<label class="mt-3 block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Nomor HP</span>
-			<input bind:value={phone} inputmode="tel" placeholder="08xxxxxxxxxx" class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
+			<input bind:value={phone} inputmode="tel" placeholder="08xxxxxxxxxx" class={controlClass} />
 		</label>
 		<div class="mt-3">
 			<Button onclick={() => (contactSaved = true)}>Simpan kontak</Button>
@@ -106,6 +117,8 @@
 		{#if contactSaved}
 			<div class="mt-3"><Banner tone="info">Perubahan nomor kontak dicatat untuk sesi ini.</Banner></div>
 		{/if}
+
+		<div class="mt-6 border-t border-slate-100 pt-4"><ChangePasswordCard /></div>
 
 		<h2 class="mt-6 text-sm font-semibold text-slate-900">Sesi perangkat</h2>
 		<p class="mt-1 text-sm text-slate-600">Token sesi disimpan aman pada cookie HttpOnly.</p>
@@ -121,7 +134,7 @@
 				<li class="flex items-center justify-between gap-2 py-2.5">
 					<div class="min-w-0">
 						<p class="truncate font-medium text-slate-900">{ctx.workspace_name}</p>
-						<p class="text-xs text-slate-500">{roleByCode(ctx.role_code).label} · {ctx.scope_type}</p>
+						<p class="text-xs text-slate-500">{roleByCode(ctx.role_code).label} · {scopeLabel(ctx.scope_type)}</p>
 					</div>
 					{#if session.activeContext?.id === ctx.id}
 						<span class="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800">Aktif</span>

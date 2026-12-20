@@ -1,54 +1,56 @@
 <script lang="ts">
-	// Kerangka portal siswa/wali/ruang pengajar aplikasi nyata — sama dengan
-	// `lib/demo/shell/PortalShell.svelte`: mobile-first (bilah bawah 5 menu + "Lainnya"),
-	// menu atas di layar lebar.
-	import { page } from "$app/state";
-	import type { Snippet } from "svelte";
-	import Avatar from "../demo/ui/Avatar.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
+// Kerangka portal siswa/wali/ruang pengajar aplikasi nyata — sama dengan
+// mobile-first (bilah bawah 5 menu + "Lainnya"),
+// menu atas di layar lebar.
 
-	interface Item {
-		label: string;
-		href: string;
-		icon: string;
-		badge?: number;
-		exact?: boolean;
-	}
+import type { Snippet } from "svelte";
+import { page } from "$app/state";
+import { Avatar, Icon } from "../shared/ui/index";
 
-	interface Props {
-		areaLabel: string;
-		home: string;
-		primary: Item[];
-		more: Item[];
-		user: { name: string; sub: string };
-		profileHref: string;
-		notificationsHref: string;
-		notificationCount?: number;
-		children: Snippet;
-		topExtra?: Snippet;
-	}
+interface Item {
+	label: string;
+	href: string;
+	icon: string;
+	badge?: number;
+	exact?: boolean;
+}
 
-	const {
-		areaLabel,
-		home,
-		primary,
-		more,
-		user,
-		profileHref,
-		notificationsHref,
-		notificationCount = 0,
-		children,
-		topExtra,
-	}: Props = $props();
-	let sheet = $state(false);
-	const path = $derived(page.url.pathname);
-	const active = (item: Item) =>
-		item.exact ? path === item.href : path === item.href || path.startsWith(`${item.href}/`);
+interface Props {
+	areaLabel: string;
+	home: string;
+	primary: Item[];
+	more: Item[];
+	user: { name: string; sub: string };
+	profileHref: string;
+	notificationsHref: string;
+	notificationCount?: number;
+	children: Snippet;
+	topExtra?: Snippet;
+}
 
-	$effect(() => {
-		void path;
-		sheet = false;
-	});
+const {
+	areaLabel,
+	home,
+	primary,
+	more,
+	user,
+	profileHref,
+	notificationsHref,
+	notificationCount = 0,
+	children,
+	topExtra,
+}: Props = $props();
+let sheet = $state(false);
+const path = $derived(page.url.pathname);
+const active = (item: Item) =>
+	item.exact
+		? path === item.href
+		: path === item.href || path.startsWith(`${item.href}/`);
+
+$effect(() => {
+	void path;
+	sheet = false;
+});
 </script>
 
 <div class="min-h-svh bg-slate-50 pb-20 text-slate-900 md:pb-0">

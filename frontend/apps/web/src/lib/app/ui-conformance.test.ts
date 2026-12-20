@@ -1,22 +1,29 @@
-// Uji konformansi UI otomatis (T-260/T-264): aturan yang berlaku untuk setiap modul
+// Uji konformansi UI otomatis: aturan yang berlaku untuk setiap modul
 // diperiksa tanpa browser, sehingga modul yang tidak lulus tidak dapat diterbitkan.
 //
 // Yang diperiksa:
-//  1. Token desain ada dan kontras teks/latar memenuhi WCAG AA (4,5:1) — T-260.
+//  1. Token desain ada dan kontras teks/latar memenuhi WCAG AA (4,5:1) —.
 //  2. Setiap modul dan tampilan lengkap (kode, label, ikon, tabel nyata di skema).
 //  3. Setiap tampilan menyatakan izin baca; tampilan yang menulis menyatakan izin tulis.
-//  4. Tidak ada input UUID manual: kolom UUID wajib memakai pemilih entitas (T-110).
+//  4. Tidak ada input UUID manual: kolom UUID wajib memakai pemilih entitas.
 //  5. Tampilan data menyediakan state kosong, memuat, dan gagal.
 //  6. Setiap tombol punya nama yang dapat diakses (teks atau `aria-label`).
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-
-import { SCHEMA } from "../demo/data/schema";
-import { MODULES } from "../demo/modules/registry";
-import type { ViewConfig } from "../demo/modules/types";
-import { AUTO_COLUMNS, kindOf, writableColumns } from "./form";
-
+import type { ViewConfig } from "../shared/modules/index";
+import { MODULES } from "../shared/modules/index";
+import { SCHEMA } from "../shared/schema/schema";
+import {
+	AUTO_COLUMNS,
+	coerceValue,
+	formSections,
+	kindOf,
+	liveColumns,
+	toPayload,
+	typedField,
+	writableColumns,
+} from "./form";
 /** `import.meta.dir` = `src/lib/app`; semua path di bawah ini relatif terhadap `src`. */
 const SRC = join(import.meta.dir, "..", "..");
 
@@ -27,7 +34,8 @@ function read(relative: string): string {
 function tokens(): Record<string, string> {
 	const css = read("../../../packages/ui/src/tokens.css");
 	const out: Record<string, string> = {};
-	for (const match of css.matchAll(/(--[a-z-]+):\s*([^;]+);/g)) out[match[1]] = match[2].trim();
+	for (const match of css.matchAll(/(--[a-z-]+):\s*([^;]+);/g))
+		out[match[1]] = match[2].trim();
 	return out;
 }
 
@@ -39,10 +47,14 @@ function contrast(foreground: string, background: string): number {
 	};
 	const luminance = (hex: string) => {
 		const digits = hex.replace("#", "");
-		const [r, g, b] = [0, 2, 4].map((offset) => channel(Number.parseInt(digits.slice(offset, offset + 2), 16)));
+		const [r, g, b] = [0, 2, 4].map((offset) =>
+			channel(Number.parseInt(digits.slice(offset, offset + 2), 16)),
+		);
 		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 	};
-	const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+	const [a, b] = [luminance(foreground), luminance(background)].sort(
+		(x, y) => y - x,
+	);
 	return (a + 0.05) / (b + 0.05);
 }
 
@@ -51,20 +63,17 @@ const VIEWS: { code: string; view: ViewConfig }[] = MODULES.flatMap((module) =>
 );
 
 /**
- * Komponen baku T-260 dan berkas kanoniknya. Layar nyata sudah memakai kit
- * `lib/demo/ui`; menyalinnya ke `@edutren/ui` hanya akan menggandakan kode, jadi
+ * Komponen baku dan berkas kanoniknya. Layar nyata sudah memakai kit
+ * `lib/shared/ui`; menyalinnya ke `@edutren/ui` hanya akan menggandakan kode, jadi
  * yang dijaga di sini adalah satu nama satu berkas (K-40).
  */
 const KIT: Record<string, string> = {
-	DataTable: "lib/demo/ui/DataTable.svelte",
 	FilterBar: "lib/app/DynamicModuleView.svelte",
 	EntityPicker: "lib/app/EntityPicker.svelte",
-	FormField: "lib/demo/ui/form/FieldInput.svelte",
-	StatusBadge: "lib/demo/ui/StatusBadge.svelte",
-	ApprovalPanel: "lib/demo/views/panels/ApprovalSteps.svelte",
-	Timeline: "lib/demo/ui/Timeline.svelte",
-	FileUploader: "lib/demo/ui/form/FileInput.svelte",
-	ConfirmDialog: "lib/demo/ui/Dialog.svelte",
+	FormField: "lib/app/TypedInput.svelte",
+	StatusBadge: "lib/shared/ui/StatusBadge.svelte",
+	FileUploader: "lib/shared/ui/form/FileInput.svelte",
+	ConfirmDialog: "lib/shared/ui/Dialog.svelte",
 	EmptyState: "../../../packages/ui/src/EmptyState.svelte",
 	LoadingState: "../../../packages/ui/src/LoadingState.svelte",
 	ErrorState: "../../../packages/ui/src/ErrorState.svelte",
@@ -111,15 +120,23 @@ describe("token desain", () => {
 
 	test("fokus memenuhi kontras non-teks (3:1); garis tetap halus", () => {
 		const token = tokens();
-		expect(contrast(token["--color-accent"], token["--color-surface"])).toBeGreaterThanOrEqual(3);
-		expect(contrast(token["--color-border"], token["--color-surface"])).toBeLessThanOrEqual(3);
-		expect(Number.parseInt(token["--size-touch-target"], 10)).toBeGreaterThanOrEqual(44);
+		expect(
+			contrast(token["--color-accent"], token["--color-surface"]),
+		).toBeGreaterThanOrEqual(3);
+		expect(
+			contrast(token["--color-border"], token["--color-surface"]),
+		).toBeLessThanOrEqual(3);
+		expect(
+			Number.parseInt(token["--size-touch-target"], 10),
+		).toBeGreaterThanOrEqual(44);
 	});
 
 	test("aplikasi memakai token, bukan warna fokus yang ditulis ulang", () => {
 		const css = read("app.css");
 		expect(css).toContain('@import "@edutren/ui/tokens.css"');
-		expect(css).toContain("outline: var(--focus-ring-width) solid var(--color-accent)");
+		expect(css).toContain(
+			"outline: var(--focus-ring-width) solid var(--color-accent)",
+		);
 		expect(css.toLowerCase()).not.toContain("#0f766e");
 	});
 });
@@ -139,47 +156,60 @@ describe("kelengkapan modul", () => {
 
 	test("kunci tampilan unik di dalam modul", () => {
 		const duplicates = MODULES.filter(
-			(module) => new Set(module.views.map((view) => view.key)).size !== module.views.length,
+			(module) =>
+				new Set(module.views.map((view) => view.key)).size !==
+				module.views.length,
 		).map((module) => module.code);
 		expect(duplicates).toEqual([]);
 	});
 
 	test("setiap tabel tampilan ada di skema", () => {
-		const unknown = VIEWS.filter(({ view }) => !view.custom && !SCHEMA[view.table]).map(
-			({ code, view }) => `${code}/${view.key} → ${view.table}`,
-		);
+		const unknown = VIEWS.filter(
+			({ view }) => !view.custom && !SCHEMA[view.table],
+		).map(({ code, view }) => `${code}/${view.key} → ${view.table}`);
 		expect(unknown).toEqual([]);
 	});
 
 	test("setiap tampilan punya label dan singular", () => {
-		const missing = VIEWS.filter(({ view }) => !view.label || !view.singular).map(
-			({ code, view }) => `${code}/${view.key}`,
-		);
+		const missing = VIEWS.filter(
+			({ view }) => !view.label || !view.singular,
+		).map(({ code, view }) => `${code}/${view.key}`);
 		expect(missing).toEqual([]);
 	});
 });
 
 describe("kepatuhan izin", () => {
 	test("setiap tampilan menyatakan izin baca", () => {
-		expect(VIEWS.filter(({ view }) => !view.read).map(({ code, view }) => `${code}/${view.key}`)).toEqual(
-			[],
-		);
+		expect(
+			VIEWS.filter(({ view }) => !view.read).map(
+				({ code, view }) => `${code}/${view.key}`,
+			),
+		).toEqual([]);
 	});
 
 	test("izin tulis hanya memakai kode izin yang dikenal", () => {
-		const source = read("lib/demo/core/types.ts");
-		const union = source.slice(source.indexOf("export type Permission"), source.indexOf(";", source.indexOf("export type Permission")));
-		const known = new Set([...union.matchAll(/"([A-Z_]+)"/g)].map((match) => match[1]));
+		const source = read("lib/shared/core/types.ts");
+		const union = source.slice(
+			source.indexOf("export type Permission"),
+			source.indexOf(";", source.indexOf("export type Permission")),
+		);
+		const known = new Set(
+			[...union.matchAll(/"([A-Z_]+)"/g)].map((match) => match[1]),
+		);
 		expect(known.size).toBeGreaterThan(10);
 		const unknown = VIEWS.flatMap(({ code, view }) => {
-			const declared = [view.read, view.write].flat().filter((value): value is string => Boolean(value));
-			return declared.filter((value) => !known.has(value)).map((value) => `${code}/${view.key}: ${value}`);
+			const declared = [view.read, view.write]
+				.flat()
+				.filter((value): value is string => Boolean(value));
+			return declared
+				.filter((value) => !known.has(value))
+				.map((value) => `${code}/${view.key}: ${value}`);
 		});
 		expect(unknown).toEqual([]);
 	});
 });
 
-describe("komponen baku (T-260)", () => {
+describe("komponen baku", () => {
 	test("setiap komponen baku ada pada satu berkas kanonik", () => {
 		const missing = Object.entries(KIT)
 			.filter(([, file]) => !existsSync(join(SRC, file)))
@@ -188,10 +218,11 @@ describe("komponen baku (T-260)", () => {
 	});
 });
 
-describe("input UUID manual (T-110)", () => {
+describe("input UUID manual", () => {
 	test("halaman detail menyediakan tab riwayat audit", () => {
 		const source = read("lib/app/RecordDetail.svelte");
-		expect(source).toContain("/api/v1/audit-logs");
+		expect(source).toContain("audit-logs");
+		expect(source).toContain("apiList<");
 		expect(source).toContain("Riwayat");
 	});
 
@@ -203,10 +234,113 @@ describe("input UUID manual (T-110)", () => {
 			for (const column of writableColumns(view, columns, null)) {
 				if (column.kind !== "uuid") continue;
 				if (AUTO_COLUMNS.has(column.name)) continue;
-				if (kindOf(column) === "text") manual.push(`${code}/${view.key}.${column.name}`);
+				if (kindOf(column) === "text")
+					manual.push(`${code}/${view.key}.${column.name}`);
 			}
 		}
 		expect(manual).toEqual([]);
+	});
+});
+
+describe("formulir data orang (regresi jenis kelamin)", () => {
+	// Regresi: `mod_employees.gender` adalah `CHAR(1)` tanpa CHECK di migrasi sehingga
+	// `schema.generated.ts` membacanya sebagai `text`; `gender: { kind: "radio" }` tanpa
+	// opsi merender fieldset radio kosong (input jenis kelamin tak bisa diisi).
+	const TARGETS: [module: string, view: string, table: string][] = [
+		["employees", "pegawai", "mod_employees"],
+		["students", "siswa", "mod_students"],
+	];
+
+	test.each(TARGETS)(
+		"form %s/%s memuat pilihan jenis kelamin L/P yang bisa disimpan",
+		(moduleCode, viewKey, table) => {
+			const view = MODULES.find((m) => m.code === moduleCode)?.views.find(
+				(v) => v.key === viewKey,
+			);
+			expect(view).toBeDefined();
+			if (!view) return;
+			const columns = liveColumns(SCHEMA[table]?.columns as never);
+			const sections = formSections(view, columns, null);
+			const field = sections
+				.flatMap((section) => section.fields)
+				.find((candidate) => candidate.name === "gender");
+			expect(field).toBeDefined();
+			if (!field) return;
+			expect(field.kind).toBe("radio");
+			expect(field.options.map((option) => option.value)).toEqual(["L", "P"]);
+			expect(field.options.map((option) => option.label)).toEqual([
+				"Laki-laki",
+				"Perempuan",
+			]);
+			// Nilai pilihan harus ikut terkirim di payload POST/PATCH.
+			const payload = toPayload([field], { gender: "P" });
+			expect(payload).toEqual({ gender: "P" });
+		},
+	);
+
+	test("setiap field radio/select di form punya pilihan (tidak ada fieldset kosong)", () => {
+		const empty: string[] = [];
+		for (const module of MODULES) {
+			for (const view of module.views) {
+				const columns = liveColumns(SCHEMA[view.table]?.columns as never);
+				for (const section of formSections(view, columns, null)) {
+					for (const field of section.fields) {
+						if (
+							(field.kind === "radio" || field.kind === "select") &&
+							field.options.length === 0
+						) {
+							empty.push(
+								`${module.code}/${view.key} (${view.table}) → ${field.name}`,
+							);
+						}
+					}
+				}
+			}
+		}
+		expect(empty).toEqual([]);
+	});
+
+	test("kolom gender tetap tersedia di detail dan daftar pegawai", () => {
+		const view = MODULES.find((m) => m.code === "employees")?.views.find(
+			(v) => v.key === "pegawai",
+		);
+		expect(view).toBeDefined();
+		const column = SCHEMA.mod_employees.columns.find(
+			(c) => c.name === "gender",
+		);
+		expect(column).toBeDefined();
+		if (!view || !column) return;
+		expect(typedField(view, column).options.length).toBe(2);
+	});
+});
+
+describe("formulir ubah tidak merusak kolom di luar daftar", () => {
+	// Regresi: baris daftar pegawai tidak memuat NIP/kontak, sehingga nilai `null`
+	// terkirim balik sebagai teks "null" (member_number) atau mengosongkan kolom.
+	test("nilai null tidak menjadi teks \"null\" saat dikirim balik", () => {
+		const view = MODULES.find((m) => m.code === "employees")?.views.find(
+			(v) => v.key === "pegawai",
+		);
+		expect(view).toBeDefined();
+		if (!view) return;
+		const columns = liveColumns(SCHEMA.mod_employees?.columns as never);
+		const field = columns
+			.map((column) => typedField(view, column))
+			.find((candidate) => candidate.name === "member_number");
+		expect(field).toBeDefined();
+		if (!field) return;
+		expect(coerceValue(field, null)).toBeNull();
+		expect(toPayload([field], { member_number: null })).toEqual({
+			member_number: null,
+		});
+	});
+
+	test("formulir ubah memuat rincian sebelum mengisi nilai", () => {
+		const source = read("lib/app/DynamicModuleView.svelte");
+		expect(source).toContain(
+			"source = await httpApiAdapter.getRow(activeView.table, String(row.id));",
+		);
+		expect(source).toContain("formValues = initialValues(sections, source);");
 	});
 });
 
@@ -219,7 +353,9 @@ describe("state tampilan data", () => {
 	});
 
 	test("state galat menawarkan tindakan ulang", () => {
-		expect(read("lib/app/DynamicModuleView.svelte")).toContain("onRetry={loadView}");
+		expect(read("lib/app/DynamicModuleView.svelte")).toContain(
+			"onRetry={loadView}",
+		);
 	});
 });
 
@@ -237,11 +373,17 @@ describe("nama yang dapat diakses", () => {
 	test.each(FILES)("%s: tombol tanpa teks wajib punya aria-label", (file) => {
 		const source = read(file);
 		const unnamed: string[] = [];
-		for (const match of source.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+		for (const match of source.matchAll(
+			/<button\b([^>]*)>([\s\S]*?)<\/button>/g,
+		)) {
 			const attributes = match[1];
-			const text = match[2].replace(/<[^>]*>/g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").trim();
+			const text = match[2]
+				.replace(/<[^>]*>/g, "")
+				.replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+				.trim();
 			if (text.length > 0) continue;
-			if (/aria-label=/.test(attributes) || /aria-labelledby=/.test(attributes)) continue;
+			if (/aria-label=/.test(attributes) || /aria-labelledby=/.test(attributes))
+				continue;
 			unnamed.push(match[0].slice(0, 60).replace(/\s+/g, " "));
 		}
 		expect(unnamed).toEqual([]);
@@ -253,8 +395,8 @@ describe("nama yang dapat diakses", () => {
 	});
 });
 
-/** T-111: modul prioritas wajib punya daftar, form tulis, dan jalan mengubah status. */
-describe("modul prioritas (T-111)", () => {
+/** Modul prioritas wajib punya daftar, form tulis, dan jalan mengubah status. */
+describe("modul prioritas", () => {
 	const PRIORITY = [
 		"academic",
 		"elearning",
@@ -262,6 +404,7 @@ describe("modul prioritas (T-111)", () => {
 		"library",
 		"counseling",
 		"student_affairs",
+		"evote",
 		"boarding",
 	];
 	// Kertas suara e-vote sengaja tidak punya tampilan data (rahasia pemilih).
@@ -269,9 +412,15 @@ describe("modul prioritas (T-111)", () => {
 	// Status yang ditetapkan alur server khusus, bukan form/aksi daftar:
 	// rapor terbit dari proses periode rapor, CBT dinilai/timeout di server,
 	// pengumpulan LMS dinilai lewat `PATCH /submissions/{id}/grade`.
-	const SERVER_STATUS = new Set(["rpt_cards", "cbt_student_attempts", "lms_submissions"]);
+	const SERVER_STATUS = new Set([
+		"rpt_cards",
+		"cbt_student_attempts",
+		"lms_submissions",
+	]);
 	const workflowTables = new Set(
-		[...read("lib/app/actions.ts").matchAll(/^\t([a-z_0-9]+): \[/gm)].map((match) => match[1]),
+		[...read("lib/app/actions.ts").matchAll(/^\t([a-z_0-9]+): \[/gm)].map(
+			(match) => match[1],
+		),
 	);
 
 	test("setiap modul prioritas punya daftar dan form tulis", () => {
@@ -311,7 +460,9 @@ describe("modul prioritas (T-111)", () => {
 			Object.values(SCHEMA)
 				.filter((table) => table.module === code)
 				.filter((table) =>
-					table.columns.some((column) => column.name === "status" || column.name === "stage"),
+					table.columns.some(
+						(column) => column.name === "status" || column.name === "stage",
+					),
 				)
 				.filter((table) => {
 					if (SERVER_STATUS.has(table.name)) return false;
@@ -335,33 +486,37 @@ describe("modul prioritas (T-111)", () => {
 	});
 });
 
-/** T-112/T-113: portal wali & peserta didik, dan pusat notifikasi. */
-describe("portal dan notifikasi (T-112/T-113)", () => {
+/** Portal wali & peserta didik, dan pusat notifikasi. */
+describe("portal dan notifikasi", () => {
 	test("setiap tautan portal punya rute isi", () => {
 		const nav = read("lib/app/liveNav.ts");
 		const routes = read("lib/app/portalRoutes.ts");
-		const hrefs = [...nav.matchAll(/href: "(\/(?:student|guardian)\/[a-z-]+)"/g)].map(
-			(match) => match[1],
-		);
+		const hrefs = [
+			...nav.matchAll(
+				/href: (?:portalHref\()?"(\/(?:student|guardian)\/[a-z-]+)"/g,
+			),
+		].map((match) => match[1]);
 		expect(hrefs.length).toBeGreaterThan(10);
-		const missing = [...new Set(hrefs)].filter((href) => !routes.includes(`"${href}":`));
+		const missing = [...new Set(hrefs)].filter(
+			(href) => !routes.includes(`"${href}":`),
+		);
 		expect(missing).toEqual([]);
 	});
 
 	test("preferensi kanal notifikasi disimpan di server", () => {
 		const source = read("lib/app/LiveNotifications.svelte");
-		expect(source).toContain("/api/v1/notifications/preferences");
-		expect(source).toContain("method: \"PUT\"");
+		expect(source).toContain("updateNotificationPreferences");
+		expect(source).toContain("listNotificationPreferences");
 	});
 });
 
-/** T-270/T-272/T-273: bootstrap mobile, kebijakan fitur, kanal OTA, kapabilitas. */
-describe("aplikasi mobile (T-270/T-272/T-273)", () => {
+/** Bootstrap mobile, kebijakan fitur, kanal OTA, kapabilitas. */
+describe("aplikasi mobile", () => {
 	test("halaman admin mengatur kebijakan fitur dan kanal OTA", () => {
 		const page = read("routes/mobile/+page.svelte");
-		expect(page).toContain("/api/v1/mobile/feature-policies");
-		expect(page).toContain("/api/v1/mobile/ota-channels");
-		expect(page).toContain("method: \"DELETE\"");
+		expect(page).toContain("mobileFeaturePolicies");
+		expect(page).toContain("mobileOtaChannels");
+		expect(page).toContain("deleteMobileOtaChannel");
 	});
 
 	test("aplikasi memakai bootstrap bertanda tangan dan melaporkan kapabilitas", () => {
@@ -376,5 +531,116 @@ describe("aplikasi mobile (T-270/T-272/T-273)", () => {
 		expect(config).toContain("codeSigningCertificate");
 		expect(portal).toContain("loadBootstrap");
 		expect(portal).toContain("bootstrap?.features");
+	});
+});
+
+/**
+ * K-53 P1-2: tidak ada panggilan `fetch("/api/v1…")` mentah di kode klien nyata.
+ * Semua akses API lewat `session.client` (klien bertipe, refresh 401 terpusat).
+ * Pengecualian: proksi server `routes/api/[...path]` dan `lib/server/*` (server-side
+ * yang memakai alamat internal).
+ */
+describe("akses API lewat klien tipe-aman (K-53 P1-2)", () => {
+	test("tidak ada fetch(/api/v1) mentah di routes dan lib/app", () => {
+		const offenders: string[] = [];
+		const walk = (dir: string) => {
+			for (const entry of readdirSync(join(SRC, dir), {
+				withFileTypes: true,
+			})) {
+				const path = `${dir}/${entry.name}`;
+				if (entry.isDirectory()) {
+					if (path === "routes/api") continue;
+					walk(path);
+				} else if (
+					(entry.name.endsWith(".svelte") || entry.name.endsWith(".ts")) &&
+					!entry.name.endsWith(".test.ts")
+				) {
+					const source = readFileSync(join(SRC, path), "utf8");
+					for (const match of source.matchAll(
+						/fetch\(\s*[`"']\/api\/v1[^`"')]*[`"']/g,
+					)) {
+						offenders.push(`${path}: ${match[0]}`);
+					}
+					if (/\bfetch\(\s*`\/api\/v1\$\{/.test(source)) {
+						offenders.push(`${path}: fetch(\`/api/v1\${...}\`)`);
+					}
+				}
+			}
+		};
+		walk("routes");
+		walk("lib/app");
+		expect(offenders).toEqual([]);
+	});
+});
+
+/**
+ * K-53 P1-3: kontrol form memakai kelas bersama `lib/shared/ui/form/control.ts`,
+ * bukan kelas panjang `min-h-11 w-full rounded-md border border-slate-300 …` yang
+ * dulu disalin di puluhan tempat.
+ */
+describe("kelas kontrol form bersama (K-53 P1-3)", () => {
+	test("tidak ada kelas kontrol panjang yang disalin di rute/lib nyata", () => {
+		const offenders: string[] = [];
+		const walk = (dir: string) => {
+			for (const entry of readdirSync(join(SRC, dir), {
+				withFileTypes: true,
+			})) {
+				const path = `${dir}/${entry.name}`;
+				if (entry.isDirectory()) {
+					if (path === "routes/api") continue;
+					walk(path);
+				} else if (
+					entry.name.endsWith(".svelte") &&
+					!entry.name.endsWith(".test.ts")
+				) {
+					const source = readFileSync(join(SRC, path), "utf8");
+					if (
+						/class="[^"]*min-h-11 w-full rounded-md border border-slate-300/.test(
+							source,
+						)
+					) {
+						offenders.push(path);
+					}
+				}
+			}
+		};
+		walk("routes");
+		walk("lib/app");
+		expect(offenders).toEqual([]);
+	});
+
+	test("format tanggal/angka memakai lib/shared/core/format", () => {
+		const offenders: string[] = [];
+		const walk = (dir: string) => {
+			for (const entry of readdirSync(join(SRC, dir), {
+				withFileTypes: true,
+			})) {
+				const path = `${dir}/${entry.name}`;
+				if (entry.isDirectory()) {
+					if (path === "routes/api") continue;
+					walk(path);
+				} else if (
+					(entry.name.endsWith(".svelte") || entry.name.endsWith(".ts")) &&
+					!entry.name.endsWith(".test.ts") &&
+					path !== "lib/shared/core/format.ts" &&
+					path !== "lib/shared/ui/form/MoneyInput.svelte"
+				) {
+					const source = readFileSync(join(SRC, path), "utf8");
+					if (
+						/toLocale(?:Date|Time)?String?\(\s*"id-ID"|new Intl\.(NumberFormat|DateTimeFormat)\(\s*"id-ID"/.test(
+							source,
+						)
+					) {
+						offenders.push(path);
+					}
+				}
+			}
+		};
+		walk("routes");
+		walk("lib/app");
+		walk("lib/shared");
+		// Format rupiah di dalam MoneyInput memakai Intl untuk input uang (bukan tanggal);
+		// berkas itu dikecualikan di atas.
+		expect(offenders).toEqual([]);
 	});
 });

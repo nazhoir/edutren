@@ -1,73 +1,84 @@
 <script lang="ts">
-	// Daftar portal untuk data milik sendiri/anak (nilai, ibadah, KHS, ujian, slip gaji).
-	// Endpoint `/api/v1/portal/*` sudah membatasi baris berdasarkan token, bukan parameter.
-	import Icon from "../demo/ui/Icon.svelte";
-	import EmptyState from "../demo/ui/EmptyState.svelte";
-	import PageHeader from "../demo/ui/PageHeader.svelte";
-	import { ErrorState, LoadingState } from "@edutren/ui";
+// Daftar portal untuk data milik sendiri/anak (nilai, ibadah, KHS, ujian, slip gaji).
+// Endpoint `/api/v1/portal/*` sudah membatasi baris berdasarkan token, bukan parameter.
 
-	let {
-		endpoint,
-		title,
-		description,
-		home,
-	}: { endpoint: string; title: string; description?: string; home: string } = $props();
+import { EdutrenApiError } from "@edutren/api-client";
+import { ErrorState, LoadingState } from "@edutren/ui";
+import { session } from "#lib";
+import { rupiah } from "../shared/core/format";
+import { EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { signalApiError } from "./moduleSignals";
 
-	type Row = Record<string, unknown>;
+let {
+	endpoint,
+	title,
+	description,
+	home,
+}: { endpoint: string; title: string; description?: string; home: string } =
+	$props();
 
-	let rows = $state<Row[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let search = $state("");
+type Row = Record<string, unknown>;
 
-	const SKIP = new Set(["id", "scope_type", "scope_id", "created_at", "updated_at"]);
-	const cols = $derived(
-		rows[0] ? Object.keys(rows[0]).filter((k) => !SKIP.has(k)).slice(0, 6) : [],
+let rows = $state<Row[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+let search = $state("");
+
+const SKIP = new Set([
+	"id",
+	"scope_type",
+	"scope_id",
+	"created_at",
+	"updated_at",
+]);
+const cols = $derived(
+	rows[0]
+		? Object.keys(rows[0])
+				.filter((k) => !SKIP.has(k))
+				.slice(0, 6)
+		: [],
+);
+const filtered = $derived.by(() => {
+	const q = search.trim().toLowerCase();
+	if (!q) return rows;
+	return rows.filter((row) =>
+		Object.values(row).some(
+			(val) => val != null && String(val).toLowerCase().includes(q),
+		),
 	);
-	const filtered = $derived.by(() => {
-		const q = search.trim().toLowerCase();
-		if (!q) return rows;
-		return rows.filter((row) =>
-			Object.values(row).some((val) => val != null && String(val).toLowerCase().includes(q)),
-		);
-	});
+});
 
-	function humanize(key: string): string {
-		return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+function humanize(key: string): string {
+	return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Uang tersimpan dalam sen (`*_minor`); tampilkan rupiah utuh. */
+function display(key: string, val: unknown): string {
+	if (typeof val === "number" && key.endsWith("_minor")) {
+		return rupiah(val);
 	}
+	return String(val);
+}
 
-	/** Uang tersimpan dalam sen (`*_minor`); tampilkan rupiah utuh. */
-	function display(key: string, val: unknown): string {
-		if (typeof val === "number" && key.endsWith("_minor")) {
-			return new Intl.NumberFormat("id-ID", {
-				style: "currency",
-				currency: "IDR",
-				maximumFractionDigits: 0,
-			}).format(val / 100);
-		}
-		return String(val);
+async function load() {
+	loading = true;
+	error = null;
+	try {
+		const body = await session.client.apiList<{ data?: Row[] }>(endpoint);
+		rows = Array.isArray(body.data) ? body.data : [];
+	} catch (e) {
+		rows = [];
+		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
+		error = e instanceof Error ? e.message : "Gagal memuat data.";
+	} finally {
+		loading = false;
 	}
+}
 
-	async function load() {
-		loading = true;
-		error = null;
-		try {
-			const res = await fetch(endpoint, { headers: { accept: "application/json" } });
-			if (!res.ok) throw new Error(`Permintaan gagal (${res.status}).`);
-			const body = (await res.json()) as { data?: Row[] };
-			rows = Array.isArray(body.data) ? body.data : [];
-		} catch (e) {
-			rows = [];
-			error = e instanceof Error ? e.message : "Gagal memuat data.";
-		} finally {
-			loading = false;
-		}
-	}
-
-	$effect(() => {
-		void endpoint;
-		void load();
-	});
+$effect(() => {
+	void endpoint;
+	void load();
+});
 </script>
 
 <svelte:head>

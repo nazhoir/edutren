@@ -1,184 +1,213 @@
 <script lang="ts">
-	// Kartu Berkas Pribadi per orang (NIK): Foto, KTP, Kartu Keluarga, Akta Kelahiran, Ijazah.
-	// Terhubung langsung ke `/api/v1/persons/{personId}/documents`.
-	import { onMount } from "svelte";
-	import Banner from "../demo/ui/Banner.svelte";
-	import Button from "../demo/ui/Button.svelte";
-	import Dialog from "../demo/ui/Dialog.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import StatusBadge from "../demo/ui/StatusBadge.svelte";
+// Kartu Berkas Pribadi per orang (NIK): Foto, KTP, Kartu Keluarga, Akta Kelahiran, Ijazah.
+// Terhubung langsung ke `/api/v1/persons/{personId}/documents`.
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { dateId } from "../shared/core/format";
+import { Banner, Button, Dialog, Icon, StatusBadge } from "../shared/ui/index";
 
-	export interface PersonDocumentDto {
-		id: string;
-		person_id: string;
-		kind: string;
-		file_key: string;
-		file_name: string;
-		mime_type: string;
-		size_bytes: number;
-		status: string;
-		verified_by: string | null;
-		verified_at: string | null;
-		note: string | null;
-		created_at: string;
+export interface PersonDocumentDto {
+	id: string;
+	person_id: string;
+	kind: string;
+	file_key: string;
+	file_name: string;
+	mime_type: string;
+	size_bytes: number;
+	status: string;
+	verified_by: string | null;
+	verified_at: string | null;
+	note: string | null;
+	created_at: string;
+}
+
+interface Props {
+	personId: string;
+	canVerify?: boolean;
+	onPhotoChange?: (dataUrl: string | null) => void;
+}
+
+const { personId, canVerify = false, onPhotoChange }: Props = $props();
+
+const SLOTS: { kind: string; label: string; hint: string; accept: string }[] = [
+	{
+		kind: "PHOTO",
+		label: "Foto pengguna",
+		hint: "JPG/PNG maks. 1 MB · menjadi foto profil",
+		accept: "image/*",
+	},
+	{
+		kind: "KTP",
+		label: "KTP",
+		hint: "JPG/PNG/PDF maks. 1,5 MB · disimpan privat",
+		accept: "image/jpeg,image/png,image/webp,application/pdf",
+	},
+	{
+		kind: "KK",
+		label: "Kartu Keluarga",
+		hint: "JPG/PNG/PDF maks. 1,5 MB · disimpan privat",
+		accept: "image/jpeg,image/png,image/webp,application/pdf",
+	},
+	{
+		kind: "AKTA_LAHIR",
+		label: "Akta Kelahiran",
+		hint: "JPG/PNG/PDF maks. 1,5 MB · disimpan privat",
+		accept: "image/jpeg,image/png,image/webp,application/pdf",
+	},
+	{
+		kind: "IJAZAH",
+		label: "Ijazah terakhir",
+		hint: "JPG/PNG/PDF maks. 1,5 MB · disimpan privat",
+		accept: "image/jpeg,image/png,image/webp,application/pdf",
+	},
+];
+
+let docs = $state<PersonDocumentDto[]>([]);
+let loading = $state(true);
+let busyKind = $state<string | null>(null);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
+let previewDoc = $state<PersonDocumentDto | null>(null);
+let rejectDoc = $state<PersonDocumentDto | null>(null);
+let rejectNote = $state("");
+
+function docOf(kind: string): PersonDocumentDto | undefined {
+	const found = docs.find((d) => d.kind === kind);
+	return found ? { ...found } : undefined;
+}
+
+function formatSize(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function load() {
+	if (!personId) return;
+	loading = true;
+	error = null;
+	try {
+		docs = await session.client.personDocuments(personId);
+		const photo = docs.find((d) => d.kind === "PHOTO");
+		onPhotoChange?.(
+			photo?.file_key.startsWith("data:image/") ? photo.file_key : null,
+		);
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat berkas pribadi.";
+	} finally {
+		loading = false;
 	}
+}
 
-	interface Props {
-		personId: string;
-		canVerify?: boolean;
-		onPhotoChange?: (dataUrl: string | null) => void;
+function readDataUrl(file: File): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result ?? ""));
+		reader.onerror = () => reject(new Error("Gagal membaca berkas."));
+		reader.readAsDataURL(file);
+	});
+}
+
+async function openPrivateFile(doc: PersonDocumentDto) {
+	const fileId = doc.file_key.slice("file:".length);
+	error = null;
+	try {
+		const link = await session.client.privateFileLink(fileId);
+		window.open(link.url, "_blank", "noopener");
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal membuat tautan unduh.";
 	}
+}
 
-	const { personId, canVerify = false, onPhotoChange }: Props = $props();
-
-	const SLOTS: { kind: string; label: string; hint: string; accept: string }[] = [
-		{ kind: "PHOTO", label: "Foto pengguna", hint: "JPG/PNG maks. 1 MB · menjadi foto profil", accept: "image/*" },
-		{ kind: "KTP", label: "KTP", hint: "JPG/PNG/PDF maks. 1,5 MB", accept: "image/*,application/pdf" },
-		{ kind: "KK", label: "Kartu Keluarga", hint: "JPG/PNG/PDF maks. 1,5 MB", accept: "image/*,application/pdf" },
-		{ kind: "AKTA_LAHIR", label: "Akta Kelahiran", hint: "JPG/PNG/PDF maks. 1,5 MB", accept: "image/*,application/pdf" },
-		{ kind: "IJAZAH", label: "Ijazah terakhir", hint: "JPG/PNG/PDF maks. 1,5 MB", accept: "image/*,application/pdf" },
-	];
-
-	let docs = $state<PersonDocumentDto[]>([]);
-	let loading = $state(true);
-	let busyKind = $state<string | null>(null);
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
-	let previewDoc = $state<PersonDocumentDto | null>(null);
-	let rejectDoc = $state<PersonDocumentDto | null>(null);
-	let rejectNote = $state("");
-
-	function docOf(kind: string): PersonDocumentDto | undefined {
-		const found = docs.find((d) => d.kind === kind);
-		return found ? { ...found } : undefined;
+async function handleFileSelect(kind: string, event: Event) {
+	const input = event.currentTarget as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (!file) return;
+	if (file.size > 1_500_000) {
+		error = "Ukuran berkas melebihi batas 1,5 MB.";
+		return;
 	}
-
-	function formatSize(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-	}
-
-	async function load() {
-		if (!personId) return;
-		loading = true;
-		error = null;
-		try {
-			const res = await fetch(`/api/v1/persons/${encodeURIComponent(personId)}/documents`, {
-				credentials: "same-origin",
+	busyKind = kind;
+	error = null;
+	notice = null;
+	try {
+		const dataUrl = await readDataUrl(file);
+		const mimeType = file.type || "application/octet-stream";
+		// F1.06: dokumen identitas disimpan sebagai berkas privat; hanya foto
+		// profil yang tetap tersimpan sebagai data URL.
+		let fileKey = dataUrl;
+		if (kind !== "PHOTO") {
+			const stored = await session.client.uploadPrivateFile({
+				purpose: "PERSON_DOCUMENT",
+				file_name: file.name,
+				mime_type: mimeType,
+				content_base64: dataUrl,
 			});
-			const json = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal memuat berkas pribadi.");
-			docs = json.data ?? [];
-			const photo = docs.find((d) => d.kind === "PHOTO");
-			onPhotoChange?.(photo?.file_key.startsWith("data:image/") ? photo.file_key : null);
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat berkas pribadi.";
-		} finally {
-			loading = false;
+			fileKey = `file:${stored.id}`;
 		}
-	}
-
-	function readDataUrl(file: File): Promise<string> {
-		return new Promise((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(String(reader.result ?? ""));
-			reader.onerror = () => reject(new Error("Gagal membaca berkas."));
-			reader.readAsDataURL(file);
+		await session.client.uploadPersonDocument(personId, {
+			kind,
+			file_key: fileKey,
+			file_name: file.name,
+			mime_type: mimeType,
+			size_bytes: file.size,
 		});
+		notice = "Berkas berhasil diunggah dan menunggu verifikasi.";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal mengunggah berkas.";
+	} finally {
+		busyKind = null;
 	}
+}
 
-	async function handleFileSelect(kind: string, event: Event) {
-		const input = event.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
-		input.value = "";
-		if (!file) return;
-		if (file.size > 1_500_000) {
-			error = "Ukuran berkas melebihi batas 1,5 MB.";
-			return;
-		}
-		busyKind = kind;
-		error = null;
-		notice = null;
-		try {
-			const dataUrl = await readDataUrl(file);
-			const res = await fetch(`/api/v1/persons/${encodeURIComponent(personId)}/documents`, {
-				method: "POST",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					kind,
-					file_key: dataUrl,
-					file_name: file.name,
-					mime_type: file.type || "application/octet-stream",
-					size_bytes: file.size,
-				}),
-			});
-			const json = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal mengunggah berkas.");
-			notice = "Berkas berhasil diunggah dan menunggu verifikasi.";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal mengunggah berkas.";
-		} finally {
-			busyKind = null;
-		}
+async function verify(
+	doc: PersonDocumentDto,
+	status: "VERIFIED" | "REJECTED",
+	note?: string,
+) {
+	busyKind = doc.kind;
+	error = null;
+	notice = null;
+	try {
+		await session.client.verifyPersonDocument(personId, doc.id, {
+			status,
+			note: note?.trim() || null,
+		});
+		notice = status === "VERIFIED" ? "Berkas diverifikasi." : "Berkas ditolak.";
+		rejectDoc = null;
+		rejectNote = "";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memverifikasi berkas.";
+	} finally {
+		busyKind = null;
 	}
+}
 
-	async function verify(doc: PersonDocumentDto, status: "VERIFIED" | "REJECTED", note?: string) {
-		busyKind = doc.kind;
-		error = null;
-		notice = null;
-		try {
-			const res = await fetch(
-				`/api/v1/persons/${encodeURIComponent(personId)}/documents/${encodeURIComponent(doc.id)}/verify`,
-				{
-					method: "PATCH",
-					credentials: "same-origin",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ status, note: note?.trim() || null }),
-				},
-			);
-			const json = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal memverifikasi berkas.");
-			notice = status === "VERIFIED" ? "Berkas diverifikasi." : "Berkas ditolak.";
-			rejectDoc = null;
-			rejectNote = "";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memverifikasi berkas.";
-		} finally {
-			busyKind = null;
-		}
+async function remove(doc: PersonDocumentDto) {
+	busyKind = doc.kind;
+	error = null;
+	notice = null;
+	try {
+		await session.client.deletePersonDocument(personId, doc.id);
+		notice = "Berkas dihapus.";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menghapus berkas.";
+	} finally {
+		busyKind = null;
 	}
+}
 
-	async function remove(doc: PersonDocumentDto) {
-		busyKind = doc.kind;
-		error = null;
-		notice = null;
-		try {
-			const res = await fetch(
-				`/api/v1/persons/${encodeURIComponent(personId)}/documents/${encodeURIComponent(doc.id)}`,
-				{ method: "DELETE", credentials: "same-origin" },
-			);
-			const json = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal menghapus berkas.");
-			notice = "Berkas dihapus.";
-			await load();
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menghapus berkas.";
-		} finally {
-			busyKind = null;
-		}
-	}
+$effect(() => {
+	if (personId) void load();
+});
 
-	$effect(() => {
-		if (personId) void load();
-	});
-
-	onMount(() => {
-		if (personId) void load();
-	});
+onMount(() => {
+	if (personId) void load();
+});
 </script>
 
 <section class="rounded-lg border border-slate-200 bg-white p-4">
@@ -221,7 +250,7 @@
 								<p class="truncate text-xs text-slate-600">
 									{doc.file_name} · {formatSize(doc.size_bytes)}
 									{#if doc.verified_at}
-										· {doc.status === "REJECTED" ? "Ditolak" : "Diverifikasi"} {new Date(doc.verified_at).toLocaleDateString("id-ID")}
+										· {doc.status === "REJECTED" ? "Ditolak" : "Diverifikasi"} {dateId(doc.verified_at)}
 									{/if}
 								</p>
 								{#if doc.note}
@@ -272,6 +301,13 @@
 					<a href={previewDoc.file_key} download={previewDoc.file_name} class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-teal-800 hover:underline">
 						<Icon name="download" size={15} /> Unduh berkas
 					</a>
+				{/if}
+				{#if previewDoc.file_key.startsWith("file:")}
+					{@const doc = previewDoc}
+					<div class="mt-3">
+						<Button size="sm" icon="download" onclick={() => void openPrivateFile(doc)}>Unduh berkas</Button>
+					</div>
+					<p class="mt-2 text-xs text-slate-500">Tautan unduh berlaku 10 menit dan tercatat di log audit.</p>
 				{/if}
 			</div>
 		{/if}

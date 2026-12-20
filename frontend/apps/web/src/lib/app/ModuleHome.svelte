@@ -1,37 +1,53 @@
 <script lang="ts">
-	// Beranda modul: ringkasan modul + kartu setiap layar, dikelompokkan sesuai submenu.
-	import { moduleByCode } from "../demo/modules/registry";
-	import type { ViewConfig } from "../demo/modules/types";
-	import Button from "../demo/ui/Button.svelte";
-	import EmptyState from "../demo/ui/EmptyState.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import PageHeader from "../demo/ui/PageHeader.svelte";
-	import { readEndpointForTable } from "./adapter";
-	import { routeAllows } from "./capabilities";
-	import { liveViewLabel } from "./liveNav";
-	import { session } from "#lib";
+// Beranda modul: ringkasan modul + kartu setiap layar, dikelompokkan sesuai submenu.
 
-	let { code }: { code: string } = $props();
+import { session } from "#lib";
+import type { ViewConfig } from "../shared/modules/index";
+import { moduleByCode } from "../shared/modules/index";
+import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { readEndpointForTable } from "./adapter";
+import { routeAllows, tableModule } from "./capabilities";
+import { liveViewLabel, viewAllowedInContext } from "./liveNav";
+import ServerModuleView from "./ServerModuleView.svelte";
+import { viewHref } from "./viewSlugs";
 
-	const mod = $derived(moduleByCode(code));
-	const category = $derived(session.activeContext?.institution_category ?? null);
-	const views = $derived((mod?.views ?? []).filter((v) => !v.hidden));
-	/**
-	 * Layar punya endpoint daftar nyata? Rute langsung modul atau jalur generik
-	 * `/api/v1/rows` sama-sama sah; keduanya dideteksi dari peta rute backend.
-	 */
-	function available(view: ViewConfig): boolean {
-		const base = readEndpointForTable(view.table, view.module ?? code);
-		return Boolean(base && routeAllows(base, "get"));
+let { code }: { code: string } = $props();
+
+const mod = $derived(moduleByCode(code));
+const category = $derived(session.activeContext?.institution_category ?? null);
+const scopeType = $derived(session.activeContext?.scope_type ?? null);
+/**
+ * Layar disembunyikan bila tabelnya milik modul lain yang belum dipasang: menu
+ * tidak boleh menawarkan halaman yang API-nya pasti menjawab 403.
+ */
+const ownedByActiveModule = (view: ViewConfig): boolean => {
+	const owner = tableModule(view.table);
+	return !owner || session.enabledModules.includes(owner);
+};
+const views = $derived(
+	(mod?.views ?? []).filter(
+		(v) =>
+			!v.hidden &&
+			ownedByActiveModule(v) &&
+			viewAllowedInContext(v, category, scopeType),
+	),
+);
+/**
+ * Layar punya endpoint daftar nyata? Rute langsung modul atau jalur generik
+ * `/api/v1/rows` sama-sama sah; keduanya dideteksi dari peta rute backend.
+ */
+function available(view: ViewConfig): boolean {
+	const base = readEndpointForTable(view.table, view.module ?? code);
+	return Boolean(base && routeAllows(base, "get"));
+}
+const groups = $derived.by(() => {
+	const map = new Map<string, ViewConfig[]>();
+	for (const view of views) {
+		const key = view.group ?? "Layar modul";
+		map.set(key, [...(map.get(key) ?? []), view]);
 	}
-	const groups = $derived.by(() => {
-		const map = new Map<string, ViewConfig[]>();
-		for (const view of views) {
-			const key = view.group ?? "Layar modul";
-			map.set(key, [...(map.get(key) ?? []), view]);
-		}
-		return [...map.entries()];
-	});
+	return [...map.entries()];
+});
 </script>
 
 <svelte:head>
@@ -39,7 +55,8 @@
 </svelte:head>
 
 {#if !mod}
-	<EmptyState title="Modul tidak ditemukan" description={`Kode modul '${code}' belum terdaftar.`} />
+	<!-- Modul tanpa konfigurasi layar lokal (paket): menu dan halaman dari manifest. -->
+	<ServerModuleView {code} />
 {:else}
 	<PageHeader
 		title={mod.label}
@@ -67,7 +84,7 @@
 				<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 					{#each items as view (view.key)}
 						<a
-							href={`/modules/${code}/${view.key}`}
+							href={viewHref(code, view.key)}
 							class="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-teal-300"
 						>
 							<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-800">

@@ -1,245 +1,354 @@
 <script lang="ts">
-	// Katalog modul aplikasi nyata — selaras penuh dengan `/demo/admin/catalog` (`lib/demo/pages/admin/ModuleCatalog.svelte`).
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import {
-		type AppCatalogItem,
-		type ModuleBundle,
-		type ModuleGroup,
-		type ModuleOperation,
-		type ModuleOperationPreview,
-		EdutrenApiError,
-	} from "@edutren/api-client";
-	import { moduleAllowedInContext } from "../../lib/app/liveNav";
-	import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
-	import { dependents, MODULES, moduleByCode, prerequisites, type RegisteredModule } from "../../lib/demo/modules/registry";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Dialog from "../../lib/demo/ui/Dialog.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import StatusBadge from "../../lib/demo/ui/StatusBadge.svelte";
-	import Tabs from "../../lib/demo/ui/Tabs.svelte";
-	import { session } from "#lib";
+import {
+	type AppCatalogItem,
+	EdutrenApiError,
+	type ModuleBundle,
+	type ModuleGroup,
+	type ModuleOperation,
+	type ModuleOperationPreview,
+} from "@edutren/api-client";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
+import { moduleAllowedInContext } from "../../lib/app/liveNav";
+// Katalog modul aplikasi nyata.
+import { gotoLogin } from "../../lib/app/navigation";
+import SetupSteps from "../../lib/app/SetupSteps.svelte";
+import { dateTimeShortId } from "../../lib/shared/core/format";
+import { auditActionLabel, enumLabel } from "../../lib/shared/core/labels";
+import {
+	dependents,
+	MODULES,
+	moduleByCode,
+	prerequisites,
+	type RegisteredModule,
+} from "../../lib/shared/modules/registry";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Dialog from "../../lib/shared/ui/Dialog.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import { searchClass } from "../../lib/shared/ui/form/control";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import StatusBadge from "../../lib/shared/ui/StatusBadge.svelte";
+import Tabs from "../../lib/shared/ui/Tabs.svelte";
 
-	let catalog = $state<AppCatalogItem[]>([]);
-	let loading = $state(true);
-	let errorMessage = $state<string | null>(null);
-	let actionNotice = $state<string | null>(null);
-	let tab = $state("all");
-	let q = $state("");
-	let busyCode = $state<string | null>(null);
-	let confirmItem = $state<{ mod: RegisteredModule; enable: boolean; extra: string[] } | null>(null);
-	let restartNeeded = $state(false);
-	let restartBusy = $state(false);
-	let binaryErrors = $state<string[]>([]);
-	let bundle = $state<ModuleBundle | null>(null);
-	let bundleBusy = $state(false);
-	let capabilities = $state<string[]>([]);
-	let capabilitiesBusy = $state(false);
-	// T-216/T-213: grup modul, pratinjau, dan riwayat operasi.
-	let groups = $state<ModuleGroup[]>([]);
-	let operations = $state<ModuleOperation[]>([]);
-	let groupBusy = $state<string | null>(null);
-	let preview = $state<ModuleOperationPreview | null>(null);
-	let previewBusy = $state(false);
+let catalog = $state<AppCatalogItem[]>([]);
+let loading = $state(true);
+let errorMessage = $state<string | null>(null);
+let actionNotice = $state<string | null>(null);
+let tab = $state("all");
+let q = $state("");
+let busyCode = $state<string | null>(null);
+let uninstallItem = $state<{ code: string; label: string } | null>(null);
+let confirmItem = $state<{
+	mod: RegisteredModule;
+	enable: boolean;
+	extra: string[];
+} | null>(null);
+let restartNeeded = $state(false);
+let restartBusy = $state(false);
+let binaryErrors = $state<string[]>([]);
+let bundle = $state<ModuleBundle | null>(null);
+let bundleBusy = $state(false);
+let capabilities = $state<string[]>([]);
+let capabilitiesBusy = $state(false);
+// Grup modul, pratinjau, dan riwayat operasi.
+let groups = $state<ModuleGroup[]>([]);
+let operations = $state<ModuleOperation[]>([]);
+let groupBusy = $state<string | null>(null);
+let preview = $state<ModuleOperationPreview | null>(null);
+let previewBusy = $state(false);
 
-	const setupMode = $derived(page.url.searchParams.get("setup") === "1");
-	const institutionId = $derived(session.activeContext?.institution_id ?? null);
-	const canEditCapabilities = $derived(
-		session.activeContext?.scope_type === "INSTITUTION" &&
-			(session.isSuperadmin || Boolean(session.activeContext?.role_code?.includes("ADMIN"))),
-	);
-	const enabledSet = $derived(new Set(catalog.length ? catalog.filter((c) => c.is_enabled).map((c) => c.code) : session.enabledModules));
-	const catalogByCode = $derived(new Map(catalog.map((item) => [item.code, item])));
+const setupMode = $derived(page.url.searchParams.get("setup") === "1");
+const institutionId = $derived(session.activeContext?.institution_id ?? null);
+const canEditCapabilities = $derived(
+	session.activeContext?.scope_type === "INSTITUTION" &&
+		(session.isSuperadmin ||
+			Boolean(session.activeContext?.role_code?.includes("ADMIN"))),
+);
+const enabledSet = $derived(
+	new Set(
+		catalog.length
+			? catalog.filter((c) => c.is_enabled).map((c) => c.code)
+			: session.enabledModules,
+	),
+);
+const catalogByCode = $derived(
+	new Map(catalog.map((item) => [item.code, item])),
+);
 
-	const visibleModules = $derived.by(() => {
-		const term = q.trim().toLowerCase();
-		return MODULES.filter((m) => {
-			// T-281: katalog server sudah menyaring modul yang tidak berlaku untuk
-			// kategori/jenis/kapabilitas lembaga ini.
-			if (catalog.length && !catalogByCode.has(m.code)) return false;
-			const on = enabledSet.has(m.code);
-			if (tab === "on" && !on) return false;
-			if (tab === "off" && on) return false;
-			if (!term) return true;
-			return `${m.label} ${m.description} ${m.code} ${m.categoryLabel}`.toLowerCase().includes(term);
+// Modul katalog server yang tidak dikenal registri layar lokal (paket `.pmod`):
+// tetap tampil dan dapat dipasang; menu/halamannya dibaca dari manifest.
+const packageModules = $derived(
+	catalog
+		.filter((item) => item.kind !== "platform" && !moduleByCode(item.code))
+		.map(
+			(item): RegisteredModule => ({
+				code: item.code,
+				label: item.name,
+				icon: "box",
+				description: item.summary,
+				views: [],
+				meta: {
+					code: item.code,
+					name: item.name,
+					summary: item.summary,
+					category: item.category,
+					categoryRank: 99,
+					tier: item.tier,
+					dependsOn: item.depends_on,
+					roles: [],
+					prefixes: [],
+					routeCount: 0,
+					tables: [],
+				},
+				categoryLabel: "Modul tambahan",
+			}),
+		),
+);
+const isPackage = (code: string) => !moduleByCode(code);
+// Prasyarat: registri lokal untuk modul bawaan, katalog server untuk paket.
+const prerequisitesOf = (m: RegisteredModule) =>
+	isPackage(m.code) ? m.meta.dependsOn : prerequisites(m.code);
+
+const visibleModules = $derived.by(() => {
+	const term = q.trim().toLowerCase();
+	return [...MODULES, ...packageModules].filter((m) => {
+		// Katalog server sudah menyaring modul yang tidak berlaku untuk
+		// kategori/jenis/kapabilitas lembaga ini.
+		if (catalog.length && !catalogByCode.has(m.code)) return false;
+		const on = enabledSet.has(m.code);
+		if (tab === "on" && !on) return false;
+		if (tab === "off" && on) return false;
+		if (!term) return true;
+		return `${m.label} ${m.description} ${m.code} ${m.categoryLabel}`
+			.toLowerCase()
+			.includes(term);
+	});
+});
+
+function grouped(list: RegisteredModule[]) {
+	const out: { title: string; items: RegisteredModule[] }[] = [];
+	for (const m of list) {
+		const title = `${m.meta.tier === "core" ? "Modul inti" : "Plugin"} · ${m.categoryLabel}`;
+		let g = out.find((x) => x.title === title);
+		if (!g) {
+			g = { title, items: [] };
+			out.push(g);
+		}
+		g.items.push(m);
+	}
+	return out;
+}
+
+async function loadCatalog() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
+	}
+	loading = true;
+	errorMessage = null;
+	try {
+		[catalog, bundle] = await Promise.all([
+			session.client.listApps(),
+			session.client.getModuleBundle().catch(() => null),
+		]);
+		[groups, operations] = await Promise.all([
+			session.client.listModuleGroups().catch(() => []),
+			session.client.listModuleOperations().catch(() => []),
+		]);
+		if (institutionId) {
+			capabilities = await session.client
+				.getInstitutionCapabilities(institutionId)
+				.then((res) => res.capabilities)
+				.catch(() => []);
+		}
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal memuat katalog modul.";
+	} finally {
+		loading = false;
+	}
+}
+
+function askToggle(m: RegisteredModule) {
+	const enable = !enabledSet.has(m.code);
+	const extra = enable
+		? prerequisitesOf(m).filter((d) => !enabledSet.has(d))
+		: dependents(m.code).filter((d) => enabledSet.has(d));
+	confirmItem = { mod: m, enable, extra };
+}
+
+/** Copot modul yang tidak berdata (F2.01). Modul berdata ditolak server. */
+async function applyUninstall() {
+	if (!uninstallItem) return;
+	const mod = uninstallItem;
+	busyCode = mod.code;
+	errorMessage = null;
+	actionNotice = null;
+	try {
+		await session.client.uninstallApp(mod.code);
+		actionNotice = `${mod.label} dicopot dari ruang kerja ini.`;
+		uninstallItem = null;
+		await loadCatalog();
+		await session.hydrate();
+	} catch (err) {
+		uninstallItem = null;
+		errorMessage =
+			err instanceof EdutrenApiError ? err.message : "Gagal mencopot modul.";
+	} finally {
+		busyCode = null;
+	}
+}
+
+async function applyToggle() {
+	if (!confirmItem) return;
+	const { mod, enable } = confirmItem;
+	busyCode = mod.code;
+	errorMessage = null;
+	actionNotice = null;
+	try {
+		if (enable) {
+			const res = await session.client.installApp(mod.code);
+			actionNotice = `${mod.label} dipasang (${res.installed_modules.join(", ")}).`;
+			binaryErrors = res.binary_errors ?? [];
+			restartNeeded = res.restart_required;
+		} else {
+			await session.client.disableApp(mod.code);
+			actionNotice = `${mod.label} dinonaktifkan; data tetap tersimpan.`;
+		}
+		confirmItem = null;
+		await loadCatalog();
+		await session.hydrate();
+	} catch (err) {
+		confirmItem = null;
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal memperbarui status modul.";
+	} finally {
+		busyCode = null;
+	}
+}
+
+// Kapabilitas lembaga menentukan modul yang ditawarkan.
+async function saveCapabilities() {
+	if (!institutionId) return;
+	capabilitiesBusy = true;
+	errorMessage = null;
+	actionNotice = null;
+	try {
+		const res = await session.client.updateInstitutionCapabilities(
+			institutionId,
+			capabilities,
+		);
+		capabilities = res.capabilities;
+		actionNotice = "Kapabilitas lembaga diperbarui; katalog disaring ulang.";
+		await loadCatalog();
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal menyimpan kapabilitas lembaga.";
+	} finally {
+		capabilitiesBusy = false;
+	}
+}
+
+// Pasang seluruh paket kategori lembaga sekaligus.
+async function installSuggestedBundle() {
+	bundleBusy = true;
+	errorMessage = null;
+	actionNotice = null;
+	try {
+		const res = await session.client.installModuleBundle();
+		actionNotice = `Paket ${bundle?.label ?? res.bundle}: ${res.installed_modules.length} modul terpasang${
+			res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
+		}.`;
+		await loadCatalog();
+		await session.hydrate();
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal memasang paket modul.";
+	} finally {
+		bundleBusy = false;
+	}
+}
+
+// Pratinjau (dry-run) sebelum memasang/mencopot grup.
+async function previewGroup(group: ModuleGroup, install: boolean) {
+	previewBusy = true;
+	errorMessage = null;
+	try {
+		preview = await session.client.previewModuleOperation({
+			action: install ? "INSTALL" : "DISABLE",
+			group: group.code,
 		});
-	});
-
-	function grouped(list: RegisteredModule[]) {
-		const out: { title: string; items: RegisteredModule[] }[] = [];
-		for (const m of list) {
-			const title = `${m.meta.tier === "core" ? "Modul inti" : "Plugin"} · ${m.categoryLabel}`;
-			let g = out.find((x) => x.title === title);
-			if (!g) {
-				g = { title, items: [] };
-				out.push(g);
-			}
-			g.items.push(m);
-		}
-		return out;
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal menyiapkan pratinjau.";
+	} finally {
+		previewBusy = false;
 	}
+}
 
-	async function loadCatalog() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		errorMessage = null;
-		try {
-			[catalog, bundle] = await Promise.all([
-				session.client.listApps(),
-				session.client.getModuleBundle().catch(() => null),
-			]);
-			[groups, operations] = await Promise.all([
-				session.client.listModuleGroups().catch(() => []),
-				session.client.listModuleOperations().catch(() => []),
-			]);
-			if (institutionId) {
-				capabilities = await session.client
-					.getInstitutionCapabilities(institutionId)
-					.then((res) => res.capabilities)
-					.catch(() => []);
-			}
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memuat katalog modul.";
-		} finally {
-			loading = false;
-		}
+// Pasang/copot seluruh anggota grup dalam satu operasi.
+async function applyGroup(group: ModuleGroup, install: boolean) {
+	groupBusy = group.code;
+	errorMessage = null;
+	actionNotice = null;
+	try {
+		const res = install
+			? await session.client.installModuleGroup(group.code)
+			: await session.client.disableModuleGroup(group.code);
+		actionNotice = install
+			? `Grup ${group.label}: ${res.installed_modules.length} modul terpasang.`
+			: `Grup ${group.label}: ${res.disabled_modules.length} modul dicopot${
+					res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
+				}.`;
+		preview = null;
+		await loadCatalog();
+		await session.hydrate();
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal memproses grup modul.";
+	} finally {
+		groupBusy = null;
 	}
+}
 
-	function askToggle(m: RegisteredModule) {
-		const enable = !enabledSet.has(m.code);
-		const extra = enable
-			? prerequisites(m.code).filter((d) => !enabledSet.has(d))
-			: dependents(m.code).filter((d) => enabledSet.has(d));
-		confirmItem = { mod: m, enable, extra };
+async function restartService() {
+	restartBusy = true;
+	errorMessage = null;
+	try {
+		await session.client.restartServer();
+		actionNotice =
+			"Layanan sedang dimulai ulang. Tunggu sekitar 5 detik lalu muat ulang halaman.";
+		restartNeeded = false;
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal memulai ulang layanan.";
+	} finally {
+		restartBusy = false;
 	}
+}
 
-	async function applyToggle() {
-		if (!confirmItem) return;
-		const { mod, enable } = confirmItem;
-		busyCode = mod.code;
-		errorMessage = null;
-		actionNotice = null;
-		try {
-			if (enable) {
-				const res = await session.client.installApp(mod.code);
-				actionNotice = `${mod.label} dipasang (${res.installed_modules.join(", ")}).`;
-				binaryErrors = res.binary_errors ?? [];
-				restartNeeded = res.restart_required;
-			} else {
-				await session.client.disableApp(mod.code);
-				actionNotice = `${mod.label} dinonaktifkan; data tetap tersimpan.`;
-			}
-			confirmItem = null;
-			await loadCatalog();
-			await session.hydrate();
-		} catch (err) {
-			confirmItem = null;
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memperbarui status modul.";
-		} finally {
-			busyCode = null;
-		}
-	}
-
-	// T-280: kapabilitas lembaga menentukan modul yang ditawarkan.
-	async function saveCapabilities() {
-		if (!institutionId) return;
-		capabilitiesBusy = true;
-		errorMessage = null;
-		actionNotice = null;
-		try {
-			const res = await session.client.updateInstitutionCapabilities(institutionId, capabilities);
-			capabilities = res.capabilities;
-			actionNotice = "Kapabilitas lembaga diperbarui; katalog disaring ulang.";
-			await loadCatalog();
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal menyimpan kapabilitas lembaga.";
-		} finally {
-			capabilitiesBusy = false;
-		}
-	}
-
-	// T-282: pasang seluruh paket kategori lembaga sekaligus.
-	async function installSuggestedBundle() {
-		bundleBusy = true;
-		errorMessage = null;
-		actionNotice = null;
-		try {
-			const res = await session.client.installModuleBundle();
-			actionNotice = `Paket ${bundle?.label ?? res.bundle}: ${res.installed_modules.length} modul terpasang${
-				res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
-			}.`;
-			await loadCatalog();
-			await session.hydrate();
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memasang paket modul.";
-		} finally {
-			bundleBusy = false;
-		}
-	}
-
-	// T-213: pratinjau (dry-run) sebelum memasang/mencopot grup.
-	async function previewGroup(group: ModuleGroup, install: boolean) {
-		previewBusy = true;
-		errorMessage = null;
-		try {
-			preview = await session.client.previewModuleOperation({
-				action: install ? "INSTALL" : "DISABLE",
-				group: group.code,
-			});
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal menyiapkan pratinjau.";
-		} finally {
-			previewBusy = false;
-		}
-	}
-
-	// T-216: pasang/copot seluruh anggota grup dalam satu operasi.
-	async function applyGroup(group: ModuleGroup, install: boolean) {
-		groupBusy = group.code;
-		errorMessage = null;
-		actionNotice = null;
-		try {
-			const res = install
-				? await session.client.installModuleGroup(group.code)
-				: await session.client.disableModuleGroup(group.code);
-			actionNotice = install
-				? `Grup ${group.label}: ${res.installed_modules.length} modul terpasang.`
-				: `Grup ${group.label}: ${res.disabled_modules.length} modul dicopot${
-						res.skipped.length ? `, ${res.skipped.length} dilewati` : ""
-					}.`;
-			preview = null;
-			await loadCatalog();
-			await session.hydrate();
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memproses grup modul.";
-		} finally {
-			groupBusy = null;
-		}
-	}
-
-	async function restartService() {		restartBusy = true;
-		errorMessage = null;
-		try {
-			await session.client.restartServer();
-			actionNotice = "Layanan sedang dimulai ulang. Tunggu sekitar 5 detik lalu muat ulang halaman.";
-			restartNeeded = false;
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal memulai ulang layanan.";
-		} finally {
-			restartBusy = false;
-		}
-	}
-
-	onMount(() => {
-		void loadCatalog();
-	});
+onMount(() => {
+	void loadCatalog();
+});
 </script>
 
 <svelte:head>
@@ -255,6 +364,7 @@
 
 {#if setupMode}
 	<div class="mb-4">
+		<SetupSteps current={3} skipHref="/domain?setup=1" skipLabel="Lewati tahap modul" />
 		<Banner tone="info" title="Ruang kerja siap. Pilih modul yang ingin diaktifkan.">
 			<p>Mulai dari modul inti (peserta didik, pegawai, akademik, tagihan, persetujuan) lalu tambahkan plugin sesuai kebutuhan lembaga.</p>
 			<div class="mt-2">
@@ -291,7 +401,20 @@
 {/if}
 
 {#if errorMessage}
-	<div class="mb-4"><Banner tone="danger" title="Terjadi kendala">{errorMessage}</Banner></div>
+	<div class="mb-4">
+		<Banner tone="danger" title="Terjadi kendala">
+			<p>{errorMessage}</p>
+			{#if catalog.length === 0}
+				<p class="mt-1 text-xs">
+					Daftar modul disembunyikan sampai katalog server berhasil dimuat, supaya tidak ada modul yang tampil
+					seolah tersedia padahal belum bisa dipasang.
+				</p>
+			{/if}
+			{#snippet actions()}
+				<Button size="sm" variant="secondary" icon="refresh" onclick={() => void loadCatalog()}>Coba lagi</Button>
+			{/snippet}
+		</Banner>
+	</div>
 {/if}
 
 {#if !session.activeContext && !loading}
@@ -301,7 +424,17 @@
 		description="Buat atau pilih Yayasan/Lembaga terlebih dahulu sebelum memasang modul."
 	>
 		{#snippet children()}
-			<Button variant="primary" href="/onboarding">Buka ruang kerja</Button>
+			<Button variant="primary" href="/setup/workspace">Buka ruang kerja</Button>
+		{/snippet}
+	</EmptyState>
+{:else if !loading && catalog.length === 0 && errorMessage}
+	<EmptyState
+		icon="alert"
+		title="Katalog modul gagal dimuat"
+		description={errorMessage}
+	>
+		{#snippet children()}
+			<Button variant="primary" icon="refresh" onclick={() => void loadCatalog()}>Coba lagi</Button>
 		{/snippet}
 	</EmptyState>
 {:else}
@@ -313,7 +446,7 @@
 				bind:value={q}
 				placeholder="Cari nama, kode, atau fungsi modul…"
 				aria-label="Cari modul"
-				class="min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm"
+			 class={searchClass}
 			/>
 		</div>
 	</div>
@@ -409,9 +542,9 @@
 			<ul class="mt-2 space-y-1 text-xs text-slate-600">
 				{#each operations.slice(0, 10) as operation (operation.id)}
 					<li>
-						<span class="font-mono">{operation.action}</span> · {operation.status}
+						<span class="font-medium">{auditActionLabel(operation.action)}</span> · {enumLabel(operation.status)}
 						{#if operation.module_id}· {operation.module_id}{/if}
-						· {new Date(operation.started_at).toLocaleString("id-ID")}
+						· {dateTimeShortId(operation.started_at)}
 						{#if operation.skipped.length}· dilewati: {operation.skipped.length}{/if}
 					</li>
 				{/each}
@@ -439,7 +572,7 @@
 			<ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{#each g.items as m (m.code)}
 					{@const on = enabledSet.has(m.code)}
-					{@const deps = prerequisites(m.code)}
+					{@const deps = prerequisitesOf(m)}
 					{@const here = moduleAllowedInContext(m, session.activeContext?.institution_category, session.activeContext?.scope_type)}
 					{@const fit = catalogByCode.get(m.code)?.fit}
 					<li class="flex flex-col rounded-lg border bg-white p-4 {on ? 'border-slate-200' : 'border-dashed border-slate-300'}">
@@ -450,7 +583,11 @@
 							<div class="min-w-0 flex-1">
 								<p class="font-semibold text-slate-900">{m.label}</p>
 								<p class="text-xs text-slate-500">
-									{m.meta.tier === "core" ? "Inti" : "Plugin"} · {m.views.filter((v) => !v.hidden).length} layar · {m.meta.routeCount} endpoint
+									{#if isPackage(m.code)}
+										Paket tambahan · menu dari manifest
+									{:else}
+										{m.meta.tier === "core" ? "Inti" : "Plugin"} · {m.views.filter((v) => !v.hidden).length} layar · {m.meta.routeCount} endpoint
+									{/if}
 								</p>
 							</div>
 							<div class="flex flex-col items-end gap-1">
@@ -493,6 +630,11 @@
 							>
 								{on ? "Nonaktifkan" : "Pasang"}
 							</Button>
+							{#if !on}
+								<Button size="sm" variant="danger" loading={busyCode === m.code} onclick={() => (uninstallItem = m)}>
+									Copot
+								</Button>
+							{/if}
 						</div>
 					</li>
 				{/each}
@@ -537,6 +679,21 @@
 		>
 			{confirmItem?.enable ? "Pasang" : "Nonaktifkan"}
 		</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	open={!!uninstallItem}
+	title={uninstallItem ? `Copot ${uninstallItem.label}?` : ""}
+	size="sm"
+	onClose={() => (uninstallItem = null)}
+>
+	<p class="text-sm text-slate-700">
+		Modul dicopot hanya bila belum punya data. Modul yang sudah berisi data tidak dapat dicopot; gunakan Nonaktifkan untuk menyembunyikannya, atau arsipkan lalu hapus permanen data modul terlebih dahulu.
+	</p>
+	{#snippet footer()}
+		<Button onclick={() => (uninstallItem = null)}>Batal</Button>
+		<Button variant="danger" loading={!!busyCode} onclick={() => void applyUninstall()}>Copot</Button>
 	{/snippet}
 </Dialog>
 

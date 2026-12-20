@@ -46,3 +46,64 @@ export function blockText(content: Record<string, unknown>): string {
 	}
 	return "";
 }
+
+/** Konteks Host untuk halaman publik (`GET /public/host-context`). */
+export interface HostSite {
+	workspace_name: string | null;
+	/** Modul aktif yang punya halaman publik pada ruang kerja Host. */
+	public_modules: string[];
+	/** Lembaga tujuan pendaftaran PPDB/PMB; null bila tidak dibuka. */
+	admission_institution_id: string | null;
+	brand: { display_name: string; primary_color: string } | null;
+}
+
+export const EMPTY_HOST_SITE: HostSite = {
+	workspace_name: null,
+	public_modules: [],
+	admission_institution_id: null,
+	brand: null,
+};
+
+export interface VerifyResult {
+	id: string;
+	title: string;
+	verdict: "SAH_DAN_TERSEGEL" | "DICABUT" | "BERKAS_TIDAK_COCOK";
+	status: string;
+	sha256_hex: string;
+	pdf_sha256: string | null;
+	signed_at: string;
+	signer_ip: string | null;
+	revoked_at: string | null;
+	uploaded_sha256?: string;
+	file_matches_seal?: boolean;
+}
+
+export interface RepositoryItem {
+	id: string;
+	item_type: string;
+	title: string;
+	authors: string;
+	abstract_text: string | null;
+	keywords: string | null;
+	created_at: string;
+}
+
+export interface PublicArticle {
+	id: string;
+	title: string;
+	abstract_text: string;
+	author_name: string;
+	volume: number | null;
+	number: number | null;
+	year: number | null;
+	published_on: string | null;
+}
+
+export interface PublicJournal {
+	id: string;
+	name: string;
+	issn: string | null;
+	eissn: string | null;
+	ojs_url: string | null;
+	articles: PublicArticle[];
+}

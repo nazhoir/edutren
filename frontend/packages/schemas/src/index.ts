@@ -55,9 +55,7 @@ export const createInstitutionSchema = z.object({
 	diniyah_type: z.enum(["PDF", "MDT", "SPM"]).optional(),
 	parent_institution_id: z.string().uuid("Pilih pondok pesantren induk.").optional(),
 	calendar: z.enum(["MASEHI", "HIJRI"]).optional(),
-	governance_mode: z.enum(["MANAGED", "AFFILIATED"]).optional(),
 	edutren_token: z.string().optional(),
-	yayasan_token: z.string().optional(),
 	capabilities: z.array(z.string()).optional(),
 });
 

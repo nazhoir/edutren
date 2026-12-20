@@ -1,346 +1,403 @@
 <script lang="ts">
-	// Peran & izin aplikasi nyata — selaras penuh 5 tab `/demo/admin/roles` (`lib/demo/pages/admin/Roles.svelte`):
-	// 1. Peran (kartu tugas, batas, dan modul)
-	// 2. Peran kustom (`/api/v1/roles/custom`)
-	// 3. Matriks izin
-	// 4. Akses fitur per peran (`/api/v1/roles/{code}/features`)
-	// 5. Persetujuan CRUD berjenjang (`/api/v1/approval-policies`)
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import {
-		ALL_PERMISSIONS,
-		featureKey,
-		PERMISSION_LABELS,
-		ROLES,
-		roleByCode,
-	} from "../../lib/demo/core/permissions";
-	import type { Permission } from "../../lib/demo/core/types";
-	import { MODULES, moduleByCode } from "../../lib/demo/modules/registry";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Dialog from "../../lib/demo/ui/Dialog.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import Tabs from "../../lib/demo/ui/Tabs.svelte";
-	import { session } from "#lib";
+import {
+	controlClass,
+	controlMonoClass,
+} from "../../lib/shared/ui/form/control";
+// Peran & izin aplikasi nyata — 5 tab:
+// 1. Peran, 2. Peran kustom (`/api/v1/roles/custom`), 3. Matriks izin,
+// 4. Akses fitur per peran (`/api/v1/roles/{code}/features`), 5. Persetujuan CRUD (`/api/v1/approval-policies`).
 
-	type CustomRole = {
-		id: string;
-		code: string;
-		label: string;
-		description: string | null;
-		permissions: string[];
-	};
-	type FeatureGrantDto = {
-		feature_key: string;
-		can_view: boolean;
-		can_create: boolean;
-		can_edit: boolean;
-		can_delete: boolean;
-	};
-	type ApprovalPolicy = {
-		id: string;
-		feature_key: string;
-		actions: string[];
-		approver_roles: string[];
-		is_active: boolean;
-	};
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { gotoLogin } from "../../lib/app/navigation";
+import {
+	ALL_PERMISSIONS,
+	canManageWorkspace,
+	featureKey,
+	PERMISSION_LABELS,
+	ROLES,
+	roleByCode,
+} from "../../lib/shared/core/permissions";
+import type { Permission } from "../../lib/shared/core/types";
+import { MODULES, moduleByCode } from "../../lib/shared/modules/registry";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Dialog from "../../lib/shared/ui/Dialog.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import Tabs from "../../lib/shared/ui/Tabs.svelte";
 
-	const GROUPS: { label: string; items: Permission[] }[] = [
-		{ label: "Sistem & persetujuan", items: ["MANAGE", "APPROVE"] },
-		{ label: "Keuangan", items: ["FINANCE_READ", "FINANCE_WRITE"] },
-		{ label: "Toko & sarana prasarana", items: ["STORE_SELL", "STORE_MANAGE", "ASSET_MANAGE"] },
-		{ label: "SDM & persuratan", items: ["HR_READ", "HR_WRITE", "LETTER_PROCESS"] },
-		{ label: "Akademik", items: ["ACADEMIC_READ", "ACADEMIC_WRITE"] },
-		{ label: "Konseling", items: ["COUNSELING_READ", "COUNSELING_WRITE"] },
-		{ label: "Konten & portal", items: ["CONTENT_PUBLISH", "PORTAL_SELF", "SELF_SERVICE"] },
-	];
+type CustomRole = {
+	id: string;
+	code: string;
+	label: string;
+	description: string | null;
+	permissions: string[];
+};
+type FeatureGrantDto = {
+	feature_key: string;
+	can_view: boolean;
+	can_create: boolean;
+	can_edit: boolean;
+	can_delete: boolean;
+};
+type ApprovalPolicy = {
+	id: string;
+	feature_key: string;
+	actions: string[];
+	approver_roles: string[];
+	is_active: boolean;
+};
 
-	let tab = $state("peran");
-	let showInactive = $state(false);
-	let loading = $state(true);
-	let saving = $state(false);
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
+const GROUPS: { label: string; items: Permission[] }[] = [
+	{ label: "Sistem & persetujuan", items: ["MANAGE", "APPROVE"] },
+	{ label: "Keuangan", items: ["FINANCE_READ", "FINANCE_WRITE"] },
+	{
+		label: "Toko & sarana prasarana",
+		items: ["STORE_SELL", "STORE_MANAGE", "ASSET_MANAGE"],
+	},
+	{
+		label: "SDM & persuratan",
+		items: ["HR_READ", "HR_WRITE", "LETTER_PROCESS"],
+	},
+	{ label: "Akademik", items: ["ACADEMIC_READ", "ACADEMIC_WRITE"] },
+	{ label: "Konseling", items: ["COUNSELING_READ", "COUNSELING_WRITE"] },
+	{
+		label: "Konten & portal",
+		items: ["CONTENT_PUBLISH", "PORTAL_SELF", "SELF_SERVICE"],
+	},
+];
 
-	let customRoles = $state<CustomRole[]>([]);
-	let policies = $state<ApprovalPolicy[]>([]);
+let tab = $state("peran");
+let showInactive = $state(false);
+let loading = $state(true);
+let saving = $state(false);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
 
-	// Dialog peran kustom
-	let roleDialog = $state(false);
-	let newLabel = $state("");
-	let newCode = $state("");
-	let newDesc = $state("");
-	let selectedPerms = $state<string[]>(["ACADEMIC_READ"]);
+let customRoles = $state<CustomRole[]>([]);
+let policies = $state<ApprovalPolicy[]>([]);
 
-	// Tab akses fitur
-	let accessRoleCode = $state("INSTITUTION_ADMIN");
-	let accessQuery = $state("");
-	let grantsMap = $state<Record<string, FeatureGrantDto>>({});
-	let loadingGrants = $state(false);
+// Dialog peran kustom
+let roleDialog = $state(false);
+let newLabel = $state("");
+let newCode = $state("");
+let newDesc = $state("");
+let selectedPerms = $state<string[]>(["ACADEMIC_READ"]);
 
-	// Dialog kebijakan persetujuan CRUD
-	let policyDialog = $state(false);
-	let polFeature = $state("*");
-	let polActions = $state<string[]>(["create", "edit", "delete"]);
-	let polSteps = $state<string[]>(["PRINCIPAL"]);
+// Tab akses fitur
+let accessRoleCode = $state("INSTITUTION_ADMIN");
+let accessQuery = $state("");
+let grantsMap = $state<Record<string, FeatureGrantDto>>({});
+let loadingGrants = $state(false);
 
-	const canManage = $derived(session.isSuperadmin || Boolean(session.activeContext?.role_code?.includes("ADMIN")));
-	const enabledSet = $derived(new Set(session.enabledModules));
+// Dialog kebijakan persetujuan CRUD
+let policyDialog = $state(false);
+let polFeature = $state("*");
+let polActions = $state<string[]>(["create", "edit", "delete"]);
+let polSteps = $state<string[]>(["PRINCIPAL"]);
 
-	const visibleBuiltinRoles = $derived(
-		canManage
-			? ROLES.filter((r) => showInactive || r.module === null || enabledSet.has(r.module))
-			: [roleByCode(session.activeContext?.role_code ?? "STAFF")],
-	);
+const canManage = $derived(
+	canManageWorkspace({
+		isSuperadmin: session.isSuperadmin,
+		roleCode: session.activeContext?.role_code,
+		permissions: session.permissions,
+	}),
+);
+const enabledSet = $derived(new Set(session.enabledModules));
 
-	const allCombinedRoles = $derived([
-		...ROLES.map((r) => ({ code: r.code, label: r.label, grants: r.grants as string[], area: r.area, custom: false })),
-		...customRoles.map((c) => ({ code: c.code, label: c.label, grants: c.permissions, area: "admin", custom: true })),
-	]);
+const visibleBuiltinRoles = $derived(
+	canManage
+		? ROLES.filter(
+				(r) => showInactive || r.module === null || enabledSet.has(r.module),
+			)
+		: [roleByCode(session.activeContext?.role_code ?? "STAFF")],
+);
 
-	const adminApproverRoles = $derived(allCombinedRoles.filter((r) => r.area === "admin"));
+const allCombinedRoles = $derived([
+	...ROLES.map((r) => ({
+		code: r.code,
+		label: r.label,
+		grants: r.grants as string[],
+		area: r.area,
+		custom: false,
+	})),
+	...customRoles.map((c) => ({
+		code: c.code,
+		label: c.label,
+		grants: c.permissions,
+		area: "admin",
+		custom: true,
+	})),
+]);
 
-	const features = MODULES.flatMap((m) =>
-		m.views
-			.filter((v) => !v.hidden)
-			.map((v) => ({
-				module: m.label,
-				moduleCode: m.code,
-				view: v,
-				key: featureKey(v),
-				label: `${m.label} · ${v.label}`,
-			})),
-	);
+const adminApproverRoles = $derived(
+	allCombinedRoles.filter((r) => r.area === "admin"),
+);
 
-	const shownFeatures = $derived(
-		features.filter((f) => !accessQuery.trim() || f.label.toLowerCase().includes(accessQuery.trim().toLowerCase())),
-	);
+// Kunci fitur = `<modul>/<tabel>`, sama dengan jalur data `/rows`. Layar tanpa tabel
+// (panel khusus, portal) tidak bisa dikendalikan dari sini, jadi tidak didaftarkan.
+// Beberapa layar bisa berbagi tabel (mis. Peserta didik dan Alumni), jadi daftar
+// dideduplikasi: satu aturan berlaku untuk data yang sama.
+const features = [
+	...new Map(
+		MODULES.flatMap((m) =>
+			m.views
+				.filter((v) => !v.hidden && Boolean(v.table))
+				.map(
+					(v) =>
+						[
+							featureKey(v),
+							{
+								module: m.label,
+								moduleCode: m.code,
+								view: v,
+								key: featureKey(v),
+								label: `${m.label} · ${v.label}`,
+							},
+						] as const,
+				),
+		),
+	).values(),
+];
 
-	const policyFeatures = [
-		{ key: "*", label: "Semua fitur (kebijakan dasar)" },
-		...features.map((f) => ({ key: f.key, label: f.label })),
-	];
+const shownFeatures = $derived(
+	features.filter(
+		(f) =>
+			!accessQuery.trim() ||
+			f.label.toLowerCase().includes(accessQuery.trim().toLowerCase()),
+	),
+);
 
-	function featureLabel(key: string): string {
-		if (key === "*") return "Semua fitur (kebijakan dasar)";
-		return features.find((f) => f.key === key)?.label ?? key;
+const policyFeatures = [
+	{ key: "*", label: "Semua fitur (kebijakan dasar)" },
+	...features.map((f) => ({ key: f.key, label: f.label })),
+];
+
+function featureLabel(key: string): string {
+	if (key === "*") return "Semua fitur (kebijakan dasar)";
+	return features.find((f) => f.key === key)?.label ?? key;
+}
+
+function slugify(label: string): string {
+	return label
+		.normalize("NFKD")
+		.replace(/[^A-Za-z0-9]+/g, "_")
+		.replace(/^_+|_+$/g, "")
+		.toUpperCase()
+		.slice(0, 40);
+}
+
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
-
-	function slugify(label: string): string {
-		return label
-			.normalize("NFKD")
-			.replace(/[^A-Za-z0-9]+/g, "_")
-			.replace(/^_+|_+$/g, "")
-			.toUpperCase()
-			.slice(0, 40);
+	loading = true;
+	error = null;
+	try {
+		if (canManage) {
+			const [c, p] = await Promise.all([
+				session.client.listCustomRoles() as unknown as Promise<CustomRole[]>,
+				session.client.listApprovalPolicies() as unknown as Promise<
+					ApprovalPolicy[]
+				>,
+			]);
+			customRoles = c;
+			policies = p;
+		}
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat data peran.";
+	} finally {
+		loading = false;
 	}
+}
 
-	async function api<T>(url: string, init?: RequestInit): Promise<T> {
-		const res = await fetch(url, {
-			credentials: "same-origin",
-			headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
-			...init,
+async function loadFeatureGrants(code: string) {
+	if (!canManage || !code) return;
+	loadingGrants = true;
+	try {
+		const list = await session.client.roleFeatureGrantsList(code);
+		const map: Record<string, FeatureGrantDto> = {};
+		for (const g of list) map[g.feature_key] = g;
+		grantsMap = map;
+	} catch {
+		grantsMap = {};
+	} finally {
+		loadingGrants = false;
+	}
+}
+
+function defaultGrantFor(
+	roleCode: string,
+	fKey: string,
+	readonly?: boolean,
+): FeatureGrantDto {
+	const existing = grantsMap[fKey];
+	if (existing) return existing;
+	const role = allCombinedRoles.find((r) => r.code === roleCode);
+	const isFull = role?.grants.includes("MANAGE") ?? false;
+	const canRead = isFull || (role?.grants.length ?? 0) > 0;
+	const canWrite =
+		!readonly &&
+		(isFull ||
+			Boolean(
+				role?.grants.some(
+					(g) =>
+						g.endsWith("_WRITE") ||
+						g.endsWith("_MANAGE") ||
+						g === "LETTER_PROCESS" ||
+						g === "STORE_SELL",
+				),
+			));
+	return {
+		feature_key: fKey,
+		can_view: canRead,
+		can_create: canWrite,
+		can_edit: canWrite,
+		can_delete: isFull,
+	};
+}
+
+function toggleFeatureGrant(
+	fKey: string,
+	readonly: boolean | undefined,
+	field: "can_view" | "can_create" | "can_edit" | "can_delete",
+) {
+	const cur = defaultGrantFor(accessRoleCode, fKey, readonly);
+	grantsMap = {
+		...grantsMap,
+		[fKey]: { ...cur, [field]: !cur[field] },
+	};
+}
+
+async function saveFeatureGrants() {
+	saving = true;
+	error = null;
+	notice = null;
+	try {
+		const grants = Object.values(grantsMap);
+		await session.client.roleFeatureGrants(accessRoleCode, grants);
+		notice = `Hak akses fitur untuk peran ${accessRoleCode} berhasil disimpan.`;
+		await loadFeatureGrants(accessRoleCode);
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menyimpan akses fitur.";
+	} finally {
+		saving = false;
+	}
+}
+
+async function createCustomRole(e: SubmitEvent) {
+	e.preventDefault();
+	saving = true;
+	error = null;
+	notice = null;
+	try {
+		const code = (newCode.trim() || slugify(newLabel)).toUpperCase();
+		await session.client.createCustomRole({
+			code,
+			label: newLabel.trim(),
+			description: newDesc.trim() || null,
+			permissions: selectedPerms,
 		});
-		const json = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			throw new Error(json?.error?.message ?? `Permintaan gagal (${res.status})`);
-		}
-		return (json.data ?? json) as T;
+		newLabel = "";
+		newCode = "";
+		newDesc = "";
+		selectedPerms = ["ACADEMIC_READ"];
+		roleDialog = false;
+		notice = "Peran kustom berhasil ditambahkan.";
+		await load();
+	} catch (err) {
+		error =
+			err instanceof Error ? err.message : "Gagal menyimpan peran kustom.";
+	} finally {
+		saving = false;
 	}
+}
 
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			if (canManage) {
-				const [c, p] = await Promise.all([
-					api<CustomRole[]>("/api/v1/roles/custom"),
-					api<ApprovalPolicy[]>("/api/v1/approval-policies"),
-				]);
-				customRoles = c;
-				policies = p;
-			}
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat data peran.";
-		} finally {
-			loading = false;
-		}
+async function removeCustomRole(id: string) {
+	error = null;
+	notice = null;
+	try {
+		await session.client.deleteCustomRole(id);
+		notice = "Peran kustom dihapus.";
+		await load();
+	} catch (err) {
+		error =
+			err instanceof Error ? err.message : "Gagal menghapus peran kustom.";
 	}
+}
 
-	async function loadFeatureGrants(code: string) {
-		if (!canManage || !code) return;
-		loadingGrants = true;
-		try {
-			const list = await api<FeatureGrantDto[]>(`/api/v1/roles/${encodeURIComponent(code)}/features`);
-			const map: Record<string, FeatureGrantDto> = {};
-			for (const g of list) map[g.feature_key] = g;
-			grantsMap = map;
-		} catch {
-			grantsMap = {};
-		} finally {
-			loadingGrants = false;
-		}
+function openPolicyModal(existing?: ApprovalPolicy) {
+	if (existing) {
+		polFeature = existing.feature_key;
+		polActions = [...existing.actions];
+		polSteps = [...existing.approver_roles];
+	} else {
+		polFeature = "*";
+		polActions = ["create", "edit", "delete"];
+		polSteps = ["PRINCIPAL"];
 	}
+	policyDialog = true;
+}
 
-	function defaultGrantFor(roleCode: string, fKey: string, readonly?: boolean): FeatureGrantDto {
-		const existing = grantsMap[fKey];
-		if (existing) return existing;
-		const role = allCombinedRoles.find((r) => r.code === roleCode);
-		const isFull = role?.grants.includes("MANAGE") ?? false;
-		const canRead = isFull || (role?.grants.length ?? 0) > 0;
-		const canWrite = !readonly && (isFull || Boolean(role?.grants.some((g) => g.endsWith("_WRITE") || g.endsWith("_MANAGE") || g === "LETTER_PROCESS" || g === "STORE_SELL")));
-		return {
-			feature_key: fKey,
-			can_view: canRead,
-			can_create: canWrite,
-			can_edit: canWrite,
-			can_delete: isFull,
-		};
+async function savePolicy(e: SubmitEvent) {
+	e.preventDefault();
+	if (polActions.length === 0) {
+		error = "Pilih minimal satu aksi CRUD.";
+		return;
 	}
-
-	function toggleFeatureGrant(fKey: string, readonly: boolean | undefined, field: "can_view" | "can_create" | "can_edit" | "can_delete") {
-		const cur = defaultGrantFor(accessRoleCode, fKey, readonly);
-		grantsMap = {
-			...grantsMap,
-			[fKey]: { ...cur, [field]: !cur[field] },
-		};
+	const steps = polSteps.filter(Boolean);
+	if (steps.length === 0) {
+		error = "Tambahkan minimal satu peran penyetuju.";
+		return;
 	}
-
-	async function saveFeatureGrants() {
-		saving = true;
-		error = null;
-		notice = null;
-		try {
-			const grants = Object.values(grantsMap);
-			await api(`/api/v1/roles/${encodeURIComponent(accessRoleCode)}/features`, {
-				method: "PUT",
-				body: JSON.stringify({ grants }),
-			});
-			notice = `Hak akses fitur untuk peran ${accessRoleCode} berhasil disimpan.`;
-			await loadFeatureGrants(accessRoleCode);
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal menyimpan akses fitur.";
-		} finally {
-			saving = false;
-		}
+	saving = true;
+	error = null;
+	notice = null;
+	try {
+		await session.client.createApprovalPolicy({
+			feature_key: polFeature,
+			actions: polActions,
+			approver_roles: steps,
+			is_active: true,
+		});
+		policyDialog = false;
+		notice = "Kebijakan persetujuan CRUD berjenjang tersimpan.";
+		await load();
+	} catch (err) {
+		error =
+			err instanceof Error
+				? err.message
+				: "Gagal menyimpan kebijakan persetujuan.";
+	} finally {
+		saving = false;
 	}
+}
 
-	async function createCustomRole(e: SubmitEvent) {
-		e.preventDefault();
-		saving = true;
-		error = null;
-		notice = null;
-		try {
-			const code = (newCode.trim() || slugify(newLabel)).toUpperCase();
-			await api("/api/v1/roles/custom", {
-				method: "POST",
-				body: JSON.stringify({
-					code,
-					label: newLabel.trim(),
-					description: newDesc.trim() || null,
-					permissions: selectedPerms,
-				}),
-			});
-			newLabel = "";
-			newCode = "";
-			newDesc = "";
-			selectedPerms = ["ACADEMIC_READ"];
-			roleDialog = false;
-			notice = "Peran kustom berhasil ditambahkan.";
-			await load();
-		} catch (err) {
-			error = err instanceof Error ? err.message : "Gagal menyimpan peran kustom.";
-		} finally {
-			saving = false;
-		}
+async function removePolicy(id: string) {
+	error = null;
+	notice = null;
+	try {
+		await session.client.deleteApprovalPolicy(id);
+		notice = "Kebijakan persetujuan dihapus.";
+		await load();
+	} catch (err) {
+		error = err instanceof Error ? err.message : "Gagal menghapus kebijakan.";
 	}
+}
 
-	async function removeCustomRole(id: string) {
-		error = null;
-		notice = null;
-		try {
-			await api(`/api/v1/roles/custom/${id}`, { method: "DELETE" });
-			notice = "Peran kustom dihapus.";
-			await load();
-		} catch (err) {
-			error = err instanceof Error ? err.message : "Gagal menghapus peran kustom.";
-		}
+$effect(() => {
+	if (tab === "akses" && canManage) {
+		void loadFeatureGrants(accessRoleCode);
 	}
+});
 
-	function openPolicyModal(existing?: ApprovalPolicy) {
-		if (existing) {
-			polFeature = existing.feature_key;
-			polActions = [...existing.actions];
-			polSteps = [...existing.approver_roles];
-		} else {
-			polFeature = "*";
-			polActions = ["create", "edit", "delete"];
-			polSteps = ["PRINCIPAL"];
-		}
-		policyDialog = true;
-	}
-
-	async function savePolicy(e: SubmitEvent) {
-		e.preventDefault();
-		if (polActions.length === 0) {
-			error = "Pilih minimal satu aksi CRUD.";
-			return;
-		}
-		const steps = polSteps.filter(Boolean);
-		if (steps.length === 0) {
-			error = "Tambahkan minimal satu peran penyetuju.";
-			return;
-		}
-		saving = true;
-		error = null;
-		notice = null;
-		try {
-			await api("/api/v1/approval-policies", {
-				method: "POST",
-				body: JSON.stringify({
-					feature_key: polFeature,
-					actions: polActions,
-					approver_roles: steps,
-					is_active: true,
-				}),
-			});
-			policyDialog = false;
-			notice = "Kebijakan persetujuan CRUD berjenjang tersimpan.";
-			await load();
-		} catch (err) {
-			error = err instanceof Error ? err.message : "Gagal menyimpan kebijakan persetujuan.";
-		} finally {
-			saving = false;
-		}
-	}
-
-	async function removePolicy(id: string) {
-		error = null;
-		notice = null;
-		try {
-			await api(`/api/v1/approval-policies/${id}`, { method: "DELETE" });
-			notice = "Kebijakan persetujuan dihapus.";
-			await load();
-		} catch (err) {
-			error = err instanceof Error ? err.message : "Gagal menghapus kebijakan.";
-		}
-	}
-
-	$effect(() => {
-		if (tab === "akses" && canManage) {
-			void loadFeatureGrants(accessRoleCode);
-		}
-	});
-
-	onMount(() => {
-		void load();
-	});
+onMount(() => {
+	void load();
+});
 </script>
 
 <svelte:head>
@@ -655,7 +712,7 @@
 					oninput={() => (newCode = slugify(newLabel))}
 					placeholder="Mis. Wakil Kepala Kesiswaan"
 					required
-					class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm"
+					class={controlClass}
 				/>
 			</label>
 			<label class="block text-sm">
@@ -664,13 +721,13 @@
 					type="text"
 					bind:value={newCode}
 					required
-					class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm uppercase"
+					class={controlMonoClass}
 				/>
 			</label>
 		</div>
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Deskripsi tugas (opsional)</span>
-			<input type="text" bind:value={newDesc} class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm" />
+			<input type="text" bind:value={newDesc} class={controlClass} />
 		</label>
 
 		<div class="space-y-3">
@@ -713,7 +770,7 @@
 	<form id="policy-form" onsubmit={savePolicy} class="space-y-4">
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Target fitur</span>
-			<select bind:value={polFeature} class="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
+			<select bind:value={polFeature} class={controlClass}>
 				{#each policyFeatures as pf (pf.key)}
 					<option value={pf.key}>{pf.label}</option>
 				{/each}

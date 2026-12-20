@@ -52,8 +52,8 @@ bun run test          # turbo run test → bun test di apps/web
 ```
 
 `apps/web/src/lib/app/ui-conformance.test.ts` menjaga aturan di atas beserta
-konformansi setiap modul (T-264): kelengkapan identitas dan tabel tampilan, izin baca/tulis
-yang dikenal, larangan input UUID manual (T-110), keberadaan tiga state, nama tombol yang
+konformansi setiap modul: kelengkapan identitas dan tabel tampilan, izin baca/tulis
+yang dikenal, larangan input UUID manual, keberadaan tiga state, nama tombol yang
 dapat diakses, dan kontras token WCAG AA.
 
 **Belum:** uji render berbasis DOM (axe-core + `@testing-library/svelte`) belum ada karena

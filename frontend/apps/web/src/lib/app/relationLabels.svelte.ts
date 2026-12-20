@@ -2,7 +2,9 @@
 // Satu permintaan daftar per tabel (limit kecil), lalu id -> label. Gagal senyap agar
 // daftar tetap tampil walau relasi tidak boleh dibaca peran ini.
 import { SvelteMap } from "svelte/reactivity";
+import { session } from "#lib";
 import { readEndpointForTable } from "./adapter";
+import { tableModule } from "./capabilities";
 
 const LIMIT = 500;
 const TITLE_KEYS = [
@@ -39,18 +41,21 @@ function labelOf(row: Record<string, unknown>): string {
 async function fetchLabels(table: string): Promise<void> {
 	const map = new SvelteMap<string, string>();
 	relationMaps.set(table, map);
+	// Tabel milik modul yang belum dipasang tidak mungkin dibaca (403); lewati
+	// tanpa permintaan agar konsol bersih dan sel tetap menampilkan id pendek.
+	const owner = tableModule(table);
+	if (owner && !session.enabledModules.includes(owner)) return;
 	// Label relasi boleh berasal dari rute langsung atau jalur generik `/rows`.
 	const base = readEndpointForTable(table);
 	if (!base) return;
 	try {
 		const qs = new URLSearchParams({ limit: String(LIMIT) });
-		const res = await fetch(`${base}?${qs.toString()}`, {
-			credentials: "same-origin",
-			headers: { accept: "application/json" },
-		});
-		if (!res.ok) return;
-		const body = (await res.json()) as { data?: unknown[] | { items?: unknown[] } };
-		const list = Array.isArray(body.data) ? body.data : (body.data?.items ?? []);
+		const body = await session.client.apiList<{
+			data?: unknown[] | { items?: unknown[] };
+		}>(base, qs.toString());
+		const list = Array.isArray(body.data)
+			? body.data
+			: (body.data?.items ?? []);
 		for (const row of list as Record<string, unknown>[]) {
 			if (row?.id != null) map.set(String(row.id), labelOf(row));
 		}
@@ -69,7 +74,10 @@ export function ensureRelationLabels(tables: Iterable<string>): void {
 }
 
 /** Label id pada tabel; `null` bila belum dimuat. */
-export function relationLabel(table: string | undefined, id: unknown): string | null {
+export function relationLabel(
+	table: string | undefined,
+	id: unknown,
+): string | null {
 	if (!table || id === null || id === undefined || id === "") return null;
 	return relationMaps.get(table)?.get(String(id)) ?? null;
 }

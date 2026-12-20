@@ -1,8 +1,13 @@
 import { error } from "@sveltejs/kit";
-import type {
-	PublicPostDetail,
-	PublicPostSummary,
-	PublicWebsite,
+import {
+	EMPTY_HOST_SITE,
+	type HostSite,
+	type PublicJournal,
+	type PublicPostDetail,
+	type PublicPostSummary,
+	type PublicWebsite,
+	type RepositoryItem,
+	type VerifyResult,
 } from "../public";
 
 const apiBase = (
@@ -44,3 +49,70 @@ export function getPost(fetcher: typeof fetch, slug: string, post: string) {
 	);
 }
 
+
+/**
+ * Hostname yang dibuka pengunjung. `ORIGIN` adapter-node membuat `url.host`
+ * selalu domain utama, jadi baca header dari proxy/tunnel lebih dulu. Hanya
+ * dipakai memilih konten publik; otorisasi tetap dari token di API.
+ */
+export function requestHost(request: Request, url: URL): string {
+	const raw =
+		request.headers.get("x-forwarded-host")?.split(",")[0] ??
+		request.headers.get("host") ??
+		url.host;
+	return raw.trim().toLowerCase().replace(/:\d+$/, "");
+}
+
+/** Ruang kerja dan modul publik milik Host; kosong bila Host tidak terikat. */
+export async function getHostSite(fetcher: typeof fetch, host: string): Promise<HostSite> {
+	try {
+		const response = await fetcher(
+			`${apiBase}/public/host-context?host=${encodeURIComponent(host)}`,
+		);
+		if (!response.ok) return EMPTY_HOST_SITE;
+		const payload = (await response.json()) as { data?: Partial<HostSite> };
+		return { ...EMPTY_HOST_SITE, ...payload.data };
+	} catch {
+		return EMPTY_HOST_SITE;
+	}
+}
+
+/**
+ * Apakah instalasi masih membutuhkan admin pertama (F-24). Tautan penyiapan
+ * awal di beranda tamu hanya tampil bila benar-benar dibutuhkan; bila status
+ * tidak terbaca, dianggap tidak perlu agar tautan tidak mengganggu.
+ */
+export async function getNeedsSetup(fetcher: typeof fetch): Promise<boolean> {
+	try {
+		const response = await fetcher(`${apiBase}/setup`);
+		if (!response.ok) return false;
+		const payload = (await response.json()) as { data?: { needs_setup?: boolean } };
+		return payload.data?.needs_setup === true;
+	} catch {
+		return false;
+	}
+}
+
+export function getWebsiteForHost(fetcher: typeof fetch, host: string) {
+	return publicGet<{ slug: string; name: string }>(
+		fetcher,
+		`/public/websites?host=${encodeURIComponent(host)}`,
+	);
+}
+
+export function getVerify(fetcher: typeof fetch, id: string) {
+	return publicGet<VerifyResult>(fetcher, `/public/verify/${encodeURIComponent(id)}`);
+}
+
+export function getRepositoryItems(fetcher: typeof fetch, host: string, q: string) {
+	const query = new URLSearchParams({ host });
+	if (q) query.set("q", q);
+	return publicGet<RepositoryItem[]>(fetcher, `/public/repository/items?${query}`);
+}
+
+export function getJournals(fetcher: typeof fetch, host: string) {
+	return publicGet<PublicJournal[]>(
+		fetcher,
+		`/public/journals?host=${encodeURIComponent(host)}`,
+	);
+}

@@ -1,49 +1,57 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { dayDateId } from "../../lib/demo/core/format";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import { session } from "#lib";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { gotoLogin } from "../../lib/app/navigation";
+import { portalLinkAvailable } from "../../lib/app/portalRoutes";
+import { dayDateId } from "../../lib/shared/core/format";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
-	type Announcement = { id: string; title: string; body: string };
-	type Notification = { id: string; title: string; body: string | null };
+type Announcement = { id: string; title: string; body: string };
+type Notification = { id: string; title: string; body: string | null };
 
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let announcements = $state<Announcement[]>([]);
-	let notifications = $state<Notification[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+let announcements = $state<Announcement[]>([]);
+let notifications = $state<Notification[]>([]);
 
-	const firstName = $derived((session.userName ?? session.terms.student).split(/[\s,]+/)[0] ?? session.terms.student);
-	const todayLabel = $derived(dayDateId(new Date()));
+const firstName = $derived(
+	(session.userName ?? session.terms.student).split(/[\s,]+/)[0] ??
+		session.terms.student,
+);
+const todayLabel = $derived(dayDateId(new Date()));
 
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			const [aRes, nRes] = await Promise.all([
-				fetch("/api/v1/announcements", { credentials: "same-origin" }),
-				fetch("/api/v1/notifications", { credentials: "same-origin" }),
-			]);
-			if (aRes.ok) announcements = (await aRes.json()).data ?? [];
-			if (nRes.ok) notifications = (await nRes.json()).data ?? [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat portal peserta didik.";
-		} finally {
-			loading = false;
-		}
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
+	loading = true;
+	error = null;
+	try {
+		const [aList, nList] = await Promise.all([
+			session.client.announcements().catch(() => []),
+			session.client.listNotifications().catch(() => []),
+		]);
+		announcements = aList;
+		notifications = nList as unknown as Notification[];
+	} catch (e) {
+		error =
+			e instanceof Error ? e.message : "Gagal memuat portal peserta didik.";
+	} finally {
+		loading = false;
+	}
+}
 
-	onMount(() => {
-		void load();
-	});
+onMount(() => {
+	void load();
+});
+// Aksi cepat hanya untuk layanan yang modulnya aktif (sama dengan menu).
+const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 </script>
 
 <svelte:head>
@@ -56,12 +64,12 @@
 	icon="graduation"
 >
 	{#snippet actions()}
-		<Button variant="primary" icon="monitor" href="/student/kelas">Kelas / LMS</Button>
-		<Button icon="clipboard" href="/student/ujian">Ujian CBT</Button>
-		<Button icon="receipt" href="/student/tagihan">Tagihan</Button>
-		<Button icon="library" href="/student/perpustakaan">Perpustakaan</Button>
-		<Button icon="heart" href="/student/bk">BK</Button>
-		<Button icon="file-signature" href="/student/surat">Surat</Button>
+		{#if can("/student/classes")}<Button variant="primary" icon="monitor" href="/student/classes">Kelas / LMS</Button>{/if}
+		{#if can("/student/exams")}<Button icon="clipboard" href="/student/exams">Ujian CBT</Button>{/if}
+		{#if can("/student/invoices")}<Button icon="receipt" href="/student/invoices">Tagihan</Button>{/if}
+		{#if can("/student/library")}<Button icon="library" href="/student/library">Perpustakaan</Button>{/if}
+		{#if can("/student/counseling")}<Button icon="heart" href="/student/counseling">BK</Button>{/if}
+		{#if can("/student/letters")}<Button icon="file-signature" href="/student/letters">Surat</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -76,7 +84,7 @@
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Notifikasi</h2>
-				<a href="/student/notifikasi" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/student/notifications" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if notifications.length === 0}
 				<EmptyState icon="bell" title="Belum ada notifikasi" description="Info tugas, ujian, dan tagihan akan tampil di sini." />

@@ -1,49 +1,51 @@
 <script lang="ts">
-	// Sel tabel bertipe untuk UI nyata: uang rupiah, tanggal Indonesia, enum berlabel,
-	// relasi berupa nama (bukan UUID), dan status sebagai badge teks.
-	import {
-		dateId,
-		dateTimeId,
-		minutesToClock,
-		num,
-		rupiah,
-	} from "../demo/core/format";
-	import { DAY_NAMES, enumLabel } from "../demo/core/labels";
-	import type { ColumnDef, Row } from "../demo/core/types";
-	import StatusBadge from "../demo/ui/StatusBadge.svelte";
-	import type { TypedField } from "./form";
-	import { relationLabel } from "./relationLabels.svelte";
+// Sel tabel bertipe untuk UI nyata: uang rupiah, tanggal Indonesia, enum berlabel,
+// relasi berupa nama (bukan UUID), dan status sebagai badge teks.
 
-	interface Props {
-		field: TypedField;
-		row: Row;
-	}
+import type { ColumnDef, Row } from "../shared/core/index";
+import {
+	DAY_NAMES,
+	dateId,
+	dateTimeId,
+	enumLabel,
+	minutesToClock,
+	num,
+	rupiah,
+} from "../shared/core/index";
+import { StatusBadge } from "../shared/ui/index";
+import type { TypedField } from "./form";
+import { relationLabel } from "./relationLabels.svelte";
 
-	const { field, row }: Props = $props();
-	const value = $derived(row[field.name]);
-	const empty = $derived(value === null || value === undefined || value === "");
+interface Props {
+	field: TypedField;
+	row: Row;
+}
 
-	const BADGE_FIELDS = new Set([
-		"status",
-		"stage",
-		"state",
-		"severity",
-		"level",
-		"kind",
-		"finding_type",
-		"recommendation",
-		"access_level",
-	]);
+const { field, row }: Props = $props();
+const value = $derived(row[field.name]);
+const empty = $derived(value === null || value === undefined || value === "");
 
-	const refLabel = $derived(
-		field.ref && !empty ? relationLabel(field.ref, value) : null,
-	);
+const BADGE_FIELDS = new Set([
+	"status",
+	"stage",
+	"state",
+	"severity",
+	"level",
+	"kind",
+	"finding_type",
+	"recommendation",
+	"access_level",
+]);
 
-	function shortId(id: unknown): string {
-		return `${String(id).slice(0, 8)}…`;
-	}
+const refLabel = $derived(
+	field.ref && !empty ? relationLabel(field.ref, value) : null,
+);
 
-	const columnKind = $derived((field.column.kind as ColumnDef["kind"]) ?? "text");
+function shortId(id: unknown): string {
+	return `${String(id).slice(0, 8)}…`;
+}
+
+const columnKind = $derived((field.column.kind as ColumnDef["kind"]) ?? "text");
 </script>
 
 {#if empty}
@@ -62,10 +64,11 @@
 		<span class="font-mono text-xs text-slate-500" title={String(value)}>{shortId(value)}</span>
 	{/if}
 {:else if columnKind === "enum" || field.options.length > 0}
+	{@const option = field.options.find((option) => option.value === String(value))}
 	{#if BADGE_FIELDS.has(field.name)}
-		<StatusBadge {value} />
+		<StatusBadge {value} label={option?.label} />
 	{:else}
-		<span>{field.options.find((option) => option.value === String(value))?.label ?? enumLabel(value)}</span>
+		<span>{option?.label ?? enumLabel(value)}</span>
 	{/if}
 {:else if columnKind === "money" || /_minor$/.test(field.name)}
 	<span class="tabular-nums">{rupiah(value)}</span>
@@ -83,6 +86,8 @@
 	<span class="whitespace-nowrap">{dateId(value)}</span>
 {:else if columnKind === "datetime"}
 	<span class="whitespace-nowrap">{dateTimeId(value)}</span>
+{:else if typeof value === "object"}
+	<code class="break-all text-xs text-slate-700">{JSON.stringify(value)}</code>
 {:else}
 	{String(value)}
 {/if}

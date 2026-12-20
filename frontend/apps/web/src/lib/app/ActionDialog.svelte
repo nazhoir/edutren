@@ -1,91 +1,96 @@
 <script lang="ts">
-	// Dialog aksi alur kerja: konfirmasi + isian ringkas (keputusan, status, nominal, alasan).
-	// Field memakai input bertipe yang sama dengan form tambah agar tampilan seragam.
-	import Dialog from "../demo/ui/Dialog.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import type { Row } from "../demo/core/types";
-	import type { RowAction } from "./actions";
-	import { type TypedField } from "./form";
-	import Button from "../demo/ui/Button.svelte";
-	import TypedInput from "./TypedInput.svelte";
+// Dialog aksi alur kerja: konfirmasi + isian ringkas (keputusan, status, nominal, alasan).
+// Field memakai input bertipe yang sama dengan form tambah agar tampilan seragam.
 
-	interface Props {
-		action: RowAction | null;
-		row: Row | null;
-		title: string;
-		busy?: boolean;
-		error?: string | null;
-		fieldErrors?: Record<string, string>;
-		/** Kanal bayar yang tersedia; null = tampilkan semua opsi bawaan. */
-		channels?: string[] | null;
-		onSubmit: (values: Record<string, unknown>) => void;
-		onClose: () => void;
-	}
+import type { Row } from "../shared/core/index";
+import { Button, Dialog, Icon } from "../shared/ui/index";
+import type { RowAction } from "./actions";
+import { type TypedField } from "./form";
+import TypedInput from "./TypedInput.svelte";
 
-	const {
-		action,
-		row,
-		title,
-		busy = false,
-		error = null,
-		fieldErrors = {},
-		channels = null,
-		onSubmit,
-		onClose,
-	}: Props = $props();
+interface Props {
+	action: RowAction | null;
+	row: Row | null;
+	title: string;
+	busy?: boolean;
+	error?: string | null;
+	fieldErrors?: Record<string, string>;
+	/** Kanal bayar yang tersedia; null = tampilkan semua opsi bawaan. */
+	channels?: string[] | null;
+	onSubmit: (values: Record<string, unknown>) => void;
+	onClose: () => void;
+}
 
-	/** Field aksi dipetakan ke `TypedField` agar pemilih entitas/money/status tetap bertipe. */
-	function toTypedField(field: RowAction["fields"][number]): TypedField {
-		const options =
-			field.name === "channel" && channels
-				? (field.options ?? []).filter((option) => channels.includes(option.value))
-				: (field.options ?? []);
-		return {
+const {
+	action,
+	row,
+	title,
+	busy = false,
+	error = null,
+	fieldErrors = {},
+	channels = null,
+	onSubmit,
+	onClose,
+}: Props = $props();
+
+/** Field aksi dipetakan ke `TypedField` agar pemilih entitas/money/status tetap bertipe. */
+function toTypedField(field: RowAction["fields"][number]): TypedField {
+	const options =
+		field.name === "channel" && channels
+			? (field.options ?? []).filter((option) =>
+					channels.includes(option.value),
+				)
+			: (field.options ?? []);
+	return {
+		name: field.name,
+		label: field.label,
+		kind: field.kind,
+		column: {
 			name: field.name,
-			label: field.label,
-			kind: field.kind,
-			column: {
-				name: field.name,
-				sql: "",
-				kind:
-					field.kind === "money"
-						? "money"
-						: field.kind === "number"
-							? "int"
-							: field.kind === "date"
-								? "date"
-								: field.ref
-									? "uuid"
-									: "text",
-				required: field.required,
-				ref: field.ref,
-			},
+			sql: "",
+			kind:
+				field.kind === "money"
+					? "money"
+					: field.kind === "number"
+						? "int"
+						: field.kind === "date"
+							? "date"
+							: field.ref
+								? "uuid"
+								: "text",
 			required: field.required,
-			readonly: false,
-			hidden: false,
-			options,
 			ref: field.ref,
-			hint: field.hint,
-			placeholder: field.placeholder,
-			span: field.kind === "textarea" ? 2 : 1,
-		};
+		},
+		required: field.required,
+		readonly: false,
+		hidden: false,
+		options,
+		ref: field.ref,
+		hint: field.hint,
+		placeholder: field.placeholder,
+		span: field.kind === "textarea" ? 2 : 1,
+	};
+}
+
+let values = $state<Record<string, unknown>>({});
+
+$effect(() => {
+	if (!action || !row) return;
+	const initial: Record<string, unknown> = {};
+	for (const field of action.fields) {
+		initial[field.name] = field.initial
+			? field.initial(row)
+			: field.kind === "switch"
+				? false
+				: "";
 	}
+	values = initial;
+});
 
-	let values = $state<Record<string, unknown>>({});
-
-	$effect(() => {
-		if (!action || !row) return;
-		const initial: Record<string, unknown> = {};
-		for (const field of action.fields) {
-			initial[field.name] = field.initial ? field.initial(row) : field.kind === "switch" ? false : "";
-		}
-		values = initial;
-	});
-
-	function submit(event: SubmitEvent) {
-		event.preventDefault();
-		onSubmit(values);
-	}
+function submit(event: SubmitEvent) {
+	event.preventDefault();
+	onSubmit(values);
+}
 </script>
 
 <Dialog

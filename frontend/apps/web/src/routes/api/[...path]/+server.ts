@@ -16,7 +16,12 @@ const apiRoot = apiBase.endsWith("/api/v1")
 const ACCESS_COOKIE = "edutren_access_token";
 const REFRESH_COOKIE = "edutren_refresh_token";
 
-const skipRequest = new Set(["host", "connection", "content-length", "accept-encoding"]);
+const skipRequest = new Set([
+	"host",
+	"connection",
+	"content-length",
+	"accept-encoding",
+]);
 const skipResponse = new Set([
 	"content-encoding",
 	"content-length",
@@ -30,7 +35,9 @@ async function cookieDomain(host: string): Promise<string | undefined> {
 		const res = await fetch(
 			`${apiRoot}/api/v1/public/domain-cookie?host=${encodeURIComponent(host)}`,
 		);
-		const json = (await res.json()) as { data?: { cookie_domain?: string | null } };
+		const json = (await res.json()) as {
+			data?: { cookie_domain?: string | null };
+		};
 		return json.data?.cookie_domain ?? undefined;
 	} catch {
 		return undefined;
@@ -51,10 +58,12 @@ export const fallback: RequestHandler = async ({
 		"v1/auth/switch-context",
 		"v1/auth/activate",
 		"v1/auth/register",
+		// Pendaftaran mandiri PPDB/PMB langsung menerbitkan sesi pendaftar.
+		"v1/auth/ppdb-register",
 		"v1/setup",
-		// T-242: tiket login IdP eksternal ditukar menjadi cookie sesi web.
+		// Tiket login IdP eksternal ditukar menjadi cookie sesi web.
 		"v1/public/sso/upstreams/redeem",
-		// T-246: verifikasi MFA juga menerbitkan sesi.
+		// Verifikasi MFA juga menerbitkan sesi.
 		"v1/auth/mfa/verify",
 	].includes(path);
 	const isRefresh = path === "v1/auth/refresh";
@@ -84,7 +93,7 @@ export const fallback: RequestHandler = async ({
 		const access = cookies.get(ACCESS_COOKIE);
 		if (access) headers.set("authorization", `Bearer ${access}`);
 	}
-	// IP asli dari soket proksi; jangan percaya nilai yang dikirim browser (T-063).
+	// IP asli dari soket proksi; jangan percaya nilai yang dikirim browser.
 	headers.set("x-forwarded-for", getClientAddress());
 	headers.delete("x-real-ip");
 
@@ -115,7 +124,10 @@ export const fallback: RequestHandler = async ({
 		const domain = await cookieDomain(url.hostname);
 		cookies.delete(ACCESS_COOKIE, { path: "/", domain });
 		cookies.delete(REFRESH_COOKIE, { path: "/", domain });
-		return new Response(response.body, { status: response.status, headers: out });
+		return new Response(response.body, {
+			status: response.status,
+			headers: out,
+		});
 	}
 
 	if (issuesToken && response.ok) {
@@ -132,7 +144,10 @@ export const fallback: RequestHandler = async ({
 		};
 		const data = payload.data;
 		if (data?.access_token) {
-			cookies.set(ACCESS_COOKIE, data.access_token, { ...scope, maxAge: 15 * 60 });
+			cookies.set(ACCESS_COOKIE, data.access_token, {
+				...scope,
+				maxAge: 15 * 60,
+			});
 		}
 		if (data?.refresh_token) {
 			cookies.set(REFRESH_COOKIE, data.refresh_token, {
@@ -140,10 +155,12 @@ export const fallback: RequestHandler = async ({
 				maxAge: 30 * 24 * 60 * 60,
 			});
 		}
-		// Jangan pernah mengirim token ke JavaScript.
+		// Jangan pernah mengirim token ke JavaScript. Hanya kunci yang memang ada
+		// yang dikosongkan: `GET /api/v1/setup` juga lewat daftar ini dan tidak
+		// memuat token.
 		if (data) {
-			data.access_token = "";
-			data.refresh_token = "";
+			if ("access_token" in data) data.access_token = "";
+			if ("refresh_token" in data) data.refresh_token = "";
 		}
 		return new Response(JSON.stringify(payload), {
 			status: response.status,

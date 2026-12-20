@@ -1,25 +1,38 @@
-// Uji slot ekstensi lintas modul (T-262): entri slot hanya tampil bila modul pemiliknya
+// Uji slot ekstensi lintas modul: entri slot hanya tampil bila modul pemiliknya
 // terpasang dan pengguna berizin, dan slot kosong tidak pernah tampil.
 import { describe, expect, test } from "bun:test";
-
-import { SCHEMA } from "../demo/data/schema";
-import { MODULES } from "../demo/modules/registry";
-import { DETAIL_SLOT_NAMES, SLOTS, SUBJECT_SLOTS, slotsForTable, visibleSlots } from "./slots";
+import { MODULES } from "../shared/modules/index";
+import { SCHEMA } from "../shared/schema/schema";
+import {
+	DETAIL_SLOT_NAMES,
+	SLOTS,
+	SUBJECT_SLOTS,
+	slotsForTable,
+	visibleSlots,
+} from "./slots";
 
 const MODULE_CODES = new Set(MODULES.map((module) => module.code));
 const ALL = [...DETAIL_SLOT_NAMES];
 
-describe("slot ekstensi (T-262)", () => {
+describe("slot ekstensi", () => {
 	test("setiap slot baku punya tabel induk dan entri", () => {
 		const subjects = new Set(Object.values(SUBJECT_SLOTS).flat());
-		const missing = ALL.filter((name) => !subjects.has(name) || !SLOTS[name]?.length);
+		const missing = ALL.filter(
+			(name) => !subjects.has(name) || !SLOTS[name]?.length,
+		);
 		expect(missing).toEqual([]);
 	});
 
 	test("entri slot menunjuk tabel dan modul yang nyata", () => {
 		const broken = ALL.flatMap((name) =>
 			SLOTS[name]
-				.filter((slot) => !SCHEMA[slot.table] || !MODULE_CODES.has(slot.requires_module) || !slot.label || !slot.fk)
+				.filter(
+					(slot) =>
+						!SCHEMA[slot.table] ||
+						!MODULE_CODES.has(slot.requires_module) ||
+						!slot.label ||
+						!slot.fk,
+				)
 				.map((slot) => `${name} → ${slot.table}/${slot.requires_module}`),
 		);
 		expect(broken).toEqual([]);
@@ -28,8 +41,12 @@ describe("slot ekstensi (T-262)", () => {
 	test("kolom entri slot ada di tabelnya", () => {
 		const unknown = ALL.flatMap((name) =>
 			SLOTS[name].flatMap((slot) => {
-				const names = new Set((SCHEMA[slot.table]?.columns ?? []).map((column) => column.name));
-				return (slot.columns ?? []).filter((column) => !names.has(column)).map((column) => `${slot.table}.${column}`);
+				const names = new Set(
+					(SCHEMA[slot.table]?.columns ?? []).map((column) => column.name),
+				);
+				return (slot.columns ?? [])
+					.filter((column) => !names.has(column))
+					.map((column) => `${slot.table}.${column}`);
 			}),
 		);
 		expect(unknown).toEqual([]);
@@ -50,12 +67,29 @@ describe("slot ekstensi (T-262)", () => {
 
 	test("slot tanpa izin tidak tampil, tetapi optimistis saat izin belum dimuat", () => {
 		const ctx = { enabledModules: ["students", "counseling"] };
-		expect(visibleSlots("student.detail.tabs", { ...ctx, permissions: [] })).toHaveLength(1);
-		expect(visibleSlots("student.detail.tabs", { ...ctx, permissions: ["ACADEMIC_READ"] })).toEqual([]);
+		expect(
+			visibleSlots("student.detail.tabs", { ...ctx, permissions: [] }),
+		).toHaveLength(1);
+		expect(
+			visibleSlots("student.detail.tabs", {
+				...ctx,
+				permissions: ["ACADEMIC_READ"],
+			}),
+		).toEqual([]);
 	});
 
 	test("slot tidak dikenal tidak menghasilkan tab", () => {
-		expect(visibleSlots("dashboard.widgets", { enabledModules: ["students"], permissions: [] })).toEqual([]);
-		expect(slotsForTable("mod_invoices", { enabledModules: ["invoicing"], permissions: [] })).toEqual([]);
+		expect(
+			visibleSlots("dashboard.widgets", {
+				enabledModules: ["students"],
+				permissions: [],
+			}),
+		).toEqual([]);
+		expect(
+			slotsForTable("mod_invoices", {
+				enabledModules: ["invoicing"],
+				permissions: [],
+			}),
+		).toEqual([]);
 	});
 });

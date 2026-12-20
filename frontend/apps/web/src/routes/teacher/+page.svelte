@@ -1,54 +1,84 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { dayDateId } from "../../lib/demo/core/format";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import StatusBadge from "../../lib/demo/ui/StatusBadge.svelte";
-	import { session } from "#lib";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { gotoLogin } from "../../lib/app/navigation";
+import { portalLinkAvailable } from "../../lib/app/portalRoutes";
+import { dayDateId } from "../../lib/shared/core/format";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import StatusBadge from "../../lib/shared/ui/StatusBadge.svelte";
 
-	type Announcement = { id: string; title: string; body: string; audience: string; published_at: string | null };
-	type Notification = { id: string; title: string; body: string | null; link: string | null; read_at: string | null };
-	type ReportPeriod = { id: string; name: string; report_type: string; semester: string; status: string };
+type Announcement = {
+	id: string;
+	title: string;
+	body: string;
+	audience: string;
+	published_at: string | null;
+};
+type Notification = {
+	id: string;
+	title: string;
+	body: string | null;
+	link: string | null;
+	read_at: string | null;
+};
+type ReportPeriod = {
+	id: string;
+	name: string;
+	report_type: string;
+	semester: string;
+	status: string;
+};
 
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let announcements = $state<Announcement[]>([]);
-	let notifications = $state<Notification[]>([]);
-	let periods = $state<ReportPeriod[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+let announcements = $state<Announcement[]>([]);
+let notifications = $state<Notification[]>([]);
+let periods = $state<ReportPeriod[]>([]);
 
-	const firstName = $derived((session.userName ?? "Pengajar").split(/[\s,]+/)[0] ?? "Pengajar");
-	const todayLabel = $derived(dayDateId(new Date()));
+const firstName = $derived(
+	(session.userName ?? "Pengajar").split(/[\s,]+/)[0] ?? "Pengajar",
+);
+const todayLabel = $derived(dayDateId(new Date()));
 
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			const [aRes, nRes, pRes] = await Promise.all([
-				fetch("/api/v1/announcements", { credentials: "same-origin" }),
-				fetch("/api/v1/notifications", { credentials: "same-origin" }),
-				fetch("/api/v1/academic/report-periods", { credentials: "same-origin" }),
-			]);
-			if (aRes.ok) announcements = (await aRes.json()).data ?? [];
-			if (nRes.ok) notifications = (await nRes.json()).data ?? [];
-			if (pRes.ok) periods = (await pRes.json()).data ?? [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat ruang pengajar.";
-		} finally {
-			loading = false;
-		}
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
+	loading = true;
+	error = null;
+	try {
+		// Periode rapor milik modul Akademik; jangan memanggil API modul nonaktif.
+		const academic = session.enabledModules.includes("academic");
+		const [aList, nList, pList] = await Promise.all([
+			session.client.announcements().catch(() => []),
+			session.client.listNotifications().catch(() => []),
+			academic ? session.client.reportPeriods().catch(() => []) : [],
+		]);
+		announcements = aList;
+		notifications = nList as unknown as Notification[];
+		periods = pList;
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat ruang pengajar.";
+	} finally {
+		loading = false;
+	}
+}
 
-	onMount(() => {
+// Muat setelah sesi terhidrasi: daftar modul aktif menentukan API yang dipanggil.
+let loaded = false;
+$effect(() => {
+	if (session.hydrated && !loaded) {
+		loaded = true;
 		void load();
-	});
+	}
+});
+// Aksi cepat hanya untuk layanan yang modulnya aktif (sama dengan menu).
+const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 </script>
 
 <svelte:head>
@@ -61,12 +91,12 @@
 	icon="school"
 >
 	{#snippet actions()}
-		<Button variant="primary" icon="file-text" href="/teacher/rapor">Rapor</Button>
-		<Button icon="clipboard-check" href="/teacher/presensi">Presensi</Button>
-		<Button icon="monitor" href="/teacher/lms">LMS</Button>
-		<Button icon="clipboard" href="/teacher/ujian">CBT</Button>
-		<Button icon="calendar-off" href="/teacher/cuti">Cuti</Button>
-		<Button icon="wallet-card" href="/teacher/klaim">Klaim</Button>
+		{#if can("/teacher/report-cards")}<Button variant="primary" icon="file-text" href="/teacher/report-cards">Rapor</Button>{/if}
+		{#if can("/teacher/attendance")}<Button icon="clipboard-check" href="/teacher/attendance">Presensi</Button>{/if}
+		{#if can("/teacher/lms")}<Button icon="monitor" href="/teacher/lms">LMS</Button>{/if}
+		{#if can("/teacher/exams")}<Button icon="clipboard" href="/teacher/exams">CBT</Button>{/if}
+		{#if can("/teacher/leave")}<Button icon="calendar-off" href="/teacher/leave">Cuti</Button>{/if}
+		{#if can("/teacher/claims")}<Button icon="wallet-card" href="/teacher/claims">Klaim</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -78,10 +108,11 @@
 	<p class="py-12 text-center text-sm text-slate-500">Memuat ruang pengajar…</p>
 {:else}
 	<div class="grid gap-4 lg:grid-cols-2">
+		{#if can("/teacher/report-cards")}
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Periode rapor aktif</h2>
-				<a href="/teacher/rapor" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/teacher/report-cards" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if periods.length === 0}
 				<EmptyState icon="file-text" title="Belum ada periode rapor" description="Admin dapat membuat periode rapor dari menu Periode rapor." />
@@ -99,11 +130,12 @@
 				</ul>
 			{/if}
 		</section>
+		{/if}
 
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Notifikasi terbaru</h2>
-				<a href="/teacher/notifikasi" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/teacher/notifications" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if notifications.length === 0}
 				<EmptyState icon="bell" title="Tidak ada notifikasi" description="Semua pemberitahuan akan muncul di sini." />

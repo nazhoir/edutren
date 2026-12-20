@@ -22,7 +22,7 @@ export async function getToken(): Promise<string | null> {
   return SecureStore.getItemAsync(TOKEN_KEY);
 }
 
-// Token hanya di penyimpanan aman perangkat (T-243); refresh token ikut disimpan
+// Token hanya di penyimpanan aman perangkat; refresh token ikut disimpan
 // agar sesi 30 hari tidak memaksa login ulang tiap 15 menit.
 export async function setToken(token: string | null, refreshToken?: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);

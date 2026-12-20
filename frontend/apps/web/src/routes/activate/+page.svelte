@@ -1,59 +1,83 @@
 <script lang="ts">
-	// Aktivasi akun undangan — selaras dengan `/demo/activate`.
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import { EdutrenApiError } from "@edutren/api-client";
-	import { activationSchema } from "@edutren/schemas";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import Progress from "../../lib/demo/ui/Progress.svelte";
-	import { session } from "#lib";
+import {
+	controlClass,
+	controlMonoClass,
+} from "../../lib/shared/ui/form/control";
+// Aktivasi akun undangan.
 
-	let token = $state(page.url.searchParams.get("token") ?? "");
-	let password = $state("");
-	let confirm = $state("");
-	let show = $state(false);
-	let errorMessage = $state<string | null>(null);
-	let submitting = $state(false);
+import { EdutrenApiError } from "@edutren/api-client";
+import { activationSchema } from "@edutren/schemas";
+import { onDestroy } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import { landingAfterAuth } from "../../lib/app/routes";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import Progress from "../../lib/shared/ui/Progress.svelte";
 
-	const score = $derived(
-		[
-			password.length >= 8,
-			/[a-z]/.test(password) && /[A-Z]/.test(password),
-			/\d/.test(password),
-			/[^A-Za-z0-9]/.test(password),
-		].filter(Boolean).length,
-	);
+let token = $state(page.url.searchParams.get("token") ?? "");
+let password = $state("");
+let confirm = $state("");
+let show = $state(false);
+let errorMessage = $state<string | null>(null);
+let submitting = $state(false);
 
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		errorMessage = null;
+const score = $derived(
+	[
+		password.length >= 8,
+		/[a-z]/.test(password) && /[A-Z]/.test(password),
+		/\d/.test(password),
+		/[^A-Za-z0-9]/.test(password),
+	].filter(Boolean).length,
+);
 
-		const parsed = activationSchema.safeParse({ password, confirm });
-		if (!parsed.success) {
-			errorMessage = parsed.error.issues[0]?.message ?? "Periksa kembali kata sandi.";
-			return;
-		}
-		if (!token.trim()) {
-			errorMessage = "Tempel token aktivasi dari tautan undangan admin.";
-			return;
-		}
+async function handleSubmit(event: SubmitEvent) {
+	event.preventDefault();
+	errorMessage = null;
 
-		submitting = true;
-		try {
-			await session.client.activate({
-				token: token.trim(),
-				password: parsed.data.password,
-			});
-			await session.hydrate();
-			await goto("/");
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
-		} finally {
-			submitting = false;
-		}
+	const parsed = activationSchema.safeParse({ password, confirm });
+	if (!parsed.success) {
+		errorMessage =
+			parsed.error.issues[0]?.message ?? "Periksa kembali kata sandi.";
+		return;
 	}
+	if (!token.trim()) {
+		errorMessage = "Tempel token aktivasi dari tautan undangan admin.";
+		return;
+	}
+
+	submitting = true;
+	// Halaman ini yang menentukan tujuan setelah aktivasi, bukan guard klien.
+	session.authFlow = true;
+	try {
+		await session.client.activate({
+			token: token.trim(),
+			password: parsed.data.password,
+		});
+		await session.hydrate();
+		await goto(
+			landingAfterAuth({
+				active: session.activeContext,
+				availableCount: session.availableContexts.length,
+			}),
+			{ replaceState: true },
+		);
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal terhubung ke server.";
+	} finally {
+		submitting = false;
+		session.authFlow = false;
+	}
+}
+
+onDestroy(() => {
+	session.authFlow = false;
+});
 </script>
 
 <svelte:head>
@@ -71,6 +95,13 @@
 				</p>
 			</div>
 
+			{#if session.authenticated && !submitting}
+				<Banner tone="info" title="Sesi lain sedang aktif">
+					Anda masuk sebagai {session.userName ?? "pengguna lain"}. Mengaktifkan akun undangan ini akan
+					mengganti sesi tersebut.
+				</Banner>
+			{/if}
+
 			{#if errorMessage}
 				<Banner tone="danger" title="Aktivasi gagal">{errorMessage}</Banner>
 			{/if}
@@ -84,7 +115,7 @@
 						bind:value={token}
 						required
 						placeholder="Tempel token dari tautan undangan"
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 focus:border-teal-700"
+						class={controlMonoClass}
 					/>
 				</label>
 
@@ -125,7 +156,7 @@
 						autocomplete="new-password"
 						bind:value={confirm}
 						required
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+					 class={controlClass}
 					/>
 				</label>
 

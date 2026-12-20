@@ -1,284 +1,291 @@
 <script lang="ts">
-	// Halaman Masuk aplikasi nyata — selaras dengan `/demo/login`:
-	// tata letak terpusat, tombol tampil/sembunyi sandi, deteksi 429 terkunci, sesi berakhir,
-	// dan pemilih ruang kerja/penugasan bila akun memiliki >1 keanggotaan.
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import { onMount } from "svelte";
-	import { type ContextMembership, EdutrenApiError } from "@edutren/api-client";
-	import { loginSchema } from "@edutren/schemas";
-	import { roleByCode } from "../../lib/demo/core/permissions";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import { session } from "#lib";
+import { controlClass } from "../../lib/shared/ui/form/control";
+// Halaman Masuk aplikasi nyata:
+// tata letak terpusat, tombol tampil/sembunyi sandi, deteksi 429 terkunci, sesi berakhir,
+// dan pemilih ruang kerja/penugasan bila akun memiliki >1 keanggotaan.
 
-	let identifier = $state("");
-	let password = $state("");
-	let show = $state(false);
-	let submitting = $state(false);
-	let error = $state<{ tone: "danger" | "warning"; title: string; text: string } | null>(null);
-	let contexts = $state<ContextMembership[] | null>(null);
-	// T-242: tombol IdP eksternal (Google/Microsoft) yang aktif untuk Host ini.
-	let providers = $state<{ provider: string; label: string }[]>([]);
-	// T-234: merek ruang kerja pemilik domain ini (nama tampilan + warna aksen).
-	let brand = $state<{ display_name: string; primary_color: string } | null>(null);
-	// T-246: langkah MFA setelah kata sandi diterima.
-	let mfaChallenge = $state<string | null>(null);
-	let mfaEnrollmentRequired = $state(false);
-	let mfaSecret = $state<string | null>(null);
-	let mfaRecovery = $state<string[]>([]);
-	let mfaCode = $state("");
+import { type ContextMembership, EdutrenApiError } from "@edutren/api-client";
+import { loginSchema } from "@edutren/schemas";
+import { onDestroy, onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import { landingAfterAuth } from "../../lib/app/routes";
+import { roleByCode } from "../../lib/shared/core/permissions";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
 
-	const expired = $derived(
-		page.url.searchParams.get("sesi") === "habis" || page.url.searchParams.get("expired") === "1",
-	);
-	const next = $derived(page.url.searchParams.get("next"));
+let identifier = $state("");
+let password = $state("");
+let show = $state(false);
+let submitting = $state(false);
+let error = $state<{
+	tone: "danger" | "warning";
+	title: string;
+	text: string;
+} | null>(null);
+let contexts = $state<ContextMembership[] | null>(null);
+// Tombol IdP eksternal (Google/Microsoft) yang aktif untuk Host ini.
+let providers = $state<{ provider: string; label: string }[]>([]);
+// Merek ruang kerja pemilik domain ini (nama tampilan + warna aksen).
+let brand = $state<{ display_name: string; primary_color: string } | null>(
+	null,
+);
+// Langkah MFA setelah kata sandi diterima.
+let mfaChallenge = $state<string | null>(null);
+let mfaEnrollmentRequired = $state(false);
+let mfaSecret = $state<string | null>(null);
+let mfaRecovery = $state<string[]>([]);
+let mfaCode = $state("");
 
-	function landingForRole(roleCode?: string | null): string {
-		if (next && next.startsWith("/") && !next.startsWith("//")) return next;
-		const r = (roleCode ?? "").toUpperCase();
-		if (r === "TEACHER" || r === "GURU") return "/teacher";
-		if (r === "STUDENT" || r === "SISWA") return "/student";
-		if (r === "GUARDIAN" || r === "WALI") return "/guardian";
-		return "/";
+const expired = $derived(
+	page.url.searchParams.get("sesi") === "habis" ||
+		page.url.searchParams.get("expired") === "1",
+);
+const next = $derived(page.url.searchParams.get("next"));
+
+// Tujuan setelah masuk: `next` yang aman dan sesuai area konteks, atau beranda
+// area (admin `/`, `/teacher`, `/student`, `/guardian`, status PPDB). Aturan
+// yang sama dipakai guard server/klien (`lib/app/routes.ts`).
+function landing(
+	active: ContextMembership | null | undefined,
+	availableCount: number,
+): string {
+	return landingAfterAuth({ next, active: active ?? null, availableCount });
+}
+
+// Selama alur halaman ini berjalan (pemilih ruang kerja, MFA), guard klien
+// tidak mengalihkan; halaman sendiri yang menentukan tujuan.
+async function finish(target: string) {
+	try {
+		await goto(target, { replaceState: true });
+	} finally {
+		session.authFlow = false;
 	}
+}
 
-	onMount(async () => {
-		if (expired) {
-			session.logout();
-		}
-		// T-242: callback IdP mengalihkan ke sini dengan tiket sekali pakai.
-		const ticket = page.url.searchParams.get("ticket");
-		if (ticket) {
-			submitting = true;
-			try {
-				const response = await fetch("/api/v1/public/sso/upstreams/redeem", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ ticket }),
-				});
-				if (!response.ok) {
-					const body = (await response.json().catch(() => null)) as {
-						error?: { message?: string };
-					} | null;
-					throw new Error(body?.error?.message ?? "Tiket login tidak sah.");
-				}
-				await session.hydrate();
-				await goto(landingForRole(session.activeContext?.role_code));
-				return;
-			} catch (err) {
-				error = {
-					tone: "danger",
-					title: "Gagal masuk lewat penyedia identitas",
-					text: err instanceof Error ? err.message : "Tiket login tidak sah.",
-				};
-			} finally {
-				submitting = false;
-			}
-		}
-		try {
-			const status = await session.client.setupStatus();
-			if (status.needs_setup) {
-				await goto("/setup");
-			}
-		} catch {
-			// Server belum siap: tetap tampilkan form masuk.
-		}
-		// Provider hanya muncul bila admin mengaktifkannya untuk ruang kerja Host ini.
-		try {
-			const response = await fetch(
-				`/api/v1/public/sso/upstreams?host=${encodeURIComponent(page.url.hostname)}`,
-			);
-			const body = (await response.json()) as {
-				data?: { provider: string; label: string }[];
-			};
-			providers = body.data ?? [];
-		} catch {
-			providers = [];
-		}
-		// Merek hanya bila Host terikat domain ruang kerja; dibersihkan bila tidak valid.
-		try {
-			const response = await fetch(
-				`/api/v1/public/host-context?host=${encodeURIComponent(page.url.hostname)}&path=${encodeURIComponent(page.url.pathname)}`,
-			);
-			const body = (await response.json()) as {
-				data?: { brand?: { display_name: string; primary_color: string } | null };
-			};
-			const found = body.data?.brand ?? null;
-			brand = found && /^#[0-9a-fA-F]{6}$/.test(found.primary_color) ? found : null;
-		} catch {
-			brand = null;
-		}
-	});
+onDestroy(() => {
+	session.authFlow = false;
+});
 
-	async function chooseContext(ctx: ContextMembership) {
+onMount(async () => {
+	if (expired) {
+		session.logout();
+	}
+	// Callback IdP mengalihkan ke sini dengan tiket sekali pakai.
+	const ticket = page.url.searchParams.get("ticket");
+	if (ticket) {
 		submitting = true;
 		try {
-			await session.switchContext(ctx.id);
-			await goto(landingForRole(ctx.role_code));
-		} catch (err) {
-			error = {
-				tone: "danger",
-				title: "Gagal memilih ruang kerja",
-				text: err instanceof EdutrenApiError ? err.message : "Tidak dapat beralih ruang kerja.",
-			};
-			contexts = null;
-		} finally {
-			submitting = false;
-		}
-	}
-
-	// T-242: ambil URL otorisasi penyedia lalu serahkan ke browser.
-	async function startUpstream(provider: string) {
-		error = null;
-		try {
-			const response = await fetch(
-				`/api/v1/public/sso/upstream/${encodeURIComponent(provider)}/start?host=${encodeURIComponent(page.url.hostname)}`,
-			);
-			const body = (await response.json().catch(() => null)) as {
-				data?: { authorize_url?: string };
-				error?: { message?: string };
-			} | null;
-			if (!response.ok || !body?.data?.authorize_url) {
-				throw new Error(body?.error?.message ?? "Penyedia identitas tidak tersedia.");
-			}
-			window.location.assign(body.data.authorize_url);
-		} catch (err) {
-			error = {
-				tone: "danger",
-				title: "Gagal memulai login penyedia",
-				text: err instanceof Error ? err.message : "Tidak dapat menghubungi penyedia identitas.",
-			};
-		}
-	}
-
-	// T-246: minta rahasia TOTP + kode pemulihan, lalu tampilkan sekali.
-	async function startEnroll() {
-		if (!mfaChallenge) return;
-		error = null;
-		submitting = true;
-		try {
-			const response = await fetch("/api/v1/auth/mfa/enroll", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ challenge: mfaChallenge }),
-			});
-			const body = (await response.json().catch(() => null)) as {
-				data?: { secret?: string; recovery_codes?: string[] };
-				error?: { message?: string };
-			} | null;
-			if (!response.ok || !body?.data?.secret) {
-				throw new Error(body?.error?.message ?? "Tidak dapat memulai pendaftaran MFA.");
-			}
-			mfaSecret = body.data.secret;
-			mfaRecovery = body.data.recovery_codes ?? [];
-		} catch (err) {
-			error = {
-				tone: "danger",
-				title: "Gagal menyiapkan MFA",
-				text: err instanceof Error ? err.message : "Coba lagi.",
-			};
-		} finally {
-			submitting = false;
-		}
-	}
-
-	async function submitMfa(event: SubmitEvent) {
-		event.preventDefault();
-		if (!mfaChallenge) return;
-		error = null;
-		submitting = true;
-		try {
-			const response = await fetch("/api/v1/auth/mfa/verify", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ challenge: mfaChallenge, code: mfaCode.trim() }),
-			});
-			const body = (await response.json().catch(() => null)) as {
-				data?: {
-					available_contexts?: ContextMembership[];
-					active_context?: ContextMembership | null;
-				};
-				error?: { message?: string };
-			} | null;
-			if (!response.ok) {
-				throw new Error(body?.error?.message ?? "Kode MFA salah.");
-			}
-			const available = body?.data?.available_contexts ?? [];
-			mfaChallenge = null;
+			await session.client.publicSsoRedeem(ticket);
 			await session.hydrate();
-			if (available.length > 1) {
-				contexts = available;
-				return;
-			}
-			if (available.length === 0) {
-				await goto("/onboarding");
-				return;
-			}
-			await goto(landingForRole(body?.data?.active_context?.role_code ?? available[0]?.role_code));
+			await goto(
+				landing(session.activeContext, session.availableContexts.length),
+				{
+					replaceState: true,
+				},
+			);
+			return;
 		} catch (err) {
 			error = {
 				tone: "danger",
-				title: "Verifikasi MFA gagal",
-				text: err instanceof Error ? err.message : "Kode MFA salah.",
+				title: "Gagal masuk lewat penyedia identitas",
+				text: err instanceof Error ? err.message : "Tiket login tidak sah.",
 			};
 		} finally {
 			submitting = false;
 		}
 	}
+	try {
+		const status = await session.client.setupStatus();
+		if (status.needs_setup) {
+			await goto("/setup");
+		}
+	} catch {
+		// Server belum siap: tetap tampilkan form masuk.
+	}
+	// Provider hanya muncul bila admin mengaktifkannya untuk ruang kerja Host ini.
+	try {
+		providers = await session.client.publicSsoUpstreams(page.url.hostname);
+	} catch {
+		providers = [];
+	}
+	// Merek hanya bila Host terikat domain ruang kerja; dibersihkan bila tidak valid.
+	try {
+		const data = (await session.client.publicHostContext(
+			page.url.hostname,
+			page.url.pathname,
+		)) as { brand?: { display_name: string; primary_color: string } | null };
+		const found = data?.brand ?? null;
+		brand =
+			found && /^#[0-9a-fA-F]{6}$/.test(found.primary_color) ? found : null;
+	} catch {
+		brand = null;
+	}
+});
 
-	async function handleSubmit(event: SubmitEvent) {		event.preventDefault();
-		error = null;
+async function chooseContext(ctx: ContextMembership) {
+	submitting = true;
+	try {
+		await session.switchContext(ctx.id);
+		await finish(landing(ctx, session.availableContexts.length));
+	} catch (err) {
+		error = {
+			tone: "danger",
+			title: "Gagal memilih ruang kerja",
+			text:
+				err instanceof EdutrenApiError
+					? err.message
+					: "Tidak dapat beralih ruang kerja.",
+		};
+		contexts = null;
+	} finally {
+		submitting = false;
+	}
+}
 
-		const parsed = loginSchema.safeParse({ identifier: identifier.trim(), password });
-		if (!parsed.success) {
-			error = {
-				tone: "danger",
-				title: "Lengkapi isian",
-				text: parsed.error.issues[0]?.message ?? "Periksa kembali e-mail dan kata sandi.",
-			};
+// Ambil URL otorisasi penyedia lalu serahkan ke browser.
+async function startUpstream(provider: string) {
+	error = null;
+	try {
+		const body = await session.client.publicSsoStart(
+			provider,
+			page.url.hostname,
+		);
+		if (!body?.authorize_url) {
+			throw new Error("Penyedia identitas tidak tersedia.");
+		}
+		window.location.assign(body.authorize_url);
+	} catch (err) {
+		error = {
+			tone: "danger",
+			title: "Gagal memulai login penyedia",
+			text:
+				err instanceof Error
+					? err.message
+					: "Tidak dapat menghubungi penyedia identitas.",
+		};
+	}
+}
+
+// Minta rahasia TOTP + kode pemulihan, lalu tampilkan sekali.
+async function startEnroll() {
+	if (!mfaChallenge) return;
+	error = null;
+	submitting = true;
+	try {
+		const data = await session.client.mfaEnroll({ challenge: mfaChallenge });
+		if (!data?.secret) {
+			throw new Error("Tidak dapat memulai pendaftaran MFA.");
+		}
+		mfaSecret = data.secret;
+		mfaRecovery = data.recovery_codes ?? [];
+	} catch (err) {
+		error = {
+			tone: "danger",
+			title: "Gagal menyiapkan MFA",
+			text: err instanceof Error ? err.message : "Coba lagi.",
+		};
+	} finally {
+		submitting = false;
+	}
+}
+
+async function submitMfa(event: SubmitEvent) {
+	event.preventDefault();
+	if (!mfaChallenge) return;
+	error = null;
+	submitting = true;
+	try {
+		const data = await session.client.mfaVerify({
+			challenge: mfaChallenge,
+			code: mfaCode.trim(),
+		});
+		const available = data.available_contexts ?? [];
+		mfaChallenge = null;
+		session.authFlow = true;
+		await session.hydrate();
+		if (available.length > 1) {
+			contexts = available;
 			return;
 		}
-
-		submitting = true;
-		try {
-			const res = await session.client.login(parsed.data);
-			// T-246: kata sandi benar tetapi MFA belum selesai.
-			if (res.mfa_challenge) {
-				mfaChallenge = res.mfa_challenge;
-				mfaEnrollmentRequired = res.mfa_enrollment_required ?? false;
-				return;
-			}
-			await session.hydrate();
-			if (res.available_contexts.length > 1) {
-				contexts = res.available_contexts;
-				return;
-			}
-			if (res.available_contexts.length === 0) {
-				await goto("/onboarding");
-				return;
-			}
-			await goto(landingForRole(res.active_context?.role_code ?? res.available_contexts[0]?.role_code));
-		} catch (err) {
-			if (err instanceof EdutrenApiError) {
-				const locked = err.status === 429;
-				error = {
-					tone: locked ? "warning" : "danger",
-					title: locked ? "Akun terkunci sementara" : "Gagal masuk",
-					text: err.message,
-				};
-			} else {
-				error = {
-					tone: "danger",
-					title: "Koneksi gagal",
-					text: "Tidak dapat terhubung ke server Edutren.",
-				};
-			}
-		} finally {
-			submitting = false;
-		}
+		await finish(
+			landing(data.active_context ?? available[0], available.length),
+		);
+	} catch (err) {
+		session.authFlow = false;
+		error = {
+			tone: "danger",
+			title: "Verifikasi MFA gagal",
+			text: err instanceof Error ? err.message : "Kode MFA salah.",
+		};
+	} finally {
+		submitting = false;
 	}
+}
+
+async function handleSubmit(event: SubmitEvent) {
+	event.preventDefault();
+	error = null;
+
+	const parsed = loginSchema.safeParse({
+		identifier: identifier.trim(),
+		password,
+	});
+	if (!parsed.success) {
+		error = {
+			tone: "danger",
+			title: "Lengkapi isian",
+			text:
+				parsed.error.issues[0]?.message ??
+				"Periksa kembali e-mail dan kata sandi.",
+		};
+		return;
+	}
+
+	submitting = true;
+	session.authFlow = true;
+	try {
+		const res = await session.client.login(parsed.data);
+		// Kata sandi benar tetapi MFA belum selesai.
+		if (res.mfa_challenge) {
+			mfaChallenge = res.mfa_challenge;
+			mfaEnrollmentRequired = res.mfa_enrollment_required ?? false;
+			session.authFlow = false;
+			return;
+		}
+		await session.hydrate();
+		if (res.available_contexts.length > 1) {
+			contexts = res.available_contexts;
+			return;
+		}
+		await finish(
+			landing(
+				res.active_context ?? res.available_contexts[0],
+				res.available_contexts.length,
+			),
+		);
+	} catch (err) {
+		session.authFlow = false;
+		if (err instanceof EdutrenApiError) {
+			const locked = err.status === 429;
+			error = {
+				tone: locked ? "warning" : "danger",
+				title: locked ? "Akun terkunci sementara" : "Gagal masuk",
+				text: err.message,
+			};
+		} else {
+			error = {
+				tone: "danger",
+				title: "Koneksi gagal",
+				text: "Tidak dapat terhubung ke server Edutren.",
+			};
+		}
+	} finally {
+		submitting = false;
+	}
+}
 </script>
 
 <svelte:head>
@@ -289,7 +296,7 @@
 	<div class="w-full max-w-sm">
 		<div class="flex items-center justify-between">
 			<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
-			<a href="/public" class="text-xs font-medium text-slate-500 hover:text-teal-800">Situs publik</a>
+			<a href="/verify" class="text-xs font-medium text-slate-500 hover:text-teal-800">Verifikasi dokumen</a>
 		</div>
 
 		{#if contexts}
@@ -317,9 +324,10 @@
 				<button
 					type="button"
 					class="mt-4 text-sm text-teal-800 hover:underline"
-					onclick={() => {
+					onclick={async () => {
 						contexts = null;
-						session.logout();
+						await session.logout();
+						session.authFlow = false;
 					}}
 				>
 					Masuk dengan akun lain
@@ -366,7 +374,7 @@
 								autocomplete="one-time-code"
 								bind:value={mfaCode}
 								required
-								class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+							 class={controlClass}
 							/>
 						</label>
 						<Button type="submit" variant="primary" full loading={submitting}>Verifikasi</Button>
@@ -399,14 +407,6 @@
 					<p class="mt-0.5 text-xs text-slate-500">Satu akun untuk Yayasan, Lembaga, Ruang Guru, dan Portal.</p>
 				</div>
 
-				{#if session.authenticated && !expired}
-					<Banner tone="info" title="Sesi aktif">
-						Anda sudah masuk sebagai {session.userName ?? "Pengguna"}.
-						<a class="font-semibold underline" href="/">Buka beranda</a> atau
-						<button type="button" class="font-semibold underline" onclick={() => session.logout()}>keluar</button>.
-					</Banner>
-				{/if}
-
 				{#if expired}
 					<Banner tone="info" title="Sesi berakhir">Demi keamanan, silakan masuk kembali.</Banner>
 				{/if}
@@ -420,7 +420,7 @@
 						bind:value={identifier}
 						placeholder="nama@lembaga.sch.id"
 						required
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+					 class={controlClass}
 					/>
 				</label>
 

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { blockText } from "../../../lib/public";
+import { blockText } from "../../../lib/public";
 
-	let { data } = $props();
-	const headTitle = $derived(
-		typeof data.site.pages[0]?.seo?.title === "string"
-			? (data.site.pages[0].seo.title as string)
-			: data.site.name,
-	);
+let { data } = $props();
+const headTitle = $derived(
+	typeof data.site.pages[0]?.seo?.title === "string"
+		? (data.site.pages[0].seo.title as string)
+		: data.site.name,
+);
 </script>
 
 <svelte:head>

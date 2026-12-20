@@ -1,0 +1,16 @@
+// Kelas bersama untuk kontrol form (input/select/textarea) agar tidak disalin di
+// setiap halaman (K-53 P1-3). Ukuran 44 px = target sentuh nyaman.
+export const controlClass =
+	"min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-700 disabled:bg-slate-50 disabled:text-slate-500";
+
+export const controlMonoClass = `${controlClass} font-mono`;
+
+export const controlSmClass =
+	"min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900";
+
+export const searchClass =
+	"min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm text-slate-900";
+
+/** Label pembungkus field: teks label + kontrol di bawahnya. */
+export const fieldLabelClass = "block text-sm";
+export const fieldLabelTextClass = "mb-1 block font-medium text-slate-800";

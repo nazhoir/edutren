@@ -2,7 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { ApiError, exchangeSsoCode, setToken } from "./api";
 
-// Alur SSO mobile (T-243): browser sistem, bukan WebView. Halaman
+// Alur SSO mobile: browser sistem, bukan WebView. Halaman
 // `<web>/sso/authorize` memakai cookie sesi web lalu mengalihkan ke skema
 // aplikasi; kode ditukar dengan PKCE S256 sehingga tidak ada token di URL.
 const webOrigin = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "");

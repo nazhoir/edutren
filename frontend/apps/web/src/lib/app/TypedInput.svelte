@@ -1,62 +1,66 @@
 <script lang="ts">
-	// Input bertipe untuk form UI nyata. Nilai yang diteruskan sudah dalam tipe API
-	// (uang = sen, tanggal = YYYY-MM-DD, datetime = ISO, relasi = id baris).
-	import FileInput from "../demo/ui/form/FileInput.svelte";
-	import MoneyInput from "../demo/ui/form/MoneyInput.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import EntityPicker from "./EntityPicker.svelte";
-	import type { TypedField } from "./form";
+// Input bertipe untuk form UI nyata. Nilai yang diteruskan sudah dalam tipe API
+// (uang = sen, tanggal = YYYY-MM-DD, datetime = ISO, relasi = id baris).
 
-	interface Props {
-		field: TypedField;
-		value: unknown;
-		error?: string;
-		onChange: (value: unknown) => void;
-		idPrefix?: string;
+import { controlClass } from "../shared/ui/form/control";
+import FileInput from "../shared/ui/form/FileInput.svelte";
+import MoneyInput from "../shared/ui/form/MoneyInput.svelte";
+import { Icon } from "../shared/ui/index";
+import EntityPicker from "./EntityPicker.svelte";
+import type { TypedField } from "./form";
+
+interface Props {
+	field: TypedField;
+	value: unknown;
+	error?: string;
+	onChange: (value: unknown) => void;
+	idPrefix?: string;
+}
+
+const { field, value, error, onChange, idPrefix = "f" }: Props = $props();
+
+const id = $derived(`${idPrefix}-${field.name}`);
+const hintId = $derived(`${id}-hint`);
+const errId = $derived(`${id}-err`);
+const describedBy = $derived(
+	[field.hint ? hintId : null, error ? errId : null]
+		.filter(Boolean)
+		.join(" ") || undefined,
+);
+const cls = $derived(`${controlClass} ${error ? "!border-rose-400" : ""}`);
+
+/** datetime-local memakai zona waktu lembaga (WIB). */
+function toLocal(raw: unknown): string {
+	if (!raw) return "";
+	const date = new Date(String(raw));
+	if (Number.isNaN(date.getTime())) return "";
+	return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
+}
+
+/** Kolom *_minute disimpan sebagai menit sejak tengah malam. */
+function toClock(raw: unknown): string {
+	if (raw === null || raw === undefined || raw === "") return "";
+	if (typeof raw === "number") {
+		const h = Math.floor(raw / 60);
+		const m = raw % 60;
+		return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 	}
+	return String(raw).slice(0, 5);
+}
 
-	const { field, value, error, onChange, idPrefix = "f" }: Props = $props();
+function fromClock(text: string): unknown {
+	if (!text) return null;
+	const [h, m] = text.split(":").map(Number);
+	if (/_minute$/.test(field.name)) return (h ?? 0) * 60 + (m ?? 0);
+	return text;
+}
 
-	const id = $derived(`${idPrefix}-${field.name}`);
-	const hintId = $derived(`${id}-hint`);
-	const errId = $derived(`${id}-err`);
-	const describedBy = $derived(
-		[field.hint ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined,
-	);
-	const cls = $derived(
-		`min-h-11 w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-50 ${error ? "border-rose-400" : "border-slate-300"}`,
-	);
-
-	/** datetime-local memakai zona waktu lembaga (WIB). */
-	function toLocal(raw: unknown): string {
-		if (!raw) return "";
-		const date = new Date(String(raw));
-		if (Number.isNaN(date.getTime())) return "";
-		return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
-	}
-
-	/** Kolom *_minute disimpan sebagai menit sejak tengah malam. */
-	function toClock(raw: unknown): string {
-		if (raw === null || raw === undefined || raw === "") return "";
-		if (typeof raw === "number") {
-			const h = Math.floor(raw / 60);
-			const m = raw % 60;
-			return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-		}
-		return String(raw).slice(0, 5);
-	}
-
-	function fromClock(text: string): unknown {
-		if (!text) return null;
-		const [h, m] = text.split(":").map(Number);
-		if (/_minute$/.test(field.name)) return (h ?? 0) * 60 + (m ?? 0);
-		return text;
-	}
-
-	const wide = $derived(
-		field.span === 2 || field.kind === "textarea" || field.kind === "richtext",
-	);
-	const textValue = $derived(value === null || value === undefined ? "" : String(value));
+const wide = $derived(
+	field.span === 2 || field.kind === "textarea" || field.kind === "richtext",
+);
+const textValue = $derived(
+	value === null || value === undefined ? "" : String(value),
+);
 </script>
 
 <div class={wide ? "sm:col-span-2" : ""}>

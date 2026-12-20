@@ -1,33 +1,52 @@
 <script lang="ts">
-	// Isi halaman portal: notifikasi, profil, atau tampilan modul nyata sesuai peta `portalRoutes.ts`.
-	import { page } from "$app/state";
-	import { roleByCode } from "../demo/core/permissions";
-	import { moduleByCode } from "../demo/modules/registry";
-	import EmptyState from "../demo/ui/EmptyState.svelte";
-	import DynamicModuleView from "./DynamicModuleView.svelte";
-	import LiveNotifications from "./LiveNotifications.svelte";
-	import PortalList from "./PortalList.svelte";
-	import { portalTarget } from "./portalRoutes";
-	import { session } from "#lib";
+// Isi halaman portal: notifikasi, profil, atau tampilan modul nyata sesuai peta `portalRoutes.ts`.
 
-	interface Props {
-		/** Beranda area portal, dipakai untuk remah navigasi. */
-		home: string;
-	}
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import { roleByCode } from "../shared/core/index";
+import { moduleByCode } from "../shared/modules/index";
+import { EmptyState } from "../shared/ui/index";
+import DynamicModuleView from "./DynamicModuleView.svelte";
+import LiveNotifications from "./LiveNotifications.svelte";
+import ModuleGate from "./ModuleGate.svelte";
+import PortalList from "./PortalList.svelte";
+import {
+	canonicalPortalPath,
+	portalTarget,
+	requiredModule,
+} from "./portalRoutes";
 
-	const { home }: Props = $props();
+interface Props {
+	/** Beranda area portal, dipakai untuk remah navigasi. */
+	home: string;
+}
 
-	const path = $derived(page.url.pathname);
-	const target = $derived(portalTarget(path));
-	const moduleTarget = $derived(target?.kind === "module" ? target : null);
-	const mod = $derived(moduleTarget ? moduleByCode(moduleTarget.code) : undefined);
-	const userName = $derived(session.userName ?? "Pengguna");
-	const workspace = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Edutren");
-	const roleLabel = $derived(
-		session.isSuperadmin && !session.activeContext
-			? "Superadmin"
-			: roleByCode(session.activeContext?.role_code ?? "STAFF").label,
-	);
+const { home }: Props = $props();
+
+const path = $derived(page.url.pathname);
+// Tautan lama berbahasa Indonesia dialihkan ke segmen baku tanpa menambah riwayat peramban.
+$effect(() => {
+	const canonical = canonicalPortalPath(path);
+	if (canonical)
+		void goto(`${canonical}${page.url.search}`, { replaceState: true });
+});
+const target = $derived(portalTarget(path));
+const moduleTarget = $derived(target?.kind === "module" ? target : null);
+// Layanan portal hanya terbuka bila modul pemiliknya aktif (menu juga disaring).
+const needed = $derived(requiredModule(target));
+const mod = $derived(
+	moduleTarget ? moduleByCode(moduleTarget.code) : undefined,
+);
+const userName = $derived(session.userName ?? "Pengguna");
+const workspace = $derived(
+	session.activeContext?.workspace_name ?? "Ruang kerja Edutren",
+);
+const roleLabel = $derived(
+	session.isSuperadmin && !session.activeContext
+		? "Superadmin"
+		: roleByCode(session.activeContext?.role_code ?? "STAFF").label,
+);
 </script>
 
 <svelte:head>
@@ -42,7 +61,9 @@
 {:else if target.kind === "notifications"}
 	<LiveNotifications {home} />
 {:else if target.kind === "portal"}
-	<PortalList endpoint={target.endpoint} title={target.title} description={target.description} {home} />
+	<ModuleGate code={needed ?? []} portal>
+		<PortalList endpoint={target.endpoint} title={target.title} description={target.description} {home} />
+	</ModuleGate>
 {:else if target.kind === "profile"}
 	<div class="space-y-5">
 		<header>
@@ -62,7 +83,9 @@
 		</dl>
 	</div>
 {:else if moduleTarget && mod}
-	<DynamicModuleView code={moduleTarget.code} viewKey={moduleTarget.view} readonly portal {home} />
+	<ModuleGate code={moduleTarget.code} portal>
+		<DynamicModuleView code={moduleTarget.code} viewKey={moduleTarget.view} readonly portal {home} />
+	</ModuleGate>
 {:else}
 	<EmptyState title="Modul tidak dikenal" description="Tampilan ini belum terdaftar pada katalog modul." />
 {/if}

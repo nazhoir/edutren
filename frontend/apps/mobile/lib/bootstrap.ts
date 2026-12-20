@@ -109,7 +109,7 @@ function channel(): string {
 }
 
 // Kapabilitas native build saat ini; pabrik white-label menambahkannya lewat
-// `EXPO_PUBLIC_MOBILE_CAPABILITIES` sesuai modul native yang dipasang (T-273).
+// `EXPO_PUBLIC_MOBILE_CAPABILITIES` sesuai modul native yang dipasang.
 export function reportedCapabilities(): string[] {
   const raw = Constants.expoConfig?.extra?.mobileCapabilities as string | string[] | undefined;
   if (Array.isArray(raw)) return raw;
@@ -212,7 +212,7 @@ export async function loadBootstrap(): Promise<LoadedBootstrap | null> {
 
   const fresh = meta.data;
   // Tanda tangan salah/payload palsu/versi renderer tak dikenal ditolak dan
-  // tidak pernah menggantikan cache layar terverifikasi (T-271).
+  // tidak pernah menggantikan cache layar terverifikasi.
   const jwks = fresh.manifest.signature || fresh.manifest.kid ? await fetchJwks() : null;
   const manifest = verifyManifest(fresh.manifest, jwks);
   const expires = nextExpiry(now, manifest.ttl_seconds ?? fresh.manifest.ttl_seconds);

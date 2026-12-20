@@ -1,10 +1,15 @@
 <script lang="ts">
-	// Pemilih entitas untuk UI nyata: mencari lewat API (bukan indeks memori demo).
-	// Nilai yang disimpan adalah id baris; label dibaca dari endpoint tabel tujuan.
-	import { maskNik } from "../demo/core/format";
-	import type { Row } from "../demo/core/types";
-	import Icon from "../demo/ui/Icon.svelte";
-	import { readEndpointForTable, referenceEndpointForTable } from "./adapter";
+import { searchClass } from "../shared/ui/form/control";
+// Pemilih entitas untuk UI nyata: mencari lewat API (bukan indeks memori demo).
+// Nilai yang disimpan adalah id baris; label dibaca dari endpoint tabel tujuan.
+
+import { session } from "#lib";
+import type { Row } from "../shared/core/index";
+import { enumLabel, maskNik } from "../shared/core/index";
+import { moduleByCode } from "../shared/modules/index";
+import { Icon } from "../shared/ui/index";
+import { readEndpointForTable, referenceEndpointForTable } from "./adapter";
+import { tableModule } from "./capabilities";
 
 interface Props {
 	id: string;
@@ -33,7 +38,20 @@ const {
 
 const PAGE = 25;
 const isPerson = $derived(
-	["mod_students", "mod_employees", "core_persons", "mod_applicants"].includes(table),
+	["mod_students", "mod_employees", "core_persons", "mod_applicants"].includes(
+		table,
+	),
+);
+// Tabel tujuan milik modul yang belum dipasang: jangan mencari (pasti 403), beri
+// keterangan agar pengguna tahu modul mana yang harus dipasang lebih dulu.
+const ownerModule = $derived(tableModule(table));
+const ownerMissing = $derived(
+	Boolean(
+		ownerModule && !session.enabledModules.includes(ownerModule as string),
+	),
+);
+const ownerLabel = $derived(
+	ownerModule ? (moduleByCode(ownerModule)?.label ?? ownerModule) : "",
 );
 
 let query = $state("");
@@ -74,7 +92,8 @@ function sub(row: Row): string {
 	if (row.nisn) parts.push(`NISN ${String(row.nisn)}`);
 	if (row.nik) parts.push(`NIK ${maskNik(row.nik)}`);
 	if (row.code && !row.nik) parts.push(String(row.code));
-	if (row.status) parts.push(String(row.status));
+	// Status disimpan sebagai kode enum (`PLANNED`); tampilkan label Indonesianya.
+	if (row.status) parts.push(enumLabel(row.status));
 	return parts.join(" · ");
 }
 
@@ -82,9 +101,15 @@ async function load(term: string) {
 	loading = true;
 	error = null;
 	try {
+		if (ownerMissing) {
+			rows = [];
+			error = `Modul ${ownerLabel} belum aktif, jadi pilihan ini belum bisa dimuat.`;
+			return;
+		}
 		// Tabel (`mod_students`) bukan jalur API; petakan ke daftar rujukan ringan
 		// (id + label, semua peran) atau daftar penuh bila tabel itu tidak dirujuk.
-		const base = referenceEndpointForTable(table) ?? readEndpointForTable(table);
+		const base =
+			referenceEndpointForTable(table) ?? readEndpointForTable(table);
 		if (!base) {
 			rows = [];
 			error = `Pilihan untuk tabel ${table} belum punya endpoint.`;
@@ -92,24 +117,26 @@ async function load(term: string) {
 		}
 		const qs = new URLSearchParams({ limit: String(PAGE) });
 		if (term.trim()) qs.set("q", term.trim());
-		const res = await fetch(`${base}?${qs.toString()}`, {
-			credentials: "same-origin",
-			headers: { accept: "application/json" },
-		});
-		if (!res.ok) {
-			throw new Error(
-				res.status === 403
-					? "Anda tidak berhak membaca data pilihan ini."
-					: `Gagal memuat pilihan (${res.status}).`,
-			);
-		}
-		const body = (await res.json()) as { data?: Row[] | { items?: Row[] } };
-		const list = Array.isArray(body.data) ? body.data : (body.data?.items ?? []);
+		const body = await session.client.apiList<{
+			data?: Row[] | { items?: Row[] };
+		}>(base, qs.toString());
+		const list = Array.isArray(body.data)
+			? body.data
+			: (body.data?.items ?? []);
 		rows = list.filter((row) => row.archived_at == null);
 		highlighted = 0;
 	} catch (e) {
 		rows = [];
-		error = e instanceof Error ? e.message : "Gagal memuat pilihan.";
+		const status =
+			"status" in Object(e ?? {})
+				? Number((e as { status?: number }).status)
+				: 0;
+		error =
+			status === 403
+				? "Anda tidak berhak membaca data pilihan ini."
+				: e instanceof Error
+					? e.message
+					: "Gagal memuat pilihan.";
 	} finally {
 		loading = false;
 	}
@@ -132,16 +159,13 @@ $effect(() => {
 		return;
 	}
 	if (selected?.id === current) return;
+	if (ownerMissing) return;
 	void (async () => {
-		const base = referenceEndpointForTable(table) ?? readEndpointForTable(table);
+		const base =
+			referenceEndpointForTable(table) ?? readEndpointForTable(table);
 		if (!base) return;
 		try {
-			const res = await fetch(`${base}/${encodeURIComponent(current)}`, {
-				credentials: "same-origin",
-				headers: { accept: "application/json" },
-			});
-			if (!res.ok) return;
-			const body = (await res.json()) as { data?: Row };
+			const body = await session.client.apiGet<{ data?: Row }>(base, current);
 			selected = body.data ?? null;
 		} catch {
 			// label opsional; nilai tetap tersimpan
@@ -225,9 +249,7 @@ function onKey(event: KeyboardEvent) {
 				aria-describedby={describedBy}
 				autocomplete="off"
 				{disabled}
-				class="min-h-11 w-full rounded-md border bg-white py-2 pr-3 pl-9 text-sm {invalid
-					? 'border-rose-400'
-					: 'border-slate-300'} disabled:bg-slate-50"
+			 class={searchClass}
 				placeholder={isPerson ? "Cari nama, NIK, atau NIS…" : placeholder}
 				bind:value={query}
 				onfocus={() => (open = true)}

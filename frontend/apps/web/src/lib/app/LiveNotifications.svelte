@@ -1,112 +1,108 @@
 <script lang="ts">
-	// Pusat notifikasi bersama (admin / ruang pengajar / portal peserta didik / portal wali)
-	// — selaras dengan `lib/demo/pages/shared/Notifications.svelte`.
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { relative } from "../demo/core/format";
-	import Banner from "../demo/ui/Banner.svelte";
-	import Button from "../demo/ui/Button.svelte";
-	import EmptyState from "../demo/ui/EmptyState.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import PageHeader from "../demo/ui/PageHeader.svelte";
-	import Tabs from "../demo/ui/Tabs.svelte";
-	import { session } from "#lib";
+// Pusat notifikasi bersama (admin / ruang pengajar / portal peserta didik / portal wali)
 
-	interface Props {
-		home?: string;
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { relative } from "../shared/core/index";
+import {
+	Banner,
+	Button,
+	EmptyState,
+	Icon,
+	PageHeader,
+	Tabs,
+} from "../shared/ui/index";
+import { gotoLogin } from "./navigation";
+
+interface Props {
+	home?: string;
+}
+
+const { home = "/" }: Props = $props();
+
+type Notification = {
+	id: string;
+	kind: string;
+	title: string;
+	body: string | null;
+	link: string | null;
+	read_at: string | null;
+	created_at: string;
+};
+
+const ICON: Record<string, string> = {
+	ACTION: "alert",
+	WARNING: "alert",
+	INFO: "info",
+};
+const CHANNEL_LABEL: Record<string, string> = {
+	IN_APP: "Aplikasi & web",
+	EMAIL: "E-mail",
+	PUSH: "Push (seluler)",
+};
+
+let items = $state<Notification[]>([]);
+let tab = $state("unread");
+// Preferensi kanal dari `/notifications/preferences` (bukan state lokal).
+let preferences = $state<{ channel: string; enabled: boolean }[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+
+const unreadCount = $derived(items.filter((n) => !n.read_at).length);
+const visible = $derived(
+	tab === "all" ? items : items.filter((n) => !n.read_at),
+);
+
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
-
-	const { home = "/" }: Props = $props();
-
-	type Notification = {
-		id: string;
-		kind: string;
-		title: string;
-		body: string | null;
-		link: string | null;
-		read_at: string | null;
-		created_at: string;
-	};
-
-	const ICON: Record<string, string> = { ACTION: "alert", WARNING: "alert", INFO: "info" };
-	const CHANNEL_LABEL: Record<string, string> = {
-		IN_APP: "Aplikasi & web",
-		EMAIL: "E-mail",
-		PUSH: "Push (seluler)",
-	};
-
-	let items = $state<Notification[]>([]);
-	let tab = $state("unread");
-	// T-113: preferensi kanal dari `/notifications/preferences` (bukan state lokal).
-	let preferences = $state<{ channel: string; enabled: boolean }[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	const unreadCount = $derived(items.filter((n) => !n.read_at).length);
-	const visible = $derived(tab === "all" ? items : items.filter((n) => !n.read_at));
-
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			const res = await fetch("/api/v1/notifications", { credentials: "same-origin" });
-			const json = await res.json();
-			if (!res.ok) throw new Error(json?.error?.message ?? "Gagal memuat notifikasi.");
-			items = json.data ?? [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat notifikasi.";
-		} finally {
-			loading = false;
-		}
+	loading = true;
+	error = null;
+	try {
+		items = await session.client.listNotifications();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat notifikasi.";
+	} finally {
+		loading = false;
 	}
+}
 
-	async function markOne(id: string) {
-		await fetch(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
-			method: "POST",
-			credentials: "same-origin",
-		});
-		await load();
+async function markOne(id: string) {
+	await session.client.markNotificationRead(id);
+	await load();
+}
+
+async function markAll() {
+	await session.client.markAllNotificationsRead();
+	await load();
+}
+
+async function loadPreferences() {
+	try {
+		preferences =
+			((await session.client.listNotificationPreferences()) as {
+				channel: string;
+				enabled: boolean;
+			}[]) ?? [];
+	} catch {
+		// luring: panel preferensi tetap kosong, notifikasi tetap tampil
 	}
+}
 
-	async function markAll() {
-		await fetch("/api/v1/notifications/read-all", { method: "POST", credentials: "same-origin" });
-		await load();
-	}
+async function togglePreference(channel: string, enabled: boolean) {
+	await session.client.updateNotificationPreferences({ channel, enabled });
+	preferences = preferences.map((pref) =>
+		pref.channel === channel ? { ...pref, enabled } : pref,
+	);
+}
 
-	async function loadPreferences() {
-		try {
-			const res = await fetch("/api/v1/notifications/preferences", {
-				credentials: "same-origin",
-			});
-			if (!res.ok) return;
-			const json = (await res.json()) as { data?: { channel: string; enabled: boolean }[] };
-			preferences = json.data ?? [];
-		} catch {
-			// luring: panel preferensi tetap kosong, notifikasi tetap tampil
-		}
-	}
-
-	async function togglePreference(channel: string, enabled: boolean) {
-		const res = await fetch("/api/v1/notifications/preferences", {
-			method: "PUT",
-			credentials: "same-origin",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ channel, enabled }),
-		});
-		if (!res.ok) return;
-		preferences = preferences.map((pref) =>
-			pref.channel === channel ? { ...pref, enabled } : pref,
-		);
-	}
-
-	onMount(() => {
-		void load();
-		void loadPreferences();
-	});
+onMount(() => {
+	void load();
+	void loadPreferences();
+});
 </script>
 
 <PageHeader
@@ -178,7 +174,7 @@
 								<p class="mt-0.5 text-sm text-slate-600">{n.body}</p>
 							{/if}
 							<p class="mt-1 text-xs text-slate-500">
-								{relative(n.created_at)}{n.read_at ? " · dibaca" : ""}
+								{relative(n.created_at, new Date())}{n.read_at ? " · dibaca" : ""}
 							</p>
 						</div>
 						{#if !n.read_at}

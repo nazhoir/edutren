@@ -1,7 +1,9 @@
 # Frontend For Edutren
 Containing:
 - Website: Svelte-Kit
-- Website Documentation: Tanstack static SPA
+- Mobile: Expo (dipasang terpisah, `bun.lock` sendiri)
+
+Situs dokumentasi (Fumadocs) tidak lagi berada di workspace ini; lihat repositori `edutren-docs`.
 
 ## UI demo (tanpa server)
 

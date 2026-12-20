@@ -1,111 +1,108 @@
 <script lang="ts">
-	// Pencarian cepat global (Ctrl+K) aplikasi nyata — mencari menu, layar modul,
-	// serta peserta didik & pegawai langsung dari API tanpa memuat seed memori demo.
-	import { goto } from "$app/navigation";
-	import { maskNik } from "../demo/core/format";
-	import Dialog from "../demo/ui/Dialog.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
+// Pencarian cepat global (Ctrl+K) aplikasi nyata — mencari menu, layar modul,
+// serta peserta didik & pegawai langsung dari API tanpa memuat seed memori demo.
 
-	export interface SearchItem {
-		label: string;
-		sub?: string;
-		href: string;
-		icon?: string;
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { maskNik } from "../shared/core/index";
+import { searchClass } from "../shared/ui/form/control";
+import { Dialog, Icon } from "../shared/ui/index";
+import { viewHref } from "./viewSlugs";
+
+export interface SearchItem {
+	label: string;
+	sub?: string;
+	href: string;
+	icon?: string;
+}
+
+interface Props {
+	open: boolean;
+	onClose: () => void;
+	links: SearchItem[];
+	searchPeople?: boolean;
+}
+
+const { open, onClose, links, searchPeople = true }: Props = $props();
+let q = $state("");
+let index = $state(0);
+let people = $state<SearchItem[]>([]);
+
+$effect(() => {
+	const term = q.trim();
+	if (!open || !searchPeople || term.length < 2) {
+		people = [];
+		return;
 	}
-
-	interface Props {
-		open: boolean;
-		onClose: () => void;
-		links: SearchItem[];
-		searchPeople?: boolean;
-	}
-
-	const { open, onClose, links, searchPeople = true }: Props = $props();
-	let q = $state("");
-	let index = $state(0);
-	let people = $state<SearchItem[]>([]);
-
-	$effect(() => {
-		const term = q.trim();
-		if (!open || !searchPeople || term.length < 2) {
-			people = [];
-			return;
-		}
-		let cancelled = false;
-		const timer = setTimeout(async () => {
-			try {
-				const [sRes, eRes] = await Promise.all([
-					fetch(`/api/v1/students?q=${encodeURIComponent(term)}`, { credentials: "same-origin" }),
-					fetch(`/api/v1/employees?q=${encodeURIComponent(term)}`, { credentials: "same-origin" }),
-				]);
-				if (cancelled) return;
-				const found: SearchItem[] = [];
-				if (sRes.ok) {
-					const sJson = await sRes.json();
-					const list = (sJson.data?.items ?? sJson.data ?? []) as Record<string, unknown>[];
-					for (const r of list.slice(0, 4)) {
-						found.push({
-							label: String(r.full_name ?? "Peserta didik"),
-							sub: `Peserta didik · NIK ${maskNik(r.nik)}`,
-							href: `/modules/students/siswa?id=${encodeURIComponent(String(r.id ?? ""))}`,
-							icon: "graduation",
-						});
-					}
-				}
-				if (eRes.ok) {
-					const eJson = await eRes.json();
-					const list = (eJson.data?.items ?? eJson.data ?? []) as Record<string, unknown>[];
-					for (const r of list.slice(0, 4)) {
-						found.push({
-							label: String(r.full_name ?? "Pegawai"),
-							sub: `Pegawai · NIK ${maskNik(r.nik)}`,
-							href: `/modules/employees/pegawai?id=${encodeURIComponent(String(r.id ?? ""))}`,
-							icon: "user",
-						});
-					}
-				}
-				if (!cancelled) people = found;
-			} catch {
-				if (!cancelled) people = [];
+	let cancelled = false;
+	const timer = setTimeout(async () => {
+		try {
+			const [sList, eList] = await Promise.all([
+				session.client.studentsSearch(term).catch(() => []),
+				session.client.employeesSearch(term).catch(() => []),
+			]);
+			if (cancelled) return;
+			const found: SearchItem[] = [];
+			for (const r of sList.slice(0, 4)) {
+				found.push({
+					label: String(r.full_name ?? "Peserta didik"),
+					sub: `Peserta didik · NIK ${maskNik(r.nik)}`,
+					href: `${viewHref("students", "siswa")}?id=${encodeURIComponent(String(r.id ?? ""))}`,
+					icon: "graduation",
+				});
 			}
-		}, 180);
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	});
-
-	const results = $derived.by(() => {
-		const term = q.trim().toLowerCase();
-		const matchedLinks = links
-			.filter((l) => !term || `${l.label} ${l.sub ?? ""}`.toLowerCase().includes(term))
-			.map((l) => ({
-				label: l.label,
-				sub: l.sub ?? "Menu",
-				href: l.href,
-				icon: l.icon ?? "arrow-right",
-			}));
-		return [...matchedLinks, ...people].slice(0, 12);
-	});
-
-	function go(href: string) {
-		onClose();
-		q = "";
-		void goto(href);
-	}
-
-	function onKey(e: KeyboardEvent) {
-		if (e.key === "ArrowDown") {
-			e.preventDefault();
-			index = Math.min(results.length - 1, index + 1);
-		} else if (e.key === "ArrowUp") {
-			e.preventDefault();
-			index = Math.max(0, index - 1);
-		} else if (e.key === "Enter") {
-			const r = results[index];
-			if (r) go(r.href);
+			for (const r of eList.slice(0, 4)) {
+				found.push({
+					label: String(r.full_name ?? "Pegawai"),
+					sub: `Pegawai · NIK ${maskNik(r.nik)}`,
+					href: `${viewHref("employees", "pegawai")}?id=${encodeURIComponent(String(r.id ?? ""))}`,
+					icon: "user",
+				});
+			}
+			if (!cancelled) people = found;
+		} catch {
+			if (!cancelled) people = [];
 		}
+	}, 180);
+	return () => {
+		cancelled = true;
+		clearTimeout(timer);
+	};
+});
+
+const results = $derived.by(() => {
+	const term = q.trim().toLowerCase();
+	const matchedLinks = links
+		.filter(
+			(l) => !term || `${l.label} ${l.sub ?? ""}`.toLowerCase().includes(term),
+		)
+		.map((l) => ({
+			label: l.label,
+			sub: l.sub ?? "Menu",
+			href: l.href,
+			icon: l.icon ?? "arrow-right",
+		}));
+	return [...matchedLinks, ...people].slice(0, 12);
+});
+
+function go(href: string) {
+	onClose();
+	q = "";
+	void goto(href);
+}
+
+function onKey(e: KeyboardEvent) {
+	if (e.key === "ArrowDown") {
+		e.preventDefault();
+		index = Math.min(results.length - 1, index + 1);
+	} else if (e.key === "ArrowUp") {
+		e.preventDefault();
+		index = Math.max(0, index - 1);
+	} else if (e.key === "Enter") {
+		const r = results[index];
+		if (r) go(r.href);
 	}
+}
 </script>
 
 <Dialog {open} title="Cari" description="Menu, layar modul, peserta didik, atau pegawai (nama/NIK)." size="lg" {onClose}>
@@ -117,7 +114,7 @@
 			oninput={() => (index = 0)}
 			onkeydown={onKey}
 			placeholder="Ketik nama menu, modul, atau orang…"
-			class="min-h-11 w-full rounded-md border border-slate-300 py-2 pr-3 pl-9 text-sm"
+			class={searchClass}
 			aria-label="Kata kunci pencarian"
 		/>
 	</div>

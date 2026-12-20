@@ -1,4 +1,4 @@
-/** T-280: kapabilitas operasional lembaga yang dapat dipilih admin. */
+/** Kapabilitas operasional lembaga yang dapat dipilih admin. */
 export const CAPABILITY_OPTIONS: { value: string; label: string }[] = [
 	{ value: "boarding", label: "Asrama / boarding" },
 	{ value: "vocational", label: "Kejuruan / PKL (DU-DI)" },

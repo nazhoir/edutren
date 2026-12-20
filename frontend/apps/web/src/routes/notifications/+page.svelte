@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LiveNotifications from "../../lib/app/LiveNotifications.svelte";
+import LiveNotifications from "../../lib/app/LiveNotifications.svelte";
 </script>
 
 <svelte:head>

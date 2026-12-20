@@ -184,7 +184,7 @@ export function utf8Decode(bytes: Uint8Array): string {
 }
 
 /**
- * T-271: verifikasi JWS EdDSA manifest layar terhadap JWKS server lalu
+ * Verifikasi JWS EdDSA manifest layar terhadap JWKS server lalu
  * validasi bentuk payload. Tanda tangan salah, payload yang dipalsukan, atau
  * versi renderer tak dikenal melempar `ManifestError`.
  */

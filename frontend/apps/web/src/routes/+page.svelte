@@ -1,241 +1,317 @@
 <script lang="ts">
-	// Beranda Edutren:
-	// - Bila sudah masuk: Beranda eksekutif persis `/demo/admin` (`lib/demo/pages/admin/Home.svelte`)
-	//   memuat kartu Peran Anda, Antrean Kerja langsung dari API, Ringkasan per Lembaga (untuk Yayasan),
-	//   StatCard metrik nyata, DonutChart status tagihan, daftar Persetujuan menunggu, dan Aktivitas terbaru.
-	// - Bila belum masuk: Gerbang utama Edutren bersih selaras `/demo`.
-	import { type InstitutionDto } from "@edutren/api-client";
-	import { dayDateId, num, rupiah, rupiahShort } from "../lib/demo/core/format";
-	import { enumLabel } from "../lib/demo/core/labels";
-	import { roleByCode } from "../lib/demo/core/permissions";
-	import type { Tone } from "../lib/demo/core/types";
-	import { MODULES, moduleByCode } from "../lib/demo/modules/registry";
-	import Button from "../lib/demo/ui/Button.svelte";
-	import DonutChart from "../lib/demo/ui/DonutChart.svelte";
-	import Icon from "../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../lib/demo/ui/PageHeader.svelte";
-	import StatCard from "../lib/demo/ui/StatCard.svelte";
-	import StatusBadge from "../lib/demo/ui/StatusBadge.svelte";
-	import { session } from "#lib";
+// Beranda Edutren:
+// - Bila sudah masuk: Beranda eksekutif di halaman beranda
+//   memuat kartu Peran Anda, Antrean Kerja langsung dari API, Ringkasan per Lembaga (untuk Yayasan),
+//   StatCard metrik nyata, DonutChart status tagihan, daftar Persetujuan menunggu, dan Aktivitas terbaru.
+// - Bila belum masuk: Gerbang utama Edutren bersih mandiri.
+import { type InstitutionDto } from "@edutren/api-client";
+import { session } from "#lib";
+import { page } from "$app/state";
+import PublicHome from "../lib/app/PublicHome.svelte";
+import PublicShell from "../lib/app/PublicShell.svelte";
+import { homeFor } from "../lib/app/routes";
+import { viewHref } from "../lib/app/viewSlugs";
+import {
+	dayDateId,
+	num,
+	rupiah,
+	rupiahShort,
+	timeId,
+} from "../lib/shared/core/format";
+import { auditActionLabel, enumLabel } from "../lib/shared/core/labels";
+import { roleByCode } from "../lib/shared/core/permissions";
+import type { Tone } from "../lib/shared/core/types";
+import { MODULES, moduleByCode } from "../lib/shared/modules/registry";
+import Banner from "../lib/shared/ui/Banner.svelte";
+import Button from "../lib/shared/ui/Button.svelte";
+import DonutChart from "../lib/shared/ui/DonutChart.svelte";
+import Icon from "../lib/shared/ui/Icon.svelte";
+import PageHeader from "../lib/shared/ui/PageHeader.svelte";
+import StatCard from "../lib/shared/ui/StatCard.svelte";
+import StatusBadge from "../lib/shared/ui/StatusBadge.svelte";
 
-	interface WorkItem {
-		href: string;
-		icon: string;
-		tone: Tone;
-		label: string;
-		count: number;
+interface WorkItem {
+	href: string;
+	icon: string;
+	tone: Tone;
+	label: string;
+	count: number;
+}
+
+let loading = $state(false);
+let studentTotal = $state(0);
+let activeStudents = $state(0);
+let activeEmployees = $state(0);
+let outstandingMinor = $state(0);
+let outstandingCount = $state(0);
+let walletMinor = $state(0);
+let invoiceBreakdown = $state<{ s: string; n: number }[]>([]);
+let pendingApprovals = $state<Record<string, unknown>[]>([]);
+let approvalPendingCount = $state(0);
+let auditLogs = $state<Record<string, unknown>[]>([]);
+let workItems = $state<WorkItem[]>([]);
+let foundationUnits = $state<InstitutionDto[]>([]);
+// Jumlah modul pada katalog server; `MODULES.length` hanya registri layar UI
+// (beberapa modul infrastruktur tidak punya layar), jadi angka beranda bisa
+// berbeda dengan `/apps` bila memakai registri.
+let catalogTotal = $state(0);
+
+const viewCount = MODULES.reduce((n, m) => n + m.views.length, 0);
+const roleCode = $derived(
+	session.activeContext?.role_code ??
+		(session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
+);
+const role = $derived(roleByCode(roleCode));
+const firstName = $derived(
+	(session.userName ?? "Pengguna").split(/[\s,]+/)[0] ?? "Pengguna",
+);
+const todayLabel = $derived(dayDateId(new Date()));
+const hasMod = (code: string) => session.enabledModules.includes(code);
+// Konteks portal (siswa/wali/guru/pendaftar) dialihkan guard ke berandanya
+// sendiri; jangan render atau memuat dasbor admin untuk mereka.
+const adminHome = $derived(homeFor(session.activeContext) === "/");
+// Cookie sesi ada tetapi hidrasi belum selesai: tampilkan status memeriksa,
+// bukan beranda tamu (mencegah kedip bagi pengguna yang sudah masuk).
+const checking = $derived(
+	!session.authenticated &&
+		!session.hydrated &&
+		(page.data.sessionHint ?? false),
+);
+// Kartu "Aktivitas terbaru" melebar mengisi baris bila tidak ada kartu lain
+// (donut tagihan/persetujuan) di baris itu, supaya tidak tersisa kolom kosong.
+const sideCardCount = $derived(
+	[
+		hasMod("invoicing") && invoiceBreakdown.some((x) => x.n > 0),
+		hasMod("approvals"),
+	].filter(Boolean).length,
+);
+const auditSpan = $derived(
+	sideCardCount === 0
+		? "lg:col-span-3"
+		: sideCardCount === 1
+			? "lg:col-span-2"
+			: "lg:col-span-1",
+);
+
+async function fetchList(
+	run: () => Promise<unknown>,
+): Promise<Record<string, unknown>[]> {
+	try {
+		const data = await run();
+		const raw = (data as { items?: unknown })?.items ?? data ?? [];
+		return Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+	} catch {
+		return [];
 	}
+}
 
-	let loading = $state(false);
-	let studentTotal = $state(0);
-	let activeStudents = $state(0);
-	let activeEmployees = $state(0);
-	let outstandingMinor = $state(0);
-	let outstandingCount = $state(0);
-	let walletMinor = $state(0);
-	let invoiceBreakdown = $state<{ s: string; n: number }[]>([]);
-	let pendingApprovals = $state<Record<string, unknown>[]>([]);
-	let approvalPendingCount = $state(0);
-	let auditLogs = $state<Record<string, unknown>[]>([]);
-	let workItems = $state<WorkItem[]>([]);
-	let foundationUnits = $state<InstitutionDto[]>([]);
+async function loadDashboard() {
+	if (!session.authenticated || !session.activeContext) return;
+	loading = true;
+	try {
+		const tasks: WorkItem[] = [];
+		const promises: Promise<void>[] = [];
 
-	const viewCount = MODULES.reduce((n, m) => n + m.views.length, 0);
-	const roleCode = $derived(session.activeContext?.role_code ?? (session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"));
-	const role = $derived(roleByCode(roleCode));
-	const firstName = $derived((session.userName ?? "Pengguna").split(/[\s,]+/)[0] ?? "Pengguna");
-	const todayLabel = $derived(dayDateId(new Date()));
-	const hasMod = (code: string) => session.enabledModules.includes(code);
+		// Satu permintaan agregasi menggantikan 8 daftar penuh (masing-masing 200 baris).
+		// Bila modulnya tidak aktif, server mengembalikan `null` untuk bagian itu.
+		type Summary = {
+			students?: {
+				total: number;
+				active: number;
+				ppdb_submitted: number;
+			} | null;
+			employees?: { active: number; pending_sk: number } | null;
+			invoicing?: {
+				unpaid_count: number;
+				outstanding_minor: number;
+				by_status: { status: string; count: number }[];
+			} | null;
+			wallet?: { balance_total_minor: number } | null;
+			approvals?: { pending: number } | null;
+			letters?: { open: number } | null;
+			leave?: { pending: number } | null;
+		};
+		const applySummary = (summary: Summary, tasks: WorkItem[]) => {
+			if (summary.students) {
+				studentTotal = summary.students.total;
+				activeStudents = summary.students.active;
+				if (summary.students.ppdb_submitted > 0) {
+					tasks.push({
+						href: viewHref("students", "ppdb-pendaftar"),
+						icon: "user-plus",
+						tone: "info",
+						label: "Pendaftar baru perlu diverifikasi",
+						count: summary.students.ppdb_submitted,
+					});
+				}
+			} else {
+				studentTotal = 0;
+				activeStudents = 0;
+			}
+			if (summary.employees) {
+				activeEmployees = summary.employees.active;
+				if (summary.employees.pending_sk > 0) {
+					tasks.push({
+						href: viewHref("employees", "pegawai"),
+						icon: "file-signature",
+						tone: "info",
+						label: "Pegawai menunggu penerbitan SK",
+						count: summary.employees.pending_sk,
+					});
+				}
+			} else {
+				activeEmployees = 0;
+			}
+			if (summary.invoicing) {
+				outstandingCount = summary.invoicing.unpaid_count;
+				outstandingMinor = summary.invoicing.outstanding_minor;
+				invoiceBreakdown = summary.invoicing.by_status.map((row) => ({
+					s: row.status,
+					n: row.count,
+				}));
+				if (summary.invoicing.unpaid_count > 0) {
+					tasks.push({
+						href: viewHref("invoicing", "tagihan"),
+						icon: "receipt",
+						tone: "warning",
+						label: "Tagihan belum lunas",
+						count: summary.invoicing.unpaid_count,
+					});
+				}
+			} else {
+				outstandingCount = 0;
+				outstandingMinor = 0;
+				invoiceBreakdown = [];
+			}
+			walletMinor = summary.wallet?.balance_total_minor ?? 0;
+			approvalPendingCount = summary.approvals?.pending ?? 0;
+			if (approvalPendingCount > 0) {
+				tasks.push({
+					href: viewHref("approvals", "kotak-masuk"),
+					icon: "inbox",
+					tone: "danger",
+					label: "Persetujuan menunggu keputusan",
+					count: approvalPendingCount,
+				});
+			}
+			if ((summary.letters?.open ?? 0) > 0) {
+				tasks.push({
+					href: viewHref("letters", "ajuan"),
+					icon: "file-signature",
+					tone: "warning",
+					label: "Ajuan surat belum selesai diproses",
+					count: summary.letters?.open ?? 0,
+				});
+			}
+			if ((summary.leave?.pending ?? 0) > 0) {
+				tasks.push({
+					href: viewHref("time_off", "permohonan"),
+					icon: "calendar-off",
+					tone: "info",
+					label: "Permohonan cuti menunggu keputusan",
+					count: summary.leave?.pending ?? 0,
+				});
+			}
+		};
 
-	async function fetchList(url: string): Promise<Record<string, unknown>[]> {
-		try {
-			const res = await fetch(url, { credentials: "same-origin" });
-			if (!res.ok) return [];
-			const json = await res.json();
-			const raw = json.data?.items ?? json.data ?? [];
-			return Array.isArray(raw) ? raw : [];
-		} catch {
-			return [];
-		}
-	}
+		promises.push(
+			session.client
+				.dashboard()
+				.then((summary) => {
+					if (!summary) return;
+					applySummary(summary as unknown as Summary, tasks);
+				})
+				.catch(() => {
+					// Ringkasan opsional: beranda tetap tampil tanpa angka.
+				}),
+		);
 
-	async function loadDashboard() {
-		if (!session.authenticated || !session.activeContext) return;
-		loading = true;
-		try {
-			const tasks: WorkItem[] = [];
-			const promises: Promise<void>[] = [];
-
-			// Satu permintaan agregasi menggantikan 8 daftar penuh (masing-masing 200 baris).
-			// Bila modulnya tidak aktif, server mengembalikan `null` untuk bagian itu.
-			type Summary = {
-				students?: { total: number; active: number; ppdb_submitted: number } | null;
-				employees?: { active: number; pending_sk: number } | null;
-				invoicing?: {
-					unpaid_count: number;
-					outstanding_minor: number;
-					by_status: { status: string; count: number }[];
-				} | null;
-				wallet?: { balance_total_minor: number } | null;
-				approvals?: { pending: number } | null;
-				letters?: { open: number } | null;
-				leave?: { pending: number } | null;
-			};
+		// Daftar ringkas (maks 5) memakai parameter `limit` agar tidak menarik 200 baris.
+		if (hasMod("approvals")) {
 			promises.push(
-				fetch("/api/v1/dashboard", { credentials: "same-origin" })
-					.then(async (res) => (res.ok ? ((await res.json()).data as Summary) : null))
-					.then((summary) => {
-						if (!summary) return;
-						if (summary.students) {
-							studentTotal = summary.students.total;
-							activeStudents = summary.students.active;
-							if (summary.students.ppdb_submitted > 0) {
-								tasks.push({
-									href: "/modules/students/ppdb-pendaftar",
-									icon: "user-plus",
-									tone: "info",
-									label: "Pendaftar baru perlu diverifikasi",
-									count: summary.students.ppdb_submitted,
-								});
-							}
-						} else {
-							studentTotal = 0;
-							activeStudents = 0;
-						}
-						if (summary.employees) {
-							activeEmployees = summary.employees.active;
-							if (summary.employees.pending_sk > 0) {
-								tasks.push({
-									href: "/modules/employees/pegawai",
-									icon: "file-signature",
-									tone: "info",
-									label: "Pegawai menunggu penerbitan SK",
-									count: summary.employees.pending_sk,
-								});
-							}
-						} else {
-							activeEmployees = 0;
-						}
-						if (summary.invoicing) {
-							outstandingCount = summary.invoicing.unpaid_count;
-							outstandingMinor = summary.invoicing.outstanding_minor;
-							invoiceBreakdown = summary.invoicing.by_status.map((row) => ({
-								s: row.status,
-								n: row.count,
-							}));
-							if (summary.invoicing.unpaid_count > 0) {
-								tasks.push({
-									href: "/modules/invoicing/tagihan",
-									icon: "receipt",
-									tone: "warning",
-									label: "Tagihan belum lunas",
-									count: summary.invoicing.unpaid_count,
-								});
-							}
-						} else {
-							outstandingCount = 0;
-							outstandingMinor = 0;
-							invoiceBreakdown = [];
-						}
-						walletMinor = summary.wallet?.balance_total_minor ?? 0;
-						approvalPendingCount = summary.approvals?.pending ?? 0;
-						if (approvalPendingCount > 0) {
-							tasks.push({
-								href: "/modules/approvals/kotak-masuk",
-								icon: "inbox",
-								tone: "danger",
-								label: "Persetujuan menunggu keputusan",
-								count: approvalPendingCount,
-							});
-						}
-						if ((summary.letters?.open ?? 0) > 0) {
-							tasks.push({
-								href: "/modules/letters/ajuan",
-								icon: "file-signature",
-								tone: "warning",
-								label: "Ajuan surat belum selesai diproses",
-								count: summary.letters?.open ?? 0,
-							});
-						}
-						if ((summary.leave?.pending ?? 0) > 0) {
-							tasks.push({
-								href: "/modules/time_off/permohonan",
-								icon: "calendar-off",
-								tone: "info",
-								label: "Permohonan cuti menunggu keputusan",
-								count: summary.leave?.pending ?? 0,
-							});
-						}
+				fetchList(() => session.client.listApprovals()).then((rows) => {
+					pendingApprovals = rows.filter((r) => r.status === "PENDING");
+				}),
+			);
+		} else {
+			pendingApprovals = [];
+		}
+
+		if (session.isSuperadmin || roleCode.includes("ADMIN")) {
+			promises.push(
+				fetchList(() => session.client.auditLogs("limit=7")).then((rows) => {
+					auditLogs = rows;
+				}),
+			);
+		} else {
+			auditLogs = [];
+		}
+
+		// Kartu "Modul aktif" memakai katalog server (sama dengan `/apps`), bukan
+		// registri layar UI yang tidak memuat modul infrastruktur.
+		promises.push(
+			session.client
+				.listApps()
+				.then((apps) => {
+					catalogTotal = apps.length;
+				})
+				.catch(() => {
+					catalogTotal = 0;
+				}),
+		);
+
+		if (
+			session.activeContext.scope_type === "FOUNDATION" &&
+			session.activeContext.foundation_id
+		) {
+			const fid = session.activeContext.foundation_id;
+			promises.push(
+				session.client
+					.listFoundationInstitutions(fid)
+					.then((units) => {
+						foundationUnits = units;
 					})
 					.catch(() => {
-						// Ringkasan opsional: beranda tetap tampil tanpa angka.
+						foundationUnits = [];
 					}),
 			);
-
-			// Daftar ringkas (maks 5) memakai parameter `limit` agar tidak menarik 200 baris.
-			if (hasMod("approvals")) {
-				promises.push(
-					fetchList("/api/v1/approvals?limit=5").then((rows) => {
-						pendingApprovals = rows.filter((r) => r.status === "PENDING");
-					}),
-				);
-			} else {
-				pendingApprovals = [];
-			}
-
-			if (session.isSuperadmin || roleCode.includes("ADMIN")) {
-				promises.push(
-					fetchList("/api/v1/audit-logs?limit=7").then((rows) => {
-						auditLogs = rows;
-					}),
-				);
-			} else {
-				auditLogs = [];
-			}
-
-			if (session.activeContext.scope_type === "FOUNDATION" && session.activeContext.foundation_id) {
-				const fid = session.activeContext.foundation_id;
-				promises.push(
-					session.client
-						.listFoundationInstitutions(fid)
-						.then((units) => {
-							foundationUnits = units;
-						})
-						.catch(() => {
-							foundationUnits = [];
-						}),
-				);
-			} else {
-				foundationUnits = [];
-			}
-
-			await Promise.all(promises);
-			const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
-			workItems = tasks.sort((a, b) => (rank[a.tone] ?? 3) - (rank[b.tone] ?? 3) || b.count - a.count);
-		} finally {
-			loading = false;
+		} else {
+			foundationUnits = [];
 		}
+
+		await Promise.all(promises);
+		const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
+		workItems = tasks.sort(
+			(a, b) => (rank[a.tone] ?? 3) - (rank[b.tone] ?? 3) || b.count - a.count,
+		);
+	} finally {
+		loading = false;
 	}
+}
 
-	async function switchUnit(institutionId: string) {
-		const target = session.availableContexts.find((c) => c.institution_id === institutionId);
-		if (target) {
-			await session.switchContext(target.id);
-		}
+async function switchUnit(institutionId: string) {
+	const target = session.availableContexts.find(
+		(c) => c.institution_id === institutionId,
+	);
+	if (target) {
+		await session.switchContext(target.id);
 	}
+}
 
-	$effect(() => {
-		if (session.authenticated && session.activeContext?.id) {
-			void loadDashboard();
-		}
-	});
+$effect(() => {
+	if (session.authenticated && session.activeContext?.id && adminHome) {
+		void loadDashboard();
+	}
+});
 </script>
 
 <svelte:head>
 	<title>Edutren · ERP Modular Yayasan &amp; Lembaga Pendidikan</title>
 </svelte:head>
 
-{#if session.authenticated && session.activeContext}
+{#if checking || (session.authenticated && session.activeContext && !adminHome)}
+	<div class="grid min-h-[60svh] place-items-center text-sm text-slate-500">Memeriksa sesi…</div>
+{:else if session.authenticated && session.activeContext}
 	<PageHeader
 		title="Assalamu'alaikum, {firstName}"
 		description="{todayLabel} · {role.label} · {session.activeContext.workspace_name}"
@@ -245,15 +321,31 @@
 				<Button icon="file-text" href="/reports">Periode rapor</Button>
 			{/if}
 			{#if hasMod("pos")}
-				<Button variant="primary" icon="cart" href="/modules/pos/kasir">Buka kasir</Button>
+				<Button variant="primary" icon="cart" href={viewHref("pos", "kasir")}>Buka kasir</Button>
 			{/if}
 			{#if hasMod("students") && session.activeContext?.scope_type === "INSTITUTION"}
-				<Button variant="primary" icon="plus" href="/modules/students/siswa">
+				<Button variant="primary" icon="plus" href={viewHref("students", "siswa")}>
 					Tambah {session.terms.student.toLowerCase()}
 				</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
+
+	{#if session.enabledModules.length === 0}
+		<div class="mb-4">
+			<Banner tone="info" title="Belum ada modul yang aktif">
+				<p>
+					Ruang kerja ini belum memasang modul, jadi menu modul belum muncul dan datanya belum bisa dibuka.
+					Pilih modul sesuai kebutuhan lembaga di katalog.
+				</p>
+				{#snippet actions()}
+					<Button size="sm" variant="primary" icon="box" iconRight="arrow-right" href="/apps">
+						Buka katalog modul
+					</Button>
+				{/snippet}
+			</Banner>
+		</div>
+	{/if}
 
 	<div class="grid gap-4 lg:grid-cols-3">
 		<section class="rounded-lg border border-slate-200 bg-white p-4 lg:col-span-1">
@@ -264,7 +356,7 @@
 				<ul class="mt-3 space-y-1.5 text-sm">
 					{#each role.duties as duty (duty)}
 						<li class="flex gap-2">
-							<Icon name="check" size={16} class="mt-0.5 shrink-0 text-emerald-600" />{duty}
+							<Icon name="check" size={16} class="mt-0.5 shrink-0 text-emerald-600" /><span>{duty}</span>
 						</li>
 					{/each}
 				</ul>
@@ -273,7 +365,7 @@
 				<ul class="mt-2 space-y-1.5 text-sm text-slate-600">
 					{#each role.limits as limit (limit)}
 						<li class="flex gap-2">
-							<Icon name="lock" size={16} class="mt-0.5 shrink-0 text-slate-400" />{limit}
+							<Icon name="lock" size={16} class="mt-0.5 shrink-0 text-slate-400" /><span>{limit}</span>
 						</li>
 					{/each}
 				</ul>
@@ -362,11 +454,11 @@
 								<td class="py-2 pr-2">
 									<span class="font-medium text-slate-900">{u.name}</span>
 									<span class="block text-xs text-slate-500">
-										{u.code} · {u.governance_mode === "MANAGED" ? "dikelola yayasan" : "afiliasi"}
+										{u.code} · {u.governance_mode === "MANAGED" ? "dikelola yayasan" : "mandiri"}
 									</span>
 								</td>
 								<td class="px-2 py-2 text-xs text-slate-700">
-									{u.category}{u.diniyah_type ? ` (${u.diniyah_type})` : ""}
+									{enumLabel(u.category)}{u.diniyah_type ? ` (${enumLabel(u.diniyah_type)})` : ""}
 								</td>
 								<td class="px-2 py-2 font-mono text-xs text-slate-600">{ident || "-"}</td>
 								<td class="px-2 py-2 text-xs text-slate-600">{u.calendar === "HIJRI" ? "Hijriah" : "Masehi"}</td>
@@ -390,7 +482,7 @@
 				value={num(activeStudents)}
 				icon="graduation"
 				tone="accent"
-				href="/modules/students/siswa"
+				href={viewHref("students", "siswa")}
 				hint="dari {num(studentTotal)} terdaftar"
 			/>
 		{/if}
@@ -400,7 +492,7 @@
 				value={num(activeEmployees)}
 				icon="users"
 				tone="info"
-				href="/modules/employees/pegawai"
+				href={viewHref("employees", "pegawai")}
 			/>
 		{/if}
 		{#if hasMod("invoicing")}
@@ -409,7 +501,7 @@
 				value={rupiahShort(outstandingMinor)}
 				icon="receipt"
 				tone="warning"
-				href="/modules/invoicing/tagihan"
+				href={viewHref("invoicing", "tagihan")}
 				hint="{outstandingCount} tagihan"
 			/>
 		{/if}
@@ -419,7 +511,7 @@
 				value={String(approvalPendingCount)}
 				icon="inbox"
 				tone={approvalPendingCount ? "danger" : "success"}
-				href="/modules/approvals/kotak-masuk"
+				href={viewHref("approvals", "kotak-masuk")}
 			/>
 		{/if}
 		{#if hasMod("wallet")}
@@ -428,13 +520,13 @@
 				value={rupiahShort(walletMinor)}
 				icon="wallet"
 				tone="neutral"
-				href="/modules/wallet/dompet"
+				href={viewHref("wallet", "dompet")}
 				hint="liabilitas"
 			/>
 		{/if}
 		<StatCard
 			label="Modul aktif"
-			value="{session.enabledModules.length} / {MODULES.length}"
+			value="{session.enabledModules.length} / {catalogTotal || MODULES.length}"
 			icon="box"
 			tone="info"
 			href="/apps"
@@ -465,7 +557,7 @@
 			<section class="rounded-lg border border-slate-200 bg-white p-4">
 				<div class="flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-slate-900">Menunggu keputusan Anda</h2>
-					<a href="/modules/approvals/kotak-masuk" class="text-sm text-teal-800 hover:underline">Semua</a>
+					<a href={viewHref("approvals", "kotak-masuk")} class="text-sm text-teal-800 hover:underline">Semua</a>
 				</div>
 				<ul class="mt-3 divide-y divide-slate-100">
 					{#each pendingApprovals.slice(0, 5) as r, idx (r.id ?? idx)}
@@ -489,7 +581,7 @@
 		{/if}
 
 		{#if session.isSuperadmin || roleCode.includes("ADMIN")}
-			<section class="rounded-lg border border-slate-200 bg-white p-4 {hasMod('invoicing') && invoiceBreakdown.some((x) => x.n > 0) ? '' : 'lg:col-span-2'}">
+			<section class="rounded-lg border border-slate-200 bg-white p-4 {auditSpan}">
 				<div class="flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-slate-900">Aktivitas terbaru</h2>
 					<a href="/audit" class="text-sm text-teal-800 hover:underline">Log audit</a>
@@ -498,14 +590,14 @@
 					{#each auditLogs.slice(0, 6) as log, idx (log.id ?? idx)}
 						<li class="flex items-center justify-between gap-3 py-2">
 							<div class="min-w-0">
-								<p class="truncate font-medium text-slate-900">{log.action}</p>
+								<p class="truncate font-medium text-slate-900">{auditActionLabel(log.action)}</p>
 								<p class="truncate text-xs text-slate-500">
 									{moduleByCode(String(log.module_code ?? ""))?.label ?? log.module_code ?? "Inti"}
 									{#if log.entity} · {log.entity}{/if}
 								</p>
 							</div>
 							<span class="shrink-0 text-xs text-slate-500">
-								{log.created_at ? new Date(String(log.created_at)).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : ""}
+								{log.created_at ? timeId(log.created_at) : ""}
 							</span>
 						</li>
 					{:else}
@@ -527,16 +619,24 @@
 		description="Akun Anda sudah aktif, tetapi belum memiliki ruang kerja yang dipilih."
 	>
 		{#snippet actions()}
-			<Button variant="primary" icon="building" href="/onboarding">Buat atau pilih ruang kerja</Button>
+			<Button variant="primary" icon="building" href="/setup/workspace">Buat atau pilih ruang kerja</Button>
 		{/snippet}
 	</PageHeader>
+{:else if page.data.publicSite}
+	<PublicShell site={page.data.publicSite.site}>
+		<PublicHome
+			site={page.data.publicSite.site}
+			website={page.data.publicSite.website}
+			posts={page.data.publicSite.posts}
+		/>
+	</PublicShell>
 {:else}
 	<div class="min-h-svh bg-slate-50 text-slate-900">
 		<header class="border-b border-slate-200 bg-white">
 			<div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
 				<a href="/" class="text-xl font-bold tracking-tight text-teal-800">Edutren</a>
 				<nav class="flex items-center gap-2 text-sm" aria-label="Akses cepat">
-					<a href="/public" class="rounded-md px-3 py-2 text-slate-700 hover:bg-slate-100">Situs publik</a>
+					<a href="/verify" class="rounded-md px-3 py-2 text-slate-700 hover:bg-slate-100">Verifikasi dokumen</a>
 					<a href="/activate" class="hidden min-h-10 items-center rounded-md border border-slate-300 bg-white px-3 font-medium text-slate-800 hover:bg-slate-50 sm:inline-flex">Aktivasi</a>
 					<a href="/login" class="inline-flex min-h-10 items-center rounded-md bg-teal-700 px-4 font-semibold text-white hover:bg-teal-800">Masuk</a>
 				</nav>
@@ -605,12 +705,12 @@
 					</a>
 				</li>
 				<li>
-					<a href="/public" class="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-teal-400">
-						<span class="grid size-11 place-items-center rounded-lg bg-teal-50 text-teal-800"><Icon name="globe" size={22} /></span>
-						<h2 class="mt-4 text-lg font-semibold text-slate-900 group-hover:text-teal-800">Situs Publik Lembaga</h2>
-						<p class="text-sm font-medium text-slate-700">Pengunjung &amp; calon peserta didik</p>
-						<p class="mt-2 flex-1 text-sm text-slate-600">Berita lembaga, pendaftaran PPDB/PMB daring, verifikasi tanda tangan QR dokumen, repositori ilmiah, jurnal, dan lowongan.</p>
-						<span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-teal-800">Kunjungi situs publik <Icon name="arrow-right" size={15} /></span>
+					<a href="/verify" class="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-teal-400">
+						<span class="grid size-11 place-items-center rounded-lg bg-teal-50 text-teal-800"><Icon name="shield-check" size={22} /></span>
+						<h2 class="mt-4 text-lg font-semibold text-slate-900 group-hover:text-teal-800">Verifikasi Dokumen</h2>
+						<p class="text-sm font-medium text-slate-700">Penerima ijazah, surat, dan dokumen resmi</p>
+						<p class="mt-2 flex-1 text-sm text-slate-600">Periksa keaslian dokumen bertanda tangan elektronik lewat kode QR. Berita, PPDB/PMB, repositori, dan jurnal tampil di domain masing-masing lembaga.</p>
+						<span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-teal-800">Verifikasi dokumen <Icon name="arrow-right" size={15} /></span>
 					</a>
 				</li>
 				<li>
@@ -619,7 +719,9 @@
 						<h2 class="mt-4 text-lg font-semibold text-slate-900">Akun &amp; Akses</h2>
 						<ul class="mt-2 flex-1 space-y-1.5 text-sm">
 							<li><a class="text-teal-800 hover:underline" href="/activate">Aktivasi akun undangan staf/wali</a></li>
-							<li><a class="text-teal-800 hover:underline" href="/setup">Penyiapan awal instalasi baru</a></li>
+							{#if page.data.needsSetup}
+								<li><a class="text-teal-800 hover:underline" href="/setup">Penyiapan awal instalasi baru</a></li>
+							{/if}
 						</ul>
 					</div>
 				</li>

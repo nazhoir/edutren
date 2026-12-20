@@ -90,7 +90,7 @@ function sign(
   };
 }
 
-describe("manifest SDUI bertanda tangan (T-271)", () => {
+describe("manifest SDUI bertanda tangan", () => {
   test("menerima manifest EdDSA yang sah", () => {
     const { manifest, jwks } = sign(samplePayload);
     const result = verifyManifest(manifest, jwks);
@@ -137,7 +137,7 @@ describe("manifest SDUI bertanda tangan (T-271)", () => {
   });
 });
 
-describe("allowlist, path, dan validasi form (T-271)", () => {
+describe("allowlist, path, dan validasi form", () => {
   test("allowlist hanya menerima method+path yang cocok", () => {
     const allowlist = [
       "GET /approvals",
@@ -211,7 +211,7 @@ describe("allowlist, path, dan validasi form (T-271)", () => {
   });
 });
 
-describe("cache offline berversi dan TTL (T-275)", () => {
+describe("cache offline berversi dan TTL", () => {
   test("entri segar sesuai TTL dan kedaluwarsa ditolak", () => {
     const now = 1_000_000;
     const expires = nextExpiry(now, 300);
@@ -223,7 +223,7 @@ describe("cache offline berversi dan TTL (T-275)", () => {
   });
 });
 
-describe("manifest layar server (T-271/T-274)", () => {
+describe("manifest layar server", () => {
   test("berkas manifest berisi layar SDUI dan native yang valid", () => {
     const url = new URL(
       "../../../../backend/crates/edutren-core/src/mobile_manifest.json",

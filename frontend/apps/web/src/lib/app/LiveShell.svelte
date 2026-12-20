@@ -1,142 +1,211 @@
 <script lang="ts">
-	// Kerangka staf (Admin & Ruang Guru) aplikasi nyata — identik secara visual dan struktur
-	// dengan `lib/demo/shell/AppShell.svelte` (submenu modul dapat dibuka/ditutup, badge hitungan,
-	// topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifikasi, tautan profil, dan keluar).
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import { onMount, type Snippet } from "svelte";
-	import { ContextSwitcher } from "@edutren/ui";
-	import { roleByCode } from "../demo/core/permissions";
-	import Avatar from "../demo/ui/Avatar.svelte";
-	import Icon from "../demo/ui/Icon.svelte";
-	import type { NavLink, NavSection } from "../demo/shell/types";
-	import { session } from "#lib";
-	import LiveCommandPalette from "./LiveCommandPalette.svelte";
-	import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
+// Kerangka staf (Admin & Ruang Guru) aplikasi nyata — identik secara visual dan struktur
+// (submenu modul dapat dibuka/ditutup, badge hitungan,
+// topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifikasi, tautan profil, dan keluar).
 
-	interface Props {
-		areaLabel?: string;
-		/** Beranda area (tautan judul di sidebar). */
-		home?: string;
-		customNav?: NavSection[];
-		profileHref?: string;
-		notificationsHref?: string;
-		children: Snippet;
+import { ContextSwitcher } from "@edutren/ui";
+import { onMount, type Snippet } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import type { NavLink, NavSection } from "../shared/core/errors";
+import { roleByCode } from "../shared/core/index";
+import { Avatar, Icon } from "../shared/ui/index";
+import LiveCommandPalette from "./LiveCommandPalette.svelte";
+import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
+import { homeFor, nextAllowedFor } from "./routes";
+
+interface Props {
+	areaLabel?: string;
+	/** Beranda area (tautan judul di sidebar). */
+	home?: string;
+	customNav?: NavSection[];
+	profileHref?: string;
+	notificationsHref?: string;
+	children: Snippet;
+}
+
+const {
+	areaLabel = "Admin",
+	home = "/",
+	customNav,
+	profileHref = "/profile",
+	notificationsHref = "/notifications",
+	children,
+}: Props = $props();
+
+let drawer = $state(false);
+let palette = $state(false);
+let unreadCount = $state(0);
+let pendingApprovals = $state(0);
+let expanded = $state<Record<string, boolean>>({});
+// Modul yang tampil pada domain modul/grup ini; kosong = semua modul aktif.
+let hostModules = $state<string[]>([]);
+// K-51: tautan inti hanya tampil bila ada isi yang bisa dikelola.
+let hasNumbering = $state(true);
+let hasSharing = $state(true);
+let hasMobileBranding = $state(true);
+
+const path = $derived(page.url.pathname);
+const nav = $derived(
+	customNav ??
+		buildLiveNav({
+			enabledModules: session.enabledModules,
+			roleCode: session.activeContext?.role_code,
+			isSuperadmin: session.isSuperadmin,
+			institutionCategory: session.activeContext?.institution_category,
+			scopeType: session.activeContext?.scope_type,
+			unreadCount,
+			pendingApprovals,
+			hostModules,
+			hasNumbering,
+			hasSharing,
+			hasMobileBranding,
+			permissions: session.permissions,
+			featureGrants: session.featureGrants,
+			serverModules: session.moduleUi,
+		}),
+);
+const searchLinks = $derived(flattenLiveSearchLinks(nav));
+const userName = $derived(session.userName ?? "Pengguna");
+const roleCode = $derived(
+	session.activeContext?.role_code ??
+		(session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
+);
+const roleLabel = $derived(
+	session.isSuperadmin && !session.activeContext
+		? "Superadmin"
+		: roleByCode(roleCode).label,
+);
+const workspaceName = $derived(
+	session.activeContext?.workspace_name ?? "Ruang kerja Edutren",
+);
+// Pemilih ruang kerja menampilkan label peran, bukan kode mentah
+// (`FOUNDATION_ADMIN`), karena kode itu tidak dibaca pengguna.
+const roleLabels = $derived(
+	Object.fromEntries(
+		session.availableContexts.map((ctx) => [
+			ctx.role_code,
+			roleByCode(ctx.role_code).label,
+		]),
+	),
+);
+
+const isActive = (link: NavLink) =>
+	link.exact
+		? path === link.href
+		: path === link.href || path.startsWith(`${link.href}/`);
+
+$effect(() => {
+	void path;
+	drawer = false;
+});
+
+async function loadCounts() {
+	if (!session.authenticated) return;
+	try {
+		const list = (await session.client.listNotifications()) as {
+			read_at?: string | null;
+		}[];
+		unreadCount = list.filter((n) => !n.read_at).length;
+	} catch {
+		// biarkan 0 bila luring
 	}
-
-	const {
-		areaLabel = "Admin",
-		home = "/",
-		customNav,
-		profileHref = "/profile",
-		notificationsHref = "/notifications",
-		children,
-	}: Props = $props();
-
-	let drawer = $state(false);
-	let palette = $state(false);
-	let unreadCount = $state(0);
-	let pendingApprovals = $state(0);
-	let expanded = $state<Record<string, boolean>>({});
-	// T-233: modul yang tampil pada domain modul/grup ini; kosong = semua modul aktif.
-	let hostModules = $state<string[]>([]);
-
-	const path = $derived(page.url.pathname);
-	const nav = $derived(
-		customNav ??
-			buildLiveNav({
-				enabledModules: session.enabledModules,
-				roleCode: session.activeContext?.role_code,
-				isSuperadmin: session.isSuperadmin,
-				institutionCategory: session.activeContext?.institution_category,
-				scopeType: session.activeContext?.scope_type,
-				unreadCount,
-				pendingApprovals,
-				hostModules,
-			}),
-	);
-	const searchLinks = $derived(flattenLiveSearchLinks(nav));
-	const userName = $derived(session.userName ?? "Pengguna");
-	const roleCode = $derived(session.activeContext?.role_code ?? (session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"));
-	const roleLabel = $derived(session.isSuperadmin && !session.activeContext ? "Superadmin" : roleByCode(roleCode).label);
-	const workspaceName = $derived(session.activeContext?.workspace_name ?? "Ruang kerja Edutren");
-
-	const isActive = (link: NavLink) =>
-		link.exact ? path === link.href : path === link.href || path.startsWith(`${link.href}/`);
-
-	$effect(() => {
-		void path;
-		drawer = false;
-	});
-
-	async function loadCounts() {
-		if (!session.authenticated) return;
+	if (session.enabledModules.includes("approvals")) {
 		try {
-			const res = await fetch("/api/v1/notifications", { credentials: "same-origin" });
-			if (res.ok) {
-				const json = await res.json();
-				const list = (json.data ?? []) as { read_at: string | null }[];
-				unreadCount = list.filter((n) => !n.read_at).length;
-			}
+			const raw = (await session.client.listApprovals()) as
+				| { items?: { status?: string }[] }
+				| { status?: string }[];
+			const list = Array.isArray(raw) ? raw : (raw.items ?? []);
+			pendingApprovals = list.filter((r) => r.status === "PENDING").length;
 		} catch {
-			// biarkan 0 bila luring
-		}
-		if (session.enabledModules.includes("approvals")) {
-			try {
-				const res = await fetch("/api/v1/approvals", { credentials: "same-origin" });
-				if (res.ok) {
-					const json = await res.json();
-					const list = (json.data?.items ?? json.data ?? []) as { status?: string }[];
-					pendingApprovals = list.filter((r) => r.status === "PENDING").length;
-				}
-			} catch {
-				pendingApprovals = 0;
-			}
+			pendingApprovals = 0;
 		}
 	}
+}
 
-	async function handleSwitch(membershipId: string) {
-		await session.switchContext(membershipId);
-		await loadCounts();
+async function handleSwitch(membershipId: string) {
+	await session.switchContext(membershipId);
+	// Pindah ke konteks portal (siswa/wali/guru) atau dari area lain: buka
+	// beranda area konteks baru; antar-ruang kerja admin tetap di halaman ini.
+	if (!nextAllowedFor(page.url.pathname, session.activeContext)) {
+		await goto(homeFor(session.activeContext));
+		return;
 	}
+	await loadCounts();
+}
 
-	/** T-233: pada domain modul/grup, menu hanya menampilkan anggotanya. */
-	async function loadHostModules() {
-		const query = new URLSearchParams({ host: page.url.host, path: page.url.pathname });
-		try {
-			const res = await fetch(`/api/v1/public/host-context?${query}`, {
-				credentials: "same-origin",
-			});
-			if (!res.ok) return;
-			const json = (await res.json()) as { data?: { modules?: string[] } };
-			hostModules = json.data?.modules ?? [];
-		} catch {
-			// luring: jangan menyembunyikan menu
-		}
+/** Pada domain modul/grup, menu hanya menampilkan anggotanya. */
+async function loadHostModules() {
+	try {
+		const data = (await session.client.publicHostContext(
+			page.url.host,
+			page.url.pathname,
+		)) as { modules?: string[] };
+		hostModules = data?.modules ?? [];
+	} catch {
+		// luring: jangan menyembunyikan menu
 	}
+}
 
-	function handleLogout() {
-		session.logout();
-		void goto("/login");
+/**
+ * K-51: periksa apakah tautan inti punya isi. Gagal/403 → tetap tampil
+ * (jangan menyembunyikan menu karena galat jaringan); berhasil kosong → sembunyi.
+ */
+async function loadWorkspaceCapabilities() {
+	if (!session.authenticated || !session.activeContext) return;
+	const role = session.activeContext.role_code;
+	if (
+		!session.isSuperadmin &&
+		!role.includes("ADMIN") &&
+		!session.permissions.includes("MANAGE")
+	)
+		return;
+	try {
+		hasNumbering = (await session.client.listNumberFormats()).length > 0;
+	} catch {
+		// biarkan tampil
 	}
-
-	function onKey(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-			e.preventDefault();
-			palette = true;
-		}
+	try {
+		hasSharing = (await session.client.sharingDatasets()).length > 0;
+	} catch {
+		// biarkan tampil
 	}
+	try {
+		hasMobileBranding =
+			(await session.client.mobileFeaturePolicies()).length > 0;
+	} catch {
+		// biarkan tampil
+	}
+}
 
-	onMount(() => {
-		void loadCounts();
-	});
+async function handleLogout() {
+	// Tunggu cookie dihapus server; kalau tidak, guard `/login` mengembalikan ke beranda.
+	await session.logout();
+	await goto("/login");
+}
 
-	// Konteks Host berubah saat segmen path pertama berubah (domain bersama `/keuangan/...`).
-	const hostKey = $derived(`${page.url.host}|${path.split("/")[1] ?? ""}`);
-	$effect(() => {
-		void hostKey;
-		void loadHostModules();
-	});
+function onKey(e: KeyboardEvent) {
+	if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+		e.preventDefault();
+		palette = true;
+	}
+}
+
+onMount(() => {
+	void loadCounts();
+});
+
+// Konteks Host berubah saat segmen path pertama berubah (domain bersama `/keuangan/...`).
+const hostKey = $derived(`${page.url.host}|${path.split("/")[1] ?? ""}`);
+$effect(() => {
+	void hostKey;
+	void loadHostModules();
+});
+$effect(() => {
+	if (session.authenticated && session.activeContext)
+		void loadWorkspaceCapabilities();
+});
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -277,6 +346,7 @@
 					<ContextSwitcher
 						activeContext={session.activeContext}
 						contexts={session.availableContexts}
+						roleLabels={roleLabels}
 						onSwitch={handleSwitch}
 					/>
 				{:else}

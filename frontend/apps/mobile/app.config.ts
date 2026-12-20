@@ -17,12 +17,12 @@ const projectId =
   process.env.EAS_PROJECT_ID?.trim() ||
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
 
-// T-272: sertifikat kode penanda tangan pembaruan (PEM) diberikan operator lewat
+// Sertifikat kode penanda tangan pembaruan (PEM) diberikan operator lewat
 // berkas; tanpa itu pembaruan OTA tidak wajib bertanda tangan.
 const updatesCertificate = process.env.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE?.trim();
 const updatesKeyId = process.env.EXPO_UPDATES_CODE_SIGNING_KEY_ID?.trim() || "main";
 
-// T-273: gabungan kapabilitas native yang dibangun untuk merek ini. Nilai ini
+// Gabungan kapabilitas native yang dibangun untuk merek ini. Nilai ini
 // dilaporkan klien ke `/mobile/bootstrap` saat negosiasi fitur.
 function mobileCapabilities(): string[] {
   const raw = process.env.EXPO_PUBLIC_MOBILE_CAPABILITIES?.trim() || "camera,location";

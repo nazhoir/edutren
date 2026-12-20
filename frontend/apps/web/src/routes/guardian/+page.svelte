@@ -1,49 +1,55 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { dayDateId } from "../../lib/demo/core/format";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import EmptyState from "../../lib/demo/ui/EmptyState.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import PageHeader from "../../lib/demo/ui/PageHeader.svelte";
-	import { session } from "#lib";
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import { gotoLogin } from "../../lib/app/navigation";
+import { portalLinkAvailable } from "../../lib/app/portalRoutes";
+import { dayDateId } from "../../lib/shared/core/format";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
-	type Announcement = { id: string; title: string; body: string };
-	type Notification = { id: string; title: string; body: string | null };
+type Announcement = { id: string; title: string; body: string };
+type Notification = { id: string; title: string; body: string | null };
 
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let announcements = $state<Announcement[]>([]);
-	let notifications = $state<Notification[]>([]);
+let loading = $state(true);
+let error = $state<string | null>(null);
+let announcements = $state<Announcement[]>([]);
+let notifications = $state<Notification[]>([]);
 
-	const firstName = $derived((session.userName ?? "Wali").split(/[\s,]+/)[0] ?? "Wali");
-	const todayLabel = $derived(dayDateId(new Date()));
+const firstName = $derived(
+	(session.userName ?? "Wali").split(/[\s,]+/)[0] ?? "Wali",
+);
+const todayLabel = $derived(dayDateId(new Date()));
 
-	async function load() {
-		if (!session.hasSession()) {
-			await goto("/login");
-			return;
-		}
-		loading = true;
-		error = null;
-		try {
-			const [aRes, nRes] = await Promise.all([
-				fetch("/api/v1/announcements", { credentials: "same-origin" }),
-				fetch("/api/v1/notifications", { credentials: "same-origin" }),
-			]);
-			if (aRes.ok) announcements = (await aRes.json()).data ?? [];
-			if (nRes.ok) notifications = (await nRes.json()).data ?? [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : "Gagal memuat portal wali.";
-		} finally {
-			loading = false;
-		}
+async function load() {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
 	}
+	loading = true;
+	error = null;
+	try {
+		const [aList, nList] = await Promise.all([
+			session.client.announcements().catch(() => []),
+			session.client.listNotifications().catch(() => []),
+		]);
+		announcements = aList;
+		notifications = nList as unknown as Notification[];
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat portal wali.";
+	} finally {
+		loading = false;
+	}
+}
 
-	onMount(() => {
-		void load();
-	});
+onMount(() => {
+	void load();
+});
+// Aksi cepat hanya untuk layanan yang modulnya aktif (sama dengan menu).
+const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 </script>
 
 <svelte:head>
@@ -56,11 +62,11 @@
 	icon="users"
 >
 	{#snippet actions()}
-		<Button variant="primary" icon="receipt" href="/guardian/tagihan">Tagihan</Button>
-		<Button icon="wallet" href="/guardian/dompet">Dompet</Button>
-		<Button icon="home" href="/guardian/asrama">Asrama / Sambang</Button>
-		<Button icon="heart" href="/guardian/bk">BK</Button>
-		<Button icon="file-signature" href="/guardian/surat">Surat</Button>
+		{#if can("/guardian/invoices")}<Button variant="primary" icon="receipt" href="/guardian/invoices">Tagihan</Button>{/if}
+		{#if can("/guardian/wallet")}<Button icon="wallet" href="/guardian/wallet">Dompet</Button>{/if}
+		{#if can("/guardian/dormitory")}<Button icon="home" href="/guardian/dormitory">Asrama / Sambang</Button>{/if}
+		{#if can("/guardian/counseling")}<Button icon="heart" href="/guardian/counseling">BK</Button>{/if}
+		{#if can("/guardian/letters")}<Button icon="file-signature" href="/guardian/letters">Surat</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -75,7 +81,7 @@
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Notifikasi</h2>
-				<a href="/guardian/notifikasi" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/guardian/notifications" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if notifications.length === 0}
 				<EmptyState icon="bell" title="Belum ada notifikasi" description="Info pembayaran, kehadiran, dan izin akan tampil di sini." />

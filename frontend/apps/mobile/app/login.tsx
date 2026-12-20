@@ -36,7 +36,7 @@ export default function LoginScreen() {
     }
   }
 
-  // T-243: login lewat browser sistem (bukan WebView) dengan PKCE S256.
+  // Login lewat browser sistem (bukan WebView) dengan PKCE S256.
   async function handleSso() {
     setBusy(true);
     try {

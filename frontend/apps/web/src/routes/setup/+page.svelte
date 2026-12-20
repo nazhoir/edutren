@@ -1,75 +1,102 @@
 <script lang="ts">
-	// Setup awal instans — selaras dengan `/demo/setup`.
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { EdutrenApiError } from "@edutren/api-client";
-	import { setupSchema } from "@edutren/schemas";
-	import Banner from "../../lib/demo/ui/Banner.svelte";
-	import Button from "../../lib/demo/ui/Button.svelte";
-	import Icon from "../../lib/demo/ui/Icon.svelte";
-	import Progress from "../../lib/demo/ui/Progress.svelte";
-	import { session } from "#lib";
+import {
+	controlClass,
+	controlMonoClass,
+} from "../../lib/shared/ui/form/control";
+// Setup awal instans.
 
-	const STEPS = ["Admin instans", "Ruang kerja", "Modul", "Domain"];
+import { EdutrenApiError } from "@edutren/api-client";
+import { setupSchema } from "@edutren/schemas";
+import { onDestroy, onMount } from "svelte";
+import { session } from "#lib";
+import { goto } from "$app/navigation";
+import SetupSteps from "../../lib/app/SetupSteps.svelte";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import Progress from "../../lib/shared/ui/Progress.svelte";
 
-	let fullName = $state("");
-	let nik = $state("");
-	let email = $state("");
-	let password = $state("");
-	let show = $state(false);
-	let errorMessage = $state<string | null>(null);
-	let checking = $state(true);
-	let submitting = $state(false);
+let fullName = $state("");
+let nik = $state("");
+let email = $state("");
+let password = $state("");
+let show = $state(false);
+let errorMessage = $state<string | null>(null);
+let checking = $state(true);
+let submitting = $state(false);
+/** Status instalasi tidak terbaca: server mati/jaringan putus. */
+let statusError = $state<string | null>(null);
 
-	const score = $derived(
-		[
-			password.length >= 8,
-			/[a-z]/.test(password) && /[A-Z]/.test(password),
-			/\d/.test(password),
-			/[^A-Za-z0-9]/.test(password),
-		].filter(Boolean).length,
-	);
+const score = $derived(
+	[
+		password.length >= 8,
+		/[a-z]/.test(password) && /[A-Z]/.test(password),
+		/\d/.test(password),
+		/[^A-Za-z0-9]/.test(password),
+	].filter(Boolean).length,
+);
 
-	onMount(async () => {
-		try {
-			const status = await session.client.setupStatus();
-			if (!status.needs_setup) {
-				await goto("/login");
-				return;
-			}
-		} catch {
-			errorMessage = "Tidak dapat menghubungi server. Coba muat ulang halaman.";
-		} finally {
-			checking = false;
-		}
-	});
-
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		errorMessage = null;
-
-		const parsed = setupSchema.safeParse({
-			full_name: fullName.trim(),
-			nik: nik.trim(),
-			email: email.trim(),
-			password,
-		});
-		if (!parsed.success) {
-			errorMessage = parsed.error.issues[0]?.message ?? "Periksa kembali isian formulir.";
+/**
+ * Server tak terjangkau bukan alasan menampilkan formulir: isian apa pun akan
+ * ditolak juga. Tampilkan jalan keluar (coba lagi) dan sembunyikan formulir
+ * sampai status instalasi terbaca.
+ */
+async function checkStatus() {
+	checking = true;
+	statusError = null;
+	try {
+		const status = await session.client.setupStatus();
+		if (!status.needs_setup) {
+			await goto("/login");
 			return;
 		}
-
-		submitting = true;
-		try {
-			await session.client.setup(parsed.data);
-			await session.hydrate();
-			await goto("/onboarding");
-		} catch (err) {
-			errorMessage = err instanceof EdutrenApiError ? err.message : "Gagal terhubung ke server.";
-		} finally {
-			submitting = false;
-		}
+	} catch {
+		statusError =
+			"Tidak dapat menghubungi server. Pastikan layanan Edutren berjalan, lalu coba lagi.";
+	} finally {
+		checking = false;
 	}
+}
+
+onMount(checkStatus);
+
+async function handleSubmit(event: SubmitEvent) {
+	event.preventDefault();
+	errorMessage = null;
+
+	const parsed = setupSchema.safeParse({
+		full_name: fullName.trim(),
+		nik: nik.trim(),
+		email: email.trim(),
+		password,
+	});
+	if (!parsed.success) {
+		errorMessage =
+			parsed.error.issues[0]?.message ?? "Periksa kembali isian formulir.";
+		return;
+	}
+
+	submitting = true;
+	// Halaman ini yang menentukan langkah berikutnya, bukan guard klien.
+	session.authFlow = true;
+	try {
+		await session.client.setup(parsed.data);
+		await session.hydrate();
+		await goto("/setup/workspace", { replaceState: true });
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal terhubung ke server.";
+	} finally {
+		submitting = false;
+		session.authFlow = false;
+	}
+}
+
+onDestroy(() => {
+	session.authFlow = false;
+});
 </script>
 
 <svelte:head>
@@ -78,18 +105,9 @@
 
 <div class="mx-auto max-w-2xl px-4 py-10">
 	<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
-	<ol class="mt-6 grid grid-cols-4 gap-1.5 text-xs" aria-label="Langkah penyiapan">
-		{#each STEPS as s, i}
-			<li
-				class="rounded px-2 py-2 text-center {i === 0
-					? 'bg-teal-700 font-semibold text-white'
-					: 'bg-slate-100 text-slate-500'}"
-				aria-current={i === 0 ? "step" : undefined}
-			>
-				{s}
-			</li>
-		{/each}
-	</ol>
+	<div class="mt-6">
+		<SetupSteps current={1} />
+	</div>
 
 	<section class="mt-5 rounded-xl border border-slate-200 bg-white p-6">
 		<h1 class="text-lg font-semibold text-slate-900">Buat admin instans pertama</h1>
@@ -99,6 +117,13 @@
 
 		{#if checking}
 			<p class="mt-6 text-sm text-slate-500">Memeriksa status instalasi…</p>
+		{:else if statusError}
+			<div class="mt-5 space-y-4">
+				<Banner tone="danger" title="Server tidak terjangkau">{statusError}</Banner>
+				<Button variant="primary" icon="refresh" onclick={() => void checkStatus()}>
+					Coba lagi
+				</Button>
+			</div>
 		{:else}
 			{#if errorMessage}
 				<div class="mt-4">
@@ -114,7 +139,7 @@
 						type="text"
 						bind:value={fullName}
 						required
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+					 class={controlClass}
 					/>
 				</label>
 
@@ -128,7 +153,7 @@
 						placeholder="16 digit angka sesuai KTP"
 						bind:value={nik}
 						required
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 font-mono text-sm text-slate-900 focus:border-teal-700"
+						class={controlMonoClass}
 					/>
 					<span class="mt-1 block text-xs text-slate-500">NIK menjadi kunci penghubung identitas orang lintas modul dan lembaga.</span>
 				</label>
@@ -141,7 +166,7 @@
 						bind:value={email}
 						required
 						placeholder="admin@yayasan.or.id"
-						class="min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
+					 class={controlClass}
 					/>
 				</label>
 

@@ -227,7 +227,7 @@ bila nominal di atas ambang (approval).
 | Peran terkait | — |
 | UI web generik `/modules/wallet` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx` |
-| Jumlah endpoint / tabel | 16 / 5 |
+| Jumlah endpoint / tabel | 14 / 5 |
 
 ### A.2 Endpoint
 
@@ -239,9 +239,7 @@ bila nominal di atas ambang (approval).
 | GET | `/wallet/export` | `export_wallets` | staff | FinanceRead | KeysetQuery | Response | — | — |
 | POST | `/wallet/{id}/topup` | `topup` | staff | peran FINANCE_ROLES | AmountRequest | `WalletRow` | gateway | wajib |
 | POST | `/wallet/{id}/debit` | `debit` | staff | peran FINANCE_ROLES | DebitRequest | `WalletRow` | gateway | wajib |
-| PATCH | `/wallet/{id}/limit` | `set_limit` | staff | peran FINANCE_ROLES | LimitRequest | `WalletRow` | gateway | — |
 | POST | `/wallet/{id}/internal-transfer` | `internal_transfer` | staff | peran FINANCE_ROLES | InternalTransferRequest | `Value` | gateway | wajib |
-| POST | `/wallet/{id}/pin` | `enroll_pin` | staff | peran FINANCE_ROLES | PinRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/savings` | `create_savings` | staff | peran FINANCE_ROLES | SavingsRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/savings/{savings_id}/save` | `save` | staff | FinanceWrite | AmountRequest | `Value` | gateway | wajib |
 | GET | `/wallet/{id}/savings/withdrawals` | `list_withdrawals` | staff | FinanceRead | KeysetQuery | halaman `WithdrawalRow` | — | — |
@@ -283,12 +281,6 @@ bila nominal di atas ambang (approval).
 | `fingerprint_template` | `Option<String>` | tidak | — |
 | `pin` | `Option<String>` | tidak | — |
 
-**`LimitRequest`** — dipakai `PATCH /wallet/{id}/limit`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `daily_limit_minor` | `i64` | ya | — |
-
 **`InternalTransferRequest`** — dipakai `POST /wallet/{id}/internal-transfer`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -296,12 +288,6 @@ bila nominal di atas ambang (approval).
 | `savings_id` | `Uuid` | ya | — |
 | `direction` | `String` | ya | — |
 | `amount_minor` | `i64` | ya | — |
-
-**`PinRequest`** — dipakai `POST /wallet/{id}/pin`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `pin` | `String` | ya | — |
 
 **`SavingsRequest`** — dipakai `POST /wallet/{id}/savings`
 
@@ -439,11 +425,9 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `INVALID_AUTHORIZED_BY` | — | Penandatangan harus berupa UUID. | POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `INVALID_CARD_UID` | — | UID kartu tidak valid. | POST /wallet |
 | `INVALID_DIRECTION` | — | Arah harus TO_SAVINGS atau TO_SPENDING. | POST /wallet/{id}/internal-transfer |
-| `INVALID_LIMIT` | — | Batas harian tidak boleh negatif. | PATCH /wallet/{id}/limit |
 | `INVALID_MANDATE_LIMIT` | — | Batas mandat harus positif. | POST /wallet/{id}/mandates |
 | `INVALID_PERSON_TYPE` | — | Jenis orang harus GTK atau STUDENT. | POST /wallet |
 | `INVALID_PIN` | — | PIN tidak valid. | POST /wallet/{id}/debit |
-| `INVALID_PIN_FORMAT` | — | PIN harus 4-6 digit angka. | POST /wallet/{id}/pin |
 | `INVALID_SAVINGS` | — | Nama dan target tabungan wajib diisi. | POST /wallet/{id}/savings |
 | `MANDATE_LIMIT_EXCEEDED` | BR-FIN-02 | Auto-debit melewati batas mandat periode ini. | POST /wallet/{id}/auto-debit |
 | `MANDATE_NOT_FOUND` | — | Mandat tidak ditemukan atau sudah dicabut. | POST /wallet/{id}/mandates/{mandate_id}/revoke |
@@ -453,7 +437,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `SAVINGS_NOT_FOUND` | — | Tabungan tidak ditemukan. | POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save; POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `WALLET_EXISTS` | — | Dompet untuk orang ini sudah ada. | POST /wallet |
 | `WALLET_FROZEN` | — | Dompet sedang dibekukan. | POST /wallet/{id}/debit |
-| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | PATCH /wallet/{id}/limit; POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/pin; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
+| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
 | `WALLET_PIN_LOCKED` | — | PIN terkunci karena terlalu banyak percobaan gagal. Hubungi admin. | POST /wallet/{id}/debit |
 
 ### A.8 Konfigurasi UI web generik

@@ -139,6 +139,14 @@ pub const FACETS: &[Facet] = &[
         routes: &[("lppm", "bkd")],
         tables: &["lppm_bkd_summaries"],
     },
+    // Kartu, PIN, dan batas belanja harian sudah ada di dompet (`mod_wallets`);
+    // facet ini hanya memisahkan izinnya, tanpa tabel sendiri.
+    Facet {
+        code: ModuleCode::CashlessCard,
+        host: ModuleCode::Wallet,
+        routes: &[("wallet", "limit"), ("wallet", "pin")],
+        tables: &[],
+    },
 ];
 
 /// Faset dari sebuah kode modul.
@@ -189,6 +197,25 @@ mod tests {
 
     use super::*;
     use crate::module_routes::MODULE_ROUTES;
+
+    #[test]
+    fn card_controls_belong_to_cashless_card() {
+        use ModuleCode::{CashlessCard, Wallet};
+        let id = "01940000-0000-7000-8000-000000000001";
+        assert_eq!(
+            facet_for_path(Wallet, &format!("/api/v1/wallet/{id}/limit")),
+            Some(CashlessCard)
+        );
+        assert_eq!(
+            facet_for_path(Wallet, &format!("/api/v1/wallet/{id}/pin")),
+            Some(CashlessCard)
+        );
+        assert_eq!(
+            facet_for_path(Wallet, &format!("/api/v1/wallet/{id}/topup")),
+            None
+        );
+        assert_eq!(facet_for_table("wallet", "mod_wallets"), None);
+    }
 
     #[test]
     fn facets_depend_on_their_host() {

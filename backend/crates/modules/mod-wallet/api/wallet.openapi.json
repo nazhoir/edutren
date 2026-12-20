@@ -234,36 +234,6 @@
         ]
       }
     },
-    "/api/v1/wallet/{id}/limit": {
-      "patch": {
-        "operationId": "patch_wallet_set_limit",
-        "summary": "set limit",
-        "tags": [
-          "wallet"
-        ],
-        "x-edutren-module": "wallet",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "wallet.role_access",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/wallet/{id}/mandates": {
       "post": {
         "operationId": "post_wallet_create_mandate",
@@ -317,36 +287,6 @@
           }
         },
         "x-edutren-permission": "wallet.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/wallet/{id}/pin": {
-      "post": {
-        "operationId": "post_wallet_enroll_pin",
-        "summary": "enroll pin",
-        "tags": [
-          "wallet"
-        ],
-        "x-edutren-module": "wallet",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "wallet.role_access",
         "security": [
           {
             "bearer_auth": []

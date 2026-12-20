@@ -244,7 +244,6 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "higher_ed" => mod_higher_ed::router(),
         "alumni" => mod_services::alumni_router(),
         "installments" => mod_services::installments_router(),
-        "cashless_card" => mod_services::cashless_card_router(),
         "ziswaf" => mod_services::ziswaf_router(),
         "cooperative" => mod_services::cooperative_router(),
         "parent_shop" => mod_services::parent_shop_router(),

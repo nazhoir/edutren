@@ -997,40 +997,6 @@ const ACTIONS: Record<string, RowAction[]> = {
 			fields: [money("amount_minor", "Jumlah dibayar")],
 		},
 	],
-	csl_cards: [
-		{
-			table: "csl_cards",
-			key: "status",
-			label: "Ubah status kartu",
-			statusAction: true,
-			tone: "primary",
-			statusColumn: "status",
-			fields: [
-				statusFieldOf("status", "Status", ["ACTIVE", "BLOCKED", "LOST"]),
-			],
-		},
-		{
-			table: "csl_cards",
-			key: "topup",
-			label: "Isi ulang saldo",
-			statusAction: false,
-			tone: "primary",
-			from: ["ACTIVE", "BLOCKED"],
-			statusColumn: "status",
-			fields: [money("amount_minor", "Jumlah isi ulang")],
-		},
-		{
-			table: "csl_cards",
-			key: "limit",
-			label: "Ubah batas harian",
-			statusAction: false,
-			tone: "neutral",
-			statusColumn: "status",
-			fields: [
-				money("daily_limit_minor", "Batas belanja harian (0 = tanpa batas)"),
-			],
-		},
-	],
 	zis_programs: [
 		{
 			table: "zis_programs",

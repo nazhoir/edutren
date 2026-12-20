@@ -1379,14 +1379,6 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         ),
     )
     .nest(
-        "/cashless_card",
-        module_route(
-            state,
-            ModuleCode::CashlessCard,
-            mod_services::cashless_card_router(),
-        ),
-    )
-    .nest(
         "/ziswaf",
         module_route(state, ModuleCode::Ziswaf, mod_services::ziswaf_router()),
     )

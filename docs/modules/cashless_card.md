@@ -11,38 +11,37 @@
 | Kode modul | `cashless_card` |
 | Nama tampil | Kartu Non-Tunai & Uang Saku |
 | Tier / kategori | Plugin / Keuangan |
-| Prefix API | `/api/v1/cashless_card` |
-| Crate | `mod-services` |
-| Skema data | `m_cashless_card` |
+| Prefix API | `/api/v1/wallet` |
+| Crate | `mod-wallet` |
+| Skema data | `m_wallet` (milik modul induk `wallet`) |
 | Menu | Plugin › Keuangan › Kartu Non-Tunai & Uang Saku |
 | Prasyarat | `wallet` |
 | Status implementasi | Backend dan UI web generik tersedia. |
 
+Modul ini adalah **facet**: tabel dan handler tetap di modul induk `wallet` (skema `m_wallet`), tetapi menu, izin pasang, dan langganan dipisah sebagai modul sendiri. Rute di bawah prefix induk ditolak `MODULE_NOT_ENABLED` bila facet ini tidak aktif, walaupun modul induk aktif (`edutren-shared/src/facets.rs`, `module_guard`, `authorize_table_module`). Migrasi `20261210000099_module_facets.sql` mengaktifkan facet otomatis untuk lembaga yang sudah memakai modul induk. Memasang modul induk ikut memasang facet-nya; menonaktifkan atau mencopot modul induk ikut menonaktifkan atau mencopot facet-nya.
+
 ## 2. Tujuan dan Ruang Lingkup
 
-**Tujuan.** Memberi santri kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali.
+**Tujuan.** Memberi santri kartu, gelang, atau QR uang saku pada dompet, dengan PIN dan batas belanja harian dari wali.
 
-**Termasuk.** Kartu, status, batas harian, isi saldo, belanja, riwayat transaksi.
+**Termasuk.** Batas belanja harian dan PIN kartu pada dompet (`mod_wallets`); layar kartu memakai data dompet.
 
-**Tidak termasuk.** Dompet umum (`wallet`), kasir toko (`pos`).
+**Tidak termasuk.** Saldo, isi ulang, belanja, tabungan, dan mandat auto-debit tetap di modul `wallet`; kasir di `pos`.
 
 ## 3. Fitur
 
 | ID | Fitur | Ketentuan | Status |
 |---|---|---|---|
-| F-01 | Kartu | UID unik per lembaga, pemilik, batas harian. | Ada |
-| F-02 | Isi saldo | Menambah saldo kartu. | Ada |
-| F-03 | Belanja | Sekali per `client_nonce`; cek saldo dan batas harian. | Ada |
-| F-04 | Blokir/hilang | Kartu diblokir atau ditandai hilang. | Ada |
+| F-01 | Kartu pada dompet | UID kartu, gelang, atau QR tersimpan di dompet pemilik. | Ada |
+| F-02 | Batas harian | Wali atau petugas menetapkan batas belanja harian. | Ada |
+| F-03 | PIN kartu | PIN untuk belanja; terkunci setelah salah berulang. | Ada |
+| F-04 | Isi saldo dari portal wali | Wali mengisi saldo sendiri. | Belum |
 
 ## 4. Entitas dan Relasi
 
 | Entitas | Tabel | Keterangan | Siklus |
 |---|---|---|---|
-| Kartu, gelang, atau QR non-tunai | `csl_cards` | Kartu, gelang, atau QR non-tunai | `ACTIVE`, `BLOCKED`, `LOST` |
-| Mutasi saldo kartu: isi ulang dan belanja | `csl_transactions` | Mutasi saldo kartu: isi ulang dan belanja | — |
-
-Relasi: `csl_cards.holder_person_id` → `core_persons`; `csl_transactions.card_id` → `csl_cards`. Rujukan ke modul lain memakai kolom rujukan tanpa FK lintas modul.
+| — | — | Modul tidak memiliki tabel sendiri. | — |
 
 ## 5. Halaman dan UI
 
@@ -55,23 +54,15 @@ Relasi: `csl_cards.holder_person_id` → `core_persons`; `csl_transactions.card_
 
 | Form | Endpoint | Field | Galat | Status |
 |---|---|---|---|---|
-| FM-01 create_cashless_card | `POST /cashless_card` | `card_uid` (wajib), `holder_name` (wajib), `holder_person_id`, `daily_limit_minor` | `INVALID_LIMIT`, `CARD_EXISTS`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-02 set_cashless_card_status | `POST /cashless_card/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-03 set_cashless_card_limit | `POST /cashless_card/{id}/limit` | `daily_limit_minor` (wajib) | `INVALID_LIMIT`, `CARD_NOT_FOUND`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-04 topup_cashless_card | `POST /cashless_card/{id}/topup` | `amount_minor` (wajib), `client_nonce` | `CARD_NOT_FOUND`, `CARD_LOST`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-05 purchase_with_cashless_card | `POST /cashless_card/purchase` | `card_uid` (wajib), `amount_minor` (wajib), `merchant`, `client_nonce` (wajib) | `CARD_NOT_FOUND`, `CARD_NOT_ACTIVE`, `INSUFFICIENT_BALANCE`, `DAILY_LIMIT_EXCEEDED`, `ROW_NOT_FOUND` | Ada (API) |
+| FM-01 set_limit | `PATCH /wallet/{id}/limit` | `daily_limit_minor` (wajib) | `INVALID_LIMIT`, `WALLET_NOT_FOUND` | Ada (API) |
+| FM-02 enroll_pin | `POST /wallet/{id}/pin` | `pin` (wajib) | `INVALID_PIN_FORMAT`, `WALLET_NOT_FOUND` | Ada (API) |
 
 ## 7. Tombol dan Aksi
 
 | ID | Aksi | Izin | Endpoint | Status |
 |---|---|---|---|---|
-| A-01 | list cashless cards | `FinanceRead` + `StoreSell` | `GET /cashless_card` | Ada (API) |
-| A-02 | create cashless card | `FinanceWrite` | `POST /cashless_card` | Ada (API) |
-| A-03 | set cashless card status | `FinanceWrite` | `POST /cashless_card/{id}/status` | Ada (API) |
-| A-04 | set cashless card limit | `FinanceWrite` | `POST /cashless_card/{id}/limit` | Ada (API) |
-| A-05 | topup cashless card | `FinanceWrite` | `POST /cashless_card/{id}/topup` | Ada (API) |
-| A-06 | purchase with cashless card | `FinanceWrite` atau `StoreSell` | `POST /cashless_card/purchase` | Ada (API) |
-| A-07 | list cashless transactions | `FinanceRead` + `StoreSell` | `GET /cashless_card/transactions` | Ada (API) |
+| A-01 | set limit | terautentikasi (portal, data milik sendiri) | `PATCH /wallet/{id}/limit` | Ada (API) |
+| A-02 | enroll pin | terautentikasi (portal, data milik sendiri) | `POST /wallet/{id}/pin` | Ada (API) |
 
 ## 8. Operasi Massal
 
@@ -81,35 +72,31 @@ Belum ada operasi massal yang direncanakan.
 
 | Tabel | Create | Read daftar | Update | Hapus/Arsip |
 |---|---|---|---|---|
-| `csl_cards` | Ada | Ada | status/aksi | Belum (arsip lewat status) |
-| `csl_transactions` | Ada | Ada | status/aksi | Belum (arsip lewat status) |
 
 ## 10. Alur Status
 
-Kartu: ACTIVE ↔ BLOCKED; LOST bersifat akhir.
+Mengikuti status dompet di modul `wallet`.
 
 ## 11. Aturan Bisnis dan Validasi
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-01 | Belanja tidak melebihi saldo. | `INSUFFICIENT_BALANCE` | Ada |
-| R-02 | Belanja tidak melebihi batas harian. | `DAILY_LIMIT_EXCEEDED` | Ada |
-| R-03 | Kartu nonaktif tidak bisa dipakai. | `CARD_NOT_ACTIVE` | Ada |
-| R-04 | Transaksi ganda ditolak. | `UNIQUE (card_id, client_nonce)` | Ada |
+| R-01 | Belanja tidak melebihi batas harian dan saldo dompet. | handler `debit` modul `wallet` | Ada |
+| R-02 | Atur batas dan PIN butuh facet aktif. | `facet_for_path` → `MODULE_NOT_ENABLED` | Ada |
 
 ## 12. Hak Akses
 
-Izin yang dipakai: `FinanceRead`, `FinanceWrite`, `StoreSell`. Semua data dibatasi cakupan lembaga/yayasan lewat RLS.
+Izin yang dipakai: —. Semua data dibatasi cakupan lembaga/yayasan lewat RLS.
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-Pemegang kartu dirujuk lewat `core_persons`. Audit gateway mencatat setiap endpoint tulis.
+Facet ini dibuat ulang di PR 63 modul: versi awal memakai tabel kartu sendiri (`csl_cards`) yang menggandakan dompet, lalu dihapus sebelum di-merge. Audit gateway mencatat setiap endpoint tulis.
 
 ## 14. Gap dan Prioritas
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Isi saldo dari wali lewat portal belum ada. | Isi saldo lewat petugas. | P1 |
+| G-01 | Isi saldo dari portal wali belum ada. | Isi saldo lewat petugas. | P1 |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -126,136 +113,54 @@ Pemegang kartu dirujuk lewat `core_persons`. Audit gateway mencatat setiap endpo
 | Nama manifest | Kartu Non-Tunai & Uang Saku |
 | Tier | Plugin |
 | Kategori | Keuangan (`Finance`) |
-| Crate | `mod-services` |
-| Prefix API | `/api/v1/cashless_card` |
+| Crate | `mod-wallet` |
+| Prefix API | `/api/v1/wallet` |
 | Prasyarat (informasi, tidak ditegakkan) | `wallet` |
 | Peran terkait | — |
 | UI web generik `/modules/cashless_card` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 7 / 2 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx` |
+| Jumlah endpoint / tabel | 2 / 0 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/cashless_card` | `list_cashless_cards` | staff | FinanceRead + StoreSell | ListQuery | halaman `Value` | — | — |
-| POST | `/cashless_card` | `create_cashless_card` | staff | FinanceWrite | CardRequest | `Value` | gateway | — |
-| POST | `/cashless_card/{id}/status` | `set_cashless_card_status` | staff | FinanceWrite | StatusRequest | `Value` | gateway | — |
-| POST | `/cashless_card/{id}/limit` | `set_cashless_card_limit` | staff | FinanceWrite | LimitRequest | `Value` | gateway | — |
-| POST | `/cashless_card/{id}/topup` | `topup_cashless_card` | staff | FinanceWrite | TopupRequest | `Value` | gateway | — |
-| POST | `/cashless_card/purchase` | `purchase_with_cashless_card` | staff | FinanceWrite atau StoreSell | PurchaseRequest | `Value` | gateway | — |
-| GET | `/cashless_card/transactions` | `list_cashless_transactions` | staff | FinanceRead + StoreSell | ListQuery | halaman `Value` | — | — |
+| PATCH | `/wallet/{id}/limit` | `set_limit` | staff | peran FINANCE_ROLES | LimitRequest | `WalletRow` | gateway | — |
+| POST | `/wallet/{id}/pin` | `enroll_pin` | staff | peran FINANCE_ROLES | PinRequest | `Value` | gateway | — |
 
 ### A.3 DTO request
 
-**`ListQuery`** — dipakai `GET /cashless_card`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `cursor` | `Option<Uuid>` | tidak | — |
-| `limit` | `Option<i64>` | tidak | — |
-| `q` | `Option<String>` | tidak | — |
-| `status` | `Option<String>` | tidak | — |
-| `parent_id` | `Option<Uuid>` | tidak | — |
-
-**`CardRequest`** — dipakai `POST /cashless_card`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `card_uid` | `String` | ya | — |
-| `holder_name` | `String` | ya | — |
-| `holder_person_id` | `Option<Uuid>` | tidak | — |
-| `daily_limit_minor` | `Option<i64>` | tidak | — |
-
-**`StatusRequest`** — dipakai `POST /cashless_card/{id}/status`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `status` | `String` | ya | — |
-
-**`LimitRequest`** — dipakai `POST /cashless_card/{id}/limit`
+**`LimitRequest`** — dipakai `PATCH /wallet/{id}/limit`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `daily_limit_minor` | `i64` | ya | — |
 
-**`TopupRequest`** — dipakai `POST /cashless_card/{id}/topup`
+**`PinRequest`** — dipakai `POST /wallet/{id}/pin`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `amount_minor` | `i64` | ya | — |
-| `client_nonce` | `Option<String>` | tidak | — |
-
-**`PurchaseRequest`** — dipakai `POST /cashless_card/purchase`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `card_uid` | `String` | ya | — |
-| `amount_minor` | `i64` | ya | — |
-| `merchant` | `Option<String>` | tidak | — |
-| `client_nonce` | `String` | ya | Kunci unik per transaksi dari kasir, supaya kirim ulang tidak memotong dua kali. |
+| `pin` | `String` | ya | — |
 
 ### A.4 DTO response
 
-_Tidak ada DTO response terstruktur._
+- **`WalletRow`**: `id`, `person_id`, `person_type`, `balance_minor`, `card_uid`?, `status`, `created_at`
 
 ### A.5 Tabel dan kolom
 
-**`csl_cards`** — migrasi `20261210000102_module_cashless_card.sql`; RLS: ya; Kartu, gelang, atau QR non-tunai.
-
-| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
-|---|---|---|---|---|---|
-| `id` | `UUID` | ya | — | — | — |
-| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
-| `scope_id` | `UUID` | ya | — | — | — |
-| `card_uid` | `VARCHAR(64)` | ya | — | — | — |
-| `holder_person_id` | `UUID` | tidak | — | — | `core_persons` |
-| `holder_name` | `VARCHAR(160)` | ya | — | — | — |
-| `daily_limit_minor` | `BIGINT` | ya | 0 | — | — |
-| `balance_minor` | `BIGINT` | ya | 0 | — | — |
-| `status` | `VARCHAR(16)` | ya | 'ACTIVE' | `ACTIVE`, `BLOCKED`, `LOST` | — |
-| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-
-Unik: `UNIQUE (scope_type, scope_id, card_uid)`
-
-**`csl_transactions`** — migrasi `20261210000102_module_cashless_card.sql`; RLS: ya; Mutasi saldo kartu: isi ulang dan belanja.
-
-| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
-|---|---|---|---|---|---|
-| `id` | `UUID` | ya | — | — | — |
-| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
-| `scope_id` | `UUID` | ya | — | — | — |
-| `card_id` | `UUID` | ya | — | — | `csl_cards` |
-| `kind` | `VARCHAR(10)` | ya | — | `TOPUP`, `PURCHASE`, `REFUND` | — |
-| `amount_minor` | `BIGINT` | ya | — | — | — |
-| `merchant` | `VARCHAR(120)` | tidak | — | — | — |
-| `client_nonce` | `VARCHAR(64)` | tidak | — | — | — |
-| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-
-Unik: `UNIQUE (card_id, client_nonce)`
+_Modul tidak memiliki tabel sendiri._
 
 ### A.6 Relasi
 
-| Dari | Ke | Modul tujuan | Lintas modul |
-|---|---|---|---|
-| `csl_cards.holder_person_id` | `core_persons` | `core` | tidak |
-| `csl_transactions.card_id` | `csl_cards` | `cashless_card` | tidak |
+_Tidak ada FK._
 
 ### A.7 Kode galat
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `CARD_EXISTS` | — | Nomor kartu ini sudah terdaftar. | POST /cashless_card |
-| `CARD_LOST` | — | Kartu dilaporkan hilang; buat kartu pengganti. | POST /cashless_card/{id}/topup |
-| `CARD_NOT_ACTIVE` | — | Kartu sedang diblokir atau dilaporkan hilang. | POST /cashless_card/purchase |
-| `CARD_NOT_FOUND` | — | Kartu tidak ditemukan. | POST /cashless_card/purchase; POST /cashless_card/{id}/limit; POST /cashless_card/{id}/topup |
-| `DAILY_LIMIT_EXCEEDED` | — | Belanja hari ini sudah mencapai batas dari wali. | POST /cashless_card/purchase |
-| `INSUFFICIENT_BALANCE` | — | Saldo kartu tidak cukup. | POST /cashless_card/purchase |
-| `INVALID_LIMIT` | — | Batas harian tidak boleh negatif. | POST /cashless_card; POST /cashless_card/{id}/limit |
-| `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /cashless_card/{id}/status |
-| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /cashless_card; POST /cashless_card/purchase; POST /cashless_card/{id}/limit; POST /cashless_card/{id}/status; POST /cashless_card/{id}/topup |
+| `INVALID_LIMIT` | — | Batas harian tidak boleh negatif. | PATCH /wallet/{id}/limit |
+| `INVALID_PIN_FORMAT` | — | PIN harus 4-6 digit angka. | POST /wallet/{id}/pin |
+| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | PATCH /wallet/{id}/limit; POST /wallet/{id}/pin |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -263,7 +168,6 @@ Judul: **Kartu Non-Tunai & Uang Saku** — layar `/cashless_card/<key>` dirender
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
-| `kartu` | Kartu | `csl_cards` | ya |
-| `transaksi` | Transaksi | `csl_transactions` | ya |
+| `kartu` | Kartu & batas belanja | `` | ya |
 
 <!-- AUTO:END -->

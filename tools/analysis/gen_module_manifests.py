@@ -171,7 +171,6 @@ GUARDED_ROUTES = [
     ("higher_ed", "mod-higher-ed", "academic", False),
     ("alumni", "mod-services", "alumni", False),
     ("installments", "mod-services", "installments", False),
-    ("cashless_card", "mod-services", "cashless_card", False),
     ("ziswaf", "mod-services", "ziswaf", False),
     ("cooperative", "mod-services", "cooperative", False),
     ("parent_shop", "mod-services", "parent_shop", False),
@@ -455,7 +454,6 @@ INSTITUTION_ONLY = {
     "id_cards",
     # 63 modul: layanan operasional satu lembaga.
     "alumni",
-    "cashless_card",
     "parent_shop",
     "guest_house",
     "kiosk",

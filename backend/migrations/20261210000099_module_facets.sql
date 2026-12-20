@@ -1,4 +1,4 @@
--- 63 modul: dua belas fitur yang selama ini menjadi bagian modul induk kini
+-- 63 modul: tiga belas fitur yang selama ini menjadi bagian modul induk kini
 -- menjadi modul sendiri ("faset", lihat edutren-shared/src/facets.rs).
 --
 -- Tidak ada tabel yang dipindah: data faset tetap di skema modul induk. Agar
@@ -28,7 +28,8 @@ JOIN (VALUES
     ('student_affairs', 'discipline'),
     ('invoicing', 'payments'),
     ('cbt', 'question_bank'),
-    ('lppm_activities', 'lecturer_workload')
+    ('lppm_activities', 'lecturer_workload'),
+    ('wallet', 'cashless_card')
 ) AS facet(host_code, code) ON facet.host_code = host.module_code
 WHERE host.is_enabled = TRUE
 ON CONFLICT (scope_type, scope_id, module_code) DO NOTHING;

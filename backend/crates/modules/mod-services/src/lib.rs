@@ -12,7 +12,6 @@ use axum::{
 use edutren_core::state::AppState;
 
 pub mod alumni;
-pub mod cashless_card;
 pub mod common;
 pub mod cooperative;
 pub mod front_office;
@@ -51,29 +50,6 @@ pub fn installments_router() -> Router<AppState> {
         .route("/schedules", get(installments::list_installment_schedules))
         .route("/schedules/{id}/pay", post(installments::pay_installment))
         .route("/arrears", get(installments::installment_arrears))
-}
-
-/// `/api/v1/cashless_card`
-pub fn cashless_card_router() -> Router<AppState> {
-    Router::new()
-        .route(
-            "/",
-            get(cashless_card::list_cashless_cards).post(cashless_card::create_cashless_card),
-        )
-        .route(
-            "/{id}/status",
-            post(cashless_card::set_cashless_card_status),
-        )
-        .route("/{id}/limit", post(cashless_card::set_cashless_card_limit))
-        .route("/{id}/topup", post(cashless_card::topup_cashless_card))
-        .route(
-            "/purchase",
-            post(cashless_card::purchase_with_cashless_card),
-        )
-        .route(
-            "/transactions",
-            get(cashless_card::list_cashless_transactions),
-        )
 }
 
 /// `/api/v1/ziswaf`

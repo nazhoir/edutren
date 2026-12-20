@@ -29,7 +29,7 @@ def owner(t):
         "hr_": "employees", "ltr_": "letters", "crs_": "courses",
         "pos_": "pos", "pst_": "boarding", "fed_": "federation",
         # 63 modul (migrasi 000100-000114).
-        "alm_": "alumni", "ins_": "installments", "csl_": "cashless_card", "zis_": "ziswaf",
+        "alm_": "alumni", "ins_": "installments", "zis_": "ziswaf",
         "kop_": "cooperative", "shp_": "parent_shop", "gst_": "guest_house", "ksk_": "kiosk",
         "trn_": "transport", "fo_": "front_office", "obe_": "obe", "oapi_": "open_api",
         "dpd_": "dapodik_emis", "wa_": "whatsapp", "ai_": "ai_assistant",

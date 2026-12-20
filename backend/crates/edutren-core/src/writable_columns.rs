@@ -727,14 +727,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &["batch_id", "held_on", "notes", "session_no", "topic"],
     ),
     (
-        "csl_cards",
-        &["card_uid", "holder_name", "holder_person_id"],
-    ),
-    (
-        "csl_transactions",
-        &["card_id", "client_nonce", "kind", "merchant"],
-    ),
-    (
         "cur_curricula",
         &["framework_type", "grading_scale_config", "name"],
     ),

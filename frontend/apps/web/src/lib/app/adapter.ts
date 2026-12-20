@@ -249,8 +249,6 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	alm_posts: "/api/v1/alumni/posts",
 	ins_plans: "/api/v1/installments",
 	ins_schedules: "/api/v1/installments/schedules",
-	csl_cards: "/api/v1/cashless_card",
-	csl_transactions: "/api/v1/cashless_card/transactions",
 	zis_programs: "/api/v1/ziswaf/programs",
 	zis_receipts: "/api/v1/ziswaf/receipts",
 	zis_distributions: "/api/v1/ziswaf/distributions",

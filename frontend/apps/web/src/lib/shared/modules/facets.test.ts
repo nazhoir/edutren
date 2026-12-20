@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { FACET_MODULES, FACET_TABLES } from "./facets";
+import { FACET_MODULES, FACET_TABLES, facetOfTable } from "./facets";
 import { MODULES } from "./registry";
 
 function snake(variant: string): string {
@@ -47,7 +47,10 @@ describe("modul faset", () => {
 			expect(ui, code).toBeDefined();
 			for (const view of ui?.views ?? []) {
 				expect(view.dataModule, `${code}/${view.key}`).toBe(facet.host);
-				expect(facet.tables, `${code}/${view.key}`).toContain(view.table);
+				// Tabel layar milik faset ini, atau tabel induk yang tidak dimiliki faset lain.
+				expect(facetOfTable(view.table) ?? code, `${code}/${view.key}`).toBe(
+					code,
+				);
 			}
 		}
 	});

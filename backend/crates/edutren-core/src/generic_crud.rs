@@ -427,8 +427,6 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     // tidak ada di sini karena memuat hash rahasia penanda tangan.
     ("installments", "ins_plans"),
     ("installments", "ins_schedules"),
-    ("cashless_card", "csl_cards"),
-    ("cashless_card", "csl_transactions"),
     ("ziswaf", "zis_receipts"),
     ("ziswaf", "zis_distributions"),
     ("cooperative", "kop_savings"),

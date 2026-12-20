@@ -43,7 +43,7 @@ def crate_owners(d: Path):
         "website": {"website", "blog"},
         # 63 modul: satu crate melayani beberapa modul kecil.
         "services": {
-            "alumni", "installments", "cashless_card", "ziswaf", "cooperative", "parent_shop",
+            "alumni", "installments", "ziswaf", "cooperative", "parent_shop",
             "guest_house", "kiosk", "transport", "front_office", "obe", "open_api",
         },
         "integrations": {"dapodik_emis", "whatsapp", "ai_assistant"},

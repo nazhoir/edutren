@@ -315,26 +315,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /cashless_card/": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /cashless_card/purchase": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /cashless_card/{id}/limit": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /cashless_card/{id}/status": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /cashless_card/{id}/topup": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /cbt/banks": {
     "role": "ROLE",
     "audit": true
@@ -928,7 +908,7 @@
     "audit": true
   },
   "POST /portal/parent_shop/orders": {
-    "role": "PORTAL",
+    "role": "ROLE",
     "audit": true
   },
   "POST /pos/": {

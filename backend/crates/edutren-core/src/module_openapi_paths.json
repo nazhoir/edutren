@@ -3828,12 +3828,12 @@
    }
   },
   "cashless_card": {
-   "prefix": "cashless_card",
+   "prefix": "wallet",
    "paths": {
-    "/api/v1/cashless_card": {
-     "get": {
-      "operationId": "get_cashless_card_list_cashless_cards",
-      "summary": "list cashless cards",
+    "/api/v1/wallet/{id}/limit": {
+     "patch": {
+      "operationId": "patch_cashless_card_set_limit",
+      "summary": "set limit",
       "tags": [
        "cashless_card"
       ],
@@ -3852,35 +3852,7 @@
         "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
        }
       },
-      "x-edutren-permission": "cashless_card.read",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     },
-     "post": {
-      "operationId": "post_cashless_card_create_cashless_card",
-      "summary": "create cashless card",
-      "tags": [
-       "cashless_card"
-      ],
-      "x-edutren-module": "cashless_card",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "cashless_card.write",
+      "x-edutren-permission": "cashless_card.role_access",
       "security": [
        {
         "bearer_auth": []
@@ -3888,10 +3860,10 @@
       ]
      }
     },
-    "/api/v1/cashless_card/purchase": {
+    "/api/v1/wallet/{id}/pin": {
      "post": {
-      "operationId": "post_cashless_card_purchase_with_cashless_card",
-      "summary": "purchase with cashless card",
+      "operationId": "post_cashless_card_enroll_pin",
+      "summary": "enroll pin",
       "tags": [
        "cashless_card"
       ],
@@ -3910,127 +3882,7 @@
         "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
        }
       },
-      "x-edutren-permission": "cashless_card.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
-    "/api/v1/cashless_card/transactions": {
-     "get": {
-      "operationId": "get_cashless_card_list_cashless_transactions",
-      "summary": "list cashless transactions",
-      "tags": [
-       "cashless_card"
-      ],
-      "x-edutren-module": "cashless_card",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "cashless_card.read",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
-    "/api/v1/cashless_card/{id}/limit": {
-     "post": {
-      "operationId": "post_cashless_card_set_cashless_card_limit",
-      "summary": "set cashless card limit",
-      "tags": [
-       "cashless_card"
-      ],
-      "x-edutren-module": "cashless_card",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "cashless_card.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
-    "/api/v1/cashless_card/{id}/status": {
-     "post": {
-      "operationId": "post_cashless_card_set_cashless_card_status",
-      "summary": "set cashless card status",
-      "tags": [
-       "cashless_card"
-      ],
-      "x-edutren-module": "cashless_card",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "cashless_card.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
-    "/api/v1/cashless_card/{id}/topup": {
-     "post": {
-      "operationId": "post_cashless_card_topup_cashless_card",
-      "summary": "topup cashless card",
-      "tags": [
-       "cashless_card"
-      ],
-      "x-edutren-module": "cashless_card",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "cashless_card.write",
+      "x-edutren-permission": "cashless_card.role_access",
       "security": [
        {
         "bearer_auth": []
@@ -16058,36 +15910,6 @@
       ]
      }
     },
-    "/api/v1/wallet/{id}/limit": {
-     "patch": {
-      "operationId": "patch_wallet_set_limit",
-      "summary": "set limit",
-      "tags": [
-       "wallet"
-      ],
-      "x-edutren-module": "wallet",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "wallet.role_access",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
     "/api/v1/wallet/{id}/mandates": {
      "post": {
       "operationId": "post_wallet_create_mandate",
@@ -16141,36 +15963,6 @@
        }
       },
       "x-edutren-permission": "wallet.write",
-      "security": [
-       {
-        "bearer_auth": []
-       }
-      ]
-     }
-    },
-    "/api/v1/wallet/{id}/pin": {
-     "post": {
-      "operationId": "post_wallet_enroll_pin",
-      "summary": "enroll pin",
-      "tags": [
-       "wallet"
-      ],
-      "x-edutren-module": "wallet",
-      "responses": {
-       "200": {
-        "description": "OK"
-       },
-       "400": {
-        "description": "Permintaan tidak sah (MODUL_ALASAN)."
-       },
-       "401": {
-        "description": "Token tidak ada/kedaluwarsa."
-       },
-       "403": {
-        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-       }
-      },
-      "x-edutren-permission": "wallet.role_access",
       "security": [
        {
         "bearer_auth": []

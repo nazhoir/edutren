@@ -170,12 +170,6 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
         ModuleCode::Installments,
         false,
     ),
-    route(
-        "cashless_card",
-        "mod-services",
-        ModuleCode::CashlessCard,
-        false,
-    ),
     route("ziswaf", "mod-services", ModuleCode::Ziswaf, false),
     route(
         "cooperative",

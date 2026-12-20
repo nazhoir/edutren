@@ -156,58 +156,6 @@ export const SERVICE_MODULES: ModuleUi[] = [
 		],
 	},
 	{
-		code: "cashless_card",
-		label: "Kartu Non-Tunai & Uang Saku",
-		icon: "wallet-card",
-		description:
-			"Kartu, gelang, atau QR uang saku dengan saldo, batas belanja harian dari wali, isi ulang, dan riwayat belanja.",
-		units: [...NOT_COURSE],
-		views: [
-			{
-				key: "kartu",
-				table: "csl_cards",
-				label: "Kartu",
-				singular: "Kartu",
-				icon: "id-card",
-				columns: [
-					"card_uid",
-					"holder_name",
-					"balance_minor",
-					"daily_limit_minor",
-					"status",
-				],
-				search: ["holder_name"],
-				filters: ["status"],
-				...FINANCE,
-				form: [
-					{
-						title: "Kartu",
-						fields: ["card_uid", "holder_name", "daily_limit_minor"],
-					},
-				],
-				children: [
-					{
-						table: "csl_transactions",
-						fk: "card_id",
-						label: "Riwayat",
-						columns: ["kind", "amount_minor", "merchant", "created_at"],
-					},
-				],
-			},
-			{
-				key: "transaksi",
-				table: "csl_transactions",
-				label: "Transaksi",
-				singular: "Transaksi",
-				icon: "receipt",
-				columns: ["card_id", "kind", "amount_minor", "merchant", "created_at"],
-				filters: ["kind"],
-				readonly: true,
-				read: ["FINANCE_READ", "STORE_SELL"],
-			},
-		],
-	},
-	{
 		code: "ziswaf",
 		label: "ZISWAF & Donasi",
 		icon: "heart",

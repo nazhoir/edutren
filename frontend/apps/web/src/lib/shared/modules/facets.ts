@@ -74,6 +74,8 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 			host: "lppm_activities",
 			tables: ["lppm_bkd_summaries"],
 		},
+		// Kartu, PIN, dan batas harian sudah ada di dompet; faset tanpa tabel sendiri.
+		cashless_card: { host: "wallet", tables: [] },
 	};
 
 /** Faset pemilik tabel induk, bila ada. */
@@ -386,6 +388,30 @@ export const FACET_MODULES: ModuleUi[] = [
 				...hostView("lppm_activities", "bkd-data"),
 				key: "bkd-data",
 				table: "lppm_bkd_summaries",
+			},
+		],
+	},
+	{
+		code: "cashless_card",
+		label: "Kartu Non-Tunai & Uang Saku",
+		icon: "wallet",
+		description:
+			"Kartu, gelang, atau QR uang saku pada dompet santri, lengkap dengan PIN dan batas belanja harian dari wali.",
+		units: [...NOT_COURSE],
+		views: [
+			{
+				...hostView("wallet", "dompet"),
+				key: "kartu",
+				label: "Kartu & batas belanja",
+				singular: "Kartu",
+				columns: [
+					"card_uid",
+					"person_id",
+					"balance_minor",
+					"daily_limit_minor",
+					"spent_today_minor",
+					"status",
+				],
 			},
 		],
 	},

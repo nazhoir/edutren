@@ -54,10 +54,10 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 6 | Accounting | `accounting` | Plugin | Keuangan | 11 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Expenses | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
-| 9 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 7 | 2 | ya | [cashless_card.md](./cashless_card.md) |
+| 9 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
 | 10 | Koperasi & Unit Usaha | `cooperative` | Plugin | Keuangan | 8 | 3 | ya | [cooperative.md](./cooperative.md) |
 | 11 | Pembayaran Online | `payments` | Plugin | Keuangan | 2 | 0 | ya | [payments.md](./payments.md) |
-| 12 | Wallet & Tabungan | `wallet` | Plugin | Keuangan | 16 | 5 | ya | [wallet.md](./wallet.md) |
+| 12 | Wallet & Tabungan | `wallet` | Plugin | Keuangan | 14 | 5 | ya | [wallet.md](./wallet.md) |
 | 13 | ZISWAF & Donasi | `ziswaf` | Plugin | Keuangan | 8 | 3 | ya | [ziswaf.md](./ziswaf.md) |
 | 14 | Anjungan Mandiri | `kiosk` | Plugin | Operasional | 5 | 1 | ya | [kiosk.md](./kiosk.md) |
 | 15 | Antar Jemput | `transport` | Plugin | Operasional | 9 | 4 | ya | [transport.md](./transport.md) |

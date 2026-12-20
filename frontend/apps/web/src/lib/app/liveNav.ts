@@ -253,7 +253,6 @@ export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"question_bank",
 	"discipline",
 	"alumni",
-	"cashless_card",
 	"parent_shop",
 	"guest_house",
 	"kiosk",

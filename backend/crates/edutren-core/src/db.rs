@@ -7,7 +7,7 @@ use uuid::Uuid;
 /// Skema modul yang sudah dipisah. Kueri modul sengaja tetap tanpa
 /// kualifikasi; `search_path` setiap koneksi pool menyertakan skema-skema ini.
 /// Tambahkan di sini saat migrasi memindahkan tabel modul berikutnya.
-pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_ai_assistant, m_alumni, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cashless_card, m_cbt, m_cooperative, m_counseling, m_courses, m_dapodik_emis, m_elearning, m_employees, m_evote, m_expenses, m_front_office, m_guest_house, m_id_cards, m_industry, m_installments, m_inventory, m_invoicing, m_journal, m_kiosk, m_letters, m_library, m_lppm_activities, m_obe, m_open_api, m_parent_shop, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_transport, m_wallet, m_website, m_whatsapp, m_ziswaf";
+pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_ai_assistant, m_alumni, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cbt, m_cooperative, m_counseling, m_courses, m_dapodik_emis, m_elearning, m_employees, m_evote, m_expenses, m_front_office, m_guest_house, m_id_cards, m_industry, m_installments, m_inventory, m_invoicing, m_journal, m_kiosk, m_letters, m_library, m_lppm_activities, m_obe, m_open_api, m_parent_shop, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_transport, m_wallet, m_website, m_whatsapp, m_ziswaf";
 
 /// Menyalin konteks tenant task ini ke GUC koneksi. Dipakai hook pool: RLS
 /// butuh `app.current_*`, dan kueri modul butuh `search_path`

@@ -17,7 +17,7 @@ Ringkasan: **63/63 modul lulus**.
 | [attendance](./attendance.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [blog](./blog.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [boarding](./boarding.md) | 14 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [cashless_card](./cashless_card.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [cashless_card](./cashless_card.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cbt](./cbt.md) | 8 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cooperative](./cooperative.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [counseling](./counseling.md) | 12 | 23 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -65,7 +65,7 @@ Ringkasan: **63/63 modul lulus**.
 | [time_off](./time_off.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [timetable](./timetable.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [transport](./transport.md) | 4 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [wallet](./wallet.md) | 5 | 16 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [wallet](./wallet.md) | 5 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [website](./website.md) | 3 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [whatsapp](./whatsapp.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ziswaf](./ziswaf.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

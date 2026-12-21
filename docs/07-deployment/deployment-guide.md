@@ -21,6 +21,18 @@ Windows (`infra/install.ps1`, bundel zip, skrip PowerShell) **bukan** jalur yang
 
 Binary inti sekaligus menjadi pemasang:
 
+**Paket rilis.** Setiap tag `v*` menjalankan `.github/workflows/release.yml`, yang membangun paket lewat `tools/release/package-binaries.sh` dan mengunggahnya ke GitHub Release: `edutren-<versi>-<arsitektur>-linux.tar.gz` (inti mode sidecar, `edutren-agent`, `edutren-license`, unit systemd), `edutren-web-<versi>.tar.gz` (isi folder `/opt/edutren/web`), biner modul `modules/edutren-mod-*`, dan `SHA256SUMS`. Paket yang sama bisa dibangun sendiri dengan `tools/release/package-binaries.sh <versi>` (butuh Rust stabil dan Bun).
+
+```bash
+# Dari paket rilis (di server, root):
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf edutren-<versi>-x86_64-linux.tar.gz
+mkdir -p /opt/edutren/web && tar -xzf edutren-web-<versi>.tar.gz -C /opt/edutren/web --strip-components=1
+cd edutren-<versi> && sudo ./edutren-server install
+```
+
+Atau bangun sendiri:
+
 ```bash
 # Di mesin build (Linux x86_64/aarch64):
 cd backend
@@ -138,10 +150,18 @@ ber-`BYPASSRLS`, origin CORS berupa localhost, atau rahasia JWT < 32 byte.
 
 Opsional (ada bawaan): `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PORT`, `APP_PORT` (8080), `WEB_PORT` (3000), `PUBLIC_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `DATABASE_MAX_CONNECTIONS`.
 
+Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*`. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`), dan ganti registry lewat `EDUTREN_IMAGE_REGISTRY` bila memakai mirror sendiri. Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
+
 ```bash
 cd infra
+# Pakai image rilis dari ghcr.io:
+docker compose -f docker-compose.selfhosted.yml --env-file .env pull
+docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
+# Atau bangun image dari kode sumber:
 docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
 ```
+
+Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 
 Buka `http://<host>:<WEB_PORT>` (bukan port API); web memproksikan `/api/v1/*` ke `api`, jadi browser memakai origin yang sama. Reverse proxy/TLS tidak termasuk bundel; pasang Caddy/Nginx di depannya (lihat konfigurasi Caddy di §1.5).
 

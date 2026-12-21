@@ -256,6 +256,18 @@ Migrasi hanya menambah perubahan dan dijalankan oleh peran `edutren_migrator`. B
 
 Bandingkan juga `.env` dengan `.env.selfhosted.example` setelah `git pull`; versi baru bisa menambah variabel wajib.
 
+### Pembaruan dari compose sebelum volume `private_files`
+
+Berkas compose versi lama belum menyimpan berkas privat di volume. Bila instalasi lama pernah menyimpan unggahan, berkas itu ada di dalam container `api` lama dan hilang saat container dibuat ulang. Salin dulu sebelum menjalankan `edc up -d` dengan berkas compose baru:
+
+```bash
+edc cp -a api:/var/lib/edutren/private ./private-lama   # gagal "no such file" berarti tidak ada berkas
+edc up -d                                               # container api baru dengan volume private_files
+edc cp -a ./private-lama/. api:/var/lib/edutren/private/
+```
+
+Tambahkan juga `EDUTREN_MODULE_DB_SECRET` ke `.env` (§4.2); berkas compose baru mewajibkannya.
+
 ## 9. Cadangan dan pemulihan
 
 ### Cadangan
@@ -278,7 +290,7 @@ Ganti `edutren-selfhosted_` bila folder atau nama proyek compose berbeda; nama v
 ```bash
 edc down
 docker volume rm edutren-selfhosted_postgres_data
-edc up -d db                          # skrip peran berjalan pada volume baru
+edc up -d --wait db                   # tunggu sampai sehat; skrip peran berjalan pada volume baru
 edc exec -T db pg_restore -U edutren -d edutren --exit-on-error < edutren-2026-12-21.dump
 docker run --rm -v edutren-selfhosted_private_files:/data -v "$PWD":/backup alpine \
   tar xzf /backup/private-2026-12-21.tar.gz -C /data

@@ -3,6 +3,8 @@ import {
 	controlClass,
 	controlMonoClass,
 } from "../../lib/shared/ui/form/control";
+import Logo from "../../lib/shared/ui/Logo.svelte";
+import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
 // Setup awal instans.
 
 import { EdutrenApiError } from "@edutren/api-client";
@@ -104,7 +106,7 @@ onDestroy(() => {
 </svelte:head>
 
 <div class="mx-auto max-w-2xl px-4 py-10">
-	<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
+	<div class="flex items-center justify-between gap-2"><a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a><ThemeToggle /></div>
 	<div class="mt-6">
 		<SetupSteps current={1} />
 	</div>

@@ -24,6 +24,8 @@
         "@edutren/i18n-terms": "workspace:*",
         "@edutren/schemas": "workspace:*",
         "@edutren/ui": "workspace:*",
+        "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+        "@fontsource-variable/sora": "^5.2.0",
         "@varlock/vite-integration": "1.5.6",
         "varlock": "catalog:",
         "zod": "catalog:",
@@ -128,6 +130,10 @@
     "@edutren/schemas": ["@edutren/schemas@workspace:packages/schemas"],
 
     "@edutren/ui": ["@edutren/ui@workspace:packages/ui"],
+
+    "@fontsource-variable/plus-jakarta-sans": ["@fontsource-variable/plus-jakarta-sans@5.3.1", "", {}, "sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg=="],
+
+    "@fontsource-variable/sora": ["@fontsource-variable/sora@5.3.1", "", {}, "sha512-51uJPQjPEb8Laes5+iVksx/Zv4sLPbhkF+/d6W8AlD+bsdsEQIROdCd6o9Blt3RVxwtiUup3BdoJjjVips5LGA=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

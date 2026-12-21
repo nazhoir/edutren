@@ -1,5 +1,6 @@
 <script lang="ts">
 import { ICONS } from "./icons";
+import { MODULE_ICONS } from "./moduleIcons.generated";
 
 interface Props {
 	name: string;
@@ -16,7 +17,13 @@ const {
 	strokeWidth = 1.75,
 	label,
 }: Props = $props();
-const path = $derived(ICONS[name] ?? ICONS.circle);
+// `mod:<code>` draws the Edutren module icon (green line + gold accent).
+const moduleArt = $derived(
+	name.startsWith("mod:") ? MODULE_ICONS[name.slice(4)] : undefined,
+);
+const path = $derived(
+	ICONS[name.startsWith("mod:") ? "box" : name] ?? ICONS.circle,
+);
 </script>
 
 <svg
@@ -33,5 +40,10 @@ const path = $derived(ICONS[name] ?? ICONS.circle);
 	aria-label={label}
 	aria-hidden={label ? undefined : "true"}
 >
-	<path d={path} />
+	{#if moduleArt}
+		<!-- Generated from repository assets (moduleIcons.generated.ts), not user content. -->
+		{@html moduleArt}
+	{:else}
+		<path d={path} />
+	{/if}
 </svg>

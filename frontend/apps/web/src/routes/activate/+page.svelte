@@ -3,6 +3,8 @@ import {
 	controlClass,
 	controlMonoClass,
 } from "../../lib/shared/ui/form/control";
+import Logo from "../../lib/shared/ui/Logo.svelte";
+import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
 // Aktivasi akun undangan.
 
 import { EdutrenApiError } from "@edutren/api-client";
@@ -86,7 +88,7 @@ onDestroy(() => {
 
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
-		<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
+		<div class="flex items-center justify-between gap-2"><a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a><ThemeToggle /></div>
 		<section class="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
 			<div>
 				<h1 class="text-lg font-semibold text-slate-900">Aktivasi akun</h1>

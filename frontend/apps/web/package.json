@@ -25,6 +25,8 @@
     "@edutren/i18n-terms": "workspace:*",
     "@edutren/schemas": "workspace:*",
     "@edutren/ui": "workspace:*",
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+    "@fontsource-variable/sora": "^5.2.0",
     "@varlock/vite-integration": "1.5.6",
     "varlock": "catalog:",
     "zod": "catalog:"

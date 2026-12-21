@@ -23,8 +23,10 @@ import Button from "../shared/ui/Button.svelte";
 import Dialog from "../shared/ui/Dialog.svelte";
 import { controlClass, controlMonoClass } from "../shared/ui/form/control";
 import Icon from "../shared/ui/Icon.svelte";
+import Logo from "../shared/ui/Logo.svelte";
 import PageHeader from "../shared/ui/PageHeader.svelte";
 import StatusBadge from "../shared/ui/StatusBadge.svelte";
+import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 import { CAPABILITY_OPTIONS } from "./institutionCapabilities";
 import {
 	type DiniyahType,
@@ -646,7 +648,7 @@ async function handleSubmit(event: SubmitEvent) {
 	</Dialog>
 {:else if variant === "wizard" && !hasWorkspace}
 	<div class="mx-auto max-w-2xl px-4 py-8">
-		<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
+		<div class="flex items-center justify-between gap-2"><a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a><ThemeToggle /></div>
 		<div class="mt-6">
 			<SetupSteps current={2} />
 		</div>

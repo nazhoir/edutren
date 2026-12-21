@@ -3,6 +3,7 @@ import type { Snippet } from "svelte";
 import { page } from "$app/state";
 import type { HostSite } from "../public";
 import { Icon } from "../shared/ui/index";
+import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 import { isActiveNav, publicNav } from "./publicNav";
 
 // Kerangka situs publik (Fase 4): menu dari modul publik yang aktif pada
@@ -55,9 +56,10 @@ const tagline = $derived(
 					<Icon name="log-in" size={16} /> Masuk
 				</a>
 			</nav>
+			<ThemeToggle class="ml-auto md:ml-0" />
 			<button
 				type="button"
-				class="ml-auto grid size-10 place-items-center rounded-md hover:bg-slate-100 md:hidden"
+				class="grid size-10 place-items-center rounded-md hover:bg-slate-100 md:hidden"
 				aria-label="Menu navigasi"
 				aria-expanded={open}
 				onclick={() => (open = !open)}

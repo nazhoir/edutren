@@ -359,6 +359,43 @@ const ACTIONS: Record<string, RowAction[]> = {
 			fields: [],
 		},
 	],
+	saf_discipline_points: [
+		{
+			table: "saf_discipline_points",
+			key: "status",
+			label: "Ubah penanganan",
+			statusAction: true,
+			tone: "primary",
+			statusColumn: "status",
+			fields: [
+				statusFieldOf(
+					"status",
+					"Status",
+					["OPEN", "PROCESSED", "CLOSED"],
+					(row) => row.status,
+				),
+				{
+					name: "sanction",
+					label: "Sanksi atau takzir",
+					kind: "textarea",
+					required: false,
+					initial: (row) => row.sanction ?? "",
+				},
+			],
+		},
+		{
+			table: "saf_discipline_points",
+			key: "refer",
+			label: "Rujuk ke BK",
+			statusAction: false,
+			tone: "neutral",
+			confirm:
+				"Catatan ini dikirim ke Bimbingan Konseling sebagai sesi baru. Satu catatan hanya bisa dirujuk sekali.",
+			statusColumn: "status",
+			fields: [],
+			hideWhen: (row) => Boolean(row.referred_at),
+		},
+	],
 	bk_sessions: [
 		{
 			table: "bk_sessions",

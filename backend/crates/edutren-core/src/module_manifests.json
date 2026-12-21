@@ -2566,10 +2566,6 @@
           "pii": "personal"
         },
         {
-          "name": "pst_violations",
-          "pii": "personal"
-        },
-        {
           "name": "pst_visits",
           "pii": "personal"
         }
@@ -2687,20 +2683,12 @@
             "order": 10
           },
           {
-            "id": "pelanggaran",
-            "label": {
-              "id": "Pelanggaran & takzir"
-            },
-            "route": "/modules/boarding/violations",
-            "order": 12
-          },
-          {
             "id": "izin",
             "label": {
               "id": "Izin keluar & pulang"
             },
             "route": "/modules/boarding/leave-permits",
-            "order": 13
+            "order": 12
           },
           {
             "id": "sambang",
@@ -2708,7 +2696,7 @@
               "id": "Sambang wali"
             },
             "route": "/modules/boarding/visits",
-            "order": 14
+            "order": 13
           },
           {
             "id": "kesehatan",
@@ -2716,7 +2704,7 @@
               "id": "Poskestren"
             },
             "route": "/modules/boarding/health-visits",
-            "order": 15
+            "order": 14
           }
         ],
         "pages": [
@@ -2785,12 +2773,6 @@
             "type": "list",
             "route": "/modules/boarding/prayer-records",
             "entity": "pst_prayer_attendance"
-          },
-          {
-            "id": "pelanggaran",
-            "type": "list",
-            "route": "/modules/boarding/violations",
-            "entity": "pst_violations"
           },
           {
             "id": "izin",
@@ -3365,6 +3347,9 @@
       "recommends": [
         {
           "module": "student_affairs"
+        },
+        {
+          "module": "discipline"
         }
       ]
     },
@@ -3449,7 +3434,14 @@
       "legacy_prefix": "bk_"
     },
     "contracts": {
-      "api": "api/counseling.openapi.json"
+      "api": "api/counseling.openapi.json",
+      "events_consumed": [
+        {
+          "name": "discipline.point.referred.v1",
+          "from_module": "discipline",
+          "optional": true
+        }
+      ]
     },
     "permissions": [
       {
@@ -4338,14 +4330,13 @@
         "institution"
       ],
       "categories": [
-        "FORMAL",
-        "HIGHER_ED"
+        "*"
       ],
       "fit": {
         "FORMAL": "optional",
-        "PESANTREN": "hidden",
-        "DINIYAH": "hidden",
-        "NON_FORMAL": "hidden",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
         "HIGHER_ED": "optional"
       },
       "platforms": [
@@ -4355,36 +4346,62 @@
     "dependencies": {
       "requires": [
         {
-          "module": "student_affairs"
+          "module": "students"
         }
       ],
-      "recommends": []
+      "recommends": [
+        {
+          "module": "counseling"
+        }
+      ]
     },
     "runtime": {
       "model": "embedded",
       "min_core": ">=0.1.0",
-      "api_prefix": "student_affairs",
-      "service": "mod-student-affairs",
-      "routes": [],
+      "api_prefix": "discipline",
+      "service": "mod-discipline",
+      "routes": [
+        {
+          "prefix": "discipline",
+          "guard": "discipline"
+        }
+      ],
       "isolation": "none",
       "idempotent_paths": []
     },
     "data": {
-      "schema": "m_student_affairs",
+      "schema": "m_discipline",
       "tenant_column": "scope",
       "migrations_dir": "../../migrations",
-      "tables": [],
+      "tables": [
+        {
+          "name": "saf_discipline_points",
+          "pii": "personal"
+        },
+        {
+          "name": "saf_warning_letters",
+          "pii": "personal"
+        }
+      ],
       "public_tables": [],
-      "core_references": [],
+      "core_references": [
+        "person"
+      ],
       "uninstall": {
-        "default_policy": "deactivate",
-        "allow_purge": false,
+        "default_policy": "archive",
+        "allow_purge": true,
         "protected_tables": []
       },
-      "host_module": "student_affairs"
+      "legacy_prefix": "saf_"
     },
     "contracts": {
-      "api": "api/discipline.openapi.json"
+      "api": "api/discipline.openapi.json",
+      "events_published": [
+        {
+          "name": "discipline.point.referred.v1",
+          "schema": "contracts/discipline-referral.v1.schema.json"
+        }
+      ]
     },
     "permissions": [
       {
@@ -4416,7 +4433,7 @@
           {
             "id": "poin",
             "label": {
-              "id": "poin"
+              "id": "Catatan poin"
             },
             "route": "/modules/discipline/points",
             "order": 1
@@ -4424,7 +4441,7 @@
           {
             "id": "sp",
             "label": {
-              "id": "sp"
+              "id": "Surat peringatan"
             },
             "route": "/modules/discipline/warning-letters",
             "order": 2
@@ -4434,12 +4451,14 @@
           {
             "id": "poin",
             "type": "list",
-            "route": "/modules/discipline/points"
+            "route": "/modules/discipline/points",
+            "entity": "saf_discipline_points"
           },
           {
             "id": "sp",
             "type": "list",
-            "route": "/modules/discipline/warning-letters"
+            "route": "/modules/discipline/warning-letters",
+            "entity": "saf_warning_letters"
           }
         ]
       }
@@ -10147,20 +10166,12 @@
       "migrations_dir": "../../migrations",
       "tables": [
         {
-          "name": "saf_discipline_points",
-          "pii": "personal"
-        },
-        {
           "name": "saf_extracurriculars",
           "pii": "personal"
         },
         {
           "name": "saf_student_orgs",
           "pii": "none"
-        },
-        {
-          "name": "saf_warning_letters",
-          "pii": "personal"
         }
       ],
       "public_tables": [
@@ -10202,28 +10213,12 @@
             "icon": "flag"
           },
           {
-            "id": "poin",
-            "label": {
-              "id": "Poin disiplin"
-            },
-            "route": "/modules/student_affairs/points",
-            "order": 1
-          },
-          {
-            "id": "sp",
-            "label": {
-              "id": "Surat peringatan"
-            },
-            "route": "/modules/student_affairs/warning-letters",
-            "order": 2
-          },
-          {
             "id": "ekskul",
             "label": {
               "id": "Ekstrakurikuler"
             },
             "route": "/modules/student_affairs/extracurriculars",
-            "order": 3
+            "order": 1
           },
           {
             "id": "organisasi",
@@ -10231,22 +10226,10 @@
               "id": "Organisasi"
             },
             "route": "/modules/student_affairs/organizations",
-            "order": 4
+            "order": 2
           }
         ],
         "pages": [
-          {
-            "id": "poin",
-            "type": "list",
-            "route": "/modules/student_affairs/points",
-            "entity": "saf_discipline_points"
-          },
-          {
-            "id": "sp",
-            "type": "list",
-            "route": "/modules/student_affairs/warning-letters",
-            "entity": "saf_warning_letters"
-          },
           {
             "id": "ekskul",
             "type": "list",

@@ -256,7 +256,7 @@ impl ModuleCode {
             Self::Tahfidz => &[Self::Boarding],
             Self::Permits => &[Self::Boarding],
             Self::Health => &[Self::Boarding],
-            Self::Discipline => &[Self::StudentAffairs],
+            Self::Discipline => &[Self::Students],
             Self::Payments => &[Self::Invoicing],
             Self::QuestionBank => &[Self::Cbt],
             Self::LecturerWorkload => &[Self::LppmActivities],

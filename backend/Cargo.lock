@@ -578,6 +578,7 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
@@ -630,6 +631,7 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
@@ -706,6 +708,7 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
@@ -1662,6 +1665,20 @@ dependencies = [
 
 [[package]]
 name = "mod-courses"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "edutren-core",
+ "edutren-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-discipline"
 version = "0.1.0"
 dependencies = [
  "axum",

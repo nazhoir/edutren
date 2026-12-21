@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edutren.id/schemas/events/discipline/discipline-referral/1.json",
+  "title": "DisciplineReferral v1",
+  "description": "Rujukan catatan poin pelanggaran ke BK lewat core_integration_outbox (target counseling). Nama event: discipline.point.referred.v1.",
+  "type": "object",
+  "required": ["event", "point_id", "student_id", "points", "category", "recorded_on", "referred_by"],
+  "additionalProperties": true,
+  "properties": {
+    "event": { "const": "discipline.point.referred.v1" },
+    "point_id": { "type": "string", "format": "uuid" },
+    "student_id": { "type": "string", "format": "uuid" },
+    "points": { "type": "integer" },
+    "category": { "type": "string" },
+    "note": { "type": ["string", "null"] },
+    "recorded_on": { "type": "string", "format": "date" },
+    "referred_by": { "type": "string", "format": "uuid" },
+    "foundation_id": { "type": ["string", "null"], "format": "uuid" },
+    "institution_id": { "type": ["string", "null"], "format": "uuid" }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "event": "discipline.point.referred.v1",
+  "point_id": "01936f3e-7a10-7c2b-9d4e-3f1a2b3c4d5e",
+  "student_id": "01936f3e-7a10-7c2b-9d4e-3f1a2b3c4d60",
+  "points": 25,
+  "category": "Terlambat",
+  "note": "Terlambat masuk kelas tiga kali dalam sepekan.",
+  "recorded_on": "2026-12-14",
+  "referred_by": "01936f3e-7a10-7c2b-9d4e-3f1a2b3c4d61",
+  "foundation_id": null,
+  "institution_id": "01936f3e-7a10-7c2b-9d4e-3f1a2b3c4d62"
+}

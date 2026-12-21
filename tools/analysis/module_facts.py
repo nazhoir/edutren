@@ -548,6 +548,13 @@ def parse_migrations():
             for tname in re.findall(r"'([a-z_0-9]+)'", m.group(1)):
                 if tname in tables:
                     tables[tname]["rls"] = True
+        # Tabel yang dihapus migrasi (mis. `pst_violations` setelah datanya pindah ke
+        # modul `discipline`) tidak lagi menjadi fakta modul.
+        for m in re.finditer(
+            r"^\s*DROP TABLE(?: IF EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)", s, re.M | re.I
+        ):
+            if tables.pop(m.group(1), None) is not None:
+                order.remove(m.group(1))
     return tables
 
 

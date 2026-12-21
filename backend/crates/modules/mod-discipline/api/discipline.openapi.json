@@ -26,37 +26,7 @@
     }
   ],
   "paths": {
-    "/api/v1/portal/student_affairs/discipline-points": {
-      "get": {
-        "operationId": "get_discipline_portal_points",
-        "summary": "portal points",
-        "tags": [
-          "discipline"
-        ],
-        "x-edutren-module": "discipline",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "discipline.portal",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/student_affairs/discipline-points": {
+    "/api/v1/discipline/points": {
       "get": {
         "operationId": "get_discipline_list_points",
         "summary": "list points",
@@ -114,7 +84,67 @@
         ]
       }
     },
-    "/api/v1/student_affairs/warning-letters": {
+    "/api/v1/discipline/points/{id}/refer": {
+      "post": {
+        "operationId": "post_discipline_refer_point",
+        "summary": "refer point",
+        "tags": [
+          "discipline"
+        ],
+        "x-edutren-module": "discipline",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "discipline.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discipline/points/{id}/status": {
+      "post": {
+        "operationId": "post_discipline_set_point_status",
+        "summary": "set point status",
+        "tags": [
+          "discipline"
+        ],
+        "x-edutren-module": "discipline",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "discipline.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discipline/warning-letters": {
       "get": {
         "operationId": "get_discipline_list_letters",
         "summary": "list letters",
@@ -165,6 +195,36 @@
           }
         },
         "x-edutren-permission": "discipline.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/discipline/points": {
+      "get": {
+        "operationId": "get_discipline_portal_points",
+        "summary": "portal points",
+        "tags": [
+          "discipline"
+        ],
+        "x-edutren-module": "discipline",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "discipline.portal",
         "security": [
           {
             "bearer_auth": []

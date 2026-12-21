@@ -299,10 +299,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /boarding/violations": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /boarding/visits": {
     "role": "ROLE",
     "audit": true
@@ -408,6 +404,22 @@
     "audit": true
   },
   "POST /dapodik_emis/sync": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points/{id}/refer": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/warning-letters": {
     "role": "ROLE",
     "audit": true
   },
@@ -999,19 +1011,11 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /student_affairs/discipline-points": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /student_affairs/extracurriculars": {
     "role": "ROLE",
     "audit": true
   },
   "POST /student_affairs/orgs": {
-    "role": "ROLE",
-    "audit": true
-  },
-  "POST /student_affairs/warning-letters": {
     "role": "ROLE",
     "audit": true
   },

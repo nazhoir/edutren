@@ -21,7 +21,7 @@ def owner(t):
         "cur_teaching": "teaching_modules", "cur_curricula": "academic",
         "edu_dorm": "boarding", "edu_tahfidz": "boarding", "edu_leave_permits": "boarding", "edu_health": "boarding",
         "edu_": "academic", "grd_": "academic", "rpt_": "academic",
-        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_evote_": "evote", "saf_": "student_affairs",
+        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_evote_": "evote", "saf_discipline_": "discipline", "saf_warning_": "discipline", "saf_": "student_affairs",
         "ind_": "industry", "lib_": "library", "pt_": "higher_ed", "pddikti_": "pddikti",
         "repo_": "repository", "jrn_": "journal", "qa_": "quality_assurance", "lppm_": "lppm",
         "cms_blog": "blog", "cms_": "website",

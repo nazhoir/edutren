@@ -230,6 +230,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "counseling" => mod_counseling::router(),
         "student_affairs" => mod_student_affairs::router(),
         "evote" => mod_evote::router(),
+        "discipline" => mod_discipline::router(),
         "industry" => mod_industry::router(),
         "library" => mod_library::router(),
         "boarding" => mod_boarding::router(),

@@ -27,7 +27,7 @@ terbatas, asesmen minat/bakat, kunjungan rumah, dan panggilan orang tua, dengan 
 **Termasuk.** Sesi (dari booking atau peringatan otomatis), kasus + tindak lanjut, akses per kasus,
 asesmen, kunjungan rumah, surat panggilan, tampilan wali kelas (status saja), statistik agregat, portal wali.
 
-**Tidak termasuk.** Poin pelanggaran & SP kesiswaan (`student_affairs`).
+**Tidak termasuk.** Poin pelanggaran & SP (`discipline`). BK menerima rujukan dari modul itu: event `discipline.point.referred.v1` lewat outbox menjadi sesi bersumber `DISCIPLINE_ALERT` dengan `source_ref` = id catatan poin (`apply_discipline_referral`, migrasi `20261210000116`). Kedua modul tetap bisa diaktifkan sendiri-sendiri.
 
 ## 3. Fitur
 
@@ -369,7 +369,7 @@ baru ditugaskan.
 
 ### A.4 DTO response
 
-- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `created_at`
+- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `source_ref`?, `created_at`
 - **`CaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `share_with_guardian`, `counselor_user_id`?, `created_at`
 - **`HomeroomCaseRow`**: `id`, `student_id`, `status`, `created_at`
 - **`CaseStatRow`**: `status`, `severity`, `total`
@@ -578,6 +578,7 @@ baru ditugaskan.
 | `case_id` | `UUID` | tidak | — | — | `bk_cases` |
 | `follow_up` | `TEXT` | tidak | — | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `source_ref` | `UUID` | tidak | — | — | — |
 
 ### A.6 Relasi
 

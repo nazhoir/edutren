@@ -110,15 +110,6 @@ pub const FACETS: &[Facet] = &[
         tables: &["edu_health_visits"],
     },
     Facet {
-        code: ModuleCode::Discipline,
-        host: ModuleCode::StudentAffairs,
-        routes: &[
-            ("student_affairs", "discipline-points"),
-            ("student_affairs", "warning-letters"),
-        ],
-        tables: &["saf_discipline_points", "saf_warning_letters"],
-    },
-    Facet {
         code: ModuleCode::Payments,
         host: ModuleCode::Invoicing,
         routes: &[

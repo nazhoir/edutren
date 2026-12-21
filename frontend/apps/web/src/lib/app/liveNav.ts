@@ -722,7 +722,7 @@ function buildTeacherNavAll(
 					icon: "trophy",
 				},
 				{
-					label: "Kesiswaan & BK",
+					label: "Poin pelanggaran",
 					href: portalHref("/teacher/student-affairs"),
 					icon: "flag",
 				},
@@ -943,7 +943,7 @@ function studentPortalNavAll(category?: string | null): {
 				icon: "heart",
 			},
 			{
-				label: "Kesiswaan",
+				label: "Poin pelanggaran",
 				href: portalHref("/student/student-affairs"),
 				icon: "flag",
 			},
@@ -1077,7 +1077,7 @@ function guardianPortalNavAll(category?: string | null): {
 						icon: "heart",
 					},
 					{
-						label: "Kesiswaan",
+						label: "Poin pelanggaran",
 						href: portalHref("/guardian/student-affairs"),
 						icon: "flag",
 					},

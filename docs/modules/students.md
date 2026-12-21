@@ -557,8 +557,8 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `bk_interest_assessments.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |
 | `bk_home_visits.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |
 | `bk_parent_summons.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |
-| `saf_discipline_points.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
-| `saf_warning_letters.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
+| `saf_discipline_points.student_id` (modul `discipline`) | `mod_students` | `students` | masuk |
+| `saf_warning_letters.student_id` (modul `discipline`) | `mod_students` | `students` | masuk |
 | `saf_evote_voter_roll.student_id` (modul `evote`) | `mod_students` | `students` | masuk |
 | `ind_pkl_placements.student_id` (modul `industry`) | `mod_students` | `students` | masuk |
 | `lib_circulations.student_id` (modul `library`) | `mod_students` | `students` | masuk |
@@ -575,7 +575,6 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `pst_tahfidz_exams.student_id` (modul `boarding`) | `mod_students` | `students` | masuk |
 | `pst_kitab_progress.student_id` (modul `boarding`) | `mod_students` | `students` | masuk |
 | `pst_prayer_attendance.student_id` (modul `boarding`) | `mod_students` | `students` | masuk |
-| `pst_violations.student_id` (modul `boarding`) | `mod_students` | `students` | masuk |
 | `pst_visits.student_id` (modul `boarding`) | `mod_students` | `students` | masuk |
 | `bk_referrals.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |
 | `bk_anecdotal_notes.student_id` (modul `counseling`) | `mod_students` | `students` | masuk |

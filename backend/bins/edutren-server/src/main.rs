@@ -673,15 +673,15 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
-        "/portal/student_affairs",
-        mod_student_affairs::portal_router().layer(from_fn_with_state(
+        "/portal/discipline",
+        mod_discipline::portal_router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
                 module_guard(
                     State(s),
                     auth,
                     RouteAudience::Portal,
-                    ModuleCode::StudentAffairs,
+                    ModuleCode::Discipline,
                     req,
                     next,
                 )
@@ -1248,6 +1248,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     auth,
                     RouteAudience::Staff,
                     ModuleCode::StudentAffairs,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/discipline",
+        mod_discipline::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Discipline,
                     req,
                     next,
                 )

@@ -77,6 +77,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-wallet",
     "mod-website",
     "mod-evote",
+    "mod-discipline",
     // Modul baru 63 modul: satu crate melayani beberapa modul kecil (seperti
     // `mod-qa` dan `mod-website`). Ditambah di akhir agar offset port lama tetap.
     "mod-services",
@@ -139,6 +140,12 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
         false,
     ),
     route("evote", "mod-evote", ModuleCode::Evote, false),
+    route(
+        "discipline",
+        "mod-discipline",
+        ModuleCode::Discipline,
+        false,
+    ),
     route("industry", "mod-industry", ModuleCode::Industry, false),
     route("library", "mod-library", ModuleCode::Library, false),
     route("boarding", "mod-boarding", ModuleCode::Boarding, false),

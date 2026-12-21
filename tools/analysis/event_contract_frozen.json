@@ -37,6 +37,30 @@
         "requester_id": "\"string\"",
         "stage": "\"string\""
       }
+    },
+    "discipline.point.referred.v1": {
+      "sha256": "d35086b9613c3d777377f1e13845eb1d19b618974ff262a6f0d095ed90c2865a",
+      "required": [
+        "category",
+        "event",
+        "point_id",
+        "points",
+        "recorded_on",
+        "referred_by",
+        "student_id"
+      ],
+      "types": {
+        "category": "\"string\"",
+        "event": "null",
+        "foundation_id": "[\"string\", \"null\"]",
+        "institution_id": "[\"string\", \"null\"]",
+        "note": "[\"string\", \"null\"]",
+        "point_id": "\"string\"",
+        "points": "\"integer\"",
+        "recorded_on": "\"string\"",
+        "referred_by": "\"string\"",
+        "student_id": "\"string\""
+      }
     }
   }
 }

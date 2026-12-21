@@ -1,15 +1,16 @@
 //! Worker outbox gateway.
 //!
 //! Klaim/backoff/dead-letter ada di `edutren_core::outbox`; berkas ini hanya
-//! merutekan event keputusan approval ke handler modul sumber. Handler dijalankan
-//! dengan konteks tenant dari payload agar RLS tetap berlaku.
+//! merutekan event ke handler modul: keputusan approval ke modul sumber, dan
+//! rujukan Poin Pelanggaran ke BK. Handler dijalankan dengan konteks tenant dari
+//! payload agar RLS tetap berlaku.
 
 use std::time::Duration;
 
 use edutren_core::outbox::{self, OutboxJob};
 use edutren_core::tenant::{self, TenantContext};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{AppError, ApprovalEnvelope};
+use edutren_shared::{AppError, ApprovalEnvelope, DISCIPLINE_REFERRAL_TARGET, DisciplineReferral};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -31,6 +32,9 @@ pub fn spawn(state: AppState) {
 async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
     if job.target == "notifications" {
         return crate::notifications::deliver(state, job.payload).await;
+    }
+    if job.target == DISCIPLINE_REFERRAL_TARGET {
+        return deliver_discipline_referral(state, job.payload).await;
     }
     if job.target != "approvals" {
         tracing::warn!(target = %job.target, "outbox: target tanpa handler");
@@ -85,6 +89,33 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
     .await?;
     if applied {
         tracing::info!(module = %envelope.module, "outbox: keputusan diterapkan");
+    }
+    Ok(())
+}
+
+/// `discipline.point.referred.v1` → sesi BK bersumber `DISCIPLINE_ALERT`.
+async fn deliver_discipline_referral(
+    state: &AppState,
+    payload: serde_json::Value,
+) -> Result<(), AppError> {
+    let referral: DisciplineReferral = serde_json::from_value(payload)
+        .map_err(|error| AppError::Internal(format!("payload rujukan tidak valid: {error}")))?;
+    let auth = AuthContext::system(
+        referral.referred_by,
+        referral.foundation_id,
+        referral.institution_id,
+    );
+    let context = TenantContext {
+        foundation_id: referral.foundation_id,
+        institution_id: referral.institution_id,
+        bypass: false,
+    };
+    let created = tenant::scope(context, async {
+        mod_counseling::apply_discipline_referral(state, &auth, &referral).await
+    })
+    .await?;
+    if created {
+        tracing::info!("outbox: rujukan poin pelanggaran menjadi sesi BK");
     }
     Ok(())
 }

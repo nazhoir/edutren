@@ -76,7 +76,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	"/teacher/lesson-plans": module("teaching_modules", "modul"),
 	"/teacher/report-cards": module("academic", "rapor"),
 	"/teacher/promotions": module("academic", "proses-kenaikan"),
-	"/teacher/student-affairs": module("student_affairs", "poin"),
+	"/teacher/student-affairs": module("discipline", "poin"),
 
 	// --- portal peserta didik
 	"/student/notifications": { kind: "notifications" },
@@ -127,7 +127,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Penempatan asrama dan kamar Anda.",
 	),
 	"/student/student-affairs": portal(
-		"/api/v1/portal/student_affairs/discipline-points",
+		"/api/v1/portal/discipline/points",
 		"Poin tata tertib",
 		"Poin pelanggaran dan catatan tata tertib Anda.",
 	),
@@ -241,7 +241,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Penempatan asrama dan kamar anak Anda.",
 	),
 	"/guardian/student-affairs": portal(
-		"/api/v1/portal/student_affairs/discipline-points",
+		"/api/v1/portal/discipline/points",
 		"Tata tertib anak",
 		"Poin pelanggaran dan catatan tata tertib anak Anda.",
 	),

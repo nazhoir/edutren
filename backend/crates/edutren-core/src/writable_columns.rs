@@ -1849,18 +1849,6 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "pst_violations",
-        &[
-            "category",
-            "description",
-            "occurred_on",
-            "person_id",
-            "points",
-            "sanction",
-            "student_id",
-        ],
-    ),
-    (
         "pst_visits",
         &[
             "person_id",
@@ -2112,6 +2100,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "person_id",
             "points",
             "recorded_on",
+            "sanction",
             "student_id",
         ],
     ),

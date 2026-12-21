@@ -260,64 +260,6 @@
         ]
       }
     },
-    "/api/v1/boarding/violations": {
-      "get": {
-        "operationId": "get_boarding_list_violations",
-        "summary": "list violations",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_boarding_create_violation",
-        "summary": "create violation",
-        "tags": [
-          "boarding"
-        ],
-        "x-edutren-module": "boarding",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "boarding.write",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/portal/boarding/placements": {
       "get": {
         "operationId": "get_boarding_portal_placements",

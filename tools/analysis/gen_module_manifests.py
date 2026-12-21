@@ -61,7 +61,9 @@ TARGET_DEPS: dict[str, tuple[list[str], list[str]]] = {
     "attendance": ([], ["students", "employees"]),
     "academic": (["students", "employees"], []),
     "teaching_modules": (["academic"], ["elearning", "cbt"]),
-    "counseling": (["students", "employees"], ["student_affairs"]),
+    "counseling": (["students", "employees"], ["student_affairs", "discipline"]),
+    # Poin pelanggaran berdiri sendiri, terhubung ke BK lewat rujukan.
+    "discipline": (["students"], ["counseling"]),
     "student_affairs": (["students"], ["employees", "sign"]),
     "evote": (["students"], []),
     "industry": (["students"], []),
@@ -156,6 +158,7 @@ GUARDED_ROUTES = [
     ("counseling", "mod-counseling", "counseling", False),
     ("student_affairs", "mod-student-affairs", "student_affairs", False),
     ("evote", "mod-evote", "evote", False),
+    ("discipline", "mod-discipline", "discipline", False),
     ("industry", "mod-industry", "industry", False),
     ("library", "mod-library", "library", False),
     ("boarding", "mod-boarding", "boarding", False),
@@ -403,15 +406,25 @@ CORE_REFS = {
     "core_files": "file",
 }
 
-#: Katalog event: satu skema amplop untuk keputusan approval (outbox gateway).
+#: Katalog event (outbox gateway). Skema berada di paket penerbit.
+#: - approvals: satu skema amplop untuk keputusan approval.
+#: - discipline: rujukan catatan Poin Pelanggaran ke BK.
 EVENT_SCHEMA = "contracts/approval-envelope.v1.schema.json"
 EVENTS_PUBLISHED = {
     "approvals": [
         "approvals.request.submitted.v1",
         "approvals.request.decided.v1",
-    ]
+    ],
+    "discipline": ["discipline.point.referred.v1"],
+}
+EVENT_SCHEMAS = {
+    "approvals": EVENT_SCHEMA,
+    "discipline": "contracts/discipline-referral.v1.schema.json",
 }
 EVENTS_CONSUMED_BY = ("expenses", "employees", "time_off", "invoicing")
+#: Konsumen di luar approvals: modul -> penerbit yang event-nya dikonsumsi.
+#: BK tidak memprasyaratkan Poin Pelanggaran, jadi konsumsinya opsional.
+EVENTS_CONSUMED_FROM = {"counseling": ("discipline",)}
 
 
 #: Kategori lembaga (dokumen 08 §3.1; DINIYAH dari migrasi 000025).
@@ -440,6 +453,7 @@ INSTITUTION_ONLY = {
     "attendance",
     "boarding",
     "cbt",
+    "discipline",
     "counseling",
     "courses",
     "elearning",
@@ -536,17 +550,21 @@ def contracts_of(module: str, requires: list[str]) -> dict:
     published = EVENTS_PUBLISHED.get(module)
     if published:
         contracts["events_published"] = [
-            {"name": name, "schema": EVENT_SCHEMA} for name in published
+            {"name": name, "schema": EVENT_SCHEMAS[module]} for name in published
         ]
-    if module in EVENTS_CONSUMED_BY:
+    sources = (("approvals",) if module in EVENTS_CONSUMED_BY else ()) + tuple(
+        EVENTS_CONSUMED_FROM.get(module, ())
+    )
+    if sources:
         contracts["events_consumed"] = [
             {
                 "name": name,
-                "from_module": "approvals",
-                # Konsumen hanya wajib bila modul memang memprasyaratkan approvals.
-                "optional": "approvals" not in requires,
+                "from_module": source,
+                # Konsumen hanya wajib bila modul memang memprasyaratkan penerbit.
+                "optional": source not in requires,
             }
-            for name in EVENTS_PUBLISHED["approvals"]
+            for source in sources
+            for name in EVENTS_PUBLISHED[source]
         ]
     return contracts
 

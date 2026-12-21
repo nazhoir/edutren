@@ -83,17 +83,17 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 35 | Alumni & Tracer Study | `alumni` | Plugin | Pendidikan | 6 | 2 | ya | [alumni.md](./alumni.md) |
 | 36 | Attendance | `attendance` | Plugin | Pendidikan | 4 | 1 | ya | [attendance.md](./attendance.md) |
 | 37 | Bimbingan Konseling | `counseling` | Plugin | Pendidikan | 23 | 12 | ya | [counseling.md](./counseling.md) |
-| 38 | Boarding & Pesantren | `boarding` | Plugin | Pendidikan | 12 | 14 | ya | [boarding.md](./boarding.md) |
+| 38 | Boarding & Pesantren | `boarding` | Plugin | Pendidikan | 10 | 13 | ya | [boarding.md](./boarding.md) |
 | 39 | E-Vote | `evote` | Plugin | Pendidikan | 7 | 3 | ya | [evote.md](./evote.md) |
 | 40 | Industri / DU-DI | `industry` | Plugin | Pendidikan | 10 | 4 | ya | [industry.md](./industry.md) |
 | 41 | Jadwal Pelajaran | `timetable` | Plugin | Pendidikan | 4 | 0 | ya | [timetable.md](./timetable.md) |
 | 42 | Kesehatan Santri | `health` | Plugin | Pendidikan | 2 | 0 | ya | [health.md](./health.md) |
-| 43 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 4 | 4 | ya | [student_affairs.md](./student_affairs.md) |
+| 43 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 4 | 2 | ya | [student_affairs.md](./student_affairs.md) |
 | 44 | Kursus / LKP | `courses` | Plugin | Pendidikan | 12 | 10 | ya | [courses.md](./courses.md) |
 | 45 | Modul Ajar & AI | `teaching_modules` | Plugin | Pendidikan | 5 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
 | 46 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 5 | 0 | ya | [admissions.md](./admissions.md) |
 | 47 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
-| 48 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 5 | 0 | ya | [discipline.md](./discipline.md) |
+| 48 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
 | 49 | Rapor | `report_cards` | Plugin | Pendidikan | 10 | 0 | ya | [report_cards.md](./report_cards.md) |
 | 50 | Tahfidz & Hafalan | `tahfidz` | Plugin | Pendidikan | 5 | 0 | ya | [tahfidz.md](./tahfidz.md) |
 | 51 | BKD Dosen | `lecturer_workload` | Plugin | Perguruan Tinggi | 2 | 0 | ya | [lecturer_workload.md](./lecturer_workload.md) |

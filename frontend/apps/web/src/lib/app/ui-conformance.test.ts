@@ -404,6 +404,7 @@ describe("modul prioritas", () => {
 		"library",
 		"counseling",
 		"student_affairs",
+		"discipline",
 		"evote",
 		"boarding",
 	];

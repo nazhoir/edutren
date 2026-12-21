@@ -61,10 +61,6 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 		},
 		permits: { host: "boarding", tables: ["edu_leave_permits", "pst_visits"] },
 		health: { host: "boarding", tables: ["edu_health_visits"] },
-		discipline: {
-			host: "student_affairs",
-			tables: ["saf_discipline_points", "saf_warning_letters"],
-		},
 		payments: { host: "invoicing", tables: ["mod_invoice_payment_charges"] },
 		question_bank: {
 			host: "cbt",
@@ -307,26 +303,6 @@ export const FACET_MODULES: ModuleUi[] = [
 				...hostView("boarding", "kesehatan"),
 				key: "kesehatan",
 				table: "edu_health_visits",
-			},
-		],
-	},
-	{
-		code: "discipline",
-		label: "Poin Pelanggaran & Pengasuhan",
-		icon: "flag",
-		description:
-			"Poin pelanggaran dan prestasi siswa, batas sanksi, dan surat peringatan.",
-		units: [...NOT_COURSE],
-		views: [
-			{
-				...hostView("student_affairs", "poin"),
-				key: "poin",
-				table: "saf_discipline_points",
-			},
-			{
-				...hostView("student_affairs", "sp"),
-				key: "sp",
-				table: "saf_warning_letters",
 			},
 		],
 	},

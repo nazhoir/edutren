@@ -173,12 +173,14 @@ pub struct SessionRow {
     pub status: String,
     pub notes: Option<String>,
     pub share_with_guardian: bool,
+    /// Asal sesi rujukan, mis. id catatan Poin Pelanggaran untuk `DISCIPLINE_ALERT`.
+    pub source_ref: Option<Uuid>,
     pub created_at: DateTime<Utc>,
 }
 
 const SESSION_COLUMNS: &str = r#"
     id, student_id, counselor_employee_id, trigger_source, scheduled_at, status,
-    notes, share_with_guardian, created_at
+    notes, share_with_guardian, source_ref, created_at
 "#;
 
 pub async fn list_sessions(
@@ -422,6 +424,82 @@ async fn audit_case_read(
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// Konsumen event `discipline.point.referred.v1` (dirutekan worker outbox gateway).
+///
+/// Membuat satu sesi BK bersumber `DISCIPLINE_ALERT` untuk siswa yang dirujuk.
+/// Bila BK tidak aktif di lembaga itu, event dilewati. Event yang terkirim ulang
+/// tidak membuat sesi ganda karena indeks unik `source_ref`.
+pub async fn apply_discipline_referral(
+    state: &AppState,
+    auth: &AuthContext,
+    referral: &edutren_shared::DisciplineReferral,
+) -> Result<bool, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !state
+        .modules
+        .is_enabled(scope_type, scope_id, edutren_shared::ModuleCode::Counseling)
+        .await?
+    {
+        return Ok(false);
+    }
+    let mut notes = format!(
+        "Rujukan Poin Pelanggaran: {} ({} poin, {}).",
+        referral.category.trim(),
+        referral.points,
+        referral.recorded_on.format("%d-%m-%Y")
+    );
+    if let Some(note) = referral
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        notes.push(' ');
+        notes.push_str(note);
+    }
+    let notes: String = notes.chars().take(4000).collect();
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO m_counseling.bk_sessions
+            (id, scope_type, scope_id, student_id, trigger_source, notes, source_ref)
+        VALUES ($1, $2, $3, $4, 'DISCIPLINE_ALERT', $5, $6)
+        ON CONFLICT (scope_type, scope_id, trigger_source, source_ref)
+            WHERE source_ref IS NOT NULL
+        DO NOTHING
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(referral.student_id)
+    .bind(&notes)
+    .bind(referral.point_id)
+    .execute(&mut *tx)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Ok(false);
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "bk_sessions",
+            entity_id: id,
+            action: "CREATE_FROM_DISCIPLINE",
+            before_state: None,
+            after_state: None,
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 pub async fn list_cases(

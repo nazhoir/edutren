@@ -16,7 +16,7 @@ Ringkasan: **63/63 modul lulus**.
 | [assets](./assets.md) | 4 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [attendance](./attendance.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [blog](./blog.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [boarding](./boarding.md) | 14 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [boarding](./boarding.md) | 13 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cashless_card](./cashless_card.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cbt](./cbt.md) | 8 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cooperative](./cooperative.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -24,7 +24,7 @@ Ringkasan: **63/63 modul lulus**.
 | [course_registration](./course_registration.md) | 0 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [courses](./courses.md) | 10 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [dapodik_emis](./dapodik_emis.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [discipline](./discipline.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [discipline](./discipline.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [elearning](./elearning.md) | 7 | 16 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [employees](./employees.md) | 9 | 29 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [evote](./evote.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -57,7 +57,7 @@ Ringkasan: **63/63 modul lulus**.
 | [report_cards](./report_cards.md) | 0 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 1 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [student_affairs](./student_affairs.md) | 4 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [students](./students.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [tahfidz](./tahfidz.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [teaching_modules](./teaching_modules.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

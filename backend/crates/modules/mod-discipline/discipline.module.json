@@ -18,14 +18,13 @@
       "institution"
     ],
     "categories": [
-      "FORMAL",
-      "HIGHER_ED"
+      "*"
     ],
     "fit": {
       "FORMAL": "optional",
-      "PESANTREN": "hidden",
-      "DINIYAH": "hidden",
-      "NON_FORMAL": "hidden",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
       "HIGHER_ED": "optional"
     },
     "platforms": [
@@ -35,36 +34,62 @@
   "dependencies": {
     "requires": [
       {
-        "module": "student_affairs"
+        "module": "students"
       }
     ],
-    "recommends": []
+    "recommends": [
+      {
+        "module": "counseling"
+      }
+    ]
   },
   "runtime": {
     "model": "embedded",
     "min_core": ">=0.1.0",
-    "api_prefix": "student_affairs",
-    "service": "mod-student-affairs",
-    "routes": [],
+    "api_prefix": "discipline",
+    "service": "mod-discipline",
+    "routes": [
+      {
+        "prefix": "discipline",
+        "guard": "discipline"
+      }
+    ],
     "isolation": "none",
     "idempotent_paths": []
   },
   "data": {
-    "schema": "m_student_affairs",
+    "schema": "m_discipline",
     "tenant_column": "scope",
     "migrations_dir": "../../migrations",
-    "tables": [],
+    "tables": [
+      {
+        "name": "saf_discipline_points",
+        "pii": "personal"
+      },
+      {
+        "name": "saf_warning_letters",
+        "pii": "personal"
+      }
+    ],
     "public_tables": [],
-    "core_references": [],
+    "core_references": [
+      "person"
+    ],
     "uninstall": {
-      "default_policy": "deactivate",
-      "allow_purge": false,
+      "default_policy": "archive",
+      "allow_purge": true,
       "protected_tables": []
     },
-    "host_module": "student_affairs"
+    "legacy_prefix": "saf_"
   },
   "contracts": {
-    "api": "api/discipline.openapi.json"
+    "api": "api/discipline.openapi.json",
+    "events_published": [
+      {
+        "name": "discipline.point.referred.v1",
+        "schema": "contracts/discipline-referral.v1.schema.json"
+      }
+    ]
   },
   "permissions": [
     {
@@ -96,7 +121,7 @@
         {
           "id": "poin",
           "label": {
-            "id": "poin"
+            "id": "Catatan poin"
           },
           "route": "/modules/discipline/points",
           "order": 1
@@ -104,7 +129,7 @@
         {
           "id": "sp",
           "label": {
-            "id": "sp"
+            "id": "Surat peringatan"
           },
           "route": "/modules/discipline/warning-letters",
           "order": 2
@@ -114,12 +139,14 @@
         {
           "id": "poin",
           "type": "list",
-          "route": "/modules/discipline/points"
+          "route": "/modules/discipline/points",
+          "entity": "saf_discipline_points"
         },
         {
           "id": "sp",
           "type": "list",
-          "route": "/modules/discipline/warning-letters"
+          "route": "/modules/discipline/warning-letters",
+          "entity": "saf_warning_letters"
         }
       ]
     }

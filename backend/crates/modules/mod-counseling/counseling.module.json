@@ -43,6 +43,9 @@
     "recommends": [
       {
         "module": "student_affairs"
+      },
+      {
+        "module": "discipline"
       }
     ]
   },
@@ -127,7 +130,14 @@
     "legacy_prefix": "bk_"
   },
   "contracts": {
-    "api": "api/counseling.openapi.json"
+    "api": "api/counseling.openapi.json",
+    "events_consumed": [
+      {
+        "name": "discipline.point.referred.v1",
+        "from_module": "discipline",
+        "optional": true
+      }
+    ]
   },
   "permissions": [
     {

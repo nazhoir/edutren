@@ -74,7 +74,7 @@ erDiagram
 | Presensi sholat | `pst_prayer_attendance` | 5 waktu; PRESENT/LATE/SICK/PERMIT/ABSENT | `mod_students` |
 | Inspeksi kamar | `pst_room_inspections` | skor, pemeriksa, catatan | `edu_dormitories` |
 | Ujian tahfidz | `pst_tahfidz_exams` | `result`: PENDING, PASSED, RETRY; kelancaran/tajwid/fashahah | `mod_students`, `mod_employees` |
-| Pelanggaran | `pst_violations` | `OPEN → PROCESSED → CLOSED`; poin & sanksi | `mod_students` |
+| Pelanggaran | ~~`pst_violations`~~ | Dipindah ke modul Poin Pelanggaran & Pengasuhan (`discipline`, tabel `saf_discipline_points`) oleh migrasi `20261210000115`; tabel lama dihapus setelah datanya disalin. | `mod_students` |
 | Kunjungan wali | `pst_visits` | `BOOKED → CHECKED_IN → DONE` (`CANCELLED`); QR | `mod_students` |
 
 Ditulis lewat `/api/v1/rows/boarding/<tabel>`; santri/wali membaca lewat `/portal/boarding/*`.
@@ -127,8 +127,8 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 |---|---|---|---|---|
 | list kitabs | `AcademicRead` | `GET /boarding/kitabs` | — | Ada (API) |
 | create kitab | `AcademicWrite` | `POST /boarding/kitabs` | — | Ada (API) |
-| list violations | `AcademicRead` | `GET /boarding/violations` | — | Ada (API) |
-| create violation | `AcademicWrite` | `POST /boarding/violations` | — | Ada (API) |
+| list violations | `AcademicRead` | ~~`GET /boarding/violations`~~ → `GET /discipline/points` | — | Dipindah ke `discipline` |
+| create violation | `AcademicWrite` | ~~`POST /boarding/violations`~~ → `POST /discipline/points` | — | Dipindah ke `discipline` |
 
 ## 8. Operasi Massal
 
@@ -204,7 +204,7 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | Peran terkait | `MUSYRIF` (Musyrif / Pembina Asrama), `HEALTH_OFFICER` (Petugas UKS / Poskestren) |
 | UI web generik `/modules/boarding` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 14 |
+| Jumlah endpoint / tabel | 10 / 13 |
 
 ### A.2 Endpoint
 
@@ -218,8 +218,6 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | GET | `/boarding/prayer` | `list_prayer` | staff | AcademicRead | KeysetQuery | halaman `PrayerRow` | — | — |
 | GET | `/boarding/kitabs` | `list_kitabs` | staff | AcademicRead | — | daftar `KitabRow` | — | — |
 | POST | `/boarding/kitabs` | `create_kitab` | staff | AcademicWrite | CreateKitabRequest | `KitabRow` | gateway | — |
-| GET | `/boarding/violations` | `list_violations` | staff | AcademicRead | KeysetQuery | halaman `ViolationRow` | — | — |
-| POST | `/boarding/violations` | `create_violation` | staff | AcademicWrite | CreateViolationRequest | `ViolationRow` | gateway | — |
 | GET | `/portal/boarding/prayer` | `portal_prayer` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `PrayerRow` | — | — |
 | GET | `/portal/boarding/placements` | `portal_placements` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
 
@@ -257,23 +255,12 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | `fan` | `Option<String>` | tidak | — |
 | `total_pages` | `Option<i32>` | tidak | — |
 
-**`CreateViolationRequest`** — dipakai `POST /boarding/violations`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `student_id` | `Uuid` | ya | — |
-| `occurred_on` | `NaiveDate` | ya | — |
-| `category` | `String` | ya | — |
-| `description` | `String` | ya | — |
-| `points` | `Option<i32>` | tidak | — |
-
 ### A.4 DTO response
 
 - **`DormitoryRow`**: `id`, `name`, `gender`, `capacity`, `created_at`
 - **`PlacementRow`**: `id`, `dormitory_id`, `student_id`, `room`?, `starts_on`, `ends_on`?, `created_at`
 - **`PrayerRow`**: `id`, `student_id`, `prayer_date`, `prayer`, `status`, `note`?, `created_at`
 - **`KitabRow`**: `id`, `title`, `author`?, `fan`?, `total_pages`?
-- **`ViolationRow`**: `id`, `student_id`, `occurred_on`, `category`, `description`, `points`, `status`
 
 ### A.5 Tabel dan kolom
 
@@ -472,24 +459,6 @@ Unik: `UNIQUE (student_id, prayer_date, prayer)`
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
 
-**`pst_violations`** — migrasi `20261210000039_boarding_pesantren_full.sql`; RLS: ya
-
-| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
-|---|---|---|---|---|---|
-| `id` | `UUID` | ya | — | — | — |
-| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
-| `scope_id` | `UUID` | ya | — | — | — |
-| `student_id` | `UUID` | ya | — | — | `mod_students` |
-| `occurred_on` | `DATE` | ya | — | — | — |
-| `category` | `VARCHAR(40)` | ya | — | — | — |
-| `description` | `TEXT` | ya | — | — | — |
-| `sanction` | `TEXT` | tidak | — | — | — |
-| `points` | `INTEGER` | ya | 0 | — | — |
-| `status` | `VARCHAR(16)` | ya | 'OPEN' | `OPEN`, `PROCESSED`, `CLOSED` | — |
-| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-| `person_id` | `UUID` | tidak | — | — | `core_persons` |
-
 **`pst_visits`** — migrasi `20261210000039_boarding_pesantren_full.sql`; RLS: ya
 
 | Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
@@ -535,8 +504,6 @@ Unik: `UNIQUE (student_id, prayer_date, prayer)`
 | `pst_tahfidz_exams.student_id` | `mod_students` | `students` | ya |
 | `pst_tahfidz_exams.examiner_employee_id` | `mod_employees` | `employees` | ya |
 | `pst_tahfidz_exams.person_id` | `core_persons` | `core` | tidak |
-| `pst_violations.student_id` | `mod_students` | `students` | ya |
-| `pst_violations.person_id` | `core_persons` | `core` | tidak |
 | `pst_visits.student_id` | `mod_students` | `students` | ya |
 | `pst_visits.person_id` | `core_persons` | `core` | tidak |
 
@@ -570,7 +537,6 @@ Judul: **Asrama & Pesantren** — layar `/boarding/<key>` dirender `DynamicModul
 | `ujian-tahfidz` | Ujian tahfidz & syahadah | `pst_tahfidz_exams` | ya |
 | `ibadah` | Absensi ibadah | `pst_prayer_attendance` | ya |
 | `catatan-ibadah` | Catatan ibadah | `pst_prayer_attendance` | tidak (tab anak/tautan) |
-| `pelanggaran` | Pelanggaran & takzir | `pst_violations` | ya |
 | `izin` | Izin keluar & pulang | `edu_leave_permits` | ya |
 | `sambang` | Sambang wali | `pst_visits` | ya |
 | `kesehatan` | Poskestren | `edu_health_visits` | ya |

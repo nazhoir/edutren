@@ -401,6 +401,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			"cbt",
 			"counseling",
 			"courses",
+			"discipline",
 			"elearning",
 			"employees",
 			"expenses",

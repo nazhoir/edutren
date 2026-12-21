@@ -13,7 +13,7 @@ Image Docker dan biner hanya bisa dibangun manual. Belum ada workflow yang mengi
 
 ## Fitur/Target
 - [x] `.github/workflows/release.yml`: image `edutren-api` dan `edutren-web` dibangun di setiap PR yang mengubah Dockerfile/perkakas rilis, dikirim ke `ghcr.io/<pemilik>/` pada merge ke `main` (tag `main`, `sha-<commit>`) dan tag `v*` (versi, `<mayor>.<minor>`, `latest`)
-- [x] `tools/release/package-binaries.sh`: paket biner (inti mode sidecar, agen, alat lisensi, unit systemd), web adapter-node siap salin ke `/opt/edutren/web`, biner modul, `SHA256SUMS`; diunggah ke GitHub Release pada tag `v*`
+- [x] `tools/release/package-binaries.sh`: paket biner (inti mode sidecar, agen, alat lisensi, unit systemd), web adapter-node siap salin ke `/opt/edutren/web`, biner modul, `SHA256SUMS`; diunggah ke GitHub Release pada tag `v*` untuk x86_64 dan aarch64 (checksum per arsitektur `SHA256SUMS-<arch>`)
 - [x] `infra/docker-compose.selfhosted.yml` memakai image ghcr (`EDUTREN_VERSION`, `EDUTREN_IMAGE_REGISTRY`) dan tetap bisa `--build`
 - [x] Panduan deploy dan CI/CD diperbarui
 - [ ] Penandatanganan image dan `index.json` tetap offline (kunci tidak boleh di CI)

@@ -21,11 +21,11 @@ Windows (`infra/install.ps1`, bundel zip, skrip PowerShell) **bukan** jalur yang
 
 Binary inti sekaligus menjadi pemasang:
 
-**Paket rilis.** Setiap tag `v*` menjalankan `.github/workflows/release.yml`, yang membangun paket lewat `tools/release/package-binaries.sh` dan mengunggahnya ke GitHub Release: `edutren-<versi>-<arsitektur>-linux.tar.gz` (inti mode sidecar, `edutren-agent`, `edutren-license`, unit systemd), `edutren-web-<versi>.tar.gz` (isi folder `/opt/edutren/web`), biner modul `modules/edutren-mod-*`, dan `SHA256SUMS`. Paket yang sama bisa dibangun sendiri dengan `tools/release/package-binaries.sh <versi>` (butuh Rust stabil dan Bun).
+**Paket rilis.** Setiap tag `v*` menjalankan `.github/workflows/release.yml`, yang membangun paket lewat `tools/release/package-binaries.sh` dan mengunggahnya ke GitHub Release: `edutren-<versi>-<arsitektur>-linux.tar.gz` (inti mode sidecar, `edutren-agent`, `edutren-license`, unit systemd), `edutren-web-<versi>.tar.gz` (isi folder `/opt/edutren/web`), biner modul `modules/edutren-mod-*`, dan `SHA256SUMS-<arsitektur>`. Paket dibangun untuk x86_64 dan aarch64 (runner `ubuntu-24.04-arm`); paket web tidak bergantung arsitektur dan checksum-nya ada di `SHA256SUMS-x86_64`. Paket yang sama bisa dibangun sendiri dengan `tools/release/package-binaries.sh <versi>` (butuh Rust stabil dan Bun).
 
 ```bash
 # Dari paket rilis (di server, root):
-sha256sum -c SHA256SUMS --ignore-missing
+sha256sum -c SHA256SUMS-x86_64 --ignore-missing   # aarch64: SHA256SUMS-aarch64
 tar -xzf edutren-<versi>-x86_64-linux.tar.gz
 mkdir -p /opt/edutren/web && tar -xzf edutren-web-<versi>.tar.gz -C /opt/edutren/web --strip-components=1
 cd edutren-<versi> && sudo ./edutren-server install

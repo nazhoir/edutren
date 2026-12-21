@@ -127,6 +127,8 @@ Admin global juga bisa memicu restart dari banner di `/apps` (`POST /api/v1/syst
 
 ### 1.3 Jalur Image Docker (`infra/docker-compose.selfhosted.yml`)
 
+Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Contoh `.env`: `infra/.env.selfhosted.example`.
+
 Bundel berisi tiga layanan: `db` (PostgreSQL 17 + pgvector), `api` (`infra/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
 
 Variabel wajib di `infra/.env` (compose berhenti bila kosong):
@@ -137,6 +139,7 @@ EDUTREN_APP_PASSWORD=<sandi role aplikasi edutren_app>
 EDUTREN_MIGRATOR_PASSWORD=<sandi role migrasi edutren_migrator>
 JWT_ACCESS_SECRET=<rahasia acak 64 karakter>
 JWT_REFRESH_SECRET=<rahasia acak 64 karakter>
+EDUTREN_MODULE_DB_SECRET=<rahasia acak 64 karakter>
 PUBLIC_APP_URL=https://<domain publik>
 PUBLIC_ORIGIN=https://<domain publik web>
 CORS_ALLOWED_ORIGINS=https://<domain publik web>

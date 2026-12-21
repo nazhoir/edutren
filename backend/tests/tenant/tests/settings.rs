@@ -245,7 +245,7 @@ async fn settings_whitelist_round_trip_and_status() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    // Daftar hanya memuat kunci berdaftar.
+    // The list only holds registered keys.
     let (status, body) = call(&router, Method::GET, "/api/v1/settings", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let keys: Vec<&str> = body["data"]

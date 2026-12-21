@@ -253,7 +253,7 @@ async fn ganti_sandi_menegakkan_kebijakan_dan_mencabut_sesi() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "PASSWORD_MATCHES_IDENTITY");
 
-    // Panjang minimal mengikuti setelan admin.
+    // Minimum length follows the admin setting.
     let admin = user(&pool, true).await;
     let admin_tok = token(&state, admin.id, true, 0);
     let mut stricter = defaults();
@@ -529,7 +529,7 @@ async fn pemakaian_ulang_refresh_token_mencabut_semua_sesi() {
         "SELECT COUNT(*) FROM core_refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL";
     assert!(scalar_i64(&pool, active_sql, member.id).await >= 2);
 
-    // Di luar jendela: dianggap pencurian.
+    // Outside the window: treated as theft.
     tenant::scope(bypass(), async {
         sqlx::query(
             "UPDATE core_refresh_tokens SET revoked_at = NOW() - INTERVAL '5 minutes'

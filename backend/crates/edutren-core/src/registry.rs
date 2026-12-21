@@ -182,7 +182,7 @@ impl ModuleRegistry {
         Ok(catalog)
     }
 
-    /// Isi katalog/versi/instance dari manifest tertanam (idempoten).
+    /// Fills catalog/versions/instances from the embedded manifest (idempotent).
     pub async fn sync_catalog(&self) -> Result<(), AppError> {
         for manifest in crate::module_catalog::builtin() {
             sqlx::query(

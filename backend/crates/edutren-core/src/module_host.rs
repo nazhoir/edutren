@@ -25,7 +25,7 @@ use crate::{
     state::AppState,
 };
 
-/// Anak proses sidecar. Dibuang saat server berhenti (`kill_on_drop`).
+/// Sidecar child process. Dropped when the server stops (`kill_on_drop`).
 pub struct Sidecars {
     runner: Arc<ProcessRunner>,
     specs: Vec<UnitSpec>,

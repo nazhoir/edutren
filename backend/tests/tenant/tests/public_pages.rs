@@ -43,7 +43,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((AppState::new(pool.clone(), config), pool))
 }
 
-/// Pemasangan seperti gateway mode embedded: router publik + `public_scope`.
+/// Mounted like the gateway in embedded mode: public router + `public_scope`.
 fn app(state: &AppState) -> Router {
     let public = edutren_core::domains::public_router()
         .merge(mod_website::public_router())

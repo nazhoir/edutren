@@ -11,6 +11,6 @@ export const controlSmClass =
 export const searchClass =
 	"min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm text-slate-900";
 
-/** Label pembungkus field: teks label + kontrol di bawahnya. */
+/** Field wrapper label: label text + the control below it. */
 export const fieldLabelClass = "block text-sm";
 export const fieldLabelTextClass = "mb-1 block font-medium text-slate-800";

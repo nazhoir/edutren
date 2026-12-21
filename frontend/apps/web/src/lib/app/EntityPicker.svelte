@@ -13,7 +13,7 @@ import { tableModule } from "./capabilities";
 
 interface Props {
 	id: string;
-	/** Tabel tujuan (mis. mod_students). */
+	/** Target table (e.g. mod_students). */
 	table: string;
 	value: unknown;
 	onChange: (value: string | null) => void;
@@ -142,7 +142,7 @@ async function load(term: string) {
 	}
 }
 
-// Muat saat kotak dibuka; ketikan ditunda 250 ms.
+// Load when the box opens; typing is debounced by 250 ms.
 $effect(() => {
 	void table;
 	if (!open) return;

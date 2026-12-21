@@ -314,7 +314,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     let attempt = started.0.data.id;
     assert_eq!(started.0.data.student_id, w.student_a);
 
-    // Soal peserta tanpa answer_key.
+    // Participant questions without answer_key.
     let questions = tenant::scope(
         t,
         mod_cbt::participant_questions(
@@ -653,7 +653,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     )
     .await;
     assert!(err_code(&self_grant).contains("BK_NOT_CASE_COUNSELOR"));
-    // Setelah konselor penanggung jawab memberi akses, kasus terbaca.
+    // After the responsible counselor grants access, the case is readable.
     let _ = tenant::scope(
         t,
         mod_counseling::grant_case_access(
@@ -715,7 +715,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     let body = serde_json::to_string(&homeroom.0.data).unwrap();
     assert!(!body.contains("Ringkasan rahasia") && !body.contains("summary"));
 
-    // Setiap baca detail tercatat audit.
+    // Every detail read is recorded in the audit log.
     let audited: i64 = tenant::scope(
         bypass(),
         sqlx::query_scalar(

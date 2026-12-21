@@ -492,7 +492,7 @@ async fn main() -> anyhow::Result<()> {
     let public = public.layer(from_fn(edutren_core::middleware::public_scope));
 
     #[allow(unused_mut)]
-    // Ringkasan beranda: satu permintaan agregasi menggantikan ~9 panggilan daftar penuh.
+    // Home summary: one aggregate request replaces ~9 full list calls.
     let mut api = api_v1_router()
         .nest("/public", public)
         .merge(dashboard::router());

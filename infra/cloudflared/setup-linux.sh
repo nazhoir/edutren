@@ -118,7 +118,7 @@ tunnel: $tunnel_id
 credentials-file: $cf_dir/$tunnel_id.json
 
 ingress:
-  # Dokumentasi API dilayani gateway; web tidak memproksinya.
+  # API documentation is served by the gateway; the web does not proxy it.
   - hostname: $hostname
     path: ^/swagger-ui
     service: http://127.0.0.1:$api_port

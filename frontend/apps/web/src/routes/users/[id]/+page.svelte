@@ -1,6 +1,6 @@
 <script lang="ts">
 import { controlClass } from "../../../lib/shared/ui/form/control";
-// Detail pengguna & berkas pribadi (Foto, KTP, KK, Akta Kelahiran, Ijazah).
+// User details & personal files (Photo, KTP, KK, birth certificate, diploma).
 
 import {
 	EdutrenApiError,

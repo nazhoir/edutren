@@ -20,7 +20,7 @@ use uuid::Uuid;
 pub struct CreateRequest {
     pub title: String,
     pub body: String,
-    /// Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51).
+    /// Letter kind (e.g. `UNDANGAN`, `SK`); selects the `(LETTER, kind)` numbering format (K-51).
     #[serde(default)]
     pub kind: Option<String>,
     /// Template the letter was written from (letter editor); must belong to the workspace.

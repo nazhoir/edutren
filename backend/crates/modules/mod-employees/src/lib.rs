@@ -162,7 +162,7 @@ pub struct StatusRequest {
     /// Effective date of the status change (YYYY-MM-DD); defaults to today.
     #[serde(default)]
     pub effective_on: Option<String>,
-    /// SK yang mendasari perubahan status (opsional).
+    /// The SK behind the status change (optional).
     #[serde(default)]
     pub sk_id: Option<Uuid>,
 }
@@ -575,7 +575,7 @@ async fn active_governance_mode(
 pub struct EmployeeListQuery {
     pub cursor: Option<Uuid>,
     pub limit: Option<i64>,
-    /// Cari nama, NIK, NIP, NUPTK, NIDN, NIDK, NUP, atau nomor anggota.
+    /// Search by name, NIK, NIP, NUPTK, NIDN, NIDK, NUP, or member number.
     pub q: Option<String>,
     pub status: Option<String>,
     pub employee_class: Option<String>,
@@ -809,7 +809,7 @@ pub fn mask_nik(nik: &str) -> String {
     )
 }
 
-/// Telepon: sisakan 4 digit terakhir.
+/// Phone: keep the last 4 digits.
 pub fn mask_contact(value: &str) -> String {
     let value = value.trim();
     let chars: Vec<char> = value.chars().collect();
@@ -822,7 +822,7 @@ pub fn mask_contact(value: &str) -> String {
     )
 }
 
-/// Email: sisakan huruf pertama dan domain.
+/// Email: keep the first letter and the domain.
 pub fn mask_email(value: &str) -> String {
     match value.split_once('@') {
         Some((local, domain)) if !local.is_empty() => {
@@ -1607,7 +1607,7 @@ pub fn employee_transition_allowed(current: &str, target: &str) -> bool {
     )
 }
 
-/// `POST /api/v1/employees/{id}/status`: aksi Nonaktifkan/Pensiunkan/Berhentikan.
+/// `POST /api/v1/employees/{id}/status`: Deactivate/Retire/Dismiss actions.
 pub async fn change_status(
     State(state): State<AppState>,
     auth: AuthContext,

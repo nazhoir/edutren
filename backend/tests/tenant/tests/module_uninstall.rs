@@ -126,7 +126,7 @@ async fn copot_ditolak_saat_modul_berdata_lalu_berhasil_setelah_purge() {
     .expect("nonaktif");
     assert_eq!(installed_row(&pool, scope).await, 1);
 
-    // Setelah arsip dan hapus permanen, copot berhasil.
+    // After archiving and purging, uninstall succeeds.
     let export = tenant::scope(
         inst(scope),
         archive::export(&pool, ScopeType::Institution, scope, "students"),

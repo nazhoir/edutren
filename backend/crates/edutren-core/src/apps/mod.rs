@@ -25,11 +25,11 @@ pub struct AppCatalogItemDto {
     pub name: String,
     pub summary: String,
     pub category: String,
-    /// `core` = data pokok, `plugin` = tambahan.
+    /// `core` = master data, `plugin` = add-on.
     pub tier: ModuleTier,
     pub depends_on: Vec<String>,
     pub is_enabled: bool,
-    /// `required`, `recommended`, `optional`, atau `hidden`.
+    /// `required`, `recommended`, `optional`, or `hidden`.
     pub fit: String,
     /// Institution capability requirements not met yet (the module cannot be installed).
     pub unavailable_reason: Option<String>,

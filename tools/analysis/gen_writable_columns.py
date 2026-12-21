@@ -60,7 +60,7 @@ def balanced(text: str, start: int) -> str:
 def deny(column: str) -> bool:
     if column in SYSTEM or column in DENY_NAMES:
         return True
-    if column.endswith('_minor'):   # uang lewat endpoint transaksi/aksi
+    if column.endswith('_minor'):   # money goes through transaction/action endpoints
         return True
     if column.endswith(('_amount', '_score', '_quantity', '_sks', '_days', '_weight')) and column not in {
         'entry_year', 'period',
@@ -74,7 +74,7 @@ def deny(column: str) -> bool:
         return True
     if column.endswith('_sha256'):
         return True
-    if column.endswith('_at'):      # stempel waktu; tanggal bisnis memakai *_on/_date
+    if column.endswith('_at'):      # timestamps; business dates use *_on/_date
         return True
     return False
 

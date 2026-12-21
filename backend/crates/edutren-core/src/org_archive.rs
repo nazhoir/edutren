@@ -681,7 +681,7 @@ pub async fn import_archive(
         ));
     }
 
-    // Urutan: inti dulu (induk sebelum anak sesuai urutan CORE_SECTIONS), lalu modul.
+    // Order: core first (parents before children following the CORE_SECTIONS order), then modules.
     let mut ordered: Vec<&Section> = sections
         .iter()
         .filter(|s| s.name.starts_with("core:"))

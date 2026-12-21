@@ -533,7 +533,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
     .await
     .expect("binding pending");
 
-    // Alur nyata: verifikasi berhasil menandai tls_status PENDING.
+    // Real flow: a successful verification marks tls_status PENDING.
     tenant::scope(
         bypass(),
         sqlx::query("UPDATE core_domain_bindings SET tls_status = 'PENDING' WHERE hostname = $1")
@@ -639,7 +639,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
     assert_eq!(tls_status(pool.clone(), host.clone()).await, "ACTIVE");
     assert!(tls_allowed(&pool, &host).await.expect("domain-ask"));
 
-    // Penerbitan gagal → domain-ask menolak.
+    // Issuance failed → domain-ask refuses.
     assert_eq!(
         report(app(config), Some("kunci-proxy-uji"), &host, "FAILED")
             .await

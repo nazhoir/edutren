@@ -716,7 +716,7 @@ mod tests {
     #[test]
     fn rejects_negative_fine() {
         assert_eq!(parse_fine(None).unwrap(), 0);
-        // Rp1.500,50 = 150050 sen, tepat tanpa pembulatan biner.
+        // Rp1,500.50 = 150050 cents, exact with no binary rounding.
         assert_eq!(parse_fine(Some(150_050)).unwrap(), 150_050);
         assert!(parse_fine(Some(-1)).is_err());
     }

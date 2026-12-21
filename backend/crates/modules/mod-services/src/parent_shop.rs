@@ -64,7 +64,7 @@ pub struct PortalOrderRequest {
     pub items: Vec<OrderItemRequest>,
 }
 
-/// Transisi status pesanan yang sah.
+/// Valid order status transitions.
 pub fn order_transition_allowed(from: &str, to: &str) -> bool {
     matches!(
         (from, to),

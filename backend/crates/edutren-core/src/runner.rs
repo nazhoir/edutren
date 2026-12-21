@@ -93,20 +93,20 @@ pub struct UnitSpec {
     pub port: u16,
 }
 
-/// Kebijakan pengawasan anak proses.
+/// Child process supervision policy.
 #[derive(Debug, Clone, Copy)]
 pub struct Supervision {
-    /// Jumlah restart berturut-turut sebelum unit ditandai `FAILED`.
+    /// Consecutive restarts before the unit is marked `FAILED`.
     pub max_attempts: u32,
     pub backoff: Duration,
     pub backoff_max: Duration,
-    /// Interval pengecekan keluar proses.
+    /// Interval for checking whether processes exited.
     pub poll: Duration,
     /// A process alive for this long is considered stable: the restart count is reset.
     pub stable_after: Duration,
     /// `/health/live` check interval (only when `UnitSpec.port` > 0).
     pub health_interval: Duration,
-    /// Pemeriksaan berturut-turut yang gagal sebelum proses dimatikan lalu dihidupkan ulang.
+    /// Consecutive failed checks before the process is killed and started again.
     pub health_failures: u32,
 }
 
@@ -206,7 +206,7 @@ impl Runner for RemoteRunner {
     }
 }
 
-/// Container Podman rootless: dijalankan `edutren-agent`.
+/// Rootless Podman container: run by `edutren-agent`.
 pub struct ContainerRunner;
 
 impl Runner for ContainerRunner {
@@ -714,7 +714,7 @@ mod tests {
             RunnerStatus::Running
         );
 
-        // Setelah berjalan stabil, hitungan restart kembali nol.
+        // After running stably, the restart count goes back to zero.
         let deadline = Instant::now() + Duration::from_secs(10);
         while state.lock().await.attempts != 0 {
             assert!(Instant::now() < deadline, "hitungan restart tidak direset");
@@ -725,7 +725,7 @@ mod tests {
 
     #[tokio::test]
     async fn health_gagal_memicu_restart() {
-        // Port tanpa pendengar: pemeriksaan `/health/live` selalu gagal.
+        // A port with no listener: the `/health/live` check always fails.
         let port = std::net::TcpListener::bind(("127.0.0.1", 0))
             .expect("port uji")
             .local_addr()

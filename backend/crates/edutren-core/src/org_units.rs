@@ -393,7 +393,7 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `PATCH /api/v1/org-units/{id}`: ubah nama/kode/induk/status unit.
+/// `PATCH /api/v1/org-units/{id}`: change a unit's name/code/parent/status.
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthContext,

@@ -37,13 +37,13 @@ pub struct SetupStatusResponse {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SetupRequest {
     pub full_name: String,
-    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    /// 16-digit NIK; the key that links a person across modules.
     pub nik: String,
     pub email: String,
     pub password: String,
 }
 
-/// Ganti kata sandi akun sendiri (F1.07).
+/// Change the password of one's own account (F1.07).
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ChangePasswordRequest {
     pub current_password: String,
@@ -568,7 +568,7 @@ pub async fn activate(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct InviteUserRequest {
     pub full_name: String,
-    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    /// 16-digit NIK; the key that links a person across modules.
     pub nik: String,
     pub email: String,
     /// INSTITUTION_ADMIN, FOUNDATION_ADMIN, STAFF, TEACHER, FINANCE, PPDB_APPLICANT, ...
@@ -603,7 +603,7 @@ pub struct UpdateRoleRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PpdbRegisterRequest {
     pub full_name: String,
-    /// NIK 16 digit; kunci penghubung orang lintas modul.
+    /// 16-digit NIK; the key that links a person across modules.
     pub nik: String,
     pub email: String,
     pub password: String,
@@ -1290,7 +1290,7 @@ pub async fn remove_membership(
     }))))
 }
 
-/// Kirim ulang tautan aktivasi (tautan lama langsung hangus).
+/// Resend the activation link (the old link expires immediately).
 #[utoipa::path(
     post,
     path = "/api/v1/auth/users/{user_id}/activation",
@@ -2052,7 +2052,7 @@ pub async fn logout(
     .bind(auth.user_id)
     .execute(&state.pool)
     .await?;
-    // Naikkan versi token: seluruh access token yang beredar langsung mati.
+    // Bump the token version: every access token in circulation dies immediately.
     sqlx::query("UPDATE core_users SET token_version = token_version + 1 WHERE id = $1")
         .bind(auth.user_id)
         .execute(&state.pool)

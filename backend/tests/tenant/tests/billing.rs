@@ -143,7 +143,7 @@ async fn cleanup_scope(pool: &PgPool, scope_id: Uuid) {
     .await;
 }
 
-/// 20 pembayaran paralel yang totalnya pas melunasi tagihan.
+/// 20 parallel payments whose total exactly settles the invoice.
 #[tokio::test]
 async fn pembayaran_paralel_melunasi_tanpa_selisih() {
     let Some((state, pool)) = setup().await else {
@@ -650,8 +650,8 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
     .await;
 }
 
-/// Endpoint credit note membuat penyesuaian `PENDING` beserta permintaan
-/// approval kategori `INVOICE_ADJUSTMENT`; setelah diputuskan, tagihan terkoreksi.
+/// The credit note endpoint creates a `PENDING` adjustment with an
+/// `INVOICE_ADJUSTMENT` approval request; once decided, the invoice is corrected.
 #[tokio::test]
 async fn credit_note_meminta_approval_lalu_mengoreksi_tagihan() {
     let Some((state, pool)) = setup().await else {

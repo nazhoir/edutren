@@ -6,7 +6,7 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 all-features = false
 
 [advisories]
-# Advisori kerentanan selalu menggagalkan; yanked juga.
+# Vulnerability advisories always fail; yanked crates too.
 yanked = "deny"
 unmaintained = "workspace"
 ignore = [

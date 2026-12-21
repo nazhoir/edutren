@@ -1353,7 +1353,7 @@ pub async fn create_mandate(
     }))))
 }
 
-/// Mencabut mandat; auto-debit berikutnya ditolak `MANDATE_REQUIRED`.
+/// Revokes a mandate; the next auto-debit is rejected with `MANDATE_REQUIRED`.
 pub async fn revoke_mandate(
     State(state): State<AppState>,
     auth: AuthContext,

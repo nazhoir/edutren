@@ -124,7 +124,7 @@ export interface FieldDef {
 	patternMessage?: string;
 	accept?: string;
 	rows?: number;
-	/** Lebar di grid form (1 = setengah, 2 = penuh). */
+	/** Width in the form grid (1 = half, 2 = full). */
 	span?: 1 | 2;
 	/** Initial value for a new form. */
 	initial?: unknown;

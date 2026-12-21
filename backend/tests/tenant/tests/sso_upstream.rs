@@ -108,7 +108,7 @@ async fn start_fake_idp(client_id: String, email: String) -> Option<FakeIdp> {
         .route(
             "/google/authorize",
             get(|Query(query): Query<HashMap<String, String>>| async move {
-                // Perilaku penyedia: kode + state dikembalikan ke redirect_uri.
+                // Provider behavior: code + state are returned to redirect_uri.
                 let redirect = query.get("redirect_uri").cloned().unwrap_or_default();
                 let state = query.get("state").cloned().unwrap_or_default();
                 let target = format!("{redirect}?code=FAKE_CODE&state={state}");
@@ -337,7 +337,7 @@ async fn call_redirect(app: &Router, uri: &str) -> (StatusCode, Option<String>) 
     )
 }
 
-/// Jalankan start → browser → callback → tukar tiket sampai dapat sesi.
+/// Run start → browser → callback → ticket exchange until a session is obtained.
 async fn sso_login(app: &Router, host: &str) -> Result<(StatusCode, Value), String> {
     let (status, start) = call(
         app,
@@ -448,7 +448,7 @@ async fn login_upstream_google_dan_tukar_tiket() {
     assert_eq!(claims.sub, fx.user);
     assert_eq!(claims.institution_id, Some(fx.institution));
 
-    // Login upstream tercatat di audit.
+    // The upstream login is recorded in the audit log.
     let audited: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM core_audit_logs WHERE action = 'SSO_UPSTREAM_LOGIN'",
     )

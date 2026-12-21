@@ -62,7 +62,7 @@ mod unix {
     const PREV_PATH: &str = "/usr/local/bin/edutren-server.prev";
     const HEALTH_URL: &str = "http://127.0.0.1:8080/health/live";
     const SUDOERS: &str = "/etc/sudoers.d/edutren-restart";
-    /// Urutan berhenti: web dulu, lalu inti, lalu agen.
+    /// Stop order: web first, then the core, then the agent.
     const SERVICES: [&str; 3] = ["edutren-web", "edutren", "edutren-agent"];
     const UNIT_FILES: [&str; 4] = [
         "edutren.service",
@@ -207,7 +207,7 @@ mod unix {
         Ok(())
     }
 
-    /// Tunggu `/health/live` sehat, sampai `HEALTH_TIMEOUT`. Butuh `curl` di server.
+    /// Wait until `/health/live` is healthy, up to `HEALTH_TIMEOUT`. Needs `curl` on the server.
     fn wait_healthy() -> anyhow::Result<()> {
         let deadline = Instant::now() + HEALTH_TIMEOUT;
         loop {

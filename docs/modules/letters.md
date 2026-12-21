@@ -217,7 +217,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 |---|---|---|---|
 | `title` | `String` | ya | — |
 | `body` | `String` | ya | — |
-| `kind` | `Option<String>` | tidak | Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51). |
+| `kind` | `Option<String>` | tidak | Letter kind (e.g. `UNDANGAN`, `SK`); selects the `(LETTER, kind)` numbering format (K-51). |
 | `template_id` | `Option<Uuid>` | tidak | Template the letter was written from (letter editor); must belong to the workspace. |
 | `recipient` | `Option<String>` | tidak | — |
 | `classification_code` | `Option<String>` | tidak | — |

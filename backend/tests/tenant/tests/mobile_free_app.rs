@@ -50,7 +50,7 @@ fn app(state: &AppState) -> Router {
         .with_state(state.clone())
 }
 
-/// Permintaan login dari aplikasi mobile. `brand` `None` berarti aplikasi resmi.
+/// Login request from the mobile app. `brand` `None` means the official app.
 async fn login_mobile(app: &Router, identifier: &str, brand: Option<&str>) -> (StatusCode, Value) {
     let mut builder = Request::builder()
         .method(Method::POST)

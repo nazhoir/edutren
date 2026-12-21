@@ -149,7 +149,7 @@ pub struct SelfUpdateRequest {
     pub email: Option<String>,
 }
 
-/// `PATCH /portal/employees/me`: perbarui kontak sendiri, lalu tandai NEEDS_REVIEW.
+/// `PATCH /portal/employees/me`: update one's own contact details, then mark NEEDS_REVIEW.
 pub async fn update_me(
     State(state): State<AppState>,
     auth: AuthContext,

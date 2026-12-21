@@ -16,7 +16,7 @@ use crate::middleware::{AuthContext, ContextScopeType};
 pub enum Permission {
     /// Configuration of modules, users, domains, and binaries (ADMIN).
     Manage,
-    /// Memutuskan approval, berita acara, atau penerbitan.
+    /// Decides approvals, official reports (berita acara), or issuance.
     Approve,
     FinanceRead,
     FinanceWrite,
@@ -32,15 +32,15 @@ pub enum Permission {
     /// Self-service actions for staff and portal: request leave/claims, take exams,
     /// vote, record reading. The actor identity still comes from the token.
     SelfService,
-    /// Memproses persuratan (templat, ajuan, surat masuk/keluar, disposisi).
+    /// Processes correspondence (templates, requests, incoming/outgoing letters, dispositions).
     LetterProcess,
-    /// Transaksi kasir toko/koperasi (terpisah dari keuangan sekolah).
+    /// Shop/cooperative cashier transactions (separate from school finance).
     StoreSell,
-    /// Pengelolaan produk, harga, stok, pemasok, dan pembelian toko/koperasi.
+    /// Manages products, prices, stock, suppliers, and purchasing of the shop/cooperative.
     StoreManage,
-    /// Pengelolaan aset, tiket perbaikan, peminjaman, dan stok gudang sarpras.
+    /// Manages assets, repair tickets, loans, and facilities warehouse stock.
     AssetManage,
-    /// Memposting (mengunci) periode gaji.
+    /// Posts (locks) payroll periods.
     PayrollPost,
 }
 

@@ -57,7 +57,7 @@ Environment=EDUTREN_NO_DOTENV=1
 Environment=EDUTREN_PRIVATE_STORAGE_DIR=$DATA_DIR/private
 ExecStartPre=$DATA_DIR/wait-for-db.sh
 ExecStart=$BIN_DIR/edutren-server
-# Setelah reboot gateway bisa mendahului PostgreSQL; ulangi sampai pool hidup.
+# After a reboot the gateway can start before PostgreSQL; retry until the pool is up.
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=0

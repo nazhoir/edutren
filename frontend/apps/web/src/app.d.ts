@@ -8,7 +8,7 @@ declare global {
       sessionHint: boolean;
     }
     interface PageData {
-      /** Lihat `Locals.sessionHint`; dipakai sebelum hidrasi sesi selesai. */
+      /** See `Locals.sessionHint`; used before session hydration finishes. */
       sessionHint?: boolean;
     }
     // interface PageState {}

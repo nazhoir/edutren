@@ -186,7 +186,7 @@ async fn pola_invoice_dari_numbering_menentukan_nomor_faktur_berikutnya() {
     let router = app(&state);
     let tok = token(&state, user, scope);
 
-    // Sebelum diatur: format bawaan subjek INVOICE.
+    // Before it is set: the default format of the INVOICE subject.
     let now = chrono::Utc::now();
     let year = chrono::Datelike::year(&now);
     let month = chrono::Datelike::month(&now);
@@ -343,7 +343,7 @@ async fn issue_surat_memakai_jenis_dan_subjek_baru_ditolak_tak_dikenal() {
     let router = app(&state);
     let tok = token(&state, user, scope);
 
-    // Subjek/jenis tak dikenal ditolak.
+    // Unknown subject/kind is rejected.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -378,7 +378,7 @@ async fn issue_surat_memakai_jenis_dan_subjek_baru_ditolak_tak_dikenal() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "INVALID_PATTERN", "{body}");
 
-    // Penerbitan surat nyata via `mod-letters` memilih `(LETTER, UNDANGAN)`.
+    // Issuing a real letter via `mod-letters` selects `(LETTER, UNDANGAN)`.
     let (status, body) = call(
         &router,
         Method::POST,

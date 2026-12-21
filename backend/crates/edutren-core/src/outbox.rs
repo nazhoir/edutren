@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use edutren_shared::AppError;
 
-/// Batas percobaan sebelum event masuk dead-letter.
+/// Attempt limit before an event goes to the dead letter.
 pub const MAX_ATTEMPTS: i32 = 5;
-/// Kunci dianggap kedaluwarsa bila worker pemegangnya berhenti.
+/// A lock counts as expired when the worker holding it has stopped.
 const LOCK_TIMEOUT_SECS: i32 = 120;
 
 #[derive(Debug, Clone)]
@@ -25,7 +25,7 @@ pub struct OutboxJob {
     pub attempts: i32,
 }
 
-/// Jeda antarpercobaan: 30 dtk, 60, 120, 240, maksimum 1 jam.
+/// Delay between attempts: 30 s, 60, 120, 240, at most 1 hour.
 pub fn retry_delay_secs(attempts: i32) -> i64 {
     let shift = u32::try_from(attempts.clamp(0, 7)).unwrap_or(7);
     (15i64 << shift).min(3600)

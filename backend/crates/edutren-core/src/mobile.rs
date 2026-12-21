@@ -171,7 +171,7 @@ pub struct Decision {
     pub message: Option<String>,
 }
 
-/// `1.2.10` > `1.2.9`; segmen non-angka dianggap 0.
+/// `1.2.10` > `1.2.9`; non-numeric segments count as 0.
 pub fn version_lt(left: &str, right: &str) -> bool {
     fn parts(value: &str) -> Vec<u64> {
         value
@@ -192,7 +192,7 @@ pub fn version_lt(left: &str, right: &str) -> bool {
     false
 }
 
-/// Persentase rollout deterministik per perangkat: 0–99.
+/// Deterministic per-device rollout percentage: 0–99.
 pub fn rollout_bucket(install_id: &str) -> i16 {
     let digest = Sha256::digest(install_id.as_bytes());
     let value = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
@@ -324,7 +324,7 @@ pub struct BootstrapQuery {
     pub brand: Option<String>,
     #[serde(default)]
     pub locale: Option<String>,
-    /// Versi renderer SDUI klien (default 1).
+    /// Client SDUI renderer version (default 1).
     #[serde(default)]
     pub renderer_version: Option<u32>,
 }
@@ -376,7 +376,7 @@ pub struct HiddenScreenDto {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ManifestDto {
-    /// JSON kanonik yang ditandatangani (layar SDUI + fitur).
+    /// Signed canonical JSON (SDUI screens + features).
     pub payload: String,
     pub alg: String,
     pub kid: Option<String>,
@@ -839,7 +839,7 @@ async fn load_brand(
 }
 
 // ---------------------------------------------------------------------------
-// Kebijakan fitur (superadmin)
+// Feature policy (superadmin)
 // ---------------------------------------------------------------------------
 
 #[utoipa::path(

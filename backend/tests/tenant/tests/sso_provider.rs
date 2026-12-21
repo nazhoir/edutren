@@ -257,7 +257,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     let app = api(&fx.state);
     let host = format!("sso-{}.test", suffix());
 
-    // Binding domain terverifikasi otomatis menjadi klien OIDC.
+    // A verified domain binding automatically becomes an OIDC client.
     tenant::scope(
         bypass(),
         sqlx::query(
@@ -439,7 +439,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     assert_eq!(info["data"]["role_code"], "INSTITUTION_ADMIN");
     assert_eq!(info["data"]["name"], "Pengguna SSO");
 
-    // Logout back-channel mencabut sesi; token lama langsung mati.
+    // Back-channel logout revokes the session; the old token dies immediately.
     let (status, revoked) = call(
         &app,
         Some(&access_token),
@@ -736,7 +736,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "response_mode: {mode}");
     assert_eq!(mode["error"]["code"], "SSO_RESPONSE_MODE_UNSUPPORTED");
 
-    // Kode SSO ditukar menjadi sesi platform (access + refresh 30 hari).
+    // An SSO code is exchanged for a platform session (access + 30-day refresh).
     let (verifier, challenge) = pkce_pair();
     let (_, authorized) = call(
         &app,

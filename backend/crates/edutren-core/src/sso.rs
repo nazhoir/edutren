@@ -24,9 +24,9 @@ use uuid::Uuid;
 
 use crate::{middleware::AuthContext, state::AppState};
 
-/// Masa berlaku kode otorisasi (OIDC menyarankan ≤ 10 menit).
+/// Authorization code lifetime (OIDC suggests ≤ 10 minutes).
 const AUTH_CODE_TTL_SECS: i64 = 300;
-/// Masa berlaku `id_token`/access token.
+/// Lifetime of the `id_token`/access token.
 const TOKEN_TTL_SECS: i64 = 900;
 const SESSION_TTL_DAYS: i64 = 14;
 
@@ -185,9 +185,9 @@ pub fn public_router() -> Router<AppState> {
         .route("/jwks", get(jwks))
         .route("/token", post(token))
         .route("/userinfo", get(userinfo))
-        // Kode SSO ditukar menjadi sesi platform untuk aplikasi mobile.
+        // An SSO code is exchanged for a platform session for the mobile app.
         .route("/session", post(exchange_session))
-        // Login lewat IdP eksternal (Google/Microsoft).
+        // Login through an external IdP (Google/Microsoft).
         .route("/upstreams", get(upstream_providers))
         .route("/upstreams/redeem", post(redeem_login_ticket))
         .route("/upstream/{provider}/start", get(upstream_start))
@@ -218,8 +218,8 @@ fn constant_eq(left: &str, right: &str) -> bool {
             == 0
 }
 
-/// Kunci penanda tangan: PKCS#8 Ed25519 (hex) → `EncodingKey`, `kid`, dan JWK
-/// publik. `kid` = 8 byte pertama SHA-256 kunci publik.
+/// Signing key: PKCS#8 Ed25519 (hex) → `EncodingKey`, `kid`, and the public
+/// JWK. `kid` = the first 8 bytes of the public key's SHA-256.
 struct SigningMaterial {
     kid: String,
     encoding: EncodingKey,
@@ -297,8 +297,8 @@ pub fn sign_jws(
     Ok(Some((kid, format!("{signing_input}.{signature}"))))
 }
 
-/// PKCE: `S256` membandingkan `BASE64URL(SHA256(verifier))`, `plain` menyamakan
-/// langsung. Panjang verifier dibatasi RFC 7636 (43–128).
+/// PKCE: `S256` compares `BASE64URL(SHA256(verifier))`, `plain` compares
+/// directly. The verifier length is bounded by RFC 7636 (43–128).
 pub fn pkce_matches(verifier: &str, challenge: &str, method: &str) -> bool {
     if !(43..=128).contains(&verifier.len()) {
         return false;
@@ -613,7 +613,7 @@ pub async fn ensure_client_for_binding(
     Ok(id)
 }
 
-// ------------------------------------------------------- alur otorisasi
+// ------------------------------------------------------- authorization flow
 
 async fn load_client(pool: &PgPool, client_id: &str) -> Result<ClientRow, AppError> {
     let mut tx = crate::db::begin_system_tx(pool).await?;
@@ -878,7 +878,7 @@ async fn authenticate_client(
                 ));
             }
         }
-        // Klien publik (aplikasi mobile): PKCE S256 satu-satunya bukti.
+        // Public client (mobile app): PKCE S256 is the only proof.
         None if secret.is_empty() => {}
         None => {
             return Err(AppError::unauthorized(
@@ -1652,7 +1652,7 @@ pub async fn upstream_providers(
     Ok(Json(ApiResponse::new(list)))
 }
 
-/// Mulai login upstream: kembalikan URL otorisasi penyedia.
+/// Start an upstream login: return the provider's authorization URL.
 #[utoipa::path(
     get,
     path = "/api/v1/public/sso/upstream/{provider}/start",
@@ -1877,7 +1877,7 @@ pub async fn upstream_callback(
                 "Penyedia tidak memberikan email pengguna.",
             )
         })?;
-    // Bukti kepemilikan email: klaim `email_verified` harus true.
+    // Proof of email ownership: the `email_verified` claim must be true.
     if !claim_true(claims.email_verified.as_ref()) {
         return Err(AppError::unauthorized(
             "SSO_UPSTREAM_EMAIL_UNVERIFIED",
@@ -2041,7 +2041,7 @@ pub async fn upsert_upstream_policy(
     let provider = Upstream::parse(&provider)
         .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // Domain dinormalkan: buang `@` di depan, huruf kecil.
+    // The domain is normalized: drop a leading `@`, lowercase.
     let domains: Vec<String> = payload
         .allowed_domains
         .iter()

@@ -273,7 +273,7 @@ const allFields = $derived(sections.flatMap((section) => section.fields));
 const repeaterSections = $derived(
 	sections.filter((section) => section.repeater),
 );
-/** Bagian biasa; bagian berlarik dirender terpisah di bawahnya. */
+/** Regular sections; array sections are rendered separately below them. */
 const plainSections = $derived(sections.filter((section) => !section.repeater));
 const tableColumns = $derived(
 	activeView

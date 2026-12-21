@@ -584,7 +584,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
         "manifest tidak berubah: {body}"
     );
 
-    // Negosiasi versi renderer: versi tak dikenal ditolak.
+    // Renderer version negotiation: unknown versions are rejected.
     let (status, body) = call(
         &app,
         &fixture.admin_token,

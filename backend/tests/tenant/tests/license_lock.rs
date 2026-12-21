@@ -124,7 +124,7 @@ async fn kunci_lisensi_menolak_tulis_setelah_lock_after() {
     set_status(&pool, &token, "REVOKED", "NOW() + INTERVAL '1 day'").await;
     assert!(license_lock::locked_now(&pool).await.unwrap());
 
-    // Status console lain selain active (mis. not_yet_valid -> PENDING): terkunci.
+    // Console statuses other than active (e.g. not_yet_valid -> PENDING): locked.
     set_status(&pool, &token, "PENDING", "NOW() + INTERVAL '1 day'").await;
     assert!(license_lock::locked_now(&pool).await.unwrap());
 
@@ -162,7 +162,7 @@ async fn kunci_lisensi_menolak_tulis_setelah_lock_after() {
         StatusCode::OK
     );
 
-    // Laporan berhasil lagi (lock_after maju): kunci terbuka.
+    // A successful report again (lock_after moves forward): unlocked.
     set_status(&pool, &token, "VALID", "NOW() + INTERVAL '7 days'").await;
     assert_eq!(
         call(&api, "POST", "/api/v1/students").await.0,

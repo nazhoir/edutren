@@ -38,7 +38,7 @@ fi
 
 unit_cgroup() { "${SC[@]}" show -p ControlGroup --value "$1"; }
 
-# RSS seluruh proses dalam cgroup unit (cgroup v2).
+# RSS of all processes in the unit's cgroup (cgroup v2).
 unit_rss_mib() {
   local cg pids
   cg=$(unit_cgroup "$1")
@@ -85,7 +85,7 @@ restart_all() {
   done
 }
 
-# Waktu mulai: dari perintah restart sampai /health/ready menjawab 200.
+# Startup time: from the restart command until /health/ready answers 200.
 start_ms=0
 start_s=$(date +%s%3N)
 restart_all
@@ -101,7 +101,7 @@ if [[ $start_ms -eq 0 ]]; then
   exit 1
 fi
 
-sleep 10  # biarkan pool DB dan job scheduler tenang sebelum diukur
+sleep 10  # let the DB pool and the job scheduler settle before measuring
 
 rss=0
 for t in "${TARGETS[@]}"; do

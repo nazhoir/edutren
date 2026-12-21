@@ -1,5 +1,5 @@
 <script lang="ts">
-// Portal wali — kerangka mobile-first.
+// Guardian portal — mobile-first layout.
 import type { Snippet } from "svelte";
 import { session } from "#lib";
 import LivePortalShell from "../../lib/app/LivePortalShell.svelte";

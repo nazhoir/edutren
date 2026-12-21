@@ -436,7 +436,7 @@ async function saveProfile() {
 	}
 }
 
-// ------------------------------------------------------------- Penugasan --
+// ------------------------------------------------------------ Assignments --
 let assignmentForm = $state({
 	position_id: "",
 	assignment_kind: "",

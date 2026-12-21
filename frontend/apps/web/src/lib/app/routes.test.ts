@@ -1,4 +1,4 @@
-// Kelas akses halaman + tujuan setelah masuk (Fase 1 audit navigasi/auth).
+// Page access classes + destination after signing in (Phase 1 of the navigation/auth audit).
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -59,7 +59,7 @@ describe("kelas akses halaman", () => {
 			"/admission/status",
 			"/setup/workspace",
 			"/halaman-baru-yang-belum-terdaftar",
-			// Prefiks mirip tidak ikut publik.
+			// A similar prefix is not public.
 			"/newsletter",
 			"/verifyx",
 			"/loginx",

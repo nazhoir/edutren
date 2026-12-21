@@ -116,9 +116,9 @@ pub struct AppConfig {
     pub proxy_secret: Option<String>,
     /// OIDC `iss` and the SSO discovery base URL. Empty = `PUBLIC_APP_URL`.
     pub sso_issuer: String,
-    /// Kunci penanda tangan Ed25519 (PKCS#8 hex). Kosong = SSO mati (500).
+    /// Ed25519 signing key (PKCS#8 hex). Empty = SSO is off (500).
     pub sso_signing_key: Option<String>,
-    /// `kid` JWKS. Kosong = 16 karakter pertama SHA-256 kunci publik.
+    /// JWKS `kid`. Empty = the first 16 characters of the public key's SHA-256.
     pub sso_key_id: Option<String>,
     /// Google Workspace OAuth client (secrets only in env).
     pub sso_google_client_id: Option<String>,

@@ -34,7 +34,7 @@ pub struct CatalogManifest {
     /// Datasets shared between workspaces (document 09 §sharing).
     #[serde(default)]
     pub sharing: Option<SharingInfo>,
-    /// Kebijakan copot/arsip (dokumen 09 §7): `archive`, `disable`, atau `purge`.
+    /// Uninstall/archive policy (document 09 §7): `archive`, `disable`, or `purge`.
     #[serde(default)]
     pub uninstall: Option<UninstallInfo>,
     /// Module web menu and pages (`ui.web`); the menu source for modules that have
@@ -70,7 +70,7 @@ pub struct UninstallInfo {
     pub protected_tables: Vec<String>,
 }
 
-/// `applies_to` manifest (dokumen 09) dalam bentuk siap dievaluasi.
+/// Manifest `applies_to` (document 09) in a ready-to-evaluate form.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct AppliesToManifest {
     #[serde(default)]
@@ -261,7 +261,7 @@ pub struct Runtime {
     /// Routes served by this module; the source of the gateway route table.
     #[serde(default)]
     pub routes: Vec<RuntimeRoute>,
-    /// Aturan isolasi/data/sumber daya tingkat kepercayaan.
+    /// Isolation/data/resource rules of the trust level.
     #[serde(default)]
     pub isolation: Option<String>,
     #[serde(default)]

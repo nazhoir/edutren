@@ -246,7 +246,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     .unwrap();
     assert_eq!(actors, vec![Some(user)]);
 
-    // Endpoint baca audit: ADMIN melihat jejak ruang kerjanya, paginasi keyset.
+    // Audit read endpoint: ADMIN sees their workspace's trail, keyset pagination.
     let auth = AuthContext::system(user, None, Some(scope));
     let mut admin = auth.clone();
     admin.role_code = Some("INSTITUTION_ADMIN".into());

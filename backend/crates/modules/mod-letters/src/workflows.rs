@@ -1,4 +1,4 @@
-//! ACT-14: templat surat, ajuan surat, surat masuk, dan disposisi.
+//! ACT-14: letter templates, letter requests, incoming letters, and dispositions.
 
 use axum::{
     Json, Router,

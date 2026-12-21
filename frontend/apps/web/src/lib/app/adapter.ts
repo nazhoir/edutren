@@ -20,7 +20,7 @@ import {
 import { signalApiError } from "./moduleSignals";
 
 export type { ListResult, PendingChange, WriteResult };
-/** Penanda balasan `202`: perubahan ditahan untuk persetujuan (lihat `generic_crud`). */
+/** Marker for a `202` response: the change is held for approval (see `generic_crud`). */
 export function isPending(value: unknown): value is PendingChange {
 	return (
 		typeof value === "object" &&
@@ -29,7 +29,7 @@ export function isPending(value: unknown): value is PendingChange {
 	);
 }
 
-/** Hasil aksi alur kerja (mis. `POST /invoicing/{id}/pay`). */
+/** Result of a workflow action (e.g. `POST /invoicing/{id}/pay`). */
 export interface ActionResult {
 	row?: Row;
 	message: string;
@@ -85,7 +85,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	core_announcements: "/api/v1/announcements",
 	core_audit_logs: "/api/v1/audit-logs",
 	core_custom_roles: "/api/v1/roles/custom",
-	// persetujuan
+	// approvals
 	mod_approval_policies: "/api/v1/approval-policies",
 	mod_approval_requests: "/api/v1/approvals",
 	mod_approval_categories: "/api/v1/approvals/categories",
@@ -118,7 +118,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	rpt_cards: "/api/v1/academic/report-cards",
 	rpt_templates: "/api/v1/academic/report-templates",
 	cur_teaching_modules: "/api/v1/teaching_modules",
-	// surat & tanda tangan
+	// letters & signatures
 	mod_letters: "/api/v1/letters",
 	ltr_templates: "/api/v1/letters/templates",
 	ltr_requests: "/api/v1/letters/requests",
@@ -130,7 +130,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	pos_products: "/api/v1/pos/products",
 	pos_shifts: "/api/v1/pos/shifts",
 	mod_pos_sales: "/api/v1/pos",
-	// pesantren
+	// pesantren (Islamic boarding school)
 	pst_halaqahs: "/api/v1/boarding/halaqahs",
 	pst_kitabs: "/api/v1/boarding/kitabs",
 	pst_visits: "/api/v1/boarding/visits",
@@ -155,7 +155,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cbt_exam_sessions: "/api/v1/cbt/sessions",
 	cbt_student_attempts: "/api/v1/cbt/attempts",
 	cbt_question_banks: "/api/v1/cbt/banks",
-	// perguruan tinggi
+	// higher education
 	pt_courses: "/api/v1/higher_ed/courses",
 	pt_class_offerings: "/api/v1/higher_ed/class-offerings",
 	pt_krs_entries: "/api/v1/higher_ed/krs",
@@ -178,7 +178,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	crs_enrollments: "/api/v1/courses/enrollments",
 	crs_assessments: "/api/v1/courses/assessments",
 	crs_certificates: "/api/v1/courses/certificates",
-	// presensi, cuti, klaim, gaji, kinerja
+	// attendance, leave, claims, payroll, performance
 	mod_attendance: "/api/v1/attendance",
 	mod_leave_requests: "/api/v1/time_off/requests",
 	mod_time_off_balances: "/api/v1/time_off/balances",
@@ -188,7 +188,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_appraisal_cycles: "/api/v1/appraisals/cycles",
 	mod_appraisals: "/api/v1/appraisals/records",
 	mod_applicants: "/api/v1/recruitment",
-	// kartu, tagihan, dompet, aset, inventori
+	// cards, invoices, wallet, assets, inventory
 	mod_id_cards: "/api/v1/id_cards",
 	mod_id_card_templates: "/api/v1/id_cards/templates",
 	mod_invoices: "/api/v1/invoicing",
@@ -204,14 +204,14 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_inventory_items: "/api/v1/inventory/items",
 	mod_inventory_warehouses: "/api/v1/inventory/warehouses",
 	mod_inventory_stock: "/api/v1/inventory/items",
-	// keuangan
+	// finance
 	mod_accounts: "/api/v1/accounting/accounts",
 	mod_budgets: "/api/v1/accounting/budgets",
 	mod_journals: "/api/v1/accounting/journals",
-	// poin pelanggaran & pengasuhan
+	// discipline points & student care
 	saf_discipline_points: "/api/v1/discipline/points",
 	saf_warning_letters: "/api/v1/discipline/warning-letters",
-	// kesiswaan
+	// student affairs
 	saf_extracurriculars: "/api/v1/student_affairs/extracurriculars",
 	saf_student_orgs: "/api/v1/student_affairs/orgs",
 	saf_evote_elections: "/api/v1/evote/elections",
@@ -219,7 +219,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	ind_partners_dudi: "/api/v1/industry/partners",
 	ind_pkl_placements: "/api/v1/industry/placements",
 	ind_bkk_jobs: "/api/v1/industry/bkk-jobs",
-	// perpustakaan
+	// library
 	lib_catalog_books: "/api/v1/library/books",
 	lib_circulations: "/api/v1/library/circulations",
 	lib_ebooks: "/api/v1/library/ebooks",
@@ -230,8 +230,8 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cms_websites: "/api/v1/website/websites",
 	cms_blog_posts: "/api/v1/blog/posts",
 	cms_blog_categories: "/api/v1/blog/categories",
-	// federasi lintas instance
-	// pddikti & penjaminan mutu
+	// cross-instance federation
+	// pddikti & quality assurance
 	pddikti_sync_configs: "/api/v1/pddikti/configs",
 	pddikti_sync_jobs: "/api/v1/pddikti/jobs",
 	pddikti_entity_mappings: "/api/v1/pddikti/mappings",

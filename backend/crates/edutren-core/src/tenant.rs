@@ -21,7 +21,7 @@ tokio::task_local! {
     static CURRENT: TenantContext;
 }
 
-/// Menjalankan `future` dengan konteks tenant tertentu.
+/// Runs `future` with a given tenant context.
 pub async fn scope<F: Future>(ctx: TenantContext, future: F) -> F::Output {
     CURRENT.scope(ctx, future).await
 }

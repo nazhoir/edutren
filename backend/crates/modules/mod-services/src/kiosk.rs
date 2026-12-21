@@ -1,5 +1,5 @@
-//! Anjungan Mandiri: pendaftaran perangkat layar mandiri, kode pasangan
-//! perangkat, dan sinyal hidup perangkat.
+//! Self-service kiosk: registering self-service screen devices, device pairing
+//! codes, and device heartbeats.
 
 use axum::{
     Json,

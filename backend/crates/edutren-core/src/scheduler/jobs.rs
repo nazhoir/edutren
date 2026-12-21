@@ -294,7 +294,7 @@ const AUTH_ARTIFACT_RETENTION_DAYS: i64 = 30;
 /// Name marker for personal data that has been anonymized.
 pub const ANONYMIZED_NAME: &str = "(data dihapus)";
 
-/// Ringkasan satu putaran retensi (F1.06).
+/// Summary of one retention round (F1.06).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RetentionReport {
     pub audit_logs: u64,
@@ -423,7 +423,7 @@ mod tests {
         let now = DateTime::parse_from_rfc3339("2026-12-15T18:30:00Z")
             .unwrap()
             .with_timezone(&Utc);
-        // 18:30 UTC = 01:30 WIB tanggal berikutnya.
+        // 18:30 UTC = 01:30 WIB on the next day.
         assert_eq!(
             local_date(now),
             NaiveDate::from_ymd_opt(2026, 12, 16).unwrap()

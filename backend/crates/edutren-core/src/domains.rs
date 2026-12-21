@@ -45,14 +45,14 @@ pub struct DomainSettingsDto {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ModuleDomainEntry {
     pub module_code: String,
-    /// Label subdomain tanpa titik, mis. `akademik`.
+    /// Subdomain label without dots, e.g. `akademik`.
     pub subdomain: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct GroupDomainEntry {
     pub group_code: String,
-    /// Label subdomain tanpa titik, mis. `akademik`.
+    /// Subdomain label without dots, e.g. `akademik`.
     pub subdomain: String,
 }
 
@@ -142,7 +142,7 @@ pub struct DomainAskDto {
 pub struct TlsReportRequest {
     /// Hostname whose certificate was just issued/failed to be issued.
     pub domain: String,
-    /// `ACTIVE` (sertifikat terbit) atau `FAILED`.
+    /// `ACTIVE` (certificate issued) or `FAILED`.
     pub status: String,
 }
 
@@ -159,7 +159,7 @@ pub struct CookieDomainQuery {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CookieDomainDto {
-    /// Contoh `.sekolah.sch.id`; null berarti cookie host-only.
+    /// For example `.sekolah.sch.id`; null means a host-only cookie.
     pub cookie_domain: Option<String>,
 }
 
@@ -1313,8 +1313,8 @@ fn validate_label(label: &str) -> Result<(), AppError> {
     }
 }
 
-/// TXT `_edutren-verify.<host>` bernilai token, atau CNAME
-/// `_edutren-verify.<host>` menuju `<token>.<tujuan>`.
+/// TXT `_edutren-verify.<host>` whose value is the token, or CNAME
+/// `_edutren-verify.<host>` pointing to `<token>.<target>`.
 fn txt_matches(records: &[String], token: &str) -> bool {
     records.iter().any(|value| {
         value

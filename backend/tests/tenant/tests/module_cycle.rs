@@ -104,7 +104,7 @@ async fn cycle_one(pool: &PgPool, registry: &ModuleRegistry, module: &str) -> Re
         return Err(fail("nonaktifkan", &"modul masih aktif"));
     }
 
-    // Pasang ulang: instalasi bersih kedua tetap berhasil.
+    // Reinstall: a second clean install still succeeds.
     tenant::scope(
         ctx,
         registry.install_many(ScopeType::Institution, scope, &[module], actor, None),

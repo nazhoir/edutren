@@ -414,7 +414,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
-| `q` | `Option<String>` | tidak | Cari nama, NIK, NIP, NUPTK, NIDN, NIDK, NUP, atau nomor anggota. |
+| `q` | `Option<String>` | tidak | Search by name, NIK, NIP, NUPTK, NIDN, NIDK, NUP, or member number. |
 | `status` | `Option<String>` | tidak | — |
 | `employee_class` | `Option<String>` | tidak | — |
 | `workforce_category` | `Option<String>` | tidak | — |
@@ -526,7 +526,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `ends_on` | `Option<String>` | tidak | — |
 | `title` | `String` | tidak | — |
 | `notes` | `Option<String>` | tidak | — |
-| `file_key` | `Option<String>` | tidak | Data URL (`data:application/pdf;base64,...`) untuk jalur unggah. |
+| `file_key` | `Option<String>` | tidak | Data URL (`data:application/pdf;base64,...`) for the upload path. |
 | `file_name` | `Option<String>` | tidak | — |
 | `mime_type` | `Option<String>` | tidak | — |
 | `size_bytes` | `Option<i64>` | tidak | — |
@@ -605,7 +605,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `status` | `String` | ya | — |
 | `reason` | `Option<String>` | tidak | — |
 | `effective_on` | `Option<String>` | tidak | Effective date of the status change (YYYY-MM-DD); defaults to today. |
-| `sk_id` | `Option<Uuid>` | tidak | SK yang mendasari perubahan status (opsional). |
+| `sk_id` | `Option<Uuid>` | tidak | The SK behind the status change (optional). |
 
 **`CreatePositionRequest`** — dipakai `POST /employees/positions`
 

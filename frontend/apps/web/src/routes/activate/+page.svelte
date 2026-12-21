@@ -5,7 +5,7 @@ import {
 } from "../../lib/shared/ui/form/control";
 import Logo from "../../lib/shared/ui/Logo.svelte";
 import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
-// Aktivasi akun undangan.
+// Activation of an invited account.
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { activationSchema } from "@edutren/schemas";

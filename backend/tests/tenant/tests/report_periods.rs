@@ -234,7 +234,7 @@ async fn report_period_crud_filter_status_pdf() {
     );
     assert!(filtered.0.data.iter().any(|row| row.id == id));
 
-    // Pencarian nama.
+    // Name search.
     let mut filter = empty_filter();
     filter.q = Some("Kenaikan".to_string());
     let searched = tenant::scope(
@@ -311,7 +311,7 @@ async fn report_period_crud_filter_status_pdf() {
     assert_eq!(remaining.0.data.len(), 10);
 }
 
-/// Validasi: rentang tanggal, jenis tak dikenal, dan referensi lintas tenant.
+/// Validation: date range, unknown kind, and cross-tenant references.
 #[tokio::test]
 async fn report_period_validation_and_tenant_scope() {
     let Some((state, pool)) = setup().await else {

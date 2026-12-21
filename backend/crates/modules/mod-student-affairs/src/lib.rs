@@ -160,7 +160,7 @@ pub async fn list_orgs(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // period_label DESC, name ASC, id ASC: kursor dibandingkan per bagian.
+    // period_label DESC, name ASC, id ASC: the cursor is compared part by part.
     let rows = sqlx::query_as::<_, OrgRow>(
         r#"
         SELECT id, name, org_type, period_label, created_at

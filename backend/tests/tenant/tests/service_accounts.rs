@@ -369,7 +369,7 @@ async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
     .expect("audit");
     assert!(audited >= 2, "audit pembuatan dan rotasi");
 
-    // Pencabutan akun mematikan semua kuncinya.
+    // Revoking the account disables all of its keys.
     let (status, _) = call(
         &app,
         Some(&fx.admin_token),

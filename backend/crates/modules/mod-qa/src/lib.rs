@@ -1,4 +1,4 @@
-// Penjaminan mutu SPMI/SPME (FR-PT-04) dan LPPM/BKD (FR-PT-05).
+// Quality assurance SPMI/SPME (FR-PT-04) and LPPM/BKD (FR-PT-05).
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -1400,7 +1400,7 @@ pub async fn list_bkd(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // Urutan campuran (period_label DESC, employee_id ASC): kursor dibandingkan per bagian.
+    // Mixed order (period_label DESC, employee_id ASC): the cursor is compared part by part.
     let sql = format!(
         "SELECT {BKD_COLUMNS} FROM m_lppm_activities.lppm_bkd_summaries
          WHERE scope_type = $1 AND scope_id = $2

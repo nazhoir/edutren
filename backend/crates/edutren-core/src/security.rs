@@ -20,9 +20,9 @@ pub struct SecuritySettings {
     pub login_max_failures_account: i32,
     pub login_max_failures_ip: i32,
     pub lockout_minutes: i32,
-    /// F1.06: lama simpan log audit (365–3650 hari).
+    /// F1.06: audit log retention (365–3650 days).
     pub audit_retention_days: i32,
-    /// F1.06: masa tunggu sebelum data orang terhapus dianonimkan (7–3650 hari).
+    /// F1.06: waiting period before data of deleted people is anonymized (7–3650 days).
     pub deleted_person_retention_days: i32,
 }
 

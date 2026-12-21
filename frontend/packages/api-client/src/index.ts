@@ -74,7 +74,7 @@ export interface SetupStatus {
 	needs_setup: boolean;
 }
 
-/** Satu butir daftar periksa kesiapan server (`GET /system/readiness`). */
+/** One server readiness checklist item (`GET /system/readiness`). */
 export interface ReadinessCheck {
 	key: string;
 	label: string;
@@ -101,9 +101,9 @@ export interface SecuritySettingsInput {
 	login_max_failures_account: number;
 	login_max_failures_ip: number;
 	lockout_minutes: number;
-	/** F1.06: lama simpan log audit (365–3650 hari). */
+	/** F1.06: audit log retention (365–3650 days). */
 	audit_retention_days?: number;
-	/** F1.06: masa tunggu anonimisasi data orang terhapus (7–3650 hari). */
+	/** F1.06: waiting period before data of deleted people is anonymized (7–3650 days). */
 	deleted_person_retention_days?: number;
 }
 
@@ -146,7 +146,7 @@ export interface WorkspaceOptions {
 	can_create_institution_under_foundation: boolean;
 	foundation_exists: boolean;
 	standalone_institutions: number;
-	/** Token lisensi diverifikasi tanda tangannya (`EDT1.<payload>.<sig>`). */
+	/** License token whose signature was verified (`EDT1.<payload>.<sig>`). */
 	license_signed?: boolean;
 	/** Origin Edutren Console untuk memperoleh token lisensi. */
 	license_console_url?: string | null;
@@ -156,9 +156,9 @@ export interface WorkspaceOptions {
 export interface LicenseStatusItem {
 	org_name: string | null;
 	org_type: string | null;
-	/** `PENDING`, `VALID`, `EXPIRED`, `REVOKED`, atau `UNVERIFIED`. */
+	/** `PENDING`, `VALID`, `EXPIRED`, `REVOKED`, or `UNVERIFIED`. */
 	status: string;
-	/** Lisensi pengembangan dari dashboard Edutren. */
+	/** Development license from the Edutren dashboard. */
 	development: boolean;
 	checked_at: string | null;
 	lock_after: string | null;
@@ -212,11 +212,11 @@ export interface AppCatalogItem {
 	name: string;
 	summary: string;
 	category: string;
-	/** core = data pokok, plugin = tambahan. */
+	/** core = master data, plugin = add-on. */
 	tier: "core" | "plugin";
 	depends_on: string[];
 	is_enabled: boolean;
-	/** `required`, `recommended`, `optional`, atau `hidden`. */
+	/** `required`, `recommended`, `optional`, or `hidden`. */
 	fit?: string;
 	/** Institution capability requirements not met yet. */
 	unavailable_reason?: string | null;
@@ -384,7 +384,7 @@ export interface ApiRequestOptions {
 	refresh?: boolean;
 	/** `false` = the server sends a raw error body; the client wraps it into `EdutrenApiError`. */
 	unwrap?: boolean;
-	/** `true` = kembalikan `Response` mentah (mis. pengalihan 302 atau unduhan berkas). */
+	/** `true` = return the raw `Response` (e.g. a 302 redirect or a file download). */
 	raw?: boolean;
 }
 
@@ -640,7 +640,7 @@ export class EdutrenClient {
 		return { status, data: (body.data !== undefined ? body.data : body) as T };
 	}
 
-	// --- Penomoran dokumen (K-51/K-53) ---
+	// --- Document numbering (K-51/K-53) ---
 	listNumberFormats() {
 		return this.request<NumberFormat[]>("/number-formats");
 	}
@@ -677,7 +677,7 @@ export class EdutrenClient {
 		});
 	}
 
-	// --- Notifikasi & persetujuan (header, lonceng, kotak) ---
+	// --- Notifications & approvals (header, bell, inbox) ---
 	listNotifications() {
 		return this.request<NotificationDto[]>("/notifications");
 	}
@@ -710,7 +710,7 @@ export class EdutrenClient {
 		return this.request<Record<string, unknown>[]>("/approvals");
 	}
 
-	// --- Beranda, pengumuman, dasbor ---
+	// --- Home, announcements, dashboard ---
 	dashboard() {
 		return this.request<Record<string, unknown>>("/dashboard");
 	}
@@ -736,14 +736,14 @@ export class EdutrenClient {
 		return this.request<Record<string, unknown>[]>("/mobile/ota-channels");
 	}
 
-	// --- Berkas pribadi orang (NIK) ---
+	// --- Personal files of a person (NIK) ---
 	personDocuments(personId: string) {
 		return this.request<PersonDocumentDto[]>(
 			`/persons/${encodeURIComponent(personId)}/documents`,
 		);
 	}
 
-	/** F1.06: unggah berkas privat (KTP, KK, ijazah, nota, lampiran). */
+	/** F1.06: upload a private file (KTP, KK, diploma, receipt, attachment). */
 	uploadPrivateFile(payload: {
 		purpose:
 			| "PERSON_DOCUMENT"
@@ -831,7 +831,7 @@ export class EdutrenClient {
 		);
 	}
 
-	// --- Roles kustom & kebijakan persetujuan ---
+	// --- Custom roles & approval policies ---
 	listCustomRoles() {
 		return this.request<CustomRoleDto[]>("/roles/custom");
 	}
@@ -1246,7 +1246,7 @@ export class EdutrenClient {
 		return this.request<ModuleUi[]>("/apps/ui");
 	}
 
-	// Kanal bayar mengikuti modul penyedia `payments.gateway`.
+	// Payment channels follow the module that provides `payments.gateway`.
 	getPaymentChannels() {
 		return this.request<{ channels: string[]; unavailable: string[] }>(
 			"/invoicing/payment-channels",
@@ -1288,7 +1288,7 @@ export class EdutrenClient {
 		});
 	}
 
-	// Grup modul (pasang/copot bersama).
+	// Module groups (installed/uninstalled together).
 	listModuleGroups() {
 		return this.request<ModuleGroup[]>("/apps/groups");
 	}
@@ -1305,7 +1305,7 @@ export class EdutrenClient {
 		});
 	}
 
-	// Taksonomi jenis lembaga + kapabilitas operasional.
+	// Institution type taxonomy + operational capabilities.
 	listInstitutionTypes() {
 		return this.request<InstitutionTypeDto[]>("/institution-types");
 	}
@@ -1486,7 +1486,7 @@ export interface SystemStatus {
 	maintenance_banner: string | null;
 }
 
-/** Status MFA akun yang sedang masuk (`GET /auth/mfa/status`). */
+/** MFA status of the signed-in account (`GET /auth/mfa/status`). */
 export interface MfaStatus {
 	enabled: boolean;
 	required_by_policy: boolean;
@@ -1517,7 +1517,7 @@ export interface SettingKeySpec {
 	hint: string;
 }
 
-/** Format penomoran tersimpan (`core_number_formats`, K-51/K-53). */
+/** Saved numbering format (`core_number_formats`, K-51/K-53). */
 export interface NumberFormat {
 	id: string;
 	subject: string;

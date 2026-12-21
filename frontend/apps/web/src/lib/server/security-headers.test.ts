@@ -1,4 +1,4 @@
-// F1.05: header keamanan web.
+// F1.05: web security headers.
 import { describe, expect, test } from "bun:test";
 
 import { applySecurityHeaders } from "./security-headers";

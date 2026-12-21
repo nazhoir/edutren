@@ -477,7 +477,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     }
 
-    // 6. Approval Policy (2 langkah untuk layar students/mod_students)
+    // 6. Approval Policy (2 steps for the students/mod_students screen)
     sqlx::query(
         "INSERT INTO m_approvals.mod_approval_policies (id, scope_type, scope_id, feature_key, actions, approver_roles, is_active)
          VALUES ($1, 'INSTITUTION', $2, 'students/mod_students', ARRAY['create','edit','delete'], ARRAY['PRINCIPAL','FOUNDATION_ADMIN'], TRUE)

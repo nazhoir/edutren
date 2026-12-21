@@ -1,5 +1,5 @@
-//! ACT-13: jabatan (`hr_positions`), penugasan jabatan (`hr_position_assignments`),
-//! dan mutasi/rangkap tugas GTK (`hr_transfers`).
+//! ACT-13: positions (`hr_positions`), position assignments (`hr_position_assignments`),
+//! and GTK transfers/additional duties (`hr_transfers`).
 
 use axum::{
     Json, Router,

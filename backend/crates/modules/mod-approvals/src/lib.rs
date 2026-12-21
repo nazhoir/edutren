@@ -928,7 +928,7 @@ pub async fn decide_request(
         .await?;
     }
 
-    // Pemohon menerima notifikasi setiap keputusan tahap.
+    // The requester is notified of every stage decision.
     let mut vars = serde_json::Map::new();
     vars.insert(
         "stage".into(),

@@ -102,7 +102,7 @@ function islamic(value: unknown, opts: Intl.DateTimeFormatOptions): string {
 	}
 }
 
-/** Tanggal Hijriah lengkap, mis. "2 Rajab 1448 H" (untuk pondok/diniyah). */
+/** Full Hijri date, e.g. "2 Rajab 1448 H" (for pondok/diniyah). */
 export function hijriDateId(
 	value: unknown,
 	style: "short" | "long" = "long",
@@ -110,12 +110,12 @@ export function hijriDateId(
 	return islamic(value, { day: "numeric", month: style, year: "numeric" });
 }
 
-/** Angka Hijriah ringkas untuk sel kalender: "2 Raj." */
+/** Short Hijri number for calendar cells: "2 Raj." */
 export function hijriDayId(value: unknown): string {
 	return islamic(value, { day: "numeric", month: "short" });
 }
 
-/** Bulan & tahun Hijriah untuk judul kalender: "Rajab 1448 H". */
+/** Hijri month & year for calendar titles: "Rajab 1448 H". */
 export function hijriMonthId(value: unknown): string {
 	return islamic(value, { month: "long", year: "numeric" });
 }
@@ -140,12 +140,12 @@ export function dateTimeId(value: unknown): string {
 	return `${dateId(date)}, ${timeId(date)}`;
 }
 
-/** Tanggal panjang tanpa hari: "18 Desember 2026" (berita, pengumuman, situs). */
+/** Long date without the weekday: "18 Desember 2026" (news, announcements, sites). */
 export function dateLongId(value: unknown): string {
 	return dateId(value, "long");
 }
 
-/** Tanggal panjang + jam WIB singkat: "18 Desember 2026, 14.05". */
+/** Long date + short WIB time: "18 Desember 2026, 14.05". */
 export function dateTimeShortId(value: unknown): string {
 	const date = toDate(value);
 	if (!date) return "—";
@@ -165,7 +165,7 @@ export function autoDateId(value: unknown): string {
 	return `${dateId(date, "long")}, ${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-/** "3 hari lalu", "dalam 2 jam" relatif terhadap waktu sekarang. */
+/** "3 hari lalu", "dalam 2 jam" relative to the current time. */
 export function relative(value: unknown, now: Date = new Date()): string {
 	const date = toDate(value);
 	if (!date) return "—";

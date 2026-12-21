@@ -326,7 +326,7 @@ pub async fn deduct_stock_tx(
     Ok(())
 }
 
-/// Harga master barang hanya diubah pengelola stok/keuangan.
+/// Master item prices are only changed by stock/finance managers.
 pub async fn set_price(
     State(state): State<AppState>,
     auth: AuthContext,

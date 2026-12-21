@@ -44,7 +44,7 @@ pub fn normalize_kind(raw: Option<&str>) -> Option<String> {
         .filter(|k| !k.is_empty())
 }
 
-/// Render pola nomor bertoken tanpa menaikkan urutan.
+/// Render a tokenized number pattern without advancing the sequence.
 pub fn render_pattern_at(
     pattern: &str,
     seq: i64,
@@ -54,7 +54,7 @@ pub fn render_pattern_at(
 ) -> String {
     let year = now.year();
     let yy = format!("{:02}", year % 100);
-    let hijri = year - 578; // perkiraan tahun Hijriah untuk penomoran cepat
+    let hijri = year - 578; // approximate Hijri year for quick numbering
     let month_roman = ROMAN[(now.month() as usize).saturating_sub(1).min(11)];
 
     let out = pattern
@@ -76,7 +76,7 @@ pub fn render_pattern_at(
     )
 }
 
-/// Ganti `{SEQ:n}` dan `{SEQn}`; token tak dikenal dibiarkan apa adanya.
+/// Replace `{SEQ:n}` and `{SEQn}`; unknown tokens are left as they are.
 fn replace_seq_tokens(input: &str, seq: i64, padding: usize) -> String {
     let mut out = String::with_capacity(input.len());
     let mut cursor = 0;

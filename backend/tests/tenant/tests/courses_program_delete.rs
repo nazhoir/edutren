@@ -189,7 +189,7 @@ async fn program_dengan_batch_ditolak_dan_program_kosong_terhapus() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert!(body.contains("COURSE_PROGRAM_HAS_BATCHES"), "{body}");
 
-    // Program A masih ada setelah penolakan.
+    // Program A still exists after the rejection.
     let program_a_id = Uuid::parse_str(&program_a).expect("uuid program");
     let remaining: i64 = tenant::scope(bypass(), async {
         sqlx::query_scalar("SELECT count(*) FROM m_courses.crs_programs WHERE id = $1")
@@ -201,7 +201,7 @@ async fn program_dengan_batch_ditolak_dan_program_kosong_terhapus() {
     .await;
     assert_eq!(remaining, 1);
 
-    // Program B: tanpa batch -> terhapus.
+    // Program B: no batches -> deleted.
     let (status, body) = send(
         &router,
         &token,

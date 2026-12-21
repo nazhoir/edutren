@@ -76,7 +76,7 @@ pub fn parse_services(raw: &str) -> anyhow::Result<Vec<&'static str>> {
     Ok(services)
 }
 
-/// Titik masuk bin `edutren-module-unit`: baca layanan dari environment.
+/// Entry point of the `edutren-module-unit` bin: reads the service from the environment.
 pub fn run_from_env() {
     let raw = std::env::var("EDUTREN_MODULE_SERVICES").unwrap_or_default();
     match parse_services(&raw) {

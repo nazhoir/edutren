@@ -8,7 +8,7 @@ yang dibangkitkan dari `tools/analysis/out/module_facts.json` (lihat module_fact
 Pemakaian (dari akar repo):
   python tools/analysis/module_facts.py              # refresh the facts from code
   python tools/analysis/gen_module_specs.py          # segarkan Lampiran A + indeks README
-  python tools/analysis/gen_module_specs.py --check  # gerbang CI: dokumen lengkap & sinkron
+  python tools/analysis/gen_module_specs.py --check  # CI gate: documents complete & in sync
   python tools/analysis/gen_module_specs.py --brief invoicing   # fact summary for writers
 
 Pemeriksaan `--check`:

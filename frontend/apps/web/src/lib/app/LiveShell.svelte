@@ -20,7 +20,7 @@ import { homeFor, nextAllowedFor } from "./routes";
 
 interface Props {
 	areaLabel?: string;
-	/** Beranda area (tautan judul di sidebar). */
+	/** Area home (the title link in the sidebar). */
 	home?: string;
 	customNav?: NavSection[];
 	profileHref?: string;
@@ -167,18 +167,18 @@ async function loadWorkspaceCapabilities() {
 	try {
 		hasNumbering = (await session.client.listNumberFormats()).length > 0;
 	} catch {
-		// biarkan tampil
+		// leave it visible
 	}
 	try {
 		hasSharing = (await session.client.sharingDatasets()).length > 0;
 	} catch {
-		// biarkan tampil
+		// leave it visible
 	}
 	try {
 		hasMobileBranding =
 			(await session.client.mobileFeaturePolicies()).length > 0;
 	} catch {
-		// biarkan tampil
+		// leave it visible
 	}
 }
 
@@ -199,7 +199,7 @@ onMount(() => {
 	void loadCounts();
 });
 
-// Konteks Host berubah saat segmen path pertama berubah (domain bersama `/keuangan/...`).
+// The Host context changes when the first path segment changes (shared domain `/keuangan/...`).
 const hostKey = $derived(`${page.url.host}|${path.split("/")[1] ?? ""}`);
 $effect(() => {
 	void hostKey;

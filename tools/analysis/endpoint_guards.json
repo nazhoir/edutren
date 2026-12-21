@@ -15,7 +15,39 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /id_cards/assets/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /id_cards/templates/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /letters/assets/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /letters/letterheads/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /letters/signer-profiles/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /letters/templates/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /letters/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /students/{id}/guardians": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /website/pages/{id}/blocks/{block_id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -59,6 +91,18 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /letters/letterheads/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /letters/signer-profiles/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /letters/templates/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /letters/{id}": {
     "role": "ROLE",
     "audit": true
@@ -76,6 +120,10 @@
     "audit": true
   },
   "PATCH /wallet/{id}/limit": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /website/pages/{id}/blocks/{block_id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -627,7 +675,31 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /id_cards/assets": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /id_cards/bulk-issue": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /id_cards/expire-overdue": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /id_cards/import-uids": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /id_cards/sheet-pdf": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /id_cards/templates": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /id_cards/templates/{id}/duplicate": {
     "role": "ROLE",
     "audit": true
   },
@@ -751,6 +823,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /letters/assets": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/bulk-generate": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/dispositions": {
     "role": "ROLE",
     "audit": true
@@ -759,7 +839,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /letters/letterheads": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/requests": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/signer-profiles": {
     "role": "ROLE",
     "audit": true
   },
@@ -767,7 +855,27 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /letters/templates/{id}/duplicate": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/{id}/duplicate": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/{id}/revise": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/{id}/revisions/{rev_id}/restore": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/{id}/sign": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -943,6 +1051,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /public/sign/verify/token/{token}/check-file": {
+    "role": "-",
+    "audit": true
+  },
   "POST /qa/accreditations": {
     "role": "ROLE",
     "audit": true
@@ -1019,7 +1131,19 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /sign/upload-pdf": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /sign/{id}/revoke": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /sign/{id}/sign": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /sign/{id}/signers": {
     "role": "ROLE",
     "audit": true
   },
@@ -1156,6 +1280,10 @@
     "audit": true
   },
   "POST /website/pages/{id}/blocks": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /website/pages/{id}/blocks/reorder": {
     "role": "ROLE",
     "audit": true
   },

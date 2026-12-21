@@ -1,11 +1,11 @@
-//! F2.11: lembaga mandiri bergabung ke Yayasan lewat impor arsip (K-67, BR-IDN-01).
+//! F2.11: a standalone institution joins a Foundation through an archive import (K-67, BR-IDN-01).
 //!
-//! Kebalikan F2.03–F2.04: arsip lembaga mandiri yang ditandatangani (`edutren-org-archive/1`)
-//! diimpor ke instalasi Yayasan. Lembaga menjadi `MANAGED` di bawah yayasan ini dan ID-nya
-//! dipertahankan. Orang yang NIK-nya sudah ada di yayasan dipadankan ke profil induk, tidak
-//! diduplikasi. Konflik dihitung dulu (pratinjau); bila masih ada konflik, impor dibatalkan
-//! utuh tanpa mengubah data. Operator dapat menyelesaikan konflik kode atau nama lembaga
-//! dengan nilai baru; modul yang tidak ada di katalog tidak dapat diselesaikan dari sini.
+//! The reverse of F2.03–F2.04: a signed standalone institution archive (`edutren-org-archive/1`)
+//! is imported into a Foundation installation. The institution becomes `MANAGED` under this foundation and its ID
+//! is kept. People whose NIK already exists in the foundation are matched to the parent profile, not
+//! duplicated. Conflicts are computed first (preview); when conflicts remain, the import is cancelled
+//! as a whole without changing data. The operator can resolve institution code or name conflicts
+//! with new values; modules missing from the catalog cannot be resolved from here.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,10 +21,10 @@ use crate::module_catalog;
 use crate::org_archive::{CORE_SECTIONS, Section, verify_archive, write_private_blobs};
 use crate::state::AppState;
 
-/// Kolom yang menunjuk yayasan asal: diganti dengan yayasan tujuan.
+/// Columns that point to the original foundation: replaced with the target foundation.
 const FOUNDATION_COLUMNS: &[&str] = &["foundation_id", "owner_foundation_id"];
 
-/// Kolom yang menunjuk lembaga induk atau akun pengguna asal: dikosongkan.
+/// Columns that point to the original parent institution or user account: cleared.
 const CLEARED_COLUMNS: &[&str] = &[
     "parent_institution_id",
     "installed_by_user_id",
@@ -34,7 +34,7 @@ const CLEARED_COLUMNS: &[&str] = &[
     "actor_user_id",
 ];
 
-/// Nilai pengganti dari operator untuk menyelesaikan konflik kode atau nama lembaga.
+/// Replacement values from the operator to resolve institution code or name conflicts.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct JoinOverrides {
     pub code: Option<String>,
@@ -52,9 +52,9 @@ pub struct JoinPreview {
     pub institution_id: Uuid,
     pub code: String,
     pub name: String,
-    /// Jumlah baris per bagian arsip, sebelum pemadanan.
+    /// Row count per archive section, before matching.
     pub sections: Vec<(String, usize)>,
-    /// Orang yang dipadankan ke profil yayasan karena NIK sama (tidak diduplikasi).
+    /// People matched to the foundation profile because of the same NIK (not duplicated).
     pub persons_matched: usize,
     pub conflicts: Vec<JoinConflict>,
 }
@@ -63,18 +63,18 @@ pub struct JoinPreview {
 pub struct JoinReport {
     pub institution_id: Uuid,
     pub foundation_id: Uuid,
-    /// (bagian, baris yang benar-benar disisipkan)
+    /// (section, rows actually inserted)
     pub sections: Vec<(String, u64)>,
     pub persons_matched: usize,
     pub private_files_written: usize,
 }
 
-/// Rencana impor yang sudah diperiksa terhadap keadaan yayasan tujuan.
+/// Import plan already checked against the state of the target foundation.
 struct JoinPlan {
     institution_id: Uuid,
     code: String,
     name: String,
-    /// ID orang di arsip → ID profil yayasan (NIK sama).
+    /// Person ID in the archive → foundation profile ID (same NIK).
     person_map: HashMap<Uuid, Uuid>,
     conflicts: Vec<JoinConflict>,
     counts: Vec<(String, usize)>,
@@ -92,7 +92,7 @@ fn rows_of<'a>(sections: &'a [Section], name: &str) -> &'a [Value] {
         .unwrap_or(&[])
 }
 
-/// Jumlah baris satu bagian: baris inti/blob, atau jumlah baris di seluruh tabel modul.
+/// Row count of one section: core/blob rows, or the row count across all module tables.
 fn section_count(section: &Section) -> usize {
     if section.name.starts_with("module:") {
         section
@@ -151,7 +151,7 @@ async fn plan(
     }
 
     let mut conflicts = Vec::new();
-    // Kode lembaga unik global (`core_institutions.code UNIQUE`), termasuk yang dihapus.
+    // Institution codes are globally unique (`core_institutions.code UNIQUE`), including deleted ones.
     let code_taken: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM core_institutions WHERE code = $1)")
             .bind(&code)
@@ -163,7 +163,7 @@ async fn plan(
             detail: format!("kode lembaga '{code}' sudah dipakai"),
         });
     }
-    // Nama lembaga unik dalam satu yayasan.
+    // Institution names are unique within one foundation.
     let name_taken: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM core_institutions
          WHERE foundation_id = $1 AND name = $2 AND deleted_at IS NULL)",
@@ -190,7 +190,7 @@ async fn plan(
         });
     }
 
-    // Modul arsip harus tersedia di katalog instalasi ini.
+    // Archive modules must be available in this installation's catalog.
     let known: HashSet<&str> = module_catalog::builtin()
         .iter()
         .map(|manifest| manifest.id.as_str())
@@ -206,7 +206,7 @@ async fn plan(
         }
     }
 
-    // Orang: NIK yang sudah ada di yayasan dipadankan; sisanya memakai ID arsip.
+    // People: NIKs already in the foundation are matched; the rest keep their archive IDs.
     let target: Vec<(Uuid, String)> = sqlx::query(
         "SELECT id, nik FROM core_persons WHERE owner_foundation_id = $1 AND deleted_at IS NULL",
     )
@@ -263,7 +263,7 @@ async fn plan(
     })
 }
 
-/// Pratinjau: memeriksa arsip terhadap yayasan tujuan tanpa menulis apa pun.
+/// Preview: checks the archive against the target foundation without writing anything.
 pub async fn preview(
     state: &AppState,
     foundation: Uuid,
@@ -283,7 +283,7 @@ pub async fn preview(
     })
 }
 
-/// Menulis ulang satu baris arsip agar cocok dengan yayasan tujuan.
+/// Rewrites one archive row so it fits the target foundation.
 fn rewrite_row(row: &Value, foundation: Uuid, plan: &JoinPlan, table: &str) -> Value {
     let mut row = row.clone();
     let Some(object) = row.as_object_mut() else {
@@ -300,7 +300,7 @@ fn rewrite_row(row: &Value, foundation: Uuid, plan: &JoinPlan, table: &str) -> V
             object.insert((*column).to_string(), Value::Null);
         }
     }
-    // Referensi ke orang yang dipadankan diarahkan ke profil yayasan.
+    // References to matched people are pointed to the foundation profile.
     for (column, value) in object.iter_mut() {
         if !column.ends_with("person_id") {
             continue;
@@ -347,8 +347,8 @@ async fn insert_rows(
     Ok(result.rows_affected())
 }
 
-/// Impor arsip lembaga mandiri ke yayasan `foundation`. Konflik yang masih ada membatalkan
-/// seluruh impor sebelum tulisan pertama. Semua tulisan basis data dalam satu transaksi.
+/// Import a standalone institution archive into foundation `foundation`. Remaining conflicts cancel
+/// the whole import before the first write. All database writes are in one transaction.
 pub async fn join_archive(
     state: &AppState,
     foundation: Uuid,
@@ -392,7 +392,7 @@ pub async fn join_archive(
                     "tabel inti tidak dikenal",
                 ));
             }
-            // Orang yang sudah dipadankan tidak disisipkan ulang.
+            // People already matched are not inserted again.
             let rows: Vec<Value> = section
                 .rows
                 .iter()
@@ -452,7 +452,7 @@ pub async fn join_archive(
     })
 }
 
-/// Hanya admin yayasan pada konteks yayasannya yang boleh menggabungkan lembaga.
+/// Only foundation admins in their foundation context may merge institutions.
 fn foundation_admin(auth: &AuthContext) -> Result<Uuid, AppError> {
     let Some(foundation) = auth.foundation_id else {
         return Err(AppError::forbidden(
@@ -493,7 +493,7 @@ pub struct JoinBody {
     pub overrides: JoinOverrides,
 }
 
-/// `POST /api/v1/org-archive/join/preview`: pratinjau konflik, tanpa menulis data.
+/// `POST /api/v1/org-archive/join/preview`: conflict preview, without writing data.
 pub async fn join_preview_handler(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -505,7 +505,7 @@ pub async fn join_preview_handler(
     Ok(Json(ApiResponse::new(preview)))
 }
 
-/// `POST /api/v1/org-archive/join`: impor arsip lembaga mandiri ke yayasan ini.
+/// `POST /api/v1/org-archive/join`: import a standalone institution archive into this foundation.
 pub async fn join_handler(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -525,7 +525,7 @@ pub async fn join_handler(
     Ok(Json(ApiResponse::new(report)))
 }
 
-/// Audit penggabungan: ringkasan saja (jumlah bagian dan orang yang dipadankan), tanpa isi.
+/// Merge audit: summary only (section count and matched people), without content.
 async fn record_join(
     state: &AppState,
     actor: Uuid,

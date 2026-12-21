@@ -1,9 +1,9 @@
-//! E-Vote: pemilihan elektronik anonim (DPT, surat suara, hasil tersegel).
+//! E-Vote: anonymous electronic elections (voter list, ballots, sealed results).
 //!
-//! Dulu bagian dari Kesiswaan (`mod-student-affairs`); modul ini memisahkan
-//! pemilihan ke skema `m_evote` sendiri. Aturan tetap BR-VOTE-01:
-//! pemilih adalah pemilik token konteks siswa, satu suara per pemilih, dan
-//! kotak suara tidak menyimpan identitas pemilih.
+//! Formerly part of Student Affairs (`mod-student-affairs`); this module separates
+//! elections into their own `m_evote` schema. The rules are still BR-VOTE-01:
+//! the voter is the owner of a student-context token, one vote per voter, and the
+//! ballot box does not store voter identities.
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -32,7 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/elections/{id}/results", get(results))
 }
 
-/// Rute pemilih (konteks siswa). Identitas pemilih selalu dari token.
+/// Voter routes (student context). The voter identity always comes from the token.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/elections", get(portal_elections))
@@ -280,7 +280,7 @@ pub async fn add_voter(
     )))
 }
 
-/// `student_id` tidak diterima: pemilih selalu pemilik token.
+/// `student_id` is not accepted: the voter is always the token owner.
 #[derive(Debug, Deserialize)]
 pub struct CastBallotRequest {
     pub candidate_ref: String,
@@ -297,7 +297,7 @@ fn require_student_context(auth: &AuthContext) -> Result<(), AppError> {
     ))
 }
 
-/// Pemilihan yang memuat pemanggil di DPT, beserta status sudah memilih.
+/// Elections that list the caller in the voter list, with whether they have voted.
 #[derive(Debug, Serialize, FromRow)]
 pub struct PortalElectionRow {
     pub id: Uuid,
@@ -382,7 +382,7 @@ pub async fn cast_ballot(
             "Pemilihan belum dibuka atau sudah ditutup.",
         ));
     }
-    // Penanda hak pilih di-update lebih dulu; kotak suara tetap anonim (BR-VOTE-01).
+    // The voting-right marker is updated first; the ballot box stays anonymous (BR-VOTE-01).
     let marked = sqlx::query(
         "UPDATE m_evote.saf_evote_voter_roll SET has_voted = TRUE
          WHERE election_id = $1 AND student_id = $2 AND has_voted = FALSE",
@@ -398,8 +398,8 @@ pub async fn cast_ballot(
             "Siswa tidak terdaftar sebagai pemilih atau sudah memilih.",
         ));
     }
-    // UUIDv4 (bukan v7) dan `cast_at` presisi hari: id surat suara tidak membawa
-    // waktu yang dapat dikorelasikan dengan urutan penanda DPT.
+    // UUIDv4 (not v7) and day-precision `cast_at`: ballot ids carry no
+    // time that could be correlated with the order of voter list markers.
     let id = Uuid::new_v4();
     sqlx::query(
         r#"

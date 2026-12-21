@@ -1,6 +1,6 @@
-//! Portal pegawai (K-66 Tahap 6): pegawai membaca profilnya sendiri dan
-//! memperbarui kontak. Perubahan apa pun ditandai `NEEDS_REVIEW` agar staf SDM
-//! memverifikasi; portal tidak dapat mengubah klasifikasi, status, atau SK.
+//! Employee portal (K-66 Stage 6): employees read their own profile and
+//! update their contact. Any change is marked `NEEDS_REVIEW` so HR staff
+//! verify it; the portal cannot change classification, status, or SKs.
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, portal_self, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
@@ -8,12 +8,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
 
-/// Rute di bawah `/portal/employees` (audiens portal).
+/// Routes under `/portal/employees` (portal audience).
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/me", get(me).patch(update_me))
 }
 
-/// `GET /portal/employees/me`: profil, penugasan aktif, dan SK terbit milik sendiri.
+/// `GET /portal/employees/me`: own profile, active assignments, and issued SKs.
 pub async fn me(
     State(state): State<AppState>,
     auth: AuthContext,

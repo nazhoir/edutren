@@ -1,7 +1,7 @@
-//! CBT dinilai server, E-Vote terikat identitas, dan
-//! kerahasiaan kasus BK (K-19) diuji lewat handler sungguhan.
+//! Server-graded CBT, identity-bound E-Vote, and
+//! BK case confidentiality (K-19) tested through the real handlers.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -142,7 +142,7 @@ struct World {
     group: Uuid,
 }
 
-/// Dua siswa satu rombel induk; wali hanya terikat ke siswa A; wali kelas pegawai.
+/// Two students in one home class; the guardian is only linked to student A; the homeroom teacher is an employee.
 async fn world(pool: &PgPool) -> World {
     tenant::scope(bypass(), async {
         let scope = Uuid::now_v7();
@@ -222,8 +222,8 @@ async fn world(pool: &PgPool) -> World {
     .await
 }
 
-/// Kunci jawaban tidak sampai ke siswa, skor dari klien diabaikan, dan
-/// siswa tidak dapat bertindak atas percobaan siswa lain.
+/// The answer key never reaches the student, client scores are ignored, and
+/// a student cannot act on another student's attempt.
 #[tokio::test]
 async fn cbt_dinilai_server_dan_terikat_identitas() {
     let Some((state, pool)) = setup().await else {
@@ -287,7 +287,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     );
     let t = tenant_for(w.scope);
 
-    // Endpoint penyusun (dengan answer_key) menolak token siswa.
+    // The author endpoint (with answer_key) rejects a student token.
     let staff_list = tenant::scope(
         t,
         mod_cbt::list_questions(
@@ -304,7 +304,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
         err_code(&staff_list)
     );
 
-    // Siswa A mulai; identitas dari token.
+    // Student A starts; identity from the token.
     let started = tenant::scope(
         t,
         mod_cbt::start_attempt(State(state.clone()), student_a.clone(), Path(session)),
@@ -333,7 +333,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
         "{body}"
     );
 
-    // Siswa B (belum mulai) tidak boleh mengirim/menandai percobaan A.
+    // Student B (not started) may not submit/mark A's attempt.
     let foreign_submit = tenant::scope(
         t,
         mod_cbt::submit_attempt(
@@ -360,7 +360,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     )
     .await;
     assert!(err_code(&foreign_event).contains("CBT_ATTEMPT_NOT_FOUND"));
-    // Siswa B tidak melihat soal tanpa percobaan miliknya sendiri.
+    // Student B does not see questions without an attempt of their own.
     let b_questions = tenant::scope(
         t,
         mod_cbt::participant_questions(
@@ -373,7 +373,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     .await;
     assert!(err_code(&b_questions).contains("CBT_ATTEMPT_NOT_OPEN"));
 
-    // Skor 100 dari klien diabaikan: satu benar, satu salah = 50.
+    // A score of 100 from the client is ignored: one right, one wrong = 50.
     let submitted = tenant::scope(
         t,
         mod_cbt::submit_attempt(
@@ -420,7 +420,7 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     assert!(err_code(&again).contains("CBT_ATTEMPT_NOT_OPEN"));
 }
 
-/// Siswa A tidak dapat memilih atas nama B; hasil tersegel saat OPEN.
+/// Student A cannot vote on B's behalf; results are sealed while OPEN.
 #[tokio::test]
 async fn evote_terikat_token_dan_hasil_tersegel() {
     let Some((state, pool)) = setup().await else {
@@ -467,7 +467,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
         err_code(&sealed)
     );
 
-    // Konteks staf tidak dapat memberi suara.
+    // A staff context cannot vote.
     let staff_vote = tenant::scope(
         t,
         mod_evote::cast_ballot(
@@ -480,7 +480,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     .await;
     assert!(err_code(&staff_vote).contains("STUDENT_CONTEXT_REQUIRED"));
 
-    // A menyebut student_id B di body: tetap tercatat sebagai A.
+    // A names B's student_id in the body: still recorded as A.
     let _ = tenant::scope(
         t,
         mod_evote::cast_ballot(
@@ -520,7 +520,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     .await;
     assert!(err_code(&twice).contains("EVT_ALREADY_VOTED"));
 
-    // Surat suara tidak membawa waktu presisi: UUIDv4 dan cast_at tengah malam.
+    // Ballots carry no precise time: UUIDv4 and cast_at at midnight.
     let (ballot_id, midnight): (Uuid, bool) = tenant::scope(
         t,
         sqlx::query_as(
@@ -552,8 +552,8 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
     assert_eq!(opened.0.data[0].votes, 1);
 }
 
-/// K-19: guru mapel ditolak, konselor hanya kasusnya, wali hanya catatan
-/// yang dibagikan untuk anaknya, wali kelas hanya status, dan baca tercatat audit.
+/// K-19: subject teachers are rejected, counselors only see their cases, guardians only the notes
+/// shared for their child, homeroom teachers only the status, and reads are audited.
 #[tokio::test]
 async fn kasus_bk_hanya_untuk_yang_berhak() {
     let Some((state, pool)) = setup().await else {
@@ -607,7 +607,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
         cases.push(created.0.data.id);
     }
 
-    // Guru mapel ditolak.
+    // Subject teacher rejected.
     let denied = tenant::scope(
         t,
         mod_counseling::list_cases(
@@ -623,7 +623,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
         err_code(&denied)
     );
 
-    // Konselor lain tidak melihat kasus yang bukan miliknya.
+    // Another counselor does not see cases that are not theirs.
     let other = tenant::scope(
         t,
         mod_counseling::list_cases(
@@ -641,7 +641,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     )
     .await;
     assert!(err_code(&other_detail).contains("BK_CASE_NOT_FOUND"));
-    // Konselor B tidak dapat memberi dirinya akses.
+    // Counselor B cannot grant themselves access.
     let self_grant = tenant::scope(
         t,
         mod_counseling::grant_case_access(
@@ -673,7 +673,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     .expect("detail setelah akses");
     assert_eq!(granted.0.data.id, cases[0]);
 
-    // Koordinator melihat semua kasus.
+    // The coordinator sees all cases.
     let all = tenant::scope(
         t,
         mod_counseling::list_cases(
@@ -686,7 +686,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     .expect("daftar koordinator");
     assert_eq!(all.0.data.len(), 3);
 
-    // Wali: hanya kasus yang dibagikan untuk anaknya (A), bukan milik B.
+    // Guardian: only cases shared for their child (A), not B's.
     let shared = tenant::scope(
         t,
         mod_counseling::portal_cases(
@@ -700,7 +700,7 @@ async fn kasus_bk_hanya_untuk_yang_berhak() {
     let ids: Vec<Uuid> = shared.0.data.iter().map(|c| c.id).collect();
     assert_eq!(ids, vec![cases[0]]);
 
-    // Wali kelas: status rujukan siswa rombelnya tanpa ringkasan.
+    // Homeroom teacher: referral status of their class's students without summaries.
     let homeroom = tenant::scope(
         t,
         mod_counseling::homeroom_cases(

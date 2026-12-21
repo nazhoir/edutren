@@ -1,11 +1,11 @@
-//! Aturan pembuatan ruang kerja tingkat instalasi:
-//! - Lembaga mandiri hanya satu, dan tidak bisa dicampur dengan Yayasan.
-//! - Yayasan hanya satu, dan tidak bisa dicampur dengan lembaga mandiri.
-//! - Lembaga di bawah Yayasan tidak dibatasi.
+//! Installation-level workspace creation rules:
+//! - Only one standalone institution, and it cannot be mixed with a Foundation.
+//! - Only one Foundation, and it cannot be mixed with a standalone institution.
+//! - Institutions under a Foundation are unlimited.
 //!
-//! Uji mengubah tabel tingkat instalasi, jadi hanya berjalan pada database kosong
-//! (DATABASE_URL sebaiknya database sementara). Bila sudah ada ruang kerja, uji
-//! dilewati dengan pesan jelas, bukan diam-diam dianggap lulus.
+//! The test changes installation-level tables, so it only runs on an empty database
+//! (DATABASE_URL should be a temporary database). When workspaces already exist, the test
+//! is skipped with a clear message, not silently counted as passed.
 
 mod common;
 
@@ -55,8 +55,8 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((state, pool))
 }
 
-/// Pembuatan ruang kerja menautkan membership ke pengguna, jadi pengguna uji harus
-/// ada lebih dulu (FK `core_context_memberships.user_id`).
+/// Workspace creation links the membership to a user, so the test user must
+/// exist first (FK `core_context_memberships.user_id`).
 async fn seed_user(pool: &PgPool) -> Uuid {
     let user = Uuid::now_v7();
     sqlx::query(
@@ -121,11 +121,11 @@ async fn aturan_bentuk_instalasi_saling_mengunci() {
         }
     };
 
-    // Awal: boleh Yayasan atau Lembaga mandiri.
+    // Start: either a Foundation or a standalone institution is allowed.
     let o = opts(None).await;
     assert!(o.can_create_foundation && o.can_create_standalone_institution);
 
-    // Setup dengan Lembaga mandiri: tidak boleh ada Yayasan lagi (aturan 1).
+    // Set up with a standalone institution: no Foundation allowed anymore (rule 1).
     let _ = create_institution(
         State(state.clone()),
         auth(user, None),
@@ -144,7 +144,7 @@ async fn aturan_bentuk_instalasi_saling_mengunci() {
     let o = opts(None).await;
     assert!(!o.can_create_foundation && !o.can_create_standalone_institution);
 
-    // Lembaga mandiri kedua ditolak (aturan 3).
+    // A second standalone institution is rejected (rule 3).
     let err = create_institution(
         State(state.clone()),
         auth(user, None),
@@ -183,7 +183,7 @@ async fn yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas() {
     .expect("yayasan pertama");
     let yayasan = foundation.data.id;
 
-    // Yayasan kedua ditolak (aturan 2).
+    // A second Foundation is rejected (rule 2).
     let err = create_foundation(
         State(state.clone()),
         auth(user, None),
@@ -196,7 +196,7 @@ async fn yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas() {
         "{err:?}"
     );
 
-    // Lembaga mandiri ditolak ketika instalasi sudah Yayasan (aturan 1 kebalikannya).
+    // A standalone institution is rejected when the installation is already a Foundation (rule 1 reversed).
     let err = create_institution(
         State(state.clone()),
         auth(user, None),
@@ -206,7 +206,7 @@ async fn yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas() {
     .unwrap_err();
     assert!(code_of(&err).contains("STANDALONE_NOT_ALLOWED"), "{err:?}");
 
-    // Lembaga di bawah Yayasan tanpa batas (aturan 4).
+    // Institutions under a Foundation are unlimited (rule 4).
     for i in 0..3 {
         let _ = create_institution(
             State(state.clone()),
@@ -225,8 +225,8 @@ async fn yayasan_satu_dan_lembaga_di_bawahnya_tanpa_batas() {
     assert!(!o.can_create_foundation && !o.can_create_standalone_institution);
 }
 
-/// K-56: lembaga baru mewarisi modul Yayasan, tetapi hanya yang berlaku untuk
-/// kategori/jenis/kapabilitas lembaga itu sendiri.
+/// K-56: a new institution inherits the Foundation's modules, but only the ones that apply to
+/// the institution's own category/type/capabilities.
 #[tokio::test]
 async fn lembaga_baru_mewarisi_modul_yayasan_sesuai_jenis() {
     let Some((state, pool)) = setup().await else {
@@ -252,7 +252,7 @@ async fn lembaga_baru_mewarisi_modul_yayasan_sesuai_jenis() {
     .expect("yayasan uji modul");
     let yayasan = foundation.data.id;
 
-    // `journal` hanya berlaku untuk perguruan tinggi; `invoicing` berlaku umum.
+    // `journal` only applies to higher education; `invoicing` applies generally.
     for code in ["invoicing", "journal"] {
         sqlx::query(
             "INSERT INTO core_workspace_modules

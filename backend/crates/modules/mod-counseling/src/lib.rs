@@ -39,7 +39,7 @@ pub fn router() -> Router<AppState> {
         .route("/summons", get(list_summons).post(create_summons))
 }
 
-/// Rute wali: hanya catatan BK yang dibagikan untuk anaknya (BR-BK-01).
+/// Guardian route: only BK notes shared for their child (BR-BK-01).
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/cases", get(portal_cases))
@@ -47,7 +47,7 @@ pub fn portal_router() -> Router<AppState> {
         .route("/requests", get(portal_requests).post(create_my_request))
 }
 
-/// Siswa meminta sesi BK untuk dirinya sendiri; nomor siswa dari token, bukan isian.
+/// A student requests a BK session for themselves; the student number comes from the token, not input.
 pub async fn create_my_request(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -92,7 +92,7 @@ pub struct MyRequestInput {
     pub preferred_on: Option<NaiveDate>,
 }
 
-/// Permintaan konseling milik siswa/anak (bukan seluruh antrean BK).
+/// Counseling requests owned by the student/child (not the whole BK queue).
 pub async fn portal_requests(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -370,8 +370,8 @@ pub struct CaseRow {
 
 const CASE_COLUMNS: &str = "c.id, c.student_id, c.severity, c.summary, c.status, c.share_with_guardian, c.counselor_user_id, c.created_at";
 
-/// Koordinator BK (K-19): admin lembaga, atau peran BK yang kodenya memuat
-/// `KOORDINATOR`/`COORDINATOR`. Konselor biasa hanya melihat kasus miliknya.
+/// BK coordinator (K-19): an institution admin, or a BK role whose code contains
+/// `KOORDINATOR`/`COORDINATOR`. Regular counselors only see their own cases.
 fn is_bk_coordinator(auth: &AuthContext) -> bool {
     if auth.is_superadmin || role_grants(auth.role_code.as_deref(), Permission::Manage) {
         return true;
@@ -385,8 +385,8 @@ fn is_bk_coordinator(auth: &AuthContext) -> bool {
         && (role.contains("KOORDINATOR") || role.contains("COORDINATOR"))
 }
 
-/// Filter SQL kasus yang boleh dibaca: koordinator semua, selain itu konselor
-/// penanggung jawab atau pemegang akses per kasus yang belum kedaluwarsa.
+/// SQL filter for readable cases: coordinators see all; otherwise the responsible
+/// counselor or a holder of unexpired per-case access.
 const CASE_ACCESS_PREDICATE: &str = r#"
     ($3::boolean OR c.counselor_user_id = $4 OR EXISTS (
         SELECT 1 FROM m_counseling.bk_case_access a
@@ -426,13 +426,13 @@ async fn audit_case_read(
     Ok(())
 }
 
-/// Konsumen event `discipline.point.referred.v1` (dirutekan worker outbox gateway).
+/// Consumer of the `discipline.point.referred.v1` event (routed by the gateway outbox worker).
 ///
-/// Membuat satu sesi BK bersumber `DISCIPLINE_ALERT` untuk siswa yang dirujuk.
-/// Bila BK dinonaktifkan setelah rujukan diantrekan, event dikembalikan sebagai
-/// galat agar outbox mencoba ulang (lalu dead-letter, tetap tersimpan), bukan
-/// ditandai selesai tanpa sesi. Event yang terkirim ulang tidak membuat sesi
-/// ganda karena indeks unik `source_ref`.
+/// Creates one BK session with source `DISCIPLINE_ALERT` for the referred student.
+/// When BK is disabled after the referral was queued, the event is returned as an
+/// error so the outbox retries (and then dead-letters, still stored), instead of
+/// being marked done without a session. Redelivered events do not create duplicate
+/// sessions because of the `source_ref` unique index.
 pub async fn apply_discipline_referral(
     state: &AppState,
     auth: &AuthContext,
@@ -532,7 +532,7 @@ pub async fn list_cases(
         .bind(limit + 1)
         .fetch_all(&state.pool)
         .await?;
-    // Audit hanya untuk baris yang benar-benar dikembalikan (tanpa baris ekstra pemeriksaan halaman).
+    // Audit only the rows actually returned (without the extra page-check row).
     let ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|r| r.id).collect();
     audit_case_read(&state, &auth, &ids, "BK_CASE_READ").await?;
     Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
@@ -573,8 +573,8 @@ pub struct GrantAccessRequest {
     pub expires_at: Option<String>,
 }
 
-/// Konselor penanggung jawab atau koordinator memberi akses baca per kasus,
-/// mis. kepada wali kelas pendamping (K-19 butir 2).
+/// The responsible counselor or coordinator grants per-case read access,
+/// e.g. to an accompanying homeroom teacher (K-19 item 2).
 pub async fn grant_case_access(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -664,8 +664,8 @@ pub async fn grant_case_access(
     )))
 }
 
-/// Wali kelas: hanya status rujukan siswa rombel induk yang ia ampu, tanpa
-/// ringkasan kasus (K-19 butir 2).
+/// Homeroom teacher: only the referral status of students in the home class they teach, without
+/// case summaries (K-19 item 2).
 #[derive(Debug, Serialize, FromRow)]
 pub struct HomeroomCaseRow {
     pub id: Uuid,
@@ -720,7 +720,7 @@ pub async fn homeroom_cases(
     })))
 }
 
-/// Kepala sekolah/yayasan: statistik agregat tanpa identitas (K-19 butir 3).
+/// School/foundation head: aggregate statistics without identities (K-19 item 3).
 #[derive(Debug, Serialize, FromRow)]
 pub struct CaseStatRow {
     pub status: String,
@@ -750,7 +750,7 @@ pub async fn case_stats(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Catatan yang dibagikan ke wali (`share_with_guardian = true`) untuk anaknya.
+/// Notes shared with the guardian (`share_with_guardian = true`) for their child.
 #[derive(Debug, Serialize, FromRow)]
 pub struct GuardianCaseRow {
     pub id: Uuid,
@@ -907,7 +907,7 @@ pub async fn create_case(
             entity_id: id,
             action: "BK_CASE_CREATED",
             before_state: None,
-            // Ringkasan kasus sengaja tidak disalin ke log audit.
+            // Case summaries are intentionally not copied to the audit log.
             after_state: Some(serde_json::json!({
                 "student_id": req.student_id,
                 "counselor_user_id": counselor,
@@ -1246,7 +1246,7 @@ mod tests {
         assert!(!is_bk_coordinator(&staff("GURU_BK")));
         assert!(!is_bk_coordinator(&staff("COUNSELOR")));
         assert!(!is_bk_coordinator(&staff("TEACHER")));
-        // Kata KOORDINATOR tanpa izin BK tidak memberi akses kasus.
+        // The word KOORDINATOR without a BK permission gives no case access.
         assert!(!is_bk_coordinator(&staff("KOORDINATOR_KURIKULUM")));
     }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-// Pendaftaran mandiri PPDB/PMB (Fase 4). Akun dikunci ke peran
-// PPDB_APPLICANT sampai panitia menaikkan perannya; proksi menyimpan sesi
-// di cookie HttpOnly lalu pendaftar diarahkan ke halaman status.
+// PPDB/PMB self-registration (Phase 4). The account is locked to the
+// PPDB_APPLICANT role until the committee promotes it; the proxy stores the session
+// in an HttpOnly cookie and the applicant is sent to the status page.
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { onDestroy } from "svelte";

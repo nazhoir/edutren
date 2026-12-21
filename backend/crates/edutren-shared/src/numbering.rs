@@ -1,8 +1,8 @@
-//! Penomoran dokumen (K-51): satu mesin render token dan satu penerbit
-//! (`core_number_formats` + `core_sequences`). Dipakai pratinjau
-//! `/api/v1/number-formats/preview` dan semua penerbit nomor (faktur, jurnal, POS, surat).
+//! Document numbering (K-51): one token render engine and one issuer
+//! (`core_number_formats` + `core_sequences`). Used by the
+//! `/api/v1/number-formats/preview` preview and all number issuers (invoices, journals, POS, letters).
 //!
-//! Token yang dikenali (diproses berurutan): `{TAHUN}`, `{TAHUN_MASUK}`, `{TAHUN_HIJRIAH}`, `{YY}`, `{BULAN}`, `{BULAN_ROMAWI}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}`, `{KODE_LEMBAGA}`, `{SEQ}`, `{SEQ:n}`, `{SEQ5}`.
+//! Recognized tokens (processed in order): `{TAHUN}`, `{TAHUN_MASUK}`, `{TAHUN_HIJRIAH}`, `{YY}`, `{BULAN}`, `{BULAN_ROMAWI}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}`, `{KODE_LEMBAGA}`, `{SEQ}`, `{SEQ:n}`, `{SEQ5}`.
 use chrono::{DateTime, Datelike, Utc};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -13,7 +13,7 @@ const ROMAN: [&str; 12] = [
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
 ];
 
-/// Nilai token non-urutan untuk satu kali render.
+/// Non-sequence token values for one render.
 #[derive(Debug, Clone, Default)]
 pub struct PatternContext<'a> {
     pub classification: Option<&'a str>,
@@ -22,8 +22,8 @@ pub struct PatternContext<'a> {
     pub institution_code: Option<&'a str>,
 }
 
-/// Subjek format untuk satu jenis dokumen. Jenis dikenal → subjeknya; kosong atau
-/// tidak dikenal → `LETTER` (perilaku lama: semua surat memakai subjek surat).
+/// Format subject for one document type. Known type → its subject; empty or
+/// unknown → `LETTER` (legacy behavior: all letters use the letter subject).
 pub fn subject_for_kind(kind: &str) -> &'static str {
     match kind.trim().to_ascii_uppercase().as_str() {
         "INVOICE" | "INVOICES" => "INVOICE",
@@ -38,7 +38,7 @@ pub fn subject_for_kind(kind: &str) -> &'static str {
     }
 }
 
-/// Normalisasi jenis dokumen: huruf besar, tanpa spasi tepi; kosong → `None`.
+/// Normalize a document type: uppercase, no surrounding spaces; empty → `None`.
 pub fn normalize_kind(raw: Option<&str>) -> Option<String> {
     raw.map(|k| k.trim().to_ascii_uppercase())
         .filter(|k| !k.is_empty())
@@ -105,7 +105,7 @@ fn replace_seq_tokens(input: &str, seq: i64, padding: usize) -> String {
     out
 }
 
-/// Render untuk waktu sekarang.
+/// Render for the current time.
 pub fn render_pattern(
     pattern: &str,
     seq: i32,
@@ -128,7 +128,7 @@ pub fn render_pattern(
     )
 }
 
-/// Format bawaan bila pola (subject, kind) belum diatur (perilaku lama dipertahankan).
+/// Default format when the (subject, kind) pattern is not configured yet (legacy behavior kept).
 pub fn default_pattern(subject: &str) -> &'static str {
     match subject {
         "JOURNAL" => "JRN/{TAHUN}/{BULAN}/{SEQ:5}",
@@ -139,9 +139,9 @@ pub fn default_pattern(subject: &str) -> &'static str {
     }
 }
 
-/// Format yang berlaku untuk `(subject, kind)` dalam satu transaksi: format khusus
-/// jenis (kind) di scope aktif → bawaan subjek di scope aktif → format yayasan →
-/// `default_pattern(subject)`. Urutan scope: ruang kerja aktif lalu yayasan.
+/// Format that applies to `(subject, kind)` in one transaction: the kind-specific
+/// format in the active scope → the subject default in the active scope → the foundation format →
+/// `default_pattern(subject)`. Scope order: the active workspace, then the foundation.
 async fn resolve_format_tx(
     conn: &mut PgConnection,
     scope_id: Uuid,
@@ -179,8 +179,8 @@ async fn resolve_format_tx(
     }))
 }
 
-/// Seperti `next_number`, tetapi memilih format khusus `kind` bila ada (fallback
-/// ke format subjek). Kunci urutan `(scope, subject, periode)`.
+/// Like `next_number`, but picks the `kind`-specific format when it exists (falling back
+/// to the subject format). Sequence key `(scope, subject, period)`.
 pub async fn next_number_with_kind(
     conn: &mut PgConnection,
     scope_id: Uuid,
@@ -195,8 +195,8 @@ pub async fn next_number_with_kind(
     let (pattern, reset_period, padding) =
         resolve_format_tx(&mut *conn, scope_id, foundation_id, subject, kind).await?;
     let bucket = period_key(&reset_period, now);
-    // Satu sumber urutan per subjek (K-51): jenis berbeda memakai nomor urut
-    // berikutnya pada kantong yang sama, hanya polanya yang berbeda.
+    // One sequence source per subject (K-51): different kinds take the next sequence
+    // number from the same bucket, only their patterns differ.
     let sequence_key = subject.to_ascii_lowercase();
     let row = sqlx::query(
         r#"
@@ -217,9 +217,9 @@ pub async fn next_number_with_kind(
     Ok(render_pattern_at(&pattern, seq, padding as usize, ctx, now))
 }
 
-/// Render nomor berikutnya untuk `(scope_id, subject)` + naikkan `next_value` secara
-/// atomik dalam transaksi pemanggil. Format diambil dari `core_number_formats`
-/// (scope ini atau yayasan); bila belum diatur memakai `default_pattern(subject)`.
+/// Render the next number for `(scope_id, subject)` + advance `next_value` atomically
+/// in the caller's transaction. The format is taken from `core_number_formats`
+/// (this scope or the foundation); when not configured, `default_pattern(subject)` is used.
 pub async fn next_number(
     conn: &mut PgConnection,
     scope_id: Uuid,
@@ -275,7 +275,7 @@ pub async fn next_number(
     .await?;
     let mut seq: i64 = row.get("current_value");
     if let Some(next) = configured_next {
-        // `next_value` manual lebih tinggi menang; lebih rendah diabaikan agar tidak ganda.
+        // A manually higher `next_value` wins; a lower one is ignored to avoid duplicates.
         if next as i64 > seq {
             seq = next as i64;
             sqlx::query("UPDATE core_sequences SET current_value = $1 WHERE scope_id = $2 AND sequence_key = $3 AND period_key = $4")
@@ -299,7 +299,7 @@ pub async fn next_number(
     Ok(render_pattern_at(&pattern, seq, padding as usize, ctx, now))
 }
 
-/// Subjek yang dikenali di seluruh sistem (tabel `core_number_formats`).
+/// Subjects recognized across the system (`core_number_formats` table).
 pub const SUBJECTS: [&str; 9] = [
     "FOUNDATION_PERSON",
     "STUDENT",
@@ -328,7 +328,7 @@ pub fn subject_for_key(sequence_key: &str) -> &'static str {
     }
 }
 
-/// Kunci periode untuk reset urutan (`NEVER` → satu kantong, `YEARLY`, `MONTHLY`).
+/// Period key for resetting the sequence (`NEVER` → one bucket, `YEARLY`, `MONTHLY`).
 pub fn period_key(reset_period: &str, now: DateTime<Utc>) -> String {
     match reset_period {
         "MONTHLY" => format!("{:04}-{:02}", now.year(), now.month()),

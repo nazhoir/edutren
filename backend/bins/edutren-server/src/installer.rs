@@ -1,12 +1,12 @@
-//! Pemasang satu perintah untuk Ubuntu/Debian: `edutren-server install`.
+//! One-command installer for Ubuntu/Debian: `edutren-server install`.
 //!
-//! Menyiapkan PostgreSQL, pengguna sistem, berkas environment, unit systemd,
-//! dan (bila ada) layanan web Node. Binary modul diunduh belakangan lewat
-//! panel modul lalu diaktifkan dengan restart layanan.
+//! Sets up PostgreSQL, the system user, the environment file, systemd units,
+//! and (when present) the Node web service. Module binaries are downloaded later
+//! through the module panel and activated by restarting the service.
 //!
-//! Halaman `/setup` dibuka lewat IP server (`HOST=0.0.0.0:3000`); domain dan
-//! subdomain diarahkan setelah admin pertama dibuat, lalu `install --domain …`
-//! dijalankan ulang untuk memindahkan `ORIGIN` web dan CORS API.
+//! The `/setup` page is opened through the server IP (`HOST=0.0.0.0:3000`); the domain and
+//! subdomain are pointed after the first admin is created, then `install --domain …`
+//! is run again to move the web `ORIGIN` and the API CORS.
 
 #[cfg(unix)]
 pub fn run() -> anyhow::Result<()> {
@@ -36,16 +36,16 @@ mod unix_install {
        [--license-activate-url https://console/.../licenses/activate]
        [--module-public-key KUNCI]";
 
-    /// Opsi `edutren-server install`.
+    /// Options of `edutren-server install`.
     ///
-    /// `--domain` menentukan `ORIGIN` layanan web, `CORS_ALLOWED_ORIGINS` API, dan
-    /// `PUBLIC_APP_URL` (dasar URL QR verifikasi dokumen). Tanpa nilai ini pemasang
-    /// memakai `http://<IP-server>:3000` supaya halaman `/setup` bisa dibuka dari
-    /// mesin lain sebelum domain/subdomain diarahkan. Nilai yang tidak cocok dengan
-    /// origin peramban membuat login/form ditolak `CSRF_ORIGIN_MISMATCH`.
+    /// `--domain` sets the web service `ORIGIN`, the API `CORS_ALLOWED_ORIGINS`, and
+    /// `PUBLIC_APP_URL` (base URL of document verification QR codes). Without it the
+    /// installer uses `http://<server-IP>:3000` so the `/setup` page can be opened from
+    /// another machine before the domain/subdomain is pointed. A value that does not match
+    /// the browser origin makes login/forms fail with `CSRF_ORIGIN_MISMATCH`.
     ///
-    /// Kunci lisensi/paket bawaan tertanam saat build rilis resmi
-    /// (`EDUTREN_DEFAULT_*`); opsi di sini menimpanya.
+    /// Default license/package keys are embedded when the official release is built
+    /// (`EDUTREN_DEFAULT_*`); the options here override them.
     #[derive(Debug, Default, PartialEq, Eq)]
     pub struct InstallArgs {
         pub domain: Option<String>,
@@ -96,7 +96,7 @@ mod unix_install {
         Ok(out)
     }
 
-    /// Kunci publik Ed25519 dalam hex atau base64url (format yang diterima gateway).
+    /// Ed25519 public key in hex or base64url (the formats the gateway accepts).
     fn normalize_key(raw: &str, flag: &str) -> anyhow::Result<String> {
         let value = raw.trim();
         let valid = !value.is_empty()
@@ -110,8 +110,8 @@ mod unix_install {
         Ok(value.to_string())
     }
 
-    /// Nilai env lisensi/paket yang ditulis pemasang: opsi baris perintah, lalu
-    /// bawaan rilis resmi yang tertanam saat build.
+    /// License/package env values written by the installer: command-line options, then
+    /// the official release defaults embedded at build time.
     #[derive(Debug, Default, PartialEq, Eq)]
     struct KeySettings {
         license_public_key: String,
@@ -146,13 +146,13 @@ mod unix_install {
         }
     }
 
-    /// Origin yang dipakai peramban saat penyiapan: IP server lebih dulu.
+    /// Origin the browser uses during setup: the server IP first.
     ///
-    /// Domain/subdomain biasanya baru diarahkan **setelah** penyiapan selesai, jadi
-    /// bawaan pemasang adalah `http://<IP-server>:3000` agar halaman `/setup` bisa
-    /// dibuka dari mesin lain. Bila server punya beberapa alamat, admin sebaiknya
-    /// menjalankan `install --domain http://IP-yang-dipakai:3000`; nilai yang salah
-    /// membuat login/form ditolak `CSRF_ORIGIN_MISMATCH`.
+    /// The domain/subdomain is usually pointed only **after** setup finishes, so the
+    /// installer default is `http://<server-IP>:3000` so the `/setup` page can be
+    /// opened from another machine. When the server has several addresses, the admin should
+    /// run `install --domain http://IP-in-use:3000`; a wrong value
+    /// makes login/forms fail with `CSRF_ORIGIN_MISMATCH`.
     fn default_origin() -> String {
         match server_ips().first() {
             Some(ip) => format!("http://{ip}:3000"),
@@ -160,11 +160,11 @@ mod unix_install {
         }
     }
 
-    /// Alamat IPv4 non-loopback yang dimiliki server, menurut `hostname -I`.
+    /// Non-loopback IPv4 addresses owned by the server, according to `hostname -I`.
     ///
-    /// Hanya untuk saran bawaan; alamat yang benar tetap ditentukan admin lewat
-    /// `--domain` karena satu mesin bisa punya IP publik, IP LAN, dan jembatan
-    /// container sekaligus.
+    /// Only for the default suggestion; the right address is still set by the admin through
+    /// `--domain` because one machine can have a public IP, a LAN IP, and a container
+    /// bridge at the same time.
     fn server_ips() -> Vec<String> {
         let Ok(output) = Command::new("hostname").arg("-I").output() else {
             return Vec::new();
@@ -212,9 +212,9 @@ mod unix_install {
         ensure_postgres()?;
 
         let fresh = !Path::new(ENV_FILE).exists();
-        // Origin yang dipakai peramban. Prioritas: `--domain`, lalu berkas env yang
-        // sudah ada (jangan menimpa domain final dengan IP), lalu IP server supaya
-        // `/setup` bisa dibuka sebelum domain/subdomain diarahkan.
+        // Origin the browser uses. Priority: `--domain`, then the existing env file
+        // (do not overwrite the final domain with an IP), then the server IP so
+        // `/setup` can be opened before the domain/subdomain is pointed.
         let (origin, origin_source) = match &domain {
             Some(value) => (value.clone(), "opsi --domain"),
             None if fresh => (default_origin(), "deteksi IP server"),
@@ -243,11 +243,11 @@ mod unix_install {
                 );
             }
         }
-        // Kredensial selalu diketahui: dibuat baru pada instalasi pertama, dibaca
-        // ulang dari berkas env pada instalasi berikutnya. Provisioning basis data
-        // dijalankan pada kedua jalur supaya `install` ulang memulihkan role/basis
-        // data yang terhapus, bukan selesai "sukses" dengan gateway yang tak bisa
-        // konek.
+        // Credentials are always known: created on the first install, read
+        // again from the env file on later installs. Database provisioning
+        // runs on both paths so a repeated `install` restores a deleted role/database
+        // instead of finishing "successfully" with a gateway that cannot
+        // connect.
         let (app_password, migration_password) = if fresh {
             let app = random_hex(24);
             let migrator = random_hex(24);
@@ -255,13 +255,13 @@ mod unix_install {
             (app, migrator)
         } else {
             println!("Environment {ENV_FILE} sudah ada; kredensial lama dipertahankan.");
-            // IP/domain bisa berubah setelah penyiapan; hanya baris origin yang
-            // diperbarui sehingga `install --domain …` cukup dijalankan ulang
-            // ketika DNS siap, tanpa menyentuh kredensial.
+            // The IP/domain can change after setup; only the origin lines are
+            // updated, so `install --domain …` can simply be run again
+            // when DNS is ready, without touching credentials.
             upsert_env_origin(ENV_FILE, &origin)?;
             upsert_env_key(ENV_FILE, "PUBLIC_APP_URL=", &origin)?;
-            // Kunci hanya ditimpa bila diberikan eksplisit; bawaan build tidak
-            // menimpa kunci yang sudah dikonfigurasi admin.
+            // Keys are only overwritten when given explicitly; build defaults do not
+            // overwrite keys the admin has already configured.
             for (key, value) in [
                 ("EDUTREN_LICENSE_PUBLIC_KEY=", &args.license_public_key),
                 ("EDUTREN_LICENSE_VERIFY_URL=", &args.license_verify_url),
@@ -287,8 +287,8 @@ mod unix_install {
         let web_ready = write_web_unit(&origin)?;
 
         systemctl(&["daemon-reload"])?;
-        // `restart` (bukan hanya `enable --now`) agar env yang baru ditulis terbaca
-        // pada instalasi ulang.
+        // `restart` (not just `enable --now`) so freshly written env is read
+        // on a reinstall.
         systemctl(&["enable", "--now", "edutren"])?;
         systemctl(&["restart", "edutren"])?;
         if web_ready {
@@ -348,10 +348,10 @@ mod unix_install {
         fs::create_dir_all("/etc/edutren")?;
         fs::create_dir_all(MODULES_DIR)?;
         fs::create_dir_all(WEB_DIR)?;
-        // Berkas unggahan modul (ProtectSystem=strict membuat /var read-only).
+        // Module upload files (ProtectSystem=strict makes /var read-only).
         fs::create_dir_all("/var/lib/edutren/storage")?;
         fs::create_dir_all("/run/edutren")?;
-        // Idempoten: useradd gagal bila pengguna sudah ada, dan itu bukan masalah.
+        // Idempotent: useradd fails when the user already exists, and that is fine.
         let _ = Command::new("useradd")
             .args([
                 "--system",
@@ -421,8 +421,8 @@ mod unix_install {
         access: &str,
         refresh: &str,
     ) -> String {
-        // Binary embedded sudah memuat semua modul; hanya build
-        // --no-default-features yang butuh mode sidecar.
+        // The embedded binary already contains every module; only the
+        // --no-default-features build needs sidecar mode.
         let modules_mode = if cfg!(feature = "embedded") {
             "embedded"
         } else {
@@ -475,11 +475,11 @@ EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
         )
     }
 
-    /// Origin yang sedang tertulis di berkas env (`None` bila barisnya tidak ada).
+    /// Origin currently written in the env file (`None` when the line is missing).
     ///
-    /// Dipakai saat `install` dijalankan ulang tanpa `--domain`: domain final yang
-    /// sudah dikonfigurasi tidak boleh ditimpa IP hasil deteksi hanya karena
-    /// perintahnya diulang (mis. setelah pembaruan binary).
+    /// Used when `install` is run again without `--domain`: an already configured
+    /// final domain must not be overwritten by a detected IP just because the
+    /// command was repeated (e.g. after a binary update).
     fn env_origin(path: &str) -> anyhow::Result<Option<String>> {
         let content = fs::read_to_string(path)
             .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
@@ -492,15 +492,15 @@ EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
             .map(str::to_string))
     }
 
-    /// Perbarui `CORS_ALLOWED_ORIGINS` pada berkas env yang sudah ada.
-    /// Dipakai saat `install --domain …` dijalankan ulang setelah domain/subdomain
-    /// diarahkan: kredensial tidak disentuh, hanya origin yang dipindah. Baris lain
-    /// (termasuk komentar) dipertahankan apa adanya.
+    /// Updates `CORS_ALLOWED_ORIGINS` in an existing env file.
+    /// Used when `install --domain …` is run again after the domain/subdomain is
+    /// pointed: credentials are not touched, only the origin moves. Other lines
+    /// (including comments) are kept as they are.
     fn upsert_env_origin(path: &str, origin: &str) -> anyhow::Result<()> {
         upsert_env_key(path, "CORS_ALLOWED_ORIGINS=", origin)
     }
 
-    /// Ganti atau tambahkan satu baris `KEY=nilai` tanpa menyentuh baris lain.
+    /// Replaces or adds one `KEY=value` line without touching other lines.
     fn upsert_env_key(path: &str, key: &str, value: &str) -> anyhow::Result<()> {
         let content = fs::read_to_string(path)
             .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
@@ -529,7 +529,7 @@ EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
     fn provision_database(app_password: &str, migration_password: &str) -> anyhow::Result<()> {
         let app = app_password.replace('\'', "''");
         let migrator = migration_password.replace('\'', "''");
-        // Role aplikasi hanya DML dan tunduk RLS; migrasi memakai pemilik skema.
+        // The application role is DML only and subject to RLS; migrations use the schema owner.
         for (role, password) in [("edutren_app", &app), ("edutren_migrator", &migrator)] {
             let exists =
                 psql_as_postgres(&format!("SELECT 1 FROM pg_roles WHERE rolname='{role}'"))?;
@@ -554,8 +554,8 @@ EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
         } else {
             psql_as_postgres("ALTER DATABASE edutren OWNER TO edutren_migrator")?;
         }
-        // Ekstensi dibuat sebagai superuser agar migrasi (dijalankan sebagai
-        // edutren_migrator) cukup melihatnya sudah ada.
+        // Extensions are created as superuser so migrations (run as
+        // edutren_migrator) only need to see that they exist.
         psql_as_postgres_in(
             "edutren",
             "CREATE EXTENSION IF NOT EXISTS pgcrypto; \
@@ -641,7 +641,7 @@ WantedBy=multi-user.target
         Ok(())
     }
 
-    /// Izinkan layanan me-restart dirinya sendiri dari panel admin tanpa shell root.
+    /// Lets the service restart itself from the admin panel without a root shell.
     fn write_restart_sudoers() -> anyhow::Result<()> {
         let path = "/etc/sudoers.d/edutren-restart";
         fs::write(
@@ -660,8 +660,8 @@ WantedBy=multi-user.target
             println!("Node belum terpasang; layanan web dilewati.");
             return Ok(false);
         }
-        // SvelteKit memakai ORIGIN sebagai basis URL permintaan, sehingga nilai ini
-        // harus sama persis dengan origin peramban (termasuk skema dan port).
+        // SvelteKit uses ORIGIN as the base URL of requests, so this value
+        // must match the browser origin exactly (including scheme and port).
         let unit = format!(
             "[Unit]
 Description=Edutren Web (SvelteKit)
@@ -703,11 +703,11 @@ WantedBy=multi-user.target
         Ok(())
     }
 
-    /// Kata sandi dari `DATABASE_URL`/`MIGRATION_DATABASE_URL` di berkas env.
+    /// Password from `DATABASE_URL`/`MIGRATION_DATABASE_URL` in the env file.
     ///
-    /// Dipakai saat `install` dijalankan ulang: role dan basis data dipulihkan
-    /// dengan kata sandi yang sama, tanpa menulis ulang berkas env. Kata sandi
-    /// dibuat pemasang sebagai hex, jadi tidak ada escape URL yang perlu diurai.
+    /// Used when `install` is run again: the role and database are restored
+    /// with the same password, without rewriting the env file. The password
+    /// is generated by the installer as hex, so there is no URL escaping to decode.
     fn env_password(path: &str, key: &str) -> anyhow::Result<String> {
         let content = fs::read_to_string(path)
             .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
@@ -879,7 +879,7 @@ WantedBy=multi-user.target
             let _ = std::fs::remove_file(&path);
         }
 
-        /// Berkas env sementara; nama unik per uji agar aman dijalankan paralel.
+        /// Temporary env file; unique name per test so it is safe to run in parallel.
         fn temp_env_file(tag: &str) -> std::path::PathBuf {
             std::env::temp_dir().join(format!(
                 "edutren-installer-{tag}-{}-{}.env",

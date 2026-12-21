@@ -1,5 +1,5 @@
-//! F4.01: paginasi keyset untuk daftar bank soal. Uji: halaman berurutan lengkap tanpa duplikat, dan bank dari
-//! ruang kerja lain tidak ikut.
+//! F4.01: keyset pagination for the question bank list. Tests: consecutive pages are complete without duplicates, and banks from
+//! other workspaces are not included.
 
 use axum::extract::{Query, State};
 use edutren_core::config::AppConfig;
@@ -61,7 +61,7 @@ async fn halaman_keyset_bank_soal_lengkap_dan_terisolasi() {
     let user = Uuid::now_v7();
     let auth = auth_for(scope, user);
 
-    // Lima bank di ruang kerja ini, satu di ruang lain (tidak boleh muncul).
+    // Five banks in this workspace, one in another (must not appear).
     let names = ["Matematika", "Bahasa", "Fisika", "Biologi", "Kimia"];
     tenant::scope(
         TenantContext {
@@ -94,7 +94,7 @@ async fn halaman_keyset_bank_soal_lengkap_dan_terisolasi() {
     )
     .await;
 
-    // Ambil dengan ukuran halaman 2 sampai habis.
+    // Fetch with a page size of 2 until exhausted.
     let mut seen: Vec<String> = Vec::new();
     let mut cursor: Option<Uuid> = None;
     let mut pages = 0;

@@ -43,7 +43,7 @@ pub fn router() -> Router<AppState> {
         .route("/records", get(list_appraisals).post(create_appraisal))
 }
 
-/// Rute portal pegawai: hasil penilaian kinerja milik pemanggil.
+/// Employee portal route: the caller's own performance appraisal results.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/records", get(portal_records))
 }

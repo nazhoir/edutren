@@ -20,6 +20,6 @@ const published = $derived(
 	{#if published}
 		<p class="mt-1 text-sm text-slate-500">{published}</p>
 	{/if}
-	<!-- Isi CMS dirender sebagai teks (bukan HTML) agar tidak membuka XSS. -->
+	<!-- CMS content is rendered as text (not HTML) so it does not open XSS. -->
 	<p class="mt-6 whitespace-pre-wrap text-base leading-relaxed text-slate-700">{data.post.body}</p>
 </article>

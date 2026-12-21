@@ -1,6 +1,6 @@
-//! Alur OIDC lengkap di atas database sungguhan — klien otomatis
-//! dari binding domain, authorization code + PKCE, token `aud` per klien,
-//! userinfo, dan logout back-channel. Dilewati tanpa `DATABASE_URL`.
+//! Full OIDC flow on a real database — automatic clients
+//! from domain bindings, authorization code + PKCE, per-client `aud` tokens,
+//! userinfo, and back-channel logout. Skipped without `DATABASE_URL`.
 mod common;
 
 use axum::{
@@ -140,8 +140,8 @@ async fn fixture() -> Option<Fixture> {
 
 fn api(state: &AppState) -> Router {
     sso::router()
-        // Rute publik dipasang di `/public` seperti di gateway, agar tidak
-        // bertabrakan dengan `/upstreams` milik rute admin.
+        // Public routes are mounted at `/public` as in the gateway, so they do not
+        // collide with the admin routes' `/upstreams`.
         .merge(Router::new().nest("/public", sso::public_router()))
         .with_state(state.clone())
 }
@@ -303,7 +303,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
         "hash tidak boleh bocor"
     );
 
-    // Klien kedua untuk target modul (dipakai uji aud).
+    // A second client for a module target (used by the aud test).
     let (status, other) = call(
         &app,
         Some(&fx.token),
@@ -323,7 +323,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
         .expect("client_id modul")
         .to_string();
 
-    // Redirect URI yang tidak terdaftar ditolak sebelum kode dibuat.
+    // An unregistered redirect URI is rejected before the code is created.
     let (verifier, challenge) = pkce_pair();
     let (status, rejected) = call(
         &app,
@@ -361,7 +361,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     assert_eq!(authorized["data"]["state"], "abc");
     assert_eq!(authorized["data"]["expires_in"], 300);
 
-    // Verifier salah → ditolak, kode tetap belum terpakai.
+    // Wrong verifier → rejected, the code stays unused.
     let (status, wrong) = post_form(
         &app,
         "/public/token",
@@ -402,7 +402,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
         .to_string();
     assert_eq!(tokens["data"]["token_type"], "Bearer");
 
-    // Kode sekali pakai.
+    // One-time code.
     let (status, replay) = post_form(
         &app,
         "/public/token",
@@ -419,7 +419,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "pakai ulang: {replay}");
     assert_eq!(replay["error"]["code"], "SSO_CODE_EXPIRED");
 
-    // `aud` per klien: token modul A tidak berlaku untuk modul B.
+    // Per-client `aud`: module A's token is not valid for module B.
     assert_eq!(
         sso::verify_access_token(&fx.state.config, &access_token, Some(&client_id))
             .expect("aud klien sendiri")
@@ -431,7 +431,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
         "token modul A tidak berlaku untuk modul B"
     );
 
-    // Userinfo memakai access token dan memetakan konteks.
+    // Userinfo uses the access token and maps the context.
     let (status, info) = call(&app, Some(&access_token), "GET", "/public/userinfo", None).await;
     assert_eq!(status, StatusCode::OK, "userinfo: {info}");
     assert_eq!(info["data"]["sub"], fx.user.to_string());
@@ -454,7 +454,7 @@ async fn alur_oidc_lengkap_dengan_pkce_dan_logout() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "setelah logout: {after}");
     assert_eq!(after["error"]["code"], "SSO_SESSION_REVOKED");
 
-    // Login berikutnya membuat sesi baru yang hidup lagi.
+    // The next login creates a new live session again.
     let (_, challenge) = pkce_pair();
     let (status, authorized) = call(
         &app,
@@ -495,7 +495,7 @@ async fn klien_ruang_kerja_lain_dan_secret_salah_ditolak() {
         .expect("client_id")
         .to_string();
 
-    // Ruang kerja lain (lembaga kedua) tidak boleh memakai klien ini.
+    // Another workspace (a second institution) may not use this client.
     let other_institution = Uuid::now_v7();
     tenant::scope(
         bypass(),
@@ -545,7 +545,7 @@ async fn klien_ruang_kerja_lain_dan_secret_salah_ditolak() {
     assert_eq!(status, StatusCode::FORBIDDEN, "scope klien: {mismatch}");
     assert_eq!(mismatch["error"]["code"], "SSO_CLIENT_SCOPE_MISMATCH");
 
-    // client_secret salah ditolak di endpoint token.
+    // A wrong client_secret is rejected at the token endpoint.
     let (verifier, challenge) = pkce_pair();
     let (_, authorized) = call(
         &app,
@@ -579,14 +579,14 @@ async fn klien_ruang_kerja_lain_dan_secret_salah_ditolak() {
     assert_eq!(invalid["error"]["code"], "SSO_CLIENT_SECRET_INVALID");
 }
 
-/// Mendaftarkan domain lewat `domains::create_binding` langsung membuat
-/// klien OIDC untuk target tersebut pada transaksi yang sama.
+/// Registering a domain through `domains::create_binding` immediately creates
+/// an OIDC client for that target in the same transaction.
 #[tokio::test]
 async fn domain_baru_otomatis_menjadi_klien_oidc() {
     let Some(fx) = fixture().await else {
         return;
     };
-    // Seperti produksi: rute /api/v1 berjalan di bawah `tenant_scope` (konteks dari token).
+    // Like production: /api/v1 routes run under `tenant_scope` (context from the token).
     let app = edutren_core::domains::router()
         .layer(axum::middleware::from_fn_with_state(
             fx.state.clone(),
@@ -627,8 +627,8 @@ async fn domain_baru_otomatis_menjadi_klien_oidc() {
     assert_eq!(redirect_uris, vec![format!("https://{host}/auth/callback")]);
 }
 
-/// Klien publik (aplikasi mobile) memakai `edutren://` + PKCE S256,
-/// authorize membalas 302 ke redirect terdaftar, dan token tanpa secret.
+/// A public client (mobile app) uses `edutren://` + PKCE S256,
+/// authorize replies with a 302 to the registered redirect, and the token needs no secret.
 #[tokio::test]
 async fn klien_publik_mobile_dengan_pkce_s256() {
     let Some(fx) = fixture().await else {
@@ -658,7 +658,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
         .expect("client_id")
         .to_string();
 
-    // Klien rahasia tidak boleh memakai skema aplikasi.
+    // A confidential client may not use an app scheme.
     let (status, rejected) = call(
         &app,
         Some(&fx.token),
@@ -678,7 +678,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
     );
     assert_eq!(rejected["error"]["code"], "SSO_REDIRECT_INVALID");
 
-    // response_mode=query → 302 ke redirect terdaftar dengan code + state.
+    // response_mode=query → 302 to the registered redirect with code + state.
     let (verifier, challenge) = pkce_pair();
     let (status, location) = call_redirect(
         &app,
@@ -720,7 +720,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
         fx.user
     );
 
-    // `response_mode` asing ditolak, bukan diam-diam diabaikan.
+    // A foreign `response_mode` is rejected, not silently ignored.
     let (_, challenge) = pkce_pair();
     let (status, mode) = call(
         &app,
@@ -772,7 +772,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
         .expect("access token platform");
     assert!(session["data"]["refresh_token"].as_str().is_some());
     assert!(session["data"]["expires_in_secs"].as_i64().unwrap_or(0) > 0);
-    // Token platform dipakai untuk memanggil API biasa (middleware inti).
+    // The platform token is used to call a regular API (core middleware).
     let claims = jsonwebtoken::decode::<edutren_core::middleware::JwtClaims>(
         platform_token,
         &jsonwebtoken::DecodingKey::from_secret(fx.state.config.jwt_access_secret.as_bytes()),
@@ -783,7 +783,7 @@ async fn klien_publik_mobile_dengan_pkce_s256() {
     assert_eq!(claims.sub, fx.user);
     assert_eq!(claims.institution_id, Some(fx.institution));
 
-    // Kode sesi sekali pakai: percobaan kedua gagal.
+    // One-time session code: the second attempt fails.
     let (status, replay) = call(
         &app,
         None,

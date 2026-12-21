@@ -22,8 +22,8 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca untuk modul lain: siswa rombel induk (`PRIMARY_HOMEROOM`) yang wali
-/// kelasnya `employee_id`. Modul pemakai tidak menyentuh tabel `edu_*` langsung.
+/// Read port for other modules: students of the home class (`PRIMARY_HOMEROOM`) whose homeroom
+/// teacher is `employee_id`. Calling modules do not touch `edu_*` tables directly.
 pub async fn homeroom_student_ids(
     pool: &sqlx::PgPool,
     scope_type: &str,
@@ -47,7 +47,7 @@ pub async fn homeroom_student_ids(
     .await?)
 }
 
-/// Port baca: rombel milik modul ini ada pada ruang kerja tersebut.
+/// Read port: a class owned by this module exists in that workspace.
 pub async fn study_group_in_scope(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -67,7 +67,7 @@ pub async fn study_group_in_scope(
     .await?)
 }
 
-/// Port baca: jadwal milik modul ini ada pada ruang kerja tersebut.
+/// Read port: a schedule owned by this module exists in that workspace.
 pub async fn schedule_in_scope(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -87,7 +87,7 @@ pub async fn schedule_in_scope(
     .await?)
 }
 
-/// Port baca: siswa adalah anggota rombel (RLS menyaring ruang kerja).
+/// Read port: the student is a class member (RLS filters the workspace).
 pub async fn is_group_member(
     conn: &mut sqlx::PgConnection,
     group_id: Uuid,
@@ -105,11 +105,11 @@ pub async fn is_group_member(
     .await?)
 }
 
-/// Jam mengajar & jam pengganti pegawai pada rentang tanggal (BR-SCH-02).
+/// Teaching hours & substitute hours of an employee in a date range (BR-SCH-02).
 ///
-/// Satu sesi jadwal yang cocok dengan `edu_schedule_matches_date` dihitung 1 jam
-/// pelajaran. Tanggal yang digantikan guru lain dialihkan: guru asal tidak dapat,
-/// guru pengganti mendapat 1 jam.
+/// One schedule session matching `edu_schedule_matches_date` counts as 1 lesson
+/// hour. Dates covered by another teacher are reassigned: the original teacher gets none,
+/// the substitute teacher gets 1 hour.
 #[derive(Debug, Default, Serialize)]
 pub struct TeachingHourSummary {
     pub teaching_hours: i32,
@@ -238,8 +238,8 @@ pub fn router() -> Router<AppState> {
         .route("/report-periods/{id}/pdf", get(report_period_pdf))
 }
 
-/// Rute portal peserta didik & wali: hanya nilai, KHS, jadwal, KRS, dan rapor milik
-/// sendiri/anak. Identitas pelaku selalu dari token.
+/// Student & guardian portal routes: only own/children's grades, KHS, schedules, KRS, and report
+/// cards. The actor identity always comes from the token.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/grades", get(portal_grades))
@@ -250,8 +250,8 @@ pub fn portal_router() -> Router<AppState> {
         .route("/report-cards", get(portal_report_cards))
 }
 
-/// Jadwal pelajaran rombel tempat siswa/anak terdaftar (mendukung pembagian kelompok per mapel
-/// dan opsional `?date=YYYY-MM-DD` untuk jadwal siklus/tanggal fleksibel).
+/// Lesson schedule of the class the student/child is enrolled in (supports per-subject group splits
+/// and an optional `?date=YYYY-MM-DD` for cycle/flexible date schedules).
 pub async fn portal_schedules(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -318,7 +318,7 @@ pub struct PortalScheduleFilter {
     pub date: Option<NaiveDate>,
 }
 
-/// Rombel/kelas yang diikuti siswa/anak.
+/// Classes the student/child attends.
 pub async fn portal_classes(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -343,7 +343,7 @@ pub async fn portal_classes(
     .await
 }
 
-/// KRS mahasiswa (dan anak wali) pada ruang kerja aktif.
+/// KRS of the student (and the guardian's children) in the active workspace.
 pub async fn portal_krs(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -373,7 +373,7 @@ pub async fn portal_krs(
     )))
 }
 
-/// Rapor/rapor semester yang sudah dipublikasikan untuk siswa/anak.
+/// Published report cards/semester report cards for the student/child.
 pub async fn portal_report_cards(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -397,7 +397,7 @@ pub async fn portal_report_cards(
     .await
 }
 
-/// Subjek siswa yang boleh dibaca pemanggil: dirinya (siswa) atau anak-anaknya (wali).
+/// Students the caller may read: themselves (student) or their children (guardian).
 async fn own_student_filter(
     state: &AppState,
     auth: &AuthContext,
@@ -466,7 +466,7 @@ pub async fn portal_semesters(
 
 #[derive(Debug, Deserialize)]
 pub struct CreatePeriodRequest {
-    /// Opsional bila `academic_year_id` + `semester` diisi: nama dibentuk dari keduanya.
+    /// Optional when `academic_year_id` + `semester` are set: the name is built from both.
     #[serde(default)]
     pub name: Option<String>,
     pub starts_on: String,
@@ -684,7 +684,7 @@ fn invalid_period_name(raw: &str) -> AppError {
     )
 }
 
-/// Semester hanya `GANJIL`/`GENAP` (huruf besar-kecil bebas); kosong berarti tanpa semester.
+/// Semester is only `GANJIL`/`GENAP` (any case); empty means no semester.
 fn parse_semester(raw: Option<&str>) -> Result<Option<String>, AppError> {
     let Some(value) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
@@ -820,7 +820,7 @@ pub async fn create_period(
         year_scope = Some(scope);
     }
 
-    // Nama dibentuk dari tahun ajaran + semester agar tidak diketik dua kali.
+    // The name is built from the academic year + semester so it is not typed twice.
     let requested_name = req.name.as_deref().unwrap_or("");
     let name = match (year_name.as_deref(), semester.as_deref()) {
         (Some(year), Some(code)) if requested_name.trim().is_empty() => {
@@ -906,8 +906,8 @@ pub struct UpdatePeriodRequest {
     pub semester: Option<String>,
 }
 
-/// Ubah semester/periode. Bila tahun ajaran atau semester berganti dan nama tidak dikirim,
-/// nama dibentuk ulang agar tetap cocok dengan keduanya.
+/// Change a semester/period. When the academic year or semester changes and no name is sent,
+/// the name is rebuilt so it still matches both.
 pub async fn update_period(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1112,8 +1112,8 @@ pub async fn activate_period(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    // Semester aktif selalu berada di tahun ajaran aktif pada ruang kerja yang sama.
-    // Tahun ajaran Yayasan tetap dikendalikan Yayasan.
+    // The active semester is always in the active academic year of the same workspace.
+    // Foundation academic years are still controlled by the Foundation.
     if let Some(year_id) = year_id
         && year_scope.as_deref() == Some(scope_type.as_str())
     {
@@ -1645,8 +1645,8 @@ pub async fn list_members(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // Kursor memakai student_id (unik per grup). Nama hanya diketahui setelah label dimuat,
-    // jadi urutan nama berlaku di dalam setiap halaman, bukan lintas halaman.
+    // The cursor uses student_id (unique per group). Names are only known after labels load,
+    // so name ordering applies within each page, not across pages.
     let members: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
         r#"
         SELECT m.student_id, m.joined_on
@@ -3110,8 +3110,8 @@ pub async fn set_teaching_group_members(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Kebijakan remedial yang dikenali; alias nama panjang diterima dan disimpan
-/// dalam bentuk kanonik sesuai CHECK `grd_components`.
+/// Recognized remedial policies; long name aliases are accepted and stored
+/// in canonical form per the `grd_components` CHECK.
 fn normalize_remedial_policy(value: &str) -> Option<&'static str> {
     match value.trim().to_ascii_uppercase().as_str() {
         "HIGHEST" | "HIGHEST_SCORE" => Some("HIGHEST"),
@@ -3125,10 +3125,10 @@ fn round_score(value: f64) -> f64 {
     (value.clamp(0.0, 100.0) * 100.0).round() / 100.0
 }
 
-/// Nilai akhir komponen dari seluruh percobaan (nilai asli + remedial).
+/// Final component score from all attempts (original score + remedials).
 ///
-/// `HIGHEST` mengambil tertinggi; `CAPPED_KKM` membatasi hasil remedial pada
-/// KKTP bila nilai asli di bawah KKTP; `AVERAGE` merata-ratakan seluruh percobaan.
+/// `HIGHEST` takes the highest; `CAPPED_KKM` caps remedial results at the
+/// KKTP when the original score is below the KKTP; `AVERAGE` averages all attempts.
 fn final_score(policy: &str, kktp: i16, attempts: &[f64]) -> f64 {
     if attempts.is_empty() {
         return 0.0;
@@ -3169,7 +3169,7 @@ struct ScoreWrite<'a> {
     source_id: Option<Uuid>,
 }
 
-/// Nilai eksternal (CBT/LMS) yang mengalir ke buku nilai akademik.
+/// External scores (CBT/LMS) flowing into the academic gradebook.
 pub struct ExternalScore<'a> {
     pub study_group_id: Uuid,
     pub subject: &'a str,
@@ -3210,8 +3210,8 @@ async fn load_score_attempts(
         .collect())
 }
 
-/// Menulis satu nilai asli/percobaan, menghitung nilai akhir sesuai kebijakan
-/// remedial komponen, dan menyimpan jejak nilai asli di `grd_remedial_logs`.
+/// Writes one original score/attempt, computes the final score per the component's remedial
+/// policy, and stores the original score trail in `grd_remedial_logs`.
 async fn write_score_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     write: &ScoreWrite<'_>,
@@ -3239,7 +3239,7 @@ async fn write_score_in_tx(
             let mut attempts =
                 load_score_attempts(tx, write.scope_type, write.scope_id, *id).await?;
             if attempts.is_empty() {
-                // Baris lama sebelum jejak percobaan ada: simpan nilai tersimpan sebagai nilai asli.
+                // Old rows from before attempt trails existed: keep the stored score as the original score.
                 let log_id = Uuid::now_v7();
                 sqlx::query(
                     r#"
@@ -3384,8 +3384,8 @@ async fn write_score_in_tx(
     Ok(row)
 }
 
-/// Port tulis untuk modul lain (CBT/LMS): nilai hasil ujian/tugas mengalir ke
-/// komponen nilai mapel+rombel yang sesuai. `None` bila komponen belum ada.
+/// Write port for other modules (CBT/LMS): exam/assignment results flow into the
+/// matching subject+class score component. `None` when the component does not exist yet.
 pub async fn sync_external_score_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,

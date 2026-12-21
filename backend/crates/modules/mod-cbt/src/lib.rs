@@ -32,7 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/sessions/{id}/proctor-report", post(proctor_report))
 }
 
-/// Rute peserta (konteks siswa). Identitas siswa selalu dari token.
+/// Participant routes (student context). The student identity always comes from the token.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/sessions/{id}/attempts", post(start_attempt))
@@ -108,7 +108,7 @@ pub async fn list_banks(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // Keyset pada (nama, id): posisi dicari dari baris cursor, jadi cursor cukup berupa UUID.
+    // Keyset on (name, id): the position is found from the cursor row, so the cursor can just be a UUID.
     let rows = sqlx::query_as::<_, BankRow>(
         r#"
         SELECT id, name, subject, shared_with_foundation, created_at
@@ -214,7 +214,7 @@ pub struct QuestionRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Soal lengkap dengan `answer_key` hanya untuk penyusun.
+/// Full questions with `answer_key` are only for authors.
 pub async fn list_questions(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -484,8 +484,8 @@ pub struct SessionRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Semua sesi ujian satu ruang kerja, terbaru dulu — dipakai layar "Sesi & pengawasan"
-/// yang tidak terikat satu ujian. `?exam_id=` menyaring satu ujian.
+/// All exam sessions of a workspace, newest first — used by the "Sessions & proctoring" screen
+/// that is not tied to one exam. `?exam_id=` filters to one exam.
 pub async fn list_all_sessions(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -732,7 +732,7 @@ pub async fn list_attempts(
     })))
 }
 
-/// Semua percobaan ujian pada ruang kerja aktif (layar "Hasil ujian").
+/// All exam attempts in the active workspace ("Exam results" screen).
 pub async fn list_all_attempts(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -759,7 +759,7 @@ pub async fn list_all_attempts(
     })))
 }
 
-/// Percobaan ujian milik sendiri (siswa) atau anak (wali) pada token.
+/// Own exam attempts (student) or a child's (guardian) per the token.
 pub async fn portal_attempts(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -801,7 +801,7 @@ pub async fn start_attempt(
 ) -> Result<Json<ApiResponse<AttemptRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // Body tidak dibaca: siswa peserta selalu pemilik token.
+    // The body is not read: the participating student is always the token owner.
     let student_id = auth.current_student(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let session: Option<(String, Uuid)> = sqlx::query_as(
@@ -918,15 +918,15 @@ fn norm_map(value: &Value) -> Option<Vec<(String, String)>> {
     Some(items)
 }
 
-/// Nilai satu jawaban dari `answer_key.correct`. `None` = perlu penilaian manual
-/// (esai, atau kunci tidak berbentuk yang dapat dinilai otomatis).
+/// Score of one answer from `answer_key.correct`. `None` = needs manual grading
+/// (essays, or a key that is not in a shape that can be graded automatically).
 fn grade_answer(question_type: &str, answer_key: &Value, answer: Option<&Value>) -> Option<bool> {
     if question_type == "ESSAY" {
         return None;
     }
     let key = answer_key.get("correct")?;
     let Some(answer) = answer else {
-        // Soal objektif yang tidak dijawab bernilai salah, asalkan kuncinya valid.
+        // Unanswered objective questions count as wrong, as long as the key is valid.
         let key_valid = match question_type {
             "MULTIPLE_CHOICE" => norm_set(key).is_some(),
             "MATCHING" => norm_map(key).is_some(),
@@ -956,7 +956,7 @@ fn grade_answer(question_type: &str, answer_key: &Value, answer: Option<&Value>)
     }
 }
 
-/// Skor 0–100 bila semua soal dapat dinilai otomatis; `None` bila ada yang manual.
+/// Score 0–100 when all questions can be graded automatically; `None` when some are manual.
 fn compute_score(results: &[Option<bool>]) -> Option<f64> {
     if results.iter().any(Option::is_none) {
         return None;
@@ -968,7 +968,7 @@ fn compute_score(results: &[Option<bool>]) -> Option<f64> {
     Some((correct * 10000.0 / results.len() as f64).round() / 100.0)
 }
 
-/// Percobaan milik siswa pemanggil (dikunci untuk ditulis).
+/// Attempt owned by the calling student (locked for writing).
 async fn own_attempt(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     attempt_id: Uuid,
@@ -1036,7 +1036,7 @@ pub async fn submit_attempt(
         ));
     }
 
-    // Soal ujian sesi ini beserta kuncinya; kunci tidak pernah keluar dari server.
+    // This session's exam questions with their keys; keys never leave the server.
     let questions: Vec<(Uuid, String, Value)> = sqlx::query_as(
         r#"
         SELECT q.id, q.question_type, q.answer_key
@@ -1176,8 +1176,8 @@ pub struct ParticipantQuestion {
     pub media_key: Option<String>,
 }
 
-/// Soal untuk peserta: tanpa `answer_key`, urutan acak stabil per percobaan,
-/// hanya selama sesi `OPEN` dan percobaan milik siswa masih berjalan.
+/// Questions for participants: without `answer_key`, in a stable random order per attempt,
+/// only while the session is `OPEN` and the student's attempt is still running.
 pub async fn participant_questions(
     State(state): State<AppState>,
     auth: AuthContext,

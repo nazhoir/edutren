@@ -1,4 +1,4 @@
-//! Buku Tamu: tamu yang datang, pegawai yang dituju, dan waktu keluar.
+//! Guest Book: visiting guests, the employee they are visiting, and the exit time.
 
 use axum::{
     Json,
@@ -112,7 +112,7 @@ pub async fn check_out_visitor(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Ringkasan hari ini: jumlah tamu datang dan yang masih di lokasi.
+/// Today's summary: the number of guests who came and those still on site.
 pub async fn front_office_today(
     State(state): State<AppState>,
     auth: AuthContext,

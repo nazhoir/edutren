@@ -1,6 +1,6 @@
 <script lang="ts">
-// Daftar portal untuk data milik sendiri/anak (nilai, ibadah, KHS, ujian, slip gaji).
-// Endpoint `/api/v1/portal/*` sudah membatasi baris berdasarkan token, bukan parameter.
+// Portal list for own/children's data (grades, worship, KHS, exams, payslips).
+// The `/api/v1/portal/*` endpoints already limit rows by the token, not by parameters.
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { ErrorState, LoadingState } from "@edutren/ui";

@@ -16,17 +16,17 @@ const DAYS = [
 ].map((label, i) => ({ value: String(i + 1), label }));
 const ACADEMIC = { read: "ACADEMIC_READ", write: "ACADEMIC_WRITE" } as const;
 /**
- * K-61: data dasar akademik ditetapkan Yayasan. Lembaga yang terhubung Yayasan
- * hanya membaca layar ini; lembaga mandiri dan yayasan tetap menulis.
+ * K-61: basic academic data is set by the Foundation. Institutions linked to a Foundation
+ * only read this screen; standalone institutions and foundations still write.
  */
 const ACADEMIC_FOUNDATION_MANAGED = {
 	...ACADEMIC,
 	foundationManaged: true,
 } as const;
 /**
- * K-60: layar akademik yang tetap hanya untuk lembaga. Data dasar akademik
- * (tahun ajaran, semester, mapel, tingkat, peminatan, kurikulum, kalender,
- * kebijakan penilaian) tidak masuk daftar ini sehingga tampil juga di yayasan.
+ * K-60: academic screens that stay institution-only. Basic academic data
+ * (academic years, semesters, subjects, grade levels, specializations, curricula, calendar,
+ * assessment policies) is not in this list so it also shows in foundations.
  */
 const ACADEMIC_INSTITUTION_VIEWS = new Set([
 	"penugasan",
@@ -406,7 +406,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 		description:
 			"Tahun ajaran & semester aktif, mapel, penugasan, jadwal, penilaian sesuai kurikulum lembaga, rapor, kenaikan kelas, dan SIAKAD perguruan tinggi.",
 		views: [
-			// ---------------------------------------------------------------- pengaturan akademik
+			// ---------------------------------------------------------------- academic settings
 			{
 				key: "pengaturan",
 				table: "edu_academic_years",
@@ -1068,10 +1068,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					predicate: { kind: "radio" },
 				},
 			},
-			// ---------------------------------------------------------------- rapor, kenaikan & kelulusan
-			// K-53 P2-3: pintu utama "Periode rapor" adalah `/reports` (halaman lembaga
-			// dengan buat/ubah/hapus/PDF). Entri ini tersembunyi dari menu agar tidak
-			// menawarkan dua pintu; tetap ada untuk cakupan tabel.
+			// ---------------------------------------------------------------- report cards, promotion & graduation
+			// K-53 P2-3: the main door for "Periode rapor" is `/reports` (the institution page
+			// with create/edit/delete/PDF). This entry is hidden from the menu so we do not
+			// offer two doors; it stays for table coverage.
 			{
 				key: "periode-rapor",
 				table: "rpt_report_periods",
@@ -2575,8 +2575,8 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 ];
 
-// K-60: tandai layar akademik operasional sebagai hanya-lembaga. Data dasar
-// akademik tetap tanpa `scopes` agar tampil di yayasan dan lembaga.
+// K-60: mark operational academic screens as institution-only. Basic academic
+// data stays without `scopes` so it shows in foundations and institutions.
 for (const module of EDUCATION_MODULES) {
 	if (module.code !== "academic") continue;
 	for (const view of module.views) {

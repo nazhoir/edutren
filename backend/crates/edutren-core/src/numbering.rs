@@ -1,11 +1,11 @@
-//! ACT-06 / K-51: format penomoran bertoken per yayasan/lembaga (`core_number_formats`).
+//! ACT-06 / K-51: token-based numbering formats per foundation/institution (`core_number_formats`).
 //!
-//! Satu sumber kebenaran penomoran:
-//! - Subjek = jenis dokumen utama (`LETTER`, `INVOICE`, `JOURNAL`, `POS_SALE`, …).
-//! - `kind` = jenis di dalam subjek (mis. `LETTER` + `UNDANGAN`), K-51. Format
-//!   `(subject, kind)` berlaku di atas format bawaan subjek (`kind = NULL`).
-//! - Penerbitan nomor: `edutren_shared::numbering::next_number` (memakai `core_sequences`
-//!   dan `next_value`), dirender oleh fungsi yang sama dengan pratinjau.
+//! One source of truth for numbering:
+//! - Subject = main document type (`LETTER`, `INVOICE`, `JOURNAL`, `POS_SALE`, …).
+//! - `kind` = type within the subject (e.g. `LETTER` + `UNDANGAN`), K-51. A
+//!   `(subject, kind)` format applies over the subject's default format (`kind = NULL`).
+//! - Number issuance: `edutren_shared::numbering::next_number` (uses `core_sequences`
+//!   and `next_value`), rendered by the same function as the preview.
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -27,7 +27,7 @@ use crate::{
 
 const RESET_PERIODS: [&str; 3] = ["NEVER", "YEARLY", "MONTHLY"];
 
-/// Render pola nomor bertoken tanpa menaikkan urutan (sama dengan penerbitan).
+/// Render a token number pattern without advancing the sequence (same as issuance).
 pub fn render_pattern(
     pattern: &str,
     seq: i32,
@@ -54,7 +54,7 @@ pub struct NumberFormatDto {
 #[derive(Debug, Deserialize)]
 pub struct UpsertNumberFormatRequest {
     pub subject: String,
-    /// Jenis dokumen di dalam subjek (mis. `UNDANGAN` untuk `LETTER`). Kosong = bawaan subjek.
+    /// Document type within the subject (e.g. `UNDANGAN` for `LETTER`). Empty = the subject default.
     #[serde(default)]
     pub kind: Option<String>,
     pub pattern: String,
@@ -87,8 +87,8 @@ pub struct FormatQuery {
     pub kind: Option<String>,
 }
 
-/// Token nomor urut yang dikenali: `{SEQ}`, `{SEQ:n}`, `{SEQn}` (sama dengan
-/// `render_pattern_at` dan validasi UI `patternProblem`).
+/// Recognized sequence number tokens: `{SEQ}`, `{SEQ:n}`, `{SEQn}` (same as
+/// `render_pattern_at` and the UI `patternProblem` validation).
 fn has_sequence_token(pattern: &str) -> bool {
     let mut rest = pattern;
     while let Some(pos) = rest.find("{SEQ") {
@@ -356,8 +356,8 @@ async fn preview_format(
     Ok(Json(ApiResponse::new(PreviewResponse { preview })))
 }
 
-/// Terbitkan nomor berikutnya untuk subjek (+ jenis dokumen) di scope aktif.
-/// Dipakai modul yang butuh nomor di luar `SequenceNumberEngine`.
+/// Issue the next number for the subject (+ document type) in the active scope.
+/// Used by modules that need numbers outside `SequenceNumberEngine`.
 pub async fn issue_number(
     tx: &mut sqlx::PgConnection,
     scope_id: Uuid,

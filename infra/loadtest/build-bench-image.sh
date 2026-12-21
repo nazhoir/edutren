@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Bangun image benchmark varian `container` dari biner rilis yang sudah ada.
+# Build the `container` variant benchmark image from an existing release binary.
 #
-#   infra/loadtest/build-bench-image.sh [nama-image]
+#   infra/loadtest/build-bench-image.sh [image-name]
 #
-# Konteks build hanya berisi satu biner (~105 MB) agar cepat; biner debug tidak
-# ikut terkirim.
+# The build context only holds one binary (~105 MB) so it is fast; debug binaries are not
+# sent.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)

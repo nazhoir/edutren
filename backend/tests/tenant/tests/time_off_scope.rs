@@ -1,6 +1,6 @@
-//! Pemulihan gate: `create_request` cuti menautkan `approval_id` dan membaca
-//! hasil hanya di ruang kerja aktif. Uji memakai database sungguhan; dilewati bila
-//! `DATABASE_URL` tidak tersedia.
+//! Gate recovery: leave `create_request` links `approval_id` and reads the
+//! result only in the active workspace. The tests use a real database; skipped when
+//! `DATABASE_URL` is unavailable.
 
 mod common;
 

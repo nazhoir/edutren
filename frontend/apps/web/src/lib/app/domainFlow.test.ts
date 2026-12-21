@@ -1,5 +1,5 @@
-// Pengaturan domain bertahap: muatan pola, hostname yang dibentuk, validasi
-// langkah, dan pemeriksaan hostname kustom.
+// Step-by-step domain setup: pattern payload, generated hostnames, step
+// validation, and custom hostname checks.
 import { describe, expect, test } from "bun:test";
 
 import {

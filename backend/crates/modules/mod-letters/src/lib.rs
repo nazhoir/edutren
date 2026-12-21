@@ -91,7 +91,7 @@ pub fn router() -> Router<AppState> {
         .merge(workflows::router())
 }
 
-/// Rute portal: ajuan surat yang dibuat pemanggil atau untuk anaknya.
+/// Portal route: letter requests made by the caller or for their child.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/requests", get(portal_requests))
 }
@@ -176,8 +176,8 @@ pub async fn issue_letter(
     issue_letter_kind(state, auth, title, body, None).await
 }
 
-/// Terbitkan surat dengan jenis dokumen (K-51): `kind` memilih format
-/// `(LETTER, kind)` bila ada, lalu format bawaan subjek `LETTER`, lalu pola bawaan.
+/// Issue a letter with a document type (K-51): `kind` picks the `(LETTER, kind)`
+/// format when it exists, then the `LETTER` subject default format, then the default pattern.
 pub async fn issue_letter_kind(
     state: &AppState,
     auth: &AuthContext,
@@ -188,8 +188,8 @@ pub async fn issue_letter_kind(
     Ok(issue_letter_number(state, auth, title, body, kind).await?.0)
 }
 
-/// Seperti [`issue_letter_kind`], mengembalikan id surat dan nomor yang diterbitkan
-/// (dipakai uji e2e & pemanggil yang menampilkan nomor surat).
+/// Like [`issue_letter_kind`], returns the letter id and the issued number
+/// (used by e2e tests & callers that show the letter number).
 pub async fn issue_letter_number(
     state: &AppState,
     auth: &AuthContext,
@@ -254,7 +254,7 @@ pub async fn create(
     }
     let recipient = optional_text(req.recipient.as_deref(), 200, "tujuan")?;
     let classification = optional_text(req.classification_code.as_deref(), 20, "kode klasifikasi")?;
-    // Scope diambil dari token (bukan body) sebelum surat diterbitkan (F1.02).
+    // The scope is taken from the token (not the body) before the letter is issued (F1.02).
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if let Some(template_id) = req.template_id {
         let found: Option<Uuid> = sqlx::query_scalar(

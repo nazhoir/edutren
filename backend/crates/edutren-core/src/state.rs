@@ -22,18 +22,18 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: AppConfig,
     pub modules: ModuleRegistry,
-    /// Merek aplikasi white-label milik ruang kerja (`None` = tanpa white-label).
+    /// The workspace's white-label app brand (`None` = no white-label).
     pub brand_slugs: Cache<(ScopeType, Uuid), Option<String>>,
-    /// Registri job terjadwal; gateway boleh menambah job modul saat startup.
+    /// Scheduled job registry; the gateway may add module jobs at startup.
     pub jobs: JobRegistry,
-    /// Pengawas anak proses modul; statusnya dibaca panel modul.
+    /// Module child process supervisor; its status is read by the module panel.
     pub runners: std::sync::Arc<ProcessRunner>,
-    /// Pemegang kunci job (`locked_by`) untuk instance proses ini.
+    /// Job lock holder (`locked_by`) for this process instance.
     pub instance_id: String,
-    /// Pemetaan `Host` + path → target domain; TTL 5 detik = batas atas
-    /// keterlambatan setelah binding diubah instance lain.
+    /// `Host` + path → domain target mapping; the 5-second TTL = the upper bound
+    /// on delay after another instance changes a binding.
     pub host_bindings: Cache<(String, String), Option<crate::domains::HostBinding>>,
-    /// Tabel rute/layanan/port runtime dari manifest di registri.
+    /// Runtime route/service/port table from the manifests in the registry.
     pub runtime_cache: std::sync::Arc<tokio::sync::RwLock<Option<RuntimeSnapshot>>>,
 }
 
@@ -65,8 +65,8 @@ impl AppState {
         }
     }
 
-    /// Tabel rute runtime (manifest registri + penempatan + port) dengan cache
-    /// singkat 2 detik; perubahan lokal membuang cache lewat `invalidate_runtime`.
+    /// Runtime route table (registry manifests + placements + ports) with a short
+    /// 2-second cache; local changes drop the cache through `invalidate_runtime`.
     pub async fn runtime(
         &self,
     ) -> Result<std::sync::Arc<crate::module_host::ModuleRuntime>, edutren_shared::AppError> {

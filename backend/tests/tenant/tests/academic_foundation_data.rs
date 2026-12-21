@@ -1,9 +1,9 @@
-//! K-60/K-61: data dasar akademik di ruang kerja yayasan diturunkan ke lembaga.
+//! K-60/K-61: basic academic data in a foundation workspace is passed down to institutions.
 //!
-//! Lembaga melihat tahun ajaran/tingkat/mapel milik yayasannya (baca saja) dan
-//! miliknya sendiri; lembaga turunan yayasan tidak boleh menulis data dasar itu
-//! (K-61), sedangkan lembaga mandiri tetap menulis data dasarnya sendiri.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! An institution sees its foundation's academic years/grade levels/subjects (read-only) and
+//! its own; institutions under a foundation may not write that basic data
+//! (K-61), while standalone institutions still write their own basic data.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -244,7 +244,7 @@ async fn lembaga_melihat_data_dasar_yayasan_dan_tidak_dapat_mengubahnya() {
     let inst = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
     let found = token(&state, fx.user, Some(fx.foundation), None);
 
-    // Lembaga: tahun ajaran yayasan + tahun ajarannya sendiri, ditandai scope_type.
+    // Institution: the foundation's academic years + its own, marked by scope_type.
     let (status, body) = call(&router, Method::GET, "/api/v1/academic/years", &inst, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let rows = body["data"].as_array().expect("larik tahun ajaran");
@@ -260,7 +260,7 @@ async fn lembaga_melihat_data_dasar_yayasan_dan_tidak_dapat_mengubahnya() {
         "{body}"
     );
 
-    // Tingkat (data dasar lain) juga diwarisi.
+    // Grade levels (other basic data) are inherited too.
     let (status, body) = call(
         &router,
         Method::GET,
@@ -279,7 +279,7 @@ async fn lembaga_melihat_data_dasar_yayasan_dan_tidak_dapat_mengubahnya() {
         "{body}"
     );
 
-    // Yayasan hanya melihat barisnya sendiri.
+    // The foundation only sees its own rows.
     let (status, body) = call(&router, Method::GET, "/api/v1/academic/years", &found, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let rows = body["data"].as_array().unwrap();
@@ -288,7 +288,7 @@ async fn lembaga_melihat_data_dasar_yayasan_dan_tidak_dapat_mengubahnya() {
         "{body}"
     );
 
-    // Semester yayasan tidak dapat diubah dari lembaga turunan yayasan (K-61).
+    // Foundation semesters cannot be changed from an institution under the foundation (K-61).
     let (status, body) = call(
         &router,
         Method::PATCH,
@@ -314,8 +314,8 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
     let inst = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
     let found = token(&state, fx.user, Some(fx.foundation), None);
 
-    // Tahun ajaran, semester, mapel, dan tingkat ditolak dengan kode yang bisa
-    // ditampilkan UI ("dikelola Yayasan").
+    // Academic years, semesters, subjects, and grade levels are rejected with a code the
+    // UI can show ("managed by the Foundation").
     for (uri, body) in [
         (
             "/api/v1/academic/years",
@@ -354,7 +354,7 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
         );
     }
 
-    // Baris milik lembaga sendiri pun tidak diubah/diaktifkan dari lembaga turunan.
+    // Even the institution's own rows are not changed/activated from an institution under a foundation.
     let (status, body) = call(
         &router,
         Method::PATCH,
@@ -382,7 +382,7 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
         "{body}"
     );
 
-    // Yayasan tetap bebas menulis.
+    // The foundation can still write freely.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -402,7 +402,7 @@ async fn lembaga_mandiri_tetap_dapat_menulis_data_dasar() {
     };
     let fx = fixture(&pool).await;
     let router = app(&state);
-    // Lembaga mandiri: tidak punya yayasan induk pada token.
+    // Standalone institution: no parent foundation in the token.
     let standalone = token(&state, fx.user, None, Some(fx.standalone));
 
     let (status, body) = call(

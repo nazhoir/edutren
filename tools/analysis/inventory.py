@@ -13,15 +13,15 @@ for m in re.finditer(r'"(/[a-z_/]+)",\s*(?:module_route\(\s*state,\s*ModuleCode:
 # ModuleCode for non-module_route nests (explicit guard closure)
 for m in re.finditer(r'"(/[a-z_/]+)",\s*(mod_[a-z_]+)::([a-z_]+)\(\)\.layer.*?ModuleCode::([A-Za-z]+)', main, re.S):
     pref[(m.group(2), m.group(3))] = (m.group(1), m.group(4))
-# `module_guard` mencatat audit setiap request tulis yang sukses, jadi rute
-# modul yang dipasang lewat guard itu teraudit di gateway. Dicek dari sumbernya agar
-# menghapus pemanggilan `audit_write` langsung menurunkan angka inventaris.
+# `module_guard` audits every successful write request, so module routes
+# mounted through that guard are audited in the gateway. Checked from its source so
+# removing the `audit_write` call directly lowers the inventory count.
 _mw = open("crates/edutren-core/src/middleware.rs", encoding="utf-8").read()
 _guard = _mw[_mw.find("pub async fn module_guard"):]
 _guard = _guard[: _guard.find(chr(10) + "}" + chr(10)) + 3]
 GATEWAY_AUDIT = "write_audit::audit_write" in _guard
-# POST yang hanya membaca (unggah berkas untuk dihitung hash-nya, tanpa SQL tulis).
-# Ditinjau manual; tambahkan hanya bila handler terbukti tidak memutasi data.
+# POSTs that only read (file uploads for hashing, without write SQL).
+# Reviewed by hand; only add one when the handler is proven not to mutate data.
 READ_ONLY_POST = {("mod_sign", "public_check_file")}
 PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign", ("mod_federation", "public_router"): "/public", ("mod_invoicing", "public_router"): "/public"}
 
@@ -60,11 +60,11 @@ def scan_file(f, crate, prefix_fn, crate_bodies=None):
         return text[fns[name]:e]
 
     out = []
-    # `Router<AppState>` boleh ditulis dengan jalur penuh (`axum::Router<AppState>`).
+    # `Router<AppState>` may be written with a full path (`axum::Router<AppState>`).
     for rm in re.finditer(r"pub fn ([a-z_]+)\(\) -> (?:\w+::)*Router<AppState> \{(.*?)\n\}", text, re.S):
         rname, rb = rm.group(1), rm.group(2)
-        # Router berkas lain yang di-`merge` (mis. `.merge(ppdb::router())`) dilayani di
-        # bawah prefix yang sama, jadi rutenya ikut diperiksa guard/audit-nya.
+        # Routers from other files that are `merge`d (e.g. `.merge(ppdb::router())`) are served
+        # under the same prefix, so their routes' guard/audit are checked too.
         for mod_name, fn_name in re.findall(r"\.merge\(\s*([a-z_]+)::([a-z_]+)\(\)\s*\)", rb):
             src_dir = os.path.dirname(f)
             other = os.path.join(src_dir, f"{mod_name}.rs")
@@ -77,8 +77,8 @@ def scan_file(f, crate, prefix_fn, crate_bodies=None):
             if mm:
                 rb += mm.group(1)
         prefix = prefix_fn(rname)
-        # Metode boleh ditulis dengan jalur penuh (`axum::routing::patch(handler)`);
-        # tanpa ini rute seperti itu tidak masuk inventaris dan lolos gerbang guard/audit.
+        # Methods may be written with a full path (`axum::routing::patch(handler)`);
+        # without this such routes would not enter the inventory and would pass the guard/audit gate.
         for r in re.finditer(r'\.route\(\s*"([^"]+)",\s*((?:(?:axum::routing::)?[a-z]+\([a-z_:]+\)\s*\.?\s*)+),?\s*\)', rb, re.S):
             for mm in re.finditer(r"(get|post|put|patch|delete)\(([a-z_:]+)\)", r.group(2)):
                 meth, h = mm.group(1).upper(), mm.group(2).split("::")[-1]
@@ -122,10 +122,10 @@ for f in sorted(glob.glob("crates/modules/*/src/lib.rs")):
 
     rows.extend(scan_file(f, crate, mod_prefix, crate_function_bodies(f)))
 
-# Inti: rute `/api/v1/rows` memasang POST/PATCH/DELETE ber-guard `Manage` dan mengaudit
-# sendiri lewat `AuditRecorder`. Pemindaian berkas inti tidak dipakai karena penentuan
-# prefix `nest` (mis. `/roles` + `/custom`) belum presisi di sini; `check_endpoint_guards.py`
-# dengan baseline menutup celah tersebut per endpoint.
+# Core: the `/api/v1/rows` route mounts POST/PATCH/DELETE guarded by `Manage` and audits
+# itself through `AuditRecorder`. Scanning core files is not used because the `nest`
+# prefix resolution (e.g. `/roles` + `/custom`) is not precise here yet; `check_endpoint_guards.py`
+# with a baseline closes that gap per endpoint.
 
 json.dump(rows, open(OUT_DIR / "endpoints.json", "w"))
 w = [r for r in rows if r["writes"]]

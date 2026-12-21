@@ -1,5 +1,5 @@
-//! Domain aplikasi: pengikatan per target, resolver Host, dan
-//! verifikasi domain kustom + TLS terdaftar.
+//! Application domains: per-target binding, Host resolver, and
+//! custom domain + registered TLS verification.
 use std::collections::HashMap;
 
 use axum::{
@@ -33,9 +33,9 @@ pub struct GroupDomainDto {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DomainSettingsDto {
     pub configured: bool,
-    /// `SINGLE` (satu domain untuk semua modul) atau `SUBDOMAIN`.
+    /// `SINGLE` (one domain for all modules) or `SUBDOMAIN`.
     pub mode: String,
-    /// Domain utama (mode `SINGLE`) atau domain dasar (mode `SUBDOMAIN`).
+    /// Main domain (`SINGLE` mode) or base domain (`SUBDOMAIN` mode).
     pub hostname: String,
     pub modules: Vec<ModuleDomainDto>,
     #[serde(default)]
@@ -58,9 +58,9 @@ pub struct GroupDomainEntry {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateDomainRequest {
-    /// `SINGLE` atau `SUBDOMAIN`.
+    /// `SINGLE` or `SUBDOMAIN`.
     pub mode: String,
-    /// Domain aplikasi (SINGLE) atau domain dasar (SUBDOMAIN), tanpa skema.
+    /// Application domain (SINGLE) or base domain (SUBDOMAIN), without a scheme.
     pub domain: String,
     #[serde(default)]
     pub modules: Vec<ModuleDomainEntry>,
@@ -115,10 +115,10 @@ struct BindingRow {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateBindingRequest {
-    /// `WORKSPACE`, `GROUP`, atau `MODULE`.
+    /// `WORKSPACE`, `GROUP`, or `MODULE`.
     pub target_type: String,
     pub target_code: Option<String>,
-    /// Hostname kustom milik lembaga, mis. `erp.sekolahku.com`.
+    /// The institution's custom hostname, e.g. `erp.sekolahku.com`.
     pub hostname: String,
     #[serde(default = "root_path")]
     pub path_prefix: String,
@@ -140,7 +140,7 @@ pub struct DomainAskDto {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct TlsReportRequest {
-    /// Hostname yang sertifikatnya baru diterbitkan/gagal diterbitkan.
+    /// Hostname whose certificate was just issued/failed to be issued.
     pub domain: String,
     /// `ACTIVE` (sertifikat terbit) atau `FAILED`.
     pub status: String,
@@ -166,13 +166,13 @@ pub struct CookieDomainDto {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct HostContextQuery {
     pub host: String,
-    /// Path halaman untuk domain bersama (`/keuangan/...`); kosong = `/`.
+    /// Page path for a shared domain (`/keuangan/...`); empty = `/`.
     #[serde(default)]
     pub path: String,
 }
 
-/// Merek per domain: nama tampilan dan warna aksen milik ruang kerja
-/// pemilik Host. Dipakai halaman masuk dan shell sebelum sesi dimuat.
+/// Per-domain branding: the display name and accent color of the workspace
+/// that owns the Host. Used by the login page and shell before the session loads.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct HostBrandDto {
     pub display_name: String,
@@ -181,22 +181,22 @@ pub struct HostBrandDto {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HostContextDto {
-    /// `WORKSPACE`, `GROUP`, atau `MODULE`; null bila Host tidak terikat domain.
+    /// `WORKSPACE`, `GROUP`, or `MODULE`; null when the Host is not bound to a domain.
     pub target_type: Option<String>,
     pub target_code: Option<String>,
     pub path_prefix: Option<String>,
-    /// Modul yang tampil di menu domain ini; kosong = tidak membatasi.
+    /// Modules shown in this domain's menu; empty = no restriction.
     pub modules: Vec<String>,
     pub brand: Option<HostBrandDto>,
-    /// Nama ruang kerja pemilik Host untuk kepala halaman publik.
+    /// Name of the workspace that owns the Host, for the public page header.
     #[serde(default)]
     pub workspace_name: Option<String>,
-    /// Modul aktif yang punya halaman publik (`website`, `students`, `repository`,
-    /// `journal`, `sign`); menu situs publik hanya menampilkan yang ada di sini.
+    /// Active modules that have a public page (`website`, `students`, `repository`,
+    /// `journal`, `sign`); the public site menu only shows the ones listed here.
     #[serde(default)]
     pub public_modules: Vec<String>,
-    /// Lembaga tujuan pendaftaran PPDB/PMB mandiri: hanya terisi bila Host milik
-    /// lembaga dan modul `students` aktif.
+    /// Target institution for self-service PPDB/PMB registration: only set when the Host belongs to an
+    /// institution and the `students` module is active.
     #[serde(default)]
     pub admission_institution_id: Option<Uuid>,
 }
@@ -212,24 +212,24 @@ pub fn router() -> Router<AppState> {
         .nest("/internal", internal_router())
 }
 
-/// Endpoint internal reverse proxy (on-demand TLS): hanya hostname terverifikasi
-/// yang dijawab 200.
+/// Internal reverse proxy endpoint (on-demand TLS): only verified hostnames
+/// get a 200.
 pub fn internal_router() -> Router<AppState> {
     Router::new()
         .route("/domain-ask", get(domain_ask))
         .route("/domain-tls", post(report_tls_status))
 }
 
-/// Dipanggil halaman login (tanpa sesi) untuk mengetahui cakupan cookie sesi
-/// saat modul dibuka dari subdomain masing-masing.
+/// Called by the login page (without a session) to learn the session cookie scope
+/// when a module is opened from its own subdomain.
 pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/domain-cookie", get(public_cookie_domain))
         .route("/host-context", get(host_context))
 }
 
-/// Satu baris `core_domain_bindings` yang sudah terverifikasi, dipakai resolver
-/// Host dan pemeriksaan token.
+/// One verified `core_domain_bindings` row, used by the Host resolver
+/// and the token check.
 #[derive(Debug, Clone, Serialize)]
 pub struct HostBinding {
     pub scope_type: String,
@@ -238,12 +238,12 @@ pub struct HostBinding {
     pub target_code: Option<String>,
     pub hostname: String,
     pub path_prefix: String,
-    /// Induk yayasan saat binding ber-scope lembaga.
+    /// Parent foundation when the binding is institution-scoped.
     pub parent_foundation: Option<Uuid>,
 }
 
-/// Token hanya berlaku pada ruang kerja milik binding Host. Konteks
-/// yayasan induk boleh membuka domain lembaganya; lembaga lain ditolak.
+/// A token is only valid in the workspace that owns the Host binding. The parent
+/// foundation context may open its institutions' domains; other institutions are rejected.
 impl HostBinding {
     pub fn permits(
         &self,
@@ -275,7 +275,7 @@ pub fn scope_type_from(value: &str) -> Option<ScopeType> {
     }
 }
 
-/// Baris hasil join binding + induk yayasan (resolver `lookup`).
+/// Row from the binding + parent foundation join (`lookup` resolver).
 type BindingLookup = (
     String,
     Uuid,
@@ -297,10 +297,10 @@ fn normalize_host(input: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Cari target untuk `Host` + path. Path terpanjang menang, lalu
-/// target paling spesifik (MODULE > GROUP > WORKSPACE). Hanya binding VERIFIED
-/// yang dilayani. Query melewati RLS karena dipakai justru untuk menolak token
-/// ruang kerja lain (harus melihat binding tenant lain).
+/// Find the target for `Host` + path. The longest path wins, then the
+/// most specific target (MODULE > GROUP > WORKSPACE). Only VERIFIED bindings
+/// are served. The query bypasses RLS because it is used precisely to reject tokens
+/// of other workspaces (it must see other tenants' bindings).
 pub async fn lookup(
     pool: &PgPool,
     host: &str,
@@ -344,8 +344,8 @@ pub async fn lookup(
     ))
 }
 
-/// Versi ber-cache untuk middleware; TTL 5 detik membatasi keterlambatan
-/// perubahan binding di instance lain.
+/// Cached version for the middleware; the 5-second TTL limits how late
+/// binding changes in other instances are seen.
 pub async fn resolve(
     state: &AppState,
     host: &str,
@@ -411,7 +411,7 @@ pub async fn public_cookie_domain(
         return Ok(Json(none));
     };
 
-    // Mode subdomain = ada binding modul/grup; tanpa itu cookie cukup host-only.
+    // Subdomain mode = a module/group binding exists; without one a host-only cookie is enough.
     let main: Option<String> = sqlx::query_scalar(
         "SELECT hostname FROM core_domain_bindings
          WHERE scope_type = $1 AND scope_id = $2 AND target_type = 'WORKSPACE'
@@ -439,8 +439,8 @@ pub async fn public_cookie_domain(
     Ok(Json(ApiResponse::new(CookieDomainDto { cookie_domain })))
 }
 
-/// Modul yang tampil di menu untuk satu binding Host — modul tunggal,
-/// anggota grup modul, atau (untuk domain ruang kerja) tanpa batas.
+/// Modules shown in the menu for one Host binding — a single module,
+/// members of a module group, or (for a workspace domain) no limit.
 pub async fn host_modules(pool: &PgPool, binding: &HostBinding) -> Result<Vec<String>, AppError> {
     Ok(
         match (binding.target_type.as_str(), binding.target_code.as_deref()) {
@@ -459,9 +459,9 @@ pub async fn host_modules(pool: &PgPool, binding: &HostBinding) -> Result<Vec<St
     )
 }
 
-/// Konteks Host untuk shell web — batas modul pada domain
-/// modul/grup, dan merek ruang kerja. Hanya petunjuk tampilan; otorisasi tetap
-/// dari token dan middleware `HOST_CONTEXT_MISMATCH`.
+/// Host context for the web shell — module limits on module/group
+/// domains, and workspace branding. Display hints only; authorization still
+/// comes from the token and the `HOST_CONTEXT_MISMATCH` middleware.
 #[utoipa::path(
     get,
     path = "/api/v1/public/host-context",
@@ -499,7 +499,7 @@ pub async fn host_context(
         return Ok(Json(unresolvable));
     };
     let modules = host_modules(&state.pool, &binding).await?;
-    // Konteks host berjalan tanpa token: pembacaan merek memakai transaksi sistem (F1.04).
+    // The host context runs without a token: reading the brand uses a system transaction (F1.04).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let brand = sqlx::query_as::<_, (String, String)>(
         "SELECT app_display_name, primary_color_hex FROM core_mobile_brand_configs
@@ -702,7 +702,7 @@ pub async fn update_domain_settings(
         }
     }
 
-    // Mode SINGLE memakai domain penuh; SUBDOMAIN memakai domain dasar + label.
+    // SINGLE mode uses the full domain; SUBDOMAIN uses the base domain + label.
     let mut hosts: Vec<(String, Option<String>, String)> =
         vec![("WORKSPACE".to_string(), None, base.clone())];
     let mut seen = HashMap::from([(base.clone(), "domain utama".to_string())]);
@@ -736,7 +736,7 @@ pub async fn update_domain_settings(
     }
 
     let hostnames: Vec<String> = hosts.iter().map(|(_, _, host)| host.clone()).collect();
-    // Konflik dengan ruang kerja lain hanya terlihat lewat transaksi sistem (RLS).
+    // Conflicts with other workspaces are only visible through a system transaction (RLS).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let conflict: Option<String> = sqlx::query_scalar(
         "SELECT hostname FROM core_domain_bindings \
@@ -757,7 +757,7 @@ pub async fn update_domain_settings(
     }
 
     let mut tx = state.pool.begin().await?;
-    // Binding kustom tidak ikut terhapus saat pola subdomain diubah.
+    // Custom bindings are not deleted when the subdomain pattern changes.
     sqlx::query(
         "DELETE FROM core_domain_bindings
          WHERE scope_type = $1 AND scope_id = $2 AND kind = 'PLATFORM_SUBDOMAIN'",
@@ -827,8 +827,8 @@ pub async fn list_bindings(
     )))
 }
 
-/// Tambah hostname kustom untuk satu target. Binding kustom mulai
-/// `PENDING` dan baru dilayani setelah verifikasi DNS.
+/// Add a custom hostname for one target. Custom bindings start as
+/// `PENDING` and are only served after DNS verification.
 #[utoipa::path(
     post,
     path = "/api/v1/domains/bindings",
@@ -901,8 +901,8 @@ pub async fn create_binding(
 
     let hostname = normalize_domain(&payload.hostname)?;
     let path_prefix = normalize_path(&payload.path_prefix)?;
-    // Hostname unik di seluruh instalasi: pemeriksaan lintas ruang kerja lewat transaksi
-    // sistem (di bawah RLS konteks tenant hanya melihat binding miliknya sendiri).
+    // Hostnames are unique across the installation: the cross-workspace check uses a system
+    // transaction (under RLS a tenant context only sees its own bindings).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM core_domain_bindings
@@ -953,7 +953,7 @@ pub async fn create_binding(
     .bind(&token)
     .execute(&mut *tx)
     .await?;
-    // Domain baru langsung menjadi klien OIDC pada transaksi yang sama.
+    // A new domain becomes an OIDC client right away in the same transaction.
     crate::sso::ensure_client_for_binding(
         &mut tx,
         scope_type.as_str(),
@@ -990,8 +990,8 @@ pub async fn create_binding(
     Ok(Json(ApiResponse::new(BindingDto::from(row))))
 }
 
-/// Periksa DNS lalu tandai VERIFIED/FAILED. Hanya hostname VERIFIED yang
-/// dilayani resolver dan `domain-ask`.
+/// Check DNS, then mark VERIFIED/FAILED. Only VERIFIED hostnames are
+/// served by the resolver and `domain-ask`.
 #[utoipa::path(
     post,
     path = "/api/v1/domains/bindings/{id}/verify",
@@ -1073,8 +1073,8 @@ pub async fn verify_binding(
     })))
 }
 
-/// Reverse proxy (Caddy `on_demand_tls.ask`) hanya boleh menerbitkan
-/// sertifikat untuk hostname terdaftar dan terverifikasi.
+/// The reverse proxy (Caddy `on_demand_tls.ask`) may only issue
+/// certificates for registered and verified hostnames.
 #[utoipa::path(
     get,
     path = "/api/v1/internal/domain-ask",
@@ -1096,9 +1096,9 @@ pub async fn domain_ask(
     Ok(Json(ApiResponse::new(DomainAskDto { allowed })))
 }
 
-/// Reverse proxy melaporkan hasil penerbitan sertifikat ke
-/// `core_domain_bindings.tls_status`. Dilindungi kunci bersama
-/// `EDUTREN_PROXY_SECRET`; kosong = callback mati (403).
+/// The reverse proxy reports certificate issuance results to
+/// `core_domain_bindings.tls_status`. Protected by the shared key
+/// `EDUTREN_PROXY_SECRET`; empty = callback disabled (403).
 #[utoipa::path(
     post,
     path = "/api/v1/internal/domain-tls",
@@ -1198,7 +1198,7 @@ fn require_proxy_secret(state: &AppState, headers: &HeaderMap) -> Result<(), App
     }
 }
 
-/// Perbandingan waktu tetap agar panjang/awalan kunci tidak bocor lewat waktu.
+/// Constant-time comparison so the key's length/prefix does not leak through timing.
 fn secret_matches(presented: &str, expected: &str) -> bool {
     let (presented, expected) = (presented.as_bytes(), expected.as_bytes());
     presented.len() == expected.len()
@@ -1209,7 +1209,7 @@ fn secret_matches(presented: &str, expected: &str) -> bool {
             == 0
 }
 
-/// Hanya hostname terverifikasi yang boleh mendapat sertifikat.
+/// Only verified hostnames may get a certificate.
 pub async fn tls_allowed(pool: &PgPool, host: &str) -> Result<bool, AppError> {
     let host = normalize_host(host);
     if host.is_empty() || host.len() > 253 {
@@ -1245,8 +1245,8 @@ fn ensure_admin(auth: &AuthContext) -> Result<(), AppError> {
     }
 }
 
-/// Domain tanpa skema, garis miring, port, atau spasi. `localhost` diizinkan
-/// untuk pemasangan mandiri di jaringan lokal.
+/// Domain without a scheme, slash, port, or spaces. `localhost` is allowed
+/// for self-hosted installs on a local network.
 fn normalize_domain(input: &str) -> Result<String, AppError> {
     let value = input.trim().trim_end_matches('.').to_ascii_lowercase();
     if value.is_empty() {
@@ -1344,10 +1344,10 @@ async fn dns_verified(hostname: &str, token: &str) -> bool {
     cname_matches(&doh(&name, "CNAME").await, token)
 }
 
-/// Query DNS-over-HTTPS (JSON). Dipilih agar verifikasi bekerja di belakang
-/// NAT/container tanpa konfigurasi resolver lokal.
-/// shortcut: DNS publik Cloudflare; ganti ke resolver sistem bila verifikasi
-/// harus jalan tanpa internet keluar.
+/// DNS-over-HTTPS (JSON) query. Chosen so verification works behind
+/// NAT/containers without local resolver configuration.
+/// shortcut: Cloudflare public DNS; switch to the system resolver if verification
+/// must run without outbound internet.
 async fn doh(name: &str, record_type: &str) -> Vec<String> {
     let resolver = std::env::var("EDUTREN_DOH_RESOLVER")
         .unwrap_or_else(|_| "https://cloudflare-dns.com/dns-query".to_string());

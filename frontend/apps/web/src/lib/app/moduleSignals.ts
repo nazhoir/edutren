@@ -1,8 +1,8 @@
-// Sinyal lintas komponen bahwa server menolak karena modul tidak aktif
-// (`MODULE_NOT_ENABLED`): modul baru saja dinonaktifkan admin lain, atau menu
-// lokal sudah basi. Layout akar mendengarkan dan menyegarkan sesi (`/auth/me`)
-// supaya menu dan gerbang modul ikut berubah tanpa memuat ulang halaman.
-// Lewat event DOM agar adapter data tidak perlu mengimpor store sesi.
+// A cross-component signal that the server rejected because a module is not active
+// (`MODULE_NOT_ENABLED`): the module was just disabled by another admin, or the local
+// menu is stale. The root layout listens and refreshes the session (`/auth/me`)
+// so menus and module gates change too without reloading the page.
+// Through a DOM event so the data adapter does not need to import the session store.
 
 export const MODULE_NOT_ENABLED_EVENT = "edutren:module-not-enabled";
 

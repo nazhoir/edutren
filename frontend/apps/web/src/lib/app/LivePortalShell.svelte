@@ -1,9 +1,9 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
-// Kerangka portal siswa/wali/ruang pengajar aplikasi nyata — sama dengan
-// mobile-first (bilah bawah 5 menu + "Lainnya"),
-// menu atas di layar lebar.
+// Student/guardian/teaching room portal frame of the real app — the same
+// mobile-first layout (bottom bar with 5 menus + "Lainnya"),
+// top menu on wide screens.
 
 import type { Snippet } from "svelte";
 import { page } from "$app/state";

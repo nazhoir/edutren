@@ -122,8 +122,8 @@ async fn list_templates(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<TemplateRow>>>, AppError> {
-    // Pemohon (swalayan) butuh daftar templat untuk mengajukan surat; pengolah surat
-    // dan SDM melihatnya untuk mengelola. Login saja tidak cukup.
+    // Requesters (self-service) need the template list to request letters; letter processors
+    // and HR see it to manage it. Being logged in is not enough.
     require_any_permission(
         &auth,
         &[
@@ -187,8 +187,8 @@ async fn list_requests(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<RequestRow>>, AppError> {
-    // Pengolah surat dan SDM melihat semua ajuan; pemohon swalayan hanya ajuannya
-    // sendiri. Sebelumnya setiap akun staf bisa membaca nama dan keperluan semua pemohon.
+    // Letter processors and HR see all requests; self-service requesters only see their
+    // own. Previously every staff account could read every requester's name and purpose.
     require_any_permission(
         &auth,
         &[

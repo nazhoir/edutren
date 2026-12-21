@@ -1,5 +1,5 @@
-// Istilah tampilan untuk kode teknis yang bocor ke layar (`FOUNDATION`, `READ`, `students.directory`).
-// Pengguna membaca bahasa Indonesia, bukan konstanta kode.
+// Display terms for technical codes that leak onto the screen (`FOUNDATION`, `READ`, `students.directory`).
+// Users read Indonesian, not code constants.
 
 const SCOPE: Record<string, string> = {
 	FOUNDATION: "Yayasan",

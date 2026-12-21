@@ -5,7 +5,7 @@ export const GENDER = [
 	{ value: "P", label: "Perempuan" },
 ];
 
-/** K-62: pembeda guru dan tenaga kependidikan; wajib pada pendataan baru. */
+/** K-62: distinguishes teachers from education personnel; required for new records. */
 const GTK_TYPES = [
 	{ value: "GURU", label: "Guru" },
 	{ value: "TENDIK", label: "Tenaga kependidikan" },
@@ -18,7 +18,7 @@ const MARITAL = [
 	{ value: "CERAI MATI", label: "Cerai mati" },
 ];
 
-/** Jenjang riwayat pendidikan; nilai harus dikenali `education_level_kind` backend. */
+/** Education history level; values must be recognized by the backend `education_level_kind`. */
 const EDUCATION_LEVELS = [
 	{ value: "SD/MI", label: "SD/MI" },
 	{ value: "SMP/MTs", label: "SMP/MTs" },
@@ -226,8 +226,8 @@ export const HR_MODULES: ModuleUi[] = [
 						],
 					},
 					satminkal_name: { label: "Nama Satminkal" },
-					// Id Satminkal diisi lewat pemilih `/org-units` di halaman tambah
-					// bertahap; formulir generik tidak boleh meminta UUID mentah.
+					// The Satminkal id is filled through the `/org-units` picker on the step-by-step add
+					// page; the generic form must not ask for a raw UUID.
 					satminkal_id: { hidden: true },
 					nidk: { label: "NIDK" },
 					nup: { label: "NUP" },
@@ -341,9 +341,9 @@ export const HR_MODULES: ModuleUi[] = [
 					employee_id: { kind: "person", ref: "mod_employees" },
 					assignment_kind: { label: "Jenis penugasan" },
 					tmt: { label: "TMT" },
-					// `unit_id` polimorfik mengikuti `unit_type` (yayasan/lembaga/unit kerja),
-					// jadi tidak bisa diwakili satu pemilih entitas. Unit diisi dari halaman
-					// detail pegawai yang menampilkan pilihan sesuai jenis unit.
+					// The polymorphic `unit_id` follows `unit_type` (foundation/institution/work unit),
+					// so it cannot be represented by one entity picker. The unit is filled from the employee
+					// detail page, which shows choices per unit type.
 					unit_id: { hidden: true },
 				},
 				form: [

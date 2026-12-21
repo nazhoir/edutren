@@ -104,7 +104,7 @@ pub struct IssueRequest {
     pub person_id: Uuid,
     pub holder_name: String,
     pub card_uid: Option<String>,
-    /// Masa berlaku kartu; kosong berarti tanpa batas.
+    /// Card validity period; empty means no limit.
     pub valid_until: Option<String>,
 }
 
@@ -121,8 +121,8 @@ pub struct CardRow {
     pub issued_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Port baca: kartu ber-UID itu tidak aktif lagi pada ruang kerja itu.
-/// `card_uid` sudah dinormalisasi pemanggil.
+/// Read port: the card with that UID is no longer active in that workspace.
+/// `card_uid` is already normalized by the caller.
 pub async fn card_is_revoked<'e, E>(
     executor: E,
     scope_id: Uuid,
@@ -152,7 +152,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/revoke", post(revoke))
 }
 
-/// Rute portal: kartu identitas milik sendiri atau anak (identitas dari token).
+/// Portal route: own or a child's identity card (identity from the token).
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_cards))
 }
@@ -224,7 +224,7 @@ pub async fn list(
     })))
 }
 
-/// Template kartu satu ruang kerja — dipakai layar "Template kartu".
+/// Card templates of one workspace — used by the "Card templates" screen.
 pub async fn list_templates(
     State(state): State<AppState>,
     auth: AuthContext,

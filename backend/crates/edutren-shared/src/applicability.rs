@@ -1,17 +1,17 @@
-//! Kecocokan modul dengan jenis lembaga.
+//! Module fit with the institution type.
 //!
-//! Fungsi murni: registri mengumpulkan fakta ruang kerja (kategori, jenis,
-//! kapabilitas) lalu memanggil `evaluate` dengan `applies_to` dari manifest.
-//! Modul yang tidak memenuhi aturan keras tidak dapat dipasang
-//! (`MODULE_NOT_APPLICABLE`); yang hanya tidak disarankan tetap tampil dengan
-//! label `recommended`/`optional`/`hidden`.
+//! Pure function: the registry gathers workspace facts (category, type,
+//! capabilities) and then calls `evaluate` with `applies_to` from the manifest.
+//! Modules that fail a hard rule cannot be installed
+//! (`MODULE_NOT_APPLICABLE`); those that are merely not recommended are still shown with
+//! a `recommended`/`optional`/`hidden` label.
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppliesTo {
-    /// `foundation` dan/atau `institution`.
+    /// `foundation` and/or `institution`.
     pub scopes: Vec<String>,
-    /// `*` atau daftar kategori lembaga.
+    /// `*` or a list of institution categories.
     pub categories: Vec<String>,
     pub include_types: Vec<String>,
     pub exclude_types: Vec<String>,
@@ -22,7 +22,7 @@ pub struct AppliesTo {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkspaceFacts {
-    /// `foundation` atau `institution`.
+    /// `foundation` or `institution`.
     pub scope: String,
     pub category: Option<String>,
     pub institution_type: Option<String>,
@@ -55,7 +55,7 @@ pub fn evaluate(applies_to: &AppliesTo, facts: &WorkspaceFacts) -> Applicability
         ));
     }
 
-    // Yayasan tidak punya kategori/jenis lembaga; aturan kategori dilewati.
+    // Foundations have no institution category/type; category rules are skipped.
     if facts.scope == "institution" {
         let category = facts.category.as_deref().unwrap_or_default();
         if !applies_to.categories.is_empty()

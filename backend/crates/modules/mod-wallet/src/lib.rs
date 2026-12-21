@@ -67,7 +67,7 @@ pub struct AutoDebitRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct MandateRequest {
-    /// Wali yang menyetujui; default: orang yang terikat pada akun pemanggil.
+    /// The approving guardian; default: the person bound to the caller's account.
     pub guardian_person_id: Option<Uuid>,
     pub period_limit_minor: i64,
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -134,7 +134,7 @@ fn verify_pin(pin: &str, stored_hash: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Rute portal: saldo dompet milik sendiri atau anak (identitas dari token).
+/// Portal route: own or a child's wallet balance (identity from the token).
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_wallets))
 }
@@ -198,7 +198,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/mandates/{mandate_id}/revoke", post(revoke_mandate))
 }
 
-/// Ekspor daftar dompet sebagai CSV; UID kartu dimasker (hanya 4 digit akhir).
+/// Export the wallet list as CSV; card UIDs are masked (last 4 digits only).
 pub async fn export_wallets(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -379,7 +379,7 @@ pub async fn topup(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-/// Setiap mutasi saldo menyimpan pelaku (`actor_user_id`).
+/// Every balance change stores the actor (`actor_user_id`).
 async fn record_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     actor: Uuid,
@@ -405,7 +405,7 @@ async fn record_tx(
     Ok(tx_id)
 }
 
-/// Mengembalikan saldo dompet di dalam transaksi pemanggil (void POS).
+/// Restores a wallet balance inside the caller's transaction (POS void).
 pub async fn refund_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -426,7 +426,7 @@ pub async fn refund_tx(
     .await
 }
 
-/// Inti pengembalian dana dompet: dipakai `refund_tx` dan port `WalletLedgerPort` (F3.02).
+/// Wallet refund core: used by `refund_tx` and the `WalletLedgerPort` port (F3.02).
 async fn credit_reversal_in_scope(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -470,7 +470,7 @@ async fn credit_reversal_in_scope(
     Ok(())
 }
 
-/// Implementasi port dompet untuk modul lain (mis. credit note `mod-invoicing`).
+/// Wallet port implementation for other modules (e.g. `mod-invoicing` credit notes).
 struct WalletLedger;
 
 impl edutren_core::ports::WalletLedgerPort for WalletLedger {
@@ -519,8 +519,8 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
     }
 }
 
-/// Mendaftarkan port dompet. Dipanggil sekali saat startup server dan di setup uji yang memakai dompet
-/// dari modul lain.
+/// Registers the wallet port. Called once at server startup and in test setups that use the wallet
+/// from other modules.
 pub fn register_ports() {
     edutren_core::ports::register_wallet_ledger(std::sync::Arc::new(WalletLedger));
 }
@@ -695,8 +695,8 @@ fn authorize_debit(
 const PIN_MAX_FAILURES: i32 = 5;
 const PIN_LOCK_MINUTES: i64 = 15;
 
-/// PIN salah berulang membekukan dompet. Hitungan dan kunci ditulis lewat
-/// pool sendiri agar tetap tersimpan walau transaksi pemanggil dibatalkan.
+/// Repeated wrong PINs freeze the wallet. The count and lock are written through
+/// a separate pool so they persist even if the caller's transaction is rolled back.
 async fn authorize_debit_checked(
     state: &AppState,
     auth: &AuthContext,
@@ -1293,8 +1293,8 @@ pub async fn auto_debit(
     }))))
 }
 
-/// Mendaftarkan mandat debit otomatis. Wali yang menyetujui diambil dari
-/// body atau, bila kosong, dari orang yang terikat pada akun pemanggil.
+/// Registers an auto-debit mandate. The approving guardian is taken from the
+/// body or, when empty, from the person bound to the caller's account.
 pub async fn create_mandate(
     State(state): State<AppState>,
     auth: AuthContext,

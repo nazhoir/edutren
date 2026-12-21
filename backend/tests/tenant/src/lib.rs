@@ -1,4 +1,4 @@
-//! Harness uji lintas tenant.
+//! Cross-tenant test harness.
 //!
-//! Uji ada di `tests/cross_tenant.rs`; crate ini sengaja kosong agar
-//! `cargo test --workspace` ikut menjalankannya.
+//! The tests live in `tests/cross_tenant.rs`; this crate is intentionally empty so
+//! `cargo test --workspace` runs them too.

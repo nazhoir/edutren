@@ -1,7 +1,7 @@
-//! Katalog registri dari manifest, resolver dependensi,
-//! dan invalidasi cache lintas instance lewat `LISTEN/NOTIFY`.
+//! Registry catalog from manifests, the dependency resolver,
+//! and cross-instance cache invalidation through `LISTEN/NOTIFY`.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+//! The tests use a real database; skipped when `DATABASE_URL` is not set.
 
 mod common;
 
@@ -75,7 +75,7 @@ async fn install_pulls_prerequisites_and_blocks_disable() {
         );
     }
 
-    // BR-MOD-02: prasyarat tidak boleh dicopot selama target aktif.
+    // BR-MOD-02: a prerequisite may not be uninstalled while the target is active.
     let err = registry
         .disable_module(ScopeType::Institution, scope_id, "academic")
         .await
@@ -85,7 +85,7 @@ async fn install_pulls_prerequisites_and_blocks_disable() {
         "kode galat salah: {err:?}"
     );
 
-    // Modul tanpa dependen aktif tetap bisa dicopot.
+    // A module without active dependents can still be uninstalled.
     registry
         .disable_module(ScopeType::Institution, scope_id, "cbt")
         .await
@@ -134,7 +134,7 @@ async fn disable_on_one_instance_reaches_other_instance_within_five_seconds() {
         .expect("cache awal");
     assert!(before.contains("students"));
 
-    // Instance penulis mencopot modul; pembaca harus ikut dalam ≤ 5 detik.
+    // The writer instance uninstalls a module; the reader must follow within ≤ 5 seconds.
     writer
         .disable_module(ScopeType::Institution, scope_id, "students")
         .await
@@ -194,7 +194,7 @@ async fn install_follows_institution_applicability_and_capabilities() {
     .await
     .expect("kapabilitas boarding");
 
-    // Fakta ruang kerja terbaca oleh mesin kecocokan.
+    // Workspace facts are readable by the fit engine.
     let facts = registry
         .workspace_facts(ScopeType::Institution, institution_id)
         .await
@@ -203,7 +203,7 @@ async fn install_follows_institution_applicability_and_capabilities() {
     assert_eq!(facts.institution_type.as_deref(), Some("SMA"));
     assert_eq!(facts.capabilities, vec!["boarding".to_string()]);
 
-    // Modul PT tidak dapat dipasang di sekolah formal.
+    // Higher education modules cannot be installed in a formal school.
     let err = registry
         .install_module(
             ScopeType::Institution,

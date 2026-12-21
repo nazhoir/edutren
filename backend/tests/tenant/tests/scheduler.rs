@@ -1,6 +1,6 @@
-//! Scheduler ber-kunci DB, layanan notifikasi, dan job inti.
+//! DB-locked scheduler, notification service, and core jobs.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+//! The tests use a real database; skipped when `DATABASE_URL` is not set.
 
 mod common;
 
@@ -117,8 +117,8 @@ async fn cleanup(pool: &PgPool, scope_id: Uuid, user_id: Uuid, student_id: Uuid)
             "core_push_tokens",
             "core_notifications",
         ] {
-            // `core_scheduled_jobs`/`core_job_runs` global; setiap uji menghapus
-            // barisnya sendiri agar tidak menyentuh job milik operator.
+            // `core_scheduled_jobs`/`core_job_runs` are global; every test deletes
+            // its own rows so it does not touch operator-owned jobs.
             let sql = if table.starts_with("core_notification") || table == "core_push_tokens" {
                 format!("DELETE FROM {table} WHERE scope_id = $1")
             } else if table == "mod_invoice_payments" {
@@ -160,8 +160,8 @@ fn fixed_now() -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-/// Tabel tugas/kunci/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
-/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+/// The job/lock/queue tables are shared state; tests that write them run one at a time
+/// in this file so they do not interfere with each other in parallel.
 static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
@@ -189,7 +189,7 @@ async fn scheduler_runs_a_due_job_only_once_and_records_it() {
             }),
         })
         .await;
-    // Sisa uji sebelumnya dihapus dulu; `code` bersifat unik.
+    // Leftovers from earlier tests are deleted first; `code` is unique.
     let _ = sqlx::query("DELETE FROM core_scheduled_jobs WHERE code = 'test.echo'")
         .execute(&pool)
         .await;
@@ -271,7 +271,7 @@ async fn failure_is_recorded_and_retried_with_backoff() {
             }),
         })
         .await;
-    // Sisa uji sebelumnya dihapus dulu; `code` bersifat unik.
+    // Leftovers from earlier tests are deleted first; `code` is unique.
     let _ = sqlx::query("DELETE FROM core_scheduled_jobs WHERE code = 'test.fail'")
         .execute(&pool)
         .await;
@@ -422,7 +422,7 @@ async fn notification_preferences_gate_email_delivery() {
     .expect("antrean email kedua");
     assert_eq!(queued, 1, "email aktif masuk antrean outbox");
 
-    // Dedupe: kunci yang sama tidak menulis dua kali.
+    // Dedupe: the same key does not write twice.
     let duplicate = notifications::publish(
         &state,
         &mut tx,
@@ -485,7 +485,7 @@ async fn core_jobs_act_on_their_due_data() {
         .execute(&pool)
         .await
         .expect("tagihan uji");
-        // Pembayaran penuh sudah tercatat, tetapi status tagihan tertinggal.
+        // The full payment is already recorded, but the bill status lagged behind.
         sqlx::query(
             "INSERT INTO mod_invoice_payments
                 (id, invoice_id, amount_minor, channel, idempotency_key, paid_by_user_id, paid_at)
@@ -539,7 +539,7 @@ async fn core_jobs_act_on_their_due_data() {
     })
     .await;
 
-    // Pengingat: satu notifikasi, lalu idempoten pada hari yang sama.
+    // Reminder: one notification, then idempotent on the same day.
     let created = jobs::invoicing_due_reminders(&state, now)
         .await
         .expect("pengingat");
@@ -602,7 +602,7 @@ async fn core_jobs_act_on_their_due_data() {
     assert_eq!(rows.len(), 1, "periode yang sama tidak dicatat dua kali");
     assert_eq!(rows[0].0, 100_000);
 
-    // Pembersihan kunci idempotensi lama.
+    // Cleanup of old idempotency keys.
     let removed = jobs::idempotency_cleanup(&state, now)
         .await
         .expect("pembersihan");
@@ -673,7 +673,7 @@ async fn approval_notifies_approver_and_requester() {
     .expect("notifikasi approver");
     assert_eq!(for_approver, 1);
 
-    // Di produksi endpoint approve berjalan di bawah `tenant_scope` milik approver.
+    // In production the approve endpoint runs under the approver's `tenant_scope`.
     tenant::scope(
         TenantContext {
             foundation_id: None,

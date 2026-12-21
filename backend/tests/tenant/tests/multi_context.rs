@@ -1,8 +1,8 @@
-//! F2.05: satu akun banyak peran. Satu akun menjadi admin Yayasan, guru di lembaga A,
-//! wali murid di lembaga B, dan pegawai di lembaga C. Pindah konteks lewat
-//! `POST /api/v1/auth/switch-context` tanpa login ulang; konteks aktif pada token baru
-//! sesuai keanggotaan yang dipilih; keanggotaan milik akun lain atau nonaktif ditolak.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! F2.05: one account, many roles. One account is a Foundation admin, a teacher in institution A,
+//! a guardian in institution B, and an employee in institution C. Switching context through
+//! `POST /api/v1/auth/switch-context` without logging in again; the active context in the new token
+//! matches the chosen membership; memberships of other accounts or inactive ones are rejected.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -318,7 +318,7 @@ async fn satu_akun_pindah_konteks_tanpa_login_ulang() {
     let app = app(&state);
     let mut jwt = token(&state, fx.user);
 
-    // Daftar konteks memuat semua keanggotaan aktif (empat), tanpa yang nonaktif.
+    // The context list holds all active memberships (four), without the inactive one.
     let (status, body) = call(&app, &jwt, json!({ "membership_id": fx.m_guru_a })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let contexts = body["data"]["available_contexts"]
@@ -330,7 +330,7 @@ async fn satu_akun_pindah_konteks_tanpa_login_ulang() {
         "keanggotaan nonaktif tidak boleh tampil"
     );
 
-    // Guru di lembaga A.
+    // Teacher in institution A.
     let active = &body["data"]["active_context"];
     assert_eq!(active["role_code"], "TEACHER");
     assert_eq!(active["institution_id"], json!(fx.lembaga_a));
@@ -340,7 +340,7 @@ async fn satu_akun_pindah_konteks_tanpa_login_ulang() {
     assert_eq!(claims.role_code.as_deref(), Some("TEACHER"));
     jwt = body["data"]["access_token"].as_str().unwrap().to_string();
 
-    // Pindah ke wali murid di lembaga B dengan token yang baru diterbitkan.
+    // Switch to guardian in institution B with the newly issued token.
     let (status, body) = call(&app, &jwt, json!({ "membership_id": fx.m_wali_b })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["active_context"]["role_code"], "GUARDIAN");
@@ -352,7 +352,7 @@ async fn satu_akun_pindah_konteks_tanpa_login_ulang() {
     assert_eq!(claims.institution_id, Some(fx.lembaga_b));
     jwt = body["data"]["access_token"].as_str().unwrap().to_string();
 
-    // Pindah ke admin Yayasan: konteks yayasan, tanpa lembaga.
+    // Switch to Foundation admin: foundation context, without an institution.
     let (status, body) = call(&app, &jwt, json!({ "membership_id": fx.m_yayasan })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
@@ -365,7 +365,7 @@ async fn satu_akun_pindah_konteks_tanpa_login_ulang() {
     assert_eq!(claims.institution_id, None);
     jwt = body["data"]["access_token"].as_str().unwrap().to_string();
 
-    // Pegawai di lembaga C.
+    // Employee in institution C.
     let (status, body) = call(&app, &jwt, json!({ "membership_id": fx.m_pegawai_c })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["active_context"]["role_code"], "STAFF");
@@ -394,7 +394,7 @@ async fn pindah_ke_keanggotaan_orang_lain_atau_nonaktif_ditolak() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "CONTEXT_NOT_ACCESSIBLE");
 
-    // Akun lain tidak dapat memakai keanggotaan milik akun ini.
+    // Another account cannot use this account's memberships.
     let other_jwt = token(&state, fx.other_user);
     let (status, body) = call(&app, &other_jwt, json!({ "membership_id": fx.m_guru_a })).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");

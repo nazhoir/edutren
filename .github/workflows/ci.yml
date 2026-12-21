@@ -17,10 +17,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # F1.09: advisori, lisensi, sumber crate (backend/deny.toml) dan advisori npm
-  # tingkat tinggi/kritis menggagalkan build. cargo-deny menilai graf build nyata,
-  # jadi entri Cargo.lock yang tidak dikompilasi (rsa, libsqlite3-sys dari sqlx)
-  # tidak ikut dinilai seperti pada cargo audit.
+  # F1.09: advisories, licenses, and crate sources (backend/deny.toml) plus high/critical
+  # npm advisories fail the build. cargo-deny judges the real build graph, so
+  # Cargo.lock entries that are not compiled (rsa, libsqlite3-sys from sqlx)
+  # are not judged the way cargo audit judges them.
   supply-chain:
     runs-on: ubuntu-latest
     steps:
@@ -113,7 +113,7 @@ jobs:
         run: |
           python tools/analysis/gen_ui_capabilities.py
           python tools/analysis/gen_writable_columns.py
-          # Generator menulis bentuk mentah; rustfmt yang menyeragamkan (seperti di repo).
+          # The generator writes raw output; rustfmt normalizes it (as in the repo).
           cargo fmt --manifest-path backend/Cargo.toml --all
           git diff --exit-code -- \
             frontend/apps/web/src/lib/app/capabilities.ts \

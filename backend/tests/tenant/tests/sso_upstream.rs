@@ -1,7 +1,7 @@
-//! IdP eksternal (Google Workspace / Microsoft Entra) diuji terhadap
-//! server IdP palsu di localhost (`EDUTREN_SSO_UPSTREAM_BASE_URL`), sehingga
-//! alur start → callback → tukar tiket berjalan tanpa internet. Dilewati bila
-//! `DATABASE_URL` tidak ada.
+//! External IdPs (Google Workspace / Microsoft Entra) are tested against a
+//! fake IdP server on localhost (`EDUTREN_SSO_UPSTREAM_BASE_URL`), so the
+//! start → callback → ticket exchange flow runs without internet. Skipped when
+//! `DATABASE_URL` is missing.
 mod common;
 
 use std::collections::HashMap;
@@ -53,7 +53,7 @@ async fn setup() -> Option<PgPool> {
     Some(pool)
 }
 
-/// Identitas yang dikembalikan IdP palsu; uji mengganti isinya per kasus.
+/// The identity returned by the fake IdP; tests change its content per case.
 #[derive(Clone)]
 struct FakeIdentity {
     email: String,
@@ -73,8 +73,8 @@ struct FakeState {
     identity: Arc<std::sync::Mutex<FakeIdentity>>,
 }
 
-/// IdP palsu: `/google/authorize` mengalihkan balik dengan kode, `/google/token`
-/// menukar kode itu menjadi `id_token` EdDSA, `/google/jwks` menerbitkan kunci.
+/// Fake IdP: `/google/authorize` redirects back with a code, `/google/token`
+/// exchanges that code for an EdDSA `id_token`, `/google/jwks` publishes the key.
 async fn start_fake_idp(client_id: String, email: String) -> Option<FakeIdp> {
     let (signing_key, key_id) = sso::generate_signing_key().ok()?;
     let pkcs8 = hex::decode(&signing_key).ok()?;
@@ -354,8 +354,8 @@ async fn sso_login(app: &Router, host: &str) -> Result<(StatusCode, Value), Stri
         .as_str()
         .ok_or("authorize_url tidak ada")?
         .to_string();
-    // "Browser" membuka URL penyedia; penyedia mengalihkan balik ke callback.
-    // Redirect tidak diikuti: tujuannya host callback yang tidak ber-DNS.
+    // The "browser" opens the provider URL; the provider redirects back to the callback.
+    // The redirect is not followed: its target is a callback host without DNS.
     let browser = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -376,7 +376,7 @@ async fn sso_login(app: &Router, host: &str) -> Result<(StatusCode, Value), Stri
     let (_status, location) =
         call_redirect(app, &format!("/public/upstream/google/callback?{query}")).await;
     let Some(location) = location else {
-        // Galat: ambil envelope JSON-nya supaya kode galat bisa diperiksa.
+        // Error: take its JSON envelope so the error code can be checked.
         let uri = format!("/public/upstream/google/callback?{query}");
         return Ok(call(app, None, "GET", &uri, None).await);
     };
@@ -402,7 +402,7 @@ async fn login_upstream_google_dan_tukar_tiket() {
     };
     let app = api(&fx.state);
 
-    // Kebijakan per ruang kerja: hanya domain uji, tanpa auto-provision.
+    // Per-workspace policy: only the test domain, no auto-provision.
     let (status, policy) = call(
         &app,
         Some(&fx.token),
@@ -420,7 +420,7 @@ async fn login_upstream_google_dan_tukar_tiket() {
     assert_eq!(status, StatusCode::OK, "daftar kebijakan: {list}");
     assert_eq!(list["data"].as_array().map(Vec::len), Some(1));
 
-    // Tombol login hanya muncul bila provider aktif + kredensial diisi.
+    // The login button only appears when the provider is active + credentials are set.
     let (status, providers) = call(
         &app,
         None,
@@ -473,7 +473,7 @@ async fn tiket_sekali_pakai_dan_provider_nonaktif_ditolak() {
     };
     let app = api(&fx.state);
 
-    // Provider belum punya kebijakan: start ditolak.
+    // The provider has no policy yet: start is rejected.
     let (status, denied) = call(
         &app,
         None,
@@ -494,7 +494,7 @@ async fn tiket_sekali_pakai_dan_provider_nonaktif_ditolak() {
     )
     .await;
 
-    // Tiket dari alur penuh dipakai sekali.
+    // The ticket from the full flow is used once.
     let (status, start) = call(
         &app,
         None,
@@ -556,7 +556,7 @@ async fn tiket_sekali_pakai_dan_provider_nonaktif_ditolak() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "tukar kedua: {second}");
     assert_eq!(second["error"]["code"], "SSO_TICKET_EXPIRED");
 
-    // Provider dimatikan lewat kebijakan: tombol hilang dan start ditolak.
+    // The provider is turned off through the policy: the button disappears and start is rejected.
     call(
         &app,
         Some(&fx.token),
@@ -592,7 +592,7 @@ async fn domain_email_dan_akun_tak_dikenal_ditolak() {
     };
     let app = api(&fx.state);
 
-    // Email di luar daftar domain ditolak pada callback.
+    // Emails outside the domain list are rejected at the callback.
     call(
         &app,
         Some(&fx.token),
@@ -605,7 +605,7 @@ async fn domain_email_dan_akun_tak_dikenal_ditolak() {
     assert_eq!(status, StatusCode::FORBIDDEN, "domain ditolak: {denied}");
     assert_eq!(denied["error"]["code"], "SSO_UPSTREAM_DOMAIN_DENIED");
 
-    // Email belum terverifikasi penyedia: ditolak sebelum pencarian akun.
+    // Email not verified by the provider: rejected before the account lookup.
     call(
         &app,
         Some(&fx.token),
@@ -625,7 +625,7 @@ async fn domain_email_dan_akun_tak_dikenal_ditolak() {
     );
     assert_eq!(denied["error"]["code"], "SSO_UPSTREAM_EMAIL_UNVERIFIED");
 
-    // Email terverifikasi tapi bukan pengguna Edutren dan auto-provision mati.
+    // A verified email that is not an Edutren user, with auto-provision off.
     if let Ok(mut identity) = fx.idp.identity.lock() {
         identity.email_verified = true;
         identity.email = format!("asing-{}@uji.local", suffix());
@@ -634,7 +634,7 @@ async fn domain_email_dan_akun_tak_dikenal_ditolak() {
     assert_eq!(status, StatusCode::FORBIDDEN, "akun asing: {denied}");
     assert_eq!(denied["error"]["code"], "SSO_UPSTREAM_ACCOUNT_UNKNOWN");
 
-    // auto-provision membuat akun baru tanpa kata sandi yang diketahui.
+    // Auto-provision creates a new account without a known password.
     call(
         &app,
         Some(&fx.token),
@@ -664,7 +664,7 @@ async fn provider_wajib_diaktifkan_admin_ruang_kerja() {
         return;
     };
     let app = api(&fx.state);
-    // Pengguna tanpa peran admin tidak boleh mengubah kebijakan.
+    // Users without an admin role may not change the policy.
     let stranger = Uuid::now_v7();
     tenant::scope(
         bypass(),

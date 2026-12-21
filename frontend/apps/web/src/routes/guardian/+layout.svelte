@@ -6,7 +6,7 @@ import LivePortalShell from "../../lib/app/LivePortalShell.svelte";
 import { buildGuardianPortalNav } from "../../lib/app/liveNav";
 
 const { children }: { children: Snippet } = $props();
-// Menu disaring modul aktif lembaga; layanan modul nonaktif tidak ditawarkan.
+// The menu is filtered by the institution's active modules; services of disabled modules are not offered.
 const nav = $derived(
 	buildGuardianPortalNav(
 		session.activeContext?.institution_category,

@@ -1,8 +1,8 @@
-//! K-51 (P0-1): satu sumber penomoran `core_number_formats`. Uji e2e tanpa HTTP:
-//! mengubah pola lewat fungsi domain `upsert`/preview lalu penerbit berikutnya
-//! (faktur/invoicing, surat per jenis, jurnal) menghasilkan nomor sesuai pola;
-//! pratinjau dan penerbitan memakai renderer yang sama.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! K-51 (P0-1): one numbering source `core_number_formats`. An e2e test without HTTP:
+//! changing the pattern through the domain `upsert`/preview functions makes the next issuers
+//! (invoices/invoicing, letters per kind, journals) produce numbers that follow the pattern;
+//! the preview and issuance use the same renderer.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -198,8 +198,8 @@ async fn pola_invoice_dari_numbering_menentukan_nomor_faktur_berikutnya() {
         .unwrap();
     assert_eq!(first, format!("INV/{year}/{month:02}/00001"));
 
-    // Ubah pola faktur lewat API `/numbering` (endpoint yang sama dipanggil halaman).
-    // Periode reset tetap MONTHLY agar kantong urutan yang sudah berjalan dipakai.
+    // Change the invoice pattern through the `/numbering` API (the same endpoint the page calls).
+    // The reset period stays MONTHLY so the running sequence bucket is used.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -219,8 +219,8 @@ async fn pola_invoice_dari_numbering_menentukan_nomor_faktur_berikutnya() {
         "FAK/{TAHUN}/{BULAN_ROMAWI}/{SEQ:4}"
     );
 
-    // Penerbit berikutnya (modul invoicing memanggil `next_formatted(..., "invoice", ...)`)
-    // langsung mengikuti pola baru; urutan berlanjut (2) pada kantong bulanan yang sama.
+    // The next issuer (the invoicing module calls `next_formatted(..., "invoice", ...)`)
+    // follows the new pattern right away; the sequence continues (2) in the same monthly bucket.
     let second = SequenceNumberEngine::next_formatted(&mut tx, scope, "invoice", "INV")
         .await
         .unwrap();
@@ -229,7 +229,7 @@ async fn pola_invoice_dari_numbering_menentukan_nomor_faktur_berikutnya() {
     ][month as usize - 1];
     assert_eq!(second, format!("FAK/{year}/{roman}/0002"));
 
-    // Paritas pratinjau: pola + `seq` sama menghasilkan hasil identik dengan penerbit.
+    // Preview parity: the same pattern + `seq` gives a result identical to the issuer.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -261,7 +261,7 @@ async fn surat_per_jenis_memakai_format_kind_dan_fallback_subjek() {
     let router = app(&state);
     let tok = token(&state, user, scope);
 
-    // Format bawaan subjek LETTER.
+    // The LETTER subject default format.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -271,8 +271,8 @@ async fn surat_per_jenis_memakai_format_kind_dan_fallback_subjek() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // Format khusus jenis UNDANGAN (kantong reset sama dengan format subjek agar
-    // sumber urutan sama; pola dan lebar digit berbeda).
+    // A format specific to the UNDANGAN kind (the same reset bucket as the subject format so
+    // the sequence source is the same; the pattern and digit width differ).
     let (status, body) = call(
         &router,
         Method::POST,
@@ -286,7 +286,7 @@ async fn surat_per_jenis_memakai_format_kind_dan_fallback_subjek() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    // Daftar memuat dua format berbeda untuk subjek sama.
+    // The list holds two different formats for the same subject.
     let (status, body) = call(
         &router,
         Method::GET,
@@ -310,18 +310,18 @@ async fn surat_per_jenis_memakai_format_kind_dan_fallback_subjek() {
     let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(scope))
         .await
         .unwrap();
-    // Satu sumber urutan `core_sequences` per subjek: jenis berbeda memakai nomor
-    // urut berikutnya tetapi pola + lebar digit sesuai format jenisnya.
+    // One `core_sequences` sequence source per subject: different kinds take the next
+    // sequence number but the pattern + digit width follow their kind's format.
     let undangan = next_number_with_kind(&mut tx, scope, None, "LETTER", Some("UNDANGAN"), &ctx)
         .await
         .unwrap();
     assert_eq!(undangan, format!("UND/{year}/001"));
-    // Jenis lain tanpa format khusus memakai format bawaan subjek LETTER.
+    // Other kinds without a specific format use the LETTER subject default format.
     let sk = next_number_with_kind(&mut tx, scope, None, "LETTER", Some("SK"), &ctx)
         .await
         .unwrap();
     assert_eq!(sk, format!("SUR/{year}/0002"));
-    // Surat tanpa jenis juga memakai format bawaan subjek; normalisasi `undangan` → UNDANGAN.
+    // Letters without a kind also use the subject default format; `undangan` is normalized → UNDANGAN.
     let undangan2 = next_number_with_kind(&mut tx, scope, None, "LETTER", Some("undangan"), &ctx)
         .await
         .unwrap();
@@ -366,7 +366,7 @@ async fn issue_surat_memakai_jenis_dan_subjek_baru_ditolak_tak_dikenal() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "INVALID_KIND", "{body}");
 
-    // Pola tanpa token urutan ditolak.
+    // A pattern without a sequence token is rejected.
     let (status, body) = call(
         &router,
         Method::POST,

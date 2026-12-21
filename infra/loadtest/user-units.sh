@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
-# Unit systemd lingkup pengguna untuk mengukur tanpa root.
+# User-scoped systemd units for measuring without root.
 #
-#   infra/loadtest/user-units.sh install          # tulis unit + drop-in port
-#   infra/loadtest/user-units.sh up embedded      # satu unit memuat semua modul
-#   infra/loadtest/user-units.sh up units         # gateway + 35 unit per modul
-#   infra/loadtest/user-units.sh up group         # gateway + 2 unit gabungan
-#   infra/loadtest/user-units.sh down             # hentikan semua unit edutren
+#   infra/loadtest/user-units.sh install          # write the units + port drop-ins
+#   infra/loadtest/user-units.sh up embedded      # one unit holding all modules
+#   infra/loadtest/user-units.sh up units         # gateway + 35 units per module
+#   infra/loadtest/user-units.sh up group         # gateway + 2 combined units
+#   infra/loadtest/user-units.sh down             # stop all edutren units
 #   infra/loadtest/user-units.sh status
 #
-# Kemudian ukur dengan systemd lingkup pengguna:
+# Then measure with user-scoped systemd:
 #   SYSTEMCTL="systemctl --user" PSQL="podman exec -i edutren-db psql -U edutren" \
 #     infra/loadtest/bench-runtime.sh embedded
 #
-# Catatan kejujuran laporan: cgroup berada di bawah `user@<uid>.service`, bukan
-# `system.slice`. Angka RSS/startup bisa sedikit berbeda dari unit sistem, dan
-# unit mati saat sesi login berakhir (tanpa `enable-linger`, yang butuh root).
+# Report honesty note: the cgroups live under `user@<uid>.service`, not
+# `system.slice`. RSS/startup figures can differ slightly from system units, and
+# the units die when the login session ends (without `enable-linger`, which needs root).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 BIN_DIR=${EDUTREN_BENCH_BIN:-$HOME/.local/share/edutren/bin}
 DATA_DIR=${EDUTREN_BENCH_DATA:-$HOME/.local/share/edutren}
 ENV_FILE=${EDUTREN_BENCH_ENV:-$HOME/.config/edutren/base.env}
-# Berkas env modul = base.env tanpa APP_PORT/APP_HOST/EDUTREN_MODULES.
-# systemd: nilai dari EnvironmentFile MENGALAHKAN Environment=, jadi APP_PORT
-# per unit hanya berlaku bila kuncinya tidak ada di berkas env.
+# The module env file = base.env without APP_PORT/APP_HOST/EDUTREN_MODULES.
+# systemd: values from EnvironmentFile OVERRIDE Environment=, so a per-unit APP_PORT
+# only applies when the key is not in the env file.
 MODULE_ENV=${EDUTREN_BENCH_MODULE_ENV:-$HOME/.config/edutren/module.env}
 UNIT_DIR=$HOME/.config/systemd/user
 PORT_BASE=${EDUTREN_MODULE_PORT_BASE:-8100}
 
-# Dua kelompok: keuangan (9 modul) dan sisanya. Pemisahan mengikuti domain,
-# bukan tingkat kepercayaan — validasi `trust_tier` untuk penggabungan belum ada
-# (lihat docs/1797357687_WP42_UNIT_GABUNGAN.md §3).
+# Two groups: finance (9 modules) and the rest. The split follows the domain,
+# not the trust tier — `trust_tier` validation for combining does not exist yet
+# (see docs/1797357687_WP42_UNIT_GABUNGAN.md §3).
 GROUP_FINANCE="mod-accounting,mod-invoicing,mod-journal,mod-wallet,mod-pos,mod-inventory,mod-expenses,mod-payroll,mod-assets"
 GROUP_REST="mod-academic,mod-appraisals,mod-approvals,mod-attendance,mod-boarding,mod-courses,mod-cbt,mod-counseling,mod-elearning,mod-employees,mod-higher-ed,mod-id-cards,mod-industry,mod-letters,mod-library,mod-pddikti,mod-qa,mod-recruitment,mod-repository,mod-sign,mod-student-affairs,mod-students,mod-teaching-modules,mod-time-off,mod-website,mod-federation"
 FINANCE_PORT=${FINANCE_PORT:-8140}
@@ -115,7 +115,7 @@ PrivateTmp=yes
 WantedBy=default.target
 EOF
 
-  # Satu unit per layanan, port dari `core_module_ports` (fallback offset base).
+  # One unit per service, port from `core_module_ports` (fallback base offset).
   while read -r service port; do
     [[ -z $service ]] && continue
     module_unit "${service#mod-}" "$service" "${port:-$PORT_BASE}"
@@ -132,15 +132,15 @@ service_ports() {
     psql "$DATABASE_URL" -tA -F ' ' -c "SELECT service, port FROM core_module_ports ORDER BY port"
     return
   fi
-  # Tanpa psql di host: baca lewat container dev.
+  # No psql on the host: read through the dev container.
   podman exec -i edutren-db psql -U edutren -d edutren_dev -tA -F ' ' \
     -c "SELECT service, port FROM core_module_ports ORDER BY port" 2>/dev/null || true
 }
 
 nodes_for() {
-  # Peta layanan -> basis URL. `units`: satu port per layanan; `group`: satu
-  # port untuk semua anggota kelompok (pemetaan port unit gabungan belum ada
-  # di gateway, jadi dilakukan manual di sini).
+  # Service -> base URL map. `units`: one port per service; `group`: one
+  # port for all group members (combined unit port mapping does not exist
+  # in the gateway yet, so it is done by hand here).
   local mode=$1 service port out=""
   if [[ $mode == units ]]; then
     while read -r service port; do
@@ -171,8 +171,8 @@ module_instances() {
   fi
 }
 
-# Hanya unit benchmark yang dihentikan. Glob `edutren*` pernah ikut mematikan
-# `edutren-web.service` dan `edutren-tunnel.service` milik demo.
+# Only benchmark units are stopped. The glob `edutren*` once also killed
+# the demo's `edutren-web.service` and `edutren-tunnel.service`.
 stop_all() {
   mapfile -t units < <(systemctl --user list-units --all --no-legend \
     'edutren.service' 'edutren-gw-*.service' 'edutren-module@*.service' | awk '{print $1}')

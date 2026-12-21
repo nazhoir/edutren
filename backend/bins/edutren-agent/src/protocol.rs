@@ -1,5 +1,5 @@
-//! Operasi tetap yang boleh diminta gateway. Semua masukan divalidasi
-//! di sini, sebelum menyentuh berkas atau perintah sistem.
+//! Fixed operations the gateway may request. All input is validated
+//! here, before any file or system command is touched.
 
 use std::fmt;
 
@@ -11,7 +11,7 @@ pub struct Request {
     pub module: Option<String>,
     #[serde(default)]
     pub version: Option<String>,
-    /// Hanya untuk `LOGS`: jumlah baris, 1–500 (bawaan 100).
+    /// Only for `LOGS`: number of lines, 1–500 (default 100).
     #[serde(default)]
     pub lines: Option<u32>,
 }
@@ -108,8 +108,8 @@ impl Operation {
     }
 }
 
-/// Nama modul dari manifest (`academic`, `time_off`): huruf kecil, angka,
-/// garis bawah; 2–40 karakter dan diawali huruf.
+/// Module name from the manifest (`academic`, `time_off`): lowercase letters, digits,
+/// underscores; 2–40 characters and starting with a letter.
 pub fn validate_module(value: &str) -> Result<(), AgentError> {
     let valid = (2..=40).contains(&value.len())
         && value
@@ -129,8 +129,8 @@ pub fn validate_module(value: &str) -> Result<(), AgentError> {
     }
 }
 
-/// Versi paket (`0.1.0`, `1.2.3-rc.1`): tanpa garis miring dan tanpa `..`,
-/// sehingga tidak bisa keluar dari direktori repositori.
+/// Package version (`0.1.0`, `1.2.3-rc.1`): no slashes and no `..`,
+/// so it cannot escape the repository directory.
 pub fn validate_version(value: &str) -> Result<(), AgentError> {
     let valid = (1..=32).contains(&value.len())
         && value
@@ -187,8 +187,8 @@ pub fn parse(request: Request) -> Result<Operation, AgentError> {
     }
 }
 
-/// Nama layanan modul, sama dengan nama binary di repositori dan nama instance
-/// unit systemd (`edutren-module@mod-academic`).
+/// Module service name, the same as the binary name in the repository and the
+/// systemd unit instance name (`edutren-module@mod-academic`).
 pub fn service(module: &str) -> String {
     format!("mod-{module}")
 }

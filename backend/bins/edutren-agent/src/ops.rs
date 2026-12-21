@@ -1,6 +1,5 @@
-//! Operasi tetap agen. Setiap operasi hanya menyentuh jalur yang
-//! diturunkan dari nama modul tervalidasi dan menjalankan perintah dengan
-//! argumen tetap (tanpa shell).
+//! Fixed agent operations. Each operation only touches paths derived from a
+//! validated module name and runs commands with fixed arguments (no shell).
 
 use std::os::unix::fs::PermissionsExt;
 

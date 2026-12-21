@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Siapkan basis data uji `edutren_test` di container PostgreSQL dev.
+# Prepare the `edutren_test` test database in the dev PostgreSQL container.
 #
-#   infra/dev-db-test.sh            # buat bila belum ada
-#   infra/dev-db-test.sh --reset    # hapus lalu buat ulang (HANYA edutren_test)
+#   infra/dev-db-test.sh            # create it when missing
+#   infra/dev-db-test.sh --reset    # drop and recreate (ONLY edutren_test)
 #   infra/dev-db-test.sh --reset --prod-roles
-#                                   # seperti produksi (bootstrap-linux.sh): pemilik
-#                                   # edutren_migrator, sehingga uji dapat memakai
-#                                   # EDUTREN_TEST_MIGRATE_URL=edutren_migrator dan
+#                                   # like production (bootstrap-linux.sh): owner
+#                                   # edutren_migrator, so tests can use
+#                                   # EDUTREN_TEST_MIGRATE_URL=edutren_migrator and
 #                                   # DATABASE_URL=edutren_app (F1.04)
 #
-# Basis data dev pemilik (`edutren_dev`) tidak pernah disentuh di sini. Uji
-# memakai `edutren_test` lewat infra/dev-test.sh, sehingga fixture tenant tidak
-# lagi mengotori data dev (F0.11). Migrasi dijalankan oleh uji itu sendiri
-# (`sqlx::migrate!`), jadi skrip ini hanya menyiapkan database kosong dan
-# ekstensinya.
+# The owner's dev database (`edutren_dev`) is never touched here. Tests
+# use `edutren_test` through infra/dev-test.sh, so tenant fixtures no longer
+# pollute the dev data (F0.11). Migrations are run by the tests themselves
+# (`sqlx::migrate!`), so this script only prepares an empty database and
+# its extensions.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +22,7 @@ envf="${EDUTREN_DB_ENV:-$HOME/.config/edutren/db.env}"
 test_db="${EDUTREN_TEST_DB_NAME:-edutren_test}"
 
 [ -f "$envf" ] || { echo "kredensial DB belum ada: $envf" >&2; exit 1; }
-# Hanya nama basis data uji yang boleh di-DROP; tolak nama lain.
+# Only the test database name may be DROPped; reject other names.
 case "$test_db" in
     *test*) ;;
     *) echo "EDUTREN_TEST_DB_NAME harus mengandung 'test': $test_db" >&2; exit 1 ;;

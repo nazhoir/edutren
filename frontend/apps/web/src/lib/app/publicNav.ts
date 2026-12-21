@@ -1,12 +1,12 @@
-// Menu situs publik per Host (Fase 4 audit navigasi). Item hanya tampil bila
-// modul pemiliknya aktif pada ruang kerja Host (`public_modules` dari
-// `/public/host-context`). Verifikasi dokumen selalu ada karena tautannya
-// tercetak di QR dokumen yang sudah beredar.
+// Public site menu per Host (navigation audit Phase 4). Items only show when
+// their owning module is active in the Host's workspace (`public_modules` from
+// `/public/host-context`). Document verification is always present because its link
+// is printed on the QR codes of documents already in circulation.
 
 export interface PublicNavItem {
 	label: string;
 	href: string;
-	/** Modul yang harus aktif; null = selalu tampil. */
+	/** The module that must be active; null = always shown. */
 	module: string | null;
 }
 
@@ -19,7 +19,7 @@ export const PUBLIC_NAV: readonly PublicNavItem[] = [
 	{ label: "Verifikasi dokumen", href: "/verify", module: null },
 ];
 
-/** Halaman publik ber-shell situs (bukan shell admin/portal). */
+/** Public pages with the site shell (not the admin/portal shell). */
 export const PUBLIC_PAGE_PREFIXES = [
 	"/news",
 	"/admission",
@@ -40,7 +40,7 @@ export function publicNav(publicModules: readonly string[]): PublicNavItem[] {
 	);
 }
 
-/** Item aktif: `/` hanya cocok persis, selainnya cocok awalan. */
+/** Active item: `/` only matches exactly, others match by prefix. */
 export function isActiveNav(href: string, path: string): boolean {
 	return href === "/"
 		? path === "/"

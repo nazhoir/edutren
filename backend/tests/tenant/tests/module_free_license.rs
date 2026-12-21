@@ -1,6 +1,6 @@
-//! F2.02: lisensi gratis tanpa klaim `limits` modul dapat memasang semua modul
-//! bawaan yang berlaku untuk lembaga (K-67: semua modul gratis). Database sungguhan; dilewati bila
-//! `DATABASE_URL` tidak tersedia.
+//! F2.02: a free license without module `limits` claims can install all built-in modules
+//! that apply to the institution (K-67: all modules are free). Real database; skipped when
+//! `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -32,7 +32,7 @@ async fn setup() -> Option<PgPool> {
     Some(pool)
 }
 
-/// Lembaga mandiri dan satu pengguna pemasang (`installed_by_user_id` merujuk `core_users`).
+/// A standalone institution and one installing user (`installed_by_user_id` references `core_users`).
 async fn institution_and_actor(pool: &PgPool) -> (Uuid, Uuid) {
     let scope = Uuid::now_v7();
     let actor = Uuid::now_v7();
@@ -62,7 +62,7 @@ async fn institution_and_actor(pool: &PgPool) -> (Uuid, Uuid) {
 
 #[test]
 fn klaim_lisensi_tanpa_batas_modul_tidak_membawa_kolom_modul() {
-    // Struktur `limits` hanya memuat ruang kerja dan lembaga; tidak ada penghitung modul.
+    // The `limits` structure only holds workspaces and institutions; there is no module counter.
     let limits = LicenseLimits {
         workspaces: 1,
         institutions: 25,
@@ -91,9 +91,9 @@ async fn lisensi_gratis_memasang_seluruh_modul_yang_berlaku() {
         .collect();
     assert!(all.len() >= 30, "katalog bawaan {} modul", all.len());
 
-    // Pembatas yang sah hanya kategori dan kapabilitas lembaga (MODULE_NOT_APPLICABLE),
-    // bukan lisensi. Modul yang berlaku dipasang seluruhnya; sisanya harus tertolak
-    // karena alasan itu, tidak pernah karena jumlah modul.
+    // The only valid restrictions are the institution's category and capabilities (MODULE_NOT_APPLICABLE),
+    // not the license. Applicable modules are all installed; the rest must be rejected
+    // for that reason, never because of the module count.
     let mut applicable: Vec<String> = Vec::new();
     for id in &all {
         match tenant::scope(

@@ -1,6 +1,6 @@
-//! Port baca lintas modul menggantikan pembacaan tabel modul
-//! lain langsung. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
-//! tidak tersedia.
+//! Cross-module read ports replace reading other modules'
+//! tables directly. The tests use a real database; skipped when `DATABASE_URL`
+//! is unavailable.
 
 mod common;
 
@@ -242,7 +242,7 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
     assert_eq!(labels[0].1, "Siswa Port");
     tx.rollback().await.unwrap();
 
-    // Ruang kerja lain tidak melihat baris itu lewat port mana pun.
+    // Other workspaces do not see that row through any port.
     let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(other))
         .await
         .unwrap();
@@ -299,8 +299,8 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
         .await
         .unwrap()
     );
-    // `is_group_member` hanya menyaring lewat RLS; koneksi uji `edutren`
-    // superuser melewati RLS, jadi isolasi lintas ruang kerja dijaga
-    // `cross_tenant.rs` (role non-pemilik), bukan di sini.
+    // `is_group_member` only filters through RLS; the `edutren` superuser test connection
+    // bypasses RLS, so cross-workspace isolation is guarded by
+    // `cross_tenant.rs` (non-owner role), not here.
     tx.rollback().await.unwrap();
 }

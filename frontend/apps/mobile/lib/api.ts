@@ -22,8 +22,8 @@ export async function getToken(): Promise<string | null> {
   return SecureStore.getItemAsync(TOKEN_KEY);
 }
 
-// Token hanya di penyimpanan aman perangkat; refresh token ikut disimpan
-// agar sesi 30 hari tidak memaksa login ulang tiap 15 menit.
+// Tokens only live in the device's secure storage; the refresh token is stored too
+// so the 30-day session does not force a new login every 15 minutes.
 export async function setToken(token: string | null, refreshToken?: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
@@ -77,7 +77,7 @@ export async function requestMeta<T>(
   };
 
   let response = await send();
-  // Access token 15 menit; coba sekali dengan token hasil refresh sebelum menyerah.
+  // 15-minute access token; try once with the refreshed token before giving up.
   const isAuthEntry = /^\/auth\/(login|register|refresh|logout)$/.test(path);
   if (response.status === 401 && !isAuthEntry && (await renewSession())) {
     response = await send();
@@ -120,12 +120,12 @@ export function post<T>(path: string, payload: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(payload) });
 }
 
-// Cabut sesi di server lalu hapus token perangkat; tetap bersih walau jaringan mati.
+// Revoke the session on the server and then delete the device tokens; stays clean even when offline.
 export async function logout(): Promise<void> {
   try {
     await post("/auth/logout", {});
   } catch {
-    // Token bisa saja sudah kedaluwarsa; penyimpanan tetap harus dikosongkan.
+    // The token may already be expired; storage must still be cleared.
   }
   await setToken(null);
 }
@@ -139,7 +139,7 @@ interface SsoTokenResponse {
   refresh_token?: string;
 }
 
-// Endpoint token OIDC memakai form-urlencoded, bukan JSON.
+// The OIDC token endpoint uses form-urlencoded, not JSON.
 export async function exchangeSsoCode(input: {
   code: string;
   redirectUri: string;

@@ -1,10 +1,10 @@
-//! Arsip, impor, dan hapus permanen data modul per ruang kerja.
+//! Archive, import, and permanent deletion of module data per workspace.
 //!
-//! Format arsip mengikuti dokumen 09 §7: NDJSON berversi. Baris pertama manifest
-//! (`edutren-archive/1`) memuat daftar tabel, jumlah baris, dan checksum SHA-256
-//! isi tiap tabel; baris berikutnya `{"table": ..., "rows": [...]}`. Impor
-//! memverifikasi format, checksum, dan ruang kerja setiap baris sebelum menulis,
-//! lalu memakai `ON CONFLICT DO NOTHING` sehingga aman diulang.
+//! The archive format follows document 09 §7: versioned NDJSON. The first manifest line
+//! (`edutren-archive/1`) holds the list of tables, row counts, and the SHA-256 checksum
+//! of each table's content; the following lines are `{"table": ..., "rows": [...]}`. Import
+//! verifies the format, checksums, and workspace of every row before writing,
+//! then uses `ON CONFLICT DO NOTHING` so it is safe to repeat.
 use std::collections::{BTreeSet, VecDeque};
 
 use chrono::{DateTime, Utc};
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{db::begin_system_tx, module_catalog, registry::ScopeType};
 
-/// Penanda format arsip; naikkan versinya bila struktur baris berubah.
+/// Archive format marker; bump its version when the row structure changes.
 pub const FORMAT: &str = "edutren-archive/1";
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -40,7 +40,7 @@ pub struct Manifest {
 pub struct Export {
     pub manifest: Manifest,
     pub ndjson: String,
-    /// SHA-256 seluruh isi arsip, dipakai sebagai checksum baris penyimpanan.
+    /// SHA-256 of the whole archive content, used as the storage row checksum.
     pub checksum: String,
 }
 
@@ -56,8 +56,8 @@ fn identifier(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// Tabel milik modul menurut manifest yang benar-benar ada sebagai tabel
-/// ber-tenant (`scope_type` + `scope_id`) dan tidak dilindungi.
+/// Tables owned by the module according to the manifest that actually exist as tenant
+/// tables (`scope_type` + `scope_id`) and are not protected.
 async fn scoped_tables(pool: &PgPool, module: &str) -> Result<Vec<String>, AppError> {
     let catalog = module_catalog::builtin()
         .iter()
@@ -99,7 +99,7 @@ async fn scoped_tables(pool: &PgPool, module: &str) -> Result<Vec<String>, AppEr
         .collect())
 }
 
-/// Urutkan tabel sehingga induk (yang dirujuk FK) selalu lebih dulu.
+/// Sort tables so parents (referenced by FKs) always come first.
 async fn parent_first(pool: &PgPool, tables: &[String]) -> Result<Vec<String>, AppError> {
     let edges: Vec<(String, String)> = sqlx::query_as(
         "SELECT c.conrelid::regclass::text, c.confrelid::regclass::text
@@ -141,7 +141,7 @@ fn topo_sort(tables: &[String], parent_child: &[(String, String)]) -> Vec<String
             }
         }
     }
-    // Siklus FK: sisanya diurutkan menurut nama agar hasil tetap deterministik.
+    // FK cycle: the rest are sorted by name so the result stays deterministic.
     let mut rest: Vec<&str> = pending
         .into_iter()
         .filter(|(_, count)| *count > 0)
@@ -152,7 +152,7 @@ fn topo_sort(tables: &[String], parent_child: &[(String, String)]) -> Vec<String
     order
 }
 
-/// Ekspor seluruh data modul pada satu ruang kerja.
+/// Export all module data in one workspace.
 pub async fn export(
     pool: &PgPool,
     scope_type: ScopeType,
@@ -164,7 +164,7 @@ pub async fn export(
     let mut lines = String::new();
     let schema = format!("m_{module}");
     for table in &tables {
-        // `ORDER BY to_jsonb` membuat urutan deterministik tanpa mengandaikan PK.
+        // `ORDER BY to_jsonb` makes the order deterministic without assuming a PK.
         let rows: Vec<serde_json::Value> = sqlx::query_scalar(&format!(
             "SELECT to_jsonb(x) FROM {schema}.{table} x
              WHERE x.scope_type = $1 AND x.scope_id = $2
@@ -204,8 +204,8 @@ pub async fn export(
     })
 }
 
-/// Impor arsip: format, checksum, dan ruang kerja diverifikasi lebih dulu, lalu
-/// setiap tabel ditulis dalam satu transaksi dengan bypass RLS.
+/// Import an archive: the format, checksums, and workspace are verified first, then
+/// each table is written in one transaction with an RLS bypass.
 pub async fn import(pool: &PgPool, ndjson: &str) -> Result<Vec<(String, i64)>, AppError> {
     let mut lines = ndjson.lines().filter(|line| !line.trim().is_empty());
     let head = lines.next().ok_or_else(|| {
@@ -322,16 +322,16 @@ pub async fn import(pool: &PgPool, ndjson: &str) -> Result<Vec<(String, i64)>, A
     Ok(report)
 }
 
-/// Jumlah baris data modul yang masih ada pada satu ruang kerja (tabel kosong
-/// dilewati). Modul yang berdata hanya dapat dinonaktifkan, tidak dicopot (K-67).
+/// Number of module data rows still present in one workspace (empty tables
+/// are skipped). A module with data can only be disabled, not uninstalled (K-67).
 pub async fn data_counts(
     pool: &PgPool,
     scope_type: ScopeType,
     scope_id: Uuid,
     module: &str,
 ) -> Result<Vec<(String, i64)>, AppError> {
-    // Faset tidak punya tabel sendiri: datanya ada di tabel induk yang ia miliki
-    // (`edutren_shared::facets`). Faset berdata hanya boleh dinonaktifkan (K-67).
+    // Facets have no tables of their own: their data lives in the parent table they own
+    // (`edutren_shared::facets`). A facet with data may only be disabled (K-67).
     let facet = edutren_shared::ModuleCode::parse(module).and_then(edutren_shared::facets::facet);
     let (schema, tables) = match facet {
         Some(facet) => (
@@ -360,8 +360,8 @@ pub async fn data_counts(
     Ok(counts)
 }
 
-/// Hapus permanen data modul pada satu ruang kerja, anak sebelum induk.
-/// Tabel `protected_tables` dan tabel modul lain tidak disentuh.
+/// Permanently delete module data in one workspace, children before parents.
+/// `protected_tables` and other modules' tables are not touched.
 pub async fn purge(
     pool: &PgPool,
     scope_type: ScopeType,

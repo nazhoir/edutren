@@ -22,7 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/ebooks/{id}/read", post(log_read))
 }
 
-/// Katalog bacaan untuk portal siswa: buku & e-book aktif satu lembaga.
+/// Reading catalog for the student portal: active books & e-books of one institution.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/catalog", get(portal_catalog))
 }
@@ -32,7 +32,7 @@ pub async fn portal_catalog(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
-    // Katalog bukan data pribadi, tetapi tetap hanya untuk konteks portal.
+    // The catalog is not personal data, but it is still only for the portal context.
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query(
@@ -75,7 +75,7 @@ fn parse_format(value: &str) -> Result<&'static str, AppError> {
     }
 }
 
-/// Denda dalam satuan minor (sen), K-20: tanpa `f64` untuk uang.
+/// Fines in minor units (cents), K-20: no `f64` for money.
 fn parse_fine(value: Option<i64>) -> Result<i64, AppError> {
     let fine = value.unwrap_or(0);
     if fine < 0 {
@@ -388,7 +388,7 @@ pub async fn borrow(
     require_permission(&auth, Permission::AcademicWrite)?;
     let due_on = parse_date(&req.due_on, "due_on", "LIB_DATE_INVALID", None)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Person identity through the kernel port, not by reading `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?

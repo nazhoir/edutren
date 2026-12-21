@@ -10,14 +10,14 @@ import {
 import { ACCESS_COOKIE, fetchMe, REFRESH_COOKIE } from "./lib/server/session";
 import { applySecurityHeaders } from "./lib/server/security-headers";
 
-// Guard halaman di server (sebelum HTML dikirim) supaya tamu tidak melihat
-// kerangka halaman terproteksi dan pengguna yang sudah masuk tidak melihat form
-// masuk. Klien tetap punya guard yang sama (`+layout.svelte`) untuk navigasi SPA.
+// Server-side page guard (before HTML is sent) so guests do not see the
+// skeleton of protected pages and signed-in users do not see the login
+// form. The client keeps the same guard (`+layout.svelte`) for SPA navigation.
 export const handle: Handle = async ({ event, resolve }) => {
 	const { url, cookies } = event;
 	const path = url.pathname;
-	// Alias lama `/public` (F-19): halaman publik kini di akar (`/news`,
-	// `/admission`, ...); tautan lama dialihkan permanen ke beranda.
+	// Old `/public` alias (F-19): public pages now live at the root (`/news`,
+	// `/admission`, ...); old links are permanently redirected to the home page.
 	if (path === "/public" || path.startsWith("/public/")) {
 		redirect(308, "/");
 	}
@@ -27,13 +27,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.sessionHint = hasCookie;
 
 	if (access === "protected" && !hasCookie) {
-		// Tanpa cookie sama sekali sesi pasti tidak ada: langsung ke /login.
+		// With no cookie at all there is certainly no session: go straight to /login.
 		redirect(303, loginHref(path, url.search));
 	}
 
-	// Pengguna yang sudah masuk tidak perlu halaman tamu; portal (siswa/wali/guru/
-	// pendaftar) tidak memakai beranda admin. Diverifikasi ke API, bukan hanya
-	// keberadaan cookie, supaya cookie basi tidak memicu putaran redirect.
+	// Signed-in users do not need guest pages; portals (student/guardian/teacher/
+	// applicant) do not use the admin home. Verified against the API, not just the
+	// presence of a cookie, so a stale cookie does not trigger a redirect loop.
 	if (accessToken && (access === "guest" || path === "/") && !bypassGuestRedirect(url)) {
 		const me = await fetchMe(accessToken);
 		if (me) {

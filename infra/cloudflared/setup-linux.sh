@@ -1,19 +1,19 @@
-# Tunnel Cloudflare Edutren (Linux, tanpa root).
+# Edutren Cloudflare Tunnel (Linux, without root).
 #
-# Jalankan dari akar repo:
-#   infra/cloudflared/setup-linux.sh            # buat tunnel + DNS + unit systemd pengguna
-#   infra/cloudflared/setup-linux.sh --dry-run  # cetak rencana, tanpa memanggil API
+# Run from the repo root:
+#   infra/cloudflared/setup-linux.sh            # create the tunnel + DNS + the user systemd unit
+#   infra/cloudflared/setup-linux.sh --dry-run  # print the plan, without calling the API
 #
-# Prasyarat:
-#   - `cloudflared` di PATH (versi 2024+).
-#   - Token API Cloudflare di berkas, isi nama kunci saja yang dicetak:
+# Prerequisites:
+#   - `cloudflared` on PATH (version 2024+).
+#   - A Cloudflare API token in a file; only the key name is printed:
 #       CLOUDFLARE_API_TOKEN_FILE (default ~/.config/edutren/cloudflare-token)
-#     Izin minimal: Account > Cloudflare Tunnel > Edit,
+#     Minimum permissions: Account > Cloudflare Tunnel > Edit,
 #                   Zone > DNS > Edit, Zone > Zone > Read.
 #
-# Hasil:
-#   ~/.cloudflared/<tunnel-id>.json   kredensial tunnel (0600)
-#   ~/.cloudflared/config.yml         ingress: web :3096, sisanya 404
+# Result:
+#   ~/.cloudflared/<tunnel-id>.json   tunnel credentials (0600)
+#   ~/.cloudflared/config.yml         ingress: web :3096, the rest 404
 #   ~/.config/systemd/user/edutren-tunnel.service
 set -euo pipefail
 
@@ -50,7 +50,7 @@ api() {
     fi
 }
 
-# `success:false` dari API diterjemahkan menjadi pesan errors[0], bukan dump JSON.
+# `success:false` from the API is translated into the errors[0] message, not a JSON dump.
 json_field() { python3 -c "import json,sys;d=json.load(sys.stdin);$1"; }
 
 echo "zona       : $zone_name"
@@ -81,7 +81,7 @@ tunnel_id="$(json_field "print((d.get('result') or [{}])[0].get('id',''))" <<<"$
 
 if [ -n "$tunnel_id" ]; then
     echo "tunnel ada : $tunnel_id (dipakai ulang)"
-    # Token konektor hanya dikembalikan saat pembuatan; ambil ulang lewat subresource.
+    # The connector token is only returned on creation; fetch it again through the subresource.
     token_json="$(api GET "/accounts/$account_id/cfd_tunnel/$tunnel_id/token")"
     connector="$(json_field "print((d.get('result') or ''))" <<<"$token_json")"
 else
@@ -98,8 +98,8 @@ fi
 [ -n "$tunnel_id" ] || die "tunnel id kosong"
 [ -n "$connector" ] || die "token konektor kosong; buat ulang tunnel atau pakai tunnel terkelola dashboard"
 
-# Token konektor = base64(JSON {"a":account,"t":tunnel,"s":secret}); `cloudflared`
-# versi lama hanya menerima berkas kredensial, jadi tulis bentuk itu.
+# Connector token = base64(JSON {"a":account,"t":tunnel,"s":secret}); older `cloudflared`
+# versions only accept a credentials file, so write that form.
 mkdir -p "$cf_dir"
 chmod 700 "$cf_dir"
 python3 - "$cf_dir/$tunnel_id.json" "$connector" <<'PY'
@@ -113,7 +113,7 @@ PY
 echo "kredensial : $cf_dir/$tunnel_id.json"
 
 cat > "$cf_dir/config.yml" <<YAML
-# Dibuat infra/cloudflared/setup-linux.sh — jangan menyimpan rahasia di sini.
+# Created by infra/cloudflared/setup-linux.sh — do not store secrets here.
 tunnel: $tunnel_id
 credentials-file: $cf_dir/$tunnel_id.json
 
@@ -125,7 +125,7 @@ ingress:
   - hostname: $hostname
     path: ^/api/docs/
     service: http://127.0.0.1:$api_port
-  # Sisanya web SvelteKit; /api/* diteruskan ke API internal oleh /api/[...path].
+  # The rest is the SvelteKit web; /api/* is forwarded to the internal API by /api/[...path].
   - hostname: $hostname
     service: http://127.0.0.1:$web_port
   - service: http_status:404
@@ -133,7 +133,7 @@ YAML
 chmod 600 "$cf_dir/config.yml"
 echo "config     : $cf_dir/config.yml"
 
-# DNS: satu CNAME proxied ke tunnel. Idempoten (PUT mengganti yang ada).
+# DNS: one proxied CNAME to the tunnel. Idempotent (PUT replaces the existing one).
 dns_json="$(api GET "/zones/$zone_id/dns_records?name=$hostname")"
 record_id="$(json_field "print((d.get('result') or [{}])[0].get('id',''))" <<<"$dns_json")"
 target="$tunnel_id.cfargotunnel.com"
@@ -146,7 +146,7 @@ else
     echo "dns        : CNAME $hostname -> $target (baru)"
 fi
 
-# Unit systemd pengguna: tunnel hidup tanpa root, ikut login pengguna.
+# User systemd unit: the tunnel lives without root, tied to the user's login.
 unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$unit_dir"
 cat > "$unit_dir/edutren-tunnel.service" <<UNIT
@@ -157,9 +157,9 @@ After=network-online.target
 [Service]
 Type=simple
 ExecStart=$cf_bin tunnel --config %h/.cloudflared/config.yml run $tunnel_id
-# cloudflared keluar dengan kode 0 saat semua koneksi putus ("no more
-# connections active and exiting"), jadi `on-failure` membuatnya tidak pernah
-# hidup lagi; `always` wajib untuk tunnel jangka panjang.
+# cloudflared exits with code 0 when all connections drop ("no more
+# connections active and exiting"), so `on-failure` would never bring it
+# back; `always` is required for a long-running tunnel.
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=0

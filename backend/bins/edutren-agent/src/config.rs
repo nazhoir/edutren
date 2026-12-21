@@ -1,5 +1,5 @@
-//! Konfigurasi agen: hanya dari argumen baris perintah (berkas unit), bukan
-//! dari permintaan gateway.
+//! Agent configuration: from command-line arguments only (the unit file), never
+//! from gateway requests.
 
 use std::path::PathBuf;
 

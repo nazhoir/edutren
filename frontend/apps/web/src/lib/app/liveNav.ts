@@ -1,5 +1,5 @@
-// Navigasi semua area aplikasi nyata — 100% label Bahasa Indonesia,
-// dengan URL Bahasa Inggris nyata (`/apps`, `/onboarding`, `/users`, `/roles`, `/modules/<code>/<view>`, dll.).
+// Navigation for all areas of the real app — 100% Indonesian labels,
+// with real English URLs (`/apps`, `/onboarding`, `/users`, `/roles`, `/modules/<code>/<view>`, etc.).
 import type { ModuleUi } from "@edutren/api-client";
 import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";
 import type { NavLink, NavSection } from "../shared/core/errors";
@@ -32,34 +32,34 @@ export interface LiveNavInput {
 	scopeType?: string | null;
 	unreadCount?: number;
 	pendingApprovals?: number;
-	/** Modul yang tampil pada domain modul/grup ini; kosong = semua modul aktif. */
+	/** Modules shown on this module/group domain; empty = all active modules. */
 	hostModules?: string[];
 	/**
-	 * K-51: tautan inti ber-kapabilitas. `false` menyembunyikan tautan bila tidak ada
-	 * isi yang bisa dikelola (mis. belum ada format nomor, dataset, atau merek);
-	 * `undefined`/`true` tetap menampilkan (bawaan bagi konteks yang sudah berisi).
+	 * K-51: core links with capabilities. `false` hides the link when there is no
+	 * content to manage (e.g. no number formats, datasets, or brands yet);
+	 * `undefined`/`true` still shows it (the default for contexts that already have content).
 	 */
 	hasNumbering?: boolean;
 	hasMobileBranding?: boolean;
 	hasSharing?: boolean;
 	/**
-	 * Izin efektif peran aktif dari server (`/auth/me`). Bila terisi, menjadi sumber
-	 * kebenaran menu; peta peran demo hanya cadangan saat izin belum dimuat.
+	 * Effective permissions of the active role from the server (`/auth/me`). When set, they are the
+	 * menu's source of truth; the demo role map is only a fallback while permissions are not loaded.
 	 */
 	permissions?: string[];
-	/** Override "Akses fitur" peran aktif (`module/table`); `can_view=false` menyembunyikan menu. */
+	/** The active role's "Feature access" override (`module/table`); `can_view=false` hides the menu. */
 	featureGrants?: FeatureGrant[];
 	/**
-	 * Menu web modul aktif dari manifest server (`/apps/ui`). Registri lokal menang
-	 * untuk modul yang dikenalnya; sisanya (paket `.pmod`) memakai menu ini.
+	 * Web menus of active modules from the server manifest (`/apps/ui`). The local registry wins
+	 * for modules it knows; the rest (`.pmod` packages) use this menu.
 	 */
 	serverModules?: ModuleUi[];
 }
 
 /**
- * Izin menu manifest (`<modul>.<aksi>`). Peta izin per peran untuk paket pihak
- * ketiga belum ada, jadi hanya aksi `manage` yang disaring di menu; API modul
- * tetap menegakkan izinnya sendiri.
+ * Manifest menu permission (`<module>.<action>`). A per-role permission map for third-party
+ * packages does not exist yet, so only the `manage` action is filtered in the menu; the module API
+ * still enforces its own permissions.
  */
 export function serverMenuAllowed(
 	permission: string | null | undefined,
@@ -69,7 +69,7 @@ export function serverMenuAllowed(
 	return permission.split(".")[1] !== "manage" || canManage;
 }
 
-/** Menu modul aktif yang tidak dikenal registri lokal, dari manifest server. */
+/** Menus of active modules the local registry does not know, from the server manifest. */
 export function serverModuleLinks(
 	modules: readonly ModuleUi[],
 	active: ReadonlySet<string>,
@@ -138,8 +138,8 @@ export function viewAllowedInContext(
 	category?: string | null,
 	scopeType?: string | null,
 ): boolean {
-	// K-60: layar akademik operasional hanya untuk lembaga; data dasar akademik
-	// tidak ber-`scopes` sehingga tetap tampil di yayasan dan lembaga.
+	// K-60: operational academic screens are only for institutions; basic academic data
+	// has no `scopes` so it still shows in foundations and institutions.
 	if (view.scopes?.length) {
 		if (!scopeType || !view.scopes.some((scope) => scope === scopeType)) {
 			return false;
@@ -152,8 +152,8 @@ export function viewAllowedInContext(
 }
 
 /**
- * K-61: data dasar akademik yang ditetapkan Yayasan hanya dibaca oleh lembaga
- * yang terhubung Yayasan. Yayasan dan lembaga mandiri tidak terkena.
+ * K-61: basic academic data set by the Foundation is only read by institutions
+ * linked to a Foundation. Foundations and standalone institutions are not affected.
  */
 export function foundationManagedInContext(
 	view: ViewConfig | undefined,
@@ -173,7 +173,7 @@ export function liveViewLabel(
 	return (cat && view.labels?.[cat]) || view.label;
 }
 
-/** Peran boleh membaca tampilan ini? `view.read` kosong = terbuka bagi staf. */
+/** May the role read this view? An empty `view.read` = open to staff. */
 export function canReadView(
 	role: ReturnType<typeof roleByCode>,
 	view: ViewConfig,
@@ -183,7 +183,7 @@ export function canReadView(
 	return needed.some((permission) => role.grants.includes(permission));
 }
 
-/** Tabel layar dimiliki modul yang aktif? (layar lintas modul seperti Kitab di Akademik). */
+/** Is the screen's table owned by an active module? (cross-module screens like Kitab in Academic). */
 export function ownedByActiveModule(
 	view: ViewConfig,
 	active: Set<string>,
@@ -193,14 +193,14 @@ export function ownedByActiveModule(
 }
 
 /**
- * Layar modul induk yang datanya kini milik modul faset (mis. Tahfidz di Boarding)
- * tampil di menu fasetnya, bukan di menu induk. Tautan lama tetap terbuka.
+ * Parent module screens whose data now belongs to a facet module (e.g. Tahfidz in Boarding)
+ * show in the facet's menu, not the parent's. Old links still open.
  */
 export function shownUnderFacet(view: ViewConfig): boolean {
 	return !view.dataModule && facetOfTable(view.table) !== undefined;
 }
 
-/** Menu portal disaring modul aktif; `enabledModules` kosong/undefined = tanpa saringan. */
+/** The portal menu is filtered by active modules; empty/undefined `enabledModules` = no filter. */
 function availableLinks<T extends { href: string }>(
 	links: T[],
 	enabledModules?: readonly string[],
@@ -209,7 +209,7 @@ function availableLinks<T extends { href: string }>(
 	return links.filter((link) => portalLinkAvailable(link.href, enabledModules));
 }
 
-/** Bilah bawah portal memuat 5 item; isi ulang dari "lainnya" bila ada yang tersaring. */
+/** The portal bottom bar holds 5 items; refill it from "lainnya" when some are filtered out. */
 function balancePortalNav(
 	nav: { primary: PortalItem[]; more: PortalItem[] },
 	enabledModules?: readonly string[],
@@ -226,9 +226,9 @@ function balancePortalNav(
 }
 
 /**
- * K-51: modul operasional lembaga yang hanya berlaku di skala lembaga. Cermin
- * `INSTITUTION_ONLY` di `tools/analysis/gen_module_manifests.py`; uji
- * `moduleNav.test.ts` memastikan daftar ini sama dengan manifest `applies_to.scopes`.
+ * K-51: institution operational modules that only apply at the institution scale. Mirrors
+ * `INSTITUTION_ONLY` in `tools/analysis/gen_module_manifests.py`; the
+ * `moduleNav.test.ts` test ensures this list matches the manifest `applies_to.scopes`.
  */
 export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"attendance",
@@ -246,7 +246,7 @@ export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"assets",
 	"industry",
 	"id_cards",
-	// 63 modul: faset modul induk lembaga dan layanan operasional lembaga.
+	// 63 modules: facets of institution parent modules and institution operational services.
 	"tahfidz",
 	"permits",
 	"health",
@@ -260,7 +260,7 @@ export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"front_office",
 ]);
 
-/** Apakah modul boleh tampil di skala ruang kerja ini (yayasan hanya data dasar/pengguna). */
+/** May the module show at this workspace scale (foundations only get basic data/users). */
 export function moduleAllowedForScope(
 	code: string,
 	scopeType?: string | null,
@@ -273,7 +273,7 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 	const baseRole = roleByCode(
 		input.roleCode ?? (input.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
 	);
-	// Izin server menang atas peta peran demo (peran kustom, perubahan ROLE_GRANTS).
+	// Server permissions win over the demo role map (custom roles, ROLE_GRANTS changes).
 	const serverGrants =
 		input.permissions && input.permissions.length > 0
 			? input.permissions
@@ -293,8 +293,8 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 	];
 	if (active.has("approvals") && canApprove) {
 		topLinks.push({
-			// K-53 P2-3: "Persetujuan masuk" (antrean keputusan), modulnya sendiri
-			// bernama "Persetujuan" — tidak lagi memakai istilah ketiga "Kotak persetujuan".
+			// K-53 P2-3: "Persetujuan masuk" (the decision queue); the module itself is
+			// named "Persetujuan" — the third term "Kotak persetujuan" is no longer used.
 			label: "Persetujuan masuk",
 			href: viewHref("approvals", "kotak-masuk"),
 			icon: "inbox",
@@ -318,7 +318,7 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 			{ label: "Katalog modul", href: "/apps", icon: "box" },
 			{ label: "Domain", href: "/domain", icon: "globe" },
 		);
-		// K-51: tautan inti hanya tampil bila ada isi yang bisa dikelola.
+		// K-51: core links only show when there is content to manage.
 		if (input.hasNumbering !== false) {
 			workspaceLinks.push({
 				label: "Nomor induk",
@@ -359,7 +359,7 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 			icon: "shield",
 		});
 	}
-	// `/reports` adalah alat tingkat lembaga (K-51); `/operations` sudah dialihkan ke modul (P2-3).
+	// `/reports` is an institution-level tool (K-51); `/operations` has been redirected to the modules (P2-3).
 	if (input.scopeType !== "FOUNDATION") {
 		if (active.has("academic")) {
 			workspaceLinks.push({
@@ -368,13 +368,13 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 				icon: "file-text",
 			});
 		}
-		// K-53 P2-3: "Operasional massal" (`/operations`) dihapus dari menu — aksinya ada di
-		// modul Penggajian, Akuntansi, dan Feeder PDDIKTI masing-masing.
+		// K-53 P2-3: "Operasional massal" (`/operations`) was removed from the menu — its actions live in
+		// the Payroll, Accounting, and PDDIKTI Feeder modules respectively.
 	}
 
-	// Portal siswa/wali hanya untuk konteks siswa/wali (guard area mengalihkan staf),
-	// jadi tidak ditawarkan di menu admin. Ruang pengajar tampil bila ada layanan
-	// pengajar yang modulnya aktif (lebih dari Beranda + Notifikasi).
+	// The student/guardian portal is only for student/guardian contexts (the area guard redirects staff),
+	// so it is not offered in the admin menu. The teaching room shows when there are teacher
+	// services whose modules are active (more than Home + Notifications).
 	const teacherSections = buildTeacherNav(
 		input.institutionCategory,
 		0,
@@ -394,9 +394,9 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 			links: group.modules
 				.filter(
 					(m) =>
-						// Domain modul/grup hanya menampilkan anggotanya.
+						// A module/group domain only shows its members.
 						hostsModule(input.hostModules, m.code) &&
-						// K-51: yayasan tidak menampilkan modul operasional lembaga.
+						// K-51: foundations do not show institution operational modules.
 						moduleAllowedForScope(m.code, input.scopeType) &&
 						moduleAllowedInContext(
 							m,
@@ -415,12 +415,12 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 								input.scopeType,
 							) &&
 							canReadView(role, v) &&
-							// Admin bisa mencabut akses lihat per layar lewat tab "Akses fitur";
-							// menu ikut hilang supaya tidak berujung 403 saat dibuka.
+							// The admin can revoke view access per screen through the "Akses fitur" tab;
+							// the menu disappears too so it does not end in a 403 when opened.
 							featureAllows(input.featureGrants, v.module, v.table, "view") !==
 								false &&
-							// Layar yang tabelnya milik modul nonaktif tidak ditawarkan:
-							// API-nya pasti 403 (`MODULE_NOT_ENABLED`).
+							// Screens whose table belongs to a disabled module are not offered:
+							// their API would certainly return 403 (`MODULE_NOT_ENABLED`).
 							ownedByActiveModule(v, active) &&
 							!shownUnderFacet(v),
 					);
@@ -466,8 +466,8 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 }
 
 /**
- * Menu ruang pengajar. Dengan `enabledModules`, tautan yang modul pemiliknya tidak
- * aktif disembunyikan dan bagian yang menjadi kosong dibuang.
+ * Teaching room menu. With `enabledModules`, links whose owning module is not
+ * active are hidden and sections that become empty are dropped.
  */
 export function buildTeacherNav(
 	category?: string | null,

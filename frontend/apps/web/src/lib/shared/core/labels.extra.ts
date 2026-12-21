@@ -1,6 +1,6 @@
-// Label kolom dan nilai enum berbahasa Indonesia yang belum tercakup `labels.ts`.
-// Tanpa ini `columnLabel`/`enumLabel` jatuh ke nama kolom Inggris ("Starts on").
-// Digabung ke `COLUMN_LABELS`/`ENUM_LABELS` oleh `data/schema.ts`.
+// Indonesian column labels and enum values not yet covered by `labels.ts`.
+// Without these `columnLabel`/`enumLabel` fall back to the English column name ("Starts on").
+// Merged into `COLUMN_LABELS`/`ENUM_LABELS` by `data/schema.ts`.
 
 export const EXTRA_COLUMN_LABELS: Record<string, string> = {
 	academic_year_id: "Tahun ajaran",

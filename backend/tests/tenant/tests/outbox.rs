@@ -1,6 +1,6 @@
-//! Antrean outbox diproses tepat sekali, dicoba ulang, lalu dead-letter.
+//! The outbox queue is processed exactly once, retried, and then dead-lettered.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -10,8 +10,8 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Uji berbagi satu antrean global; serialkan agar klaim antar-uji tidak saling
-/// mencuri baris.
+/// Tests share one global queue; serialize them so claims across tests do not steal
+/// each other's rows.
 static QUEUE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn setup() -> Option<PgPool> {
@@ -50,8 +50,8 @@ async fn cleanup(pool: &PgPool, id: Uuid) {
         .ok();
 }
 
-/// Tabel kunci/tugas/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
-/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+/// The lock/job/queue tables are shared state; tests that write them run one at a time
+/// in this file so they do not interfere with each other in parallel.
 static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
@@ -61,16 +61,16 @@ async fn claim_is_exclusive_for_concurrent_workers() {
         return;
     };
     let _guard = QUEUE.lock().await;
-    // Antrean dipakai bersama modul lain, jadi event uji dibuat paling lama agar
-    // pasti terpilih lebih dulu dan tidak tertukar dengan sisa event uji lain.
+    // The queue is shared with other modules, so the test event is made the oldest so
+    // it is surely picked first and not mixed up with other tests' leftover events.
     let id = enqueue(&pool, -315_360_000).await;
     let (first, second) = tokio::join!(claim(&pool), claim(&pool));
     let claimed: Vec<_> = [first, second]
         .into_iter()
         .filter_map(|result| result.expect("klaim"))
         .collect();
-    // Antrean dipakai bersama modul lain, jadi worker kedua boleh mendapat event
-    // lain; yang diuji adalah event ini tidak pernah diklaim dua kali.
+    // The queue is shared with other modules, so the second worker may get another
+    // event; what is tested is that this event is never claimed twice.
     let claimed_ids: Vec<_> = claimed.iter().map(|job| job.id).collect();
     assert_eq!(
         claimed_ids.iter().filter(|claimed| **claimed == id).count(),

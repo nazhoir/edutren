@@ -1,7 +1,7 @@
-// Preload `bun test`: rune Svelte (`$state`, `$derived`, `$effect`) di modul
-// `.svelte.ts` biasanya diubah compiler Svelte. Uji logika murni (menu, rute)
-// cukup memakai padanan non-reaktif supaya modul seperti peta peran demo dapat
-// diimpor tanpa browser. Tidak menimpa bila sudah ada.
+// `bun test` preload: Svelte runes (`$state`, `$derived`, `$effect`) in
+// `.svelte.ts` modules are normally transformed by the Svelte compiler. Pure logic tests (menus, routes)
+// only need non-reactive counterparts so modules like the demo role map can be
+// imported without a browser. Does not overwrite when already defined.
 const g = globalThis as Record<string, unknown>;
 const identity = <T>(value: T) => value;
 g.$state ??= Object.assign(identity, { raw: identity, snapshot: identity });

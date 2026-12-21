@@ -2,7 +2,7 @@
 import { goto } from "$app/navigation";
 import Icon from "../../../lib/shared/ui/Icon.svelte";
 
-// Kode dokumen dari QR berbentuk UUID; tautan QR langsung ke /verify/{id}.
+// The document code from the QR is a UUID; QR links go straight to /verify/{id}.
 let code = $state("");
 let invalid = $state(false);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

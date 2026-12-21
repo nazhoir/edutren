@@ -1,9 +1,9 @@
-//! Seeder database idempoten (`APP_MODE=seed` atau `edutren-server seed`).
-//! Mengisi data contoh realistis untuk seluruh kategori lembaga (Formal, Pesantren,
-//! Diniyah PDF/SPM/MDT dengan kalender Hijriah, Perguruan Tinggi, dan Kursus/LKP)
-//! beserta seluruh 63 modul aktif, akun login (password dev: `edutren123`),
-//! format penomoran, kebijakan approval berjenjang, siswa, pegawai, akademik,
-//! toko/POS, dan program kursus.
+//! Idempotent database seeder (`APP_MODE=seed` or `edutren-server seed`).
+//! Fills realistic sample data for every institution category (Formal, Pesantren,
+//! Diniyah PDF/SPM/MDT with the Hijri calendar, Higher Education, and Courses/LKP)
+//! along with all 63 active modules, login accounts (dev password: `edutren123`),
+//! numbering formats, multi-level approval policies, students, employees, academics,
+//! shop/POS, and course programs.
 
 use edutren_shared::ALL_MODULES;
 use sqlx::PgPool;

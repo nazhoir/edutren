@@ -1,6 +1,6 @@
-//! Pasang/copot paket modul `.pmod` bertanda tangan Ed25519, rute
-//! dinamis hasil manifest di registri, guard, idempotensi, audit, dan
-//! pencopotan tanpa restart gerbang. Dilewati bila `DATABASE_URL` tidak di-set.
+//! Install/uninstall Ed25519-signed `.pmod` module packages, dynamic
+//! routes from manifests in the registry, guards, idempotency, audit, and
+//! uninstalling without a gateway restart. Skipped when `DATABASE_URL` is not set.
 
 mod common;
 
@@ -279,8 +279,8 @@ async fn audit_count(pool: &PgPool, action: &str, module_id: &str) -> i64 {
     .expect("hitung audit")
 }
 
-/// Katalog modul adalah keadaan bersama; uji yang mengubahnya berjalan satu per satu
-/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+/// The module catalog is shared state; tests that change it run one at a time
+/// in this file so they do not interfere with each other in parallel.
 static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
@@ -299,7 +299,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     let manifest_json = manifest(&module_id, &prefix, &service);
     let package = signed_package(&keypair, &manifest_json);
 
-    // Hanya admin global yang boleh memasang paket.
+    // Only the global admin may install packages.
     let institution = Uuid::now_v7();
     let admin = token(&state, Uuid::now_v7(), false, Some(institution), "ADMIN");
     let reply = send(
@@ -317,7 +317,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert_eq!(reply.body["error"]["code"], "SUPERADMIN_ONLY");
 
-    // Tanpa tanda tangan / tanda tangan salah / modul bawaan ditolak.
+    // No signature / a wrong signature / a built-in module is rejected.
     let reply = send(
         &app,
         Some(&superadmin),
@@ -367,7 +367,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
     assert_eq!(reply.body["error"]["code"], "MODULE_BUILTIN_CONFLICT");
 
-    // Manifest tingkat 2 tanpa isolasi container/image digest ditolak preflight.
+    // Tier 2 manifests without container isolation/image digest are rejected by preflight.
     let tier2_id = format!("uji_{}", &suffix[20..30]);
     let tier2_prefix = format!("t2{}", &suffix[..10]);
     let tier2 = signed_package(
@@ -390,7 +390,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.body);
     assert_eq!(reply.body["error"]["code"], "MODULE_MANIFEST_INVALID");
 
-    // Paket sah terpasang dan terdaftar di katalog/versi/instance/port.
+    // A valid package is installed and registered in the catalog/version/instance/port tables.
     let reply = send(
         &app,
         Some(&superadmin),
@@ -437,7 +437,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
         1
     );
 
-    // Paket kedua dengan prefiks rute sama ditolak.
+    // A second package with the same route prefix is rejected.
     let other_id = format!("uji_{}", &suffix[10..20]);
     let conflict = signed_package(&keypair, &manifest(&other_id, &prefix, "pkt-lain"));
     let reply = send(
@@ -455,7 +455,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
     assert_eq!(reply.body["error"]["code"], "MODULE_ROUTE_CONFLICT");
 
-    // Modul diaktifkan pada satu lembaga, layanan diarahkan ke upstream uji.
+    // The module is enabled in one institution, the service is pointed at the test upstream.
     let enabled_scope = Uuid::now_v7();
     tenant::scope(
         bypass(),
@@ -490,7 +490,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 
-    // Guard: lembaga tanpa modul aktif ditolak 403.
+    // Guard: an institution without the active module is rejected with 403.
     let disabled_user = token(&state, Uuid::now_v7(), false, Some(institution), "ADMIN");
     let reply = send(
         &app,
@@ -524,7 +524,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     assert_eq!(reply.body["data"]["has_auth"], true);
     assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
 
-    // Rute publik dilayani tanpa token.
+    // Public routes are served without a token.
     let reply = send(
         &app,
         None,
@@ -541,7 +541,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     );
     assert_eq!(upstream.hits.load(Ordering::SeqCst), 2);
 
-    // Idempotensi rute dinamis: kunci sama memutar ulang respons pertama.
+    // Dynamic route idempotency: the same key replays the first response.
     let reply = send(
         &app,
         Some(&member),
@@ -579,7 +579,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     );
     assert_eq!(upstream.hits.load(Ordering::SeqCst), 3);
 
-    // Tulisan lewat rute dinamis tercatat pengawas tulis gateway.
+    // Writes through dynamic routes are recorded by the gateway write watcher.
     let audit_action: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM core_audit_logs
          WHERE entity_table = $1 AND action = 'API_POST'",
@@ -590,7 +590,7 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     .expect("audit tulis rute dinamis");
     assert!(audit_action >= 1);
 
-    // Copot paket: modul bawaan ditolak, modul paket dilepas 404 tanpa restart.
+    // Uninstall a package: built-in modules are rejected, the package module is removed (404) without a restart.
     let reply = send(
         &app,
         Some(&superadmin),
@@ -681,9 +681,9 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
         .await;
 }
 
-/// Audit 1797561512 Fase 3: menu web paket berasal dari `ui.web` manifest,
-/// hanya muncul di ruang kerja yang mengaktifkan modulnya, rute/entitas asing
-/// dibuang, dan tabel paket terbaca baca-saja lewat jalur generik per scope.
+/// Audit 1797561512 Phase 3: a package's web menu comes from the manifest's `ui.web`,
+/// only appears in workspaces that enable its module, foreign routes/entities
+/// are dropped, and package tables are read-only through the per-scope generic path.
 #[tokio::test]
 async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
     let _catalog = CATALOG_LOCK.lock().await;
@@ -798,8 +798,8 @@ async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
         reply.body
     );
 
-    // Tabel paket (bukan tabel bawaan) terbaca baca-saja, hanya baris scope token.
-    // Skema dan tabel paket dibuat peran migrasi, seperti runner migrasi modul.
+    // Package tables (not built-in tables) are read-only, only rows in the token's scope.
+    // Package schemas and tables are created by the migration role, like the module migration runner.
     let schema = format!("m_{module_id}");
     let owner = common::owner_pool().await;
     sqlx::query(&format!("CREATE SCHEMA IF NOT EXISTS {schema}"))
@@ -852,7 +852,7 @@ async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
         .filter_map(|row| row["judul"].as_str())
         .collect();
     assert_eq!(titles, ["milik sendiri"]);
-    // Tabel yang tidak dideklarasikan manifest tetap ditolak.
+    // Tables not declared in the manifest are still rejected.
     let reply = send(
         &app,
         Some(&member),
@@ -863,7 +863,7 @@ async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
     )
     .await;
     assert_eq!(reply.status, StatusCode::NOT_FOUND, "{}", reply.body);
-    // Ruang kerja tanpa modul aktif ditolak gerbang modul.
+    // A workspace without the active module is rejected by the module gate.
     let reply = send(
         &app,
         Some(&outsider),
@@ -909,9 +909,9 @@ async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
         .await;
 }
 
-/// F3.08: rotasi dan pencabutan kunci penandatangan paket. Kunci lama dicabut setelah kunci baru
-/// ditambahkan: paket lama ditolak dengan `MODULE_SIGNING_KEY_REVOKED`, paket baru tetap diterima
-/// dari sisi tanda tangan, dan kunci tak dikenal ditolak dengan `MODULE_PACKAGE_SIGNATURE_INVALID`.
+/// F3.08: rotation and revocation of package signing keys. The old key is revoked after the new key
+/// is added: old packages are rejected with `MODULE_SIGNING_KEY_REVOKED`, new packages are still accepted
+/// on the signature side, and unknown keys are rejected with `MODULE_PACKAGE_SIGNATURE_INVALID`.
 #[tokio::test]
 async fn rotasi_dan_pencabutan_kunci_paket() {
     let _catalog = CATALOG_LOCK.lock().await;
@@ -962,8 +962,8 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
         AppState::new(pool.clone(), config)
     };
 
-    // Bagian acak UUID (bukan awalan waktu): UUIDv7 yang dibuat dalam rentang yang sama berbagi awalan,
-    // sehingga nama layanan bisa bentrok dengan uji lain dan memengaruhi pencopotan.
+    // The random part of the UUID (not the time prefix): UUIDv7s created in the same range share a prefix,
+    // so service names could clash with other tests and affect uninstalling.
     let suffix = Uuid::now_v7().simple().to_string();
     let random = &suffix[20..];
     let module_id = format!("uji_{}", &random[..10]);
@@ -993,7 +993,7 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
         }
     };
 
-    // Fase 1: kunci lama dan baru sama-sama tepercaya (rotasi tanpa jeda layanan).
+    // Phase 1: the old and new keys are both trusted (rotation without service downtime).
     let state = build_state(
         format!("{}:{},{}:{}", lama.0, lama.2, baru.0, baru.2),
         String::new(),
@@ -1022,7 +1022,7 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
         reply.body
     );
 
-    // Fase 2: kunci lama dicabut.
+    // Phase 2: the old key is revoked.
     let state = build_state(
         format!("{}:{},{}:{}", lama.0, lama.2, baru.0, baru.2),
         "lama".to_string(),
@@ -1048,7 +1048,7 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
         reply.body
     );
 
-    // Kunci asing (tidak pernah tepercaya) ditolak sebagai tanda tangan tidak sah.
+    // A foreign key (never trusted) is rejected as an invalid signature.
     let reply = install(&state, &by(&asing.1)).await;
     assert_eq!(
         reply.body["error"]["code"], "MODULE_PACKAGE_SIGNATURE_INVALID",
@@ -1056,7 +1056,7 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
         reply.body
     );
 
-    // Bersihkan modul yang terpasang di fase 1 agar tidak tertinggal di katalog bersama.
+    // Clean up the module installed in phase 1 so it is not left in the shared catalog.
     let app = test_app(&state);
     let superadmin = token(&state, actor, true, None, "SUPERADMIN");
     let reply = send(

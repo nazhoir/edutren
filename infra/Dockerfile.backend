@@ -1,6 +1,6 @@
 # Build image backend Edutren. Konteks build = root repo.
 FROM rust:1.100-slim-bookworm AS build
-# utoipa-swagger-ui mengunduh aset Swagger UI saat build memakai curl.
+# utoipa-swagger-ui downloads the Swagger UI assets at build time using curl.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -11,11 +11,11 @@ COPY backend/crates crates
 COPY backend/bins bins
 COPY backend/services services
 COPY backend/migrations migrations
-# Anggota workspace (tests/authz, tests/tenant) wajib ada agar manifest workspace valid.
+# Workspace members (tests/authz, tests/tenant) must exist so the workspace manifest is valid.
 COPY backend/tests tests
 
-# Gateway (fitur default: modul embedded) dan biner modul sidecar (`edutren-mod-*`).
-# Biner sidecar dipakai bila EDUTREN_MODULES=sidecar; lokasinya di EDUTREN_MODULES_DIR.
+# The gateway (default feature: embedded modules) and the sidecar module binaries (`edutren-mod-*`).
+# Sidecar binaries are used when EDUTREN_MODULES=sidecar; they live in EDUTREN_MODULES_DIR.
 RUN cargo build --release --bin edutren-server \
     && cargo build --release -p edutren-module-host --bins
 
@@ -27,7 +27,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server
-# Biner modul sidecar: `edutren-mod-<kode>` dan `edutren-module-unit`.
+# Sidecar module binaries: `edutren-mod-<code>` and `edutren-module-unit`.
 RUN mkdir -p /opt/edutren/modules
 COPY --from=build /src/target/release/edutren-mod-* /opt/edutren/modules/
 COPY --from=build /src/target/release/edutren-module-unit /opt/edutren/modules/

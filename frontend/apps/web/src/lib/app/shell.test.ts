@@ -1,6 +1,6 @@
-// Aturan kerangka halaman: sidebar admin dipakai bila sudah masuk **dan** sudah
-// punya ruang kerja aktif; wizard `/onboarding` tampil penuh selama modul kosong,
-// sedangkan halaman lain tetap berkerangka agar menu katalog/pengguna terjangkau.
+// Page frame rules: the admin sidebar is used when signed in **and** there is
+// an active workspace; the `/onboarding` wizard shows full-screen while there are no modules,
+// while other pages keep the frame so the catalog/users menus stay reachable.
 import { describe, expect, test } from "bun:test";
 
 import {

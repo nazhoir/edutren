@@ -159,7 +159,7 @@ Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
-| `student_id` | `Option<Uuid>` | tidak | Saring satu siswa (mis. dari layar BK). |
+| `student_id` | `Option<Uuid>` | tidak | Filter one student (e.g. from the BK screen). |
 | `status` | `Option<String>` | tidak | — |
 
 **`CreatePointsRequest`** — dipakai `POST /discipline/points`
@@ -171,14 +171,14 @@ Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis
 | `category` | `String` | ya | — |
 | `note` | `Option<String>` | tidak | — |
 | `recorded_on` | `Option<String>` | tidak | — |
-| `sanction` | `Option<String>` | tidak | Sanksi yang dijatuhkan (mis. ta'zir pesantren), boleh kosong. |
+| `sanction` | `Option<String>` | tidak | The sanction given (e.g. pesantren ta'zir), may be empty. |
 
 **`PointStatusRequest`** — dipakai `POST /discipline/points/{id}/status`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `status` | `String` | ya | — |
-| `sanction` | `Option<String>` | tidak | Sanksi boleh dilengkapi saat penanganan diproses. |
+| `sanction` | `Option<String>` | tidak | The sanction may be completed while the case is being handled. |
 
 **`KeysetQuery`** — dipakai `GET /discipline/warning-letters`
 

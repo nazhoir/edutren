@@ -1,5 +1,5 @@
 <script lang="ts">
-// Pengguna mengetik rupiah; nilai disimpan dalam sen (*_minor), tanpa float.
+// Users type rupiah; the value is stored in cents (*_minor), without floats.
 interface Props {
 	id: string;
 	value: unknown;

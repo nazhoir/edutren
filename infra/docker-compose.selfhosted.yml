@@ -1,11 +1,11 @@
 name: edutren-selfhosted
 
-# Bundel self-hosted satu node (profil lite). Jalankan dengan image rilis dari ghcr.io:
+# Single-node self-hosted bundle (lite profile). Run with the release images from ghcr.io:
 #   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env pull
 #   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
-# atau bangun image dari kode sumber:
+# or build the images from source:
 #   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
-# Versi image dipilih lewat EDUTREN_VERSION (bawaan `latest`, mis. `0.2.0` atau `main`).
+# The image version is picked through EDUTREN_VERSION (default `latest`, e.g. `0.2.0` or `main`).
 
 services:
   db:
@@ -42,8 +42,8 @@ services:
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi}
-      # F1.01: APP_ENV=production menolak start bila variabel di bawah kosong,
-      # memakai localhost, atau rahasia JWT < 32 byte. Lihat .env.example.
+      # F1.01: APP_ENV=production refuses to start when the variables below are empty,
+      # use localhost, or the JWT secrets are < 32 bytes. See .env.example.
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS wajib diisi (origin publik web, bukan localhost)}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL wajib diisi (URL publik https)}
       EDUTREN_LICENSE_PUBLIC_KEY: ${EDUTREN_LICENSE_PUBLIC_KEY:?EDUTREN_LICENSE_PUBLIC_KEY wajib diisi}
@@ -67,9 +67,9 @@ services:
     environment:
       PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
       PUBLIC_API_BASE_URL: http://localhost:${APP_PORT:-8080}/api/v1
-      # Origin publik (dipakai adapter-node untuk cek CSRF form action).
+      # The public origin (used by adapter-node for the form action CSRF check).
       ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN wajib diisi (origin publik web)}
-      # Di belakang Cloudflare Tunnel: pakai header proxy, bukan host internal.
+      # Behind a Cloudflare Tunnel: use the proxy headers, not the internal host.
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
     depends_on:

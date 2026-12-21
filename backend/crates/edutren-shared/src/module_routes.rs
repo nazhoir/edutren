@@ -1,19 +1,19 @@
 use crate::modules::ModuleCode;
 
-/// Peta rute modul ke layanan (binary) pemiliknya.
+/// Map of module routes to the service (binary) that owns them.
 ///
-/// Dipakai dua sisi sekaligus: `edutren-server` menyusun proxy per prefix saat
-/// mode sidecar, dan `edutren-module-host` memasang router yang sama di proses
-/// modul. Satu sumber supaya prefix, guard, dan nama binary tidak bisa berbeda.
+/// Used by both sides at once: `edutren-server` builds a proxy per prefix in
+/// sidecar mode, and `edutren-module-host` mounts the same router in the module
+/// process. One source so prefixes, guards, and binary names cannot differ.
 #[derive(Debug, Clone, Copy)]
 pub struct ModuleRoute {
-    /// Prefix di bawah `/api/v1` (atau `/api/v1/public` untuk rute publik).
+    /// Prefix under `/api/v1` (or `/api/v1/public` for public routes).
     pub prefix: &'static str,
     /// Nama crate/binary layanan, mis. `mod-academic`.
     pub service: &'static str,
-    /// Modul yang harus aktif; `None` berarti rute publik tanpa guard.
+    /// The module that must be active; `None` means a public route without a guard.
     pub guard: Option<ModuleCode>,
-    /// Rute mutasi yang butuh `Idempotency-Key`.
+    /// Mutation routes that need an `Idempotency-Key`.
     pub idempotent: bool,
 }
 
@@ -78,8 +78,8 @@ pub const MODULE_SERVICES: &[&str] = &[
     "mod-website",
     "mod-evote",
     "mod-discipline",
-    // Modul baru 63 modul: satu crate melayani beberapa modul kecil (seperti
-    // `mod-qa` dan `mod-website`). Ditambah di akhir agar offset port lama tetap.
+    // New modules from the 63-module set: one crate serves several small modules (like
+    // `mod-qa` and `mod-website`). Added at the end so old port offsets stay the same.
     "mod-services",
     "mod-integrations",
 ];
@@ -167,8 +167,8 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     route("journal", "mod-journal", ModuleCode::Journal, false),
     route("qa", "mod-qa", ModuleCode::QualityAssurance, false),
     route("lppm", "mod-qa", ModuleCode::LppmActivities, false),
-    // Modul PT memakai guard modul akademik karena tabelnya bergantung pada
-    // akademik; tidak ada ModuleCode tersendiri untuk prefix ini.
+    // Higher education modules use the academic module guard because their tables depend on
+    // academics; there is no separate ModuleCode for this prefix.
     route("higher_ed", "mod-higher-ed", ModuleCode::Academic, false),
     route("alumni", "mod-services", ModuleCode::Alumni, false),
     route(
@@ -212,13 +212,13 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     ),
     public("websites", "mod-website"),
     public("repository", "mod-repository"),
-    // Verifikasi dokumen bertanda tangan dari QR (`/verify/{id}`), tanpa login.
+    // Verification of signed documents from QR codes (`/verify/{id}`), without login.
     public("verify", "mod-sign"),
     // Halaman publik `/journals` (Fase 4 audit navigasi).
     public("journals", "mod-journal"),
 ];
 
-/// Modul yang dilayani sebuah layanan (satu binary bisa memuat beberapa modul).
+/// Modules served by a service (one binary can hold several modules).
 pub fn service_modules(service: &str) -> Vec<ModuleCode> {
     MODULE_ROUTES
         .iter()
@@ -227,7 +227,7 @@ pub fn service_modules(service: &str) -> Vec<ModuleCode> {
         .collect()
 }
 
-/// Nama tampilan layanan: nama modul pertamanya, atau nama binary bila publik.
+/// Service display name: its first module's name, or the binary name when public.
 pub fn service_display_name(service: &str) -> &str {
     service_modules(service)
         .first()
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn every_module_code_is_served() {
-        // Faset dilayani rute modul induknya (lihat `crate::facets`).
+        // Facets are served by their parent module's routes (see `crate::facets`).
         let served: HashSet<_> = MODULE_ROUTES
             .iter()
             .filter_map(|r| r.guard)

@@ -548,7 +548,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `name` | `Option<String>` | tidak | Opsional bila `academic_year_id` + `semester` diisi: nama dibentuk dari keduanya. |
+| `name` | `Option<String>` | tidak | Optional when `academic_year_id` + `semester` are set: the name is built from both. |
 | `starts_on` | `String` | ya | — |
 | `ends_on` | `String` | ya | — |
 | `is_active` | `bool` | tidak | — |

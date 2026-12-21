@@ -1,13 +1,13 @@
-//! Runner migrasi per modul.
+//! Per-module migration runner.
 //!
-//! Migrasi inti tetap dijalankan `sqlx::migrate!` saat start. Migrasi milik
-//! modul dibaca dari folder `<modules_dir>/migrations/<module_id>/*.sql` saat
-//! runtime, diterapkan satu transaksi per berkas di bawah kunci advisory per
-//! modul, dan dicatat di `core_module_migrations` beserta checksum-nya.
-//! Checksum yang berubah untuk versi yang sudah diterapkan ditolak.
+//! Core migrations are still run by `sqlx::migrate!` at start. Module
+//! migrations are read from the `<modules_dir>/migrations/<module_id>/*.sql` folder at
+//! runtime, applied one transaction per file under a per-module advisory lock,
+//! and recorded in `core_module_migrations` with their checksums.
+//! A changed checksum for an already applied version is rejected.
 //!
-//! Migrasi lama yang lahir di folder global dicatat sebagai `legacy` dan
-//! dipetakan ke modul menurut tabel yang dibuatnya (manifest `data.tables`).
+//! Old migrations born in the global folder are recorded as `legacy` and
+//! mapped to modules by the tables they create (manifest `data.tables`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -17,7 +17,7 @@ use edutren_shared::AppError;
 use sha2::{Digest, Sha256};
 use sqlx::{Acquire, PgConnection, PgPool};
 
-/// Satu berkas migrasi modul yang sudah dibaca dari disk.
+/// One module migration file already read from disk.
 #[derive(Debug, Clone)]
 pub struct ModuleMigration {
     pub version: i64,
@@ -26,12 +26,12 @@ pub struct ModuleMigration {
     pub checksum: Vec<u8>,
 }
 
-/// Baris `_sqlx_migrations` yang dibaca saat backfill: versi, deskripsi,
-/// checksum, waktu terpasang, durasi (nanodetik).
+/// A `_sqlx_migrations` row read during backfill: version, description,
+/// checksum, installed time, duration (nanoseconds).
 type AppliedMigration = (i64, String, Vec<u8>, chrono::DateTime<chrono::Utc>, i64);
 
-/// Baca semua `*.sql` pada satu folder migrasi modul; nama berkas wajib
-/// `NNNN_nama.sql` (angka positif).
+/// Read all `*.sql` files in one module migration folder; file names must be
+/// `NNNN_name.sql` (positive number).
 pub fn load_dir(dir: &Path) -> Result<Vec<ModuleMigration>, AppError> {
     let mut migrations = Vec::new();
     for entry in std::fs::read_dir(dir)
@@ -87,8 +87,8 @@ fn parse_file_name(path: &Path) -> Result<(i64, String), AppError> {
     Ok((version, stem.to_string()))
 }
 
-/// Terapkan migrasi modul. Aman dijalankan banyak instance: kunci advisory
-/// sesi dipegang satu koneksi selama penerapan.
+/// Apply module migrations. Safe to run from many instances: the session advisory
+/// lock is held by one connection during application.
 pub async fn apply(
     pool: &PgPool,
     module_id: &str,
@@ -122,8 +122,8 @@ pub async fn apply(
     {
         result = Err(err);
     }
-    // Hasil penerapan tetap dikembalikan walau unlock gagal (koneksi akan
-    // dilepas ke pool; kunci sesi ikut hilang bila koneksi ditutup).
+    // The application result is still returned even if unlock fails (the connection will be
+    // released to the pool; the session lock is dropped when the connection closes).
     let _ = sqlx::query("SELECT pg_advisory_unlock(hashtext($1)::bigint)")
         .bind(&lock_key)
         .execute(&mut *conn)
@@ -131,13 +131,13 @@ pub async fn apply(
     result
 }
 
-/// Hak peran aplikasi atas skema `m_<modul>` yang dibuat migrasi modul.
+/// Application role privileges on the `m_<module>` schema created by module migrations.
 ///
-/// Migrasi modul dijalankan peran migrasi (`MIGRATION_DATABASE_URL`), sehingga tabel
-/// paket yang dipasang saat runtime dimiliki peran itu. Tanpa langkah ini peran
-/// `edutren_app` tidak dapat membacanya. Hak yang diberikan sama dengan skema bawaan
-/// (migrasi `20261210000080`). Idempoten; dilewati bila skema atau peran tidak ada.
-/// `module_id` sudah divalidasi `[a-z0-9_]` oleh `apply`.
+/// Module migrations run as the migration role (`MIGRATION_DATABASE_URL`), so package
+/// tables installed at runtime are owned by that role. Without this step the
+/// `edutren_app` role cannot read them. The privileges granted match the built-in schemas
+/// (migration `20261210000080`). Idempotent; skipped when the schema or role does not exist.
+/// `module_id` is already validated as `[a-z0-9_]` by `apply`.
 pub async fn grant_module_schema(conn: &mut PgConnection, module_id: &str) -> Result<(), AppError> {
     let schema = format!("m_{module_id}");
     let ready: bool = sqlx::query_scalar(
@@ -187,7 +187,7 @@ async fn apply_locked(
         .await?;
         if let Some((checksum, legacy)) = existing {
             if legacy {
-                // Berkas yang sama sudah dijalankan runner inti sebelum.
+                // The same file was already run by the core runner before.
                 continue;
             }
             if checksum != migration.checksum {
@@ -205,7 +205,7 @@ async fn apply_locked(
         }
         let started = Instant::now();
         let mut tx = conn.begin().await?;
-        // Migrasi data tunduk FORCE RLS; konteks tenant tidak ada saat start.
+        // Data migrations are subject to FORCE RLS; there is no tenant context at start.
         sqlx::query("SET LOCAL app.bypass_rls = 'on'")
             .execute(&mut *tx)
             .await?;
@@ -239,8 +239,8 @@ async fn apply_locked(
     Ok(applied)
 }
 
-/// Catat migrasi global yang sudah diterapkan sebagai `legacy` pada modul
-/// pemilik tabelnya. Dijalankan setiap start; idempoten.
+/// Record already applied global migrations as `legacy` on the module
+/// that owns their tables. Run on every start; idempotent.
 pub async fn backfill_legacy(
     pool: &PgPool,
     migrator: &sqlx::migrate::Migrator,
@@ -290,7 +290,7 @@ pub async fn backfill_legacy(
     Ok(inserted)
 }
 
-/// Modul pemilik migrasi: yang membuat tabel terbanyak menurut manifest.
+/// The module that owns a migration: the one that creates the most tables according to the manifest.
 fn module_of_sql(sql: &str, owners: &HashMap<String, &'static str>) -> Option<&'static str> {
     let mut counts: HashMap<&'static str, usize> = HashMap::new();
     for table in created_tables(sql) {
@@ -333,8 +333,8 @@ fn created_tables(sql: &str) -> Vec<String> {
     tables
 }
 
-/// Terapkan semua migrasi modul yang dipasang di `<root>/<module_id>/*.sql`.
-/// Folder yang belum ada berarti belum ada modul membawa migrasi.
+/// Apply all module migrations installed in `<root>/<module_id>/*.sql`.
+/// A missing folder means no module has brought migrations yet.
 pub async fn apply_installed(pool: &PgPool, root: &Path) -> Result<usize, AppError> {
     if !root.is_dir() {
         return Ok(0);
@@ -382,7 +382,7 @@ mod tests {
         owners.insert("edu_rooms".to_string(), "academic");
         owners.insert("mod_students".to_string(), "students");
         let sql = "CREATE TABLE edu_rooms (id uuid); CREATE TABLE mod_students (id uuid);";
-        // Seri: pilih id modul terkecil agar hasil stabil.
+        // Tie: pick the smallest module id so the result is stable.
         assert_eq!(module_of_sql(sql, &owners), Some("academic"));
         assert_eq!(
             module_of_sql("CREATE TABLE core_users (id uuid);", &owners),

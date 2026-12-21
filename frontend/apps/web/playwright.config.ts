@@ -1,9 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Suite E2E menargetkan stack yang sudah berjalan (tidak dijalankan otomatis).
+// The E2E suite targets an already running stack (not started automatically).
 // E2E_BASE_URL       default http://127.0.0.1:3096
-// E2E_CHROMIUM       jalur executable Chromium (opsional, bila browser Playwright belum dipasang)
-// E2E_IDENTIFIER     akun uji (e-mail); E2E_PASSWORD sandi akun uji. Bila kosong, uji login dilewati.
+// E2E_CHROMIUM       Chromium executable path (optional, when the Playwright browser is not installed)
+// E2E_IDENTIFIER     test account (email); E2E_PASSWORD the test account password. When empty, login tests are skipped.
 export default defineConfig({
   testDir: "./e2e",
   testMatch: /.*\.e2e\.ts$/,

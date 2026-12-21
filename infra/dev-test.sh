@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Menjalankan uji Rust terhadap basis data uji `edutren_test`, bukan `edutren_dev`.
+# Runs Rust tests against the `edutren_test` test database, not `edutren_dev`.
 #
 #   infra/dev-test.sh cargo test --workspace
 #   infra/dev-test.sh cargo test -p edutren-tenant-tests --test scheduler
 #
-# Cara kerja: DATABASE_URL di-set ke edutren_test di lingkungan perintah. Uji
-# memuat backend/.env lewat dotenvy, dan dotenvy tidak menimpa variabel yang
-# sudah ada, sehingga backend/.env tidak perlu diubah. Kata sandi dibaca dari
-# berkas kredensial dan tidak pernah dicetak.
+# How it works: DATABASE_URL is set to edutren_test in the command environment. Tests
+# load backend/.env through dotenvy, and dotenvy does not overwrite variables that
+# already exist, so backend/.env does not need to change. The password is read from the
+# credentials file and never printed.
 #
-# Prasyarat: infra/dev-db-test.sh sudah dijalankan sekali.
+# Prerequisite: infra/dev-db-test.sh has been run once.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"

@@ -1,4 +1,4 @@
-//! Harness uji otorisasi berbasis matriks.
+//! Matrix-based authorization test harness.
 //!
-//! Uji ada di `tests/matrix.rs`; crate ini sengaja kosong agar
-//! `cargo test --workspace` ikut menjalankannya.
+//! The tests live in `tests/matrix.rs`; this crate is intentionally empty so
+//! `cargo test --workspace` runs them too.

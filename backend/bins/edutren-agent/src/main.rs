@@ -1,11 +1,11 @@
-//! `edutren-agent` — daemon root operasi modul.
+//! `edutren-agent` — root daemon for module operations.
 //!
-//! Gateway (pengguna `edutren`) menghubungi soket Unix; agen memeriksa UID
-//! peer dengan `SO_PEERCRED`, memvalidasi permintaan, lalu menjalankan operasi
-//! tetap tanpa shell. Agen tidak pernah menerima jalur berkas dari pemanggil.
+//! The gateway (user `edutren`) connects to a Unix socket; the agent checks the
+//! peer UID with `SO_PEERCRED`, validates the request, then runs a fixed
+//! operation without a shell. The agent never accepts file paths from the caller.
 
-// Modul protokol/jalur/paket hanya dipakai daemon Unix; di Windows tetap
-// dikompilasi agar uji unitnya ikut `cargo test`.
+// The protocol/paths/package modules are only used by the Unix daemon; on Windows
+// they are still compiled so their unit tests run with `cargo test`.
 #![cfg_attr(not(unix), allow(dead_code))]
 
 mod config;
@@ -35,8 +35,8 @@ mod unix_main {
 
     use crate::{config, ops, package, protocol};
 
-    /// Satu permintaan per koneksi, dibatasi 8 KiB agar gateway tidak bisa
-    /// membanjiri agen dengan badan raksasa.
+    /// One request per connection, capped at 8 KiB so the gateway cannot
+    /// flood the agent with a huge body.
     const MAX_REQUEST_BYTES: u64 = 8 * 1024;
 
     pub fn run() -> ExitCode {
@@ -100,8 +100,8 @@ mod unix_main {
         );
         loop {
             let (mut stream, _) = listener.accept().await?;
-            // `SO_PEERCRED` diambil kernel saat koneksi dibuat; tidak ada data
-            // pemanggil yang dipakai untuk menentukan identitas.
+            // `SO_PEERCRED` is taken by the kernel when the connection is made; no caller
+            // data is used to decide the identity.
             let peer = stream.peer_cred().ok().map(|cred| cred.uid());
             if peer != Some(config.allowed_uid) {
                 tracing::warn!(?peer, "koneksi ditolak: UID tidak diizinkan");
@@ -122,7 +122,7 @@ mod unix_main {
         stream: &mut tokio::net::UnixStream,
         config: &config::Config,
     ) -> protocol::Response {
-        // Satu permintaan = satu baris JSON; koneksi ditutup setelah balasan.
+        // One request = one JSON line; the connection closes after the reply.
         let mut body = Vec::new();
         let mut limited = stream.take(MAX_REQUEST_BYTES + 1);
         let mut reader = tokio::io::BufReader::new(&mut limited);

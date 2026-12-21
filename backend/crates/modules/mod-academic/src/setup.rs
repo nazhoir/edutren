@@ -1,5 +1,5 @@
-//! ACT-16 & ACT-18: pengaturan akademik (tahun ajaran, mapel, ruang, slot jam, kalender)
-//! serta batch kenaikan kelas/kelulusan.
+//! ACT-16 & ACT-18: academic setup (academic years, subjects, rooms, time slots, calendar)
+//! and grade promotion/graduation batches.
 
 use axum::{
     Json, Router,
@@ -117,8 +117,8 @@ pub struct CreatePromotionBatchRequest {
     pub academic_year_to: String,
 }
 
-/// Skala baca data dasar akademik: ruang kerja aktif + yayasan induknya (bila lembaga).
-/// Baris Yayasan diwarisi ke lembaga sebagai **baca saja**; penulisan tetap ber-scope aktif.
+/// Basic academic data read scale: the active workspace + its parent foundation (when it is an institution).
+/// Foundation rows are inherited by institutions as **read-only**; writes stay in the active scope.
 pub(crate) fn basic_read_scopes(
     auth: &AuthContext,
 ) -> Result<(ScopeType, Uuid, Option<Uuid>), AppError> {
@@ -131,8 +131,8 @@ pub(crate) fn basic_read_scopes(
     Ok((scope_type, scope_id, foundation_id))
 }
 
-/// Predikat SQL warisan: baris milik ruang kerja aktif, atau baris Yayasan induk.
-/// Parameter: `$1` scope_type, `$2` scope_id, `$3` foundation_id (boleh NULL).
+/// Inheritance SQL predicate: rows owned by the active workspace, or rows of the parent Foundation.
+/// Parameters: `$1` scope_type, `$2` scope_id, `$3` foundation_id (may be NULL).
 pub(crate) const INHERITED_SCOPE_FILTER: &str = "((scope_type = $1 AND scope_id = $2) OR ($3::uuid IS NOT NULL AND scope_type = 'FOUNDATION' AND scope_id = $3))";
 
 pub fn router() -> Router<AppState> {
@@ -212,15 +212,15 @@ async fn create_year(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Jadikan satu tahun ajaran aktif; tahun aktif sebelumnya diarsipkan dan semester aktif
-/// milik tahun lain dinonaktifkan (satu tahun dan satu semester aktif per ruang kerja).
+/// Make one academic year active; the previous active year is archived and active semesters
+/// of other years are deactivated (one active year and one active semester per workspace).
 pub(crate) async fn activate_year_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
     scope_id: Uuid,
     year_id: Uuid,
 ) -> Result<(), AppError> {
-    // Nonaktifkan dulu: indeks unik parsial diperiksa per baris.
+    // Deactivate first: the partial unique index is checked per row.
     sqlx::query(
         "UPDATE m_academic.edu_academic_years SET status = 'ARCHIVED', updated_at = NOW()
          WHERE scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE' AND id <> $3",

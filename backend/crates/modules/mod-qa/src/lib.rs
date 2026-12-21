@@ -934,7 +934,7 @@ pub struct LkpsRow {
 
 const LKPS_COLUMNS: &str = "id, accreditation_id, table_code, payload, source_modules, score_simulation::float8 AS score_simulation, generated_at";
 
-/// Auto-populasi LKPS: jumlah baris per modul sumber, satu query per tabel terpilih.
+/// LKPS auto-population: row counts per source module, one query per selected table.
 pub async fn generate_lkps(
     State(state): State<AppState>,
     auth: AuthContext,

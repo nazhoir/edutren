@@ -372,7 +372,7 @@ pub async fn set_price(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Nama dan harga master barang untuk POS di dalam transaksi pemanggil.
+/// Item master name and price for POS inside the caller's transaction.
 pub async fn item_price_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -391,7 +391,7 @@ pub async fn item_price_tx(
     .ok_or_else(|| AppError::not_found("ITEM_NOT_FOUND", "Barang tidak ditemukan."))
 }
 
-/// Mengembalikan stok saat penjualan di-void, di transaksi pemanggil.
+/// Restores stock when a sale is voided, in the caller's transaction.
 pub async fn restore_stock_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,

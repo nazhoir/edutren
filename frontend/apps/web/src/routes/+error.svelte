@@ -1,8 +1,8 @@
 <script lang="ts">
-// Halaman galat bersama: menggantikan layar bawaan SvelteKit yang hanya
-// menampilkan "Internal Error" tanpa jalan keluar. Pesan dari server dipakai
-// bila informatif; pesan bawaan (`Not Found`) diganti kalimat yang dimengerti
-// pengguna. Selalu ada dua tautan pemulihan.
+// Shared error page: replaces SvelteKit's default screen that only
+// shows "Internal Error" without a way out. The server message is used
+// when it is informative; default messages (`Not Found`) are replaced with a sentence
+// users understand. There are always two recovery links.
 import { page } from "$app/state";
 
 const status = $derived(page.status ?? 500);

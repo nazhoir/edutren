@@ -3,9 +3,9 @@ import {
 	controlClass,
 	controlMonoClass,
 } from "../../lib/shared/ui/form/control";
-// Peran & izin aplikasi nyata — 5 tab:
-// 1. Peran, 2. Peran kustom (`/api/v1/roles/custom`), 3. Matriks izin,
-// 4. Akses fitur per peran (`/api/v1/roles/{code}/features`), 5. Persetujuan CRUD (`/api/v1/approval-policies`).
+// The real app's Roles & permissions — 5 tabs:
+// 1. Roles, 2. Custom roles (`/api/v1/roles/custom`), 3. Permission matrix,
+// 4. Feature access per role (`/api/v1/roles/{code}/features`), 5. CRUD approvals (`/api/v1/approval-policies`).
 
 import { onMount } from "svelte";
 import { session } from "#lib";
@@ -80,7 +80,7 @@ let notice = $state<string | null>(null);
 let customRoles = $state<CustomRole[]>([]);
 let policies = $state<ApprovalPolicy[]>([]);
 
-// Dialog peran kustom
+// Custom role dialog
 let roleDialog = $state(false);
 let newLabel = $state("");
 let newCode = $state("");
@@ -137,10 +137,10 @@ const adminApproverRoles = $derived(
 	allCombinedRoles.filter((r) => r.area === "admin"),
 );
 
-// Kunci fitur = `<modul>/<tabel>`, sama dengan jalur data `/rows`. Layar tanpa tabel
-// (panel khusus, portal) tidak bisa dikendalikan dari sini, jadi tidak didaftarkan.
-// Beberapa layar bisa berbagi tabel (mis. Peserta didik dan Alumni), jadi daftar
-// dideduplikasi: satu aturan berlaku untuk data yang sama.
+// Feature key = `<module>/<table>`, the same as the `/rows` data path. Screens without a table
+// (special panels, portals) cannot be controlled from here, so they are not registered.
+// Several screens can share a table (e.g. Students and Alumni), so the list
+// is deduplicated: one rule applies to the same data.
 const features = [
 	...new Map(
 		MODULES.flatMap((m) =>

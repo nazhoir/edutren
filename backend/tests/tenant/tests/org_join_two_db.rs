@@ -1,9 +1,9 @@
-//! F2.11: lembaga mandiri bergabung ke yayasan lewat impor arsip. Uji dua database:
-//! `DATABASE_URL` = instalasi mandiri (sumber ekspor), `EDUTREN_TEST_JOIN_URL` = instalasi
-//! yayasan (tujuan). Dilewati bila salah satu tidak tersedia.
+//! F2.11: a standalone institution joins a foundation through an archive import. A two-database test:
+//! `DATABASE_URL` = the standalone installation (export source), `EDUTREN_TEST_JOIN_URL` = the
+//! foundation installation (target). Skipped when either is unavailable.
 //!
-//! Siapkan database kedua: `EDUTREN_TEST_DB_NAME=edutren_test_join infra/dev-db-test.sh --reset`
-//! lalu `EDUTREN_TEST_JOIN_URL` menunjuk database itu (role yang sama dengan `DATABASE_URL`).
+//! Prepare the second database: `EDUTREN_TEST_DB_NAME=edutren_test_join infra/dev-db-test.sh --reset`
+//! then point `EDUTREN_TEST_JOIN_URL` at that database (the same role as `DATABASE_URL`).
 
 mod common;
 
@@ -24,7 +24,7 @@ fn bypass() -> TenantContext {
     }
 }
 
-/// Dua instalasi: (sumber mandiri, tujuan yayasan). `None` bila salah satu URL tidak di-set.
+/// Two installations: (standalone source, foundation target). `None` when either URL is not set.
 async fn setup() -> Option<((AppState, PgPool), (AppState, PgPool))> {
     let _ = dotenvy::from_filename("../../.env");
     let (Ok(src), Ok(dst)) = (
@@ -36,7 +36,7 @@ async fn setup() -> Option<((AppState, PgPool), (AppState, PgPool))> {
         );
         return None;
     };
-    // Satu pasangan kunci untuk kedua instalasi: arsip dari sumber harus lolos verifikasi di tujuan.
+    // One key pair for both installations: an archive from the source must pass verification at the target.
     let rng = ring::rand::SystemRandom::new();
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("kunci uji");
     let key = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("kunci uji valid");
@@ -54,9 +54,9 @@ async fn setup() -> Option<((AppState, PgPool), (AppState, PgPool))> {
     Some((src, dst))
 }
 
-/// NIK unik per pemanggilan (16 digit heksadesimal), agar uji berulang di basis data yang sama
-/// tidak berbenturan.
-/// Memakai UUIDv4 (acak): bagian awal UUIDv7 adalah waktu dan bisa bertabrakan dalam satu milidetik.
+/// A unique NIK per call (16 hexadecimal digits), so repeated tests on the same database
+/// do not clash.
+/// Uses UUIDv4 (random): the first part of a UUIDv7 is time and can collide within one millisecond.
 fn nik() -> String {
     Uuid::new_v4().simple().to_string()[..16].to_string()
 }
@@ -65,7 +65,7 @@ fn token() -> String {
     Uuid::new_v4().simple().to_string()[..8].to_uppercase()
 }
 
-/// Lembaga mandiri dengan satu siswa dan satu orang yang juga ada di yayasan tujuan (NIK `shared`).
+/// A standalone institution with one student and one person who also exists in the target foundation (NIK `shared`).
 async fn standalone(pool: &PgPool, code: &str, name: &str, shared: &str) -> Uuid {
     let institution = Uuid::now_v7();
     let shared_person = Uuid::now_v7();
@@ -132,7 +132,7 @@ async fn standalone(pool: &PgPool, code: &str, name: &str, shared: &str) -> Uuid
     institution
 }
 
-/// Yayasan tujuan yang sudah punya satu orang dengan NIK `shared`.
+/// A target foundation that already has one person with NIK `shared`.
 async fn foundation(pool: &PgPool, shared: &str) -> (Uuid, Uuid) {
     let foundation = Uuid::now_v7();
     let person = Uuid::now_v7();
@@ -172,7 +172,7 @@ async fn count_persons_by_nik(pool: &PgPool, foundation: Uuid, nik: &str) -> i64
     .await
 }
 
-/// Ringkasan keadaan yayasan tujuan: jumlah lembaga, orang, peran, siswa, dan modul yang terpasang.
+/// Summary of the target foundation's state: counts of institutions, people, roles, students, and installed modules.
 async fn snapshot(pool: &PgPool, foundation: Uuid) -> Vec<i64> {
     tenant::scope(bypass(), async {
         let mut out = Vec::new();
@@ -248,7 +248,7 @@ async fn lembaga_mandiri_bergabung_dan_nik_dipadankan_tanpa_duplikasi() {
     assert_eq!(report.institution_id, institution);
     assert_eq!(report.persons_matched, 1);
 
-    // Jumlah baris per bagian sama dengan arsip; orang yang dipadankan tidak disisipkan.
+    // The row count per section matches the archive; matched people are not inserted.
     for (name, inserted) in &report.sections {
         let (_, in_archive) = preview
             .sections
@@ -263,7 +263,7 @@ async fn lembaga_mandiri_bergabung_dan_nik_dipadankan_tanpa_duplikasi() {
         assert_eq!(*inserted as usize, expected, "bagian {name}");
     }
 
-    // Lembaga menjadi MANAGED di bawah yayasan, ID dipertahankan.
+    // The institution becomes MANAGED under the foundation, with its ID kept.
     tenant::scope(bypass(), async {
         let (governance, owner): (String, Option<Uuid>) = sqlx::query_as(
             "SELECT governance_mode, foundation_id FROM core_institutions WHERE id = $1",
@@ -277,7 +277,7 @@ async fn lembaga_mandiri_bergabung_dan_nik_dipadankan_tanpa_duplikasi() {
     })
     .await;
 
-    // NIK yang sama tidak diduplikasi; peran dan siswa menunjuk profil yayasan.
+    // The same NIK is not duplicated; roles and students point to the foundation profile.
     assert_eq!(
         count_persons_by_nik(&dst_pool, foundation, &shared).await,
         1
@@ -298,7 +298,7 @@ async fn lembaga_mandiri_bergabung_dan_nik_dipadankan_tanpa_duplikasi() {
         "peran orang yang dipadankan harus menunjuk profil yayasan"
     );
 
-    // Orang lain dari lembaga ikut masuk sebagai profil yayasan.
+    // Other people from the institution come in as foundation profiles.
     let added = tenant::scope(bypass(), async {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM core_persons WHERE owner_foundation_id = $1 AND full_name = 'Orang Lain'",
@@ -327,7 +327,7 @@ async fn konflik_membatalkan_impor_tanpa_perubahan_lalu_dapat_diselesaikan() {
     let shared = nik();
     let institution = standalone(&src_pool, &code, "Lembaga Konflik", &shared).await;
     let (foundation, _) = foundation(&dst_pool, &shared).await;
-    // Kode yang sama sudah dipakai lembaga lain di instalasi tujuan.
+    // The same code is already used by another institution in the target installation.
     tenant::scope(bypass(), async {
         sqlx::query(
             "INSERT INTO core_institutions (id, foundation_id, governance_mode, category, code, name)
@@ -368,7 +368,7 @@ async fn konflik_membatalkan_impor_tanpa_perubahan_lalu_dapat_diselesaikan() {
         "impor berkonflik harus dibatalkan utuh"
     );
 
-    // Operator menyelesaikan konflik kode dengan nilai baru; impor lalu berhasil.
+    // The operator resolves the code conflict with a new value; the import then succeeds.
     let overrides = JoinOverrides {
         code: Some(format!("KB-{}", token())),
         name: None,

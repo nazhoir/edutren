@@ -1,8 +1,8 @@
 <script lang="ts">
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { session } from "#lib";
-// Halaman detail satu baris: seluruh kolom bertipe, tab anak (baris turunan yang
-// menunjuk baris induk), serta aksi alur kerja yang endpoint-nya benar-benar ada.
+// Detail page of one row: all typed columns, child tabs (descendant rows that
+// point at the parent row), and workflow actions whose endpoints really exist.
 import { page } from "$app/state";
 import type { ColumnDef, Row } from "../shared/core/index";
 import { auditActionLabel, dateTimeId } from "../shared/core/index";
@@ -44,7 +44,7 @@ type HistoryEntry = {
 	actor_user_id?: string | null;
 };
 
-/** Tab riwayat ditulis sebagai kunci tetap agar tidak bentrok dengan nama tabel anak. */
+/** The history tab is written as a fixed key so it does not clash with child table names. */
 const HISTORY = "__riwayat";
 
 const mod = $derived(moduleByCode(code));
@@ -111,9 +111,9 @@ const slots = $derived(
 const tabs = $derived([
 	{ key: "", label: "Rincian" },
 	...children.map((child) => ({ key: child.table, label: child.label })),
-	// Tab dari modul lain: hanya yang modulnya terpasang dan pengguna berizin.
+	// Tabs from other modules: only those whose module is installed and the user is permitted.
 	...slots.map((slot) => ({ key: slot.table, label: slot.label })),
-	// Riwayat (audit) hanya bila endpoint audit tersedia pada server ini.
+	// History (audit) only when the audit endpoint is available on this server.
 	...(routeAllows("/api/v1/audit-logs", "get")
 		? [{ key: HISTORY, label: "Riwayat" }]
 		: []),
@@ -161,8 +161,8 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 	}
 	childLoading = { ...childLoading, [child.table]: true };
 	try {
-		// Rute bersarang (`students/{id}/guardians`) sudah memuat induknya: staf memanggil
-		// langsung; baris lain memakai jalur generik dengan saringan kunci induk.
+		// Nested routes (`students/{id}/guardians`) already hold their parent: staff call them
+		// directly; other rows use the generic path with a parent key filter.
 		const nested = base.includes("{id}");
 		const view = {
 			key: child.table,
@@ -204,7 +204,7 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 
 function selectTab(key: string) {
 	activeTab = key;
-	// Tab baris anak memakai modul tampilan ini; tab slot memakai modul pemilik tabelnya.
+	// Child row tabs use this view's module; slot tabs use the module that owns their table.
 	const child = children.find((candidate) => candidate.table === key);
 	const slot = child
 		? undefined
@@ -216,7 +216,7 @@ function selectTab(key: string) {
 	if (key === HISTORY && history === null) void loadHistory();
 }
 
-/** Riwayat baris ini: gateway mencatat tulis modul sebagai `api:<modul>` + id baris. */
+/** This row's history: the gateway records module writes as `api:<module>` + the row id. */
 async function loadHistory() {
 	if (!view) return;
 	historyBusy = true;
@@ -436,5 +436,5 @@ $effect(() => {
 	}}
 />
 
-<!-- Menjaga `page` tetap dilacak agar parameter berubah memicu muat ulang; lihat `$effect`. -->
+<!-- Keeps `page` tracked so a parameter change triggers a reload; see `$effect`. -->
 <span hidden>{page.params.id}</span>

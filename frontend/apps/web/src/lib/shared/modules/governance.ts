@@ -1,7 +1,7 @@
 import { enumLabel } from "../core/labels";
 import type { ModuleUi } from "./types";
 
-/** Peran penyetuju yang dikenal alur persetujuan (lihat `mod_approval_steps`). */
+/** Approver roles known to the approval flow (see `mod_approval_steps`). */
 const APPROVER_ROLES = [
 	"PRINCIPAL",
 	"TREASURER",
@@ -11,10 +11,10 @@ const APPROVER_ROLES = [
 ].map((v) => ({ value: v, label: enumLabel(v) }));
 
 /**
- * Label Indonesia untuk kode tahap/aksi approval, selaras `stage_label` di
- * `edutren-core`. Permintaan dari CRUD generik menyimpan aksi huruf kecil
- * (`edit`), sedangkan alur modul menyimpan kode huruf besar (`SK_REVIEW`);
- * keduanya dipetakan agar "Tahap" tidak tampil sebagai kode mentah.
+ * Indonesian labels for approval stage/action codes, in line with `stage_label` in
+ * `edutren-core`. Requests from generic CRUD store a lowercase action
+ * (`edit`), while module flows store uppercase codes (`SK_REVIEW`);
+ * both are mapped so "Tahap" does not show as a raw code.
  */
 const STAGE_LABELS = [
 	["SK_REVIEW", "SK pegawai"],

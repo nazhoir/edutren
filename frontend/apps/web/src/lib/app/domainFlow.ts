@@ -1,6 +1,6 @@
-// Alur pengaturan domain bertahap: (1) pola alamat, (2) label subdomain per
-// modul/grup, (3) alamat tambahan opsional. Murni agar dapat diuji `bun test`
-// tanpa merender komponen.
+// Step-by-step domain setup flow: (1) the address pattern, (2) subdomain labels per
+// module/group, (3) optional extra addresses. Pure so it can be tested with `bun test`
+// without rendering components.
 import { updateDomainSchema } from "@edutren/schemas";
 
 export type DomainMode = "SINGLE" | "SUBDOMAIN";
@@ -75,8 +75,8 @@ export function domainPayload(draft: DomainDraft) {
 }
 
 /**
- * Hostname yang dibentuk oleh pola. Domain dasar selalu ada; label kosong
- * berarti modul/grup memakai domain dasar (tidak dibuatkan host sendiri).
+ * Hostnames produced by the pattern. The base domain is always present; an empty label
+ * means the module/group uses the base domain (no host of its own is created).
  */
 export function patternHosts(draft: DomainDraft): PatternHost[] {
 	const base = draft.domain.trim();
@@ -115,7 +115,7 @@ export function patternHosts(draft: DomainDraft): PatternHost[] {
 	return hosts;
 }
 
-/** Masalah yang menghalangi maju dari langkah `target` (1 atau 2). */
+/** Problems that block moving on from step `target` (1 or 2). */
 export function stepProblem(
 	draft: DomainDraft,
 	target: DomainStep,
@@ -140,8 +140,8 @@ export function stepProblem(
 }
 
 /**
- * Hostname kustom harus nama domain penuh dan belum dipakai binding lain.
- * `existing` dibandingkan tanpa memperhatikan huruf besar/kecil.
+ * A custom hostname must be a full domain name and not used by another binding yet.
+ * `existing` is compared case-insensitively.
  */
 export function customHostnameProblem(
 	raw: string,

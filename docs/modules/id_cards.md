@@ -189,7 +189,7 @@ dicabut/diterbitkan ulang.
 | `person_id` | `Uuid` | ya | — |
 | `holder_name` | `String` | ya | — |
 | `card_uid` | `Option<String>` | tidak | — |
-| `valid_until` | `Option<String>` | tidak | Masa berlaku kartu; kosong berarti tanpa batas. |
+| `valid_until` | `Option<String>` | tidak | Card validity period; empty means no limit. |
 
 **`TemplateRequest`** — dipakai `POST /id_cards/templates`
 

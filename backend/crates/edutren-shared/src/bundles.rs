@@ -1,8 +1,8 @@
-//! Paket modul per jenis lembaga.
+//! Module packages per institution type.
 //!
-//! Saran paket saat onboarding: daftar modul yang lazim untuk kategori lembaga.
-//! Pemasangan tetap melewati resolver dependensi dan mesin kecocokan,
-//! jadi modul yang tidak berlaku otomatis dilewati.
+//! Package suggestions during onboarding: the list of modules common for an institution category.
+//! Installation still goes through the dependency resolver and the fit engine,
+//! so modules that do not apply are skipped automatically.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bundle {

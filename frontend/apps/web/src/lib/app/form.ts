@@ -1,5 +1,5 @@
-// Definisi field form generik dari skema tabel + konfigurasi tampilan.
-// Berdiri sendiri (tanpa store) agar dipakai semua layar modul.
+// Generic form field definitions from the table schema + view configuration.
+// Standalone (no store) so all module screens can use it.
 
 import type {
 	ColumnDef,
@@ -16,7 +16,7 @@ import {
 } from "../shared/core/index";
 import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
 
-/** Kolom yang bermakna hanya di jenis lembaga tertentu. */
+/** Columns that are only meaningful for certain institution types. */
 const CATEGORY_ONLY: Record<string, string[]> = {
 	boarding_status: ["PESANTREN"],
 	study_program_id: ["HIGHER_ED"],
@@ -28,14 +28,14 @@ const CATEGORY_ONLY: Record<string, string[]> = {
 };
 
 /**
- * Jaring pengaman radio `gender`: migrasi `mod_employees`/`mod_applicants` hanya
- * `CHAR(1)` tanpa CHECK, sehingga `schema.generated.ts` membacanya sebagai `text`.
- * Konfigurasi tampilan (`hr.ts`/`education.ts`) memberi `options` eksplisit; fungsi
- * ini memastikan `typedField` tak pernah menghasilkan radio tanpa pilihan.
+ * Safety net for the `gender` radio: the `mod_employees`/`mod_applicants` migrations are only
+ * `CHAR(1)` without a CHECK, so `schema.generated.ts` reads them as `text`.
+ * The view configuration (`hr.ts`/`education.ts`) gives explicit `options`; this function
+ * ensures `typedField` never produces a radio without choices.
  */
 export const GENDER_VALUES = ["L", "P"] as const;
 
-/** Opsi pilihan (nilai + label Indonesia) untuk field enum/radio/select. */
+/** Choice options (value + Indonesian label) for enum/radio/select fields. */
 export function enumOptions(column: ColumnDef): TypedField["options"] {
 	const values = column.enum?.length
 		? column.enum
@@ -45,7 +45,7 @@ export function enumOptions(column: ColumnDef): TypedField["options"] {
 	return values.map((value) => ({ value, label: enumLabel(value) }));
 }
 
-/** Kolom yang diisi sistem/aksi, bukan diketik pengguna di form tambah/ubah. */
+/** Columns filled by the system/actions, not typed by the user in the add/edit form. */
 export const AUTO_COLUMNS = new Set([
 	"invoice_number",
 	"journal_number",
@@ -133,7 +133,7 @@ export const AUTO_COLUMNS = new Set([
 	"is_superadmin",
 ]);
 
-/** Rujukan tanpa FK di database tetapi bermakna sama. */
+/** References without an FK in the database that have the same meaning. */
 export const IMPLICIT_REFS: Record<string, string> = {
 	employee_id: "mod_employees",
 	student_id: "mod_students",
@@ -150,7 +150,7 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	counselor_employee_id: "mod_employees",
 	homeroom_employee_id: "mod_employees",
 	wallet_id: "mod_wallets",
-	// Rujukan yang tidak ber-FK di DB tetapi jelas menunjuk satu tabel.
+	// References without a DB FK that clearly point at one table.
 	period_id: "edu_academic_periods",
 	academic_year_id: "edu_academic_years",
 	study_group_id: "edu_study_groups",
@@ -201,8 +201,8 @@ const PERSON_TABLES = new Set([
 ]);
 
 /**
- * Kolom nyata sebuah tabel di aplikasi: skema gabungan memuat kolom "target" (rencana UI
- * yang belum ada di basis data); menampilkannya membuat kolom kosong dan form menolak.
+ * A table's real columns in the app: the merged schema holds "target" columns (UI plans
+ * not yet in the database); showing them gives empty columns and forms that get rejected.
  */
 export function liveColumns(
 	columns: readonly ColumnDef[] | undefined,
@@ -255,7 +255,7 @@ export function kindOf(column: ColumnDef): InputKind {
 	}
 }
 
-/** Nilai boleh tampil di lembaga berkategori ini? */
+/** May the value show in an institution of this category? */
 export function relevantColumn(
 	column: string,
 	category?: string | null,
@@ -322,7 +322,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 	};
 }
 
-/** Kolom yang bisa diisi lewat form (bukan rahasia, bukan sistem, bukan status alur). */
+/** Columns that can be filled through the form (not secret, not system, not workflow status). */
 export function writableColumns(
 	view: ViewConfig,
 	columns: ColumnDef[],
@@ -342,8 +342,8 @@ export function writableColumns(
 }
 
 /**
- * Bagian form tambah/ubah. Urutan: `view.form` bila ditulis, selain itu seluruh kolom isi.
- * Form tidak lagi terpaku pada 6 kolom daftar.
+ * Add/edit form sections. Order: `view.form` when written, otherwise all content columns.
+ * The form is no longer tied to the 6 list columns.
  */
 export function formSections(
 	view: ViewConfig,
@@ -385,7 +385,7 @@ export function formSections(
 		);
 }
 
-/** Kolom daftar: konfigurasi tampilan, atau kolom identitas utama dari skema. */
+/** List columns: the view configuration, or the main identity columns from the schema. */
 export function listColumns(
 	view: ViewConfig,
 	columns: ColumnDef[],
@@ -409,7 +409,7 @@ export function listColumns(
 		.filter((column): column is ColumnDef => Boolean(column));
 }
 
-/** Kolom detail: semua kolom yang boleh dibaca. */
+/** Detail columns: all readable columns. */
 export function detailColumns(
 	columns: ColumnDef[],
 	category?: string | null,
@@ -423,10 +423,10 @@ export function detailColumns(
 	);
 }
 
-/** Konversi nilai form (string dari input) ke tipe yang diterima API. */
+/** Convert form values (strings from inputs) to the types the API accepts. */
 export function coerceValue(field: TypedField, raw: unknown): unknown {
-	// `null` dari baris daftar (kolom yang tidak dikirim endpoint) harus tetap
-	// kosong, bukan menjadi teks "null" saat dikirim balik lewat PATCH.
+	// `null` from a list row (a column the endpoint does not send) must stay
+	// empty, not become the text "null" when sent back through PATCH.
 	if (raw === "" || raw === undefined || raw === null) return null;
 	const kind = field.kind;
 	const columnKind = field.column.kind as ColumnKind;
@@ -462,7 +462,7 @@ export function coerceValue(field: TypedField, raw: unknown): unknown {
 	}
 }
 
-/** Payload tulis dari nilai form, membuang field kosong dan kolom sistem. */
+/** Write payload from form values, dropping empty fields and system columns. */
 export function toPayload(
 	fields: TypedField[],
 	values: Record<string, unknown>,
@@ -482,8 +482,8 @@ export function toPayload(
 }
 
 /**
- * Satu baris larik anak (mis. riwayat pendidikan) untuk payload induk. Nilai kosong
- * menjadi `null` agar kolom opsional tidak terkirim sebagai string kosong.
+ * One child array row (e.g. education history) for the parent payload. Empty values
+ * become `null` so optional columns are not sent as empty strings.
  */
 export function repeaterRowPayload(
 	fields: TypedField[],
@@ -499,7 +499,7 @@ export function repeaterRowPayload(
 	return out;
 }
 
-/** Nilai awal form: baris yang ada, atau `initial` dari konfigurasi. */
+/** Initial form values: the existing row, or `initial` from the configuration. */
 export function initialValues(
 	sections: { fields: TypedField[] }[],
 	row?: Row | null,

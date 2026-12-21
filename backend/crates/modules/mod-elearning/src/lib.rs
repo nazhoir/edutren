@@ -16,7 +16,7 @@ use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca: mapel kursus LMS pada ruang kerja itu; `None` bila tidak ada.
+/// Read port: the LMS course subject in that workspace; `None` when there is none.
 pub async fn course_subject<'e, E>(
     executor: E,
     scope_type: &str,
@@ -37,8 +37,8 @@ where
     .await?)
 }
 
-/// Port tulis: modul ajar lain menerbitkan pelajaran LMS lewat pemilik
-/// tabel. Mengembalikan `lms_lessons.id` yang baru.
+/// Write port: other teaching modules publish LMS lessons through the table's
+/// owner. Returns the new `lms_lessons.id`.
 pub async fn publish_lesson(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -86,7 +86,7 @@ pub fn router() -> Router<AppState> {
         .route("/courses/{id}/quizzes", get(list_quizzes).post(create_quiz))
 }
 
-/// Rute portal siswa/wali: kelas e-learning yang diikuti siswa/anak.
+/// Student/guardian portal route: e-learning classes the student/child attends.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/courses", get(portal_courses))
 }

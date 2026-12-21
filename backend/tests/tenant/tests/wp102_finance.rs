@@ -1,7 +1,7 @@
-//! Jurnal otomatis, tagihan induk yayasan, adapter gateway pembayaran,
-//! dan harga/void POS.
+//! Automatic journals, foundation parent bills, the payment gateway adapter,
+//! and POS pricing/voids.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -146,7 +146,7 @@ async fn insert_invoice(pool: &PgPool, scope_id: Uuid, student_id: Uuid, total: 
     id
 }
 
-/// Akun + pemetaan minimal untuk jurnal otomatis pada satu ruang kerja.
+/// Accounts + minimal mappings for automatic journals in one workspace.
 async fn seed_accounts(
     pool: &PgPool,
     scope_type: &str,
@@ -215,8 +215,8 @@ async fn journal_totals(pool: &PgPool, journal_id: Uuid) -> (i64, i64) {
     .expect("total jurnal")
 }
 
-/// Satu sumber menghasilkan tepat satu jurnal seimbang; balik membuat
-/// jurnal balik dan menandai yang asli REVERSED.
+/// One source produces exactly one balanced journal; reversing creates a
+/// reversing journal and marks the original REVERSED.
 #[tokio::test]
 async fn jurnal_otomatis_idempoten_dan_balik() {
     let Some((_state, pool)) = setup().await else {
@@ -356,8 +356,8 @@ async fn jurnal_otomatis_idempoten_dan_balik() {
     assert_eq!(journal_totals(&pool, reversal).await, (120_000, 120_000));
 }
 
-/// Tagihan induk yayasan dipecah ke tagihan anak tiap unit; pembayaran
-/// induk idempoten dan menjurnal bagian tiap unit.
+/// A foundation parent bill is split into child bills per unit; the parent
+/// payment is idempotent and journals each unit's share.
 #[tokio::test]
 async fn tagihan_induk_terpecah_dan_idempoten() {
     let Some((state, pool)) = setup().await else {
@@ -571,8 +571,8 @@ fn sign(secret: &[u8], body: &[u8]) -> String {
     hex::encode(hmac::sign(&key, body).as_ref())
 }
 
-/// Tanda tangan salah ditolak, callback sah mencatat sekali, callback
-/// ulang ditandai duplikat, dan job rekonsiliasi mengkedaluwarsakan charge lama.
+/// A wrong signature is rejected, a valid callback records once, a repeated
+/// callback is marked duplicate, and the reconciliation job expires old charges.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     let Some((state, pool)) = setup().await else {
@@ -699,7 +699,7 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     .expect("jurnal webhook");
     assert_eq!(journals, 1);
 
-    // Rekonsiliasi harian: charge PENDING > 24 jam kedaluwarsa, yang baru tetap.
+    // Daily reconciliation: PENDING charges > 24 hours expire, new ones stay.
     let old_id = Uuid::now_v7();
     let fresh_id = Uuid::now_v7();
     tenant::scope(bypass(), async {
@@ -829,8 +829,8 @@ async fn gateway_charge_wajib_kapabilitas() {
     );
 }
 
-/// Harga POS dari master, override hanya `StoreManage`, dan void lewat
-/// approval mengembalikan stok + dompet + membalik jurnal dalam satu transaksi.
+/// POS prices from the master, overrides only with `StoreManage`, and a void through
+/// approval restores stock + wallet + reverses the journal in one transaction.
 #[tokio::test]
 async fn pos_harga_master_dan_void_approval() {
     let Some((_state, pool)) = setup().await else {
@@ -901,7 +901,7 @@ async fn pos_harga_master_dan_void_approval() {
         .await;
     })
     .await;
-    // State baru agar cache modul melihat baris inventory yang baru ditanam.
+    // A new state so the module cache sees the freshly seeded inventory row.
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),

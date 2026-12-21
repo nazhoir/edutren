@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Bootstrap host Linux (Debian 13 / Ubuntu 24.04) untuk build, uji DB, dan
-# benchmark runtime Edutren. Idempoten; aman dijalankan berulang.
+# Bootstrap a Linux host (Debian 13 / Ubuntu 24.04) for builds, DB tests, and
+# Edutren runtime benchmarks. Idempotent; safe to run repeatedly.
 #
 #   sudo infra/bootstrap-linux.sh [--skip-k6] [--force-distro]
 #
-# Yang dikerjakan:
-#   1. paket build: gcc/make, pkg-config, curl, git, jq, python3, unzip
-#   2. PostgreSQL lokal + database edutren_dev + role edutren_app (DML, tunduk
-#      RLS) dan edutren_migrator (pemilik skema) + ekstensi pgcrypto/citext/
-#      btree_gist. Kata sandi acak ditulis ke backend/.env, tidak dicetak.
-#   3. rustup + toolchain stable (edition 2024 butuh >= 1.85) + rustfmt/clippy
+# What it does:
+#   1. build packages: gcc/make, pkg-config, curl, git, jq, python3, unzip
+#   2. local PostgreSQL + the edutren_dev database + the edutren_app role (DML, subject
+#      to RLS) and edutren_migrator (schema owner) + the pgcrypto/citext/
+#      btree_gist extensions. Random passwords are written to backend/.env, not printed.
+#   3. rustup + the stable toolchain (edition 2024 needs >= 1.85) + rustfmt/clippy
 #   4. Bun
-#   5. k6 (opsional, dipakai infra/loadtest/bench-runtime.sh)
+#   5. k6 (optional, used by infra/loadtest/bench-runtime.sh)
 #
-# Sengaja TIDAK dikerjakan di sini: pengguna sistem `edutren`, /etc/edutren, dan
-# unit systemd. Itu tugas `sudo edutren-server install` dari biner release,
-# karena isinya (EnvironmentFile, MODULES_DIR, sudoers restart) ditentukan kode.
+# Intentionally NOT done here: the `edutren` system user, /etc/edutren, and
+# systemd units. That is the job of `sudo edutren-server install` from the release binary,
+# because their content (EnvironmentFile, MODULES_DIR, sudoers restart) is decided by code.
 #
-# Lingkungan dev lama memakai Podman di port 5434; host ini memakai PostgreSQL
-# sistem di port 5432. Port bisa ditimpa lewat DB_PORT.
+# The old dev environment used Podman on port 5434; this host uses the system
+# PostgreSQL on port 5432. The port can be overridden through DB_PORT.
 #
-# Catatan uji: suite `edutren-tenant-tests` menuntut role penghubung yang boleh
-# menjalankan migrasi DAN mem-bypass RLS (paritas docker-compose.dev.yml), jadi
-# DATABASE_URL edutren_app di bawah hanya untuk gateway. Untuk uji gunakan
-# infrastruktur dev di infra/dev-db-podman.sh + infra/dev-env-write.sh.
+# Test note: the `edutren-tenant-tests` suite needs a connecting role that may
+# run migrations AND bypass RLS (parity with docker-compose.dev.yml), so the
+# edutren_app DATABASE_URL below is only for the gateway. For tests use the
+# dev infrastructure in infra/dev-db-podman.sh + infra/dev-env-write.sh.
 
 set -euo pipefail
 
@@ -85,7 +85,7 @@ esac
 systemctl enable --now postgresql >/dev/null
 systemctl is-active --quiet postgresql || die "postgresql tidak aktif"
 
-# ------------------------------------------------------- peran DB + database
+# ------------------------------------------------------- DB roles + database
 psql_super() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -tAq "$@"; }
 
 rand_hex() { openssl rand -hex 24; }
@@ -191,7 +191,7 @@ Env       : $env_file
 
 Langkah berikutnya (sebagai $user, dari $repo/backend):
   source \$HOME/.cargo/env
-  cargo build --workspace            # pertama kali lama; pakai -j atau per paket bila perlu
+  cargo build --workspace            # slow the first time; use -j or per package if needed
   APP_MODE=migrate cargo run --quiet --bin edutren-server
   cargo test -p tenant --test cross_tenant -- --nocapture
 EOF

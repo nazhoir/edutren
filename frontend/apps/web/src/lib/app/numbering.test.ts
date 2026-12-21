@@ -1,6 +1,6 @@
-// Penomoran: subjek, validasi, dan paritas render pratinjau klien dengan backend.
-// Kasus vektor dibuat dari `render_pattern_at` di
-// `backend/crates/edutren-shared/src/numbering.rs` (uji `renders_all_tokens` dll.).
+// Numbering: subjects, validation, and parity of the client preview render with the backend.
+// The vector cases are made from `render_pattern_at` in
+// `backend/crates/edutren-shared/src/numbering.rs` (tests `renders_all_tokens` etc.).
 import { describe, expect, test } from "bun:test";
 
 import {

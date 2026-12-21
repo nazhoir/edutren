@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Pasang template unit modul dan daemon agen.
-# Pakai: infra/systemd/install-systemd.sh [/usr/lib/edutren/edutren-agent]
-# Prasyarat: pengguna sistem `edutren` sudah ada (dibuat `edutren-server install`).
+# Install the module unit template and the agent daemon.
+# Usage: infra/systemd/install-systemd.sh [/usr/lib/edutren/edutren-agent]
+# Prerequisite: the `edutren` system user already exists (created by `edutren-server install`).
 set -euo pipefail
 
 bin="${1:-/usr/lib/edutren/edutren-agent}"

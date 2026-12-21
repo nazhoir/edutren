@@ -1,8 +1,8 @@
-//! F3.09: siklus hidup per modul pada basis data bersih. Untuk setiap modul bawaan yang berlaku bagi
-//! lembaga mandiri: pasang, nonaktifkan, pasang ulang, lalu copot. Setiap langkah memeriksa status modul
-//! dan bahwa modul tanpa data (`data_counts` kosong) dapat dicopot. Semua kegagalan dikumpulkan lalu
-//! dilaporkan bersama.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! F3.09: per-module lifecycle on a clean database. For every built-in module that applies to
+//! a standalone institution: install, disable, reinstall, then uninstall. Every step checks the module status
+//! and that a module without data (empty `data_counts`) can be uninstalled. All failures are collected and then
+//! reported together.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -41,7 +41,7 @@ async fn setup() -> Option<PgPool> {
     Some(pool)
 }
 
-/// Lembaga mandiri baru dan pengguna pemasang untuk satu modul.
+/// A new standalone institution and an installing user for one module.
 async fn fresh_institution(pool: &PgPool) -> (Uuid, Uuid) {
     let scope = Uuid::now_v7();
     let actor = Uuid::now_v7();
@@ -74,7 +74,7 @@ async fn cycle_one(pool: &PgPool, registry: &ModuleRegistry, module: &str) -> Re
     let ctx = scoped(scope);
     let fail = |step: &str, err: &dyn std::fmt::Display| format!("{module}: {step}: {err}");
 
-    // Pasang (menarik dependensi yang diperlukan bila ada).
+    // Install (pulling in required dependencies if any).
     tenant::scope(
         ctx,
         registry.install_many(ScopeType::Institution, scope, &[module], actor, None),
@@ -89,7 +89,7 @@ async fn cycle_one(pool: &PgPool, registry: &ModuleRegistry, module: &str) -> Re
         return Err(fail("pasang", &"modul tidak aktif setelah pasang"));
     }
 
-    // Nonaktifkan: status turun, data tetap dihitung (modul tanpa data).
+    // Disable: the status goes down, data is still counted (module without data).
     tenant::scope(
         ctx,
         registry.disable_module(ScopeType::Institution, scope, module),
@@ -112,7 +112,7 @@ async fn cycle_one(pool: &PgPool, registry: &ModuleRegistry, module: &str) -> Re
     .await
     .map_err(|e| fail("pasang ulang", &e.status_and_code().1))?;
 
-    // Copot: hanya bila belum ada data.
+    // Uninstall: only when there is no data yet.
     let counts = archive::data_counts(pool, ScopeType::Institution, scope, module)
         .await
         .map_err(|e| fail("hitung data", &e.status_and_code().1))?;
@@ -152,7 +152,7 @@ async fn siklus_pasang_nonaktif_copot_per_modul_pada_basis_data_bersih() {
         candidates.len()
     );
 
-    // Modul yang tidak berlaku bagi lembaga mandiri FORMAL dilewati (kategori/kapabilitas), bukan gagal.
+    // Modules that do not apply to a FORMAL standalone institution are skipped (category/capability), not failed.
     let mut tested = 0usize;
     let mut skipped = Vec::new();
     let mut failures = Vec::new();

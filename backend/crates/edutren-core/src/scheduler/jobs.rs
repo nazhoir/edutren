@@ -1,9 +1,9 @@
-//! Job inti. Logika memakai parameter `now` agar uji memakai jam yang
-//! dapat dikendalikan; handler registri hanya meneruskan `Utc::now()`.
+//! Core jobs. The logic takes a `now` parameter so tests use a
+//! controllable clock; registry handlers just pass `Utc::now()`.
 //!
-//! Semua job berjalan dengan RLS dilewati (`tenant::scope` + `bypass`) karena
-//! lingkupnya lintas ruang kerja; baris yang ditulis tetap membawa
-//! `scope_type`/`scope_id` dari data sumber.
+//! All jobs run with RLS bypassed (`tenant::scope` + `bypass`) because
+//! their scope spans workspaces; rows written still carry
+//! `scope_type`/`scope_id` from the source data.
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 use edutren_shared::AppError;
@@ -15,11 +15,11 @@ use crate::{
 };
 
 const REMINDER_WINDOW_DAYS: i64 = 3;
-/// Retensi `core_idempotency_keys`; kunci lebih tua dari ini tidak mungkin
-/// dipakai ulang oleh klien yang wajar.
+/// Retention of `core_idempotency_keys`; keys older than this cannot
+/// be reused by a reasonable client.
 const IDEMPOTENCY_RETENTION_HOURS: i64 = 24;
 
-/// Tanggal operasional (Asia/Jakarta, tanpa DST) untuk perbandingan tanggal.
+/// Operational date (Asia/Jakarta, no DST) for date comparisons.
 pub fn local_date(now: DateTime<Utc>) -> NaiveDate {
     let jakarta = FixedOffset::east_opt(7 * 3600).expect("offset WIB valid");
     now.with_timezone(&jakarta).date_naive()
@@ -118,8 +118,8 @@ fn bypass() -> TenantContext {
     }
 }
 
-/// Buat satu notifikasi per tagihan yang jatuh tempo dalam tiga hari.
-/// `dedupe_key` mencegah pengingat berulang pada hari yang sama.
+/// Create one notification per bill due within three days.
+/// `dedupe_key` prevents repeated reminders on the same day.
 pub async fn invoicing_due_reminders(
     state: &AppState,
     now: DateTime<Utc>,
@@ -157,8 +157,8 @@ pub async fn invoicing_due_reminders(
     .await
 }
 
-/// `mod_invoice_payments` adalah sumber kebenaran; status tagihan yang
-/// menyimpang (mis. proses terputus) dikembalikan ke nilai yang benar.
+/// `mod_invoice_payments` is the source of truth; bill statuses that
+/// diverge (e.g. an interrupted process) are restored to the correct value.
 pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     tenant::scope(bypass(), async {
         let result = sqlx::query(
@@ -192,7 +192,7 @@ pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result
     .await
 }
 
-/// Tagihan gateway yang masih PENDING lebih dari 24 jam kedaluwarsa.
+/// Gateway bills still PENDING for more than 24 hours expire.
 pub async fn invoicing_gateway_reconcile(
     state: &AppState,
     now: DateTime<Utc>,
@@ -211,9 +211,9 @@ pub async fn invoicing_gateway_reconcile(
     .await
 }
 
-/// `spent_today_minor` dihitung ulang saat dibaca memakai `spending_date`,
-/// jadi job hanya memverifikasi tidak ada dompet yang menyimpan angka harian
-/// basi (indikasi jalur tulis baru yang melewatkan kolom tanggal).
+/// `spent_today_minor` is recomputed on read using `spending_date`,
+/// so the job only verifies that no wallet stores a stale daily figure
+/// (a sign of a new write path that skips the date column).
 pub async fn wallet_daily_reset(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     let today = local_date(now);
     tenant::scope(bypass(), async {
@@ -236,8 +236,8 @@ pub async fn wallet_daily_reset(state: &AppState, now: DateTime<Utc>) -> Result<
     .await
 }
 
-/// Catat penyusutan garis lurus bulan sebelumnya, dibatasi sisa nilai
-/// perolehan. Idempoten lewat `UNIQUE (asset_id, period)`.
+/// Record straight-line depreciation for the previous month, capped at the remaining
+/// acquisition value. Idempotent through `UNIQUE (asset_id, period)`.
 pub async fn assets_depreciation(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     let period = previous_month(local_date(now));
     tenant::scope(bypass(), async {
@@ -277,7 +277,7 @@ fn previous_month(date: NaiveDate) -> NaiveDate {
     last_of_previous.with_day(1).expect("tanggal 1 valid")
 }
 
-/// Kunci idempotensi lebih tua dari retensi tidak dipakai lagi.
+/// Idempotency keys older than the retention are no longer used.
 pub async fn idempotency_cleanup(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     let cutoff = now - chrono::Duration::hours(IDEMPOTENCY_RETENTION_HOURS);
     let result = sqlx::query("DELETE FROM core_idempotency_keys WHERE created_at < $1")
@@ -287,11 +287,11 @@ pub async fn idempotency_cleanup(state: &AppState, now: DateTime<Utc>) -> Result
     Ok(usize::try_from(result.rows_affected()).unwrap_or(usize::MAX))
 }
 
-/// Token sesi/aktivasi dan hitungan login yang sudah tidak berlaku disimpan
-/// sebentar untuk investigasi, lalu dihapus.
+/// Expired session/activation tokens and login counts are kept
+/// briefly for investigation, then deleted.
 const AUTH_ARTIFACT_RETENTION_DAYS: i64 = 30;
 
-/// Penanda nama pada data orang yang sudah dianonimkan.
+/// Name marker for personal data that has been anonymized.
 pub const ANONYMIZED_NAME: &str = "(data dihapus)";
 
 /// Ringkasan satu putaran retensi (F1.06).
@@ -314,16 +314,16 @@ impl RetentionReport {
     }
 }
 
-/// F1.06 (UU PDP): terapkan kebijakan retensi dari `core_security_settings`.
+/// F1.06 (UU PDP): apply the retention policy from `core_security_settings`.
 ///
-/// - Log audit lebih tua dari `audit_retention_days` dihapus. Trigger append-only hanya
-///   mengizinkan ini bila `edutren.audit_purge` menyala di transaksi yang sama dan baris
-///   berumur > 365 hari (batas bawah keras, migrasi 097).
-/// - Refresh token kedaluwarsa/dicabut, token aktivasi terpakai/kedaluwarsa, dan hitungan
-///   login usang lebih dari 30 hari dihapus.
-/// - Data orang yang dihapus (`deleted_at`) lebih lama dari
-///   `deleted_person_retention_days` dianonimkan: identitas dan kontak dikosongkan,
-///   baris tetap ada agar referensi riwayat (nilai, transaksi) tidak rusak.
+/// - Audit logs older than `audit_retention_days` are deleted. The append-only trigger only
+///   allows this when `edutren.audit_purge` is on in the same transaction and the rows
+///   are > 365 days old (hard lower bound, migration 097).
+/// - Expired/revoked refresh tokens, used/expired activation tokens, and stale
+///   login counts older than 30 days are deleted.
+/// - Deleted personal data (`deleted_at`) older than
+///   `deleted_person_retention_days` is anonymized: identity and contact are cleared,
+///   the row stays so history references (grades, transactions) are not broken.
 pub async fn data_retention(
     state: &AppState,
     now: DateTime<Utc>,

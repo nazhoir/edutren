@@ -51,7 +51,7 @@ async function handleSubmit(event: SubmitEvent) {
 	}
 
 	submitting = true;
-	// Halaman ini yang menentukan tujuan setelah aktivasi, bukan guard klien.
+	// This page decides where to go after activation, not the client guard.
 	session.authFlow = true;
 	try {
 		await session.client.activate({

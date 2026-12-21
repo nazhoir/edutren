@@ -1,15 +1,15 @@
-//! Scheduler job ber-kunci database.
+//! Database-locked job scheduler.
 //!
-//! Job didefinisikan di kode (kode, jadwal cron bawaan, handler) dan
-//! disinkronkan ke `core_scheduled_jobs`. Runner mengambil satu job yang jatuh
-//! tempo dengan `FOR UPDATE SKIP LOCKED` lalu mengunci baris lewat
-//! `locked_until`, sehingga dua instance tidak menjalankan job yang sama.
-//! Kegagalan dicatat di `core_job_runs` dan diulang dengan backoff sampai
-//! `max_attempts`; setelah itu job kembali menunggu jadwal cron berikutnya.
+//! Jobs are defined in code (code, default cron schedule, handler) and
+//! synced to `core_scheduled_jobs`. The runner takes one due
+//! job with `FOR UPDATE SKIP LOCKED` and then locks the row through
+//! `locked_until`, so two instances do not run the same job.
+//! Failures are recorded in `core_job_runs` and retried with backoff until
+//! `max_attempts`; after that the job waits for its next cron schedule again.
 //!
-//! Jadwal cron dievaluasi dalam UTC (pola cron lima bidang). Operator yang
-//! membutuhkan WIB menulis jadwal yang sudah digeser; `Asia/Jakarta` tidak
-//! memiliki DST sehingga konversinya tetap.
+//! Cron schedules are evaluated in UTC (five-field cron pattern). Operators who
+//! need WIB write an already shifted schedule; `Asia/Jakarta` has
+//! no DST so the conversion is fixed.
 
 use std::{
     collections::BTreeMap,
@@ -34,7 +34,7 @@ pub mod jobs;
 pub type JobFuture = Pin<Box<dyn Future<Output = Result<usize, AppError>> + Send>>;
 pub type JobHandler = Arc<dyn Fn(AppState) -> JobFuture + Send + Sync>;
 
-/// Satu definisi job: kode stabil, jadwal cron bawaan, dan handler.
+/// One job definition: a stable code, a default cron schedule, and a handler.
 #[derive(Clone)]
 pub struct JobDefinition {
     pub code: &'static str,
@@ -44,7 +44,7 @@ pub struct JobDefinition {
     pub handler: JobHandler,
 }
 
-/// Registri job yang dapat ditambah saat startup oleh gateway/modul.
+/// Job registry that the gateway/modules can add to at startup.
 #[derive(Clone, Default)]
 pub struct JobRegistry {
     jobs: Arc<RwLock<BTreeMap<String, JobDefinition>>>,
@@ -61,7 +61,7 @@ impl JobRegistry {
         }
     }
 
-    /// Menambah job saat startup (dipakai gateway untuk job modul).
+    /// Adds a job at startup (used by the gateway for module jobs).
     pub async fn register(&self, definition: JobDefinition) {
         self.jobs
             .write()
@@ -78,9 +78,9 @@ impl JobRegistry {
     }
 }
 
-/// Jadwal cron berikutnya setelah `after`. Pola lima bidang (menit, jam,
-/// tanggal, bulan, hari) diterima seperti cron Unix; crate cron memakai bidang
-/// detik di depan sehingga ditambahkan `0` bila bidang hanya lima.
+/// The next cron schedule after `after`. Five-field patterns (minute, hour,
+/// day, month, weekday) are accepted like Unix cron; the cron crate uses a leading
+/// seconds field, so `0` is prepended when there are only five fields.
 pub fn next_after(expression: &str, after: DateTime<Utc>) -> Result<DateTime<Utc>, AppError> {
     let normalized = if expression.split_whitespace().count() == 5 {
         format!("0 {expression}")
@@ -107,8 +107,8 @@ pub fn retry_delay_secs(attempts: i32) -> i64 {
     (60i64 << exponent.saturating_sub(1)).min(3600)
 }
 
-/// Menyinkronkan definisi kode ke database tanpa menimpa jadwal/aktif yang
-/// sudah diubah operator.
+/// Syncs code definitions to the database without overwriting schedules/active flags
+/// already changed by the operator.
 pub async fn sync_definitions(pool: &PgPool, registry: &JobRegistry) -> Result<(), AppError> {
     for definition in registry.definitions().await {
         sqlx::query(
@@ -140,8 +140,8 @@ struct ClaimedJob {
     max_attempts: i32,
 }
 
-/// Menjalankan satu job yang jatuh tempo, bila ada. `Ok(false)` berarti tidak
-/// ada job siap.
+/// Runs one due job, if any. `Ok(false)` means there is no
+/// job ready.
 pub async fn tick(state: &AppState, now: DateTime<Utc>) -> Result<bool, AppError> {
     let Some(job) = claim(state, now).await? else {
         return Ok(false);
@@ -285,7 +285,7 @@ async fn finish_failure(
     Ok(())
 }
 
-/// Loop worker: sinkronkan definisi, jalankan semua job yang siap, lalu tidur.
+/// Worker loop: sync definitions, run all ready jobs, then sleep.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         if let Err(error) = sync_definitions(&state.pool, &state.jobs).await {

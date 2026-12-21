@@ -50,7 +50,7 @@ def findings() -> list[str]:
         lines = text.splitlines()
         for match in MACRO.finditer(text):
             body = strip_strings(macro_body(text, match.end() - 1))
-            # Argumen di dalam `mask_*(...)` sudah dimasker.
+            # Arguments inside `mask_*(...)` are already masked.
             body = re.sub(r"mask_\w*\([^)]*\)", "masked", body)
             line_no = text.count("\n", 0, match.start()) + 1
             window = "\n".join(lines[max(0, line_no - 3) : line_no])

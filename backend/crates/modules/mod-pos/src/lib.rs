@@ -20,7 +20,7 @@ pub struct SaleItem {
     pub item_id: Option<Uuid>,
     pub item_name: Option<String>,
     pub quantity: i64,
-    /// Diisi hanya oleh pemegang izin `StoreManage` sebagai override harga.
+    /// Only set by `StoreManage` permission holders as a price override.
     #[serde(default)]
     pub price_minor: Option<i64>,
 }
@@ -164,7 +164,7 @@ pub async fn create_sale(
         .modules
         .is_enabled(scope_type, scope_id, ModuleCode::Inventory)
         .await?;
-    // Harga berasal dari master barang; override butuh izin pengelola toko.
+    // The price comes from the item master; an override needs the store manager permission.
     if inventory_enabled && req.items.iter().any(|item| item.price_minor.is_some()) {
         require_permission(&auth, Permission::StoreManage)?;
     }
@@ -436,7 +436,7 @@ pub async fn request_void(
     {
         Ok(approval_id) => approval_id,
         Err(error) => {
-            // Jangan tinggalkan permintaan PENDING yatim yang memblokir void ulang.
+            // Do not leave an orphaned PENDING request that blocks a later void.
             let _ = sqlx::query(
                 "DELETE FROM m_pos.mod_pos_void_requests
                  WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING'",

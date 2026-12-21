@@ -347,10 +347,10 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `nik` | `String` | ya | — |
-| `full_name` | `String` | tidak | Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. |
+| `full_name` | `String` | tidak | May be empty when the NIK is already registered as a user; the name is taken from the account. |
 | `birth_date` | `String` | ya | — |
 | `grade` | `Option<String>` | tidak | — |
-| `nis` | `Option<String>` | tidak | Kolom biodata & lembaga dari formulir; sebelumnya diabaikan sehingga daftar/detail menampilkan "—" meski pengguna mengisinya. |
+| `nis` | `Option<String>` | tidak | Biodata & institution columns from the form; previously ignored so the list/detail showed "—" even when the user filled them in. |
 | `nisn` | `Option<String>` | tidak | — |
 | `gender` | `Option<String>` | tidak | — |
 | `birth_place` | `Option<String>` | tidak | — |
@@ -402,7 +402,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `guardian_person_id` | `Option<Uuid>` | tidak | Person wali; `nik` dipakai bila person belum ada (dibuat lewat `edutren_ensure_person`). |
+| `guardian_person_id` | `Option<Uuid>` | tidak | The guardian person; `nik` is used when the person does not exist yet (created through `edutren_ensure_person`). |
 | `nik` | `Option<String>` | tidak | — |
 | `full_name` | `Option<String>` | tidak | — |
 

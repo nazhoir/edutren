@@ -291,8 +291,8 @@ struct PublicDocument {
 }
 
 async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppError> {
-    // Halaman verifikasi publik tidak punya tenant; baca dengan bypass RLS yang
-    // disengaja dan hanya mengembalikan kolom non-rahasia.
+    // The public verification page has no tenant; read with an intentional RLS
+    // bypass and only return non-secret columns.
     let mut tx = edutren_core::db::begin_system_tx(&state.pool).await?;
     // scope-lint: allow — verifikasi publik QR dokumen lintas tenant (transaksi sistem).
     sqlx::query_as::<_, PublicDocument>(

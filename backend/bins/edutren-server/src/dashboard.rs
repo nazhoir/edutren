@@ -1,11 +1,11 @@
-//! Agregasi beranda (`/api/v1/dashboard`).
+//! Home page aggregation (`/api/v1/dashboard`).
 //!
-//! Sebelumnya beranda memanggil 9 endpoint daftar penuh (masing-masing hingga 200 baris)
-//! hanya untuk beberapa bilangan; itu memperlambat muat pertama dan membebani DB.
-//! Endpoint ini menghitung ringkasan di database dalam satu permintaan.
+//! Previously the home page called 9 full list endpoints (each up to 200 rows)
+//! just for a few numbers; that slowed the first load and loaded the DB.
+//! This endpoint computes the summary in the database in one request.
 //!
-//! Ditempatkan di gateway, bukan `edutren-core`, karena membaca tabel modul — inti sudah
-//! punya `cross_sql` beku dan tidak boleh bertambah (GUIDELINE §5.4).
+//! It lives in the gateway, not `edutren-core`, because it reads module tables — the core
+//! already has a frozen `cross_sql` that must not grow (GUIDELINE §5.4).
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_core::middleware::AuthContext;
 use edutren_core::state::AppState;
@@ -13,7 +13,7 @@ use edutren_shared::{ApiResponse, AppError};
 use serde::Serialize;
 use sqlx::Row;
 
-/// Ringkasan satu ruang kerja; setiap bagian `None` bila modulnya tidak aktif.
+/// Summary of one workspace; each part is `None` when its module is not active.
 #[derive(Debug, Default, Serialize)]
 pub struct DashboardSummary {
     pub students: Option<StudentsSummary>,
@@ -75,7 +75,7 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/dashboard", get(summary))
 }
 
-/// Hanya ringkasan angka; tidak ada baris mentah maupun kolom pribadi yang keluar.
+/// Numbers only; no raw rows or private columns leave the server.
 pub async fn summary(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -203,7 +203,7 @@ pub async fn summary(
     Ok(Json(ApiResponse::new(out)))
 }
 
-/// Modul aktif pada ruang kerja ini? Beranda tidak boleh menampilkan angka modul mati.
+/// Is the module active in this workspace? The home page must not show numbers for disabled modules.
 async fn module_enabled(
     state: &AppState,
     auth: &AuthContext,

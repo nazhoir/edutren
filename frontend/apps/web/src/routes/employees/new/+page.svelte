@@ -1,11 +1,11 @@
 <script lang="ts">
-// K-66 Tahap 4 (H-03): form tambah pegawai bertahap.
+// K-66 Stage 4 (H-03): step-by-step add employee form.
 //
-// Langkah mengikuti 00 REFERENCE/01-Alur Tambah GTK: cek NIK (tarik profil orang
-// bila sudah terdaftar), biodata, kepegawaian & penempatan, riwayat pendidikan,
-// lalu tinjau dan simpan lewat `POST /api/v1/employees` (kontrak CreateRequest).
-// Form generik tetap ada untuk modul lain; pegawai memakai halaman ini karena
-// BR-HR-01 menuntut dua jenjang pendidikan dan klasifikasi lima atribut.
+// The steps follow 00 REFERENCE/01-Alur Tambah GTK: NIK check (pull the person profile
+// when already registered), biodata, staffing & placement, education history,
+// then review and save through `POST /api/v1/employees` (the CreateRequest contract).
+// The generic form still exists for other modules; employees use this page because
+// BR-HR-01 requires two education levels and a five-attribute classification.
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 import { session } from "#lib";
@@ -186,7 +186,7 @@ async function loadUnits() {
 	try {
 		units = await apiData<OrgUnit[]>("/org-units");
 	} catch {
-		// Daftar unit opsional; satminkal tetap dapat diisi manual.
+		// The unit list is optional; the satminkal can still be filled in manually.
 	}
 }
 
@@ -231,7 +231,7 @@ async function checkNik() {
 	}
 }
 
-// ------------------------------------------------------- Validasi per langkah --
+// ------------------------------------------------------- Per-step validation --
 function validNik(): boolean {
 	if (!/^\d{16}$/.test(form.nik.trim())) {
 		fieldErrors = { nik: "NIK harus 16 digit angka." };

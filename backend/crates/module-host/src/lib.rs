@@ -1,7 +1,7 @@
-//! Proses sidecar satu modul: memasang router milik satu layanan saja.
+//! Sidecar process for one module: mounts the router of a single service only.
 //!
-//! Inti tidak memegang logika modul saat `EDUTREN_MODULES=sidecar`; binary ini
-//! yang diunduh lewat panel modul lalu dijalankan ulang bersama server.
+//! The core holds no module logic when `EDUTREN_MODULES=sidecar`; this binary
+//! is what gets downloaded through the module panel and then run again along with the server.
 
 use std::net::SocketAddr;
 
@@ -13,15 +13,15 @@ use axum::{
 use edutren_core::{config::AppConfig, db::create_pg_pool, state::AppState};
 use edutren_shared::MODULE_ROUTES;
 
-/// Jalankan layanan modul. Tidak pernah kembali: keluar dengan kode 1 saat gagal.
+/// Run the module service. Never returns: exits with code 1 on failure.
 pub fn run(service: &'static str) {
     run_services(&[service]);
 }
 
-/// Jalankan satu proses untuk beberapa modul: unit runtime gabungan.
+/// Run one process for several modules: a combined runtime unit.
 ///
-/// Hanya untuk modul dengan tingkat kepercayaan sama; satu pool DB dipakai
-/// bersama, karenanya role DB unit gabungan harus mencakup skema anggotanya.
+/// Only for modules with the same trust tier; one DB pool is shared,
+/// so the combined unit's DB role must cover its members' schemas.
 pub fn run_services(services: &[&'static str]) {
     if services.is_empty() {
         eprintln!("edutren-module-unit: daftar layanan kosong");
@@ -52,8 +52,8 @@ pub fn run_services(services: &[&'static str]) {
     }
 }
 
-/// Layanan yang digabung ke satu proses, dari `EDUTREN_MODULE_SERVICES`
-/// (dipisah koma). Nama harus ada di `MODULE_ROUTES`.
+/// Services combined into one process, from `EDUTREN_MODULE_SERVICES`
+/// (comma-separated). Names must exist in `MODULE_ROUTES`.
 pub fn parse_services(raw: &str) -> anyhow::Result<Vec<&'static str>> {
     let mut services: Vec<&'static str> = Vec::new();
     for name in raw
@@ -102,7 +102,7 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("rute '{}' tidak punya router", route.prefix))?;
         let mount = match route.guard {
             Some(_) => format!("/api/v1/{}", route.prefix),
-            // Router publik sudah memuat prefix-nya sendiri (`/websites`, `/repository/oai`).
+            // Public routers already hold their own prefix (`/websites`, `/repository/oai`).
             None => "/api/v1/public".to_string(),
         };
         let router = if route.guard.is_none() {
@@ -113,8 +113,8 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
         app = app.nest(&mount, router);
     }
 
-    // RLS: sidecar menerima token yang sama dari inti; konteks tenant diambil
-    // kembali di sini karena prosesnya terpisah dari pool inti.
+    // RLS: the sidecar receives the same token from the core; the tenant context is taken
+    // again here because the process is separate from the core pool.
     let app = app
         .route("/health/live", get(|| async { "ok" }))
         .layer(from_fn_with_state(
@@ -156,7 +156,7 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Listener soket Unix yang menolak koneksi dari UID selain gateway.
+/// Unix socket listener that rejects connections from UIDs other than the gateway.
 #[cfg(unix)]
 struct PeerCheckedUnix {
     listener: tokio::net::UnixListener,
@@ -285,8 +285,8 @@ mod tests {
         assert!(parse_services(" , ").is_err());
     }
 
-    /// Semua layanan resmi harus bisa digabung; kalau tidak, unit gabungan
-    /// tidak akan pernah menyala untuk anggota tersebut.
+    /// All official services must be combinable; otherwise the combined unit
+    /// would never start for those members.
     #[test]
     fn semua_layanan_resmi_bisa_digabung() {
         let joined = edutren_shared::MODULE_SERVICES.join(",");

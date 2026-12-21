@@ -1,5 +1,5 @@
-//! F1.01: pemeriksaan atribut peran `DATABASE_URL` saat start produksi.
-//! Dilewati tanpa `DATABASE_URL`.
+//! F1.01: `DATABASE_URL` role attribute check at production start.
+//! Skipped without `DATABASE_URL`.
 mod common;
 
 use edutren_core::db::{app_role_privilege_issues, create_pg_pool};
@@ -30,10 +30,10 @@ async fn atribut_peran_basis_data_dilaporkan_sesuai_pg_roles() {
         bypass,
         "{issues:?}"
     );
-    // Peran aplikasi seperti produksi (`--prod-roles`) harus lolos tanpa catatan.
+    // A production-like application role (`--prod-roles`) must pass without notes.
     if name == "edutren_app" {
         assert!(issues.is_empty(), "edutren_app wajib lolos: {issues:?}");
     }
-    // Pesan tidak pernah memuat nama peran.
+    // Messages never contain the role name.
     assert!(issues.iter().all(|m| !m.contains(&name)), "{issues:?}");
 }

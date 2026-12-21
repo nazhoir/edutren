@@ -3,8 +3,8 @@ import {
 	controlClass,
 	controlMonoClass,
 } from "../../lib/shared/ui/form/control";
-// Nomor induk & penomoran (K-51): satu sumber format `core_number_formats`,
-// format per (subjek, jenis dokumen); pola yang disimpan mengubah nomor berikutnya.
+// Registration numbers & numbering (K-51): one format source `core_number_formats`,
+// formats per (subject, document type); a saved pattern changes the next number.
 
 import { onMount } from "svelte";
 import { session } from "#lib";

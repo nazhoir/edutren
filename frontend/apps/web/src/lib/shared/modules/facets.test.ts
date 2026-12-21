@@ -1,6 +1,6 @@
-// Daftar faset web harus sama dengan sumbernya di backend
-// (`backend/crates/edutren-shared/src/facets.rs`): tabel faset menentukan menu
-// mana yang menampilkan layar, sedangkan backend menentukan gerbang aksesnya.
+// The web facet list must match its backend source
+// (`backend/crates/edutren-shared/src/facets.rs`): the facet tables decide which menu
+// shows a screen, while the backend decides its access gate.
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,7 +47,7 @@ describe("modul faset", () => {
 			expect(ui, code).toBeDefined();
 			for (const view of ui?.views ?? []) {
 				expect(view.dataModule, `${code}/${view.key}`).toBe(facet.host);
-				// Tabel layar milik faset ini, atau tabel induk yang tidak dimiliki faset lain.
+				// The screen's table belongs to this facet, or a parent table not owned by another facet.
 				expect(facetOfTable(view.table) ?? code, `${code}/${view.key}`).toBe(
 					code,
 				);

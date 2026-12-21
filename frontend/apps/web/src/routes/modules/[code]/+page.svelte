@@ -1,5 +1,5 @@
 <script lang="ts">
-// Beranda modul: daftar layar per submenu. Rincian data ada di `/modules/<kode>/<tampilan>`.
+// Module home: a list of screens per submenu. Data details live at `/modules/<code>/<view>`.
 import { page } from "$app/state";
 import ModuleHome from "../../../lib/app/ModuleHome.svelte";
 

@@ -1,11 +1,11 @@
-// T-2xx: pesan "diajukan untuk persetujuan" harus menyebut kepada siapa
-// permintaan itu ditujukan. Server mengirim `request.approver_roles` pada balasan
-// `202` (lihat `stage_change` di `generic_crud`); peta label peran ada di kamus UI.
+// T-2xx: the "submitted for approval" message must name who the
+// request goes to. The server sends `request.approver_roles` in the `202`
+// reply (see `stage_change` in `generic_crud`); the role label map is in the UI dictionary.
 
 import type { Row } from "../shared/core/index";
 import { enumLabel } from "../shared/core/labels";
 
-/** Peran penyetuju dari balasan `202`, tanpa duplikat dan tanpa nilai kosong. */
+/** Approver roles from the `202` reply, without duplicates and without empty values. */
 export function approverRoles(
 	request: Row | Record<string, unknown> | undefined | null,
 ): string[] {
@@ -17,7 +17,7 @@ export function approverRoles(
 	return [...new Set(roles)];
 }
 
-/** Kalimat status yang menyebut peran penyetuju tahap pertama. */
+/** A status sentence naming the first-stage approver roles. */
 export function pendingApprovalNotice(
 	approverRolesValue: string[],
 	fallback = "Diajukan untuk persetujuan.",

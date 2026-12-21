@@ -1,18 +1,18 @@
-# Tunnel Cloudflare Edutren.
+# Edutren Cloudflare Tunnel.
 #
-# Berkas `config.yml` di direktori ini sudah tidak dipakai: isinya dulu memakai
-# jalur kredensial Windows (`C:\Users\...`). Di Linux, config dan kredensial
-# dibuat oleh `infra/cloudflared/setup-linux.sh` ke `~/.cloudflared/`:
+# The `config.yml` file in this directory is no longer used: it used to hold
+# a Windows credential path (`C:\Users\...`). On Linux, the config and credentials
+# are created by `infra/cloudflared/setup-linux.sh` in `~/.cloudflared/`:
 #
 #   ~/.cloudflared/config.yml      ingress: edutren.raporta.web.id -> web :3096
-#   ~/.cloudflared/<tunnel-id>.json kredensial (0600)
+#   ~/.cloudflared/<tunnel-id>.json credentials (0600)
 #
-# Ringkas:
-#   infra/cloudflared/setup-linux.sh --dry-run   # cek zona/akun, tanpa API tulis
-#   infra/cloudflared/setup-linux.sh             # buat tunnel + DNS + unit systemd pengguna
+# In short:
+#   infra/cloudflared/setup-linux.sh --dry-run   # check the zone/account, no write API calls
+#   infra/cloudflared/setup-linux.sh             # create the tunnel + DNS + the user systemd unit
 #
-# Prasyarat token API: Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit,
-# Zone > Zone > Read. Berkas token: ~/.config/edutren/cloudflare-token.
+# API token prerequisites: Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit,
+# Zone > Zone > Read. Token file: ~/.config/edutren/cloudflare-token.
 #
-# Web memproksi /api/* ke API internal (rute `src/routes/api/[...path]`), jadi
-# satu hostname cukup untuk UI dan API.
+# The web proxies /api/* to the internal API (route `src/routes/api/[...path]`), so
+# one hostname is enough for the UI and the API.

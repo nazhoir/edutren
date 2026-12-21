@@ -217,8 +217,8 @@ stateDiagram-v2
 | `amount_minor` | `i64` | ya | — |
 | `receipt_key` | `String` | ya | — |
 | `note` | `Option<String>` | tidak | — |
-| `receipt_number` | `Option<String>` | tidak | Nomor nota tercetak (opsional), dibandingkan dengan klaim lain (BR-FIN-04). |
-| `receipt_base64` | `Option<String>` | tidak | Isi berkas nota (base64); SHA-256 dihitung di server, tidak dipercaya dari klien. |
+| `receipt_number` | `Option<String>` | tidak | Printed receipt number (optional), compared with other claims (BR-FIN-04). |
+| `receipt_base64` | `Option<String>` | tidak | Receipt file content (base64); the SHA-256 is computed on the server, not trusted from the client. |
 
 ### A.4 DTO response
 

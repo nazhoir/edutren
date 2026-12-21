@@ -1,12 +1,12 @@
-//! Port lintas modul dalam proses (F3.02).
+//! In-process cross-module ports (F3.02).
 //!
-//! Modul tidak boleh menyentuh tabel modul lain secara langsung (`db_lint.py cross_sql`). Modul yang
-//! membutuhkan dompet (`mod-invoicing` untuk credit note) memanggil port ini; implementasinya ada di
-//! `mod-wallet` dan didaftarkan saat startup. Port berada di inti agar kedua modul tidak saling
-//! bergantung sebagai crate (`mod-wallet` sudah bergantung pada `mod-invoicing`).
+//! Modules may not touch other modules' tables directly (`db_lint.py cross_sql`). Modules that
+//! need the wallet (`mod-invoicing` for credit notes) call this port; its implementation lives in
+//! `mod-wallet` and is registered at startup. The port lives in the core so the two modules do not
+//! depend on each other as crates (`mod-wallet` already depends on `mod-invoicing`).
 //!
-//! Bila implementasi belum didaftarkan, `wallet_ledger()` mengembalikan galat internal (tertutup, tidak ada
-//! penulisan diam-diam).
+//! When no implementation has been registered, `wallet_ledger()` returns an internal error (closed, no
+//! silent writes).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -16,12 +16,12 @@ use edutren_shared::AppError;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-/// Hasil asinkron port; `Send` agar bisa dipakai di handler Axum.
+/// Async port result; `Send` so it can be used in Axum handlers.
 pub type PortFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AppError>> + Send + 'a>>;
 
-/// Operasi dompet yang dibutuhkan modul lain.
+/// Wallet operations needed by other modules.
 pub trait WalletLedgerPort: Send + Sync {
-    /// Apakah dompet `wallet_id` ada di ruang kerja `(scope_type, scope_id)`.
+    /// Whether wallet `wallet_id` exists in workspace `(scope_type, scope_id)`.
     fn wallet_in_scope<'a>(
         &'a self,
         pool: &'a PgPool,
@@ -30,8 +30,8 @@ pub trait WalletLedgerPort: Send + Sync {
         wallet_id: Uuid,
     ) -> PortFuture<'a, bool>;
 
-    /// Mengembalikan `amount_minor` ke dompet di dalam transaksi pemanggil (`REVERSAL`), dengan
-    /// `reference` dan `actor` sebagai jejak audit.
+    /// Returns `amount_minor` to the wallet inside the caller's transaction (`REVERSAL`), with
+    /// `reference` and `actor` as the audit trail.
     #[allow(clippy::too_many_arguments)]
     fn credit_reversal<'a, 'b: 'a>(
         &'a self,
@@ -47,7 +47,7 @@ pub trait WalletLedgerPort: Send + Sync {
 
 static WALLET_LEDGER: OnceLock<Arc<dyn WalletLedgerPort>> = OnceLock::new();
 
-/// Mendaftarkan implementasi dompet. Pendaftaran kedua diabaikan (implementasi pertama tetap berlaku).
+/// Registers the wallet implementation. A second registration is ignored (the first implementation stays).
 pub fn register_wallet_ledger(port: Arc<dyn WalletLedgerPort>) {
     let _ = WALLET_LEDGER.set(port);
 }

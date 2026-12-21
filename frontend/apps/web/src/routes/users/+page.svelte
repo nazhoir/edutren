@@ -1,5 +1,5 @@
 <script lang="ts">
-// Pengguna & penugasan ruang kerja.
+// Workspace users & assignments.
 import {
 	EdutrenApiError,
 	type ManagedUser,
@@ -51,8 +51,8 @@ interface PersonRow {
 	memberships: ManagedUser[];
 }
 
-/// Satu baris per orang: seluruh perannya pada ruang kerja aktif ditampilkan
-/// sebagai label, bukan satu baris per penugasan.
+/// One row per person: all their roles in the active workspace are shown
+/// as labels, not one row per assignment.
 const people = $derived.by(() => {
 	const grouped = new Map<string, PersonRow>();
 	for (const user of users) {
@@ -74,15 +74,15 @@ const people = $derived.by(() => {
 });
 const activeCount = $derived(people.filter((p) => p.is_active).length);
 const invitedCount = $derived(people.filter((p) => !p.is_active).length);
-/// Label peran dari katalog ruang kerja (termasuk peran kustom) agar kode mentah
-/// tidak pernah tampil ke pengguna.
+/// Role labels from the workspace catalog (including custom roles) so raw codes
+/// are never shown to users.
 const roleLabels = $derived(
 	new Map(roles.map((role) => [role.code, role.label] as const)),
 );
 function roleLabel(code: string): string {
 	return roleLabels.get(code) ?? roleByCode(code).label;
 }
-/// Filter peran memakai peran yang benar-benar ada pada data, termasuk peran modul.
+/// The role filter uses roles that actually exist in the data, including module roles.
 const roleFilterOptions = $derived.by(() => {
 	const codes = [...new Set(users.map((user) => user.role_code))];
 	return codes
@@ -165,7 +165,7 @@ async function checkNik() {
 			lookupHint = `Data orang ditemukan: ${person.full_name}.`;
 		}
 	} catch {
-		// biarkan input manual bila NIK baru
+		// keep manual input when the NIK is new
 	}
 }
 

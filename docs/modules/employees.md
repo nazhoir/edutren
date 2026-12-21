@@ -419,14 +419,14 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `employee_class` | `Option<String>` | tidak | — |
 | `workforce_category` | `Option<String>` | tidak | — |
 | `employment_status` | `Option<String>` | tidak | — |
-| `unit_id` | `Option<Uuid>` | tidak | Id unit (`core_org_units`) pada penugasan aktif/terencana. |
+| `unit_id` | `Option<Uuid>` | tidak | Unit id (`core_org_units`) on an active/planned assignment. |
 
 **`CreateRequest`** — dipakai `POST /employees`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `nik` | `String` | ya | — |
-| `full_name` | `String` | tidak | Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. |
+| `full_name` | `String` | tidak | May be empty when the NIK is already registered as a user; the name is taken from the account. |
 | `birth_date` | `String` | ya | — |
 | `education` | `Option<String>` | tidak | — |
 | `position` | `Option<String>` | tidak | — |
@@ -434,8 +434,8 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `gender` | `String` | ya | — |
 | `marital_status` | `String` | ya | — |
 | `spouse_name` | `Option<String>` | tidak | — |
-| `gtk_type` | `Option<String>` | tidak | K-62: `GURU` atau `TENDIK` (tenaga kependidikan). |
-| `employment_type` | `Option<String>` | tidak | Penempatan & kontak yang diisi pada formulir pegawai; sebelumnya diterima tetapi tidak disimpan sehingga daftar/detail menampilkan "—". |
+| `gtk_type` | `Option<String>` | tidak | K-62: `GURU` or `TENDIK` (education personnel). |
+| `employment_type` | `Option<String>` | tidak | Placement & contact filled in on the employee form; previously accepted but not saved, so the list/detail showed "—". |
 | `nip` | `Option<String>` | tidak | — |
 | `nuptk` | `Option<String>` | tidak | — |
 | `nidn` | `Option<String>` | tidak | — |
@@ -453,14 +453,14 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `functional_position` | `Option<String>` | tidak | — |
 | `phone` | `Option<String>` | tidak | — |
 | `email` | `Option<String>` | tidak | — |
-| `educations` | `Vec<EducationInput>` | tidak | Riwayat pendidikan diisi terpisah lewat `POST /employees/{id}/educations`; form pegawai tidak mengirimkannya sehingga harus opsional. |
+| `educations` | `Vec<EducationInput>` | tidak | Education history is filled in separately through `POST /employees/{id}/educations`; the employee form does not send it, so it must be optional. |
 
 **`ExpiringQuery`** — dipakai `GET /employees/reports/expiring-sk`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `days` | `Option<i64>` | tidak | Jendela hari ke depan; bawaan 90, maksimum 3650. |
-| `include_expired` | `bool` | tidak | Sertakan SK yang tanggal berakhirnya sudah lewat (bawaan `true`). |
+| `days` | `Option<i64>` | tidak | Window of days ahead; default 90, maximum 3650. |
+| `include_expired` | `bool` | tidak | Include SKs whose end date has already passed (default `true`). |
 
 **`KeysetQuery`** — dipakai `GET /employees/reports/unverified`
 
@@ -473,7 +473,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `csv` | `String` | ya | Teks CSV dengan baris pertama berisi nama kolom. |
+| `csv` | `String` | ya | CSV text whose first line holds the column names. |
 
 **`UpdateRequest`** — dipakai `PATCH /employees/{id}`
 
@@ -509,7 +509,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `functional_position` | `Option<Option<String>>` | tidak | — |
 | `phone` | `Option<Option<String>>` | tidak | — |
 | `email` | `Option<Option<String>>` | tidak | — |
-| `educations` | `Option<Vec<EducationInput>>` | tidak | Bila dikirim, seluruh riwayat pendidikan diganti dan divalidasi BR-HR-01. |
+| `educations` | `Option<Vec<EducationInput>>` | tidak | When sent, the whole education history is replaced and validated with BR-HR-01. |
 
 **`SkCreateRequest`** — dipakai `POST /employees/{id}/sk`
 
@@ -531,7 +531,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `mime_type` | `Option<String>` | tidak | — |
 | `size_bytes` | `Option<i64>` | tidak | — |
 | `supersedes_id` | `Option<Uuid>` | tidak | — |
-| `submit_for_approval` | `bool` | tidak | Kirim langsung ke persetujuan (MANAGED) setelah dibuat. |
+| `submit_for_approval` | `bool` | tidak | Send straight to approval (MANAGED) after creation. |
 
 **`SkUpdateRequest`** — dipakai `PATCH /employees/{id}/sk/{sk_id}`
 
@@ -604,7 +604,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 |---|---|---|---|
 | `status` | `String` | ya | — |
 | `reason` | `Option<String>` | tidak | — |
-| `effective_on` | `Option<String>` | tidak | Tanggal efektif perubahan status (YYYY-MM-DD); bawaan hari ini. |
+| `effective_on` | `Option<String>` | tidak | Effective date of the status change (YYYY-MM-DD); defaults to today. |
 | `sk_id` | `Option<Uuid>` | tidak | SK yang mendasari perubahan status (opsional). |
 
 **`CreatePositionRequest`** — dipakai `POST /employees/positions`

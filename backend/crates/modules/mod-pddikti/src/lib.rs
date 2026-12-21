@@ -1,5 +1,5 @@
-// Konektor Neo Feeder PDDIKTI / EMIS Pendis (FR-PT-01): config terenkripsi,
-// pemetaan UUID lokal <-> PDDIKTI, pre-flight per baris, dan antrean job.
+// Neo Feeder PDDIKTI / EMIS Pendis connector (FR-PT-01): encrypted config,
+// local UUID <-> PDDIKTI mapping, per-row pre-flight, and a job queue.
 use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
     aead::{Aead, Payload},
@@ -66,7 +66,7 @@ fn cipher(secret: &str) -> Result<Aes256Gcm, AppError> {
     })
 }
 
-/// Nonce 12 byte diambil dari UUIDv7 sehingga unik per penyimpanan token.
+/// The 12-byte nonce is taken from a UUIDv7 so it is unique per token save.
 pub fn encrypt_token(secret: &str, token: &str) -> Result<String, AppError> {
     let cipher = cipher(secret)?;
     let nonce_bytes = Uuid::now_v7().into_bytes();
@@ -119,7 +119,7 @@ pub fn decrypt_token(secret: &str, packed: &str) -> Result<String, AppError> {
     })
 }
 
-/// Pre-flight: setiap baris wajib berupa objek JSON tidak kosong.
+/// Pre-flight: every row must be a non-empty JSON object.
 pub fn preflight_rows(rows: &[Value]) -> Vec<Value> {
     rows.iter()
         .enumerate()
@@ -130,7 +130,7 @@ pub fn preflight_rows(rows: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// Fallback Excel/CSV: baris pertama header, jumlah kolom harus konsisten.
+/// Excel/CSV fallback: the first row is the header, the column count must be consistent.
 pub fn parse_csv(text: &str) -> Result<Vec<Value>, Vec<Value>> {
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let Some(header) = lines.next() else {

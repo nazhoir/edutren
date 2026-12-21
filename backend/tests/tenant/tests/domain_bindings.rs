@@ -1,6 +1,6 @@
-//! Pengikatan domain ber-target, prioritas resolusi Host,
-//! keunikan hostname global, dan verifikasi TLS. Uji memakai database sungguhan;
-//! dilewati bila `DATABASE_URL` tidak tersedia.
+//! Targeted domain binding, Host resolution priority,
+//! global hostname uniqueness, and TLS verification. The tests use a real database;
+//! skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -31,8 +31,8 @@ async fn setup() -> Option<PgPool> {
 }
 
 fn suffix() -> String {
-    // UUIDv4: UUIDv7 diawali stempel waktu sehingga dua panggilan pada milidetik
-    // yang sama bisa bertabrakan.
+    // UUIDv4: UUIDv7 starts with a timestamp, so two calls in the same
+    // millisecond could collide.
     Uuid::new_v4().simple().to_string()[..12].to_string()
 }
 
@@ -180,7 +180,7 @@ async fn resolusi_host_memilih_target_paling_spesifik() {
         .expect("path modul dilayani");
     assert_eq!(module.target_type, "MODULE");
 
-    // Path grup tidak menangkap saudara yang hanya berbagi awalan teks.
+    // A group path does not capture siblings that only share a text prefix.
     let sibling = lookup(&pool, &host, "/group-lain")
         .await
         .unwrap()
@@ -234,7 +234,7 @@ async fn hostname_unik_dan_pending_tidak_dilayani() {
         "pelanggaran indeks unik: {error}"
     );
 
-    // Hostname berbeda per path juga unik.
+    // Hostnames that differ per path are unique too.
     bind(
         &pool,
         "INSTITUTION",
@@ -266,7 +266,7 @@ async fn hostname_unik_dan_pending_tidak_dilayani() {
         Some("23505")
     );
 
-    // Binding PENDING (domain kustom belum diverifikasi) tidak dilayani.
+    // PENDING bindings (custom domain not yet verified) are not served.
     let pending = format!("pending-{}.test", suffix());
     bind(
         &pool,
@@ -283,7 +283,7 @@ async fn hostname_unik_dan_pending_tidak_dilayani() {
     assert!(lookup(&pool, &pending, "/").await.unwrap().is_none());
     assert!(!tls_allowed(&pool, &pending).await.unwrap());
 
-    // Setelah diverifikasi, hostname dilayani dan boleh mendapat sertifikat.
+    // After verification, the hostname is served and may get a certificate.
     tenant::scope(
         bypass(),
         sqlx::query(
@@ -298,7 +298,7 @@ async fn hostname_unik_dan_pending_tidak_dilayani() {
     assert!(lookup(&pool, &pending, "/").await.unwrap().is_some());
     assert!(tls_allowed(&pool, &pending).await.unwrap());
 
-    // TLS gagal → tidak boleh terbit sertifikat, walau terverifikasi.
+    // TLS failed → no certificate may be issued, even when verified.
     tenant::scope(
         bypass(),
         sqlx::query("UPDATE core_domain_bindings SET tls_status = 'FAILED' WHERE hostname = $1")
@@ -574,7 +574,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
         .expect("status TLS")
     };
 
-    // Callback mati bila kunci belum dikonfigurasi.
+    // The callback is disabled when the key is not configured yet.
     config.proxy_secret = None;
     assert_eq!(
         report(app(config.clone()), Some("kunci"), &host, "ACTIVE")
@@ -584,7 +584,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
         StatusCode::FORBIDDEN
     );
 
-    // Kunci salah ditolak; status tidak berubah.
+    // A wrong key is rejected; the status does not change.
     config.proxy_secret = Some("kunci-proxy-uji".to_string());
     assert_eq!(
         report(app(config.clone()), Some("kunci-salah"), &host, "ACTIVE")
@@ -595,7 +595,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
     );
     assert_eq!(tls_status(pool.clone(), host.clone()).await, "PENDING");
 
-    // Status di luar ACTIVE/FAILED ditolak.
+    // Statuses other than ACTIVE/FAILED are rejected.
     assert_eq!(
         report(
             app(config.clone()),
@@ -609,7 +609,7 @@ async fn callback_tls_proxy_menandai_sertifikat_aktif() {
         StatusCode::BAD_REQUEST
     );
 
-    // Hostname PENDING belum boleh mendapat status TLS.
+    // A PENDING hostname may not get a TLS status yet.
     assert_eq!(
         report(
             app(config.clone()),

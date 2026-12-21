@@ -1,5 +1,5 @@
-//! Penginapan Tamu: kamar tamu, pemesanan untuk wali yang berkunjung, dan cek
-//! ketersediaan. Basis data menolak pemesanan aktif yang tanggalnya bertumpuk.
+//! Guest House: guest rooms, bookings for visiting guardians, and availability
+//! checks. The database rejects active bookings with overlapping dates.
 
 use axum::{
     Json,
@@ -243,7 +243,7 @@ pub async fn set_guest_booking_status(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Kamar aktif yang kosong pada rentang tanggal.
+/// Active rooms that are free in the date range.
 pub async fn guest_room_availability(
     State(state): State<AppState>,
     auth: AuthContext,

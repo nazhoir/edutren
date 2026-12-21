@@ -1,9 +1,9 @@
-//! Rujukan dari Poin Pelanggaran (`discipline`) ke BK (`counseling`).
+//! Referral from Violation Points (`discipline`) to BK (`counseling`).
 //!
-//! Modul tidak saling memanggil langsung: penerbit menulis amplop ini ke
-//! `core_integration_outbox` dengan target `counseling`, dan worker gateway
-//! meneruskannya ke handler BK. Nama event: `discipline.point.referred.v1`.
-//! Skema: `crates/modules/mod-discipline/contracts/discipline-referral.v1.schema.json`.
+//! Modules do not call each other directly: the publisher writes this envelope to
+//! `core_integration_outbox` with the `counseling` target, and the gateway worker
+//! forwards it to the BK handler. Event name: `discipline.point.referred.v1`.
+//! Schema: `crates/modules/mod-discipline/contracts/discipline-referral.v1.schema.json`.
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ pub struct DisciplineReferral {
     pub category: String,
     pub note: Option<String>,
     pub recorded_on: NaiveDate,
-    /// Pengguna yang merujuk; worker memakainya sebagai aktor audit.
+    /// The user who made the referral; the worker uses them as the audit actor.
     pub referred_by: Uuid,
     #[serde(default)]
     pub foundation_id: Option<Uuid>,
@@ -33,12 +33,12 @@ pub struct DisciplineReferral {
 }
 
 impl DisciplineReferral {
-    /// Satu catatan poin hanya dirujuk sekali.
+    /// One point record is only referred once.
     pub fn idempotency_key(&self) -> String {
         format!("{DISCIPLINE_REFERRAL_EVENT}:{}", self.point_id)
     }
 
-    /// Mengantrekan rujukan; `false` bila catatan ini sudah pernah dirujuk.
+    /// Queues the referral; `false` when this record has already been referred.
     pub async fn enqueue(&self, conn: &mut PgConnection) -> Result<bool, AppError> {
         let payload = serde_json::to_value(self)
             .map_err(|e| AppError::Internal(format!("Discipline referral payload error: {e}")))?;

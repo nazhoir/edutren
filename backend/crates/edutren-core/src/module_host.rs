@@ -1,5 +1,5 @@
-//! Supervisor sidecar modul: menjalankan binary modul, mem-proxy rute, dan
-//! menyediakan daftar binary yang terpasang.
+//! Module sidecar supervisor: runs module binaries, proxies routes, and
+//! provides the list of installed binaries.
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
@@ -47,7 +47,7 @@ impl Sidecars {
         self.specs.is_empty()
     }
 
-    /// Status pengawasan proses untuk layanan ini, bila unitnya lokal.
+    /// Process supervision status for this service, when its unit is local.
     pub fn status(&self, service: &str) -> Option<RunnerStatus> {
         let spec = self
             .specs
@@ -57,8 +57,8 @@ impl Sidecars {
     }
 }
 
-/// Pasangan kunci identitas internal Ed25519 (hex): PKCS#8 untuk gateway, 32 byte
-/// mentah untuk modul. Modul hanya menerima kunci publik lewat environment.
+/// Internal Ed25519 identity key pair (hex): PKCS#8 for the gateway, raw 32 bytes
+/// for modules. Modules only receive the public key through the environment.
 pub fn generate_identity() -> Result<(String, String), String> {
     let rng = ring::rand::SystemRandom::new();
     let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng)
@@ -72,8 +72,8 @@ pub fn generate_identity() -> Result<(String, String), String> {
     ))
 }
 
-/// Pernyataan identitas gateway untuk satu request yang diteruskan ke modul.
-/// Berlaku 60 detik; modul memverifikasinya dengan kunci publik (tanpa `JWT_*`).
+/// Gateway identity assertion for one request forwarded to a module.
+/// Valid for 60 seconds; the module verifies it with the public key (without `JWT_*`).
 pub fn sign_internal_token(config: &AppConfig, auth: &AuthContext) -> Option<String> {
     let der = hex::decode(config.module_identity_private_key.as_deref()?).ok()?;
     let now = chrono::Utc::now().timestamp();
@@ -98,8 +98,8 @@ pub fn sign_internal_token(config: &AppConfig, auth: &AuthContext) -> Option<Str
     .ok()
 }
 
-/// Environment minimum untuk proses modul. Rahasia JWT gateway tidak
-/// pernah diteruskan; `EDUTREN_NO_DOTENV` mencegah modul memuat `.env` lain.
+/// Minimum environment for module processes. The gateway JWT secrets are never
+/// passed on; `EDUTREN_NO_DOTENV` stops the module from loading another `.env`.
 fn sidecar_env(
     config: &AppConfig,
     port: u16,
@@ -113,9 +113,9 @@ fn sidecar_env(
         ("APP_ENV".to_string(), config.env.clone()),
         ("EDUTREN_NO_DOTENV".to_string(), "1".to_string()),
     ];
-    // Modul tingkat 2 / api_only tidak menerima kredensial DB.
+    // Tier 2 / api_only modules receive no DB credentials.
     if include_database {
-        // F3.05: dengan rahasia induk, modul hanya menerima peran `edutren_mod_<modul>`.
+        // F3.05: with the master secret, the module only receives the `edutren_mod_<module>` role.
         let url = match config.module_db_secret.as_deref() {
             Some(secret) => {
                 crate::module_db::module_database_url(&config.database_url, service, secret)?
@@ -150,12 +150,12 @@ fn sidecar_env(
     Ok(env)
 }
 
-/// Jalankan binary modul yang sudah ada di `EDUTREN_MODULES_DIR`.
+/// Run module binaries already present in `EDUTREN_MODULES_DIR`.
 ///
-/// Hanya layanan dengan runner `PROCESS` yang dijalankan di sini; layanan
-/// `REMOTE` hidup di node lain, `CONTAINER` dijalankan `edutren-agent`,
-/// dan `EMBEDDED` ikut proses inti. Binary yang belum diunduh dilewati;
-/// permintaannya dijawab 503 oleh proxy sampai admin memasang binary.
+/// Only services with the `PROCESS` runner are run here; `REMOTE`
+/// services live on another node, `CONTAINER` ones are run by `edutren-agent`,
+/// and `EMBEDDED` ones run in the core process. Binaries not downloaded yet are skipped;
+/// their requests get a 503 from the proxy until the admin installs the binary.
 pub async fn start_sidecars(state: &AppState, runtime: &ModuleRuntime) -> Sidecars {
     let config = &state.config;
     if config.modules_mode == ModulesMode::Embedded {
@@ -163,8 +163,8 @@ pub async fn start_sidecars(state: &AppState, runtime: &ModuleRuntime) -> Sideca
     }
     let agent = crate::agent::AgentClient::from_config(config);
     if agent.is_some() && config.module_socket_dir.is_none() {
-        // Unit systemd tidak menerima APP_PORT dari gateway; tanpa soket Unix
-        // modul akan memakai port bawaan dan proxy gateway tidak menemukannya.
+        // A systemd unit does not receive APP_PORT from the gateway; without a Unix socket
+        // the module would use its default port and the gateway proxy would not find it.
         tracing::warn!(
             "EDUTREN_AGENT_SOCKET diisi tetapi EDUTREN_MODULE_SOCKET_DIR kosong; \
              modul systemd tidak akan dapat dihubungi"
@@ -186,8 +186,8 @@ pub async fn start_sidecars(state: &AppState, runtime: &ModuleRuntime) -> Sideca
     }
 }
 
-/// Nyalakan satu layanan yang baru ditambahkan saat runtime. Tanpa
-/// binary lokal/agen, layanan dibiarkan `503 MODULE_SIDECAR_DOWN` oleh proxy.
+/// Start one service added at runtime. Without a
+/// local binary/agent, the service is left as `503 MODULE_SIDECAR_DOWN` by the proxy.
 pub async fn start_runtime_service(
     state: &AppState,
     runtime: &ModuleRuntime,
@@ -202,7 +202,7 @@ pub async fn start_runtime_service(
         .is_some()
 }
 
-/// Hentikan proses lokal layanan yang dicopot saat runtime.
+/// Stop the local process of a service uninstalled at runtime.
 pub async fn stop_runtime_service(state: &AppState, runtime: &ModuleRuntime, service: &str) {
     if !runtime.targets.is_local(service) {
         return;
@@ -230,8 +230,8 @@ async fn spawn_service(
 ) -> Option<UnitSpec> {
     let config = &state.config;
     let binary = config.modules_dir.join(service_binary_name(service));
-    // Dengan agen, binary hidup di `/usr/lib/edutren/modules` dan unit
-    // systemd yang menjalankannya; keberadaan berkas lokal tidak relevan.
+    // With the agent, binaries live in `/usr/lib/edutren/modules` and the systemd
+    // unit runs them; whether a local file exists is irrelevant.
     if agent.is_none() && !binary.is_file() {
         return None;
     }
@@ -268,8 +268,8 @@ async fn spawn_service(
         socket: socket.clone(),
         port,
     };
-    // Unit systemd yang mengawasi restart dan cgroup; gateway
-    // tidak lagi menjadi induk proses modul saat agen tersedia.
+    // The systemd unit supervises restarts and the cgroup; the gateway
+    // is no longer the parent of module processes when the agent is available.
     if let Some(agent) = agent {
         match agent
             .call("START", crate::agent::module_of(service), None)
@@ -297,8 +297,8 @@ async fn spawn_service(
     }
 }
 
-/// Soket Unix modul bila mode produksi mengaktifkannya. Direktori dibuat oleh
-/// gateway; kegagalan membuat direktori jatuh ke TCP loopback dan dicatat.
+/// Module Unix socket when production mode enables it. The directory is created by
+/// the gateway; a failure to create it falls back to loopback TCP and is logged.
 fn module_socket(config: &AppConfig, service: &str) -> Option<std::path::PathBuf> {
     let dir = config.module_socket_dir.as_ref()?;
     if let Err(err) = std::fs::create_dir_all(dir) {
@@ -310,8 +310,8 @@ fn module_socket(config: &AppConfig, service: &str) -> Option<std::path::PathBuf
 
 #[cfg(unix)]
 fn gateway_uid() -> u32 {
-    // Gateway dan sidecar berjalan sebagai pengguna yang sama; hanya proses itu
-    // yang boleh menghubungi soket modul.
+    // The gateway and sidecars run as the same user; only that process
+    // may connect to module sockets.
     unsafe { libc::geteuid() }
 }
 
@@ -384,7 +384,7 @@ async fn wait_ready(runner: &ProcessRunner, specs: &[UnitSpec]) {
     }
 }
 
-/// Satu rute modul hasil baca manifest di registri.
+/// One module route read from a manifest in the registry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeRoute {
     pub prefix: String,
@@ -394,16 +394,16 @@ pub struct RuntimeRoute {
     pub idempotent: bool,
 }
 
-/// Tabel runtime gerbang: layanan, rute, port, dan basis URL dari manifest di
-/// katalog + penempatan, dibangun ulang tanpa restart.
+/// Gateway runtime table: services, routes, ports, and base URLs from the manifests in the
+/// catalog + placements, rebuilt without a restart.
 #[derive(Clone, Default)]
 pub struct ModuleRuntime {
     pub services: Vec<String>,
     pub targets: ModuleTargets,
     pub ports: HashMap<String, u16>,
     pub routes: Vec<RuntimeRoute>,
-    /// Layanan yang modulnya `api_only`/tingkat 2: gateway tidak boleh
-    /// menyuntikkan `DATABASE_URL` ke prosesnya.
+    /// Services whose modules are `api_only`/tier 2: the gateway must not
+    /// inject `DATABASE_URL` into their processes.
     pub no_database_services: std::collections::HashSet<String>,
 }
 
@@ -414,7 +414,7 @@ impl ModuleRuntime {
             .find(|route| route.public == public && route.prefix == prefix)
     }
 
-    /// Modul ber-guard yang dilayani sebuah layanan (filter panel penempatan).
+    /// Guarded modules served by a service (placement panel filter).
     pub fn modules_for_service(&self, service: &str) -> Vec<String> {
         let mut modules: Vec<String> = self
             .routes
@@ -428,7 +428,7 @@ impl ModuleRuntime {
     }
 }
 
-/// Susun tabel runtime dari katalog manifest + penempatan + port tersimpan.
+/// Build the runtime table from the manifest catalog + placements + stored ports.
 pub async fn load_runtime(
     pool: &sqlx::PgPool,
     config: &AppConfig,
@@ -521,9 +521,9 @@ async fn read_service_ports(
     Ok(ports)
 }
 
-/// Pastikan setiap layanan punya port di `core_module_ports`. Layanan bawaan
-/// memakai `module_port_base + offset`; layanan modul baru mendapat port bebas
-/// mulai setelah seluruh offset bawaan.
+/// Ensure every service has a port in `core_module_ports`. Built-in services
+/// use `module_port_base + offset`; new module services get a free port
+/// starting after all built-in offsets.
 async fn ensure_service_ports(
     pool: &sqlx::PgPool,
     config: &AppConfig,
@@ -576,14 +576,14 @@ async fn ensure_service_ports(
     Ok(ports)
 }
 
-/// Alamat proses modul per layanan.
+/// Module process address per service.
 ///
-/// Pemasangan hari ini semua lokal (`127.0.0.1:8100+`), dengan pengecualian
-/// `EDUTREN_MODULE_NODES` dan `core_module_placements` untuk modul yang sudah
-/// berada di server lain. Saat modul bridge menangani penyiapan server (SSH
-/// key) dan registry node, sumbernya diganti pembacaan registry ke struct yang
-/// sama; router proxy, guard, dan binary modul tidak perlu berubah karena
-/// bridge memakai path `/api/v1/...` yang identik.
+/// Today's installs are all local (`127.0.0.1:8100+`), with the exception of
+/// `EDUTREN_MODULE_NODES` and `core_module_placements` for modules already
+/// on another server. When the bridge module handles server setup (SSH
+/// key) and the node registry, the source is replaced by reading the registry into the same
+/// struct; the proxy router, guards, and module binaries do not need to change because
+/// the bridge uses the identical `/api/v1/...` paths.
 #[derive(Clone, Default)]
 pub struct ModuleTargets {
     bases: HashMap<String, String>,
@@ -592,8 +592,8 @@ pub struct ModuleTargets {
 }
 
 impl ModuleTargets {
-    /// Baca penempatan dari tabel (diubah admin global di dashboard) lalu
-    /// susun basis URL tiap layanan; tanpa baris = proses lokal.
+    /// Read placements from the table (changed by the global admin in the dashboard) and
+    /// build each service's base URL; no row = local process.
     pub async fn load(config: &AppConfig, pool: &sqlx::PgPool) -> Self {
         let placements = crate::module_placement::load_placements(pool).await;
         Self::resolve(config, &placements)
@@ -653,8 +653,8 @@ impl ModuleTargets {
                     bases.insert(service.clone(), format!("http://127.0.0.1:{port}"));
                     local.push(service.clone());
                 }
-                // `CONTAINER` dijalankan agen pada port yang sama; `EMBEDDED`
-                // hanya bermakna di mode embedded (proxy tidak dipasang).
+                // `CONTAINER` is run by the agent on the same port; `EMBEDDED`
+                // only has meaning in embedded mode (no proxy is mounted).
                 RunnerKind::Container | RunnerKind::Embedded => {
                     bases.insert(service.clone(), format!("http://127.0.0.1:{port}"));
                 }
@@ -668,8 +668,8 @@ impl ModuleTargets {
         }
     }
 
-    /// Layanan yang manifest-nya berisolation container tidak boleh dijalankan
-    /// sebagai proses lokal meski belum ada baris penempatan.
+    /// Services whose manifest uses container isolation must not run
+    /// as a local process even when there is no placement row yet.
     pub fn require_container(&mut self, service: &str, port: u16) {
         self.local.retain(|candidate| candidate != service);
         self.kinds
@@ -686,7 +686,7 @@ impl ModuleTargets {
         self.kinds.get(service).copied()
     }
 
-    /// Binary modul ini dijalankan oleh proses inti (bukan node lain/agen).
+    /// This module's binary is run by the core process (not another node/agent).
     pub fn is_local(&self, service: &str) -> bool {
         self.local.iter().any(|candidate| candidate == service)
     }
@@ -699,9 +699,9 @@ fn proxy_client() -> reqwest::Client {
         .unwrap_or_default()
 }
 
-/// Dispatcher rute modul ber-guard (mode sidecar): prefix dicari di tabel
-/// runtime yang dibaca dari manifest, jadi modul paket baru langsung dilayani
-/// dan yang dicopot langsung 404 tanpa restart gerbang.
+/// Guarded module route dispatcher (sidecar mode): the prefix is looked up in the runtime
+/// table read from the manifests, so new package modules are served immediately
+/// and uninstalled ones return 404 immediately without a gateway restart.
 pub async fn staff_fallback(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -728,8 +728,8 @@ pub async fn staff_fallback(
     {
         return err.into_response();
     }
-    // Rute faset (fitur induk yang dijadikan modul sendiri) juga butuh fasetnya
-    // aktif, sama seperti `module_guard` pada mode embedded.
+    // Facet routes (parent features split into their own modules) also need the facet
+    // to be active, the same as `module_guard` in embedded mode.
     if let Some(facet) = edutren_shared::ModuleCode::parse(&guard)
         .and_then(|host| edutren_shared::facets::facet_for_path(host, path))
         && let Err(err) =
@@ -773,7 +773,7 @@ pub async fn staff_fallback(
     crate::write_audit::audit_write_with(&state, &auth, &guard, req, next).await
 }
 
-/// Dispatcher rute modul publik di dalam nest `/api/v1/public`.
+/// Public module route dispatcher inside the `/api/v1/public` nest.
 pub async fn public_fallback(
     State(state): State<AppState>,
     OriginalUri(uri): OriginalUri,
@@ -834,8 +834,8 @@ async fn proxy_to(
     };
     let base = base.to_string();
     let client = proxy_client();
-    // Pengguna sudah diverifikasi guard; modul menerima pernyataan identitas
-    // bertanda tangan gateway, bukan token akses atau rahasia JWT.
+    // The user is already verified by the guard; the module receives a gateway-signed
+    // identity assertion, not the access token or the JWT secret.
     let internal = req
         .extensions()
         .get::<AuthContext>()
@@ -1043,8 +1043,8 @@ mod tests {
         assert!(!container.is_local(service));
         assert_eq!(container.base_for(service), Some(base_lokal.as_str()));
 
-        // Manifest berisolation container tidak pernah jadi proses lokal,
-        // termasuk saat belum ada baris penempatan.
+        // Manifests with container isolation are never run as local processes,
+        // including when there is no placement row yet.
         let mut wajib_container = ModuleTargets::resolve(&cfg, &std::collections::HashMap::new());
         assert!(wajib_container.is_local(service));
         wajib_container.require_container(service, 8100);

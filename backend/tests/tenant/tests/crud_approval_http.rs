@@ -1,5 +1,5 @@
-//! Jalur HTTP kebijakan approval CRUD generik: `202` saat ditahan, lalu perubahan
-//! diterapkan setelah permintaan disetujui. Database sungguhan; dilewati tanpa
+//! HTTP path of generic CRUD approval policies: `202` when held, then the change
+//! is applied after the request is approved. Real database; skipped without
 //! `DATABASE_URL`.
 mod common;
 
@@ -245,8 +245,8 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
         .as_str()
         .expect("id permintaan")
         .to_string();
-    // Penyetuju tahap pertama menerima notifikasi dengan label Indonesia, bukan
-    // kode tahap mentah (`edit`) atau kode modul (`academic`).
+    // First-stage approvers receive a notification with an Indonesian label, not the
+    // raw stage code (`edit`) or module code (`academic`).
     let notification: Option<(String, String)> = tenant::scope(
         TenantContext {
             foundation_id: None,
@@ -279,14 +279,14 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
         !notification_body.contains("edit"),
         "kode tahap mentah tidak boleh tampil: {notification_body}"
     );
-    // Baris belum berubah sebelum disetujui.
+    // The row has not changed before approval.
     assert_eq!(
         room_name(&pool, fx.scope, fx.room).await.as_deref(),
         Some("Ruang 01")
     );
 
-    // Keputusan memakai fungsi inti yang sama dengan endpoint approve (router uji ini
-    // hanya memasang `/rows`). Approver wajib membawa peran langkah (`KEPALA`).
+    // The decision uses the same core function as the approve endpoint (this test router
+    // only mounts `/rows`). The approver must carry the step role (`KEPALA`).
     let approver_auth = AuthContext {
         ctx_type: Some(edutren_core::middleware::ContextScopeType::Institution),
         ctx_id: Some(fx.scope),
@@ -294,7 +294,7 @@ async fn patch_ditahan_202_lalu_diterapkan_setelah_disetujui() {
         role_code: Some("KEPALA".into()),
         ..AuthContext::system(fx.approver, None, Some(fx.scope))
     };
-    // Di produksi endpoint approve berjalan di bawah `tenant_scope` milik approver.
+    // In production the approve endpoint runs under the approver's `tenant_scope`.
     tenant::scope(
         TenantContext {
             foundation_id: None,
@@ -352,7 +352,7 @@ async fn akses_fitur_menolak_aksi_yang_dicabut() {
     let router = app(&state);
     let admin = token(&state, fx.requester, fx.scope, "INSTITUTION_ADMIN");
 
-    // `can_edit = false` menang atas izin MANAGE yang dimiliki admin.
+    // `can_edit = false` wins over the admin's MANAGE permission.
     let (status, body) = call(
         &router,
         &admin,
@@ -368,7 +368,7 @@ async fn akses_fitur_menolak_aksi_yang_dicabut() {
         Some("Ruang 01")
     );
 
-    // Aksi yang masih `true` tetap berjalan.
+    // Actions still set to `true` keep working.
     let (status, body) = call(
         &router,
         &admin,
@@ -386,7 +386,7 @@ async fn patch_tanpa_kebijakan_langsung_200() {
         return;
     };
     let fx = seed(&pool).await;
-    // Matikan kebijakan: tanpa kebijakan, perubahan langsung berlaku.
+    // Turn off the policy: without a policy, changes apply directly.
     tenant::scope(bypass(), async {
         sqlx::query("DELETE FROM mod_approval_policies WHERE scope_id = $1")
             .bind(fx.scope)

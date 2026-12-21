@@ -142,8 +142,8 @@
 		outline-offset: var(--focus-ring-offset);
 	}
 
-	/* Grid tanpa kolom eksplisit (mis. `grid sm:grid-cols-2` di ponsel) memakai kolom implisit
-	   yang melebar mengikuti isi terpanjang; jadikan boleh menyusut agar halaman tidak bergeser horizontal. */
+	/* Grids without explicit columns (e.g. `grid sm:grid-cols-2` on phones) use implicit columns
+	   that widen to fit the longest content; let them shrink so the page does not shift horizontally. */
 	.grid {
 		grid-auto-columns: minmax(0, 1fr);
 	}

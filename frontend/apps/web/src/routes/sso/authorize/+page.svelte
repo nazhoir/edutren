@@ -1,7 +1,7 @@
 <script lang="ts">
-// Jembatan SSO dari aplikasi mobile. Halaman ini memakai sesi web
-// (cookie HttpOnly lewat proksi) untuk membuat kode otorisasi, lalu
-// mengalihkan kembali ke skema aplikasi. Tidak ada token di URL.
+// SSO bridge from the mobile app. This page uses the web session
+// (the HttpOnly cookie through the proxy) to create an authorization code, then
+// redirects back to the app scheme. There is no token in the URL.
 
 import { onMount } from "svelte";
 import { session } from "#lib";
@@ -10,7 +10,7 @@ import { page } from "$app/state";
 let message = $state("Menghubungkan ke aplikasi…");
 let failed = $state(false);
 
-// Hanya skema aplikasi Edutren yang boleh dituju (cegah open redirect).
+// Only Edutren app schemes may be targeted (prevents open redirects).
 const NATIVE = /^edutren(-[a-z0-9-]+)?:\/\//;
 
 onMount(async () => {

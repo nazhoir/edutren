@@ -1,10 +1,10 @@
 import { redirect } from "@sveltejs/kit";
 import { session } from "#lib";
 
-// K-53 P2-3: `/operations` dulu menduplikasi aksi modul (buka periode gaji, balik jurnal,
-// kirim job feeder). Aksi itu kini hidup di modulnya masing-masing: buka periode gaji di
-// Penggajian, pembalikan jurnal di Akuntansi (`actions.ts`), pengiriman job di Feeder
-// PDDIKTI. Alamat lama dialihkan ke modul operasional pertama yang aktif.
+// K-53 P2-3: `/operations` used to duplicate module actions (open a pay period, reverse a journal,
+// send a feeder job). Those actions now live in their own modules: opening a pay period in
+// Payroll, journal reversal in Accounting (`actions.ts`), sending jobs in the PDDIKTI
+// Feeder. The old address redirects to the first active operational module.
 const OPERATIONAL_MODULES = [
 	"payroll",
 	"accounting",

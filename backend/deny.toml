@@ -1,5 +1,5 @@
-# Gerbang dependensi (F1.09). Jalankan: infra/dev-rust.sh cargo deny check
-# Hanya target produksi Linux (D-11) yang dinilai.
+# Dependency gate (F1.09). Run: infra/dev-rust.sh cargo deny check
+# Only Linux production targets (D-11) are judged.
 
 [graph]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
@@ -10,8 +10,8 @@ all-features = false
 yanked = "deny"
 unmaintained = "workspace"
 ignore = [
-    # chrono tidak terpelihara tanpa versi perbaikan; dipakai lintas workspace dan sqlx.
-    # Ditinjau ulang di F1.09 berikutnya bila ada pengganti/versi baru.
+    # chrono is unmaintained with no fixed version; used across the workspace and by sqlx.
+    # Revisit at the next F1.09 when a replacement/new version exists.
     { id = "RUSTSEC-2026-0543", reason = "belum ada versi perbaikan; tidak ada kerentanan, hanya status pemeliharaan" },
 ]
 
@@ -38,8 +38,8 @@ ignore = true
 
 [bans]
 multiple-versions = "allow"
-# Semua `*` di workspace adalah dependensi path antar-crate internal (tidak dipublikasikan);
-# versi crate pihak ketiga dikunci di [workspace.dependencies].
+# Every `*` in the workspace is a path dependency between internal crates (not published);
+# third-party crate versions are pinned in [workspace.dependencies].
 wildcards = "allow"
 
 [sources]

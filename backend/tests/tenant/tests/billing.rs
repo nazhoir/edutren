@@ -1,7 +1,7 @@
-//! Pembayaran tagihan atomik dan idempoten, mandat
-//! auto-debit, koreksi tagihan, dan klaim biaya yang diganti lewat slip gaji.
+//! Atomic and idempotent bill payments, auto-debit
+//! mandates, bill corrections, and expense claims reimbursed through payslips.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -65,7 +65,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),
     );
-    // Port dompet (F3.02) harus terdaftar seperti saat startup server.
+    // The wallet port (F3.02) must be registered as at server startup.
     mod_wallet::register_ports();
     Some((state, pool))
 }
@@ -196,7 +196,7 @@ async fn pembayaran_paralel_melunasi_tanpa_selisih() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// Key idempotensi yang sama tidak menagih dua kali.
+/// The same idempotency key does not charge twice.
 #[tokio::test]
 async fn pembayaran_ulang_dengan_key_sama_tidak_menggandakan() {
     let Some((_state, pool)) = setup().await else {
@@ -285,8 +285,8 @@ async fn insert_person(pool: &PgPool) -> Uuid {
     id
 }
 
-/// Tanpa mandat auto-debit ditolak; dengan mandat debit + pencatatan
-/// pembayaran terjadi dalam satu transaksi.
+/// Rejected without an auto-debit mandate; with a mandate the debit + payment
+/// recording happen in one transaction.
 #[tokio::test]
 async fn auto_debit_wajib_mandat_dan_atomik() {
     let Some((state, pool)) = setup().await else {
@@ -395,8 +395,8 @@ async fn auto_debit_wajib_mandat_dan_atomik() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// Credit note yang disetujui mengurangi pembayaran dan mengembalikan
-/// dana ke dompet lewat transaksi REVERSAL.
+/// An approved credit note reduces the payment and returns the
+/// money to the wallet through a REVERSAL transaction.
 #[tokio::test]
 async fn credit_note_mengembalikan_dana_dan_mencatat_reversal() {
     let Some((state, pool)) = setup().await else {
@@ -497,7 +497,7 @@ async fn credit_note_mengembalikan_dana_dan_mencatat_reversal() {
     cleanup_scope(&pool, scope).await;
 }
 
-/// Klaim yang masuk slip ditandai dan tidak dapat dibayar manual lagi.
+/// Claims included in a payslip are marked and can no longer be paid manually.
 #[tokio::test]
 async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
     let Some((state, pool)) = setup().await else {

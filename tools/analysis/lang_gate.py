@@ -23,8 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ALLOW_FILE = Path(__file__).with_name("lang_gate_allow.json")
 
-# Kata Indonesia yang tidak boleh muncul di URL atau kode galat. Daftar ini sengaja memuat kosakata
-# domain pendidikan dan administrasi; tambahkan kata baru di sini bila muncul di rute/kode.
+# Indonesian words that must not appear in URLs or error codes. This list intentionally holds
+# education and administration domain vocabulary; add new words here when they show up in routes/codes.
 ID_WORDS = {
     "yayasan", "lembaga", "pegawai", "siswa", "murid", "guru", "wali", "akademik", "keuangan", "kursus",
     "absensi", "nilai", "ujian", "tagihan", "pembayaran", "bayar", "jadwal", "kelas", "pengguna", "peran",
@@ -39,8 +39,8 @@ ID_WORDS = {
     "rencana", "kegiatan", "ekstrakurikuler", "prestasi", "rujukan", "kehadiran", "lulus", "ijazah",
 }
 
-# Istilah baku yang dipertahankan (tidak diterjemahkan) dengan alasan tertulis di lang_gate_allow.json.
-# Tidak ada di sini kecuali tercantum di berkas pengecualian.
+# Standard terms that are kept (not translated) with reasons written in lang_gate_allow.json.
+# Nothing here unless it is listed in the exception file.
 
 
 def load_allow() -> dict[str, str]:

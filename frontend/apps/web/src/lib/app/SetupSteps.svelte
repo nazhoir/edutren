@@ -1,8 +1,8 @@
 <script lang="ts">
 import { SETUP_STEPS, setupStepState } from "./setup";
 
-// Indikator langkah wizard penyiapan awal (Fase 5): dipakai di /setup,
-// /onboarding, /apps?setup=1, /domain?setup=1, dan /onboarding/complete.
+// Initial setup wizard step indicator (Phase 5): used in /setup,
+// /onboarding, /apps?setup=1, /domain?setup=1, and /onboarding/complete.
 const {
 	current,
 	skipHref = null,

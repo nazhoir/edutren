@@ -1,15 +1,15 @@
-//! F1.06 / NFR-SEC-04: penyimpanan berkas privat.
+//! F1.06 / NFR-SEC-04: private file storage.
 //!
-//! Berkas data pribadi (KTP, KK, ijazah, SK, nota pengeluaran, lampiran pelamar)
-//! disimpan di `EDUTREN_PRIVATE_STORAGE_DIR`, terpisah dari aset publik website/blog
-//! dan dari basis data. Tabel `core_private_files` (RLS, migrasi 097) hanya memuat
-//! metadata. Unduhan memakai tautan bertanda tangan HMAC-SHA256 yang berlaku paling
-//! lama [`LINK_TTL_SECS`] detik; penerbitan tautan memeriksa izin per tujuan berkas dan
-//! dicatat di audit (`PRIVATE_FILE_LINK_ISSUED`).
+//! Personal data files (KTP, KK, diplomas, appointment letters, expense receipts, applicant attachments)
+//! are stored in `EDUTREN_PRIVATE_STORAGE_DIR`, separate from public website/blog assets
+//! and from the database. The `core_private_files` table (RLS, migration 097) only holds
+//! metadata. Downloads use HMAC-SHA256 signed links valid for at most
+//! [`LINK_TTL_SECS`] seconds; issuing a link checks the permission for the file's purpose and
+//! is recorded in the audit log (`PRIVATE_FILE_LINK_ISSUED`).
 //!
-//! - `POST /api/v1/files` — unggah (base64), izin tulis sesuai tujuan.
-//! - `POST /api/v1/files/{id}/link` — terbitkan tautan unduh sementara.
-//! - `GET  /api/v1/files/download/{token}` — unduh; tanpa sesi, token yang membuktikan izin.
+//! - `POST /api/v1/files` — upload (base64), write permission per purpose.
+//! - `POST /api/v1/files/{id}/link` — issue a temporary download link.
+//! - `GET  /api/v1/files/download/{token}` — download; no session, the token proves permission.
 
 use axum::{
     Json, Router,
@@ -52,7 +52,7 @@ fn content_matches_mime(mime: &str, bytes: &[u8]) -> bool {
     }
 }
 
-/// Tujuan berkas menentukan izin unggah dan izin membuat tautan unduh.
+/// The file purpose decides the upload permission and the download link permission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilePurpose {
     PersonDocument,
@@ -81,7 +81,7 @@ impl FilePurpose {
         }
     }
 
-    /// Izin mengunggah.
+    /// Upload permission.
     pub fn write_permissions(self) -> &'static [Permission] {
         match self {
             Self::PersonDocument => &[
@@ -92,7 +92,7 @@ impl FilePurpose {
             Self::EmployeeDocument | Self::ApplicantAttachment => {
                 &[Permission::Manage, Permission::HrWrite]
             }
-            // Pegawai mengunggah nota klaimnya sendiri lewat layanan mandiri.
+            // Employees upload their own claim receipts through self-service.
             Self::ExpenseReceipt => &[
                 Permission::Manage,
                 Permission::FinanceWrite,
@@ -101,7 +101,7 @@ impl FilePurpose {
         }
     }
 
-    /// Izin membuat tautan unduh (akses penuh berkas).
+    /// Permission to create a download link (full file access).
     pub fn read_permissions(self) -> &'static [Permission] {
         match self {
             Self::PersonDocument => &[
@@ -110,7 +110,7 @@ impl FilePurpose {
                 Permission::AcademicRead,
                 Permission::Approve,
             ],
-            // SK sebelumnya sudah dapat diunduh pemegang `HR_READ`.
+            // Appointment letters could already be downloaded by `HR_READ` holders.
             Self::EmployeeDocument => {
                 &[Permission::Manage, Permission::HrRead, Permission::HrWrite]
             }
@@ -139,7 +139,7 @@ pub struct UploadRequest {
     pub purpose: String,
     pub file_name: String,
     pub mime_type: String,
-    /// Isi berkas dalam base64 standar (boleh berawalan `data:<mime>;base64,`).
+    /// File content in standard base64 (may start with `data:<mime>;base64,`).
     pub content_base64: String,
 }
 
@@ -160,7 +160,7 @@ pub struct FileLinkDto {
     pub expires_at: chrono::DateTime<Utc>,
 }
 
-/// Rujukan berkas privat di kolom `*_file_key`: `file:<uuid>`.
+/// Private file reference in `*_file_key` columns: `file:<uuid>`.
 pub fn file_ref(id: Uuid) -> String {
     format!("file:{id}")
 }
@@ -172,13 +172,13 @@ pub fn parse_file_ref(value: &str) -> Option<Uuid> {
         .and_then(|id| Uuid::parse_str(id).ok())
 }
 
-/// Validasi kolom kunci berkas di modul (mis. `receipt_key`, `diploma_key`).
+/// Validates file key columns in modules (e.g. `receipt_key`, `diploma_key`).
 ///
-/// - `file:<uuid>` wajib menunjuk berkas privat pada ruang kerja ini dengan tujuan yang
-///   sesuai (`PRIVATE_FILE_NOT_FOUND`).
-/// - Isi berkas mentah (`data:...`) ditolak (`PRIVATE_FILE_REQUIRED`): dokumen pribadi
-///   tidak boleh tersimpan di basis data.
-/// - Kunci teks lama (nama/nomor nota) tetap diterima karena tidak memuat isi berkas.
+/// - `file:<uuid>` must point to a private file in this workspace with the matching
+///   purpose (`PRIVATE_FILE_NOT_FOUND`).
+/// - Raw file content (`data:...`) is rejected (`PRIVATE_FILE_REQUIRED`): personal documents
+///   must not be stored in the database.
+/// - Old text keys (receipt names/numbers) are still accepted because they hold no file content.
 pub async fn ensure_private_ref(
     pool: &sqlx::PgPool,
     scope_type: &str,
@@ -229,8 +229,8 @@ fn sanitize_file_name(name: &str) -> String {
     }
 }
 
-/// Tanda tangan tautan: kunci diturunkan dari `JWT_ACCESS_SECRET` dengan label tujuan
-/// sehingga token akses tidak pernah sah sebagai tautan berkas dan sebaliknya.
+/// Link signature: the key is derived from `JWT_ACCESS_SECRET` with a purpose label
+/// so an access token is never valid as a file link and vice versa.
 fn link_key(secret: &str) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"edutren-private-file-link:v1:");
@@ -296,8 +296,8 @@ pub fn verify_link(secret: &str, token: &str, now_unix: i64) -> LinkCheck {
     if !constant_time_eq(&sig, &expected) {
         return LinkCheck::Invalid;
     }
-    // Token dengan umur lebih dari batas (mis. ditandatangani kunci lama dengan TTL
-    // berbeda) tetap ditolak walau tanda tangannya sah.
+    // A token older than the limit (e.g. signed by an old key with a different
+    // TTL) is still rejected even if its signature is valid.
     if expires <= now_unix || expires > now_unix + LINK_TTL_SECS {
         return LinkCheck::Expired;
     }
@@ -332,10 +332,10 @@ async fn upload(
     Ok(Json(ApiResponse::new(saved)))
 }
 
-/// Simpan isi berkas (base64, boleh berawalan `data:<mime>;base64,`) sebagai berkas
-/// privat pada ruang kerja aktif, catat metadata dan audit `PRIVATE_FILE_UPLOADED`.
-/// Pemanggil sudah memeriksa izin; dipakai juga modul yang menerima data URL lama
-/// (mis. SK pegawai) agar isinya tidak lagi tersimpan di basis data.
+/// Store file content (base64, may start with `data:<mime>;base64,`) as a private
+/// file in the active workspace, record metadata and the `PRIVATE_FILE_UPLOADED` audit.
+/// The caller has already checked permission; also used by modules that receive old data URLs
+/// (e.g. employee appointment letters) so their content is no longer stored in the database.
 pub async fn store_private(
     state: &AppState,
     auth: &AuthContext,
@@ -375,7 +375,7 @@ pub async fn store_private(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let sha256 = hex::encode(Sha256::digest(&bytes));
-    // Kunci penyimpanan tidak memuat nama asli berkas (bisa berisi data pribadi).
+    // The storage key does not hold the original file name (it may contain personal data).
     let storage_key = format!("{}/{}", scope_id.simple(), id.simple());
     let path = storage_path(state, &storage_key);
     if let Some(dir) = path.parent() {
@@ -384,7 +384,7 @@ pub async fn store_private(
                 "Direktori berkas privat tidak dapat dibuat: {error}"
             ))
         })?;
-        // Hanya pengguna layanan yang boleh membaca berkas privat (Linux, 0700).
+        // Only the service user may read private files (Linux, 0700).
         use std::os::unix::fs::PermissionsExt;
         for restricted in [state.config.private_storage_dir.as_path(), dir] {
             let _ = tokio::fs::set_permissions(restricted, std::fs::Permissions::from_mode(0o700))
@@ -456,8 +456,8 @@ async fn issue_link(
     )))
 }
 
-/// Terbitkan tautan unduh ≤ 10 menit untuk berkas pada ruang kerja aktif setelah
-/// memeriksa izin baca tujuan berkas; dicatat `PRIVATE_FILE_LINK_ISSUED`.
+/// Issue a download link of ≤ 10 minutes for a file in the active workspace after
+/// checking the read permission of the file's purpose; recorded as `PRIVATE_FILE_LINK_ISSUED`.
 pub async fn issue_link_for(
     state: &AppState,
     auth: &AuthContext,
@@ -537,7 +537,7 @@ async fn download(
             ));
         }
     };
-    // Token sudah membuktikan izin pemohon; metadata dibaca lintas tenant.
+    // The token already proves the requester's permission; metadata is read across tenants.
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT storage_key, file_name, mime_type FROM core_private_files WHERE id = $1",
@@ -614,10 +614,10 @@ mod tests {
             verify_link(SECRET, &token, now + LINK_TTL_SECS + 1),
             LinkCheck::Expired
         );
-        // Masa berlaku melebihi 10 menit ditolak walau bertanda tangan sah.
+        // A lifetime over 10 minutes is rejected even with a valid signature.
         let long = sign_link(SECRET, file, user, now + LINK_TTL_SECS + 60);
         assert_eq!(verify_link(SECRET, &long, now), LinkCheck::Expired);
-        // Kunci lain atau berkas lain: tidak sah.
+        // A different key or a different file: invalid.
         assert_eq!(
             verify_link("kunci-lain-yang-juga-panjang-0123456789", &token, now),
             LinkCheck::Invalid

@@ -1,5 +1,5 @@
-// Uji batas menu per domain: Host tanpa batas menampilkan semua modul aktif,
-// sedangkan domain modul/grup hanya menampilkan anggotanya.
+// Tests the per-domain menu limit: a Host without a limit shows all active modules,
+// while a module/group domain only shows its members.
 import { describe, expect, test } from "bun:test";
 
 import { hostsModule } from "./hostScope";

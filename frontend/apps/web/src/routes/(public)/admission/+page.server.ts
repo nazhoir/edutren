@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 
-// Pendaftaran mandiri hanya dibuka di domain lembaga yang mengaktifkan modul
-// `students` (sama dengan syarat `POST /auth/ppdb-register`).
+// Self-registration only opens on institution domains that have the `students`
+// module enabled (the same requirement as `POST /auth/ppdb-register`).
 export async function load({ parent }) {
 	const { site } = await parent();
 	if (!site.admission_institution_id) {

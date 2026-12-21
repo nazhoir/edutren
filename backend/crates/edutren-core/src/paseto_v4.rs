@@ -1,10 +1,10 @@
-//! Verifikasi PASETO `v4.public` (PASERK `k4.public`) untuk token lisensi console.
+//! PASETO `v4.public` (PASERK `k4.public`) verification for console license tokens.
 //!
-//! Console (`edutren-console`) menerbitkan token `v4.public.<body>[.<footer>]`.
-//! Tanda tangan Ed25519 dihitung atas Pre-Authentication Encoding (PAE) dari
-//! `["v4.public.", payload, footer, implicit_assertion]`, sesuai spesifikasi PASETO.
-//! Modul ini hanya memverifikasi tanda tangan dan bentuk token; pemetaan klaim dan
-//! kebijakan (kedaluwarsa, penerbit, status) dilakukan pemanggil.
+//! The console (`edutren-console`) issues `v4.public.<body>[.<footer>]` tokens.
+//! The Ed25519 signature is computed over the Pre-Authentication Encoding (PAE) of
+//! `["v4.public.", payload, footer, implicit_assertion]`, per the PASETO specification.
+//! This module only verifies the signature and token shape; claim mapping and
+//! policies (expiry, issuer, status) are done by the caller.
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::signature::{ED25519, UnparsedPublicKey};
@@ -14,20 +14,20 @@ const SIGNATURE_LEN: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasetoError {
-    /// Bentuk token tidak sesuai `v4.public.<body>[.<footer>]` atau base64 rusak.
+    /// The token shape does not match `v4.public.<body>[.<footer>]` or the base64 is broken.
     Malformed,
-    /// Tanda tangan tidak cocok dengan kunci publik dan implicit assertion.
+    /// The signature does not match the public key and implicit assertion.
     InvalidSignature,
 }
 
-/// Isi token yang sudah terverifikasi tanda tangannya.
+/// Token content whose signature has been verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verified {
     pub payload: Vec<u8>,
     pub footer: Vec<u8>,
 }
 
-/// Verifikasi `token` dengan kunci publik Ed25519 mentah (32 byte) dan implicit assertion.
+/// Verify `token` with a raw Ed25519 public key (32 bytes) and an implicit assertion.
 pub fn verify_v4_public(
     token: &str,
     public_key: &[u8],
@@ -51,7 +51,7 @@ pub fn verify_v4_public(
 
     let footer = match footer_b64 {
         None => Vec::new(),
-        // Footer yang ada tetapi kosong tidak sah menurut spesifikasi.
+        // A footer that is present but empty is invalid per the specification.
         Some("") => return Err(PasetoError::Malformed),
         Some(raw) => URL_SAFE_NO_PAD
             .decode(raw)
@@ -69,7 +69,7 @@ pub fn verify_v4_public(
     })
 }
 
-/// Pre-Authentication Encoding: jumlah potongan dan panjang tiap potongan dalam LE64.
+/// Pre-Authentication Encoding: the number of pieces and each piece's length in LE64.
 fn pae(pieces: &[&[u8]]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&le64(pieces.len() as u64));
@@ -94,7 +94,7 @@ mod tests {
     const IMPLICIT: &[u8] = b"edutren-license-v1";
 
     fn keypair() -> Ed25519KeyPair {
-        // Seed uji tetap; hanya untuk tes, bukan kunci produksi.
+        // Fixed test seed; only for tests, not a production key.
         let seed = [7u8; 32];
         Ed25519KeyPair::from_seed_unchecked(&seed).unwrap()
     }
@@ -137,7 +137,7 @@ mod tests {
     fn tanda_tangan_salah_ditolak() {
         let token = sign_token(b"{\"ver\":1}", None, IMPLICIT);
         let mut bytes = token.into_bytes();
-        // Ubah satu karakter di dalam body (sebelum footer).
+        // Change one character inside the body (before the footer).
         let index = super::HEADER.len() + 5;
         bytes[index] = if bytes[index] == b'A' { b'B' } else { b'A' };
         let tampered = String::from_utf8(bytes).unwrap();
@@ -195,8 +195,8 @@ mod tests {
         );
     }
 
-    /// Uji dengan token console sungguhan: hanya jalan bila `EDUTREN_PASETO_SAMPLE_TOKEN`
-    /// dan `EDUTREN_PASETO_SAMPLE_PUBLIC_KEY` diisi (base64url 32 byte). Tidak menyimpan token.
+    /// Test with a real console token: only runs when `EDUTREN_PASETO_SAMPLE_TOKEN`
+    /// and `EDUTREN_PASETO_SAMPLE_PUBLIC_KEY` are set (base64url, 32 bytes). Does not store the token.
     #[test]
     #[ignore]
     fn token_console_sungguhan_terverifikasi() {

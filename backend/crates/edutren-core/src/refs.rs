@@ -1,9 +1,9 @@
-//! Daftar rujukan ringan untuk pemilih relasi (EntityPicker).
+//! Lightweight reference lists for relation pickers (EntityPicker).
 //!
-//! Picker hanya butuh `id` + label singkat, tidak NIK, uang, atau rahasia. Endpoint ini
-//! dipakai supaya peran yang tidak memegang izin baca domain (mis. guru memilih siswa,
-//! bendahara memilih pegawai) tetap dapat memilih relasi tanpa membuka daftar penuh
-//! yang memuat kolom sensibel. Daftar penuh tetap dijaga `*Read` masing-masing modul.
+//! A picker only needs `id` + a short label, not NIK, money, or secrets. This endpoint
+//! exists so roles without a domain read permission (e.g. teachers picking students,
+//! treasurers picking employees) can still pick relations without opening the full list
+//! that holds sensitive columns. Full lists are still guarded by each module's `*Read`.
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_shared::{ApiResponse, AppError};
 use serde::Serialize;
@@ -19,12 +19,12 @@ pub struct ReferenceRow {
     pub hint: Option<String>,
 }
 
-/// Tabel rujukan yang boleh dibaca semua peran staf.
+/// Reference tables readable by all staff roles.
 ///
-/// (`nama publik`, `tabel`, `ekspresi label`, `ekspresi petunjuk`). Tabel ber-scope
-/// disaring `scope_type`/`scope_id` dari token; tabel global (`core_persons`,
-/// `core_institutions`) disaring ke lembaga pemanggil. Yang keluar hanya id, label,
-/// dan petunjuk — NIK, uang, dan rahasia tidak pernah ikut.
+/// (`public name`, `table`, `label expression`, `hint expression`). Scoped tables
+/// are filtered by `scope_type`/`scope_id` from the token; global tables (`core_persons`,
+/// `core_institutions`) are filtered to the caller's institution. Only id, label,
+/// and hint come out — NIK, money, and secrets are never included.
 const REFERENCES: &[(&str, &str, &str, &str)] = &[
     ("students", "m_students.mod_students", "full_name", "nis"),
     ("employees", "m_employees.mod_employees", "full_name", "nik"),
@@ -59,7 +59,7 @@ const REFERENCES: &[(&str, &str, &str, &str)] = &[
     ("institutions", "core_institutions", "name", "code"),
 ];
 
-/// Tabel global tanpa `scope_type`/`scope_id`; disaring lewat pemilik lembaga.
+/// Global tables without `scope_type`/`scope_id`; filtered through the owning institution.
 const GLOBAL_TABLES: &[&str] = &["core_institutions"];
 
 fn reference_table(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
@@ -75,7 +75,7 @@ pub fn router() -> Router<AppState> {
         .route("/{name}/{id}", get(get_reference))
 }
 
-/// `GET /api/v1/refs/{nama}?q=&limit=`: id + label pada ruang kerja pemanggil.
+/// `GET /api/v1/refs/{name}?q=&limit=`: id + label in the caller's workspace.
 pub async fn list_references(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -117,7 +117,7 @@ pub async fn list_references(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// `GET /api/v1/refs/{nama}/{id}`: satu label, mis. untuk menampilkan nilai terpilih.
+/// `GET /api/v1/refs/{name}/{id}`: one label, e.g. to show a selected value.
 pub async fn get_reference(
     State(state): State<AppState>,
     auth: AuthContext,

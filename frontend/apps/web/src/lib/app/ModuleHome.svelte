@@ -1,5 +1,5 @@
 <script lang="ts">
-// Beranda modul: ringkasan modul + kartu setiap layar, dikelompokkan sesuai submenu.
+// Module home: a module summary + a card for every screen, grouped by submenu.
 
 import { session } from "#lib";
 import type { ViewConfig } from "../shared/modules/index";
@@ -17,8 +17,8 @@ const mod = $derived(moduleByCode(code));
 const category = $derived(session.activeContext?.institution_category ?? null);
 const scopeType = $derived(session.activeContext?.scope_type ?? null);
 /**
- * Layar disembunyikan bila tabelnya milik modul lain yang belum dipasang: menu
- * tidak boleh menawarkan halaman yang API-nya pasti menjawab 403.
+ * A screen is hidden when its table belongs to another module that is not installed: the menu
+ * must not offer a page whose API will certainly answer 403.
  */
 const ownedByActiveModule = (view: ViewConfig): boolean => {
 	const owner = tableModule(view.table);
@@ -33,8 +33,8 @@ const views = $derived(
 	),
 );
 /**
- * Layar punya endpoint daftar nyata? Rute langsung modul atau jalur generik
- * `/api/v1/rows` sama-sama sah; keduanya dideteksi dari peta rute backend.
+ * Does the screen have a real list endpoint? The module's direct route or the generic
+ * `/api/v1/rows` path are both valid; both are detected from the backend route map.
  */
 function available(view: ViewConfig): boolean {
 	const base = readEndpointForTable(view.table, view.module ?? code);
@@ -55,7 +55,7 @@ const groups = $derived.by(() => {
 </svelte:head>
 
 {#if !mod}
-	<!-- Modul tanpa konfigurasi layar lokal (paket): menu dan halaman dari manifest. -->
+	<!-- Module without local screen configuration (package): menu and pages from the manifest. -->
 	<ServerModuleView {code} />
 {:else}
 	<PageHeader

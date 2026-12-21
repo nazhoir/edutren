@@ -1,10 +1,10 @@
-//! OpenAPI gabungan inti + modul yang terpasang.
+//! Merged OpenAPI of the core + installed modules.
 //!
-//! Modul tidak memakai anotasi `utoipa`, jadi kontraknya dibangkitkan dari kode
-//! oleh `tools/analysis/gen_module_openapi.py` (per operasi: path, metode,
-//! `x-edutren-module`, `x-edutren-permission`) dan dibekukan di
-//! `module_openapi_paths.json`. Gateway hanya menyajikan modul yang diminta,
-//! bukan seluruh katalog.
+//! Modules do not use `utoipa` annotations, so their contract is generated from code
+//! by `tools/analysis/gen_module_openapi.py` (per operation: path, method,
+//! `x-edutren-module`, `x-edutren-permission`) and frozen in
+//! `module_openapi_paths.json`. The gateway only serves the requested modules,
+//! not the whole catalog.
 
 use std::collections::BTreeSet;
 
@@ -16,10 +16,10 @@ use crate::CoreApiDoc;
 
 const MODULE_PATHS: &str = include_str!("module_openapi_paths.json");
 
-/// Dokumen OpenAPI `/api/docs/openapi.json`: path inti + modul `installed`.
+/// OpenAPI document `/api/docs/openapi.json`: core paths + `installed` modules.
 ///
-/// `installed` adalah modul yang dilayani proses ini. Modul yang tidak
-/// terpasang tidak menyumbang path maupun tag.
+/// `installed` are the modules served by this process. Modules that are not
+/// installed contribute neither paths nor tags.
 pub fn merged(installed: &[ModuleCode]) -> Value {
     let mut document = serde_json::to_value(CoreApiDoc::openapi())
         .expect("OpenAPI inti harus dapat diserialisasi");
@@ -45,7 +45,7 @@ pub fn merged(installed: &[ModuleCode]) -> Value {
             }
             if let Some(module_paths) = module.get("paths").and_then(Value::as_object) {
                 for (path, item) in module_paths {
-                    // Path inti menang bila bertabrakan (mis. rute publik inti).
+                    // Core paths win on collisions (e.g. core public routes).
                     paths.entry(path.clone()).or_insert_with(|| item.clone());
                 }
             }
@@ -59,7 +59,7 @@ pub fn merged(installed: &[ModuleCode]) -> Value {
     document
 }
 
-/// Kunci izin manifest yang dipakai satu operasi, untuk uji silang.
+/// Manifest permission key used by one operation, for cross-checking.
 pub fn permission_of(operation: &Map<String, Value>) -> Option<&str> {
     operation.get("x-edutren-permission")?.as_str()
 }
@@ -101,7 +101,7 @@ mod tests {
                     assert!(ALL_MODULES.iter().any(|code| code.as_str() == module));
                     let permission = permission_of(operation.as_object().unwrap());
                     if path.starts_with("/api/v1/public/") {
-                        // Permukaan publik bertanda tangan/terbit, bukan izin staf.
+                        // Signed/published public surface, not a staff permission.
                         assert!(permission.is_none(), "rute publik {path} memakai izin");
                         continue;
                     }

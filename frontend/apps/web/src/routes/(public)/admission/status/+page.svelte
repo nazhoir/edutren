@@ -1,7 +1,7 @@
 <script lang="ts">
-// Beranda pendaftar PPDB (`homeFor` peran PPDB_APPLICANT). Belum ada endpoint
-// status berkas untuk pendaftar, jadi halaman ini menampilkan akun dan
-// tahap tunggu verifikasi panitia.
+// PPDB applicant home (`homeFor` the PPDB_APPLICANT role). There is no file status
+// endpoint for applicants yet, so this page shows the account and the
+// stage of waiting for committee verification.
 
 import { session } from "#lib";
 import { goto } from "$app/navigation";

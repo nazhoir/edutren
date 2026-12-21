@@ -1,6 +1,6 @@
-//! Tagihan milik yayasan B tidak dapat dibayar atau ditagihkan dari token yayasan A
-//! (`POST /api/v1/invoicing/parent-invoices/{id}/pay` dan `.../{id}/gateway-charge`).
-//! Scope berasal dari token (F1.02). Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! Bills owned by foundation B cannot be paid or charged from foundation A's token
+//! (`POST /api/v1/invoicing/parent-invoices/{id}/pay` and `.../{id}/gateway-charge`).
+//! The scope comes from the token (F1.02). Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;
@@ -116,8 +116,8 @@ struct Fixture {
     invoice_b: Uuid,
 }
 
-/// Yayasan A (dengan modul invoicing aktif) dan tagihan milik yayasan B.
-/// `gateway` menambahkan modul penyedia pembayaran untuk yayasan A.
+/// Foundation A (with the invoicing module active) and a bill owned by foundation B.
+/// `gateway` adds the payment provider module for foundation A.
 async fn seed(pool: &PgPool, gateway: bool) -> Fixture {
     let foundation_a = Uuid::now_v7();
     let foundation_b = Uuid::now_v7();
@@ -139,7 +139,7 @@ async fn seed(pool: &PgPool, gateway: bool) -> Fixture {
         let mut modules = vec!["invoicing"];
         if gateway {
             modules.push("payments_gateway");
-            // Rute gateway-charge milik facet `payments` (edutren-shared/src/facets.rs).
+            // The gateway-charge route belongs to the `payments` facet (edutren-shared/src/facets.rs).
             modules.push("payments");
         }
         for module in modules {

@@ -1,6 +1,6 @@
-//! K-51: daftar putih `/api/v1/settings` (tolak kunci tak dikenal, validasi nilai,
-//! hapus mengembalikan bawaan) dan `GET /api/v1/system/status` publik.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! K-51: the `/api/v1/settings` allowlist (rejects unknown keys, validates values,
+//! deleting restores the default) and the public `GET /api/v1/system/status`.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;
@@ -172,7 +172,7 @@ async fn settings_rejects_unknown_keys_and_invalid_values() {
         );
     }
 
-    // Nilai salah jenis/di luar batas ditolak dengan kode galat tetap.
+    // Values of the wrong type/out of bounds are rejected with fixed error codes.
     let (status, body) = call(
         &router,
         Method::PUT,
@@ -216,7 +216,7 @@ async fn settings_whitelist_round_trip_and_status() {
     let router = app(&state);
     let token = token(&state, user, scope);
 
-    // Simpan nilai sah untuk ketiga kunci.
+    // Save valid values for all three keys.
     let (status, body) = call(
         &router,
         Method::PUT,
@@ -262,7 +262,7 @@ async fn settings_whitelist_round_trip_and_status() {
             .all(|k| !["identitas", "penomoran", "mobile", "pembayaran", "keamanan"].contains(k))
     );
 
-    // Status publik: tanpa token pun mengembalikan spanduk, tanpa membocorkan kunci lain.
+    // Public status: even without a token it returns the banner, without leaking other keys.
     let (status, body) = call(&router, Method::GET, "/api/v1/system/status", None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
@@ -274,7 +274,7 @@ async fn settings_whitelist_round_trip_and_status() {
         "{body}"
     );
 
-    // Hapus kunci mengembalikan status ke bawaan (tidak ada spanduk).
+    // Deleting the key returns the status to the default (no banner).
     let (status, body) = call(
         &router,
         Method::DELETE,
@@ -292,7 +292,7 @@ async fn settings_whitelist_round_trip_and_status() {
         "{body}"
     );
 
-    // Bersih-bersih baris uji.
+    // Clean up the test rows.
     tenant::scope(bypass(), async {
         sqlx::query("DELETE FROM core_settings WHERE scope_id = $1")
             .bind(scope)

@@ -1,6 +1,6 @@
-// Aturan alur penyiapan awal (Fase 5 audit navigasi): langkah wizard, format
-// token lisensi, dan pesan galat lisensi yang spesifik. Murni agar dapat diuji
-// `bun test` tanpa merender komponen.
+// Initial setup flow rules (navigation audit Phase 5): wizard steps, license
+// token format, and specific license error messages. Pure so it can be tested with
+// `bun test` without rendering components.
 
 export const SETUP_STEPS = [
 	"Admin instans",
@@ -12,7 +12,7 @@ export const SETUP_STEPS = [
 
 export type SetupStepState = "done" | "current" | "upcoming";
 
-/** Keadaan satu langkah (1-based) terhadap langkah aktif. */
+/** State of one step (1-based) relative to the active step. */
 export function setupStepState(step: number, current: number): SetupStepState {
 	if (step < current) return "done";
 	if (step === current) return "current";
@@ -20,14 +20,14 @@ export function setupStepState(step: number, current: number): SetupStepState {
 }
 
 /**
- * Periksa bentuk token lisensi sebelum dikirim.
+ * Check the license token's shape before sending.
  *
- * `signed` berasal dari `license_signed` (`/workspace-options`): bila server
- * memverifikasi tanda tangan, token wajib berbentuk `EDT1.<payload>.<sig>`.
- * Tanpa kunci publik (mode lama/dev) cukup panjang minimal 8 karakter.
+ * `signed` comes from `license_signed` (`/workspace-options`): when the server
+ * verifies signatures, the token must look like `EDT1.<payload>.<sig>`.
+ * Without a public key (legacy/dev mode) a length of at least 8 characters is enough.
  *
- * Token dari dashboard Edutren (api.edutren.com) berbentuk PASETO
- * `v4.public.<body>[.<footer>]` dan juga diterima.
+ * Tokens from the Edutren dashboard (api.edutren.com) are PASETO
+ * `v4.public.<body>[.<footer>]` and are accepted too.
  */
 /** Awalan token lisensi dari dashboard Edutren (PASETO v4.public). */
 export const CONSOLE_TOKEN_PREFIX = "v4.public.";
@@ -112,7 +112,7 @@ const LICENSE_ERROR_TEXT: Record<string, string> = {
 		"Jenis organisasi pada token lisensi tidak dikenal. Salin ulang token dari dashboard Edutren.",
 };
 
-/** Pesan galat lisensi yang ramah pengguna; kode lain memakai pesan server. */
+/** User-friendly license error messages; other codes use the server message. */
 export function licenseErrorText(
 	code: string | null | undefined,
 	fallback: string,

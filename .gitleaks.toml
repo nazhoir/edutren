@@ -1,5 +1,5 @@
-# Pemindaian rahasia memakai aturan bawaan gitleaks; contoh/placeholder di
-# dokumentasi dan .env.example dikecualikan agar tidak menjadi positif palsu.
+# Secret scanning uses gitleaks' default rules; examples/placeholders in
+# documentation and .env.example are excluded so they are not false positives.
 [extend]
 useDefault = true
 

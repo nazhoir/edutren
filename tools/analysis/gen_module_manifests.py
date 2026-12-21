@@ -12,7 +12,7 @@ tabel di bawah karena tidak ada di kode.
 
 Pemakaian:
     python tools/analysis/gen_module_manifests.py            # tulis manifest
-    python tools/analysis/gen_module_manifests.py --check    # gagal bila basi
+    python tools/analysis/gen_module_manifests.py --check    # fails when stale
 """
 from __future__ import annotations
 
@@ -31,10 +31,10 @@ import module_facts  # noqa: E402
 VERSION = "0.1.0"
 MIN_CORE = ">=0.1.0"
 
-#: (requires, recommends) — hanya `recommends` yang dipakai; `requires` diabaikan
-#: dan diambil dari kode. Sumber `recommends`: dokumen 09 bagian 9 (usulan, belum
-#: disetujui). Nama modul platform yang belum ada (`notifications`, `ai`,
-#: `scheduler`) sengaja dibuang.
+#: (requires, recommends) — only `recommends` is used; `requires` is ignored
+#: and taken from the code. Source of `recommends`: document 09 part 9 (proposal, not yet
+#: approved). Platform module names that do not exist yet (`notifications`, `ai`,
+#: `scheduler`) are intentionally dropped.
 TARGET_DEPS: dict[str, tuple[list[str], list[str]]] = {
     "invoicing": (["students"], ["wallet", "accounting"]),
     "accounting": ([], ["invoicing", "expenses", "payroll", "pos"]),
@@ -62,7 +62,7 @@ TARGET_DEPS: dict[str, tuple[list[str], list[str]]] = {
     "academic": (["students", "employees"], []),
     "teaching_modules": (["academic"], ["elearning", "cbt"]),
     "counseling": (["students", "employees"], ["student_affairs", "discipline"]),
-    # Poin pelanggaran berdiri sendiri, terhubung ke BK lewat rujukan.
+    # Violation points stand alone, linked to BK through referrals.
     "discipline": (["students"], ["counseling"]),
     "student_affairs": (["students"], ["employees", "sign"]),
     "evote": (["students"], []),
@@ -89,8 +89,8 @@ CATEGORY = {
 
 CONNECTORS = {"pddikti_connector", "dapodik_emis", "whatsapp", "ai_assistant"}
 
-#: Dataset berbagi antar ruang kerja. Gateway inti
-#: (`edutren-core/src/sharing.rs`) hanya melayani id yang ada di sini.
+#: Datasets shared between workspaces. The core gateway
+#: (`edutren-core/src/sharing.rs`) only serves the ids listed here.
 SHARING = {
     "students": [
         {
@@ -126,12 +126,12 @@ SHARING = {
     ],
 }
 
-#: Prasyarat yang boleh dipenuhi pemasangan di yayasan induk (dokumen 09 §9).
+#: Prerequisites that may be met by installation in the parent foundation (document 09 §9).
 INHERITABLE = {("expenses", "approvals")}
 
-#: Rute API per modul (sama dengan `MODULE_ROUTES`/`MODULE_SERVICES` di
-#: `edutren-shared/src/module_routes.rs`; dijaga uji invarian di Rust).
-#: (prefix, layanan, modul pemilik/guard, idempotent).
+#: API routes per module (the same as `MODULE_ROUTES`/`MODULE_SERVICES` in
+#: `edutren-shared/src/module_routes.rs`; guarded by invariant tests in Rust).
+#: (prefix, service, owning/guard module, idempotent).
 GUARDED_ROUTES = [
     ("approvals", "mod-approvals", "approvals", False),
     ("sign", "mod-sign", "sign", False),
@@ -197,9 +197,9 @@ PUBLIC_ROUTES = [
 ]
 
 
-#: Modul faset (fitur induk yang dijadikan modul sendiri), dibaca dari
-#: `edutren-shared/src/facets.rs` lewat `module_facts`. Faset tidak punya prefix
-#: rute sendiri; rutenya dilayani layanan modul induk.
+#: Facet modules (parent features split into their own modules), read from
+#: `edutren-shared/src/facets.rs` through `module_facts`. Facets have no route prefix
+#: of their own; their routes are served by the parent module's service.
 FACETS: dict[str, dict] = {}
 
 
@@ -244,7 +244,7 @@ def routes_of(module: str) -> list[dict]:
         routes.append(entry)
     return routes
 
-#: Kapabilitas yang dibutuhkan modul domain; penyedia = modul platform.
+#: Capabilities needed by domain modules; provider = platform module.
 CAPABILITIES_REQUIRED = {
     "invoicing": [{"capability": "payments.gateway", "optional": True}],
     "payments": [{"capability": "payments.gateway", "optional": True}],
@@ -252,7 +252,7 @@ CAPABILITIES_REQUIRED = {
     "whatsapp": [{"capability": "notifications.send", "optional": True}],
 }
 
-#: Modul platform: kapabilitas yang disediakan, tanpa rute/tabel sendiri.
+#: Platform modules: the capabilities they provide, without routes/tables of their own.
 PLATFORM_MODULES = {
     "files": (
         "Files",
@@ -280,7 +280,7 @@ MERGED_MANIFESTS = (
     REPO / "backend" / "crates" / "edutren-core" / "src" / "module_manifests.json"
 )
 
-#: Izin kasar kode -> aksi manifest `<modul>.<aksi>`.
+#: Coarse code permission -> manifest action `<module>.<action>`.
 ACTION = {
     "Manage": ("manage", "Mengelola konfigurasi, pengguna, dan modul."),
     "Approve": ("approve", "Memutuskan permintaan persetujuan."),
@@ -406,9 +406,9 @@ CORE_REFS = {
     "core_files": "file",
 }
 
-#: Katalog event (outbox gateway). Skema berada di paket penerbit.
-#: - approvals: satu skema amplop untuk keputusan approval.
-#: - discipline: rujukan catatan Poin Pelanggaran ke BK.
+#: Event catalog (gateway outbox). Schemas live in the publisher package.
+#: - approvals: one envelope schema for approval decisions.
+#: - discipline: Violation Point record referral to BK.
 EVENT_SCHEMA = "contracts/approval-envelope.v1.schema.json"
 EVENTS_PUBLISHED = {
     "approvals": [
@@ -422,33 +422,33 @@ EVENT_SCHEMAS = {
     "discipline": "contracts/discipline-referral.v1.schema.json",
 }
 EVENTS_CONSUMED_BY = ("expenses", "employees", "time_off", "invoicing")
-#: Konsumen di luar approvals: modul -> penerbit yang event-nya dikonsumsi.
-#: BK tidak memprasyaratkan Poin Pelanggaran, jadi konsumsinya opsional.
+#: Consumers outside approvals: module -> publishers whose events are consumed.
+#: BK does not require Violation Points, so its consumption is optional.
 EVENTS_CONSUMED_FROM = {"counseling": ("discipline",)}
 
 
-#: Kategori lembaga (dokumen 08 §3.1; DINIYAH dari migrasi 000025).
+#: Institution categories (document 08 §3.1; DINIYAH from migration 000025).
 ALL_CATEGORIES = ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"]
 
-#: Modul yang hanya berlaku di perguruan tinggi (dokumen 08 §3.3).
+#: Modules that only apply to higher education (document 08 §3.3).
 HIGHER_ED_ONLY = {
     "journal",
     "lppm_activities",
     "pddikti_connector",
     "quality_assurance",
     "repository",
-    # 63 modul: perkuliahan dan kurikulum OBE.
+    # 63 modules: lectures and the OBE curriculum.
     "course_registration",
     "thesis",
     "lecturer_workload",
     "obe",
 }
 
-#: Aturan kecocokan tambahan per modul (dokumen 08 §3.3).
-#: K-51: modul operasional lembaga yang tidak boleh diaktifkan di ruang kerja
-#: yayasan (hanya `institution`). Modul data dasar/pengguna dan keuangan ringkas
+#: Extra fit rules per module (document 08 §3.3).
+#: K-51: institution operational modules that may not be enabled in a foundation
+#: workspace (only `institution`). Basic data/user and summary finance modules
 #: (`invoicing`, `accounting`, `approvals`, `federation`, `website`, `sign`,
-#: `letters`, `employees`, `students`, ...) tetap berlaku di kedua skala.
+#: `letters`, `employees`, `students`, ...) still apply at both scales.
 INSTITUTION_ONLY = {
     "attendance",
     "boarding",
@@ -466,7 +466,7 @@ INSTITUTION_ONLY = {
     "assets",
     "industry",
     "id_cards",
-    # 63 modul: layanan operasional satu lembaga.
+    # 63 modules: operational services of one institution.
     "alumni",
     "parent_shop",
     "guest_house",
@@ -477,22 +477,22 @@ INSTITUTION_ONLY = {
 }
 
 APPLIES_TO = {
-    # PT memakai RPS, bukan CP/ATP/RPP.
+    # Higher education uses RPS, not CP/ATP/RPP.
     "teaching_modules": {"categories": ["FORMAL", "PESANTREN", "NON_FORMAL"]},
     "student_affairs": {"categories": ["FORMAL", "HIGHER_ED"]},
     "evote": {"categories": ["FORMAL", "HIGHER_ED"]},
-    # Dapodik untuk sekolah, EMIS untuk madrasah dan pesantren.
+    # Dapodik for schools, EMIS for madrasahs and pesantren.
     "dapodik_emis": {"categories": ["FORMAL", "PESANTREN", "DINIYAH"]},
     # Rapor sekolah/madrasah/diniyah; perguruan tinggi memakai KHS.
     "report_cards": {"categories": ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL"]},
-    # Asrama dan PKL hanya relevan bila lembaga menandai kapabilitasnya.
+    # Dormitories and internships (PKL) are only relevant when the institution marks the capability.
     "boarding": {"requires_capabilities": ["boarding"]},
     "industry": {"requires_capabilities": ["vocational"]},
 }
 
-#: Modul inti yang ditandai `required` di katalog tiap kategori.
+#: Core modules marked `required` in each category's catalog.
 FIT_REQUIRED = {"students", "employees", "academic", "invoicing", "approvals"}
-#: Modul yang disarankan per kategori (label `recommended`).
+#: Recommended modules per category (the `recommended` label).
 FIT_RECOMMENDED = {
     "FORMAL": ["attendance", "library", "counseling"],
     "PESANTREN": ["boarding", "counseling", "attendance"],
@@ -505,7 +505,7 @@ FIT_RECOMMENDED = {
 def applies_of(module: str, default_scopes: list[str] | None = None) -> dict:
     """`applies_to` dari matriks dokumen 08 §3.3 + label `fit` per kategori."""
     if module in facets() and module not in APPLIES_TO and module not in HIGHER_ED_ONLY:
-        # Faset berlaku di tempat modul induknya berlaku.
+        # A facet applies where its parent module applies.
         host = FACETS[module]["host"]
         applies = applies_of(host, default_scopes)
         applies["fit"] = {
@@ -560,7 +560,7 @@ def contracts_of(module: str, requires: list[str]) -> dict:
             {
                 "name": name,
                 "from_module": source,
-                # Konsumen hanya wajib bila modul memang memprasyaratkan penerbit.
+                # A consumer is only required when the module really requires the publisher.
                 "optional": source not in requires,
             }
             for source in sources
@@ -609,8 +609,8 @@ def ui_of(module: str, facts: dict) -> dict | None:
     if not config:
         return None
     declared = {entry["key"] for entry in permissions_of(module, facts["routes"])}
-    # Layar lintas modul (mis. tabel milik modul lain) tidak menyebut entitas:
-    # gateway hanya menerima entitas yang memang tabel modul ini.
+    # Cross-module screens (e.g. tables owned by another module) do not name an entity:
+    # the gateway only accepts entities that really are this module's tables.
     owned = {table["name"] for table in facts["tables"]}
 
     def permission_key(coarse: list[str]) -> str | None:
@@ -651,7 +651,7 @@ def ui_of(module: str, facts: dict) -> dict | None:
 
 def manifest_of(module: str, facts: dict) -> dict:
     requires = facts["depends_on"]
-    # Modul yang sudah diwajibkan kode tidak dicantumkan lagi sebagai rekomendasi.
+    # Modules already required by code are not listed again as recommendations.
     _, recommends_all = TARGET_DEPS.get(module, ([], []))
     recommends = [r for r in recommends_all if r not in requires]
     tables = sorted(facts["tables"], key=lambda t: t["name"])
@@ -691,8 +691,8 @@ def manifest_of(module: str, facts: dict) -> dict:
         },
     }
     if facet:
-        # Data faset tinggal di skema modul induk; mencopot faset hanya menutup
-        # aksesnya, tidak mengarsip atau menghapus data induk.
+        # Facet data lives in the parent module's schema; uninstalling a facet only closes
+        # its access, it does not archive or delete the parent's data.
         data["schema"] = f"m_{facet['host']}"[:42]
         data["host_module"] = facet["host"]
         data["uninstall"] = {
@@ -853,7 +853,7 @@ def main(argv: list[str]) -> int:
         path = crate_dir(module, facts_by_module[module]) / f"{module}.module.json"
         written, stale = emit(path, manifest, check, written, stale)
 
-    # Modul platform tanpa crate sendiri; manifest ditulis di samping inti.
+    # Platform modules without their own crate; the manifest is written next to the core.
     platform = {
         module: platform_manifest(module, *values)
         for module, values in PLATFORM_MODULES.items()
@@ -863,7 +863,7 @@ def main(argv: list[str]) -> int:
         path = PLATFORM_DIR / f"{module}.module.json"
         written, stale = emit(path, manifest, check, written, stale)
 
-    # Katalog runtime: konstanta bawaan untuk registri (fallback + kapabilitas).
+    # Runtime catalog: built-in constants for the registry (fallback + capabilities).
     merged = [manifests[module] for module in sorted(manifests)] + [
         platform[module] for module in sorted(platform)
     ]

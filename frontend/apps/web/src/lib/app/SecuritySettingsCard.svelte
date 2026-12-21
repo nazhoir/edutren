@@ -9,8 +9,8 @@ import Banner from "../shared/ui/Banner.svelte";
 import Button from "../shared/ui/Button.svelte";
 import { controlClass } from "../shared/ui/form/control";
 
-// F1.07: kebijakan sandi dan penguncian login, hanya superadmin.
-// Rentang sama dengan CHECK migrasi 096 dan validasi server.
+// F1.07: password and login lockout policy, superadmin only.
+// The ranges match migration 096's CHECK and the server validation.
 const FIELDS: {
 	key: keyof SecuritySettingsInput;
 	label: string;

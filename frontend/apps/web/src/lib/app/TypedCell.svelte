@@ -1,6 +1,6 @@
 <script lang="ts">
-// Sel tabel bertipe untuk UI nyata: uang rupiah, tanggal Indonesia, enum berlabel,
-// relasi berupa nama (bukan UUID), dan status sebagai badge teks.
+// Typed table cell for the real UI: rupiah money, Indonesian dates, labeled enums,
+// relations as names (not UUIDs), and status as a text badge.
 
 import type { ColumnDef, Row } from "../shared/core/index";
 import {

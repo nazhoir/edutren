@@ -1,5 +1,5 @@
-// Uji terminologi per jenis lembaga: istilah berubah tanpa mengubah kode modul,
-// dan penimpaan lembaga menang atas preset jenis lembaga.
+// Tests terminology per institution type: terms change without changing module code,
+// and institution overrides win over the institution type preset.
 import { describe, expect, test } from "bun:test";
 
 import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";

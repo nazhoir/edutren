@@ -11,7 +11,7 @@ interface Props {
 	invalid?: boolean;
 	describedBy?: string;
 	maxBytes?: number;
-	/** Simpan data URL (untuk pratinjau foto), bukan kunci berkas tiruan. */
+	/** Store a data URL (for photo preview), not a fake file key. */
 	readAsDataUrl?: boolean;
 }
 

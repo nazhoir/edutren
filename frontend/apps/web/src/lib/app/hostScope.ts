@@ -1,5 +1,5 @@
-// Pada domain modul/grup hanya anggota domain itu yang tampil di menu.
-// Daftar kosong berarti Host tidak membatasi (domain ruang kerja biasa).
+// On a module/group domain only that domain's members show in the menu.
+// An empty list means the Host does not limit (a regular workspace domain).
 export function hostsModule(
 	hostModules: string[] | undefined,
 	code: string,

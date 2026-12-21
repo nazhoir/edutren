@@ -1,21 +1,21 @@
-//! `/api/v1/settings`: setelan ruang kerja yang punya konsumen nyata (K-51).
+//! `/api/v1/settings`: workspace settings that have real consumers (K-51).
 //!
-//! Daftar putih kunci — setiap kunci di bawah ini dibaca oleh kode produk:
-//! - `notification_digest`: preferensi ringkasan harian notifikasi. Dibaca
-//!   `notifications::digest_enabled` dan dipakai worker pengirim notifikasi.
-//! - `session_timeout_minutes`: batas diam sesi admin (1–480). Dibaca middleware
-//!   sesi melalui `settings::session_timeout_minutes` sebagai nilai bawaan.
-//! - `maintenance_banner`: teks spanduk pemeliharaan (maks 500 karakter) yang
-//!   dikembalikan `GET /api/v1/system/status` untuk ditampilkan ke semua pengguna.
-//! - `print_profile`: kop surat, ukuran kertas, margin, dan huruf untuk semua
-//!   cetakan administrasi. Divalidasi `print_profile::validate`, dibaca semua
-//!   anggota ruang kerja lewat `GET /api/v1/print-profile`.
+//! Key allowlist — every key below is read by product code:
+//! - `notification_digest`: daily notification digest preference. Read by
+//!   `notifications::digest_enabled` and used by the notification delivery worker.
+//! - `session_timeout_minutes`: admin session idle limit (1–480). Read by the session
+//!   middleware through `settings::session_timeout_minutes` as the default value.
+//! - `maintenance_banner`: maintenance banner text (max 500 characters)
+//!   returned by `GET /api/v1/system/status` to show to all users.
+//! - `print_profile`: letterhead, paper size, margins, and font for all
+//!   administrative printouts. Validated by `print_profile::validate`, read by all
+//!   workspace members through `GET /api/v1/print-profile`.
 //!
-//! Kunci lain (mis. `identitas`, `penomoran`, `mobile`, `pembayaran`, `keamanan`)
-//! dihapus: Informasi identitas ada di `/onboarding`, penomoran di `/numbering`,
-//! merek aplikasi di `/mobile`, pembayaran di modul invoicing, MFA di `/auth/mfa/*`.
-//! Menulis kunci yang tidak terdaftar ditolak `SETTING_KEY_NOT_ALLOWED` agar tidak
-//! ada lagi setelan yang "tersimpan tetapi tidak berlaku".
+//! Other keys (e.g. `identitas`, `penomoran`, `mobile`, `pembayaran`, `keamanan`)
+//! were removed: identity information lives in `/onboarding`, numbering in `/numbering`,
+//! app branding in `/mobile`, payments in the invoicing module, MFA in `/auth/mfa/*`.
+//! Writing an unregistered key is rejected with `SETTING_KEY_NOT_ALLOWED` so there are
+//! no more settings that are "saved but have no effect".
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -53,7 +53,7 @@ pub fn settings_router() -> Router<AppState> {
     )
 }
 
-/// Metadata satu kunci setelan yang diizinkan.
+/// Metadata of one allowed setting key.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct SettingKeySpec {
     pub key: &'static str,
@@ -148,7 +148,7 @@ pub fn validate_setting_value(spec: &SettingKeySpec, value: &Value) -> Result<()
     Ok(())
 }
 
-/// Baca setelan ruang kerja aktif.
+/// Read the active workspace's settings.
 pub async fn read_value(
     state: &AppState,
     auth: &AuthContext,
@@ -167,9 +167,9 @@ pub async fn read_value(
     Ok(value)
 }
 
-/// Ringkasan harian notifikasi aktif? Bawaan `false` (hanya notifikasi peristiwa).
-/// Pembaca kunci `notification_digest`; mengembalikan `true` bila preferensi
-/// ringkasan diaktifkan admin ruang kerja.
+/// Is the daily notification digest on? Default `false` (event notifications only).
+/// Reader of the `notification_digest` key; returns `true` when the workspace admin
+/// has enabled the digest preference.
 pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) -> bool {
     let stored: Option<Value> = sqlx::query_scalar(
         "SELECT value FROM core_settings
@@ -184,9 +184,9 @@ pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) 
     stored.and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
-/// Batas diam sesi admin (menit) untuk ruang kerja aktif; `None` = pakai TTL
-/// bawaan token. Pembaca kunci `session_timeout_minutes` (dipakai `/system/status`
-/// dan dapat dipakai middleware untuk menolak token yang lebih tua).
+/// Admin session idle limit (minutes) for the active workspace; `None` = use the token's
+/// default TTL. Reader of the `session_timeout_minutes` key (used by `/system/status`
+/// and usable by middleware to reject older tokens).
 pub async fn session_timeout_minutes(
     state: &AppState,
     auth: &AuthContext,
@@ -376,9 +376,9 @@ mod tests {
     }
 }
 
-/// `GET /api/v1/system/status` — status publik (tanpa autentikasi) yang dibaca
-/// klien saat halaman dimuat: spanduk pemeliharaan dari kunci `maintenance_banner`
-/// (entri paling baru yang bernilai teks tak kosong; kunci ini tingkat instans).
+/// `GET /api/v1/system/status` — public status (no authentication) read by
+/// clients when a page loads: the maintenance banner from the `maintenance_banner` key
+/// (the newest entry with a non-empty text value; this key is instance-level).
 #[derive(Debug, Serialize)]
 pub struct SystemStatusDto {
     pub maintenance_banner: Option<String>,

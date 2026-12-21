@@ -1,6 +1,6 @@
-// Sesi yang login sebelum ruang kerja dibuat membawa token tanpa scope: endpoint
-// modul menjawab 400 `NO_ACTIVE_WORKSPACE` walau `/auth/me` sudah punya konteks.
-// Klien harus mencoba sekali dengan token hasil refresh, bukan menyerah.
+// A session that signed in before the workspace was created carries a token without a scope: module
+// endpoints answer 400 `NO_ACTIVE_WORKSPACE` even though `/auth/me` already has a context.
+// The client must try once with the refreshed token, not give up.
 import { afterEach, expect, test } from "bun:test";
 
 import { EdutrenApiError, EdutrenClient } from "@edutren/api-client";
@@ -29,7 +29,7 @@ test("NO_ACTIVE_WORKSPACE memicu satu refresh lalu dicoba ulang", async () => {
 					? input.href
 					: input.url;
 		calls.push(url);
-		// Permintaan pertama (token lama) dan percobaan ulang (token baru).
+		// The first request (old token) and the retry (new token).
 		if (calls.length === 1) {
 			return json(
 				{

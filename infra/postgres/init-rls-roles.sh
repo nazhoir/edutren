@@ -1,6 +1,6 @@
 #!/bin/sh
-# Role aplikasi (DML, tunduk RLS) dan role migrasi (pemilik skema).
-# Dijalankan otomatis oleh image PostgreSQL saat volume data pertama kali dibuat.
+# The application role (DML, subject to RLS) and the migration role (schema owner).
+# Run automatically by the PostgreSQL image when the data volume is first created.
 set -e
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<EOSQL

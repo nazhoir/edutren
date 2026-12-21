@@ -22,7 +22,7 @@ tracing-subscriber.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# Beberapa dependensi hanya dipakai cabang `cfg(unix)` (soket, systemd), jadi
-# lint ini salah pada build Windows.
+# Some dependencies are only used by the `cfg(unix)` branch (socket, systemd), so
+# this lint is wrong on Windows builds.
 [lints.cargo]
 unused_dependencies = "allow"

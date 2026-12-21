@@ -1,10 +1,10 @@
-//! Resolver dependensi modul.
+//! Module dependency resolver.
 //!
-//! Fungsi murni tanpa database: registri memanggilnya dengan katalog manifest
-//! dan daftar modul terpasang. Mencakup `requires` (dengan rentang versi),
-//! `recommends`, `conflicts`, kapabilitas `provides/requires`, prasyarat yang
-//! boleh dipenuhi yayasan (`inheritable`), deteksi siklus, dan rencana
-//! pasang/copot berupa daftar langkah dengan alasan yang dapat ditampilkan.
+//! Pure functions without a database: the registry calls them with the manifest catalog
+//! and the list of installed modules. Covers `requires` (with version ranges),
+//! `recommends`, `conflicts`, `provides/requires` capabilities, prerequisites that
+//! may be met by the foundation (`inheritable`), cycle detection, and
+//! install/uninstall plans as a list of steps with displayable reasons.
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl ResolveProblem {
         }
     }
 
-    /// Pesan siap tampil untuk admin (dipakai API dan pratinjau UI).
+    /// Display-ready message for admins (used by the API and the UI preview).
     pub fn message(&self) -> String {
         match self {
             Self::UnknownModule(module) => format!("Modul '{module}' tidak ada di katalog."),
@@ -110,7 +110,7 @@ impl ResolveProblem {
 pub struct InstallPlan {
     pub steps: Vec<String>,
     pub recommended: Vec<String>,
-    /// Kapabilitas opsional yang belum punya penyedia; fitur terkait disembunyikan.
+    /// Optional capabilities without a provider yet; related features are hidden.
     pub unavailable_optional: Vec<String>,
 }
 
@@ -319,7 +319,7 @@ fn check_capabilities(resolver: &mut Resolver<'_>) -> Vec<String> {
     unavailable
 }
 
-/// Rencana copot: gagal bila ada modul aktif yang membutuhkan target.
+/// Uninstall plan: fails when an active module needs the target.
 pub fn resolve_disable(
     target: &str,
     catalog: &[ModuleSpec],
@@ -374,8 +374,8 @@ fn parse_version(value: &str) -> Option<Version> {
     Some((major, minor, patch))
 }
 
-/// Rentang yang didukung: kosong/`*`, persis, `^`, `~`, `>=`, `>`, `<=`, `<`, `=`.
-/// Dependensi hanya menyebut versi modul Edutren (tanpa prerelease/build).
+/// Supported ranges: empty/`*`, exact, `^`, `~`, `>=`, `>`, `<=`, `<`, `=`.
+/// Dependencies only name Edutren module versions (no prerelease/build).
 pub fn version_satisfies(version: &str, requirement: &str) -> bool {
     let requirement = requirement.trim();
     if requirement.is_empty() || requirement == "*" {

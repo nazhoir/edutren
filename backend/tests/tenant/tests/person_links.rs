@@ -1,6 +1,6 @@
-//! Tahap expand: tautan kernel `person_id` pada tabel modul yang dulu
-//! membaca `mod_students`, dan tiga FK yang menjadi referensi lunak. Uji memakai
-//! database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! Expand stage: kernel `person_id` links on module tables that used to
+//! read `mod_students`, and three FKs that became soft references. The tests use a
+//! real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -63,7 +63,7 @@ async fn penempatan_pkl_mengisi_person_id_dari_siswa() {
         .await
         .unwrap();
         let student_id = Uuid::now_v7();
-        // Trigger kernel mengisi `person_id` dan peran siswa.
+        // The kernel trigger fills `person_id` and the student role.
         sqlx::query(
             "INSERT INTO mod_students (id, scope_type, scope_id, nik, full_name, birth_date)
              VALUES ($1, 'INSTITUTION', $2, $3, 'Siswa PKL', '2009-04-05')",
@@ -109,7 +109,7 @@ async fn penempatan_pkl_mengisi_person_id_dari_siswa() {
         "trigger mengisi person_id dari siswa"
     );
 
-    // Ganti siswa: tautan ikut berubah, bukan menyimpan orang lama.
+    // Change the student: the link changes too, instead of keeping the old person.
     let other_person = tenant::scope(bypass(), async {
         let other_id = Uuid::now_v7();
         sqlx::query(
@@ -152,7 +152,7 @@ async fn referensi_lintas_modul_menjadi_lunak() {
     let Some(pool) = setup().await else {
         return;
     };
-    // Tiga constraint hasil pemindaian FK sudah dilepas migrasi `000060`.
+    // Three constraints found by the FK scan were dropped by migration `000060`.
     let remaining: Vec<String> = sqlx::query_scalar(
         "SELECT conname FROM pg_constraint
          WHERE conname IN ('mod_letters_sign_document_id_fkey',
@@ -164,7 +164,7 @@ async fn referensi_lintas_modul_menjadi_lunak() {
     .unwrap();
     assert!(remaining.is_empty(), "FK lunak masih ada: {remaining:?}");
 
-    // Baris dengan rujukan yang tidak ada tetap dapat ditulis (referensi lunak).
+    // Rows with a reference that does not exist can still be written (soft reference).
     let scope = Uuid::now_v7();
     let dangling = Uuid::now_v7();
     tenant::scope(
@@ -183,9 +183,9 @@ async fn referensi_lintas_modul_menjadi_lunak() {
     .expect("rujukan lunak tidak diperiksa FK");
 }
 
-/// Setiap tabel yang menyimpan `student_id`/`<peran>_employee_id` dan
-/// sudah punya `person_id` wajib memasang trigger pengisi tautan; tidak boleh
-/// ada baris yang siswa/pegawainya sudah punya profil tetapi tautannya kosong.
+/// Every table that stores `student_id`/`<role>_employee_id` and
+/// already has `person_id` must install the link-filling trigger; there must be no
+/// rows whose student/employee already has a profile but whose link is empty.
 #[tokio::test]
 async fn tautan_person_terpasang_di_semua_tabel_siswa_dan_pegawai() {
     let Some(pool) = setup().await else {
@@ -253,7 +253,7 @@ async fn tautan_person_terpasang_di_semua_tabel_siswa_dan_pegawai() {
     .unwrap();
     assert!(linked >= 40, "kolom person_id baru {linked}");
 
-    // Tidak ada tautan kosong untuk siswa yang profilnya sudah ada.
+    // No empty links for students whose profile already exists.
     let student_tables: Vec<String> = sqlx::query_scalar(
         "SELECT table_name FROM information_schema.columns
          WHERE table_schema = ANY(current_schemas(false)) AND column_name = 'person_id'

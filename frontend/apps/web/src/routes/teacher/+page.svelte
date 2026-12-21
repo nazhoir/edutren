@@ -52,7 +52,7 @@ async function load() {
 	loading = true;
 	error = null;
 	try {
-		// Periode rapor milik modul Akademik; jangan memanggil API modul nonaktif.
+		// Report periods belong to the Academic module; do not call the API of a disabled module.
 		const academic = session.enabledModules.includes("academic");
 		const [aList, nList, pList] = await Promise.all([
 			session.client.announcements().catch(() => []),
@@ -69,7 +69,7 @@ async function load() {
 	}
 }
 
-// Muat setelah sesi terhidrasi: daftar modul aktif menentukan API yang dipanggil.
+// Load after the session is hydrated: the active module list decides which APIs are called.
 let loaded = false;
 $effect(() => {
 	if (session.hydrated && !loaded) {
@@ -77,7 +77,7 @@ $effect(() => {
 		void load();
 	}
 });
-// Aksi cepat hanya untuk layanan yang modulnya aktif (sama dengan menu).
+// Quick actions only for services whose module is active (same as the menu).
 const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 </script>
 

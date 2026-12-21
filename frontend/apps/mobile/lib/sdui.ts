@@ -184,9 +184,9 @@ export function utf8Decode(bytes: Uint8Array): string {
 }
 
 /**
- * Verifikasi JWS EdDSA manifest layar terhadap JWKS server lalu
- * validasi bentuk payload. Tanda tangan salah, payload yang dipalsukan, atau
- * versi renderer tak dikenal melempar `ManifestError`.
+ * Verify the screen manifest's EdDSA JWS against the server JWKS, then
+ * validate the payload shape. A wrong signature, a forged payload, or an
+ * unknown renderer version throws `ManifestError`.
  */
 export function verifyManifest(manifest: RawManifest, jwks: Jwks | null): ManifestPayload {
   if (manifest.alg !== "EdDSA") {
@@ -294,7 +294,7 @@ export function allowlistAllows(allowlist: string[], method: string, path: strin
   });
 }
 
-/** Isi placeholder `{nama}` dari objek nilai; tiap nilai di-encode. */
+/** Fill `{name}` placeholders from a value object; each value is encoded. */
 export function resolvePath(template: string, values: Record<string, unknown>): string {
   return template.replace(/\{([A-Za-z0-9_]+)\}/g, (_match, name: string) => {
     const value = values[name];
@@ -316,7 +316,7 @@ function coerceScalar(raw: string, numeric: boolean): unknown {
   return Number.isFinite(value) ? value : raw;
 }
 
-/** Ubah nilai input teks sesuai skema form; field kosong opsional menjadi null. */
+/** Convert text input values per the form schema; empty optional fields become null. */
 export function coerceFormValues(
   form: ManifestForm,
   values: Record<string, string>,
@@ -360,7 +360,7 @@ function matchesType(type: string, value: unknown): boolean {
   }
 }
 
-/** Validasi form dari skema JSON manifest; mengembalikan pesan galat pertama. */
+/** Validate a form from the manifest's JSON schema; returns the first error message. */
 export function validateForm(schema: JsonSchema, values: Record<string, unknown>): string | null {
   for (const name of schema.required ?? []) {
     const value = values[name];

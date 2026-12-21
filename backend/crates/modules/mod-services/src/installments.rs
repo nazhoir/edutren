@@ -1,5 +1,5 @@
-//! Cicilan & Tunggakan: rencana cicilan per tagihan, jadwal angsuran bulanan,
-//! pembayaran angsuran, dan daftar tunggakan.
+//! Installments & Arrears: installment plans per bill, monthly installment schedules,
+//! installment payments, and the arrears list.
 
 use axum::{
     Json,
@@ -44,7 +44,7 @@ pub struct PayRequest {
     pub amount_minor: i64,
 }
 
-/// Tanggal jatuh tempo angsuran ke-`index` (0 = pertama), satu bulan sekali.
+/// Due date of installment number `index` (0 = first), once a month.
 pub fn due_date(first: NaiveDate, index: u32) -> NaiveDate {
     first
         .checked_add_months(Months::new(index))
@@ -162,8 +162,8 @@ pub async fn list_installment_schedules(
     Ok(Json(common::page(&state, &auth, &SCHEDULES, &query).await?))
 }
 
-/// Catat pembayaran satu angsuran. Lebih bayar ditolak; rencana selesai saat
-/// semua angsurannya lunas.
+/// Record the payment of one installment. Overpayment is rejected; the plan finishes when
+/// all its installments are paid.
 pub async fn pay_installment(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -243,7 +243,7 @@ pub async fn pay_installment(
     Ok(Json(ApiResponse::new(schedule)))
 }
 
-/// Tunggakan: angsuran rencana aktif yang sudah lewat jatuh tempo dan belum lunas.
+/// Arrears: installments of active plans that are past due and not yet paid.
 pub async fn installment_arrears(
     State(state): State<AppState>,
     auth: AuthContext,

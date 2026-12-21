@@ -35,7 +35,7 @@ OUT = HERE / "out" / "module_facts.json"
 sys.path.insert(0, str(HERE))
 from fkscan import owner as table_owner  # noqa: E402
 
-# Pemilik tabel versi fkscan → kode modul resmi (ModuleCode::as_str).
+# fkscan table owner version → official module code (ModuleCode::as_str).
 OWNER_TO_CODE = {
     "higher_ed": "academic",
     "pddikti": "pddikti_connector",
@@ -134,8 +134,8 @@ def parse_mounts(variant_code):
             "audience": "staff",
             "idempotency": False,
         }
-    # Router publik di-`merge` ke `/public` (main.rs). Router publik yang ada di crate
-    # tetapi tidak di-merge dicatat "unmounted" agar spesifikasi menampilkan celahnya.
+    # Public routers are `merge`d into `/public` (main.rs). Public routers that exist in a crate
+    # but are not merged are recorded as "unmounted" so the specification shows the gap.
     merged = set(re.findall(r"\.merge\((mod_[a-z_]+)::public_router\(\)\)", main))
     public = {
         "mod_repository": ("repository", "/public/repository"),
@@ -244,7 +244,7 @@ def callees(fns, name, depth=2):
 
 CODE_RE = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
 RULE_RE = re.compile(r"(?:FR|BR|NFR|TC)-[A-Z0-9\-]+")
-# Literal string satu baris (raw string SQL multi-baris tidak ikut terbaca).
+# Single-line string literals (multi-line raw SQL strings are not read).
 STR_TOKEN = re.compile(r'"((?:[^"\
 ]|\.)*)"')
 ERR_PREFIX = re.compile(r"(AppError::\w+|invalid\w*|\w*_error|reject\w*|fail\w*)\(\s*(?:\"[a-z_]+\",\s*)?$")
@@ -447,8 +447,8 @@ TYPE_PAT = r"[A-Z][A-Z0-9_]*(?:\s+(?:PRECISION|VARYING|WITH TIME ZONE|WITHOUT TI
 COL_RE = re.compile(rf"^\s*([a-z_][a-z0-9_]*)\s+({TYPE_PAT})(.*)$")
 
 
-# CHECK nilai tunggal: `CHECK (col IN (...))` atau bentuk bersyarat
-# `CHECK (col IS NULL OR col IN (...))` (dipakai untuk kolom nullable sejak 20261210000032).
+# Single-value CHECK: `CHECK (col IN (...))` or the conditional form
+# `CHECK (col IS NULL OR col IN (...))` (used for nullable columns since 20261210000032).
 ENUM_CHECK_RE = re.compile(r"CHECK\s*\(\s*(?:\w+\s+IS\s+NULL\s+OR\s+)?\w+\s+IN\s*\(([^)]*)\)", re.S)
 ENUM_CHECK_MULTI_RE = re.compile(
     r"CHECK\s*\(\s*(?:([a-z_]+)\s+IS\s+NULL\s+OR\s+)?([a-z_]+)\s+IN\s*\((.*?)\)\s*\)", re.S
@@ -473,7 +473,7 @@ def parse_migrations():
                 if not stripped or stripped.startswith("--"):
                     continue
                 up = stripped.upper()
-                # Baris constraint tingkat tabel, bukan kolom bernama mirip (mis. `check_in`).
+                # A table-level constraint line, not a column with a similar name (e.g. `check_in`).
                 constraint = re.match(r"(UNIQUE|PRIMARY KEY|CHECK|CONSTRAINT|EXCLUDE|FOREIGN KEY)\s*[\s(]", up)
                 if constraint:
                     if constraint.group(1) == "UNIQUE":
@@ -498,7 +498,7 @@ def parse_migrations():
                     "enum": enum_values(enum),
                     "unique": "UNIQUE" in rest.upper(),
                 }
-            # CHECK multi-baris: status VARCHAR(...) ... CHECK (status IN (...)) bisa terpisah baris
+            # Multi-line CHECK: status VARCHAR(...) ... CHECK (status IN (...)) can be on separate lines
             for cm in ENUM_CHECK_MULTI_RE.finditer(body):
                 _nullable, col, vals = cm.groups()
                 if col in cols:
@@ -548,8 +548,8 @@ def parse_migrations():
             for tname in re.findall(r"'([a-z_0-9]+)'", m.group(1)):
                 if tname in tables:
                     tables[tname]["rls"] = True
-        # Tabel yang dihapus migrasi (mis. `pst_violations` setelah datanya pindah ke
-        # modul `discipline`) tidak lagi menjadi fakta modul.
+        # Tables dropped by a migration (e.g. `pst_violations` after its data moved to the
+        # `discipline` module) are no longer module facts.
         for m in re.finditer(
             r"^\s*DROP TABLE(?: IF EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)", s, re.M | re.I
         ):
@@ -590,10 +590,10 @@ def parse_web_configs():
                     "key": key,
                     "table": table.group(1) if table else None,
                     "label": label.group(1) if label else None,
-                    # Hanya `hidden` milik layar (indentasi properti layar, 4 tab);
-                    # `hidden: true` pada konfigurasi kolom/form tidak menyembunyikan layar.
+                    # Only the screen's own `hidden` (screen property indentation, 4 tabs);
+                    # `hidden: true` on a column/form configuration does not hide the screen.
                     "hidden": bool(re.search(r'(?m)^\t{4}hidden:\s*true', seg)),
-                    # Izin baca layar (salah satu cukup) untuk `ui.web` manifest.
+                    # The screen's read permission (any one is enough) for the manifest's `ui.web`.
                     "read": re.findall(r'"([A-Z_]+)"', read_perm.group(1)) if read_perm else [],
                 })
             title = re.search(r'(?m)^\t\tlabel: "([^"]+)"', block)
@@ -636,7 +636,7 @@ def main():
     for crate_dir in sorted(p for p in MODULES_DIR.iterdir() if (p / "src" / "lib.rs").exists()):
         routes, _ = parse_crate(crate_dir, mounts)
         for r in routes:
-            # Rute fitur yang dijadikan modul sendiri dicatat atas nama fasetnya.
+            # Routes of features split into their own modules are recorded under their facet.
             facet = facet_of_route(r, facets)
             if facet:
                 r["facet_of"] = r["module"]

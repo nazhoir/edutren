@@ -1,5 +1,5 @@
-// Modul target Kursus & Pelatihan (LKP): program berbasis unit kompetensi, angkatan, peserta, sesi &
-// presensi, penilaian/uji kompetensi, sertifikat, penyaluran kerja, dan evaluasi instruktur.
+// Target module Courses & Training (LKP): competency-unit-based programs, batches, participants, sessions &
+// attendance, assessments/competency tests, certificates, job placement, and instructor evaluations.
 import type { ModuleUi } from "./types";
 
 export const COURSE_MODULES: ModuleUi[] = [

@@ -1,9 +1,9 @@
-//! Helper validasi permintaan bersama untuk crate modul (`mod-*`).
+//! Shared request validation helpers for module crates (`mod-*`).
 //!
-//! Sebelumnya setiap modul menyalin `invalid`, `clean_text`, `allowed`,
-//! `parse_date`, dan `in_scope` dengan ejaan sedikit berbeda (K-53 P2-1).
-//! Kumpulan ini adalah satu sumber perilaku; modul hanya menyuplai kode galat
-//! dan rujukan aturan (`FR-*`) yang memang milik modulnya.
+//! Previously every module copied `invalid`, `clean_text`, `allowed`,
+//! `parse_date`, and `in_scope` with slightly different spellings (K-53 P2-1).
+//! This set is the single source of behavior; modules only supply the error codes
+//! and rule references (`FR-*`) that really belong to them.
 
 use chrono::NaiveDate;
 use sqlx::PgPool;
@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{AppError, FieldError};
 
-/// Galat validasi 422 dengan satu `field_errors` (`field` → `issue` = nilai mentah).
+/// 422 validation error with one `field_errors` entry (`field` → `issue` = raw value).
 pub fn invalid(
     field: &str,
     code: &'static str,
@@ -30,7 +30,7 @@ pub fn invalid(
     )
 }
 
-/// Teks yang sudah dirapikan; `None` bila kosong atau melebihi `max` karakter.
+/// Trimmed text; `None` when empty or longer than `max` characters.
 pub fn clean_text(value: &str, max: usize) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.chars().count() > max {
@@ -39,8 +39,8 @@ pub fn clean_text(value: &str, max: usize) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// Nilai yang diizinkan (`list`, huruf besar semua); pencocokan uppercase tanpa
-/// spasi ujung. Galat memakai `code` dan `message` milik modul.
+/// Allowed values (`list`, all uppercase); matched in uppercase without
+/// surrounding spaces. Errors use the module's `code` and `message`.
 pub fn allowed<'a>(
     value: &str,
     list: &[&'a str],
@@ -56,7 +56,7 @@ pub fn allowed<'a>(
         .ok_or_else(|| invalid(field, code, rule_ref, message, value))
 }
 
-/// Tanggal `YYYY-MM-DD` (spasi ujung diabaikan). Galat memakai `code` milik modul.
+/// A `YYYY-MM-DD` date (surrounding spaces ignored). Errors use the module's `code`.
 pub fn parse_date(
     value: &str,
     field: &str,
@@ -74,8 +74,8 @@ pub fn parse_date(
     })
 }
 
-/// Benar bila baris `id` pada tabel `table` (nama konstanta internal, bukan
-/// masukan pengguna) ada di ruang lingkup `(scope_type, scope_id)`.
+/// True when row `id` in table `table` (an internal constant name, not
+/// user input) exists in scope `(scope_type, scope_id)`.
 pub async fn in_scope(
     pool: &PgPool,
     table: &str,

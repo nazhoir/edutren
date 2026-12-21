@@ -1,6 +1,6 @@
 <script lang="ts">
-// Pencarian cepat global (Ctrl+K) aplikasi nyata — mencari menu, layar modul,
-// serta peserta didik & pegawai langsung dari API tanpa memuat seed memori demo.
+// Global quick search (Ctrl+K) in the real app — searches menus, module screens,
+// and students & employees directly from the API without loading the demo memory seed.
 
 import { session } from "#lib";
 import { goto } from "$app/navigation";

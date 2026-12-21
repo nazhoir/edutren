@@ -29,7 +29,7 @@ export interface PublicPostDetail extends PublicPostSummary {
 	body: string;
 }
 
-/** Block CMS bebas bentuk; ambil teks yang bisa ditampilkan tanpa HTML mentah. */
+/** Free-form CMS block; take the text that can be shown without raw HTML. */
 export function blockText(content: Record<string, unknown>): string {
 	for (const key of ["text", "body", "value", "content"]) {
 		const value = content[key];
@@ -37,7 +37,7 @@ export function blockText(content: Record<string, unknown>): string {
 			return value;
 		}
 	}
-	// HTML CMS dirender sebagai teks agar tidak membuka jalur XSS di situs publik.
+	// CMS HTML is rendered as text so it does not open an XSS path on the public site.
 	if (typeof content.html === "string") {
 		return content.html
 			.replace(/<[^>]*>/g, " ")
@@ -47,12 +47,12 @@ export function blockText(content: Record<string, unknown>): string {
 	return "";
 }
 
-/** Konteks Host untuk halaman publik (`GET /public/host-context`). */
+/** Host context for public pages (`GET /public/host-context`). */
 export interface HostSite {
 	workspace_name: string | null;
-	/** Modul aktif yang punya halaman publik pada ruang kerja Host. */
+	/** Active modules that have a public page in the Host's workspace. */
 	public_modules: string[];
-	/** Lembaga tujuan pendaftaran PPDB/PMB; null bila tidak dibuka. */
+	/** Target institution for PPDB/PMB registration; null when not open. */
 	admission_institution_id: string | null;
 	brand: { display_name: string; primary_color: string } | null;
 }

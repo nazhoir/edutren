@@ -1,7 +1,7 @@
-//! Hapus program kursus (G-06): program yang masih punya batch wajib ditolak dengan
-//! `COURSE_PROGRAM_HAS_BATCHES` (409), bukan galat FK (500); id di luar ruang kerja
-//! wajib `COURSE_PROGRAM_NOT_FOUND` (404); program tanpa batch terhapus (200).
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! Delete a course program (G-06): a program that still has batches must be rejected with
+//! `COURSE_PROGRAM_HAS_BATCHES` (409), not an FK error (500); ids outside the workspace
+//! must get `COURSE_PROGRAM_NOT_FOUND` (404); a program without batches is deleted (200).
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;
@@ -150,7 +150,7 @@ async fn program_dengan_batch_ditolak_dan_program_kosong_terhapus() {
     let router = app(&state);
     let token = token(&state, user, scope);
 
-    // Program A: punya batch -> harus ditolak dengan galat bisnis.
+    // Program A: has batches -> must be rejected with a business error.
     let (status, body) = send(
         &router,
         &token,
@@ -222,7 +222,7 @@ async fn program_dengan_batch_ditolak_dan_program_kosong_terhapus() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    // Id yang tidak ada di ruang kerja ini -> 404, bukan ok palsu.
+    // An id that does not exist in this workspace -> 404, not a fake ok.
     let (status, body) = send(
         &router,
         &token,

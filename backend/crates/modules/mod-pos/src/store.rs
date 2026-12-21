@@ -1,5 +1,5 @@
-//! ACT-24: toko/koperasi multi-outlet (`pos_outlets`, `pos_products`, `pos_shifts`).
-//! Memakai izin terpisah: `StoreSell` (kasir), `StoreManage` (pengelola toko).
+//! ACT-24: multi-outlet shop/cooperative (`pos_outlets`, `pos_products`, `pos_shifts`).
+//! Uses separate permissions: `StoreSell` (cashier), `StoreManage` (store manager).
 
 use axum::{
     Json, Router,

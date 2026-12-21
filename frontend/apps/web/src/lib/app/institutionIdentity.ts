@@ -1,4 +1,4 @@
-/** Nomor statistik lembaga yang relevan menurut jenis lembaga. */
+/** Institution statistic numbers relevant to the institution type. */
 export type InstitutionCategory =
 	| "FORMAL"
 	| "PESANTREN"
@@ -55,18 +55,18 @@ export const IDENTIFIER_FIELDS: Record<IdentifierKey, IdentifierField> = {
 
 const MADRASAH_TYPES = new Set(["MI", "MTS", "MA"]);
 
-/** Madrasah formal memakai NPSN sekaligus NSM; sekolah formal hanya NPSN. */
+/** Formal madrasahs use both NPSN and NSM; formal schools only NPSN. */
 function isMadrasah(subType?: string | null): boolean {
 	return subType ? MADRASAH_TYPES.has(subType.toUpperCase()) : false;
 }
 
 /**
- * Nomor statistik yang perlu ditampilkan untuk sebuah jenis lembaga.
+ * Statistic numbers to show for an institution type.
  *
- * - Sekolah formal: NPSN; madrasah (MI/MTs/MA) juga NSM.
- * - Pondok pesantren: NSPP.
- * - Pendidikan diniyah: PDF/SPM memakai NSM, MDT memakai NSMD.
- * - Kursus/non-formal dan perguruan tinggi: NPSN.
+ * - Formal schools: NPSN; madrasahs (MI/MTs/MA) also NSM.
+ * - Islamic boarding schools: NSPP.
+ * - Diniyah education: PDF/SPM use NSM, MDT uses NSMD.
+ * - Courses/non-formal and higher education: NPSN.
  */
 export function identityFields(input: IdentityInput): IdentityFields {
 	const subType = input.subType ?? null;
@@ -91,7 +91,7 @@ export function identityFields(input: IdentityInput): IdentityFields {
 	}
 }
 
-/** Nomor statistik yang terlihat, terurut seperti di formulir. */
+/** Visible statistic numbers, ordered as in the form. */
 export function visibleIdentifiers(input: IdentityInput): IdentifierField[] {
 	const fields = identityFields(input);
 	return (["npsn", "nsm", "nspp", "nsmd"] as const)
@@ -102,8 +102,8 @@ export function visibleIdentifiers(input: IdentityInput): IdentifierField[] {
 export type IdentifierValues = Record<IdentifierKey, string>;
 
 /**
- * Hanya nomor statistik yang relevan yang dikirim ke server; nilai pada field
- * tersembunyi tidak boleh ikut tersimpan saat jenis lembaga berganti.
+ * Only the relevant statistic numbers are sent to the server; values in hidden
+ * fields must not be saved when the institution type changes.
  */
 export function identityPayload(
 	input: IdentityInput,

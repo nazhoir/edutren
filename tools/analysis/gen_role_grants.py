@@ -8,7 +8,7 @@ lain dipertahankan.
 
 Pemakaian:
   python3 tools/analysis/gen_role_grants.py           # tulis ulang
-  python3 tools/analysis/gen_role_grants.py --check   # keluar 1 bila basi
+  python3 tools/analysis/gen_role_grants.py --check   # exits 1 when stale
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def backend_grants() -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for code, body in re.findall(r'\(\s*"([A-Z_]+)",\s*&\[([^\]]*)\]', block, re.S):
         perms = [camel_to_snake(p) for p in re.findall(r"\bPermission::(\w+)", body)]
-        # Token alias (mis. BENDAHARA, KASIR) tidak menimpa peran kanonik.
+        # Alias tokens (e.g. BENDAHARA, KASIR) do not override canonical roles.
         if code not in out:
             out[code] = list(dict.fromkeys(perms))
     return out
@@ -47,7 +47,7 @@ def format_grants(perms: list[str]) -> str:
 
 def patch_ts(ts: str, be: dict[str, list[str]]) -> tuple[str, list[str]]:
     changed: list[str] = []
-    # ADMIN dan alias admin lain: blok `const ADMIN: Permission[] = [...]`.
+    # ADMIN and other admin aliases: the `const ADMIN: Permission[] = [...]` block.
     admin = be.get("ADMIN", [])
     ts, n = re.subn(
         r"const ADMIN: Permission\[\] = \[.*?\];",
@@ -60,7 +60,7 @@ def patch_ts(ts: str, be: dict[str, list[str]]) -> tuple[str, list[str]]:
         raise SystemExit("blok const ADMIN tidak ditemukan")
     changed.append("ADMIN")
 
-    # Alias token backend → peran kanonik di FE (token lama tetap diterima backend).
+    # Backend alias token → canonical FE role (old tokens are still accepted by the backend).
     aliases = {
         "INSTITUTION_ADMIN": "ADMIN",
         "FOUNDATION_ADMIN": "ADMIN",
@@ -107,8 +107,8 @@ def main() -> int:
     ts = TS.read_text()
     new, changed = patch_ts(ts, be)
     if "--check" in sys.argv:
-        # `biome check --write` memformat larik menjadi multi-baris; bandingkan setelah
-        # spasi/baris baru dinormalkan agar `--check` tidak gagal palsu.
+        # `biome check --write` formats arrays as multi-line; compare after
+        # normalizing spaces/newlines so `--check` does not fail falsely.
         def norm(text: str) -> str:
             text = re.sub(r"\s+", " ", text)
             text = re.sub(r"\[\s+|\s+\]", lambda m: "[" if m.group(0)[0] == "[" else "]", text)

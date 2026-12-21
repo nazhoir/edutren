@@ -1,7 +1,7 @@
-//! Pratinjau operasi, log operasi modul, dan grup modul
-//! (pasang all-or-nothing, copot yang melewati dependen aktif).
+//! Operation previews, module operation logs, and module groups
+//! (all-or-nothing install, uninstall that skips active dependents).
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+//! The tests use a real database; skipped when `DATABASE_URL` is not set.
 
 mod common;
 
@@ -124,7 +124,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     let user_id = insert_user(&pool).await;
     let auth = auth_for(scope_id, user_id);
 
-    // Pratinjau tidak menulis apa pun.
+    // A preview writes nothing.
     let preview = lifecycle::preview_operation(
         State(state.clone()),
         auth.clone(),
@@ -150,7 +150,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     .expect("hitung modul");
     assert_eq!(written, 0, "pratinjau tidak boleh menulis");
 
-    // Pasang grup wajib sekaligus.
+    // Install the required group at once.
     let installed = lifecycle::install_group(
         State(state.clone()),
         auth.clone(),
@@ -186,7 +186,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     .expect("grup terpasang");
     assert_eq!(group_row, 1);
 
-    // Copot grup melewati anggota yang masih dibutuhkan.
+    // Uninstalling a group skips members still needed.
     let disabled = lifecycle::disable_group(
         State(state.clone()),
         auth.clone(),
@@ -238,7 +238,7 @@ async fn install_group_is_atomic_and_disable_group_skips_dependents() {
     cleanup(&pool, scope_id, user_id).await;
 }
 
-/// Paket statis dan grup di database tidak boleh menyimpang.
+/// Static packages and groups in the database must not diverge.
 #[tokio::test]
 async fn group_seed_covers_bundle_recommendations() {
     let Some((_state, pool)) = setup().await else {

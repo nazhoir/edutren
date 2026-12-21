@@ -1,10 +1,10 @@
-//! Halaman publik per Host (Fase 4 audit navigasi, F-16…F-19).
+//! Public pages per Host (navigation audit Phase 4, F-16…F-19).
 //!
-//! Halaman publik web (`/news`, `/admission`, `/repository`, `/journals`) tidak
-//! membawa token, jadi ruang kerjanya dibaca dari binding domain Host yang
-//! sudah `VERIFIED`. Data hanya disajikan bila modul pemiliknya aktif pada ruang
-//! kerja itu; selain itu 404 yang sama untuk Host tak dikenal maupun modul
-//! nonaktif, supaya status modul tenant tidak bocor.
+//! Public web pages (`/news`, `/admission`, `/repository`, `/journals`) carry
+//! no token, so their workspace is read from the Host's domain binding that is
+//! already `VERIFIED`. Data is only served when the owning module is active in that
+//! workspace; otherwise the same 404 is returned for unknown Hosts and disabled
+//! modules, so a tenant's module status does not leak.
 
 use edutren_shared::{AppError, ModuleCode};
 use uuid::Uuid;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::registry::ScopeType;
 use crate::state::AppState;
 
-/// Modul yang punya halaman publik di web, urut tampil di menu situs.
+/// Modules that have a public web page, in site menu display order.
 pub const PUBLIC_MODULES: [ModuleCode; 5] = [
     ModuleCode::Website,
     ModuleCode::Students,
@@ -21,7 +21,7 @@ pub const PUBLIC_MODULES: [ModuleCode; 5] = [
     ModuleCode::Sign,
 ];
 
-/// Ruang kerja pemilik Host.
+/// Workspace that owns the Host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PublicTenant {
     pub scope_type: ScopeType,
@@ -43,7 +43,7 @@ fn site_not_found() -> AppError {
     )
 }
 
-/// Ruang kerja Host tanpa syarat modul; `None` bila Host tidak terikat domain.
+/// The Host's workspace without a module requirement; `None` when the Host is not bound to a domain.
 pub async fn tenant_of_host(
     state: &AppState,
     host: &str,
@@ -59,7 +59,7 @@ pub async fn tenant_of_host(
     )
 }
 
-/// Ruang kerja Host yang mengaktifkan `module`; 404 seragam bila tidak.
+/// The Host's workspace that has `module` enabled; a uniform 404 otherwise.
 pub async fn tenant_for_host(
     state: &AppState,
     host: &str,
@@ -78,7 +78,7 @@ pub async fn tenant_for_host(
     Ok(tenant)
 }
 
-/// Kode modul publik yang aktif pada ruang kerja, urut [`PUBLIC_MODULES`].
+/// Public module codes active in the workspace, in [`PUBLIC_MODULES`] order.
 pub async fn public_modules(
     state: &AppState,
     tenant: PublicTenant,

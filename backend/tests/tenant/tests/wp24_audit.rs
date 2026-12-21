@@ -1,9 +1,9 @@
-//! Setiap request tulis modul yang lewat `module_guard` tercatat di
-//! `core_audit_logs` dengan pelaku, IP, payload tersensor, dan data sesudah.
+//! Every module write request that passes through `module_guard` is recorded in
+//! `core_audit_logs` with the actor, IP, redacted payload, and after data.
 //!
-//! Jalur penuh: JWT asli → `tenant_scope` → ekstraktor `AuthContext` (cek akun di
-//! DB) → `module_guard` → handler `mod-wallet`. Uji memakai database sungguhan;
-//! dilewati bila `DATABASE_URL` tidak tersedia.
+//! The full path: a real JWT → `tenant_scope` → the `AuthContext` extractor (account check in the
+//! DB) → `module_guard` → the `mod-wallet` handler. The tests use a real database;
+//! skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -56,7 +56,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
         .expect("koneksi database uji");
     common::migrate(&url).await;
     let mut config = AppConfig::from_env().expect("konfigurasi uji");
-    // Token uji ditandatangani HMAC; jalur kunci publik sidecar tidak dipakai di sini.
+    // The test token is HMAC-signed; the sidecar public key path is not used here.
     config.module_identity_public_key = None;
     let state = AppState::new(pool.clone(), config);
     Some((state, pool))
@@ -190,7 +190,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // Request gagal (nominal negatif) tidak menghasilkan baris audit.
+    // A failed request (negative amount) produces no audit row.
     let (status, _) = post(
         &app,
         &token,
@@ -296,7 +296,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     .await;
     assert!(denied.is_err(), "kasir tidak membaca audit");
 
-    // Partisi bulanan tersedia untuk bulan-bulan berikutnya.
+    // Monthly partitions exist for the following months.
     let partitions: i64 = tenant::scope(
         bypass(),
         sqlx::query_scalar(

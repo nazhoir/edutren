@@ -13,7 +13,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
 import { moduleAllowedInContext } from "../../lib/app/liveNav";
-// Katalog modul aplikasi nyata.
+// Module catalog of the real app.
 import { gotoLogin } from "../../lib/app/navigation";
 import SetupSteps from "../../lib/app/SetupSteps.svelte";
 import { dateTimeShortId } from "../../lib/shared/core/format";
@@ -55,7 +55,7 @@ let bundle = $state<ModuleBundle | null>(null);
 let bundleBusy = $state(false);
 let capabilities = $state<string[]>([]);
 let capabilitiesBusy = $state(false);
-// Grup modul, pratinjau, dan riwayat operasi.
+// Module groups, previews, and operation history.
 let groups = $state<ModuleGroup[]>([]);
 let operations = $state<ModuleOperation[]>([]);
 let groupBusy = $state<string | null>(null);
@@ -80,8 +80,8 @@ const catalogByCode = $derived(
 	new Map(catalog.map((item) => [item.code, item])),
 );
 
-// Modul katalog server yang tidak dikenal registri layar lokal (paket `.pmod`):
-// tetap tampil dan dapat dipasang; menu/halamannya dibaca dari manifest.
+// Server catalog modules unknown to the local screen registry (`.pmod` packages):
+// still shown and installable; their menus/pages are read from the manifest.
 const packageModules = $derived(
 	catalog
 		.filter((item) => item.kind !== "platform" && !moduleByCode(item.code))
@@ -110,15 +110,15 @@ const packageModules = $derived(
 		),
 );
 const isPackage = (code: string) => !moduleByCode(code);
-// Prasyarat: registri lokal untuk modul bawaan, katalog server untuk paket.
+// Prerequisites: the local registry for built-in modules, the server catalog for packages.
 const prerequisitesOf = (m: RegisteredModule) =>
 	isPackage(m.code) ? m.meta.dependsOn : prerequisites(m.code);
 
 const visibleModules = $derived.by(() => {
 	const term = q.trim().toLowerCase();
 	return [...MODULES, ...packageModules].filter((m) => {
-		// Katalog server sudah menyaring modul yang tidak berlaku untuk
-		// kategori/jenis/kapabilitas lembaga ini.
+		// The server catalog has already filtered out modules that do not apply to
+		// this institution's category/type/capabilities.
 		if (catalog.length && !catalogByCode.has(m.code)) return false;
 		const on = enabledSet.has(m.code);
 		if (tab === "on" && !on) return false;
@@ -184,7 +184,7 @@ function askToggle(m: RegisteredModule) {
 	confirmItem = { mod: m, enable, extra };
 }
 
-/** Copot modul yang tidak berdata (F2.01). Modul berdata ditolak server. */
+/** Uninstall a module without data (F2.01). Modules with data are rejected by the server. */
 async function applyUninstall() {
 	if (!uninstallItem) return;
 	const mod = uninstallItem;
@@ -236,7 +236,7 @@ async function applyToggle() {
 	}
 }
 
-// Kapabilitas lembaga menentukan modul yang ditawarkan.
+// The institution's capabilities decide which modules are offered.
 async function saveCapabilities() {
 	if (!institutionId) return;
 	capabilitiesBusy = true;
@@ -301,7 +301,7 @@ async function previewGroup(group: ModuleGroup, install: boolean) {
 	}
 }
 
-// Pasang/copot seluruh anggota grup dalam satu operasi.
+// Install/uninstall all group members in one operation.
 async function applyGroup(group: ModuleGroup, install: boolean) {
 	groupBusy = group.code;
 	errorMessage = null;

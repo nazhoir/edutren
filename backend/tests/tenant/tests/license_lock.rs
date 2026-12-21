@@ -1,13 +1,13 @@
-//! Uji kunci instalasi dari lisensi console (`license_lock.rs`).
+//! Tests of the installation lock from the console license (`license_lock.rs`).
 //!
-//! - token console dengan `lock_after` lewat, atau dicabut/kedaluwarsa: terkunci;
-//! - `lock_after` masih di depan: tidak terkunci;
-//! - baris lama tanpa `lock_after` (token `EDT1`) tidak pernah mengunci;
-//! - layer gateway menolak tulis dengan `403 LICENSE_LOCKED`, tetapi baca dan jalur
-//!   masuk/lisensi tetap terbuka.
+//! - a console token with a past `lock_after`, or revoked/expired: locked;
+//! - `lock_after` still ahead: not locked;
+//! - old rows without `lock_after` (`EDT1` tokens) never lock;
+//! - the gateway layer rejects writes with `403 LICENSE_LOCKED`, but reads and the
+//!   login/license paths stay open.
 //!
-//! Semua langkah dalam satu uji karena keadaan kunci dibaca dari seluruh token aktif.
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! All steps are in one test because the lock state is read from all active tokens.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -46,7 +46,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
         .expect("koneksi database uji");
     common::migrate(&url).await;
     let mut config = AppConfig::from_env().expect("konfigurasi uji");
-    // Kunci hanya berlaku bila verifikasi lisensi aktif; nilainya tidak dipakai di sini.
+    // The lock only applies when license verification is active; its value is not used here.
     config.license_public_key =
         Some("k4.public.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into());
     Some((AppState::new(pool.clone(), config), pool))
@@ -112,11 +112,11 @@ async fn kunci_lisensi_menolak_tulis_setelah_lock_after() {
     })
     .await;
 
-    // Masih dalam batas: tidak terkunci.
+    // Still within the limit: not locked.
     set_status(&pool, &token, "VALID", "NOW() + INTERVAL '1 day'").await;
     assert!(!license_lock::locked_now(&pool).await.unwrap());
 
-    // Baris lama tanpa lock_after tidak mengunci walau dicabut.
+    // Old rows without lock_after do not lock even when revoked.
     set_status(&pool, &token, "REVOKED", "NULL").await;
     assert!(!license_lock::locked_now(&pool).await.unwrap());
 
@@ -132,11 +132,11 @@ async fn kunci_lisensi_menolak_tulis_setelah_lock_after() {
     set_status(&pool, &token, "UNVERIFIED", "NOW() + INTERVAL '1 day'").await;
     assert!(!license_lock::locked_now(&pool).await.unwrap());
 
-    // Laporan terakhir sudah lewat batas: terkunci.
+    // The last report is past the limit: locked.
     set_status(&pool, &token, "VALID", "NOW() - INTERVAL '1 minute'").await;
     assert!(license_lock::locked_now(&pool).await.unwrap());
 
-    // Layer gateway: tulis ditolak, baca dan jalur pemulihan tetap terbuka.
+    // Gateway layer: writes are rejected, reads and recovery paths stay open.
     let api = Router::new()
         .route(
             "/api/v1/students",

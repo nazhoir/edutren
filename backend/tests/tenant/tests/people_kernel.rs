@@ -1,6 +1,6 @@
-//! Kernel orang (peran, `person_id` wajib, aliran identitas)
-//! dan kelas siswa dari rombel induk. Uji memakai database sungguhan; dilewati
-//! bila `DATABASE_URL` tidak tersedia.
+//! The person kernel (roles, required `person_id`, identity flow)
+//! and student grades from the home class. The tests use a real database; skipped
+//! when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -40,8 +40,8 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((state, pool))
 }
 
-/// NIK 16 digit unik per pemanggilan (scope uji selalu baru, jadi tabrakan
-/// antar-jalankan tidak menjadi masalah).
+/// A unique 16-digit NIK per call (the test scope is always new, so collisions
+/// across runs are not a problem).
 fn nik() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -49,8 +49,8 @@ fn nik() -> String {
     format!("9{:015}", n)
 }
 
-/// Ruang kerja lembaga sungguhan; trigger kernel hanya membuat profil untuk
-/// ruang kerja yang benar-benar ada (FK `core_persons`).
+/// A real institution workspace; the kernel trigger only creates profiles for
+/// workspaces that actually exist (FK `core_persons`).
 async fn institution(pool: &PgPool, scope: Uuid) {
     tenant::scope(
         bypass(),
@@ -72,9 +72,9 @@ async fn semua_baris_ber_ruang_kerja_sah_punya_person_id() {
         return;
     };
     let (students, employees): (i64, i64) = tenant::scope(bypass(), async {
-        // Baris dengan ruang kerja yang sudah tidak ada (sisa uji/impor sebelum
-        // validasi scope) tidak dapat diberi profil ber-RLS; lihat komentar
-        // migrasi.
+        // Rows whose workspace no longer exists (test/import leftovers from before
+        // scope validation) cannot be given an RLS profile; see the migration
+        // comment.
         let students: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM mod_students s
              WHERE s.person_id IS NULL
@@ -110,7 +110,7 @@ async fn penulisan_tanpa_person_id_mengisi_profil_dan_peran() {
     let student_nik = nik();
 
     let student_id = tenant::scope(bypass(), async {
-        // Penulisan gaya jalur generik `/rows`: tanpa person_id sama sekali.
+        // A generic `/rows`-style write: no person_id at all.
         let student_id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO mod_students (id, scope_type, scope_id, nik, full_name, birth_date)
@@ -271,7 +271,7 @@ async fn pembaruan_identitas_mengalir_ke_core_persons() {
     assert_eq!(name, "Nama Baru");
 }
 
-/// Kelas mengikuti rombel induk; teks bebas ditolak modul.
+/// The grade follows the home class; free text is rejected by the module.
 #[tokio::test]
 async fn kelas_mengikuti_rombel_dan_teks_bebas_ditolak() {
     let Some((state, pool)) = setup().await else {
@@ -378,7 +378,7 @@ async fn kelas_mengikuti_rombel_dan_teks_bebas_ditolak() {
     .unwrap();
     assert_eq!(grade, None);
 
-    // Modul menolak teks bebas; nama tingkat kelas terdaftar diterima.
+    // The module rejects free text; a registered grade level name is accepted.
     let user = Uuid::now_v7();
     tenant::scope(
         bypass(),

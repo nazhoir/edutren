@@ -1,5 +1,5 @@
-// Fase 2 audit navigasi: item menu (admin, pengajar, siswa, wali) hanya muncul
-// bila modul pemiliknya aktif; layar portal punya modul wajib yang dapat dihitung.
+// Navigation audit Phase 2: menu items (admin, teacher, student, guardian) only appear
+// when their owning module is active; portal screens have a computable required module.
 import { describe, expect, test } from "bun:test";
 import { MODULES } from "../shared/modules/index";
 import {
@@ -50,7 +50,7 @@ describe("modul wajib layar portal", () => {
 			path.join(import.meta.dir, "liveNav.ts"),
 			"utf8",
 		);
-		// Setiap tautan portal di menu melewati `portalHref` (sumber: PORTAL_ROUTES).
+		// Every portal link in the menu goes through `portalHref` (source: PORTAL_ROUTES).
 		const navKeys = new Set(
 			[
 				...nav.matchAll(
@@ -87,7 +87,7 @@ describe("menu portal disaring modul aktif", () => {
 			"/student",
 		]);
 		const guardian = buildGuardianPortalNav("FORMAL", []);
-		// Pengumuman = notifikasi, selalu tersedia.
+		// Announcements = notifications, always available.
 		expect([...guardian.primary, ...guardian.more].map((i) => i.href)).toEqual([
 			"/guardian",
 			"/guardian/announcements",
@@ -108,7 +108,7 @@ describe("menu portal disaring modul aktif", () => {
 		expect(hrefs).toContain("/student/invoices");
 		expect(hrefs).not.toContain("/student/wallet");
 		expect(hrefs).not.toContain("/student/counseling");
-		// Bilah bawah tetap penuh (maks 5) dari item "lainnya" yang tersedia.
+		// The bottom bar stays full (max 5) from the available "lainnya" items.
 		expect(student.primary.length).toBe(4);
 		expect(student.more.length).toBe(0);
 	});
@@ -325,7 +325,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		for (const key of ["tahun-ajaran", "rombel", "nilai"]) {
 			expect(hrefs, key).toContain(viewHref("academic", key));
 		}
-		// 63 modul: jadwal pelajaran kini modul sendiri (faset Jadwal Pelajaran).
+		// 63 modules: lesson schedules are now their own module (the Lesson Schedule facet).
 		expect(hrefs, "jadwal").toContain(viewHref("timetable", "jadwal"));
 		expect(hrefs, "jadwal").not.toContain(viewHref("academic", "jadwal"));
 	});
@@ -374,7 +374,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			expect(foundationManagedInContext(view, "INSTITUTION", "fid"), key).toBe(
 				true,
 			);
-			// Lembaga mandiri (tanpa yayasan) dan yayasan tetap menulis.
+			// Standalone institutions (without a foundation) and foundations still write.
 			expect(foundationManagedInContext(view, "INSTITUTION", null), key).toBe(
 				false,
 			);
@@ -382,7 +382,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 				false,
 			);
 		}
-		// Layar operasional akademik tetap bisa ditulis lembaga turunan yayasan.
+		// Operational academic screens can still be written by institutions under a foundation.
 		const operational = viewOf("rombel");
 		expect(foundationManagedInContext(operational, "INSTITUTION", "fid")).toBe(
 			false,
@@ -427,22 +427,22 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			enabledModules: all,
 		});
 		const hrefs = allHrefs(sections);
-		// Modul operasional lembaga tidak tampil di yayasan.
+		// Institution operational modules do not show in foundations.
 		for (const code of INSTITUTION_ONLY_MODULES) {
 			expect(
 				hrefs.some((h) => h.startsWith(`/modules/${code}`)),
 				code,
 			).toBe(false);
 		}
-		// Modul data dasar / keuangan ringkas tetap tampil.
+		// Basic data / summary finance modules still show.
 		expect(hrefs.some((h) => h.startsWith("/modules/invoicing"))).toBe(true);
 		expect(hrefs.some((h) => h.startsWith("/modules/students"))).toBe(true);
 		expect(hrefs.some((h) => h.startsWith("/modules/approvals"))).toBe(true);
-		// Alat tingkat lembaga tidak tampil di yayasan.
+		// Institution-level tools do not show in foundations.
 		expect(hrefs).not.toContain("/reports");
 		expect(hrefs).not.toContain("/operations");
-		// K-51/K-60: 29 modul aktif di DB dev → menu data dasar & keuangan ringkas
-		// (modul operasional lembaga tidak tampil; akademik hanya layar data dasar).
+		// K-51/K-60: 29 active modules in the dev DB → basic data & summary finance menus
+		// (institution operational modules do not show; academics only has basic data screens).
 		expect(hrefs.length).toBeLessThanOrEqual(95);
 		const moduleRoots = new Set(
 			hrefs
@@ -487,7 +487,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		}
 		expect(hrefs).toContain("/reports");
 		expect(hrefs).toContain("/teacher");
-		// K-53 P2-3: `/operations` bukan lagi tautan menu — aksinya ada di modul masing-masing.
+		// K-53 P2-3: `/operations` is no longer a menu link — its actions live in each module.
 		expect(hrefs).not.toContain("/operations");
 	});
 

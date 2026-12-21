@@ -18,14 +18,14 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StudentInput {
     pub nik: String,
-    /// Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun.
+    /// May be empty when the NIK is already registered as a user; the name is taken from the account.
     #[serde(default)]
     pub full_name: String,
     pub birth_date: String,
     #[serde(default)]
     pub grade: Option<String>,
-    /// Kolom biodata & lembaga dari formulir; sebelumnya diabaikan sehingga
-    /// daftar/detail menampilkan "—" meski pengguna mengisinya.
+    /// Biodata & institution columns from the form; previously ignored so
+    /// the list/detail showed "—" even when the user filled them in.
     #[serde(default)]
     pub nis: Option<String>,
     #[serde(default)]
@@ -57,10 +57,10 @@ pub struct ImportRequest {
     pub rows: Vec<StudentInput>,
 }
 
-/// `PATCH /api/v1/students/{id}`: atribut sekolah yang boleh diubah.
+/// `PATCH /api/v1/students/{id}`: school attributes that may be changed.
 ///
-/// NIK tidak dapat diubah. Kolom opsional memakai `Option<Option<T>>` agar
-/// "tidak dikirim", "dikosongkan", dan "diubah" tetap berbeda.
+/// The NIK cannot be changed. Optional columns use `Option<Option<T>>` so
+/// "not sent", "cleared", and "changed" stay distinct.
 #[derive(Debug, Default, Deserialize)]
 pub struct UpdateRequest {
     #[serde(default)]
@@ -134,7 +134,7 @@ pub struct StudentRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Rincian satu peserta didik untuk halaman detail (`GET /api/v1/students/{id}`).
+/// Details of one student for the detail page (`GET /api/v1/students/{id}`).
 #[derive(Debug, Serialize, FromRow)]
 pub struct StudentDetail {
     pub id: Uuid,
@@ -178,7 +178,7 @@ pub fn router() -> Router<AppState> {
         .merge(ppdb::router())
 }
 
-/// Wali seorang siswa: relasi `core_guardianships` + nama & NIK dari `core_persons`.
+/// A student's guardians: `core_guardianships` relations + name & NIK from `core_persons`.
 pub async fn list_guardians(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -226,13 +226,13 @@ pub async fn list_guardians(
 
 #[derive(Debug, Deserialize)]
 pub struct GuardianInput {
-    /// Person wali; `nik` dipakai bila person belum ada (dibuat lewat `edutren_ensure_person`).
+    /// The guardian person; `nik` is used when the person does not exist yet (created through `edutren_ensure_person`).
     pub guardian_person_id: Option<Uuid>,
     pub nik: Option<String>,
     pub full_name: Option<String>,
 }
 
-/// Tautkan wali ke siswa. Wali dan siswa harus berada pada lembaga yang sama.
+/// Link a guardian to a student. The guardian and student must be in the same institution.
 pub async fn link_guardian(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -308,7 +308,7 @@ pub async fn link_guardian(
     }))))
 }
 
-/// Lepas tautan wali dari siswa (`DELETE /{id}/guardians?guardian_person_id=`).
+/// Unlink a guardian from a student (`DELETE /{id}/guardians?guardian_person_id=`).
 pub async fn unlink_guardian(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -411,7 +411,7 @@ fn validate(input: &StudentInput) -> Result<chrono::NaiveDate, AppError> {
         .map_err(|_| AppError::bad_request("INVALID_BIRTH_DATE", "Tanggal lahir harus YYYY-MM-DD."))
 }
 
-/// Nama resmi: pakai isian bila ada, selain itu ambil dari akun pemilik NIK.
+/// Official name: use the input when present, otherwise take it from the NIK owner's account.
 async fn person_name(pool: &sqlx::PgPool, nik: &str, provided: &str) -> Result<String, AppError> {
     if !provided.trim().is_empty() {
         return Ok(provided.trim().to_string());
@@ -435,9 +435,9 @@ async fn person_name(pool: &sqlx::PgPool, nik: &str, provided: &str) -> Result<S
     Ok(name)
 }
 
-/// Kelas hanya boleh nama tingkat kelas yang terdaftar. Kelas rombel
-/// mengisi cache `mod_students.grade` lewat trigger, jadi teks bebas tidak
-/// berguna dan ditolak agar laporan kelas konsisten.
+/// The grade may only be a registered grade level name. The class grade
+/// fills the `mod_students.grade` cache through a trigger, so free text is
+/// useless and rejected so grade reports stay consistent.
 async fn grade_name(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -488,7 +488,7 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    // F1.06: NIK penuh di daftar hanya untuk pemegang `AcademicWrite`.
+    // F1.06: the full NIK in the list is only for `AcademicWrite` holders.
     let rows = if auth_grants(&auth, Permission::AcademicWrite) {
         rows
     } else {
@@ -504,7 +504,7 @@ pub async fn list(
     })))
 }
 
-/// `GET /api/v1/students/{id}`: rincian satu peserta didik pada ruang kerja aktif.
+/// `GET /api/v1/students/{id}`: details of one student in the active workspace.
 pub async fn get_one(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -534,8 +534,8 @@ pub async fn get_one(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// F1.06: rincian penuh (NIK, tempat lahir, alamat) hanya untuk `AcademicWrite` dan
-/// dicatat `PII_VIEWED`; peran baca-saja menerima bentuk masker.
+/// F1.06: full details (NIK, birthplace, address) are only for `AcademicWrite` and
+/// recorded as `PII_VIEWED`; read-only roles receive the masked form.
 async fn reveal_or_mask(
     state: &AppState,
     auth: &AuthContext,
@@ -572,10 +572,10 @@ async fn reveal_or_mask(
     Ok(row)
 }
 
-/// Ekspor daftar peserta didik sebagai CSV.
+/// Export the student list as CSV.
 ///
-/// NIK sengaja dimasker (`****xxxx`) agar berkas unduhan tidak menjadi salinan data
-/// pribadi penuh; kolom lain mengikuti daftar baca.
+/// The NIK is intentionally masked (`****xxxx`) so the downloaded file does not become a copy of
+/// full personal data; other columns follow the read list.
 pub async fn export_students(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -656,7 +656,7 @@ pub async fn create(
         ));
     }
 
-    // BR-IDN-01: siswa dan pegawai dengan NIK sama berbagi satu core_persons.
+    // BR-IDN-01: students and employees with the same NIK share one core_persons row.
     let person_id: Option<Uuid> =
         sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(Uuid::now_v7())
@@ -694,10 +694,10 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `PATCH /api/v1/students/{id}`: ubah atribut sekolah dengan validasi modul.
+/// `PATCH /api/v1/students/{id}`: change school attributes with module validation.
 ///
-/// Jalur generik `/rows` dulu melewati validasi NIK/jenis kelamin/kelas dan
-/// mengizinkan `nik`, `person_id`, serta status ditimpa langsung.
+/// The generic `/rows` path used to bypass NIK/gender/grade validation and
+/// allowed `nik`, `person_id`, and status to be overwritten directly.
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthContext,

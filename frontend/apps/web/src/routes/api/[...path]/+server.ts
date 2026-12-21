@@ -1,18 +1,18 @@
 import type { RequestHandler } from "./$types";
 
-// Proksi /api/v1/* ke API internal supaya browser cukup memakai origin yang sama
-// (tanpa CORS dan tanpa URL API yang terpatri saat build).
+// Proxy /api/v1/* to the internal API so the browser can just use the same origin
+// (no CORS and no API URL baked in at build time).
 const apiBase = (
 	process.env.PUBLIC_API_BASE_URL_INTERNAL ??
 	process.env.PUBLIC_API_BASE_URL ??
 	"http://127.0.0.1:8080/api/v1"
 ).replace(/\/$/, "");
-// Rute ini dipasang di /api, jadi buang suffix /api/v1 dari basis lalu pasang /api.
+// This route is mounted at /api, so drop the /api/v1 suffix from the base and then append /api.
 const apiRoot = apiBase.endsWith("/api/v1")
 	? apiBase.slice(0, -"/api/v1".length)
 	: apiBase;
 
-// Token hanya hidup di cookie HttpOnly; JavaScript tidak pernah menerimanya.
+// Tokens only live in the HttpOnly cookie; JavaScript never receives them.
 const ACCESS_COOKIE = "edutren_access_token";
 const REFRESH_COOKIE = "edutren_refresh_token";
 
@@ -29,7 +29,7 @@ const skipResponse = new Set([
 	"connection",
 ]);
 
-// Domain cookie bersama untuk mode subdomain; backend tetap sumber kebenarannya.
+// The shared cookie domain for subdomain mode; the backend stays the source of truth.
 async function cookieDomain(host: string): Promise<string | undefined> {
 	try {
 		const res = await fetch(
@@ -69,7 +69,7 @@ export const fallback: RequestHandler = async ({
 	const isRefresh = path === "v1/auth/refresh";
 	const isLogout = path === "v1/auth/logout";
 
-	// Cookie sesi ikut terkirim otomatis; permintaan lintas origin harus ditolak (CSRF).
+	// Session cookies are sent automatically; cross-origin requests must be rejected (CSRF).
 	if (request.method !== "GET" && request.method !== "HEAD") {
 		const origin = request.headers.get("origin");
 		if (origin && origin !== url.origin) {
@@ -93,13 +93,13 @@ export const fallback: RequestHandler = async ({
 		const access = cookies.get(ACCESS_COOKIE);
 		if (access) headers.set("authorization", `Bearer ${access}`);
 	}
-	// IP asli dari soket proksi; jangan percaya nilai yang dikirim browser.
+	// The real IP from the proxy socket; do not trust values sent by the browser.
 	headers.set("x-forwarded-for", getClientAddress());
 	headers.delete("x-real-ip");
 
 	let body: BodyInit | undefined;
 	if (isRefresh) {
-		// Refresh token diambil dari cookie HttpOnly, bukan dari JavaScript.
+		// The refresh token is taken from the HttpOnly cookie, not from JavaScript.
 		body = JSON.stringify({ refresh_token: cookies.get(REFRESH_COOKIE) ?? "" });
 		headers.set("content-type", "application/json");
 	} else if (request.method !== "GET" && request.method !== "HEAD") {
@@ -119,8 +119,8 @@ export const fallback: RequestHandler = async ({
 	});
 
 	if (isLogout) {
-		// Cookie tetap dihapus walau logout ditolak (mis. access token sudah kedaluwarsa),
-		// supaya pengguna tidak terjebak dengan sesi mati.
+		// The cookie is still deleted even when logout is rejected (e.g. the access token already expired),
+		// so users are not stuck with a dead session.
 		const domain = await cookieDomain(url.hostname);
 		cookies.delete(ACCESS_COOKIE, { path: "/", domain });
 		cookies.delete(REFRESH_COOKIE, { path: "/", domain });
@@ -155,9 +155,9 @@ export const fallback: RequestHandler = async ({
 				maxAge: 30 * 24 * 60 * 60,
 			});
 		}
-		// Jangan pernah mengirim token ke JavaScript. Hanya kunci yang memang ada
-		// yang dikosongkan: `GET /api/v1/setup` juga lewat daftar ini dan tidak
-		// memuat token.
+		// Never send tokens to JavaScript. Only keys that actually exist
+		// are cleared: `GET /api/v1/setup` also goes through this list and holds
+		// no tokens.
 		if (data) {
 			if ("access_token" in data) data.access_token = "";
 			if ("refresh_token" in data) data.refresh_token = "";

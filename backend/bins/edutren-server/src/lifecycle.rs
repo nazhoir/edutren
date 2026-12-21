@@ -1,12 +1,12 @@
-//! Siklus hidup pemasangan: `edutren-server upgrade | rollback | uninstall` (F6.01).
+//! Installation lifecycle: `edutren-server upgrade | rollback | uninstall` (F6.01).
 //!
-//! Melengkapi `install`. `upgrade` menyimpan biner aktif sebagai `.prev`, memasang biner
-//! baru, lalu menunggu `/health/live`; bila tidak sehat, biner lama dikembalikan otomatis.
-//! `rollback` menukar biner aktif dengan `.prev`. Migrasi basis data tidak dibalik karena
-//! migrasi bersifat maju: cadangkan basis data sebelum upgrade (lihat
+//! Complements `install`. `upgrade` keeps the active binary as `.prev`, installs the new
+//! binary, then waits for `/health/live`; when it is not healthy, the old binary is restored
+//! automatically. `rollback` swaps the active binary with `.prev`. Database migrations are not
+//! reversed because migrations only move forward: back up the database before upgrading (see
 //! `docs/07-deployment/backup-restore-runbook.md`).
-//! `uninstall` menghentikan dan menghapus unit serta biner. Data dan berkas env tetap ada
-//! kecuali `--purge`. Basis data PostgreSQL tidak pernah dihapus otomatis.
+//! `uninstall` stops and removes the units and binaries. Data and the env file stay
+//! unless `--purge` is given. The PostgreSQL database is never deleted automatically.
 
 #[cfg(unix)]
 pub fn run(command: &str) -> anyhow::Result<()> {
@@ -18,8 +18,8 @@ pub fn run(_command: &str) -> anyhow::Result<()> {
     anyhow::bail!("Perintah ini hanya untuk Linux (Ubuntu/Debian).")
 }
 
-/// Salin `src` ke `dst` lewat berkas sementara lalu ganti nama, sehingga `dst` tidak
-/// pernah tertulis setengah jadi. Hasilnya bisa dieksekusi (0755).
+/// Copies `src` to `dst` through a temporary file and then renames it, so `dst` is never
+/// half written. The result is executable (0755).
 #[cfg(any(unix, test))]
 pub fn replace_binary(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -29,13 +29,13 @@ pub fn replace_binary(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     std::fs::rename(&tmp, dst)
 }
 
-/// Tukar isi `active` dan `prev`. Dipakai `rollback`; `prev` harus ada.
+/// Swaps the contents of `active` and `prev`. Used by `rollback`; `prev` must exist.
 #[cfg(any(unix, test))]
 pub fn swap_binaries(active: &std::path::Path, prev: &std::path::Path) -> std::io::Result<()> {
     let tmp = sibling(active, ".swap");
     std::fs::rename(active, &tmp)?;
     if let Err(err) = std::fs::rename(prev, active) {
-        // Pulihkan posisi awal agar biner aktif tidak hilang.
+        // Restore the original position so the active binary is not lost.
         let _ = std::fs::rename(&tmp, active);
         return Err(err);
     }
@@ -70,7 +70,7 @@ mod unix {
         "edutren-agent.service",
         "edutren-module@.service",
     ];
-    /// Direktori yang dihapus oleh `uninstall --purge`: env, data, modul, dan berkas web.
+    /// Directories removed by `uninstall --purge`: env, data, modules, and web files.
     const PURGE_DIRS: [&str; 4] = [
         "/etc/edutren",
         "/var/lib/edutren",
@@ -99,7 +99,7 @@ mod unix {
         }
     }
 
-    /// Hanya `--purge` yang diterima; argumen lain ditolak.
+    /// Only `--purge` is accepted; other arguments are rejected.
     fn parse_uninstall(args: &[String]) -> anyhow::Result<bool> {
         match args {
             [] => Ok(false),
@@ -166,7 +166,7 @@ mod unix {
     fn uninstall(purge: bool) -> anyhow::Result<()> {
         require_root()?;
         for service in SERVICES {
-            // Layanan yang tidak terpasang tidak dianggap galat.
+            // A service that is not installed is not an error.
             let _ = systemctl(&["disable", "--now", service]);
         }
         for unit in UNIT_FILES {

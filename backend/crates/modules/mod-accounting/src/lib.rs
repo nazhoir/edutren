@@ -109,7 +109,7 @@ pub async fn list_mappings(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Memetakan kunci akun (mis. `CASH`) ke akun buku besar ruang kerja.
+/// Maps account keys (e.g. `CASH`) to the workspace's ledger accounts.
 pub async fn upsert_mapping(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -236,8 +236,8 @@ pub fn balanced(lines: &[JournalLine]) -> bool {
             .all(|line| line.debit_minor >= 0 && line.credit_minor >= 0)
 }
 
-/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
-/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
+/// Keyset pagination `?cursor=<id>&limit=` (UUIDv7 id, newest first),
+/// without OFFSET. Default 200 so old views stay intact; maximum 200.
 pub async fn list_journals(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -375,7 +375,7 @@ pub async fn reverse_journal(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    // BR-FIN-01: koreksi jurnal terposting hanya lewat jurnal balik dengan debit/kredit tertukar.
+    // BR-FIN-01: posted journals are only corrected through a reversing journal with debits/credits swapped.
     sqlx::query(
         r#"
         INSERT INTO m_accounting.mod_journal_lines (id, journal_id, account_id, debit_minor, credit_minor)

@@ -1,9 +1,9 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
-// Kerangka staf (Admin & Ruang Guru) aplikasi nyata — identik secara visual dan struktur
-// (submenu modul dapat dibuka/ditutup, badge hitungan,
-// topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifikasi, tautan profil, dan keluar).
+// Staff frame (Admin & Teacher Room) of the real app — identical in look and structure
+// (collapsible module submenus, count badges,
+// topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifications, profile link, and sign out).
 
 import { ContextSwitcher } from "@edutren/ui";
 import { onMount, type Snippet } from "svelte";
@@ -42,9 +42,9 @@ let palette = $state(false);
 let unreadCount = $state(0);
 let pendingApprovals = $state(0);
 let expanded = $state<Record<string, boolean>>({});
-// Modul yang tampil pada domain modul/grup ini; kosong = semua modul aktif.
+// Modules shown on this module/group domain; empty = all active modules.
 let hostModules = $state<string[]>([]);
-// K-51: tautan inti hanya tampil bila ada isi yang bisa dikelola.
+// K-51: core links only show when there is content to manage.
 let hasNumbering = $state(true);
 let hasSharing = $state(true);
 let hasMobileBranding = $state(true);
@@ -83,8 +83,8 @@ const roleLabel = $derived(
 const workspaceName = $derived(
 	session.activeContext?.workspace_name ?? "Ruang kerja Edutren",
 );
-// Pemilih ruang kerja menampilkan label peran, bukan kode mentah
-// (`FOUNDATION_ADMIN`), karena kode itu tidak dibaca pengguna.
+// The workspace picker shows role labels, not raw codes
+// (`FOUNDATION_ADMIN`), because users do not read those codes.
 const roleLabels = $derived(
 	Object.fromEntries(
 		session.availableContexts.map((ctx) => [
@@ -112,7 +112,7 @@ async function loadCounts() {
 		}[];
 		unreadCount = list.filter((n) => !n.read_at).length;
 	} catch {
-		// biarkan 0 bila luring
+		// leave it at 0 when offline
 	}
 	if (session.enabledModules.includes("approvals")) {
 		try {
@@ -129,8 +129,8 @@ async function loadCounts() {
 
 async function handleSwitch(membershipId: string) {
 	await session.switchContext(membershipId);
-	// Pindah ke konteks portal (siswa/wali/guru) atau dari area lain: buka
-	// beranda area konteks baru; antar-ruang kerja admin tetap di halaman ini.
+	// Switching to a portal context (student/guardian/teacher) or from another area: open
+	// the new context area's home; switching between admin workspaces stays on this page.
 	if (!nextAllowedFor(page.url.pathname, session.activeContext)) {
 		await goto(homeFor(session.activeContext));
 		return;
@@ -138,7 +138,7 @@ async function handleSwitch(membershipId: string) {
 	await loadCounts();
 }
 
-/** Pada domain modul/grup, menu hanya menampilkan anggotanya. */
+/** On a module/group domain, the menu only shows its members. */
 async function loadHostModules() {
 	try {
 		const data = (await session.client.publicHostContext(
@@ -147,13 +147,13 @@ async function loadHostModules() {
 		)) as { modules?: string[] };
 		hostModules = data?.modules ?? [];
 	} catch {
-		// luring: jangan menyembunyikan menu
+		// offline: do not hide menus
 	}
 }
 
 /**
- * K-51: periksa apakah tautan inti punya isi. Gagal/403 → tetap tampil
- * (jangan menyembunyikan menu karena galat jaringan); berhasil kosong → sembunyi.
+ * K-51: check whether a core link has content. Failure/403 → still shown
+ * (do not hide menus because of a network error); empty success → hidden.
  */
 async function loadWorkspaceCapabilities() {
 	if (!session.authenticated || !session.activeContext) return;
@@ -183,7 +183,7 @@ async function loadWorkspaceCapabilities() {
 }
 
 async function handleLogout() {
-	// Tunggu cookie dihapus server; kalau tidak, guard `/login` mengembalikan ke beranda.
+	// Wait for the server to delete the cookie; otherwise the `/login` guard sends us back home.
 	await session.logout();
 	await goto("/login");
 }
@@ -392,7 +392,7 @@ $effect(() => {
 			</a>
 		</header>
 		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
-			<!-- Status lisensi untuk admin (dicabut, terkunci, mode pengembangan, pembaruan). -->
+			<!-- License status for admins (revoked, locked, development mode, updates). -->
 			<LicenseNotices />
 			{@render children()}
 		</main>

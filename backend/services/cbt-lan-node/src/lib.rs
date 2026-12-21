@@ -1,6 +1,6 @@
-//! Logika sisi server untuk node CBT mode lokal (LAN): verifikasi token node,
-//! penerimaan jam node, dan penggabungan hasil ujian yang dikumpulkan offline.
-//! Transport HTTP/WebSocket-nya ada di deployment (lihat docs/07-deployment).
+//! Server-side logic for local-mode (LAN) CBT nodes: node token verification,
+//! node clock acceptance, and merging exam results collected offline.
+//! Its HTTP/WebSocket transport lives in the deployment (see docs/07-deployment).
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttemptRecord {
@@ -17,7 +17,7 @@ pub struct SyncReport {
     pub conflicts: usize,
 }
 
-/// Token node dibandingkan per-byte tanpa keluar lebih awal (hindari timing leak).
+/// Node tokens are compared byte by byte without exiting early (avoids timing leaks).
 pub fn verify_node_token(expected: &str, provided: &str) -> bool {
     let expected = expected.trim().as_bytes();
     let provided = provided.trim().as_bytes();
@@ -31,7 +31,7 @@ pub fn verify_node_token(expected: &str, provided: &str) -> bool {
     diff == 0
 }
 
-/// Node offline boleh menyimpang dari jam server dalam batas toleransi.
+/// Offline nodes may drift from the server clock within a tolerance.
 pub fn clock_is_acceptable(server_now: i64, node_now: i64, tolerance_secs: i64) -> bool {
     if tolerance_secs < 0 {
         return false;
@@ -43,8 +43,8 @@ pub fn valid_score(score: f32) -> bool {
     score.is_finite() && (0.0..=100.0).contains(&score)
 }
 
-/// Hasil yang sudah ada di server tidak ditimpa (server otoritatif); hasil baru
-/// disisipkan. Skor ganda dengan nilai sama dihitung `skipped`, nilai berbeda `conflicts`.
+/// Results already on the server are not overwritten (the server is authoritative); new results
+/// are inserted. Duplicate scores with the same value count as `skipped`, different values as `conflicts`.
 pub fn merge_attempts(
     existing: &mut Vec<AttemptRecord>,
     incoming: Vec<AttemptRecord>,

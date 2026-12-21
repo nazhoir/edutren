@@ -1,5 +1,5 @@
-//! Alumni & Tracer Study: direktori alumni, kabar karier, serta lowongan,
-//! acara, dan kabar untuk alumni.
+//! Alumni & Tracer Study: alumni directory, career news, and job openings,
+//! events, and news for alumni.
 
 use axum::{
     Json,
@@ -124,7 +124,7 @@ pub async fn create_alumni(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Ringkasan tracer study: jumlah alumni per status karier dan per tahun lulus.
+/// Tracer study summary: alumni count per career status and per graduation year.
 pub async fn alumni_summary(
     State(state): State<AppState>,
     auth: AuthContext,

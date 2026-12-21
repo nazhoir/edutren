@@ -32,7 +32,7 @@ pub fn blog_router() -> Router<AppState> {
         .route("/posts/{id}/status", post(set_post_status))
 }
 
-/// Tanpa autentikasi: hanya konten berstatus LIVE/PUBLISHED yang disajikan.
+/// No authentication: only LIVE/PUBLISHED content is served.
 pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/websites", get(public_website_for_host))
@@ -959,9 +959,9 @@ pub struct HostQuery {
     pub host: String,
 }
 
-/// Situs lembaga untuk Host halaman publik (Fase 4): situs LIVE ruang kerja
-/// pemilik Host, utamakan yang `custom_domain`-nya sama dengan Host. 404 bila
-/// Host tidak terikat atau modul `website` tidak aktif di ruang kerjanya.
+/// Institution site for the public page Host (Phase 4): the LIVE site of the workspace
+/// that owns the Host, preferring the one whose `custom_domain` matches the Host. 404 when
+/// the Host is not bound or the `website` module is not active in its workspace.
 pub async fn public_website_for_host(
     State(state): State<AppState>,
     Query(query): Query<HostQuery>,

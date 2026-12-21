@@ -1,9 +1,9 @@
-//! K-66 Tahap 3: API domain SK, penugasan, dan riwayat kepegawaian.
+//! K-66 Stage 3: domain API for appointment letters (SK), assignments, and staffing history.
 //!
-//! Semua rute di berkas ini berada di bawah `/api/v1/employees/{id}` dan memakai
-//! pola modul: izin `HrRead`/`HrWrite`, scope dari token (bukan body), transaksi
-//! tenant, dan audit domain. SK terbit tidak diubah; koreksi dilakukan dengan SK
-//! baru (`supersede`) atau pencabutan (`revoke`).
+//! All routes in this file live under `/api/v1/employees/{id}` and use the
+//! module pattern: `HrRead`/`HrWrite` permissions, scope from the token (not the body), a tenant
+//! transaction, and a domain audit. Issued SKs are not changed; corrections are made with a new
+//! SK (`supersede`) or a revocation (`revoke`).
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -30,9 +30,9 @@ const EMPLOYEE_CLASSES: &[&str] = &[
 ];
 const WORKFORCE_CATEGORIES: &[&str] = &["PENDIDIK", "TENAGA_KEPENDIDIKAN"];
 
-/// Daftar awal status kepegawaian (K-C). Master `hr_employment_statuses` dapat
-/// menambah kode lain per ruang kerja; daftar ini menjaga ruang kerja baru tetap
-/// dapat memakai nilai lazim tanpa seed terpisah.
+/// Initial list of employment statuses (K-C). The `hr_employment_statuses` master can
+/// add other codes per workspace; this list keeps new workspaces able to
+/// use common values without a separate seed.
 pub const EMPLOYMENT_STATUS_CODES: &[&str] = &[
     "GTY",
     "PTY",
@@ -165,7 +165,7 @@ pub struct HistoryResponse {
     pub sk_documents: Vec<SkDocumentRow>,
     pub assignments: Vec<AssignmentRow>,
     pub audit: Vec<AuditRow>,
-    /// Kursor halaman berikutnya untuk `audit`; `null` bila sudah habis.
+    /// Next page cursor for `audit`; `null` when there are no more.
     pub audit_next_cursor: Option<Uuid>,
 }
 
@@ -204,7 +204,7 @@ pub struct SkCreateRequest {
     pub size_bytes: Option<i64>,
     #[serde(default)]
     pub supersedes_id: Option<Uuid>,
-    /// Kirim langsung ke persetujuan (MANAGED) setelah dibuat.
+    /// Send straight to approval (MANAGED) after creation.
     #[serde(default)]
     pub submit_for_approval: bool,
 }
@@ -317,7 +317,7 @@ pub struct AssignmentUpdateRequest {
 pub struct SkFileResponse {
     pub file_name: Option<String>,
     pub mime_type: Option<String>,
-    /// Hanya untuk SK lama yang isinya masih di basis data.
+    /// Only for old SKs whose content is still in the database.
     pub data_url: Option<String>,
     /// F1.06: tautan unduh berkas privat (berlaku ≤ 10 menit).
     pub download_url: Option<String>,
@@ -420,7 +420,7 @@ pub fn validate_workforce_category(value: &str) -> Result<String, AppError> {
     )
 }
 
-/// Status kepegawaian harus ada pada daftar awal atau master ruang kerja aktif.
+/// The employment status must be in the initial list or the active workspace's master.
 pub(crate) async fn validate_employment_status(
     conn: &mut PgConnection,
     scope_type: &str,
@@ -455,9 +455,9 @@ pub(crate) async fn validate_employment_status(
     }
 }
 
-/// F1.06: isi berkas SK tidak lagi disimpan di basis data. Data URL dari formulir
-/// dipindah ke penyimpanan privat (`EMPLOYEE_DOCUMENT`) dan kolom `file_key` berisi
-/// `file:<uuid>`; rujukan yang sudah berbentuk `file:` wajib milik ruang kerja ini.
+/// F1.06: SK file content is no longer stored in the database. Data URLs from the form
+/// are moved to private storage (`EMPLOYEE_DOCUMENT`) and the `file_key` column holds
+/// `file:<uuid>`; references already in `file:` form must belong to this workspace.
 async fn privatize_file(
     state: &AppState,
     auth: &AuthContext,
@@ -502,7 +502,7 @@ fn validate_file(
     let Some(file_key) = file_key.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(());
     };
-    // F1.06: rujukan berkas privat (`file:<uuid>`) divalidasi saat disimpan.
+    // F1.06: private file references (`file:<uuid>`) are validated on save.
     if edutren_core::files::parse_file_ref(file_key).is_some() {
         return Ok(());
     }
@@ -540,7 +540,7 @@ fn validate_file(
             }],
         ));
     }
-    // Jangan percaya `size_bytes` dari klien: data URL base64 ±4/3 ukuran biner.
+    // Do not trust `size_bytes` from the client: a base64 data URL is ±4/3 of the binary size.
     if file_key.len() as i64 > MAX_FILE_BYTES * 4 / 3 + 512 {
         return Err(AppError::validation(
             "FILE_TOO_LARGE",
@@ -1113,7 +1113,7 @@ async fn submit_for_approval(
     }))
 }
 
-/// Menerbitkan SK di dalam transaksi; idempoten untuk SK yang sudah terbit.
+/// Issues an SK inside the transaction; idempotent for already issued SKs.
 async fn issue_sk_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -1280,7 +1280,7 @@ pub async fn issue_sk_document(
     Ok(Json(ApiResponse::new(row)).into_response())
 }
 
-/// `POST /employees/{id}/sk/{sk_id}/revoke`: cabut SK yang sudah terbit.
+/// `POST /employees/{id}/sk/{sk_id}/revoke`: revoke an issued SK.
 pub async fn revoke_sk_document(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1355,8 +1355,8 @@ pub async fn supersede_sk_document(
     require_permission(&auth, Permission::HrWrite)?;
     req.supersedes_id = Some(sk_id);
     req.submit_for_approval = false;
-    // SK pengganti dibuat sebagai draf; penerbitan berikutnya menandai SK lama
-    // SUPERSEDED. Isi yang tidak dikirim diwarisi dari SK lama.
+    // The replacement SK is created as a draft; the next issuance marks the old SK
+    // SUPERSEDED. Content that is not sent is inherited from the old SK.
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let existing = load_sk(&mut tx, employee_id, sk_id, scope_type.as_str(), scope_id).await?;
@@ -1396,7 +1396,7 @@ pub async fn supersede_sk_document(
     create_sk_impl(state, auth, employee_id, req).await
 }
 
-/// `GET /employees/{id}/sk/{sk_id}/file`: tautan unduh berkas SK (atau data URL lama).
+/// `GET /employees/{id}/sk/{sk_id}/file`: download link for the SK file (or an old data URL).
 pub async fn get_sk_file(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1426,8 +1426,8 @@ pub async fn get_sk_file(
             "SK ini tidak memiliki berkas unggahan.",
         )
     })?;
-    // F1.06: berkas privat diunduh lewat tautan ≤ 10 menit; data URL hanya untuk
-    // baris lama yang diunggah sebelum penyimpanan privat ada.
+    // F1.06: private files are downloaded through a ≤ 10-minute link; data URLs are only for
+    // old rows uploaded before private storage existed.
     let (data_url, download_url, expires_at) = match edutren_core::files::parse_file_ref(&file_key)
     {
         Some(file_id) => {
@@ -1978,7 +1978,7 @@ pub async fn update_assignment(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `GET /employees/{id}/history`: status, SK, penugasan, dan audit pegawai.
+/// `GET /employees/{id}/history`: the employee's status, SKs, assignments, and audit.
 pub async fn history(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -2065,8 +2065,8 @@ pub async fn history(
     })))
 }
 
-/// Dipanggil worker outbox saat approval SK diputuskan. `entity_id` adalah id SK;
-/// jalur lama (id pegawai `PENDING_SK`) tetap didukung oleh modul utama.
+/// Called by the outbox worker when an SK approval is decided. `entity_id` is the SK id;
+/// the legacy path (employee id `PENDING_SK`) is still supported by the main module.
 pub async fn apply_sk_decision(
     state: &AppState,
     auth: &AuthContext,

@@ -1,7 +1,7 @@
-//! Driver runtime modul dipilih dari penempatan, bukan dari kode
-//! modul. `Embedded` berjalan di dalam proses inti, `Process` adalah anak proses
-//! yang diawasi gateway (restart + backoff + status `FAILED`), `Container`
-//! dijalankan `edutren-agent`, `Remote` adalah node lain lewat
+//! The module runtime driver is chosen from the placement, not from the module
+//! code. `Embedded` runs inside the core process, `Process` is a child process
+//! supervised by the gateway (restart + backoff + `FAILED` status), `Container`
+//! is run by `edutren-agent`, `Remote` is another node through
 //! `base_url`.
 
 use std::{
@@ -78,7 +78,7 @@ impl RunnerStatus {
     }
 }
 
-/// Satu unit runtime: satu proses yang melayani satu atau beberapa layanan.
+/// One runtime unit: one process serving one or several services.
 #[derive(Debug, Clone)]
 pub struct UnitSpec {
     /// Nama unit systemd, mis. `edutren-module@mod-academic`.
@@ -88,7 +88,7 @@ pub struct UnitSpec {
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub current_dir: Option<PathBuf>,
-    /// Soket Unix modul bila mode produksi memakainya (jalur kesiapan).
+    /// Module Unix socket when production mode uses it (readiness path).
     pub socket: Option<PathBuf>,
     pub port: u16,
 }
@@ -102,9 +102,9 @@ pub struct Supervision {
     pub backoff_max: Duration,
     /// Interval pengecekan keluar proses.
     pub poll: Duration,
-    /// Proses yang hidup selama ini dianggap stabil: hitungan restart direset.
+    /// A process alive for this long is considered stable: the restart count is reset.
     pub stable_after: Duration,
-    /// Interval pemeriksaan `/health/live` (hanya bila `UnitSpec.port` > 0).
+    /// `/health/live` check interval (only when `UnitSpec.port` > 0).
     pub health_interval: Duration,
     /// Pemeriksaan berturut-turut yang gagal sebelum proses dimatikan lalu dihidupkan ulang.
     pub health_failures: u32,
@@ -138,7 +138,7 @@ pub trait Runner: Send + Sync {
     fn status<'a>(&'a self, spec: &'a UnitSpec) -> BoxFuture<'a, RunnerStatus>;
 }
 
-/// Bawaan: modul ikut proses inti, tidak ada proses untuk dijalankan.
+/// Built-in: the module runs in the core process, there is no process to run.
 pub struct EmbeddedRunner;
 
 impl Runner for EmbeddedRunner {
@@ -159,7 +159,7 @@ impl Runner for EmbeddedRunner {
     }
 }
 
-/// Node lain: proses milik node itu, gateway hanya mem-proxy `base_url`.
+/// Another node: the process belongs to that node, the gateway only proxies `base_url`.
 pub struct RemoteRunner {
     base: String,
     client: reqwest::Client,
@@ -240,8 +240,8 @@ struct ProcessState {
     stopping: bool,
 }
 
-/// Anak proses dengan pengawasan: hidupkan ulang saat keluar, backoff
-/// eksponensial, dan tandai `FAILED` setelah percobaan habis.
+/// Supervised child process: restart it when it exits, exponential
+/// backoff, and mark it `FAILED` after the attempts run out.
 pub struct ProcessRunner {
     supervision: Supervision,
     states: Mutex<HashMap<String, Arc<AsyncMutex<ProcessState>>>>,
@@ -280,7 +280,7 @@ impl ProcessRunner {
             .clone()
     }
 
-    /// Status terakhir yang diketahui tanpa menunggu supervisor.
+    /// Last known status without waiting for the supervisor.
     pub fn known_status(&self, unit: &str) -> Option<RunnerStatus> {
         let state = self.states.lock().ok()?.get(unit).cloned()?;
         state.try_lock().ok().map(|guard| guard.status)
@@ -400,8 +400,8 @@ fn spawn_process(spec: &UnitSpec) -> Result<Child, AppError> {
     })
 }
 
-/// Pemeriksaan `GET /health/live` pada port lokal unit. `false` bila tidak terhubung,
-/// bukan 2xx, atau melewati batas waktu.
+/// `GET /health/live` check on the unit's local port. `false` when not connected,
+/// not 2xx, or past the timeout.
 async fn probe_health(port: u16) -> bool {
     let Ok(client) = reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -420,14 +420,14 @@ async fn probe_health(port: u16) -> bool {
 }
 
 async fn supervise(state: Arc<AsyncMutex<ProcessState>>, spec: UnitSpec, cfg: Supervision) {
-    // shortcut: keluar proses dipantau tiap `poll`, bukan sinyal SIGCHLD;
-    // ganti bila jumlah unit besar atau butuh deteksi seketika.
+    // shortcut: process exit is watched every `poll`, not through a SIGCHLD signal;
+    // replace it when the number of units is large or instant detection is needed.
     let mut started = Instant::now();
     let mut last_probe = Instant::now();
     let mut health_fails: u32 = 0;
     loop {
         tokio::time::sleep(cfg.poll).await;
-        // Probe dijalankan sebelum mengunci status agar `status` tidak menunggu jaringan.
+        // The probe runs before locking the status so `status` does not wait on the network.
         let probe = if spec.port != 0 && last_probe.elapsed() >= cfg.health_interval {
             last_probe = Instant::now();
             Some(probe_health(spec.port).await)
@@ -696,7 +696,7 @@ mod tests {
         let state = runner.state_for(&unit.unit);
         let first = pid_of(&state).await.expect("pid awal");
 
-        // Dibunuh dari luar (SIGKILL): supervisor harus menghidupkannya lagi.
+        // Killed from outside (SIGKILL): the supervisor must start it again.
         let status = std::process::Command::new("sh")
             .args(["-c", &format!("kill -9 {first}")])
             .status()

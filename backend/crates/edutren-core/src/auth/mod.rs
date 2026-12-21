@@ -30,7 +30,7 @@ use edutren_shared::{AuditEntry, AuditRecorder};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SetupStatusResponse {
-    /// True bila instalasi belum punya satu pun admin aktif (fresh install).
+    /// True when the installation has no active admin yet (fresh install).
     pub needs_setup: bool,
 }
 
@@ -129,11 +129,11 @@ pub struct AuthTokenResponse {
     pub expires_in_secs: i64,
     pub active_context: Option<ContextMembershipDto>,
     pub available_contexts: Vec<ContextMembershipDto>,
-    /// Terisi bila login masih butuh langkah MFA; tukar lewat
-    /// `/auth/mfa/verify`. `access_token` kosong selama tantangan berlangsung.
+    /// Set when login still needs an MFA step; exchange it through
+    /// `/auth/mfa/verify`. `access_token` is empty while the challenge is pending.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mfa_challenge: Option<String>,
-    /// Pengguna diwajibkan MFA oleh kebijakan peran tetapi belum mendaftar.
+    /// The user is required to use MFA by the role policy but has not enrolled yet.
     #[serde(skip_serializing_if = "crate::mfa::is_false")]
     pub mfa_enrollment_required: bool,
 }
@@ -149,17 +149,17 @@ pub struct MeResponse {
     pub enabled_modules: Vec<ModuleCode>,
     pub is_superadmin: bool,
     pub terminology: serde_json::Value,
-    /// Izin efektif peran pada ruang kerja aktif; dipakai UI untuk menyembunyikan aksi
-    /// yang pasti ditolak server (`ROLE_GRANTS` adalah sumber kebenaran yang sama).
+    /// Effective role permissions in the active workspace; used by the UI to hide actions
+    /// the server would certainly reject (`ROLE_GRANTS` is the same source of truth).
     pub permissions: Vec<String>,
-    /// Override akses fitur per layar untuk peran aktif (`module/table`). Kosong berarti
-    /// jatuh ke izin bawaan peran.
+    /// Per-screen feature access overrides for the active role (`module/table`). Empty means
+    /// fall back to the role's default permissions.
     pub feature_grants: Vec<crate::rbac::FeatureGrantDto>,
 }
 
-/// Peran yang bisa diberikan di ruang kerja aktif: peran inti sesuai jenis ruang
-/// kerja. Peran milik modul (Guru, Staf, Keuangan, …) ditugaskan dari layar
-/// modulnya, bukan dari halaman pengguna.
+/// Roles that can be granted in the active workspace: core roles matching the workspace
+/// type. Module roles (Teacher, Staff, Finance, …) are assigned from their module's
+/// screen, not from the users page.
 pub fn roles_router() -> Router<AppState> {
     Router::new().route("/", get(list_roles))
 }
@@ -182,10 +182,10 @@ pub async fn list_roles(
     )))
 }
 
-/// Validasi peran undangan/perubahan peran.
+/// Validates the role of an invitation/role change.
 ///
-/// Peran bawaan harus modulnya aktif; peran kustom diterima bila terdaftar aktif pada
-/// ruang kerja ini (`/roles` → Peran kustom).
+/// A built-in role needs its module to be active; a custom role is accepted when it is registered
+/// as active in this workspace (`/roles` → Custom roles).
 pub async fn ensure_role_available(
     state: &AppState,
     auth: &AuthContext,
@@ -224,7 +224,7 @@ pub async fn ensure_role_available(
     ))
 }
 
-/// Kode peran dinormalkan ke huruf kapital dan dibatasi alfabet, angka, dan garis bawah.
+/// Role codes are normalized to uppercase and limited to letters, digits, and underscores.
 fn normalize_role_code(raw: &str) -> Result<String, AppError> {
     let code = raw.trim().to_ascii_uppercase();
     let valid = !code.is_empty()
@@ -266,7 +266,7 @@ pub fn setup_router() -> Router<AppState> {
     Router::new().route("/", get(setup_status).post(setup))
 }
 
-/// NIK wajib 16 digit angka dan menjadi kunci orang lintas modul.
+/// NIK must be 16 digits and is the person key across modules.
 fn validate_nik(nik: &str) -> Result<(), AppError> {
     let nik = nik.trim();
     if nik.len() == 16 && nik.bytes().all(|b| b.is_ascii_digit()) {
@@ -283,7 +283,7 @@ fn validate_nik(nik: &str) -> Result<(), AppError> {
     ))
 }
 
-/// Instalasi belum disiapkan selama belum ada admin aktif di mana pun.
+/// The installation is not set up as long as there is no active admin anywhere.
 const ADMIN_EXISTS_SQL: &str = r#"
     SELECT EXISTS (
         SELECT 1
@@ -308,7 +308,7 @@ const ADMIN_EXISTS_SQL: &str = r#"
 pub async fn setup_status(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<SetupStatusResponse>>, AppError> {
-    // Endpoint publik tanpa konteks: keanggotaan admin hanya terlihat lewat transaksi sistem.
+    // Public endpoint without context: admin memberships are only visible through a system transaction.
     let mut sys_tx = begin_system_tx(&state.pool).await?;
     let admin_exists: bool = sqlx::query_scalar(ADMIN_EXISTS_SQL)
         .fetch_one(&mut *sys_tx)
@@ -319,7 +319,7 @@ pub async fn setup_status(
     })))
 }
 
-/// Membuat admin global pertama. Hanya sekali, selama instalasi belum punya admin.
+/// Creates the first global admin. Only once, while the installation has no admin.
 #[utoipa::path(
     post,
     path = "/api/v1/setup",
@@ -356,7 +356,7 @@ pub async fn setup(
     let user_id = Uuid::now_v7();
     let mut tx = begin_system_tx(&state.pool).await?;
 
-    // Dua permintaan setup bersamaan tidak boleh menghasilkan dua admin global.
+    // Two concurrent setup requests must not produce two global admins.
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(901_240_001_i64)
         .execute(&mut *tx)
@@ -398,8 +398,8 @@ pub async fn setup(
         AppError::Database(err)
     })?;
 
-    // Endpoint tulis wajib teraudit (GUIDELINE §5); ini satu-satunya catatan siapa
-    // menyiapkan instans dan kapan. Belum ada yayasan pada tahap ini.
+    // Write endpoints must be audited (GUIDELINE §5); this is the only record of who
+    // set up the instance and when. There is no foundation yet at this stage.
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -448,7 +448,7 @@ pub async fn setup(
     ))
 }
 
-/// Aktivasi akun yang dibuat admin: pasang kata sandi lewat token sekali pakai.
+/// Activation of an admin-created account: set the password through a one-time token.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/activate",
@@ -496,7 +496,7 @@ pub async fn activate(
 
     let user_id: Uuid = row.get("user_id");
     let is_superadmin: bool = row.get("is_superadmin");
-    // Versi token bisa sudah naik bila peran diubah sebelum aktivasi (F1.08).
+    // The token version may already have been bumped if the role changed before activation (F1.08).
     let token_version: i64 = row.get("token_version");
     let email: Option<String> = row.get("email");
     let nik: Option<String> = row.get("nik");
@@ -518,7 +518,7 @@ pub async fn activate(
     .execute(&mut *tx)
     .await?;
 
-    // Satu tautan aktif per akun: sisa undangan lain langsung hangus.
+    // One active link per account: any other remaining invitations expire immediately.
     sqlx::query(
         "UPDATE core_activation_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL",
     )
@@ -637,7 +637,7 @@ async fn issue_activation_token(
         Uuid::new_v4().simple()
     );
     let expires_at = Utc::now() + Duration::days(7);
-    // Satu tautan aktif per akun: undangan lama langsung hangus.
+    // One active link per account: old invitations expire immediately.
     sqlx::query(
         "UPDATE core_activation_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL",
     )
@@ -660,7 +660,7 @@ async fn issue_activation_token(
     Ok((raw, expires_at))
 }
 
-/// Admin membuat akun staf; pemilik akun mengaktifkannya lewat tautan bertoken.
+/// An admin creates a staff account; the account owner activates it through a token link.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/users",
@@ -712,7 +712,7 @@ pub async fn invite_user(
 
     let user_id = Uuid::now_v7();
     let membership_id = Uuid::now_v7();
-    // Hash acak yang tak diketahui siapa pun: akun hanya bisa dipakai setelah aktivasi.
+    // Random hash nobody knows: the account can only be used after activation.
     let placeholder = hash_password(&Uuid::new_v4().to_string())?;
 
     let mut tx = begin_system_tx(&state.pool).await?;
@@ -773,7 +773,7 @@ pub async fn invite_user(
     ))
 }
 
-/// Daftar akun pada ruang kerja aktif, termasuk status aktivasi.
+/// Accounts in the active workspace, including activation status.
 #[utoipa::path(
     get,
     path = "/api/v1/auth/users",
@@ -828,9 +828,9 @@ pub async fn list_users(
     Ok(Json(ApiResponse::new(users)))
 }
 
-/// Ganti kata sandi sendiri. Sandi lama wajib benar; sandi baru mengikuti kebijakan
-/// `core_security_settings`. Semua sesi (refresh token dan token akses) dicabut,
-/// sehingga perangkat lain wajib masuk ulang (F1.07).
+/// Change your own password. The old password must be correct; the new password follows the
+/// `core_security_settings` policy. All sessions (refresh tokens and access tokens) are revoked,
+/// so other devices must sign in again (F1.07).
 #[utoipa::path(
     post,
     path = "/api/v1/auth/password",
@@ -909,9 +909,9 @@ pub async fn change_password(
     }))))
 }
 
-/// Peran dan konteks dibawa token akses (15 menit). Saat peran anggota berubah atau
-/// dicabut, versi token pengguna itu dinaikkan supaya token lama langsung ditolak
-/// (`TOKEN_REVOKED`); klien me-refresh sekali dan menerima peran terbaru dari DB (F1.08).
+/// Role and context are carried by the access token (15 minutes). When a member's role changes or is
+/// revoked, that user's token version is bumped so old tokens are rejected immediately
+/// (`TOKEN_REVOKED`); the client refreshes once and receives the latest role from the DB (F1.08).
 async fn revoke_access_tokens(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
@@ -923,7 +923,7 @@ async fn revoke_access_tokens(
     Ok(())
 }
 
-/// Menaikkan/mengubah peran anggota pada ruang kerja aktif.
+/// Promotes/changes a member's role in the active workspace.
 #[utoipa::path(
     patch,
     path = "/api/v1/auth/memberships/{membership_id}",
@@ -967,8 +967,8 @@ pub async fn update_membership_role(
     })?;
     let before_role: String = current.get("role_code");
 
-    // Mengganti peran menjadi peran yang sudah dimiliki pengguna pada ruang kerja
-    // yang sama akan menggandakan penugasan; arahkan admin memakai "Tambah peran".
+    // Changing the role to one the user already holds in the same workspace
+    // would duplicate the assignment; point the admin to "Add role".
     let user_id: Uuid = current.get("user_id");
     let would_duplicate: bool = sqlx::query_scalar(
         r#"
@@ -1048,11 +1048,11 @@ pub async fn update_membership_role(
     })))
 }
 
-/// Tambah peran pada anggota yang sudah ada di ruang kerja aktif.
+/// Add a role to a member who already exists in the active workspace.
 ///
-/// Berbeda dengan `PATCH /memberships/{id}` yang mengganti peran pada satu
-/// penugasan, endpoint ini menambah penugasan baru sehingga peran lama tetap
-/// berlaku. Satu akun boleh memegang beberapa peran sekaligus.
+/// Unlike `PATCH /memberships/{id}`, which replaces the role on one
+/// assignment, this endpoint adds a new assignment so the old role stays
+/// in effect. One account may hold several roles at once.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/users/{user_id}/memberships",
@@ -1072,9 +1072,9 @@ pub async fn add_membership_role(
     ensure_role_available(&state, &auth, &role_code).await?;
 
     let mut tx = begin_system_tx(&state.pool).await?;
-    // Hanya anggota yang sudah bertugas di ruang kerja ini yang boleh ditambah peran.
-    // Ini mencegah admin satu yayasan menempelkan peran ke pengguna tenant lain
-    // hanya berbekal id pengguna.
+    // Only members already assigned in this workspace may be given another role.
+    // This stops an admin of one foundation from attaching roles to another tenant's users
+    // with just a user id.
     let member = sqlx::query(
         r#"
         SELECT u.full_name, u.nik, u.email, u.is_active
@@ -1129,7 +1129,7 @@ pub async fn add_membership_role(
             ));
         }
         Some(row) => {
-            // Penugasan lama yang pernah diakhiri diaktifkan kembali, bukan digandakan.
+            // An old assignment that was ended is reactivated, not duplicated.
             let id: Uuid = row.get("id");
             sqlx::query(
                 "UPDATE core_context_memberships
@@ -1205,10 +1205,10 @@ pub async fn add_membership_role(
     ))
 }
 
-/// Akhiri satu penugasan peran pada ruang kerja aktif tanpa menghapus riwayatnya.
+/// End one role assignment in the active workspace without deleting its history.
 ///
-/// Baris tetap ada (`is_active = FALSE`, `ends_on` diisi), sehingga peran lain
-/// milik pengguna pada ruang kerja ini tidak tersentuh.
+/// The row stays (`is_active = FALSE`, `ends_on` set), so the user's other roles
+/// in this workspace are not touched.
 #[utoipa::path(
     delete,
     path = "/api/v1/auth/memberships/{membership_id}",
@@ -1350,8 +1350,8 @@ pub async fn reissue_activation(
     })))
 }
 
-/// Pendaftaran mandiri kanal PPDB/PSB: akun dikunci ke peran PPDB_APPLICANT
-/// sampai admin menaikkan perannya. Hanya tersedia bila modul Students aktif.
+/// Self-registration for the PPDB/PSB channel: the account is locked to the PPDB_APPLICANT role
+/// until an admin promotes it. Only available when the Students module is active.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/ppdb-register",
@@ -1548,7 +1548,7 @@ pub async fn login(
     clear_login_failures(&state, &identifier).await;
 
     let user_id: Uuid = row.get("id");
-    // Kata sandi benar, tetapi MFA masih harus diselesaikan.
+    // The password is correct, but MFA still has to be completed.
     if let Some(challenge) = crate::mfa::challenge_if_required(&state, user_id).await? {
         let enrollment_required = crate::mfa::enrollment_pending(&state, user_id).await?;
         return Ok(Json(ApiResponse::new(AuthTokenResponse {
@@ -1565,10 +1565,10 @@ pub async fn login(
     Ok(Json(ApiResponse::new(token)))
 }
 
-/// Terbitkan sesi platform (access + refresh) untuk pengguna yang sudah
-/// terautentikasi: pemilihan ruang kerja mobile ber-merek (BR-MOD-04/05),
-/// refresh token 30 hari, dan token akses 15 menit. Dipakai login password
-/// maupun penukaran kode SSO.
+/// Issue a platform session (access + refresh) for an already authenticated
+/// user: branded mobile workspace selection (BR-MOD-04/05),
+/// 30-day refresh token, and 15-minute access token. Used by password login
+/// and the SSO code exchange.
 pub async fn issue_session(
     state: &AppState,
     headers: &HeaderMap,
@@ -1593,8 +1593,8 @@ pub async fn issue_session(
     let contexts = fetch_user_contexts(state, user_id).await?;
     let mut active = contexts.first().cloned();
 
-    // Aplikasi white-label membuka ruang kerja pertama yang mereknya cocok
-    // (BR-MOD-05); aplikasi resmi tanpa merek tidak dibatasi.
+    // A white-label app opens the first workspace whose brand matches
+    // (BR-MOD-05); the official unbranded app is not restricted.
     if ClientPlatform::from_headers(headers).is_mobile()
         && let Some(requested_brand) = headers
             .get("x-tenant-brand-id")
@@ -1993,8 +1993,8 @@ pub async fn fetch_user_contexts(
     state: &AppState,
     user_id: Uuid,
 ) -> Result<Vec<ContextMembershipDto>, AppError> {
-    // Keanggotaan milik pengguna sendiri di semua ruang kerja (login, pilih konteks):
-    // transaksi sistem, dibatasi `user_id` (keputusan F1.04).
+    // The user's own memberships across all workspaces (login, context picker):
+    // system transaction, limited by `user_id` (decision F1.04).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let rows = sqlx::query(
         r#"
@@ -2060,9 +2060,9 @@ pub async fn logout(
     Ok(Json(ApiResponse::new(true)))
 }
 
-/// Lockout login: ambang kegagalan per akun dan per IP serta lama pembekuan diambil
-/// dari `core_security_settings` (bawaan 5 / 20 / 15 menit, F1.07). Hitungan disimpan
-/// di `core_login_attempts` agar bertahan saat restart.
+/// Login lockout: failure thresholds per account and per IP and the freeze duration are taken
+/// from `core_security_settings` (defaults 5 / 20 / 15 minutes, F1.07). Counts are stored
+/// in `core_login_attempts` so they survive a restart.
 pub(crate) async fn ensure_login_allowed(
     state: &AppState,
     identifier: &str,
@@ -2110,7 +2110,7 @@ pub(crate) async fn record_login_failure(
         if value.is_empty() {
             continue;
         }
-        // Kegagalan di luar jendela lock dihitung ulang dari nol.
+        // Failures outside the lock window are counted again from zero.
         let _ = sqlx::query(
             "INSERT INTO core_login_attempts (key_kind, key_value, failed_count, updated_at)
              VALUES ($1, $2, 1, NOW())
@@ -2147,12 +2147,12 @@ pub(crate) async fn clear_login_failures(state: &AppState, identifier: &str) {
     .await;
 }
 
-/// Izin efektif sebuah peran pada ruang kerja aktif.
+/// Effective permissions of a role in the active workspace.
 ///
-/// Peran kustom menang bila kodenya terdaftar aktif pada scope tersebut; selain itu
-/// katalog statis `ROLE_GRANTS` dipakai agar peran bawaan berperilaku sama seperti
-/// sebelumnya. Hasilnya ikut ditanam ke token supaya pemeriksaan izin di setiap
-/// request (termasuk di proses modul) tidak perlu query database.
+/// A custom role wins when its code is registered as active in that scope; otherwise
+/// the static `ROLE_GRANTS` catalog is used so built-in roles behave the same as
+/// before. The result is also embedded in the token so permission checks on every
+/// request (including in module processes) do not need a database query.
 pub async fn resolve_role_permissions(
     state: &AppState,
     ctx: &ContextMembershipDto,
@@ -2239,8 +2239,8 @@ pub fn hash_password(plain: &str) -> Result<String, AppError> {
         .to_string())
 }
 
-/// Verifikasi kata sandi/rahasia terhadap hash Argon2id tersimpan. Hash rusak
-/// diperlakukan sebagai tidak cocok (bukan galat internal).
+/// Verify a password/secret against a stored Argon2id hash. A corrupt hash
+/// is treated as a mismatch (not an internal error).
 pub fn verify_password(plain: &str, stored_hash: &str) -> bool {
     PasswordHash::new(stored_hash)
         .map(|parsed| {
@@ -2279,7 +2279,7 @@ pub fn default_scope_from_ctx(ctx: &ContextMembershipDto) -> Option<(ScopeType, 
 mod tests {
     use super::*;
 
-    // Token yang ditandatangani sebelum kolom is_superadmin ada tetap bisa dipakai.
+    // Tokens signed before the is_superadmin column existed can still be used.
     #[test]
     fn legacy_token_without_superadmin_claim_decodes_as_false() {
         let legacy = r#"{"sub":"01a25872-2a79-735e-a579-bda63f72a714","ctx_type":null,"ctx_id":null,"foundation_id":null,"institution_id":null,"role_code":null,"exp":1,"iat":0}"#;

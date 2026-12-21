@@ -1,14 +1,14 @@
-//! Aturan tingkat kepercayaan manifest modul.
+//! Module manifest trust tier rules.
 //!
-//! Level 0 = resmi Edutren (boleh embedded), 1 = mitra terverifikasi (harus
-//! sidecar berisolasi), 2 = tidak tepercaya (wajib container, tanpa kredensial
-//! DB, image bersematan digest, jaringan terbatas). Aturan yang sama tertulis
-//! di `docs/system-analysis/specs/module-manifest.schema.json`.
+//! Level 0 = official Edutren (may be embedded), 1 = verified partner (must be an
+//! isolated sidecar), 2 = untrusted (container required, no DB
+//! credentials, digest-pinned image, limited network). The same rules are written
+//! in `docs/system-analysis/specs/module-manifest.schema.json`.
 
 use crate::module_catalog::CatalogManifest;
 
-/// Validasi aturan tingkat kepercayaan; pesan galat menyebut field yang
-/// melanggar agar preflight pemasangan dapat menolak dengan alasan jelas.
+/// Validate trust tier rules; error messages name the offending field
+/// so install preflight can reject with a clear reason.
 pub fn validate(manifest: &CatalogManifest) -> Result<(), String> {
     let tier = manifest
         .trust_tier
@@ -83,20 +83,20 @@ pub fn validate(manifest: &CatalogManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// Gateway hanya menyuntikkan kredensial DB untuk modul tingkat 0/1 dengan
-/// akses data `db_role`; tingkat 2 dan `api_only` hanya lewat API gateway.
+/// The gateway only injects DB credentials for tier 0/1 modules with
+/// `db_role` data access; tier 2 and `api_only` only go through the gateway API.
 pub fn database_credentials_allowed(manifest: &CatalogManifest) -> bool {
     manifest.trust_tier.unwrap_or(0) < 2
         && manifest.runtime.data_access.as_deref() != Some("api_only")
 }
 
-/// Manifest dengan `runtime.isolation: container` hanya boleh berjalan di
-/// container, bukan proses lokal gateway.
+/// Manifests with `runtime.isolation: container` may only run in a
+/// container, not as a local gateway process.
 pub fn requires_container(manifest: &CatalogManifest) -> bool {
     manifest.runtime.isolation.as_deref() == Some("container")
 }
 
-/// Runner yang boleh dipakai layanan untuk manifest bertingkat ini.
+/// Runners a service may use for this tiered manifest.
 pub fn runner_allowed(manifest: &CatalogManifest, runner: &str) -> Result<(), String> {
     let tier = manifest.trust_tier.unwrap_or(0);
     if requires_container(manifest) && runner != "CONTAINER" {
@@ -255,7 +255,7 @@ mod tests {
         assert!(runner_allowed(&two, "PROCESS").is_err());
         assert!(runner_allowed(&two, "REMOTE").is_err());
         assert!(runner_allowed(&two, "CONTAINER").is_ok());
-        // Tier 1 dengan isolation container juga tidak boleh PROCESS.
+        // Tier 1 with container isolation may not use PROCESS either.
         let mut tier1 = manifest(1, "sidecar");
         tier1.runtime.isolation = Some("container".to_string());
         tier1.runtime.data_access = Some("db_role".to_string());

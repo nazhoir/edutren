@@ -1,5 +1,5 @@
 <script lang="ts">
-// Pusat notifikasi bersama (admin / ruang pengajar / portal peserta didik / portal wali)
+// Shared notification center (admin / teaching room / student portal / guardian portal)
 
 import { onMount } from "svelte";
 import { session } from "#lib";
@@ -44,7 +44,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 
 let items = $state<Notification[]>([]);
 let tab = $state("unread");
-// Preferensi kanal dari `/notifications/preferences` (bukan state lokal).
+// Channel preferences from `/notifications/preferences` (not local state).
 let preferences = $state<{ channel: string; enabled: boolean }[]>([]);
 let loading = $state(true);
 let error = $state<string | null>(null);
@@ -88,7 +88,7 @@ async function loadPreferences() {
 				enabled: boolean;
 			}[]) ?? [];
 	} catch {
-		// luring: panel preferensi tetap kosong, notifikasi tetap tampil
+		// offline: the preferences panel stays empty, notifications still show
 	}
 }
 

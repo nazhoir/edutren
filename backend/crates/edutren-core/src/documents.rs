@@ -150,8 +150,8 @@ async fn upsert_document(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // F1.06: dokumen identitas (KTP, KK, akta, ijazah) wajib disimpan sebagai berkas
-    // privat (`file:<uuid>`, lihat `files.rs`); hanya foto profil yang boleh data URL.
+    // F1.06: identity documents (KTP, KK, birth certificate, diploma) must be stored as private
+    // files (`file:<uuid>`, see `files.rs`); only profile photos may be data URLs.
     let file_key = req.file_key.trim();
     match crate::files::parse_file_ref(file_key) {
         Some(file_id) => {

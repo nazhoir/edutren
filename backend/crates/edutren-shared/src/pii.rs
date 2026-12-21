@@ -1,10 +1,10 @@
-//! F1.06: masker data pribadi (UU PDP) untuk daftar, ekspor, dan log.
+//! F1.06: personal data masking (UU PDP) for lists, exports, and logs.
 //!
-//! Aturan bersama: daftar dan ekspor menampilkan bentuk masker; nilai penuh hanya
-//! untuk pemegang izin tulis modul pemilik data, dan setiap tampilan penuh satu
-//! rekaman dicatat sebagai audit `PII_VIEWED` (lihat `docs/07-deployment/kebijakan-data-pribadi.md`).
+//! Shared rule: lists and exports show the masked form; the full value is only
+//! for holders of the data-owning module's write permission, and every full view of one
+//! record is recorded as a `PII_VIEWED` audit (see `docs/07-deployment/kebijakan-data-pribadi.md`).
 
-/// Aksi audit untuk tampilan penuh data pribadi satu rekaman.
+/// Audit action for a full view of one record's personal data.
 pub const PII_VIEWED: &str = "PII_VIEWED";
 
 fn keep_last(value: &str, keep: usize) -> String {

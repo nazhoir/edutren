@@ -33,7 +33,7 @@ onMount(async () => {
 		return;
 	}
 	phone = session.userPhone ?? "";
-	// Bila admin memiliki akses daftar pengguna, ambil NIK lalu resolusi person_id untuk widget berkas pribadi.
+	// When the admin has access to the user list, fetch the NIK and then resolve person_id for the personal files widget.
 	try {
 		const users = await session.client.listUsers();
 		const mine = users.find(
@@ -49,12 +49,12 @@ onMount(async () => {
 			personId = person?.id ?? null;
 		}
 	} catch {
-		// Peran non-admin tidak membaca daftar pengguna; tetap tampilkan profil sesi aktif.
+		// Non-admin roles do not read the user list; still show the active session profile.
 	}
 });
 
 async function handleLogout() {
-	// Tunggu cookie dihapus server; kalau tidak, guard `/login` mengembalikan ke beranda.
+	// Wait for the server to delete the cookie; otherwise the `/login` guard sends us back home.
 	await session.logout();
 	await goto("/login");
 }

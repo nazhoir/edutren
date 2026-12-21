@@ -1,8 +1,8 @@
 <script lang="ts">
-// Tampilan generik modul yang tidak punya konfigurasi layar lokal (paket `.pmod`).
-// Menu dan halaman berasal dari manifest server (`GET /api/v1/apps/ui`); data
-// halaman bertipe daftar dibaca baca-saja lewat `GET /api/v1/rows/<modul>/<tabel>`.
-// Audit 1797561512 Fase 3 (K-A: manifest sumber utama, registri lokal penimpa).
+// Generic view for modules without local screen configuration (`.pmod` packages).
+// Menus and pages come from the server manifest (`GET /api/v1/apps/ui`); list-type
+// page data is read-only through `GET /api/v1/rows/<module>/<table>`.
+// Audit 1797561512 Phase 3 (K-A: the manifest is the main source, the local registry overrides).
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { session } from "#lib";
@@ -12,7 +12,7 @@ import { formatCell } from "./serverModuleFormat";
 
 interface Props {
 	code: string;
-	/** Kosong = beranda modul. */
+	/** Empty = module home. */
 	pageId?: string;
 }
 
@@ -33,11 +33,11 @@ const pageLabel = $derived(
 let rows = $state<Record<string, unknown>[]>([]);
 let loading = $state(false);
 let error = $state<string | null>(null);
-/** Cursor halaman berikutnya (`meta.next_cursor`); `null` = sudah habis. */
+/** Next page cursor (`meta.next_cursor`); `null` = no more. */
 let nextCursor = $state<string | null>(null);
 let loadingMore = $state(false);
 
-// Kolom dari data (paket tidak membawa skema kolom ke web): kolom teknis dibuang.
+// Columns from the data (packages do not bring a column schema to the web): technical columns are dropped.
 const HIDDEN = new Set([
 	"scope_type",
 	"scope_id",

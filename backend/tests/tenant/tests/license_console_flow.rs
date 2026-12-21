@@ -1,13 +1,13 @@
-//! Uji alur lisensi console Edutren (`api.edutren.com`) terhadap console tiruan lokal.
+//! Tests the Edutren console license flow (`api.edutren.com`) against a local fake console.
 //!
-//! Kontrak: `edutren-website/docs/LICENSE-API.md`. Yang diuji:
-//! - token `v4.public` diverifikasi luring, lalu aktivasi mengirim `installation_id`
-//!   yang dibuat sekali dan disimpan; nama dan jenis organisasi diambil dari `entity`;
-//! - token lembaga ditolak saat membuat Yayasan (`LICENSE_ORG_TYPE_MISMATCH`);
-//! - heartbeat menyimpan status, `lock_after`, mode pengembangan, dan hak paket, lalu
-//!   mengganti token yang diperpanjang (`new_token`) di ruang kerja.
+//! Contract: `edutren-website/docs/LICENSE-API.md`. What is tested:
+//! - a `v4.public` token is verified offline, then activation sends an `installation_id`
+//!   that is created once and stored; the organization name and type are taken from `entity`;
+//! - an institution token is rejected when creating a Foundation (`LICENSE_ORG_TYPE_MISMATCH`);
+//! - the heartbeat stores the status, `lock_after`, development mode, and package entitlements, then
+//!   replaces the extended token (`new_token`) in the workspace.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -200,7 +200,7 @@ async fn aktivasi_console_mengisi_organisasi_dan_menolak_jenis_salah() {
         .expect("jawaban console tersimpan");
     assert!(report.is_development());
 
-    // installation_id dibuat sekali lalu dipakai lagi.
+    // installation_id is created once and then reused.
     let first_id = {
         let calls = console.calls.lock().unwrap();
         let (path, body) = calls.last().unwrap();
@@ -219,7 +219,7 @@ async fn aktivasi_console_mengisi_organisasi_dan_menolak_jenis_salah() {
         .to_string();
     assert_eq!(first_id, second_id, "installation_id stabil");
 
-    // Token lembaga tidak boleh membuat Yayasan.
+    // An institution token may not create a Foundation.
     *console.kind.lock().unwrap() = "institution".to_string();
     let activation = edutren_core::license::claim_activation_for(&state, &client, &token)
         .await
@@ -313,7 +313,7 @@ async fn heartbeat_menyimpan_status_dan_mengganti_token_perpanjangan() {
     assert!(has_entitlements);
     assert_eq!(update.unwrap()["latest_version"], "9.0.0");
 
-    // Ringkasan untuk admin: mode pengembangan, pembaruan tersedia, belum terkunci.
+    // Summary for the admin: development mode, update available, not locked yet.
     let items = edutren_core::license::status_items(&pool, chrono::Utc::now())
         .await
         .unwrap();
@@ -341,7 +341,7 @@ async fn heartbeat_menyimpan_status_dan_mengganti_token_perpanjangan() {
     .await;
 }
 
-/// Aktivasi pertama yang berjalan bersamaan harus mendapat `installation_id` yang sama.
+/// Concurrent first activations must get the same `installation_id`.
 #[tokio::test]
 async fn installation_id_sama_saat_aktivasi_bersamaan() {
     let Some((_, pool)) = setup("http://127.0.0.1:9/activate").await else {

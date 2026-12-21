@@ -52,8 +52,8 @@ def findings(tables: set[str]) -> list[dict]:
                 continue
             if "scope_type" in sql or "scope_id" in sql:
                 continue
-            # Pengecualian beralasan: komentar `scope-lint: allow — <alasan>` dalam 3 baris
-            # sebelum literal (mis. verifikasi publik lintas tenant di transaksi sistem).
+            # Reasoned exception: a `scope-lint: allow — <reason>` comment within 3 lines
+            # before the literal (e.g. cross-tenant public verification in a system transaction).
             before = text[: m.start()].split("\n")[-4:]
             if any("scope-lint: allow" in ln for ln in before):
                 continue

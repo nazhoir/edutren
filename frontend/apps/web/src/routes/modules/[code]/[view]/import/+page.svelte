@@ -1,7 +1,7 @@
 <script lang="ts">
-// Impor CSV pegawai (K-66 Tahap 7): validasi kering lebih dulu, lalu simpan
-// hanya bila tidak ada galat. Endpoint `/employees/import` menolak seluruh
-// batch bila satu baris tidak sah, jadi halaman ini menampilkan galat per baris.
+// Employee CSV import (K-66 Stage 7): a dry validation first, then save
+// only when there are no errors. The `/employees/import` endpoint rejects the whole
+// batch when one row is invalid, so this page shows errors per row.
 import { page } from "$app/state";
 import { session } from "#lib";
 import { moduleByCode, viewOf } from "../../../../../lib/shared/modules/registry";

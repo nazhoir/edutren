@@ -1,12 +1,12 @@
-//! Katalog dataset berbagi, kebijakan dua sisi, dan Sharing
+//! Shared dataset catalog, two-sided policies, and the Sharing
 //! Gateway.
 //!
-//! Dataset berasal dari manifest modul (`sharing.datasets`); di sini hanya
-//! dataset yang benar-benar dilayani yang punya entri, sehingga id di manifest
-//! tanpa read model tidak bisa dibaca. Setiap pembacaan lewat
-//! `/api/v1/shared/{dataset}` melewati satu transaksi: kebijakan diperiksa,
-//! baris dibaca dalam konteks tenant **pemilik**, masker diterapkan, dan log
-//! akses ditulis. Tanpa kebijakan aktif hasilnya 404 tanpa bocoran.
+//! Datasets come from module manifests (`sharing.datasets`); only datasets
+//! that are actually served have an entry here, so manifest ids
+//! without a read model cannot be read. Every read through
+//! `/api/v1/shared/{dataset}` goes through one transaction: the policy is checked,
+//! rows are read in the **owner's** tenant context, masks are applied, and the access
+//! log is written. Without an active policy the result is a 404 with no leak.
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -24,12 +24,12 @@ use crate::middleware::AuthContext;
 use crate::permissions::{Permission, require_permission};
 use crate::state::AppState;
 
-/// Batas baris per panggilan supaya satu permintaan tidak menarik seluruh tabel.
-/// `shortcut: tanpa paginasi; tambahkan kursor bila dataset tumbuh besar`.
+/// Row limit per call so one request does not pull the whole table.
+/// `shortcut: no pagination; add a cursor when datasets grow large`.
 const MAX_ROWS: i64 = 500;
 
-/// Read model yang dilayani gateway. Kolom dan SQL ditulis di sini (bukan dari
-/// masukan pengguna) sehingga tidak ada jalur injeksi SQL.
+/// Read models served by the gateway. Columns and SQL are written here (not from
+/// user input), so there is no SQL injection path.
 struct Dataset {
     id: &'static str,
     modes: &'static [&'static str],
@@ -109,8 +109,8 @@ fn dataset_of(id: &str) -> Option<&'static Dataset> {
     DATASETS.iter().find(|dataset| dataset.id == id)
 }
 
-/// Mode yang dilayani untuk satu dataset, dipakai modul federasi agar tidak
-/// memberi mode yang lebih lebar daripada yang dikenal gateway inti.
+/// Modes served for one dataset, used by the federation module so it does not
+/// grant a wider mode than the core gateway knows.
 pub fn dataset_modes(id: &str) -> Option<&'static [&'static str]> {
     dataset_of(id).map(|dataset| dataset.modes)
 }
@@ -124,7 +124,7 @@ fn mode_rank(mode: &str) -> Option<u8> {
     }
 }
 
-/// Mode efektif dua rantai kebijakan: yang paling sempit menang.
+/// Effective mode of the two policy chains: the narrowest wins.
 fn narrower(left: &str, right: &str) -> String {
     match (mode_rank(left), mode_rank(right)) {
         (Some(a), Some(b)) if a <= b => left.to_string(),
@@ -151,10 +151,10 @@ pub struct DatasetDto {
     pub id: String,
     pub classification: String,
     pub modes: Vec<String>,
-    /// Kolom yang boleh dimasker (dipakai UI kebijakan).
+    /// Columns that may be masked (used by the policy UI).
     pub maskable: Vec<String>,
-    /// `true` bila read model tersedia; dataset manifest tanpa read model
-    /// ditampilkan sebagai tidak tersedia, bukan gagal diam-diam.
+    /// `true` when a read model is available; manifest datasets without a read model
+    /// are shown as unavailable, not silently failing.
     pub supported: bool,
 }
 
@@ -252,15 +252,15 @@ pub struct CreatePolicyRequest {
     pub valid_from: Option<DateTime<Utc>>,
     #[serde(default)]
     pub valid_until: Option<DateTime<Utc>>,
-    /// Yayasan bisa memilih lembaga mitra tertentu; lembaga tidak bisa memilih
-    /// (mitranya selalu yayasannya).
+    /// A foundation can pick specific partner institutions; an institution cannot pick
+    /// (its partner is always its foundation).
     #[serde(default)]
     pub grantee_scope_id: Option<Uuid>,
 }
 
-/// Sisi lain kebijakan ditentukan dari lembaga **MANAGED** milik yayasan,
-/// bukan dari masukan body: kebijakan hanya bisa diarahkan ke mitra yang sudah
-/// terhubung, sehingga data tidak dapat dikirim ke ruang kerja asing.
+/// The other side of a policy is decided from the foundation's **MANAGED** institutions,
+/// not from body input: policies can only target partners that are already
+/// linked, so data cannot be sent to a foreign workspace.
 async fn counterpart_of(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -343,7 +343,7 @@ pub async fn create_policy(
         crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let (other_type, other_id) =
         counterpart_of(&mut tx, &scope_type, scope_id, payload.grantee_scope_id).await?;
-    // Pengaju selalu pemilik data (yang menawarkan); mitra harus menyetujui.
+    // The proposer is always the data owner (the one offering); the partner must approve.
     let owner = (scope_type.clone(), scope_id);
     let grantee = (other_type, other_id);
     let id = Uuid::now_v7();
@@ -552,7 +552,7 @@ pub async fn revoke_policy(
     let policy = fetch_policy(&mut tx, id).await?;
     let is_owner = policy.owner_scope_type == scope_type && policy.owner_scope_id == scope_id;
     let is_grantee = policy.grantee_scope_type == scope_type && policy.grantee_scope_id == scope_id;
-    // Pemilik data selalu boleh mencabut; penerima juga boleh melepas aksesnya.
+    // The data owner may always revoke; the recipient may also give up its access.
     if !is_owner && !is_grantee {
         return Err(AppError::forbidden(
             "SHARING_POLICY_NOT_YOURS",
@@ -611,8 +611,8 @@ pub struct SharedDatasetDto {
     pub rows: Vec<Value>,
 }
 
-/// Syarat kebijakan aktif, dikualifikasi per alias tabel agar tidak ambigu pada
-/// join dua rantai.
+/// Active policy conditions, qualified per table alias so they are not ambiguous in
+/// the two-chain join.
 fn active_policy(alias: &str) -> String {
     format!(
         "{alias}.revoked_at IS NULL
@@ -623,9 +623,9 @@ fn active_policy(alias: &str) -> String {
     )
 }
 
-/// Baca baris pemilik untuk satu dataset. Dipakai Sharing Gateway inti dan
-/// modul federasi; kolom masker selalu disaring ke `dataset.maskable` dan filter
-/// baris memakai kolom yang sudah divalidasi saat kebijakan dibuat.
+/// Read the owner's rows for one dataset. Used by the core Sharing Gateway and the
+/// federation module; mask columns are always filtered to `dataset.maskable` and row
+/// filters use columns already validated when the policy was created.
 #[allow(clippy::type_complexity)]
 pub async fn read_owner_rows(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -670,7 +670,7 @@ pub async fn read_owner_rows(
             let mut values: Vec<String> = Vec::new();
             if let Some(Value::Object(filter)) = row_filter {
                 for (column, value) in &filter {
-                    // Kolom sudah divalidasi terhadap daftar dataset saat dibuat.
+                    // Columns were already validated against the dataset list on creation.
                     values.push(match value {
                         Value::String(text) => text.clone(),
                         other => other.to_string(),
@@ -723,8 +723,8 @@ pub async fn read_dataset(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let scope_type = scope_type.as_str().to_string();
 
-    // Bypass RLS dengan sengaja: baris pemilik dibaca di sini, dan satu-satunya
-    // syarat akses adalah kebijakan aktif yang diperiksa di transaksi yang sama.
+    // Intentional RLS bypass: the owner's rows are read here, and the only
+    // access condition is the active policy checked in the same transaction.
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
     let (owner_type, owner_id, mode, mask_columns, row_filter, policy_id) =
         resolve_access(&mut tx, &dataset_id, &scope_type, scope_id).await?;
@@ -782,9 +782,9 @@ async fn resolve_access(
     grantee_type: &str,
     grantee_id: Uuid,
 ) -> Result<(String, Uuid, String, Vec<String>, Option<Value>, Uuid), AppError> {
-    // Satu kebijakan memberi akses ke pemanggil. Bila pemilik kebijakan itu
-    // YAYASAN dan yayasan sendiri menerima dataset dari pemilik asli (lembaga),
-    // pemilik asli itulah yang dibaca — inilah rantai dua sisi antar-lembaga.
+    // One policy grants access to the caller. When that policy's owner is a
+    // FOUNDATION and the foundation itself receives the dataset from the original owner (an institution),
+    // that original owner is what gets read — this is the two-sided chain between institutions.
     let row = sqlx::query(&format!(
         "SELECT g.id AS policy_id, g.owner_scope_type, g.owner_scope_id, g.mode,
                 g.mask_columns, g.row_filter,
@@ -815,7 +815,7 @@ async fn resolve_access(
     .fetch_optional(&mut **tx)
     .await?;
     let Some(row) = row else {
-        // Tidak ada izin: 404 tanpa membocorkan dataset atau pemiliknya.
+        // No permission: 404 without leaking the dataset or its owner.
         return Err(AppError::not_found(
             "SHARING_POLICY_NOT_FOUND",
             "Tidak ada kebijakan berbagi aktif untuk dataset ini.",
@@ -851,7 +851,7 @@ async fn resolve_access(
     ))
 }
 
-/// Dipakai unit test dan pemeriksaan konsistensi manifest.
+/// Used by unit tests and the manifest consistency check.
 pub fn dataset_ids() -> Vec<&'static str> {
     DATASETS.iter().map(|dataset| dataset.id).collect()
 }
@@ -860,8 +860,8 @@ pub fn dataset_ids() -> Vec<&'static str> {
 mod tests {
     use super::*;
 
-    /// Manifest adalah sumber kebenaran katalog; setiap dataset yang
-    /// dideklarasikan harus punya read model di gateway, dan sebaliknya.
+    /// The manifest is the catalog's source of truth; every declared dataset
+    /// must have a read model in the gateway, and vice versa.
     #[test]
     fn dataset_manifest_dan_read_model_sama() {
         let mut manifest: Vec<String> = crate::module_catalog::sharing_datasets()
@@ -874,7 +874,7 @@ mod tests {
         assert_eq!(manifest, gateway);
     }
 
-    /// Rantai dua sisi memakai mode yang paling sempit.
+    /// The two-sided chain uses the narrowest mode.
     #[test]
     fn mode_lebih_sempit_menang() {
         assert_eq!(narrower("READ", "AGGREGATE"), "AGGREGATE");

@@ -1,6 +1,6 @@
 <script lang="ts">
-// Dialog aksi alur kerja: konfirmasi + isian ringkas (keputusan, status, nominal, alasan).
-// Field memakai input bertipe yang sama dengan form tambah agar tampilan seragam.
+// Workflow action dialog: confirmation + short inputs (decision, status, amount, reason).
+// Fields use the same typed inputs as the add form so the look is consistent.
 
 import type { Row } from "../shared/core/index";
 import { Button, Dialog, Icon } from "../shared/ui/index";
@@ -15,7 +15,7 @@ interface Props {
 	busy?: boolean;
 	error?: string | null;
 	fieldErrors?: Record<string, string>;
-	/** Kanal bayar yang tersedia; null = tampilkan semua opsi bawaan. */
+	/** Available payment channels; null = show all default options. */
 	channels?: string[] | null;
 	onSubmit: (values: Record<string, unknown>) => void;
 	onClose: () => void;
@@ -33,7 +33,7 @@ const {
 	onClose,
 }: Props = $props();
 
-/** Field aksi dipetakan ke `TypedField` agar pemilih entitas/money/status tetap bertipe. */
+/** Action fields are mapped to `TypedField` so entity/money/status pickers stay typed. */
 function toTypedField(field: RowAction["fields"][number]): TypedField {
 	const options =
 		field.name === "channel" && channels

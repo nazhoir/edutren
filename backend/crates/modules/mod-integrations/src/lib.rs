@@ -1,10 +1,10 @@
-//! Integrasi layanan luar yang masih tahap rencana: Dapodik & EMIS, WhatsApp,
-//! dan Asisten AI.
+//! Outside service integrations still at the planning stage: Dapodik & EMIS, WhatsApp,
+//! and the AI Assistant.
 //!
-//! Kode dasar ini sudah memasang modul seutuhnya (kode modul, skema, tabel
-//! pengaturan, izin, menu), tetapi belum memanggil layanan luar. Aksi yang
-//! butuh layanan luar menjawab `INTEGRATION_NOT_AVAILABLE` sampai konektornya
-//! dibangun. Rencana per integrasi ada di `docs/modules/<kode>.md`.
+//! This base code already installs the module fully (module code, schema, settings
+//! table, permissions, menu), but does not call outside services yet. Actions that
+//! need an outside service answer `INTEGRATION_NOT_AVAILABLE` until their connector
+//! is built. The plan per integration lives in `docs/modules/<code>.md`.
 
 use axum::{
     Json, Router,
@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// Tahap pengerjaan setiap integrasi.
+/// Work stage of each integration.
 pub const STAGE: &str = "PLANNED";
 
 fn not_available(what: &str) -> AppError {
@@ -44,7 +44,7 @@ async fn settings_row(
     Ok(row)
 }
 
-/// Baris pengaturan ruang kerja sebagai daftar (0 atau 1 baris) untuk layar generik.
+/// The workspace settings row as a list (0 or 1 rows) for the generic screen.
 async fn settings_list(
     state: &AppState,
     auth: &AuthContext,
@@ -290,7 +290,7 @@ pub async fn list_whatsapp_templates(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Simpan templat per peristiwa (satu templat aktif per peristiwa).
+/// Save a template per event (one active template per event).
 pub async fn save_whatsapp_template(
     State(state): State<AppState>,
     auth: AuthContext,

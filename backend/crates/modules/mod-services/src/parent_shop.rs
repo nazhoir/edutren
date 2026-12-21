@@ -1,5 +1,5 @@
-//! Toko Online Wali: katalog kebutuhan santri/siswa, pesanan dari wali lewat
-//! portal atau dicatat petugas, dan penyiapan pesanan oleh koperasi.
+//! Guardian Online Shop: a catalog of santri/student needs, orders from guardians through
+//! the portal or recorded by staff, and order preparation by the cooperative.
 
 use axum::{
     Json,
@@ -122,8 +122,8 @@ pub async fn create_shop_product(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Buat pesanan: harga diambil dari katalog (bukan dari klien), stok dipotong
-/// dalam transaksi yang sama.
+/// Create an order: prices come from the catalog (not the client), stock is reduced
+/// in the same transaction.
 struct NewOrder<'a> {
     buyer_name: &'a str,
     buyer_person_id: Option<Uuid>,
@@ -289,7 +289,7 @@ pub async fn create_shop_order(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Ubah status pesanan. Pesanan yang dibatalkan mengembalikan stok.
+/// Change an order's status. Cancelled orders return their stock.
 pub async fn set_shop_order_status(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -364,7 +364,7 @@ pub async fn list_shop_order_items(
     ))
 }
 
-/// Portal wali: produk yang sedang dijual.
+/// Guardian portal: products currently on sale.
 pub async fn portal_shop_products(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -389,7 +389,7 @@ pub async fn portal_shop_products(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Portal wali: pesanan milik pemanggil.
+/// Guardian portal: the caller's orders.
 pub async fn portal_shop_orders(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -408,7 +408,7 @@ pub async fn portal_shop_orders(
     .await
 }
 
-/// Portal wali: pesan barang atas nama pemanggil.
+/// Guardian portal: order items on the caller's behalf.
 pub async fn portal_create_shop_order(
     State(state): State<AppState>,
     auth: AuthContext,

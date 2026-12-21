@@ -1,8 +1,8 @@
-//! F3.05: peran database per modul. Uji: proses modul tidak dapat membaca skema modul lain, dan tidak dapat
-//! membaca tabel kredensial inti.
+//! F3.05: per-module database roles. Tests: a module process cannot read other modules' schemas, and cannot
+//! read the core credential tables.
 //!
-//! Butuh peran modul yang sudah dibuat dengan `infra/module-db-roles.sh` di basis data uji, dan
-//! `EDUTREN_MODULE_DB_SECRET` (rahasia yang sama dengan skrip). Tanpa keduanya, uji dilewati.
+//! Needs module roles already created with `infra/module-db-roles.sh` in the test database, and
+//! `EDUTREN_MODULE_DB_SECRET` (the same secret as the script). Without both, the test is skipped.
 
 use edutren_core::module_db::module_database_url;
 use sqlx::{Connection, PgConnection};
@@ -39,14 +39,14 @@ async fn peran_modul_tidak_bisa_membaca_skema_modul_lain() {
         return;
     };
 
-    // Skema sendiri dapat dibaca.
+    // Its own schema can be read.
     let own: i64 = sqlx::query_scalar("SELECT count(*) FROM m_academic.pt_tracer_studies")
         .fetch_one(&mut conn)
         .await
         .expect("skema sendiri harus dapat dibaca");
     assert!(own >= 0);
 
-    // Skema modul lain ditolak.
+    // Other modules' schemas are rejected.
     let err =
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM m_discipline.saf_discipline_points")
             .fetch_one(&mut conn)

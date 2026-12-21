@@ -1,7 +1,7 @@
 <script lang="ts">
-// Satu tampilan modul di aplikasi nyata: remah, judul, pencarian, tabel bertipe,
-// form tambah/ubah bertipe (relasi lewat pemilih entitas, uang, tanggal, enum),
-// detail baris, dan tombol yang hanya tampil bila endpoint backend mendukungnya.
+// One module view in the real app: breadcrumbs, title, search, typed table,
+// typed add/edit form (relations through the entity picker, money, dates, enums),
+// row detail, and buttons that only show when the backend endpoint supports them.
 
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { session } from "#lib";
@@ -72,24 +72,24 @@ let {
 	code: string;
 	viewKey?: string;
 	readonly?: boolean;
-	/** Dirender di kerangka portal: remah "Beranda" menuju `home`, bukan "Admin". */
+	/** Rendered in the portal frame: the "Beranda" breadcrumb goes to `home`, not "Admin". */
 	portal?: boolean;
 	home?: string;
-	/** Form tulis dipakai untuk mengusulkan perubahan (dipasang pada layar persetujuan). */
+	/** The write form is used to propose changes (mounted on the approval screen). */
 	approval?: boolean;
 } = $props();
 
 const mod = $derived(moduleByCode(code));
 const category = $derived(session.activeContext?.institution_category ?? null);
 const scopeType = $derived(session.activeContext?.scope_type ?? null);
-// Izin efektif peran aktif; kosong (belum dimuat) diperlakukan optimistis agar tombol
-// tidak berkedip hilang, dan server tetap menjadi penentu akhir.
+// Effective permissions of the active role; empty (not loaded yet) is treated optimistically so buttons
+// do not flicker away, and the server stays the final judge.
 const permissions = $derived(session.permissions);
 const roleCan = (needed: string): boolean =>
 	session.isSuperadmin ||
 	permissions.length === 0 ||
 	permissions.includes(needed);
-/** Menulis master data memerlukan `MANAGE`; aksi alur kerja diperiksa per aksi. */
+/** Writing master data needs `MANAGE`; workflow actions are checked per action. */
 const canWriteRows = $derived(roleCan("MANAGE"));
 const canAct = $derived(
 	roleCan("APPROVE") ||
@@ -130,16 +130,16 @@ const schema = $derived(activeView ? SCHEMA[activeView.table] : undefined);
 const columns = $derived(
 	liveColumns(schema?.columns as ColumnDef[] | undefined),
 );
-// Rute langsung modul, atau jalur generik `/rows` untuk data master — sama dengan yang
-// dipakai adapter, agar tombol dan isi tabel memutuskan dari sumber yang sama.
+// The module's direct route, or the generic `/rows` path for master data — the same as the one
+// the adapter uses, so the buttons and the table content decide from the same source.
 const base = $derived(
 	readEndpointForTable(activeView?.table ?? "", activeView?.module ?? code),
 );
 const canList = $derived(Boolean(base && routeAllows(base, "get")));
-/** Tabel jalur generik yang hanya baca (transaksi/ledger): ubah/hapus hanya lewat aksi. */
-// Tabel yang hanya boleh dibaca lewat jalur generik `/rows` (backend menjawab
-// `404 TABLE_NOT_UPDATABLE`) tetap dapat ditulis bila tabelnya punya endpoint
-// langsung, mis. tahun ajaran (`/academic/years`) dan semester (`/academic/periods`).
+/** Read-only generic path tables (transactions/ledgers): edit/delete only through actions. */
+// Tables that may only be read through the generic `/rows` path (the backend answers
+// `404 TABLE_NOT_UPDATABLE`) can still be written when the table has a direct
+// endpoint, e.g. academic years (`/academic/years`) and semesters (`/academic/periods`).
 const genericReadOnly = $derived(
 	Boolean(
 		activeView &&
@@ -149,7 +149,7 @@ const genericReadOnly = $derived(
 );
 const table = $derived(activeView?.table ?? "");
 const moduleCode = $derived(activeView?.module ?? code);
-// K-61: lembaga di bawah Yayasan hanya membaca data dasar akademik.
+// K-61: institutions under a Foundation only read basic academic data.
 const foundationManaged = $derived(
 	foundationManagedInContext(
 		activeView,
@@ -158,17 +158,17 @@ const foundationManaged = $derived(
 	),
 );
 /**
- * Layar boleh dibuka hanya bila modul pemilik tabelnya aktif. Beberapa menu
- * (mis. Kitab di modul Akademik) memakai tabel modul lain; membiarkannya
- * terbuka berarti daftar kosong plus 403 di konsol.
+ * A screen may only open when the module that owns its table is active. Some menus
+ * (e.g. Kitab in the Academic module) use another module's table; leaving it
+ * open means an empty list plus a 403 in the console.
  */
 const missingOwner = $derived.by(() => {
 	const owner = table ? tableModule(table) : null;
 	if (!owner || session.enabledModules.includes(owner)) return null;
 	return moduleByCode(owner)?.label ?? owner;
 });
-// Tiap tombol ditanya ke endpoint dengan metode yang sama dengan yang akan dikirim,
-// jadi tombol tidak pernah tampil untuk rute yang hanya GET/POST.
+// Each button is checked against the endpoint with the same method that will be sent,
+// so buttons never show for routes that are only GET/POST.
 const postBase = $derived(writeEndpointForTable(table, moduleCode, "post"));
 const patchBase = $derived(writeEndpointForTable(table, moduleCode, "patch"));
 const deleteBase = $derived(writeEndpointForTable(table, moduleCode, "delete"));
@@ -181,8 +181,8 @@ const writable = $derived(
 			!foundationManaged,
 	),
 );
-// Override "Akses fitur" pada `/roles`: bila peran diatur untuk layar ini, aturan itulah
-// yang menang. `undefined` berarti belum diatur dan izin peran tetap berlaku.
+// "Feature access" override on `/roles`: when the role is configured for this screen, that rule
+// wins. `undefined` means not configured and the role permission still applies.
 const featureViewBlocked = $derived(
 	session.featureAccess(moduleCode, table, "view") === false,
 );
@@ -223,14 +223,14 @@ const canDelete = $derived(
 const canImport = $derived(
 	Boolean(postBase && routeAllows(`${postBase}/import`, "post")),
 );
-// Ekspor CSV tersedia bila rute `.../export` benar-benar ada.
+// CSV export is available when the `.../export` route really exists.
 const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
 const canExport = $derived(
 	Boolean(exportBase && routeAllows(`${exportBase}/export`, "get")),
 );
 let exporting = $state(false);
 let exportError = $state<string | null>(null);
-/** Unduh seluruh halaman ekspor (mengikuti `X-Next-Cursor`) sebagai satu berkas CSV. */
+/** Download all export pages (following `X-Next-Cursor`) as one CSV file. */
 async function downloadExport() {
 	if (!exportBase || exporting) return;
 	exporting = true;
@@ -252,7 +252,7 @@ async function downloadExport() {
 	}
 }
 const canDetail = $derived(Boolean(base && routeAllows(`${base}/{id}`, "get")));
-// Aksi alur kerja diturunkan dari rute POST nyata; kosong bila tampilan hanya baca.
+// Workflow actions are derived from real POST routes; empty when the view is read-only.
 const actions = $derived(
 	readonly || !canAct
 		? []
@@ -269,7 +269,7 @@ const sections = $derived(
 	activeView ? formSections(activeView, columns, category) : [],
 );
 const allFields = $derived(sections.flatMap((section) => section.fields));
-/** Bagian formulir berisi larik baris anak (mis. riwayat pendidikan pegawai). */
+/** Form section holding an array of child rows (e.g. an employee's education history). */
 const repeaterSections = $derived(
 	sections.filter((section) => section.repeater),
 );
@@ -339,7 +339,7 @@ let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
 let search = $state("");
 let loadToken = 0;
-/** Cursor halaman berikutnya dari `meta.next_cursor`; `null` = sudah habis. */
+/** Next page cursor from `meta.next_cursor`; `null` = no more. */
 let nextCursor = $state<string | null>(null);
 let loadingMore = $state(false);
 let moreError = $state<string | null>(null);
@@ -348,7 +348,7 @@ let formOpen = $state(false);
 let editingId = $state<string | null>(null);
 let formValues = $state<Record<string, unknown>>({});
 let fieldErrors = $state<Record<string, string>>({});
-/** Baris larik anak per kunci payload (mis. `educations`). */
+/** Child array rows per payload key (e.g. `educations`). */
 let repeaterRows = $state<Record<string, Record<string, unknown>[]>>({});
 
 let detailRow = $state<Row | null>(null);
@@ -358,7 +358,7 @@ let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
 let actionBusy = $state(false);
 let actionError = $state<string | null>(null);
 let actionFieldErrors = $state<Record<string, string>>({});
-/** Kanal bayar dari kapabilitas `payments.gateway`; null = belum dimuat. */
+/** Payment channels from the `payments.gateway` capability; null = not loaded yet. */
 let paymentChannels = $state<string[] | null>(null);
 
 const SKIP_COLS = new Set([
@@ -370,8 +370,8 @@ const SKIP_COLS = new Set([
 ]);
 
 /**
- * K-60: baris data dasar akademik milik Yayasan yang diwarisi ke lembaga hanya
- * boleh dibaca dari lembaga; ubah/hapus/aksi tetap di ruang kerja Yayasan.
+ * K-60: basic academic data rows owned by the Foundation and inherited by institutions may
+ * only be read from the institution; edit/delete/actions stay in the Foundation workspace.
  */
 function isInherited(row: Row): boolean {
 	return scopeType === "INSTITUTION" && row.scope_type === "FOUNDATION";
@@ -403,7 +403,7 @@ function labelOf(column: string): string {
 
 function rowLink(row: Row): string | null {
 	if (!activeView || !canDetail || row.id == null) return null;
-	// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
+	// The portal frame has no `/modules` route; details show as an in-place panel.
 	if (portal) return null;
 	if (activeView.detailPath) {
 		return activeView.detailPath.replace(
@@ -450,7 +450,7 @@ async function loadView() {
 	}
 }
 
-/** Memuat halaman berikutnya dan menambahkannya ke daftar yang sudah tampil. */
+/** Loads the next page and appends it to the list already shown. */
 async function loadMore() {
 	if (!activeView || !nextCursor || loadingMore) return;
 	const cursor = nextCursor;
@@ -475,7 +475,7 @@ async function loadMore() {
 	}
 }
 
-/** Konfigurasi layar anak pemilik tabel (untuk override input per kolom). */
+/** Screen configuration of the child table's owner (for per-column input overrides). */
 function childViewFor(table: string): ViewConfig {
 	return (
 		mod?.views.find((view) => view.table === table) ?? {
@@ -487,7 +487,7 @@ function childViewFor(table: string): ViewConfig {
 	);
 }
 
-/** Kolom larik anak yang ditampilkan sebagai input, memakai override layar anak. */
+/** Child array columns shown as inputs, using the child screen's overrides. */
 function repeaterFields(repeater: RepeaterConfig): TypedField[] {
 	const childView = childViewFor(repeater.table);
 	const byName = new Map(
@@ -541,7 +541,7 @@ function openCreate() {
 			"Data dasar akademik ini dikelola Yayasan; tambah data dari ruang kerja Yayasan.";
 		return;
 	}
-	// Layar dengan formulir tambah khusus (mis. pegawai bertahap) membuka rutenya.
+	// Screens with a dedicated add form (e.g. step-by-step employees) open its route.
 	if (activeView?.createPath) {
 		void goto(activeView.createPath);
 		return;
@@ -579,8 +579,8 @@ async function openEdit(row: Row) {
 		notice = editBlocked;
 		return;
 	}
-	// Baris daftar hanya memuat kolom tampilan; muat rincian agar formulir ubah
-	// tidak mengosongkan kolom yang tidak ikut di daftar (mis. NIP, kontak).
+	// List rows only hold display columns; load the details so the edit form
+	// does not clear columns missing from the list (e.g. NIP, contact).
 	let source = row;
 	if (activeView && canDetail) {
 		try {
@@ -592,7 +592,7 @@ async function openEdit(row: Row) {
 	editingId = String(row.id ?? "");
 	formValues = initialValues(sections, source);
 	fieldErrors = {};
-	// Larik anak hanya diisi saat menambah agar ubah tidak menimpa riwayat.
+	// Child arrays are only filled when adding so editing does not overwrite history.
 	repeaterRows = {};
 	formOpen = true;
 	notice = null;
@@ -731,8 +731,8 @@ function openAction(action: RowAction, row: Row) {
 	actionDialog = { action, row };
 	actionError = null;
 	actionFieldErrors = {};
-	// Pilihan kanal bayar mengikuti modul penyedia; kegagalan tidak
-	// memblokir dialog (opsi bawaan dipakai).
+	// Payment channel options follow the provider module; a failure does not
+	// block the dialog (the default options are used).
 	if (
 		action.fields.some((field) => field.name === "channel") &&
 		!paymentChannels
@@ -788,7 +788,7 @@ $effect(() => {
 </svelte:head>
 
 {#if !mod}
-	<!-- Modul tanpa konfigurasi layar lokal (paket): halaman generik dari manifest. -->
+	<!-- Module without local screen configuration (package): a generic page from the manifest. -->
 	<ServerModuleView {code} pageId={viewKey} />
 {:else if missingOwner}
 	<EmptyState
@@ -1129,7 +1129,7 @@ $effect(() => {
 												<a
 													href={href ?? `${viewHref(code, activeView?.key ?? "")}/${String(row.id)}`}
 													onclick={(event) => {
-														// Tanpa halaman detail, tetap tampilkan panel di tempat.
+														// Without a detail page, still show the panel in place.
 														if (!href) {
 															event.preventDefault();
 															void openDetail(row);

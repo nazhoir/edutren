@@ -1,5 +1,5 @@
-// Pemeriksaan sesi di sisi server untuk guard halaman. Token tetap hanya hidup di
-// cookie HttpOnly; nilai ini tidak pernah dikirim ke JavaScript browser.
+// Server-side session check for page guards. Tokens still only live in the
+// HttpOnly cookie; this value is never sent to browser JavaScript.
 
 export const ACCESS_COOKIE = "edutren_access_token";
 export const REFRESH_COOKIE = "edutren_refresh_token";
@@ -17,9 +17,9 @@ export interface ServerMe {
 }
 
 /**
- * `GET /auth/me` dengan access token dari cookie. `null` bila token tidak sah,
- * kedaluwarsa, atau API tidak terjangkau — pemanggil lalu **tidak** mengalihkan,
- * supaya cookie basi tidak memicu putaran redirect (klien akan mencoba refresh).
+ * `GET /auth/me` with the access token from the cookie. `null` when the token is invalid,
+ * expired, or the API cannot be reached — the caller then does **not** redirect,
+ * so a stale cookie does not trigger a redirect loop (the client will try a refresh).
  */
 export async function fetchMe(accessToken: string): Promise<ServerMe | null> {
 	try {

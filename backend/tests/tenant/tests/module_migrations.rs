@@ -1,7 +1,7 @@
-//! Runner migrasi per modul — pencatatan checksum, kunci per modul,
-//! transaksi per berkas, pemetaan migrasi lama (`legacy`), dan folder modul
-//! terpasang. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
-//! tidak tersedia.
+//! Per-module migration runner — checksum recording, per-module locks,
+//! per-file transactions, legacy migration mapping (`legacy`), and installed module
+//! folders. The tests use a real database; skipped when `DATABASE_URL`
+//! is unavailable.
 
 mod common;
 
@@ -19,8 +19,8 @@ async fn setup() -> Option<PgPool> {
         eprintln!("uji migrasi modul dilewati: DATABASE_URL tidak di-set");
         return None;
     };
-    // Runner migrasi modul berjalan sebagai peran migrasi (MIGRATION_DATABASE_URL di
-    // produksi), bukan peran aplikasi: uji ini memakai URL yang sama dengan `common::migrate`.
+    // The module migration runner runs as the migration role (MIGRATION_DATABASE_URL in
+    // production), not the application role: this test uses the same URL as `common::migrate`.
     let migrate_url = std::env::var("EDUTREN_TEST_MIGRATE_URL").unwrap_or_else(|_| url.clone());
     let pool = create_pg_pool(&migrate_url, 5)
         .await
@@ -29,7 +29,7 @@ async fn setup() -> Option<PgPool> {
     Some(pool)
 }
 
-/// Id modul dan tabel unik per uji (dibersihkan di akhir).
+/// Unique module id and table per test (cleaned up at the end).
 fn unique(name: &str) -> String {
     format!("{name}_{}", &Uuid::now_v7().simple().to_string()[16..])
 }
@@ -99,7 +99,7 @@ async fn runner_menerapkan_migrasi_dan_mencatat_checksum() {
         .unwrap();
     assert!(exists, "tabel modul dibuat");
 
-    // Penerapan ulang tidak menjalankan apa pun lagi.
+    // Reapplying runs nothing again.
     assert_eq!(
         migrate::apply(&pool, &module_id, &migrations)
             .await
@@ -184,7 +184,7 @@ async fn migrasi_lama_dicatat_legacy_pada_modul_pemilik() {
     migrate::backfill_legacy(&pool, &migrator)
         .await
         .expect("backfill legacy");
-    // Idempoten: pemanggilan berikutnya tidak menambah baris.
+    // Idempotent: the next call adds no rows.
     assert_eq!(migrate::backfill_legacy(&pool, &migrator).await.unwrap(), 0);
 
     let academic_legacy: i64 = sqlx::query_scalar(
@@ -236,7 +236,7 @@ async fn folder_modul_terpasang_diterapkan() {
         "migrasi modul terpasang diterapkan"
     );
     assert_eq!(migrate::apply_installed(&pool, &root).await.unwrap(), 0);
-    // Folder yang belum ada berarti tidak ada modul membawa migrasi.
+    // A missing folder means no module brings migrations.
     assert_eq!(
         migrate::apply_installed(&pool, &root.join("tidak-ada"))
             .await

@@ -1,6 +1,6 @@
-//! Fase rapor: CRUD periode rapor (10 jenis), validasi, batas tenant, RBAC, dan PDF.
+//! Report card phase: report period CRUD (10 types), validation, tenant limits, RBAC, and PDF.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -187,7 +187,7 @@ async fn report_period_crud_filter_status_pdf() {
     assert_eq!(created.0.data.study_group_name.as_deref(), Some("X-1"));
     assert_eq!(created.0.data.note.as_deref(), Some("Uji rapor"));
 
-    // Semua 10 jenis diterima; kode huruf kecil dinormalisasi.
+    // All 10 types are accepted; lowercase codes are normalized.
     for report_type in [
         "HARIAN",
         "MINGGUAN",
@@ -210,7 +210,7 @@ async fn report_period_crud_filter_status_pdf() {
         .unwrap_or_else(|e| panic!("jenis {report_type}: {e:?}"));
     }
 
-    // Filter server: jenis PTS + semester Ganjil hanya satu baris awal.
+    // Server filter: type PTS + semester Ganjil gives only one initial row.
     let mut filter = empty_filter();
     filter.report_type = Some("pts".to_string());
     filter.semester = Some("GANJIL".to_string());
@@ -290,7 +290,7 @@ async fn report_period_crud_filter_status_pdf() {
     assert!(bytes.starts_with(b"%PDF-1.4"));
     assert!(bytes.ends_with(b"%%EOF\n"));
 
-    // Delete lalu daftar kosong.
+    // Delete, then the list is empty.
     let _ = tenant::scope(
         t,
         mod_academic::delete_report_period(State(state.clone()), teacher.clone(), Path(id)),
@@ -342,7 +342,7 @@ async fn report_period_validation_and_tenant_scope() {
     .await;
     assert!(err_code(&bad_type).contains("ACADEMIC_REPORT_TYPE_INVALID"));
 
-    // Periode milik lembaga lain tidak boleh dipakai, meski UUID-nya valid.
+    // A period owned by another institution may not be used, even with a valid UUID.
     let cross = tenant::scope(
         t,
         mod_academic::create_report_period(
@@ -354,7 +354,7 @@ async fn report_period_validation_and_tenant_scope() {
     .await;
     assert!(err_code(&cross).contains("ACADEMIC_REFERENCE_NOT_FOUND"));
 
-    // Peran tanpa izin akademik ditolak.
+    // Roles without academic permission are rejected.
     let humas = auth(scope, "HUMAS", None);
     let denied = tenant::scope(
         t,
@@ -368,7 +368,7 @@ async fn report_period_validation_and_tenant_scope() {
     .await;
     assert!(err_code(&denied).contains("PERMISSION_DENIED"));
 
-    // Tidak ada baris dari percobaan lintas tenant.
+    // No rows from the cross-tenant attempt.
     let rows = tenant::scope(
         t,
         mod_academic::list_report_periods(

@@ -1,8 +1,8 @@
-//! Jalur generik `/api/v1/rows` wajib menolak modul yang belum aktif pada ruang
-//! kerja. Sebelum gerbang ini, rute modul sudah ber-guard `MODULE_NOT_ENABLED`
-//! tetapi `/rows/{modul}/{tabel}` masih dapat membaca dan menulis tabel modul
-//! nonaktif selama peran punya izin `Manage`.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The generic `/api/v1/rows` path must reject modules not yet active in the
+//! workspace. Before this gate, module routes were already guarded with `MODULE_NOT_ENABLED`
+//! but `/rows/{module}/{table}` could still read and write the tables of disabled
+//! modules as long as the role had the `Manage` permission.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;
@@ -46,8 +46,8 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((AppState::new(pool.clone(), config), pool))
 }
 
-/// Pemasangan seperti gateway nyata: `lib.rs` menaruh `/rows` tanpa `module_guard`,
-/// jadi pemeriksaan aktivasi modul harus ada di dalam handler.
+/// Mounted like the real gateway: `lib.rs` puts `/rows` without `module_guard`,
+/// so the module activation check must be inside the handler.
 fn app(state: &AppState) -> Router {
     Router::new()
         .nest("/api/v1/rows", edutren_core::generic_crud::router())
@@ -177,8 +177,8 @@ async fn jalur_generik_menolak_modul_asing() {
     assert!(body.contains("MODULE_NOT_ENABLED"), "{body}");
 }
 
-/// Paginasi keyset pada jalur generik: `limit` membatasi halaman, `meta.next_cursor`
-/// menunjuk baris terakhir, dan halaman berakhir tanpa duplikat atau baris terlewat.
+/// Keyset pagination on the generic path: `limit` limits the page, `meta.next_cursor`
+/// points at the last row, and paging ends without duplicates or skipped rows.
 #[tokio::test]
 async fn jalur_generik_memberi_halaman_keyset() {
     let Some((state, pool)) = setup().await else {

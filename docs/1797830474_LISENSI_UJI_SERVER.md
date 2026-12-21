@@ -27,5 +27,6 @@ Situs kini menerbitkan lisensi pengembangan dengan tempat uji `local` (localhost
 ## Progress
 ### Sudah Dikerjakan
 - Semua target bertanda [x]. Gate: `cargo fmt --check`, `cargo clippy -p edutren-core --all-targets -D warnings`, `cargo test -p edutren-core --lib license` 22 lulus, `bun test src/lib/app` 158 lulus, check-types 0 galat, biome, gate analisis.
+- Susulan PR #18 (temuan review Codex, PR #18 sudah di-merge): layar kustom yang belum dibuat tidak lagi mewarisi rute dan teks tombol tambah dari tampilan kembarannya, jadi "Tambah" di Penugasan Lintas Lembaga membuka form layar itu, bukan onboarding pegawai (`customScreens.ts`). Uji web 163 lulus.
 ### Belum Dikerjakan
 - Belum diuji melawan `api.edutren.com` sungguhan dengan lisensi server uji.

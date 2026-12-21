@@ -55,7 +55,7 @@ import {
 	ensureRelationLabels,
 	invalidateRelationLabels,
 } from "./relationLabels.svelte";
-import { customScreen } from "./customScreens";
+import { customScreen, fallbackView } from "./customScreens";
 import ServerModuleView from "./ServerModuleView.svelte";
 import TypedCell from "./TypedCell.svelte";
 import TypedInput from "./TypedInput.svelte";
@@ -120,9 +120,7 @@ const fullView = $derived(
 );
 const activeView = $derived(
 	views.find((v) => v.key === viewKey) ??
-		(customView
-			? ({ ...customView, custom: undefined, readonly: true } as ViewConfig)
-			: undefined) ??
+		(customView ? fallbackView(customView, fullView) : undefined) ??
 		(viewKey ? undefined : views[0]),
 );
 

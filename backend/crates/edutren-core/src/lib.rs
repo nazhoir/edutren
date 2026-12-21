@@ -43,6 +43,7 @@ pub mod people;
 pub mod permissions;
 pub mod portal_self;
 pub mod ports;
+pub mod print_profile;
 pub mod public_site;
 pub mod rbac;
 pub mod readiness;
@@ -185,6 +186,7 @@ impl Modify for BearerSecurityAddon {
         module_placement::list_placements,
         module_placement::update_placements,
         readiness::readiness,
+        print_profile::get_profile,
     )
 )]
 pub struct CoreApiDoc;
@@ -204,6 +206,7 @@ pub fn api_v1_router() -> Router<AppState> {
         .nest("/notifications", notifications::notifications_router())
         .nest("/announcements", notifications::announcements_router())
         .nest("/settings", settings::settings_router())
+        .nest("/print-profile", print_profile::router())
         .nest("/setup", auth::setup_router())
         .nest("/apps", apps::router().merge(lifecycle::router()))
         .nest("/audit-logs", write_audit::router())

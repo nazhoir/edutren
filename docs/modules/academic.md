@@ -466,7 +466,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Prasyarat (informasi, tidak ditegakkan) | `students`, `employees` |
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
 | Jumlah endpoint / tabel | 61 / 46 |
 
 ### A.2 Endpoint

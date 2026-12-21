@@ -326,6 +326,11 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 				icon: "hash",
 			});
 		}
+		workspaceLinks.push({
+			label: "Kop & cetak",
+			href: "/print-settings",
+			icon: "printer",
+		});
 		if (input.hasMobileBranding !== false) {
 			workspaceLinks.push({
 				label: "Aplikasi mobile",

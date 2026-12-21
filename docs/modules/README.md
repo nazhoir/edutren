@@ -71,8 +71,8 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 23 | Payroll | `payroll` | Plugin | SDM | 13 | 4 | ya | [payroll.md](./payroll.md) |
 | 24 | Recruitment | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
 | 25 | Time Off | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |
-| 26 | ID Card Studio | `id_cards` | Plugin | Tata Kelola | 6 | 2 | ya | [id_cards.md](./id_cards.md) |
-| 27 | Letters & Permits | `letters` | Plugin | Tata Kelola | 12 | 5 | ya | [letters.md](./letters.md) |
+| 26 | ID Card Studio | `id_cards` | Plugin | Tata Kelola | 8 | 2 | ya | [id_cards.md](./id_cards.md) |
+| 27 | Letters & Permits | `letters` | Plugin | Tata Kelola | 14 | 5 | ya | [letters.md](./letters.md) |
 | 28 | Sign (E-Signature) | `sign` | Plugin | Tata Kelola | 6 | 1 | ya | [sign.md](./sign.md) |
 | 29 | Bank Soal | `question_bank` | Plugin | Web & Pembelajaran | 4 | 0 | ya | [question_bank.md](./question_bank.md) |
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
@@ -94,7 +94,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 46 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 5 | 0 | ya | [admissions.md](./admissions.md) |
 | 47 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 48 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
-| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 10 | 0 | ya | [report_cards.md](./report_cards.md) |
+| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 11 | 0 | ya | [report_cards.md](./report_cards.md) |
 | 50 | Tahfidz & Hafalan | `tahfidz` | Plugin | Pendidikan | 5 | 0 | ya | [tahfidz.md](./tahfidz.md) |
 | 51 | BKD Dosen | `lecturer_workload` | Plugin | Perguruan Tinggi | 2 | 0 | ya | [lecturer_workload.md](./lecturer_workload.md) |
 | 52 | Konektor Neo Feeder | `pddikti_connector` | Plugin | Perguruan Tinggi | 9 | 3 | ya | [pddikti_connector.md](./pddikti_connector.md) |

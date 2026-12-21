@@ -134,7 +134,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/course_registration` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
 | Jumlah endpoint / tabel | 6 / 0 |
 
 ### A.2 Endpoint

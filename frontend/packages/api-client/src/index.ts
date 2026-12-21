@@ -1473,7 +1473,8 @@ export interface ModuleRecord {
 export type SettingKey =
 	| "notification_digest"
 	| "session_timeout_minutes"
-	| "maintenance_banner";
+	| "maintenance_banner"
+	| "print_profile";
 
 export interface SettingRow {
 	setting_key: string;

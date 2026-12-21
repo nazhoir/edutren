@@ -75,6 +75,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | A-01 | list report cards | `AcademicRead` | `GET /academic/report-cards` | Ada (API) |
 | A-02 | create report card | `AcademicWrite` | `POST /academic/report-cards` | Ada (API) |
 | A-03 | grant dispensation | `AcademicWrite` | `POST /academic/report-cards/{id}/dispensations` | Ada (API) |
+| A-03a | Cetak rapor (panel di detail rapor; nilai berbobot per mapel, kokurikuler, ekstrakurikuler, wali kelas; kop dan kertas dari Kop & cetak, jenis Rapor) | `AcademicRead` | `GET /academic/report-cards/{id}/print` | Ada |
 | A-04 | list report periods | `AcademicRead` | `GET /academic/report-periods` | Ada (API) |
 | A-05 | create report period | `AcademicWrite` | `POST /academic/report-periods` | Ada (API) |
 | A-06 | get report period | `AcademicRead` | `GET /academic/report-periods/{id}` | Ada (API) |
@@ -145,8 +146,8 @@ Mengambil nilai dari `academic`. Audit gateway mencatat setiap endpoint tulis.
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/report_cards` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 10 / 0 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Jumlah endpoint / tabel | 11 / 0 |
 
 ### A.2 Endpoint
 
@@ -155,6 +156,7 @@ Mengambil nilai dari `academic`. Audit gateway mencatat setiap endpoint tulis.
 | GET | `/academic/report-cards` | `list_report_cards` | staff | AcademicRead | CardFilter | halaman `ReportCardRow` | — | — |
 | POST | `/academic/report-cards` | `create_report_card` | staff | AcademicWrite | CreateReportCardRequest | `ReportCardRow` | gateway | — |
 | POST | `/academic/report-cards/{id}/dispensations` | `grant_dispensation` | staff | AcademicWrite | DispensationRequest | `Value` | gateway | — |
+| GET | `/academic/report-cards/{id}/print` | `report_card_print` | staff | AcademicRead | path:Uuid | `Value` | — | — |
 | GET | `/academic/report-periods` | `list_report_periods` | staff | AcademicRead | ReportPeriodFilter | halaman `ReportPeriodRow` | — | — |
 | POST | `/academic/report-periods` | `create_report_period` | staff | AcademicWrite | CreateReportPeriodRequest | `ReportPeriodRow` | gateway | — |
 | GET | `/academic/report-periods/{id}` | `get_report_period` | staff | AcademicRead | path:Uuid | `ReportPeriodRow` | — | — |
@@ -244,7 +246,7 @@ _Tidak ada FK._
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `ACADEMIC_CARD_DUPLICATE` | FR-EDU-06 | Rapor siswa untuk periode dan template itu sudah ada. | POST /academic/report-cards |
-| `ACADEMIC_CARD_NOT_FOUND` | — | Rapor tidak ditemukan pada ruang kerja ini. | POST /academic/report-cards/{id}/dispensations |
+| `ACADEMIC_CARD_NOT_FOUND` | — | Rapor tidak ditemukan pada ruang kerja ini. | GET /academic/report-cards/{id}/print; POST /academic/report-cards/{id}/dispensations |
 | `ACADEMIC_DATE_INVALID` | FR-EDU-04 | {field} harus berformat YYYY-MM-DD. | PATCH /academic/report-periods/{id}; POST /academic/report-cards/{id}/dispensations; POST /academic/report-periods |
 | `ACADEMIC_DISPENSATION_DUPLICATE` | FR-EDU-06 | Dispensasi untuk rapor ini sudah ada. | POST /academic/report-cards/{id}/dispensations |
 | `ACADEMIC_DISPENSATION_REASON_INVALID` | FR-EDU-06 | Alasan dispensasi wajib diisi, maksimal 200 karakter. | POST /academic/report-cards/{id}/dispensations |

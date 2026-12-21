@@ -32,7 +32,7 @@ Ringkasan: **63/63 modul lulus**.
 | [front_office](./front_office.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [guest_house](./guest_house.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [health](./health.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [id_cards](./id_cards.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [id_cards](./id_cards.md) | 2 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -40,7 +40,7 @@ Ringkasan: **63/63 modul lulus**.
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lecturer_workload](./lecturer_workload.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [letters](./letters.md) | 5 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [letters](./letters.md) | 5 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [library](./library.md) | 5 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lppm_activities](./lppm_activities.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [obe](./obe.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -54,7 +54,7 @@ Ringkasan: **63/63 modul lulus**.
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [report_cards](./report_cards.md) | 0 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [report_cards](./report_cards.md) | 0 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 1 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

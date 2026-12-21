@@ -27,7 +27,11 @@
     "@edutren/ui": "workspace:*",
     "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
     "@fontsource-variable/sora": "^5.2.0",
+    "@fontsource/arimo": "^5.3.1",
+    "@fontsource/caladea": "^5.3.1",
+    "@fontsource/tinos": "^5.3.1",
     "@varlock/vite-integration": "1.5.6",
+    "qrcode-generator": "^2.0.4",
     "varlock": "catalog:",
     "zod": "catalog:"
   },

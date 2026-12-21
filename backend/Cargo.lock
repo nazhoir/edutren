@@ -713,6 +713,7 @@ dependencies = [
  "mod-employees",
  "mod-evote",
  "mod-expenses",
+ "mod-id-cards",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",

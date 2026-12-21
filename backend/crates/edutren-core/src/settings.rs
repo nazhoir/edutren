@@ -7,6 +7,9 @@
 //!   sesi melalui `settings::session_timeout_minutes` sebagai nilai bawaan.
 //! - `maintenance_banner`: teks spanduk pemeliharaan (maks 500 karakter) yang
 //!   dikembalikan `GET /api/v1/system/status` untuk ditampilkan ke semua pengguna.
+//! - `print_profile`: kop surat, ukuran kertas, margin, dan huruf untuk semua
+//!   cetakan administrasi. Divalidasi `print_profile::validate`, dibaca semua
+//!   anggota ruang kerja lewat `GET /api/v1/print-profile`.
 //!
 //! Kunci lain (mis. `identitas`, `penomoran`, `mobile`, `pembayaran`, `keamanan`)
 //! dihapus: Informasi identitas ada di `/onboarding`, penomoran di `/numbering`,
@@ -62,8 +65,15 @@ pub struct SettingKeySpec {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SettingKind {
     Boolean,
-    Integer { min: i64, max: i64 },
-    Text { max_len: usize },
+    Integer {
+        min: i64,
+        max: i64,
+    },
+    Text {
+        max_len: usize,
+    },
+    /// Print profile object, checked by `print_profile::validate`.
+    PrintProfile,
 }
 
 /// Daftar putih kunci `core_settings` beserta pembacanya (K-51).
@@ -83,6 +93,11 @@ pub const SETTING_KEYS: &[SettingKeySpec] = &[
         kind: SettingKind::Text { max_len: 500 },
         reader: "GET /api/v1/system/status (spanduk untuk semua pengguna)",
     },
+    SettingKeySpec {
+        key: crate::print_profile::SETTING_KEY,
+        kind: SettingKind::PrintProfile,
+        reader: "GET /api/v1/print-profile (kop dan pengaturan cetak di web)",
+    },
 ];
 
 pub fn setting_spec(key: &str) -> Option<&'static SettingKeySpec> {
@@ -92,6 +107,7 @@ pub fn setting_spec(key: &str) -> Option<&'static SettingKeySpec> {
 /// Validasi nilai sesuai jenis kunci daftar putih.
 pub fn validate_setting_value(spec: &SettingKeySpec, value: &Value) -> Result<(), AppError> {
     match spec.kind {
+        SettingKind::PrintProfile => crate::print_profile::validate(value)?,
         SettingKind::Boolean => {
             if !value.is_boolean() {
                 return Err(AppError::bad_request(

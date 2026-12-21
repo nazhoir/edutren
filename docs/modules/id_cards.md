@@ -61,8 +61,8 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/id_cards` | list kartu | `HrRead` | Sebagian |
 | H-02 | `/modules/id_cards/templat` | list templat | `HrRead` | Belum |
-| H-03 | `/modules/id_cards/templat/{id}` | custom (editor kanvas 2 sisi + pratinjau data contoh) | `HrWrite` | Belum |
-| H-04 | `/modules/id_cards/cetak` | form bertahap (pilih orang → templat → pratinjau → PDF) | `HrWrite` | Belum |
+| H-03 | `/modules/id_cards/desainer` | custom (desainer kanvas 2 sisi: geser/ubah ukuran elemen, data contoh, QR, logo dari Kop & cetak) | `HrWrite` (lihat: `HrRead`) | Ada |
+| H-04 | `/modules/id_cards/cetak-massal` | pilih kartu terbit → desain → pratinjau lembar (ukuran kertas dari Kop & cetak) → cetak dengan tanda potong, sisi belakang dicerminkan untuk cetak bolak-balik | `HrRead` | Ada |
 | H-05 | mobile `ecard.tsx` | custom | pemegang | Ada |
 
 **H-01:** cari nama/UID; filter status, templat, jenis (siswa/pegawai); kolom Pemegang, UID kartu, Versi,
@@ -84,8 +84,8 @@ payload QR, status; aksi Cabut.
 | A-02 | Terbitkan kartu | `HrWrite` | ya bila orang sudah punya kartu aktif ("kartu lama akan dicabut") | `POST /id_cards` | Ada |
 | A-03 | Cabut kartu | `HrWrite` | ya | `POST /id_cards/{id}/revoke` | Ada |
 | A-04 | Buat templat | `HrWrite` | — | `POST /id_cards/templates` | Ada (API) |
-| A-05 | Lihat/ubah templat | `HrRead`/`HrWrite` | — | `GET /id_cards/templates`; target, belum ada di kode: `PATCH /id_cards/templates/{id}` | Belum |
-| A-06 | Cetak PDF | `HrRead` | — | target, belum ada di kode: `POST /id_cards/print` | Belum |
+| A-05 | Lihat/ubah templat (desainer) | `HrRead`/`HrWrite` | — | `GET /id_cards/templates`; `PATCH /id_cards/templates/{id}` (nama, ukuran, `front_json`, `back_json`; bentuk desain diperiksa `CARD_DESIGN_INVALID`/`CARD_DESIGN_TOO_LARGE`) | Ada |
+| A-06 | Cetak kartu (data cetak: nama, nomor, status, unit, QR; tanpa NIK/alamat) | `HrRead` | — | `GET /id_cards/print-data?ids=...` (maks. 200 kartu); dicetak di peramban | Ada |
 | A-07 | Lihat templat | `HrRead` | — | `GET /id_cards/templates` | API Ada |
 | A-08 | Portal pemegang: kartu saya | `PortalSelf` | — | `GET /portal/id_cards` | API Ada |
 
@@ -156,8 +156,8 @@ dicabut/diterbitkan ulang.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/id_cards` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/ecard.tsx` |
-| Jumlah endpoint / tabel | 6 / 2 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/ecard.tsx`, `frontend/apps/web/src/lib/id-cards/CardDesigner.svelte`, `frontend/apps/web/src/lib/id-cards/CardPreviewPanel.svelte`, `frontend/apps/web/src/lib/id-cards/CardPrintSheet.svelte` |
+| Jumlah endpoint / tabel | 8 / 2 |
 
 ### A.2 Endpoint
 
@@ -167,6 +167,8 @@ dicabut/diterbitkan ulang.
 | POST | `/id_cards` | `issue` | staff | HrWrite | IssueRequest | `CardRow` | gateway | — |
 | GET | `/id_cards/templates` | `list_templates` | staff | HrRead | KeysetQuery | halaman `Value` | — | — |
 | POST | `/id_cards/templates` | `create_template` | staff | HrWrite | TemplateRequest | `Value` | gateway | — |
+| PATCH | `/id_cards/templates/{id}` | `update_template` | staff | HrWrite | TemplateUpdateRequest | `Value` | gateway | — |
+| GET | `/id_cards/print-data` | `print_data` | staff | HrRead | PrintDataQuery | daftar `PrintCard` | — | — |
 | POST | `/id_cards/{id}/revoke` | `revoke` | staff | HrWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/portal/id_cards` | `portal_cards` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 
@@ -197,9 +199,25 @@ dicabut/diterbitkan ulang.
 | `front_json` | `Option<Value>` | tidak | — |
 | `back_json` | `Option<Value>` | tidak | — |
 
+**`TemplateUpdateRequest`** — dipakai `PATCH /id_cards/templates/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `Option<String>` | tidak | — |
+| `size_code` | `Option<String>` | tidak | — |
+| `front_json` | `Option<Value>` | tidak | — |
+| `back_json` | `Option<Value>` | tidak | — |
+
+**`PrintDataQuery`** — dipakai `GET /id_cards/print-data`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `ids` | `String` | ya | Comma-separated card ids; at most [`MAX_PRINT_CARDS`]. |
+
 ### A.4 DTO response
 
 - **`CardRow`**: `id`, `holder_name`, `card_uid`?, `qr_payload`, `qr_token`, `card_version`, `valid_until`?, `status`, `issued_at`
+- **`PrintCard`**: `id`, `template_id`?, `holder_name`, `card_uid`?, `qr_payload`, `card_version`, `valid_until`?, `status`, `role`, `number`?, `unit`?
 
 ### A.5 Tabel dan kolom
 
@@ -248,12 +266,17 @@ Unik: `UNIQUE (scope_id, card_uid)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `CARD_DESIGN_INVALID` | — | Desain kartu tidak dikenali. Simpan ulang dari desainer kartu. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
+| `CARD_DESIGN_TOO_LARGE` | — | Desain kartu terlalu besar. Perkecil gambar latar atau logo. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
+| `CARD_IDS_INVALID` | — | Daftar kartu tidak valid. | GET /id_cards/print-data |
 | `CARD_NOT_FOUND` | — | Kartu tidak ditemukan. | POST /id_cards/{id}/revoke |
+| `CARD_SIZE_INVALID` | — | Ukuran kartu tidak dikenal. | PATCH /id_cards/templates/{id} |
 | `CARD_UID_USED` | — | UID kartu sudah dipakai. | POST /id_cards |
 | `HOLDER_REQUIRED` | — | Nama pemegang wajib diisi. | POST /id_cards |
 | `INVALID_VALID_UNTIL` | — | valid_until harus YYYY-MM-DD. | POST /id_cards |
-| `NAME_REQUIRED` | — | Nama template wajib diisi. | POST /id_cards/templates |
-| `TEMPLATE_EXISTS` | — | Template dengan nama itu sudah ada. | POST /id_cards/templates |
+| `NAME_REQUIRED` | — | Nama template wajib diisi. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
+| `TEMPLATE_EXISTS` | — | Template dengan nama itu sudah ada. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
+| `TEMPLATE_NOT_FOUND` | — | Template kartu tidak ditemukan. | PATCH /id_cards/templates/{id} |
 
 ### A.8 Konfigurasi UI web generik
 

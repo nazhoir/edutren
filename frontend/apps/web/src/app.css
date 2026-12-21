@@ -2,6 +2,14 @@
 @import "@edutren/ui/tokens.css";
 @import "@fontsource-variable/plus-jakarta-sans";
 @import "@fontsource-variable/sora";
+/* Metric-compatible fallbacks for print fonts (Times New Roman, Arial, Cambria). */
+@import "@fontsource/tinos/latin-400.css";
+@import "@fontsource/tinos/latin-700.css";
+@import "@fontsource/tinos/latin-400-italic.css";
+@import "@fontsource/arimo/latin-400.css";
+@import "@fontsource/arimo/latin-700.css";
+@import "@fontsource/caladea/latin-400.css";
+@import "@fontsource/caladea/latin-700.css";
 
 @theme {
 	/* Edutren palette (same identity as edutren-website). Each step resolves for the

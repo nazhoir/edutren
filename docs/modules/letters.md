@@ -75,7 +75,7 @@ lewat `GET /portal/letters/requests` (identitas dari token).
 |---|---|---|---|---|
 | H-01 | `/modules/letters` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/letters/{id}` | detail (pratinjau, status tanda tangan, tautan verifikasi) | `HrRead` | Belum |
-| H-03 | `/modules/letters/baru` | form (pilih templat → isi variabel → pratinjau) | `HrWrite` | Belum |
+| H-03 | `/modules/letters/editor` | editor surat: pilih templat, format teks, kolom gabung, pratinjau berkop (Kop & cetak), simpan draf/templat, cetak | `LetterProcess` atau `HrWrite` | Ada |
 | H-04 | `/modules/letters/templates` | list + editor | `Manage` | Belum |
 
 **H-01:** cari nomor/judul; filter jenis, status (draf/ditandatangani/dicabut), tanggal; kolom Nomor,
@@ -94,9 +94,10 @@ Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tan
 | ID | Tombol | Izin | Konfirmasi | Endpoint | Status |
 |---|---|---|---|---|---|
 | A-01 | Lihat surat | `HrRead` | — | `GET /letters` | Ada (tanpa izin baca khusus) |
-| A-02 | Buat surat | `HrWrite` | — | `POST /letters` | Ada |
+| A-02 | Buat surat (juga `template_id`, `recipient`, `classification_code`, `letter_date`) | `HrWrite` atau `LetterProcess` | — | `POST /letters` | Ada |
 | A-03 | Tanda tangani | `Approve` | ya: "Tanda tangani surat <nomor>? Isi tidak dapat diubah lagi." | `POST /letters/{id}/sign` | Ada |
-| A-04 | Ubah draf | `HrWrite` | — | target `PATCH /letters/{id}` | Belum |
+| A-04 | Ubah draf (editor; hanya `DRAFT` tanpa tanda tangan) | `HrWrite` atau `LetterProcess` | — | `PATCH /letters/{id}` | Ada |
+| A-05 | Buka satu surat (editor & panel cetak di detail surat) | `HrRead` atau `LetterProcess` | — | `GET /letters/{id}` | Ada |
 | A-05 | Cabut surat | `Manage` | ya + alasan | lewat `POST /sign/{id}/revoke` (dokumen) | Sebagian |
 
 ### 7.1 Endpoint dari router gabungan
@@ -179,15 +180,17 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Prasyarat (informasi, tidak ditegakkan) | `sign` |
 | Peran terkait | — |
 | UI web generik `/modules/letters` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 5 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/letters/LetterEditor.svelte` |
+| Jumlah endpoint / tabel | 14 / 5 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/letters` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `LetterRow` | — | — |
-| POST | `/letters` | `create` | staff | HrWrite | CreateRequest | `LetterRow` | gateway | — |
+| POST | `/letters` | `create` | staff | HrWrite atau LetterProcess | CreateRequest | `LetterRow` | gateway | — |
+| GET | `/letters/{id}` | `get_letter` | staff | HrRead + LetterProcess | path:Uuid | `LetterRow` | — | — |
+| PATCH | `/letters/{id}` | `update_letter` | staff | HrWrite atau LetterProcess | UpdateRequest | `LetterRow` | gateway | — |
 | POST | `/letters/{id}/sign` | `sign_letter` | staff | Approve | path:Uuid | `Value` | gateway | — |
 | GET | `/letters/templates` | `list_templates` | staff | HrRead atau LetterProcess atau SelfService | — | daftar `TemplateRow` | — | — |
 | POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | gateway | — |
@@ -215,6 +218,20 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `title` | `String` | ya | — |
 | `body` | `String` | ya | — |
 | `kind` | `Option<String>` | tidak | Jenis surat (mis. `UNDANGAN`, `SK`); memilih format penomoran `(LETTER, kind)` (K-51). |
+| `template_id` | `Option<Uuid>` | tidak | Template the letter was written from (letter editor); must belong to the workspace. |
+| `recipient` | `Option<String>` | tidak | — |
+| `classification_code` | `Option<String>` | tidak | — |
+| `letter_date` | `Option<NaiveDate>` | tidak | — |
+
+**`UpdateRequest`** — dipakai `PATCH /letters/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `Option<String>` | tidak | — |
+| `body` | `Option<String>` | tidak | — |
+| `recipient` | `Option<String>` | tidak | — |
+| `classification_code` | `Option<String>` | tidak | — |
+| `letter_date` | `Option<NaiveDate>` | tidak | — |
 
 **`CreateTemplateRequest`** — dipakai `POST /letters/templates`
 
@@ -263,7 +280,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 
 ### A.4 DTO response
 
-- **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`
+- **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`, `status`, `template_id`?, `recipient`?, `classification_code`?, `letter_date`?
 - **`TemplateRow`**: `id`, `name`, `category`, `classification_code`, `body`, `signer_role`, `requestable`, `requires_approval`, `status`
 - **`RequestRow`**: `id`, `request_number`?, `template_id`, `requester_kind`, `requester_name`, `purpose`, `needed_by`?, `status`
 - **`IncomingRow`**: `id`, `agenda_number`?, `received_on`, `letter_number`, `sender`, `subject`, `nature`, `status`
@@ -391,8 +408,12 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `LETTER_ALREADY_SIGNED` | — | Surat ini sudah ditandatangani. | POST /letters/{id}/sign |
-| `LETTER_INCOMPLETE` | — | Judul dan isi surat wajib diisi. | POST /letters |
-| `LETTER_NOT_FOUND` | — | Surat tidak ditemukan. | POST /letters/{id}/sign |
+| `LETTER_BODY_TOO_LARGE` | — | Isi surat terlalu panjang. | PATCH /letters/{id}; POST /letters |
+| `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters |
+| `LETTER_INCOMPLETE` | — | Judul dan isi surat wajib diisi. | PATCH /letters/{id}; POST /letters |
+| `LETTER_NOT_EDITABLE` | — | Hanya surat berstatus draf yang dapat diubah. | PATCH /letters/{id} |
+| `LETTER_NOT_FOUND` | — | Surat tidak ditemukan. | GET /letters/{id}; PATCH /letters/{id}; POST /letters; POST /letters/{id}/sign |
+| `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | POST /letters |
 
 ### A.8 Konfigurasi UI web generik
 

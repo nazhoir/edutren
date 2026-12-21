@@ -19,6 +19,7 @@ import {
 	UnmappedTableError,
 } from "./adapter";
 import { routeAllows } from "./capabilities";
+import { detailPanel } from "./customScreens";
 import { detailColumns, liveColumns, typedField } from "./form";
 import { liveViewLabel, viewAllowedInContext } from "./liveNav";
 import { ensureRelationLabels } from "./relationLabels.svelte";
@@ -343,6 +344,12 @@ $effect(() => {
 					{/each}
 				</dl>
 			</section>
+			{@const panelLoader = detailPanel(view.detailPanel)}
+			{#if panelLoader}
+				{#await panelLoader() then panel}
+					<panel.default {code} {viewKey} row={record} />
+				{/await}
+			{/if}
 		{:else if activeTab === HISTORY}
 			{#if historyBusy}
 				<LoadingState label="Memuat riwayat…" />

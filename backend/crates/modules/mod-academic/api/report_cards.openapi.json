@@ -114,6 +114,36 @@
         ]
       }
     },
+    "/api/v1/academic/report-cards/{id}/print": {
+      "get": {
+        "operationId": "get_report_cards_report_card_print",
+        "summary": "report card print",
+        "tags": [
+          "report_cards"
+        ],
+        "x-edutren-module": "report_cards",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "report_cards.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/academic/report-periods": {
       "get": {
         "operationId": "get_report_cards_list_report_periods",

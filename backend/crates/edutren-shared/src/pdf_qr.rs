@@ -114,6 +114,81 @@ impl DocumentPdfQrEngine {
     }
 }
 
+/// Turns a letter body (plain text or the sanitized HTML written by the web letter editor)
+/// into wrapped plain-text lines for the minimal PDF. Tags are dropped, block tags become
+/// line breaks and the common entities are decoded.
+pub fn body_text_lines(content: &str, max_chars: usize, max_lines: usize) -> Vec<String> {
+    let mut text = String::with_capacity(content.len());
+    let mut chars = content.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '<' {
+            text.push(ch);
+            continue;
+        }
+        let mut tag = String::new();
+        for next in chars.by_ref() {
+            if next == '>' {
+                break;
+            }
+            tag.push(next);
+        }
+        let name: String = tag
+            .trim_start_matches('/')
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if matches!(
+            name.as_str(),
+            "br" | "p" | "div" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "ul" | "ol" | "table"
+        ) {
+            text.push('\n');
+        } else if matches!(name.as_str(), "td" | "th") {
+            text.push(' ');
+        }
+    }
+    let text = text
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+
+    let mut lines = Vec::new();
+    for raw in text.lines() {
+        let words: Vec<&str> = raw.split_whitespace().collect();
+        if words.is_empty() {
+            if lines.last().is_some_and(|l: &String| !l.is_empty()) {
+                lines.push(String::new());
+            }
+            continue;
+        }
+        let mut current = String::new();
+        for word in words {
+            if !current.is_empty() && current.chars().count() + 1 + word.chars().count() > max_chars
+            {
+                lines.push(std::mem::take(&mut current));
+            }
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            current.push_str(word);
+        }
+        lines.push(current);
+    }
+    while lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    if lines.len() > max_lines {
+        lines.truncate(max_lines);
+        if let Some(last) = lines.last_mut() {
+            last.push_str(" ...");
+        }
+    }
+    lines
+}
+
 fn escape_pdf_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -130,6 +205,27 @@ fn escape_pdf_text(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn body_text_lines_strips_html_and_wraps() {
+        let lines = body_text_lines(
+            "<p>Dengan hormat,</p><p>Kami &amp; panitia <b>mengundang</b> Bapak/Ibu hadir.</p>",
+            20,
+            10,
+        );
+        assert_eq!(
+            lines,
+            vec![
+                "Dengan hormat,",
+                "",
+                "Kami & panitia",
+                "mengundang Bapak/Ibu",
+                "hadir."
+            ]
+        );
+        let plain = body_text_lines("baris satu\nbaris dua", 80, 1);
+        assert_eq!(plain, vec!["baris satu ..."]);
+    }
 
     #[test]
     fn sha256_matches_known_vector() {

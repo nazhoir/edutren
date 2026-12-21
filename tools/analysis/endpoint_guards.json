@@ -47,7 +47,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /id_cards/templates/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /inventory/items/{id}/price": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /letters/{id}": {
     "role": "ROLE",
     "audit": true
   },

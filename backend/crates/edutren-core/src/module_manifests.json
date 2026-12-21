@@ -5630,7 +5630,7 @@
     "manifest_version": 1,
     "id": "id_cards",
     "name": {
-      "id": "ID Card Studio"
+      "id": "Kartu Identitas"
     },
     "summary": {
       "id": "Editor visual kartu 2 sisi CR80/kustom, cetak massal, E-Card, & RFID"
@@ -5733,7 +5733,7 @@
           {
             "id": "home",
             "label": {
-              "id": "ID Card Studio"
+              "id": "Kartu Identitas"
             },
             "route": "/modules/id_cards",
             "order": 0,

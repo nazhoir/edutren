@@ -52,7 +52,7 @@ dashboard_url = "https://dash.edutren.com"
 installation_id = ""
 ```
 
-Berkas dibuat pemasang bila belum ada (`0640`, `root:edutren`) dan tidak ditimpa saat pemasangan ulang, kecuali `--license-activate-url` disebut. Lokasi lain bisa dipakai lewat `EDUTREN_CONFIG_FILE`. Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci atau bagian lain membuat server menolak start. Variabel lingkungan bernama sama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID`) tetap diterima dan menang atas berkas.
+Berkas dibuat pemasang bila belum ada (`0640`, `root:edutren`) dan tidak ditimpa saat pemasangan ulang, kecuali `--license-activate-url` disebut. Lokasi lain bisa dipakai lewat `EDUTREN_CONFIG_FILE`. Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci atau bagian lain membuat server menolak start. Kunci `verify_url` dari rilis sebelumnya masih dibaca tetapi diabaikan. Variabel lingkungan bernama sama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID`) tetap diterima dan menang atas berkas.
 
 **Cara manual.**
 

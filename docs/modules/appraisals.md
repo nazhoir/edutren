@@ -144,7 +144,7 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 | Atribut | Nilai |
 |---|---|
 | Kode | `appraisals` |
-| Nama manifest | Appraisals |
+| Nama manifest | Penilaian Kinerja |
 | Tier | Plugin |
 | Kategori | SDM (`HumanResources`) |
 | Crate | `mod-appraisals` |

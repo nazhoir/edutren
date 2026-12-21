@@ -25,18 +25,14 @@ describe("langkah penyiapan", () => {
 });
 
 describe("format token lisensi", () => {
-	test("server bertanda tangan mewajibkan EDT1 tiga segmen", () => {
+	test("server bertanda tangan hanya menerima token v4.public", () => {
 		expect(licenseTokenProblem("", true)).toContain("wajib diisi");
-		expect(licenseTokenProblem("PSTR-XXXX-XXXX-XXXX", true)).toContain("EDT1.");
-		expect(licenseTokenProblem("EDT1.hanya-dua", true)).toContain("tiga");
-		expect(licenseTokenProblem("EDT1.a.b.c", true)).toContain("tiga");
-		expect(licenseTokenProblem("EDT1..sig", true)).toContain("tiga");
-		expect(licenseTokenProblem("EDT1.payload spasi.sig", true)).toContain(
-			"tiga",
+		expect(licenseTokenProblem("PSTR-XXXX-XXXX-XXXX", true)).toContain(
+			"v4.public.",
 		);
 		expect(
 			licenseTokenProblem("EDT1.cGF5bG9hZA.tanda-tangan_ok", true),
-		).toBeNull();
+		).toContain("v4.public.");
 	});
 
 	test("token dashboard Edutren (v4.public) diterima", () => {
@@ -68,18 +64,15 @@ describe("format token lisensi", () => {
 		);
 	});
 
-	test("mode lama tetap menerima token minimal 8 karakter", () => {
+	test("mode pengembangan menerima token minimal 8 karakter", () => {
 		expect(licenseTokenProblem("token-lama-123", false)).toBeNull();
 		expect(licenseTokenProblem("pendek", false)).toContain("wajib diisi");
-		expect(licenseTokenProblem("EDT1.cGF5bG9hZA.sig", false)).toBeNull();
+		expect(licenseTokenProblem("v4.public.cGF5bG9hZA", false)).toBeNull();
 	});
 });
 
 describe("pesan galat lisensi", () => {
-	test("IP mismatch dan token dicabut dijelaskan spesifik", () => {
-		expect(licenseErrorText("LICENSE_IP_MISMATCH", "fallback")).toContain(
-			"satu IP server",
-		);
+	test("token dicabut dan aktivasi gagal dijelaskan spesifik", () => {
 		expect(licenseErrorText("LICENSE_REVOKED", "fallback")).toContain(
 			"dicabut",
 		);

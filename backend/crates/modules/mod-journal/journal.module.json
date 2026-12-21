@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "journal",
   "name": {
-    "id": "Portal Jurnal Ilmiah"
+    "id": "Portal Jurnal"
   },
   "summary": {
     "id": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"

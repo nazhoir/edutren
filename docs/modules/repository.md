@@ -139,7 +139,7 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 | Atribut | Nilai |
 |---|---|
 | Kode | `repository` |
-| Nama manifest | Repository Kampus |
+| Nama manifest | Repositori |
 | Tier | Plugin |
 | Kategori | Perguruan Tinggi (`HigherEducation`) |
 | Crate | `mod-repository` |

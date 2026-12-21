@@ -98,7 +98,7 @@ Meskipun admin bebas memasang kombinasi modul apa pun, sistem menawarkan bundel 
 | :--- | :--- | :--- | :--- |
 | **Desktop Web Browser** (Termasuk Browser Laptop/Tablet) | **SvelteKit 3 + Svelte 5** (`frontend/apps/web`) | **GRATIS** *(semua modul, tanpa batas jumlah modul)* | Seluruh 37 kode modul tersedia penuh: dasbor Yayasan/Lembaga, akuntansi, penggajian, builder Website/E-Learning, kanban Recruitment, kasir POS, dan portal web Wali/Siswa. |
 | **Mobile App Resmi (Android & iOS)** | **React Native / Expo** (`frontend/apps/mobile`) | **GRATIS** *(aplikasi resmi untuk semua ruang kerja)* | Aplikasi native *Edutren Mobile* di Play Store & App Store: presensi kamera GPS instan, push notification real-time, pengajuan *Time Off* & scan struk *Expenses*, klik *Approvals* & *Sign* bagi pimpinan, serta Portal Wali/Santri/Mahasiswa. |
-| **Custom Branding Mobile App (Android & iOS)** | **React Native / Expo + EAS Build Pipeline** | **BERBAYAR** *(satu-satunya layanan berbayar: setup white-label + pemeliharaan rilis toko aplikasi)* | Aplikasi Android & iOS eksklusif atas nama Yayasan/Pondok/Kampus sendiri (ikon, splash screen, palet warna tema, nama aplikasi kustom, dan publikasi ke akun Play Store / App Store institusi). |
+| **Custom Branding Mobile App (Android & iOS)** | **React Native / Expo + EAS Build Pipeline** | **BERBAYAR** *(layanan tambahan: UI kustom aplikasi mobile dan publikasi di akun Play Store lembaga; harga di `edutren-website/packages/data/pricing.json`)* | Aplikasi Android & iOS eksklusif atas nama Yayasan/Pondok/Kampus sendiri (ikon, splash screen, palet warna tema, nama aplikasi kustom, dan publikasi ke akun Play Store / App Store institusi). |
 
 ---
 

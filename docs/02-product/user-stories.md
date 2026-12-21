@@ -18,7 +18,7 @@ Dokumen ini menjabarkan *User Stories* beserta *Acceptance Criteria* terukur unt
 - **Modul:** inti (autentikasi & mobile) · **Endpoint:** `/api/v1/auth/login`, `/api/v1/mobile/bootstrap`
 - **Sebagai** pemilik Yayasan atau Lembaga baru, **saya ingin** memasang Edutren dan memakai semua modul lewat peramban web maupun aplikasi Android/iOS resmi tanpa biaya, **sehingga** saya dapat memulai tanpa hambatan biaya.
 - **Kriteria Penerimaan:**
-  1. Pembuatan Yayasan/Lembaga hanya memerlukan token lisensi gratis dari `edutren-console`; tidak ada batas jumlah modul aktif.
+  1. Pembuatan Yayasan/Lembaga hanya memerlukan token lisensi gratis dari dashboard Edutren; tidak ada batas jumlah modul aktif.
   2. Pengguna dapat masuk lewat aplikasi Android/iOS resmi tanpa langganan; server tidak menolak klien mobile resmi.
   3. Aplikasi *Custom Branding* tetap terkunci ke merek ruang kerja pemesannya (BR-MOD-05).
 

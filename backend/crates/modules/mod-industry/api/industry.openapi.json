@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Industri / DU-DI API",
+    "title": "Industri/DU-DI API",
     "version": "0.1.0",
     "description": "Mitra DU/DI, PKL/Magang, Jurnal Harian foto+GPS, & BKK"
   },

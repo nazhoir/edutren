@@ -106,7 +106,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Kartu Identitas"
+            "id": "ID Card Studio"
           },
           "route": "/modules/id_cards",
           "order": 0,

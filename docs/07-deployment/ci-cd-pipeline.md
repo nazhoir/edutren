@@ -30,7 +30,7 @@ Gerbang yang sama dijalankan lokal sesuai GUIDELINE §13; di host dev perintah R
 
 ## 3. `whitelabel-mobile-factory.yml` (Pabrik *Custom Branding Mobile App*)
 
-Dipicu `workflow_dispatch` saat Yayasan/Lembaga memesan atau memperbarui aplikasi bermerek sendiri (satu-satunya layanan berbayar, K-67):
+Dipicu `workflow_dispatch` saat Yayasan/Lembaga memesan atau memperbarui aplikasi bermerek sendiri (layanan tambahan aplikasi mobile yang berbayar, lihat `edutren-website/packages/data/pricing.json`):
 1. Menerima input merek: `brand_slug`, `app_name`, `android_package`, `ios_bundle`, `primary_color`, `icon_url`, `splash_url`, `update_channel`, `publish_update`.
 2. Menjalankan `BRAND_TENANT_SLUG=<slug> eas build --platform all --profile whitelabel` dan, bila diminta, mengirim artefak `.aab`/`.ipa` ke akun toko aplikasi pemesan.
 3. Channel OTA per merek `brand-<slug>`; rollout, rollback, dan penandatanganan kode: `docs/07-deployment/mobile-ota-pipeline.md`.

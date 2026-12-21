@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "wallet",
   "name": {
-    "id": "Wallet & Tabungan"
+    "id": "Tabungan"
   },
   "summary": {
     "id": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
@@ -148,7 +148,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Dompet & Tabungan"
+            "id": "Tabungan"
           },
           "route": "/modules/wallet",
           "order": 0,

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Time Off API",
+    "title": "Cuti API",
     "version": "0.1.0",
     "description": "Alokasi cuti tahunan (PTO) & izin yang terhubung ke Guru Pengganti"
   },

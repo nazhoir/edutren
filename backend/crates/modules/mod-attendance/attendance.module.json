@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "attendance",
   "name": {
-    "id": "Attendance"
+    "id": "Presensi"
   },
   "summary": {
     "id": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"

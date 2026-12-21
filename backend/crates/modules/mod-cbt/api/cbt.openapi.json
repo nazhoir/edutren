@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "CBT API",
+    "title": "Ujian CBT API",
     "version": "0.1.0",
     "description": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
   },

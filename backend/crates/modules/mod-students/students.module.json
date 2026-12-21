@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "students",
   "name": {
-    "id": "Students & PPDB"
+    "id": "Data Siswa"
   },
   "summary": {
     "id": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah"
@@ -121,7 +121,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Peserta Didik"
+            "id": "Data Siswa"
           },
           "route": "/modules/students",
           "order": 0,

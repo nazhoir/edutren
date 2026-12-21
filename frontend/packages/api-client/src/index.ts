@@ -146,9 +146,9 @@ export interface WorkspaceOptions {
 	can_create_institution_under_foundation: boolean;
 	foundation_exists: boolean;
 	standalone_institutions: number;
-	/** License token whose signature was verified (`EDT1.<payload>.<sig>`). */
+	/** The server verifies the license token signature (`v4.public.…`). */
 	license_signed?: boolean;
-	/** Origin Edutren Console untuk memperoleh token lisensi. */
+	/** Origin of the Edutren dashboard where license tokens are created. */
 	license_console_url?: string | null;
 }
 

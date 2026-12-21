@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "counseling",
   "name": {
-    "id": "Bimbingan Konseling"
+    "id": "BK"
   },
   "summary": {
     "id": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
@@ -176,7 +176,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Bimbingan Konseling"
+            "id": "BK"
           },
           "route": "/modules/counseling",
           "order": 0,

@@ -5,7 +5,7 @@ import type { ModuleUi } from "./types";
 export const COURSE_MODULES: ModuleUi[] = [
 	{
 		code: "courses",
-		label: "Kursus & Pelatihan",
+		label: "Kursus/LKP",
 		icon: "award",
 		description:
 			"Program kursus berbasis SKKNI, angkatan/gelombang, sesi & presensi, uji kompetensi, sertifikat ber-QR, dan penyaluran kerja.",

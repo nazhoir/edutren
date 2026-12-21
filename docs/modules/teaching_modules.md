@@ -244,7 +244,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Modul Ajar** — layar `/teaching_modules/<key>` dirender `DynamicModuleView`.
+Judul: **Modul Ajar & AI** — layar `/teaching_modules/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

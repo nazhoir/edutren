@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "inventory",
   "name": {
-    "id": "Inventory"
+    "id": "Inventaris"
   },
   "summary": {
     "id": "Stok multi-gudang (koperasi, dapur asrama, ATK) & potong stok otomatis"
@@ -105,7 +105,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Persediaan"
+            "id": "Inventaris"
           },
           "route": "/modules/inventory",
           "order": 0,

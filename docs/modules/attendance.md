@@ -154,7 +154,7 @@ endpoint ber-`AcademicWrite`).
 | Atribut | Nilai |
 |---|---|
 | Kode | `attendance` |
-| Nama manifest | Attendance |
+| Nama manifest | Presensi |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-attendance` |

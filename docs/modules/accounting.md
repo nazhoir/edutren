@@ -209,7 +209,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | Atribut | Nilai |
 |---|---|
 | Kode | `accounting` |
-| Nama manifest | Accounting |
+| Nama manifest | Akuntansi |
 | Tier | Plugin |
 | Kategori | Keuangan (`Finance`) |
 | Crate | `mod-accounting` |

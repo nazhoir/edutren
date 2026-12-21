@@ -1,6 +1,6 @@
 # Skenario & Kasus Uji Utama (Test Cases) - Edutren
 
-Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, integrasi antar-modul ERP & Pendidikan, serta aturan pemakaian K-67: web dan mobile resmi gratis, hanya *Custom Branding* yang berbayar.
+Dokumen ini memuat kasus uji inti untuk memverifikasi sistem modular ala Odoo, integrasi antar-modul ERP & Pendidikan, serta aturan pemakaian K-67: web dan mobile resmi gratis; berbayar: Edutren managed dan layanan tambahan aplikasi mobile (UI kustom, publikasi Play Store), sesuai `edutren-website/packages/data/pricing.json`.
 
 ---
 

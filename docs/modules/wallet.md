@@ -218,7 +218,7 @@ bila nominal di atas ambang (approval).
 | Atribut | Nilai |
 |---|---|
 | Kode | `wallet` |
-| Nama manifest | Wallet & Tabungan |
+| Nama manifest | Tabungan |
 | Tier | Plugin |
 | Kategori | Keuangan (`Finance`) |
 | Crate | `mod-wallet` |
@@ -442,7 +442,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Dompet & Tabungan** — layar `/wallet/<key>` dirender `DynamicModuleView`.
+Judul: **Tabungan** — layar `/wallet/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

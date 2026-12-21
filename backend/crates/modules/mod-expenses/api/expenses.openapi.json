@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Expenses API",
+    "title": "Pengeluaran API",
     "version": "0.1.0",
     "description": "Klaim pengeluaran operasional & reimbursement pegawai berfoto struk"
   },

@@ -5,7 +5,7 @@ Peta jalan ini menyusun jalan Edutren menuju rilis 1.0 yang siap produksi. Struk
 Status setiap tugas hanya tercatat di [PROGRESS.md](../implementation-plan/PROGRESS.md). Peta ini tidak menyimpan status.
 
 Model produk mengikat mengikuti K-67 ([DECISIONS.md](../implementation-plan/DECISIONS.md)): semua modul gratis,
-aplikasi mobile resmi gratis, yang berbayar hanya white-label. Satu instalasi berisi satu ruang kerja, yaitu satu
+aplikasi mobile resmi gratis; berbayar: Edutren managed dan layanan tambahan aplikasi mobile (UI kustom, publikasi Play Store), sesuai `edutren-website/packages/data/pricing.json`. Satu instalasi berisi satu ruang kerja, yaitu satu
 Yayasan beserta lembaga di bawahnya, atau satu lembaga mandiri.
 
 ## Ringkasan Fase

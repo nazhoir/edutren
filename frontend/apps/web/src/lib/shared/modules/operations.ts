@@ -87,7 +87,7 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "inventory",
-		label: "Persediaan",
+		label: "Inventaris",
 		icon: "box",
 		description:
 			"Gudang ATK & bahan habis pakai sekolah (stok barang dagangan toko dikelola di modul Toko).",
@@ -151,7 +151,7 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "pos",
-		label: "Toko & Koperasi",
+		label: "Kasir & Kantin",
 		icon: "store",
 		description:
 			"Toko/koperasi/kantin terpisah dari keuangan sekolah: outlet, produk & harga, stok & opname, pembelian ke pemasok, kasir (tunai, QRIS, kartu/sidik jari dompet, luring), shift kasir + setoran ke bendahara, dan laporan laba kotor.",

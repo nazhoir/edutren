@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "time_off",
   "name": {
-    "id": "Time Off"
+    "id": "Cuti"
   },
   "summary": {
     "id": "Alokasi cuti tahunan (PTO) & izin yang terhubung ke Guru Pengganti"
@@ -139,7 +139,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Cuti & Izin"
+            "id": "Cuti"
           },
           "route": "/modules/time_off",
           "order": 0,

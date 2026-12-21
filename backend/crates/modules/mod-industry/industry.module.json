@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "industry",
   "name": {
-    "id": "Industri / DU-DI"
+    "id": "Industri/DU-DI"
   },
   "summary": {
     "id": "Mitra DU/DI, PKL/Magang, Jurnal Harian foto+GPS, & BKK"
@@ -116,7 +116,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Hubungan Industri & PKL"
+            "id": "Industri/DU-DI"
           },
           "route": "/modules/industry",
           "order": 0,

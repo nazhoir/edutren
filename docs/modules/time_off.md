@@ -162,7 +162,7 @@ wakasek kurikulum — butuh pengganti.
 | Atribut | Nilai |
 |---|---|
 | Kode | `time_off` |
-| Nama manifest | Time Off |
+| Nama manifest | Cuti |
 | Tier | Plugin |
 | Kategori | SDM (`HumanResources`) |
 | Crate | `mod-time-off` |
@@ -308,7 +308,7 @@ Unik: `UNIQUE (scope_id, employee_id, leave_type, period)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Cuti & Izin** — layar `/time_off/<key>` dirender `DynamicModuleView`.
+Judul: **Cuti** — layar `/time_off/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

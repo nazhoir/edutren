@@ -553,14 +553,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "edutren-license-contract-tests"
-version = "0.1.0"
-dependencies = [
- "edutren-core",
- "serde_json",
-]
-
-[[package]]
 name = "edutren-module-host"
 version = "0.1.0"
 dependencies = [

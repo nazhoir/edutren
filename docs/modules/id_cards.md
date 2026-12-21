@@ -280,7 +280,7 @@ Unik: `UNIQUE (scope_id, card_uid)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Kartu Identitas** — layar `/id_cards/<key>` dirender `DynamicModuleView`.
+Judul: **ID Card Studio** — layar `/id_cards/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

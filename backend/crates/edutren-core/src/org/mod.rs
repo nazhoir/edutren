@@ -107,18 +107,18 @@ pub struct WorkspaceOptionsDto {
     pub foundation_exists: bool,
     pub standalone_institutions: i64,
     /// The license token signature is verified (`EDUTREN_LICENSE_PUBLIC_KEY`
-    /// is set): the client checks the `EDT1.<payload>.<sig>` shape before sending.
+    /// is set): the client checks the `v4.public.…` shape before sending.
     #[serde(default)]
     pub license_signed: bool,
-    /// License console origin (from `EDUTREN_LICENSE_VERIFY_URL`) for the
-    /// "get a token" link; null when not configured yet.
+    /// Edutren dashboard origin (from `dashboard_url`) for the "get a token" link;
+    /// null when not configured yet.
     #[serde(default)]
     pub license_console_url: Option<String>,
 }
 
-/// `https://console.contoh.id/api/v1/licenses/verify` → `https://console.contoh.id`.
-fn console_origin(verify_url: &str) -> Option<String> {
-    let url = verify_url.trim();
+/// `https://dash.edutren.com/tokens` → `https://dash.edutren.com`.
+fn console_origin(raw: &str) -> Option<String> {
+    let url = raw.trim();
     let (scheme, rest) = url
         .strip_prefix("https://")
         .map(|rest| ("https", rest))
@@ -200,14 +200,7 @@ pub async fn workspace_options(
             .config
             .license_dashboard_url
             .as_deref()
-            .and_then(console_origin)
-            .or_else(|| {
-                state
-                    .config
-                    .license_verify_url
-                    .as_deref()
-                    .and_then(console_origin)
-            }),
+            .and_then(console_origin),
     })))
 }
 
@@ -222,7 +215,7 @@ pub struct LicenseStatusDto {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ReplaceLicenseTokenRequest {
-    /// New token from the Edutren dashboard (`v4.public.…`) or console (`EDT1.…`).
+    /// New token from the Edutren dashboard (`v4.public.…`).
     pub token: String,
 }
 

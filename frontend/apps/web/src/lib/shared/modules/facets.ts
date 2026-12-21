@@ -334,7 +334,7 @@ export const FACET_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "question_bank",
-		label: "Bank Soal",
+		label: "Bank Soal & Konten Belajar",
 		icon: "database",
 		description:
 			"Bank soal yang dipakai bersama antar guru dan antar unit untuk ujian CBT.",

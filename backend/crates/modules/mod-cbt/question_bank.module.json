@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "question_bank",
   "name": {
-    "id": "Bank Soal"
+    "id": "Bank Soal & Konten Belajar"
   },
   "summary": {
     "id": "Bank soal yang bisa dipakai bersama antar guru dan antar unit"
@@ -81,7 +81,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Bank Soal"
+            "id": "Bank Soal & Konten Belajar"
           },
           "route": "/modules/question_bank",
           "order": 0,

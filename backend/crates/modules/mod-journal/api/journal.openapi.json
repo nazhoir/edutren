@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Portal Jurnal Ilmiah API",
+    "title": "Portal Jurnal API",
     "version": "0.1.0",
     "description": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
   },

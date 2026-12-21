@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Letters & Permits API",
+    "title": "Persuratan & Perizinan API",
     "version": "0.1.0",
     "description": "Pembuat surat resmi, SK, & surat perizinan otomatis"
   },

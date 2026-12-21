@@ -162,7 +162,7 @@ Editor: `AcademicWrite`/`Approve`. Reviewer & penulis eksternal: target tautan b
 | Atribut | Nilai |
 |---|---|
 | Kode | `journal` |
-| Nama manifest | Portal Jurnal Ilmiah |
+| Nama manifest | Portal Jurnal |
 | Tier | Plugin |
 | Kategori | Perguruan Tinggi (`HigherEducation`) |
 | Crate | `mod-journal` |

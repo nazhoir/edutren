@@ -145,7 +145,7 @@ export const WEB_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "elearning",
-		label: "E-Learning",
+		label: "LMS",
 		icon: "monitor",
 		description:
 			"Kelas daring per rombel: materi, tugas, pengumpulan, kuis, dan pengumuman.",
@@ -277,7 +277,7 @@ export const WEB_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "cbt",
-		label: "Ujian (CBT)",
+		label: "Ujian CBT",
 		icon: "clipboard-check",
 		description:
 			"Bank soal 5 tipe, ujian bertoken, sesi per rombel, pengawasan langsung, anti-curang, dan berita acara.",
@@ -427,7 +427,7 @@ export const WEB_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "library",
-		label: "Perpustakaan",
+		label: "e-Perpus",
 		icon: "library",
 		description:
 			"Katalog, eksemplar ber-barcode, sirkulasi pinjam/kembali dengan denda, dan e-book.",

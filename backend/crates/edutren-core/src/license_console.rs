@@ -13,8 +13,8 @@
 //! - Heartbeat: `POST /v1/licenses/heartbeat` with the same body; the answer may add
 //!   `new_token`, `warning`, and `update`.
 //!
-//! Older `EDT1` tokens keep working through `license.rs`; this module only handles
-//! `v4.public` tokens. The organisation name and type come from `entity` in the
+//! `license.rs` uses this module for every token check, activation, and heartbeat.
+//! The organisation name and type come from `entity` in the
 //! activation answer, not from the token (the console does not put them in the token).
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -36,7 +36,7 @@ pub const TOKEN_VERSION: u32 = 1;
 pub const PASERK_PUBLIC_PREFIX: &str = "k4.public.";
 /// Clock tolerance between the console and this server (seconds).
 const CLOCK_SKEW_SECS: i64 = 120;
-/// Same bound as `EDT1` tokens.
+/// Upper bound of a token; real tokens are a few hundred characters.
 const MAX_TOKEN_LEN: usize = 4096;
 
 /// True when `token` has the console (`v4.public`) shape.

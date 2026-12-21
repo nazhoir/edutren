@@ -162,7 +162,7 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 | Atribut | Nilai |
 |---|---|
 | Kode | `assets` |
-| Nama manifest | Assets & Maintenance |
+| Nama manifest | Aset & Pemeliharaan |
 | Tier | Plugin |
 | Kategori | Operasional (`Operations`) |
 | Crate | `mod-assets` |

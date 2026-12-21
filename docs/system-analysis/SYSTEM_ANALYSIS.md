@@ -87,7 +87,7 @@ kelengkapan fungsional tiap modul (F4). Daftar kerja terperinci ada di [TASKS.md
 |---|---|
 | Nama produk | Edutren: platform ERP modular + manajemen lembaga pendidikan (`README.md`, `GLOSARIUM.md`) |
 | Pengguna target | Yayasan dan lembaga pendidikan (formal, pesantren, non-formal/kursus, perguruan tinggi) |
-| Model bisnis | Web gratis (SvelteKit); mobile berbayar (Expo); white-label mobile sebagai add-on (`docs/00 REFERENCE/05`, `docs/README.md`) |
+| Model bisnis | Self-hosted gratis (web dan aplikasi mobile resmi); berbayar: Edutren managed dan layanan tambahan aplikasi mobile (UI kustom, publikasi Play Store), lihat `edutren-website/packages/data/pricing.json` dan `docs/README.md` |
 | Mode organisasi | `STANDALONE`, `MANAGED` (K-67; `core_foundations`, `core_institutions`). Mode `AFFILIATED` dan tabel tautan sudah dicabut; CHECK lama di `core_institutions` masih memuat nilainya (lihat `database-design.md`) |
 | Mode deployment | **Target resmi: Linux Ubuntu/Debian** (D-11). Self-hosted satu server: `edutren-server install` (systemd + PostgreSQL native via apt). SaaS: `docker-compose.saas.yml` (dua instance API di balik LB eksternal). Compose self-hosted dan `infra/install.ps1` (Windows + Podman, bundel offline `dist/edutren-installer.zip`) = alat pengembangan/demo, bukan target dukungan |
 | Status repo | Folder belum menjadi git repository (`GUIDELINE.md` §2). Analisis ini tidak memiliki riwayat perubahan. |

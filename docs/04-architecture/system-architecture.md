@@ -30,7 +30,7 @@ flowchart TB
     Sidecar["module-host — sidecar PROCESS / CONTAINER"]
     Remote["Node REMOTE — modul di server lain"]
     Agent["edutren-agent — soket Unix, 7 operasi tetap"]
-    License["edutren-license — verifikasi token EDT1 luring"]
+    License["edutren-license — verifikasi token lisensi v4.public luring"]
 
     PG[("PostgreSQL 17<br/>skema core_* dan m_&lt;modul&gt;, RLS")]
 
@@ -60,7 +60,7 @@ edutren-platform/
 │   ├── bins/
 │   │   ├── edutren-server/       gateway: API, mode migrate dan seed
 │   │   ├── edutren-agent/        agen lokal: soket Unix, 7 operasi
-│   │   └── edutren-license/      pemeriksa token EDT1
+│   │   └── edutren-license/      pemeriksa token lisensi v4.public
 │   ├── crates/
 │   │   ├── edutren-core/         auth, org, registry, placement, migrasi modul, SSO, arsip, domain
 │   │   ├── edutren-shared/       tipe bersama, AppError, respons berhalaman
@@ -70,7 +70,7 @@ edutren-platform/
 │   ├── services/                 4 crate sidecar (pos-hardware-bridge, cbt-lan-node,
 │   │                             face-recognition, neofeeder-bridge): berisi logika, belum ada binary
 │   ├── migrations/               migrasi inti (core_*) dan migrasi modul di core_module_migrations
-│   └── tests/                    tenant, authz, license-contract
+│   └── tests/                    tenant, authz
 ├── frontend/
 │   ├── apps/web/                 SvelteKit 5
 │   ├── apps/mobile/              Expo (standalone, bukan workspace Bun)

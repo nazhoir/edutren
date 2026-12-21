@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "invoicing",
   "name": {
-    "id": "Invoicing"
+    "id": "Tagihan"
   },
   "summary": {
     "id": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"

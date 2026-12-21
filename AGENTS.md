@@ -5,7 +5,7 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 ## 1. Apa Ini
 
 **Edutren**: platform ERP modular untuk yayasan dan lembaga pendidikan (formal, pesantren/diniyah, non-formal/kursus, perguruan tinggi). Model produk mengikat: **K-67** di `docs/implementation-plan/DECISIONS.md`:
-- Bebas dipakai; **semua modul gratis**, aplikasi mobile resmi gratis. Yang berbayar hanya aplikasi mobile bermerek sendiri (white-label). Token lisensi **gratis** dari `edutren-console` tetap wajib saat membuat Yayasan/Lembaga.
+- Bebas dipakai; **semua modul gratis**, aplikasi mobile resmi gratis. Self-hosted gratis selamanya; yang berbayar adalah layanan Edutren managed (dikelola tim Edutren) dan layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga). Harga resmi: `edutren-website/packages/data/pricing.json`. Token lisensi **gratis** dari dashboard Edutren (`dash.edutren.com`) tetap wajib saat membuat Yayasan/Lembaga.
 - **Satu instalasi = satu ruang kerja**: satu Yayasan (lembaga di bawahnya tanpa batas) **atau** satu lembaga mandiri. Pada instalasi Yayasan seluruh data terikat ke Yayasan; lembaga yang keluar memakai ekspor arsip + instalasi mandiri baru.
 - Dipasang lewat **biner** (systemd) atau **image Docker**; modul tertentu dapat dijalankan di server lain; satu domain untuk semua atau domain/subdomain per modul (mis. `cbt.domain.example`).
 - Modul dapat dipasang/dicopot bebas selama belum punya data; modul berdata hanya dapat dinonaktifkan.
@@ -18,7 +18,7 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 | Web | SvelteKit 5, Bun, Turborepo | `frontend/apps/web`, paket `frontend/packages/*` |
 | Docs | Fumadocs (TanStack Start, repo terpisah) | `../edutren-docs` |
 | Mobile | Expo (standalone, bukan workspace Bun) | `frontend/apps/mobile` |
-| Lisensi | `edutren-console` (repo terpisah) | `../edutren-console` |
+| Lisensi, situs, dashboard | `edutren-website` (repo terpisah, `tanisya-labs/edutren-website`): penerbit token, harga, daftar modul | `../edutren-website` |
 | Target produksi | **Linux Ubuntu/Debian saja** (systemd) | — |
 
 ## 2. Status Saat Ini (2026-12-19)
@@ -42,7 +42,7 @@ Fakta teknis yang sering dibutuhkan:
 - **Domain** (K-34): `core_domain_bindings` (WORKSPACE/GROUP/MODULE), resolver Host, `HOST_CONTEXT_MISMATCH`, verifikasi TXT/CNAME, on-demand TLS.
 - **Identitas** (K-35, K-36): IdP OIDC di inti `edutren-core/src/sso.rs`, IdP eksternal Google/Microsoft, akun layanan `pk_`, MFA TOTP. Rahasia provider hanya di env `EDUTREN_SSO_*`.
 - **Arsip** (K-33): `edutren-core/src/archive.rs` + `/api/v1/apps/{code}/archive|purge|import`.
-- **Lisensi** (K-46, K-47): token `EDT1.<payload>.<sig>` Ed25519 diverifikasi luring (`EDUTREN_LICENSE_PUBLIC_KEY`), diaktifkan ke satu IP (`activate_url`), status harian lewat `verify_url`; keduanya di bagian `[license]` berkas `/etc/edutren/edutren.toml` (`edutren-core/src/config_file.rs`), dengan env `EDUTREN_LICENSE_ACTIVATE_URL`/`EDUTREN_LICENSE_VERIFY_URL` tetap menang bila diisi. Kontrak console diuji `./infra/license-contract-test.sh`.
+- **Lisensi** (K-46, K-47): token PASETO `v4.public` dari dashboard Edutren diverifikasi luring (`EDUTREN_LICENSE_PUBLIC_KEY`, `license_console.rs`), diaktifkan lewat `activate_url`, lalu melapor harian lewat heartbeat di samping URL itu; `activate_url` ada di bagian `[license]` berkas `/etc/edutren/edutren.toml` (`edutren-core/src/config_file.rs`), dengan env `EDUTREN_LICENSE_ACTIVATE_URL` tetap menang bila diisi. Kontrak: `edutren-website/docs/LICENSE-API.md`. Alur aktivasi diuji `backend/tests/tenant/tests/license_console_flow.rs`.
 - **Uji DB**: `backend/tests/tenant` butuh `edutren-db` hidup (`infra/dev-db-podman.sh`); jalankan lewat `infra/dev-rust.sh`. `sqlx::migrate!` menanam isi migrasi saat kompilasi: setelah menambah migrasi, sentuh berkas uji agar binary uji di-rebuild (kalau tidak: `VersionMissing`). Uji DB tenant memakai database `edutren_test` (siapkan `infra/dev-db-test.sh`, jalankan lewat `infra/dev-test.sh <perintah>`), bukan `edutren_dev`. `cargo test --workspace` hijau (545 uji) pada F2.04; suite tenant peran produksi 145 uji. Untuk menguji dengan peran seperti produksi: `infra/dev-db-test.sh --reset --prod-roles`, lalu `DATABASE_URL`=`edutren_app` dan `EDUTREN_TEST_MIGRATE_URL`=`edutren_migrator`. **Setelah menambah migrasi, jalankan dulu mode peran produksi** agar migrasi baru diterapkan `edutren_migrator`; bila diterapkan superuser lewat `infra/dev-test.sh`, tabel baru dimiliki `edutren` dan `edutren_app` mendapat `permission denied`. Bila muncul galat link (`rust-lld`, object berisi byte acak), bersihkan `infra/dev-rust.sh cargo clean --profile dev` dan build ulang dengan `-j 1` sebelum menyimpulkan masalah perangkat keras.
 - Rahasia di `backend/.env`/`infra/.env`; repo git lokal, commit lokal saja (belum ada remote, F0.12). Runbook backup/restore + rotasi rahasia: `docs/07-deployment/backup-restore-runbook.md`.
 
@@ -80,7 +80,6 @@ Host dev tidak punya toolchain Rust/Bun: jalankan perintah backend lewat `infra/
 infra/dev-rust.sh cargo fmt --all -- --check
 infra/dev-rust.sh cargo clippy --workspace --all-targets -- -D warnings
 infra/dev-rust.sh cargo test --workspace
-infra/license-contract-test.sh       # kontrak console (repo bersebelahan)
 infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server
 
 # frontend (dari frontend/ di mesin dengan Bun)

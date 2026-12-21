@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Bimbingan Konseling API",
+    "title": "BK API",
     "version": "0.1.0",
     "description": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
   },

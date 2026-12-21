@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Bank Soal API",
+    "title": "Bank Soal & Konten Belajar API",
     "version": "0.1.0",
     "description": "Bank soal yang bisa dipakai bersama antar guru dan antar unit"
   },

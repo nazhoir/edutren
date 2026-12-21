@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "SPMI & SPME API",
+    "title": "SPMI & Akreditasi API",
     "version": "0.1.0",
     "description": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
   },

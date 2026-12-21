@@ -95,7 +95,7 @@ Setiap Lembaga juga memilih preset rumpun (**Formal**, **Kepesantrenan & Diniyah
 
 ## 5. Model Pemakaian & Lisensi (K-67)
 
-Model pemakaian mengikuti keputusan pemilik **K-67** (`docs/implementation-plan/DECISIONS.md`): aplikasi bebas dipakai, semua modul gratis, dan satu-satunya layanan berbayar adalah aplikasi mobile bermerek sendiri.
+Model pemakaian mengikuti keputusan pemilik **K-67** (`docs/implementation-plan/DECISIONS.md`): aplikasi bebas dipakai, semua modul gratis, dan self-hosted gratis selamanya. Yang berbayar adalah Edutren managed (dikelola tim Edutren) dan layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga), dengan harga di `edutren-website/packages/data/pricing.json`.
 
 ```mermaid
 flowchart TB
@@ -111,7 +111,7 @@ flowchart TB
 ```
 
 ### Ketentuan Pemakaian Utama:
-1. **Semua modul dan antarmuka web gratis**, tanpa kuota jumlah modul. Pembuatan Yayasan/Lembaga memerlukan token lisensi **gratis** dari `edutren-console`.
+1. **Semua modul dan antarmuka web gratis**, tanpa kuota jumlah modul. Pembuatan Yayasan/Lembaga memerlukan token lisensi **gratis** dari dashboard Edutren (`dash.edutren.com`).
 2. **Aplikasi mobile resmi Android & iOS gratis** untuk semua ruang kerja.
 3. **Custom Branding Mobile App (Berbayar, White-Label):**
    - Yayasan atau Pondok Pesantren/Kampus dapat memesan aplikasi Android & iOS dengan **nama aplikasi, logo, ikon, warna tema, dan akun toko aplikasi milik institusi sendiri** (misal *"Al-Hikmah Mobile"* di Google Play Store dan Apple App Store) dengan biaya tambahan pembuatan dan pemeliharaan rilis berkala.

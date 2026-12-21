@@ -1,8 +1,8 @@
 # Kunci penandatanganan rilis: pembuatan, penyimpanan offline, rotasi, dan pencabutan
 
 Dokumen ini adalah prosedur untuk F3.08. Kunci penandatanganan rilis dipakai untuk paket modul (`.pmod`),
-index modul, dan image container. Prosedur ini **bukan** untuk kunci lisensi (`EDT1`, dikerjakan nanti; lihat
-`docs/implementation-plan/DECISIONS.md`).
+index modul, dan image container. Prosedur ini **bukan** untuk kunci lisensi: token lisensi ditandatangani dashboard Edutren
+(`api.edutren.com`), dan server hanya memegang kunci publiknya.
 
 ## 1. Dua pasang kunci
 
@@ -111,4 +111,3 @@ Rotasi tanpa downtime sudah diuji (`module_packages.rs::rotasi_dan_pencabutan_ku
 
 - Alur penandatanganan image dari mesin yang benar-benar offline (bagian 6).
 - Tanda tangan image belum diverifikasi oleh server atau pipeline deploy. Baru skrip yang bisa memverifikasi.
-- Kunci lisensi (`EDT1`): dikerjakan nanti, sesuai permintaan pemilik.

@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "pos",
   "name": {
-    "id": "Point of Sale"
+    "id": "Kasir & Kantin"
   },
   "summary": {
     "id": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
@@ -158,7 +158,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Toko & Koperasi"
+            "id": "Kasir & Kantin"
           },
           "route": "/modules/pos",
           "order": 0,

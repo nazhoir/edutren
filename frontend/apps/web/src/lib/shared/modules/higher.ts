@@ -3,7 +3,7 @@ import type { ModuleUi } from "./types";
 export const HIGHER_MODULES: ModuleUi[] = [
 	{
 		code: "pddikti_connector",
-		label: "Konektor PDDIKTI",
+		label: "Konektor Neo Feeder",
 		icon: "refresh",
 		description:
 			"Sinkron Neo Feeder / EMIS Pendis: konfigurasi bridge, pre-flight, job kirim/tarik, dan pemetaan ID.",
@@ -327,7 +327,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "quality_assurance",
-		label: "SPMI & SPME",
+		label: "SPMI & Akreditasi",
 		icon: "shield-check",
 		description:
 			"Dokumen SPMI berversi, siklus AMI, temuan dan PTK, RTM, akreditasi, dan snapshot LKPS.",

@@ -35,7 +35,7 @@ pub struct ReadinessDto {
 #[derive(Debug, Default, Clone)]
 pub struct ReadinessInput {
     pub license_public_key: bool,
-    pub license_verify_url: bool,
+    pub license_activate_url: bool,
     pub module_artifact_public_key: bool,
     pub public_app_url: Option<String>,
     pub smtp_host: bool,
@@ -67,11 +67,11 @@ pub fn evaluate(input: &ReadinessInput) -> Vec<ReadinessCheck> {
             hint: "Isi EDUTREN_LICENSE_PUBLIC_KEY (edutren-server install --license-public-key).",
         },
         ReadinessCheck {
-            key: "license_verify_url",
+            key: "license_activate_url",
             label: "URL layanan lisensi",
-            ok: input.license_verify_url,
+            ok: input.license_activate_url,
             required: true,
-            hint: "Isi activate_url atau verify_url di bagian [license] berkas /etc/edutren/edutren.toml.",
+            hint: "Isi activate_url di bagian [license] berkas /etc/edutren/edutren.toml.",
         },
         ReadinessCheck {
             key: "public_app_url",
@@ -127,10 +127,7 @@ pub async fn readiness(
     let config = &state.config;
     let input = ReadinessInput {
         license_public_key: config.license_public_key.is_some(),
-        // Dashboard tokens are checked through the activation URL; EDT1 tokens through the
-        // verify URL. Either one means the online license check is configured.
-        license_verify_url: config.license_verify_url.is_some()
-            || config.license_activate_url.is_some(),
+        license_activate_url: config.license_activate_url.is_some(),
         module_artifact_public_key: config.module_artifact_public_key.is_some(),
         public_app_url: std::env::var("PUBLIC_APP_URL").ok(),
         smtp_host: config.smtp_host.is_some(),
@@ -164,7 +161,7 @@ mod tests {
     fn siap_bila_semua_wajib_terpenuhi() {
         let mut input = ReadinessInput {
             license_public_key: true,
-            license_verify_url: true,
+            license_activate_url: true,
             public_app_url: Some("https://sekolah.contoh.id".into()),
             ..ReadinessInput::default()
         };

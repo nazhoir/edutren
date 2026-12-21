@@ -42,8 +42,8 @@ mod unix_install {
 
     const USAGE: &str =
         "pemakaian: edutren-server install [--domain http://IP-SERVER:3000 | https://domain.anda]
-       [--license-public-key KUNCI] [--license-verify-url https://console/.../licenses/verify]
-       [--license-activate-url https://console/.../licenses/activate]
+       [--license-public-key KUNCI]
+       [--license-activate-url https://api.edutren.com/v1/licenses/activate]
        [--module-public-key KUNCI]";
 
     /// Options of `edutren-server install`.
@@ -60,7 +60,6 @@ mod unix_install {
     pub struct InstallArgs {
         pub domain: Option<String>,
         pub license_public_key: Option<String>,
-        pub license_verify_url: Option<String>,
         pub license_activate_url: Option<String>,
         pub module_public_key: Option<String>,
     }
@@ -93,7 +92,6 @@ mod unix_install {
                 "--license-public-key" => {
                     out.license_public_key = Some(normalize_key(&value, &flag)?)
                 }
-                "--license-verify-url" => out.license_verify_url = Some(normalize_domain(&value)?),
                 "--license-activate-url" => {
                     out.license_activate_url = Some(normalize_domain(&value)?)
                 }
@@ -125,7 +123,6 @@ mod unix_install {
     #[derive(Debug, Default, PartialEq, Eq)]
     struct KeySettings {
         license_public_key: String,
-        license_verify_url: String,
         license_activate_url: String,
         module_public_key: String,
     }
@@ -140,10 +137,6 @@ mod unix_install {
             license_public_key: pick(
                 &args.license_public_key,
                 option_env!("EDUTREN_DEFAULT_LICENSE_PUBLIC_KEY"),
-            ),
-            license_verify_url: pick(
-                &args.license_verify_url,
-                option_env!("EDUTREN_DEFAULT_LICENSE_VERIFY_URL"),
             ),
             license_activate_url: pick(
                 &args.license_activate_url,
@@ -570,18 +563,11 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
         fresh: bool,
     ) -> Vec<(&'static str, String)> {
         let mut updates = Vec::new();
-        for (key, explicit, default) in [
-            (
-                "verify_url",
-                &args.license_verify_url,
-                &keys.license_verify_url,
-            ),
-            (
-                "activate_url",
-                &args.license_activate_url,
-                &keys.license_activate_url,
-            ),
-        ] {
+        for (key, explicit, default) in [(
+            "activate_url",
+            &args.license_activate_url,
+            &keys.license_activate_url,
+        )] {
             match explicit {
                 Some(value) => updates.push((key, value.clone())),
                 None if fresh && !default.is_empty() => updates.push((key, default.clone())),
@@ -882,8 +868,6 @@ WantedBy=multi-user.target
                 "--domain",
                 "https://sekolah.contoh.id/",
                 "--license-public-key=abcDEF_09-",
-                "--license-verify-url",
-                "https://console.contoh.id/api/v1/licenses/verify",
                 "--license-activate-url",
                 "https://console.contoh.id/api/v1/licenses/activate",
                 "--module-public-key",
@@ -895,9 +879,6 @@ WantedBy=multi-user.target
                 InstallArgs {
                     domain: Some("https://sekolah.contoh.id".into()),
                     license_public_key: Some("abcDEF_09-".into()),
-                    license_verify_url: Some(
-                        "https://console.contoh.id/api/v1/licenses/verify".into()
-                    ),
                     license_activate_url: Some(
                         "https://console.contoh.id/api/v1/licenses/activate".into()
                     ),
@@ -911,7 +892,10 @@ WantedBy=multi-user.target
         fn opsi_salah_ditolak() {
             assert!(args(&["--domain"]).is_err(), "nilai wajib");
             assert!(args(&["--license-public-key", "kunci spasi"]).is_err());
-            assert!(args(&["--license-verify-url", "console.contoh.id"]).is_err());
+            assert!(
+                args(&["--license-verify-url", "https://x.example/verify"]).is_err(),
+                "opsi URL verifikasi token lama sudah dihapus"
+            );
             assert!(args(&["--license-activate-url", "console.contoh.id"]).is_err());
             assert!(args(&["--tidak-dikenal", "x"]).is_err());
         }
@@ -920,7 +904,6 @@ WantedBy=multi-user.target
         fn env_baru_memuat_url_publik_dan_kunci() {
             let keys = KeySettings {
                 license_public_key: "KUNCI_LISENSI".into(),
-                license_verify_url: "https://console.contoh.id/api/v1/licenses/verify".into(),
                 license_activate_url: "https://console.contoh.id/api/v1/licenses/activate".into(),
                 module_public_key: "KUNCI_PAKET".into(),
             };
@@ -943,7 +926,6 @@ WantedBy=multi-user.target
                 assert!(content.lines().any(|l| l == line), "baris hilang: {line}");
             }
             // License service URLs live in the configuration file, not in the env file.
-            assert!(!content.contains("EDUTREN_LICENSE_VERIFY_URL"));
             assert!(!content.contains("EDUTREN_LICENSE_ACTIVATE_URL"));
             let empty = env_file_content(
                 "a",
@@ -965,7 +947,6 @@ WantedBy=multi-user.target
         #[test]
         fn license_urls_go_to_the_config_file() {
             let keys = KeySettings {
-                license_verify_url: "https://c.example/v1/licenses/verify".into(),
                 license_activate_url: "https://c.example/v1/licenses/activate".into(),
                 ..KeySettings::default()
             };
@@ -973,16 +954,10 @@ WantedBy=multi-user.target
             let fresh = config_updates(&keys, &InstallArgs::default(), true);
             assert_eq!(
                 fresh,
-                vec![
-                    (
-                        "verify_url",
-                        "https://c.example/v1/licenses/verify".to_string()
-                    ),
-                    (
-                        "activate_url",
-                        "https://c.example/v1/licenses/activate".to_string()
-                    ),
-                ]
+                vec![(
+                    "activate_url",
+                    "https://c.example/v1/licenses/activate".to_string()
+                )]
             );
             assert!(config_updates(&keys, &InstallArgs::default(), false).is_empty());
             // Explicit options are always applied.

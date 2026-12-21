@@ -1,6 +1,6 @@
 //! PASETO `v4.public` (PASERK `k4.public`) verification for console license tokens.
 //!
-//! The console (`edutren-console`) issues `v4.public.<body>[.<footer>]` tokens.
+//! The Edutren dashboard (`api.edutren.com`) issues `v4.public.<body>[.<footer>]` tokens.
 //! The Ed25519 signature is computed over the Pre-Authentication Encoding (PAE) of
 //! `["v4.public.", payload, footer, implicit_assertion]`, per the PASETO specification.
 //! This module only verifies the signature and token shape; claim mapping and

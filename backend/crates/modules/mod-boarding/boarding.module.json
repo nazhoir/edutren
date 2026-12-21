@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "boarding",
   "name": {
-    "id": "Boarding & Pesantren"
+    "id": "Asrama & Kamar"
   },
   "summary": {
     "id": "Asrama putra/putri, Tahfidz, kitab, izin pulang QR, & Poskestren"
@@ -156,7 +156,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Asrama & Pesantren"
+            "id": "Asrama & Kamar"
           },
           "route": "/modules/boarding",
           "order": 0,

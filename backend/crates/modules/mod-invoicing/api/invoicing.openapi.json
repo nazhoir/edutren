@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Invoicing API",
+    "title": "Tagihan API",
     "version": "0.1.0",
     "description": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"
   },

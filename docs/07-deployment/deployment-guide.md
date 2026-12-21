@@ -49,11 +49,10 @@ sudo bash update.sh --version v0.3.0 --check-only
 [license]
 activate_url = "https://api.edutren.com/v1/licenses/activate"
 dashboard_url = "https://dash.edutren.com"
-verify_url = ""
 installation_id = ""
 ```
 
-Berkas dibuat pemasang bila belum ada (`0640`, `root:edutren`) dan tidak ditimpa saat pemasangan ulang, kecuali `--license-verify-url` atau `--license-activate-url` disebut. Lokasi lain bisa dipakai lewat `EDUTREN_CONFIG_FILE`. Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci atau bagian lain membuat server menolak start. Variabel lingkungan bernama sama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_INSTALLATION_ID`) tetap diterima dan menang atas berkas.
+Berkas dibuat pemasang bila belum ada (`0640`, `root:edutren`) dan tidak ditimpa saat pemasangan ulang, kecuali `--license-activate-url` disebut. Lokasi lain bisa dipakai lewat `EDUTREN_CONFIG_FILE`. Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci atau bagian lain membuat server menolak start. Variabel lingkungan bernama sama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID`) tetap diterima dan menang atas berkas.
 
 **Cara manual.**
 
@@ -103,29 +102,7 @@ Berkas artefak dibuat oleh `infra/scripts/build-module-artifacts.sh [versi]` (me
 
 Saat modul dipasang dari `/apps`, inti mengunduh artefak, memeriksa checksum dari `index.json` bertanda tangan, menulisnya ke `/var/lib/edutren/modules`, dan menjawab `restart_required: true`. Mengganti versi modul berarti `uninstall` lalu `install` (unduhan dilewati bila berkas sudah ada). Modul baru berjalan setelah layanan di-restart:
 
-**Lisensi Edutren.** Token lisensi diterbitkan `edutren-console` (repo terpisah) dan diverifikasi luring oleh platform dengan kunci publik Ed25519. Isi di env produksi:
-
-```bash
-EDUTREN_LICENSE_PUBLIC_KEY=<base64url/hex 32 byte dari GET /api/v1/public/license-key>
-EDUTREN_LICENSE_ISSUER=edutren-console
-EDUTREN_LICENSE_VERIFY_URL=https://console.contoh.id/api/v1/licenses/verify
-EDUTREN_LICENSE_ACTIVATE_URL=https://console.contoh.id/api/v1/licenses/activate
-# Opsional; isi bila server di balik NAT atau punya beberapa antarmuka.
-EDUTREN_LICENSE_SERVER_IP=203.0.113.9
-EDUTREN_LICENSE_GRACE_DAYS=30
-```
-
-Token lisensi **gratis** (K-67) dan wajib saat membuat Yayasan/Lembaga. Dengan `APP_ENV=production`, instalasi tanpa `EDUTREN_LICENSE_PUBLIC_KEY` menolak pembuatan ruang kerja (`LICENSE_KEY_NOT_CONFIGURED`, K-48); di dev/uji, tanpa kunci, token apa pun sepanjang ≥ 8 karakter diterima. Satu token hanya boleh aktif di satu IP server: sebelum membuat yayasan/lembaga, platform memanggil `EDUTREN_LICENSE_ACTIVATE_URL` (bawaan: `.../verify` diganti `.../activate`). Aktivasi pertama mengikat token ke IP server; IP berbeda ditolak `LICENSE_IP_MISMATCH` dan pembuatan ruang kerja dibatalkan. `EDUTREN_LICENSE_SERVER_IP` opsional untuk server di balik NAT. Job harian `core.license_status` menanyakan status (`VALID`/`EXPIRED`/`REVOKED`) ke `EDUTREN_LICENSE_VERIFY_URL`; tanpa URL, cek daring dan ikatan IP dilewati dan verifikasi luring tetap berjalan. Periksa token sebelum pemasangan tanpa basis data/jaringan:
-
-```bash
-edutren-license verify - < /path/ke/token.txt   # kode keluar 0 sah, 1 ditolak
-```
-
-Rincian kontrak token: `docs/1797422000_KONSOL_LISENSI_DAN_VERIFIKASI_TOKEN.md` dan `edutren-console/docs/LICENSE-TOKEN.md`.
-
-#### Token dari dashboard Edutren (api.edutren.com)
-
-Token yang dibuat pendaftar di dashboard Edutren berbentuk PASETO `v4.public.…` (kontrak: `edutren-website/docs/LICENSE-API.md`) dan diterima di samping `EDT1`. Konfigurasi:
+**Lisensi Edutren.** Token lisensi dibuat pendaftar di dashboard Edutren (`dash.edutren.com`, repo `edutren-website`) dan berbentuk PASETO `v4.public.…` (kontrak: `edutren-website/docs/LICENSE-API.md`). Platform memverifikasinya luring dengan kunci publik Ed25519, lalu mengaktifkannya ke layanan lisensi. Konfigurasi:
 
 ```dotenv
 # /etc/edutren/edutren.env
@@ -142,18 +119,22 @@ dashboard_url = "https://dash.edutren.com"
 installation_id = ""
 ```
 
-- Kunci publik boleh PASERK `k4.public.…`, base64url, atau hex 32 byte. `EDUTREN_LICENSE_ISSUER` hanya dibandingkan dengan `iss` token bila diubah dari bawaan `edutren-console` (mis. `https://api.edutren.com`).
-- Saat membuat Yayasan atau lembaga mandiri, platform memanggil aktivasi dengan `token`, `installation_id`, `domain` (host `PUBLIC_APP_URL`), dan `app_version`. Nama dan jenis organisasi diambil dari `entity` jawaban aktivasi; token lembaga ditolak saat membuat Yayasan dan sebaliknya (`LICENSE_ORG_TYPE_MISMATCH`).
+Token lisensi **gratis** (K-67) dan wajib saat membuat Yayasan/Lembaga. Dengan `APP_ENV=production`, instalasi tanpa `EDUTREN_LICENSE_PUBLIC_KEY` menolak pembuatan ruang kerja (`LICENSE_KEY_NOT_CONFIGURED`, K-48); di dev/uji, tanpa kunci, token apa pun sepanjang ≥ 8 karakter diterima.
+
+- Kunci publik boleh PASERK `k4.public.…`, base64url, atau hex 32 byte. `EDUTREN_LICENSE_ISSUER` opsional: bila diisi (mis. `https://api.edutren.com`), nilainya dibandingkan dengan `iss` token.
+- Saat membuat Yayasan atau lembaga mandiri, platform memanggil aktivasi dengan `token`, `installation_id`, `domain` (host `PUBLIC_APP_URL`), dan `app_version`. Nama dan jenis organisasi diambil dari `entity` jawaban aktivasi; token lembaga ditolak saat membuat Yayasan dan sebaliknya (`LICENSE_ORG_TYPE_MISMATCH`). Tanpa `activate_url`, aktivasi dan laporan harian dilewati.
 - `installation_id`: `installation_id` di berkas konfigurasi (atau `EDUTREN_INSTALLATION_ID`) bila diisi, selain itu `inst-<16 hex>` acak yang dibuat sekali di tabel `core_license_installation`.
 - Job harian `core.license_status` mengirim heartbeat ke `…/v1/licenses/heartbeat` (diturunkan dari URL aktivasi) beserta statistik pengguna. Jawaban disimpan di `core_license_status` (status, `lock_after`, mode pengembangan, hak paket, pemberitahuan pembaruan); `new_token` yang lolos verifikasi menggantikan token lama.
 - Admin melihat status di kerangka staf: lisensi dicabut/kedaluwarsa, laporan tertunda, mode pengembangan, pembaruan, dan kuota (`GET /api/v1/license-status`).
-- Lisensi pengembangan hanya diterima console bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal.
+- Lisensi pengembangan hanya diterima layanan lisensi bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal.
 
-Uji kontrak lintas repo memastikan console dan platform sepakat soal endpoint, `LicenseLimits`, status, dan kode galat. Repo console harus berada di `../edutren-console` (atau setel `EDUTREN_CONSOLE_DOCS` ke `edutren-console/backend/docs`):
+Periksa token sebelum pemasangan tanpa basis data/jaringan:
 
 ```bash
-./infra/license-contract-test.sh
+edutren-license verify - < /path/ke/token.txt   # kode keluar 0 sah, 1 ditolak
 ```
+
+Alur aktivasi dan heartbeat diuji `backend/tests/tenant/tests/license_console_flow.rs` dengan server tiruan.
 
 **Migrasi modul.** Migrasi modul dibaca dari `EDUTREN_MODULES_DIR/migrations/<module_id>/*.sql` saat start (mis. `/var/lib/edutren/modules/migrations/academic/0001_....sql`) dan dicatat di `core_module_migrations` dengan checksum SHA-256, kunci advisory per modul, dan satu transaksi per berkas. Checksum yang berubah untuk versi yang sudah diterapkan ditolak (`MODULE_MIGRATION_CHECKSUM`): buat versi baru, jangan ubah berkas lama. Migrasi inti tetap dijalankan `edutren-server` saat start dan dicatat sebagai `legacy` pada modul pemilik tabelnya.
 
@@ -228,9 +209,9 @@ Pendaftaran mandiri **tidak** disediakan. Alurnya:
 
 1. **Penyiapan awal.** Selama instalasi belum punya admin aktif, `/login` mengalihkan ke `/setup`. Form itu memanggil `GET /api/v1/setup` (`needs_setup`) lalu `POST /api/v1/setup` untuk membuat satu akun admin global (`is_superadmin = TRUE`). Endpoint menolak permintaan kedua dengan `INSTANCE_ALREADY_SETUP`, jadi tidak ada dua admin global.
 2. **Ruang kerja + token.** Admin global membuat Yayasan/Lembaga lewat `/onboarding`; ia otomatis menjadi `FOUNDATION_ADMIN`/`INSTITUTION_ADMIN` pada konteks tersebut. Form ini kini meminta token:
-   - **Yayasan** wajib mengisi **token lisensi gratis dari `edutren-console`** (`EDT1.<payload>.<sig>`), diverifikasi luring dan diaktifkan ke IP server seperti dijelaskan di §1.2 (Lisensi Edutren).
+   - **Yayasan** wajib mengisi **token lisensi gratis dari dashboard Edutren** (`v4.public.…`), diverifikasi luring dan diaktifkan seperti dijelaskan di §1.2 (Lisensi Edutren).
    - Satu instalasi hanya boleh berisi satu Yayasan **atau** satu lembaga mandiri (K-67); membuat yang kedua ditolak (`FOUNDATION_ALREADY_EXISTS`, `STANDALONE_NOT_ALLOWED`, `STANDALONE_INSTITUTION_EXISTS`).
-   - **Lembaga mandiri (non-yayasan)** wajib mengisi **salah satu**: token lisensi dari `edutren-console`, atau token integrasi dari Yayasan berformat `pyr_<alamat-instance-yayasan>|<rahasia>`. Token Yayasan diverifikasi online: instance lembaga memanggil `POST <alamat>/api/v1/public/foundation-integration/verify`, lalu menyimpan kode/nama/alamat Yayasan dan waktu verifikasi di `core_institutions.linked_foundation_*`. Token yang salah atau Yayasan tak terjangkau menggagalkan pembuatan lembaga (`YAYASAN_TOKEN_INVALID`/`YAYASAN_UNREACHABLE`).
+   - **Lembaga mandiri (non-yayasan)** wajib mengisi **salah satu**: token lisensi dari dashboard Edutren, atau token integrasi dari Yayasan berformat `pyr_<alamat-instance-yayasan>|<rahasia>`. Token Yayasan diverifikasi online: instance lembaga memanggil `POST <alamat>/api/v1/public/foundation-integration/verify`, lalu menyimpan kode/nama/alamat Yayasan dan waktu verifikasi di `core_institutions.linked_foundation_*`. Token yang salah atau Yayasan tak terjangkau menggagalkan pembuatan lembaga (`YAYASAN_TOKEN_INVALID`/`YAYASAN_UNREACHABLE`).
    - **Lembaga di bawah konteks Yayasan aktif** tidak perlu token karena mewarisi token Yayasannya.
    - Admin Yayasan membuat atau mengganti token integrasi di `/users` (`POST /api/v1/foundations/{id}/integration-token`, body `public_url` = origin instance). Hanya hash rahasianya yang disimpan, jadi mengganti token langsung membatalkan token lama.
 3. **Undangan staf.** Admin membuka `/users` (`POST /api/v1/auth/users`) untuk membuat akun nonaktif + token aktivasi 7 hari. Tautan `https://<host>/activate?token=...` dikirim manual (belum ada SMTP); API mengembalikan token sekali saja. Tautan lama hangus saat diterbitkan ulang (`POST /api/v1/auth/users/{id}/activation`).
@@ -380,13 +361,10 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_ARCHIVE_SIGNING_KEY` | Kunci privat PKCS#8 Ed25519 (hex) untuk menandatangani arsip lembaga (F2.03); rahasia | — |
 | `EDUTREN_ARCHIVE_PUBLIC_KEY` | Kunci publik Ed25519 (hex) untuk memverifikasi arsip lembaga (publik) | — |
 | `EDUTREN_OUTBOUND_ALLOW_HOSTS` | Host internal (dipisah koma, cocok persis) yang boleh dihubungi URL isian admin lembaga, mis. Neo Feeder di LAN kampus. Tanpa ini URL isian tenant hanya boleh HTTPS ke alamat publik (F1.10, `edutren-core/src/outbound.rs`) | kosong |
-| `EDUTREN_LICENSE_PUBLIC_KEY` | Kunci publik Ed25519 untuk token lisensi `EDT1`; wajib di `APP_ENV=production` (publik) | — |
-| `EDUTREN_LICENSE_ISSUER` | Penerbit token lisensi yang diterima | edutren-console |
+| `EDUTREN_LICENSE_PUBLIC_KEY` | Kunci publik Ed25519 untuk token lisensi dari dashboard Edutren; wajib di `APP_ENV=production` (publik) | — |
+| `EDUTREN_LICENSE_ISSUER` | `iss` token yang diharapkan; kosong = tidak dibandingkan | — |
 | `EDUTREN_CONFIG_FILE` | Lokasi berkas konfigurasi TOML (§1.2) | /etc/edutren/edutren.toml |
-| `EDUTREN_LICENSE_VERIFY_URL` | URL verifikasi status lisensi harian; sebaiknya diisi lewat `verify_url` di berkas konfigurasi | — |
 | `EDUTREN_LICENSE_ACTIVATE_URL` | URL aktivasi lisensi ke satu IP; sebaiknya lewat `activate_url` di berkas konfigurasi | berkas konfigurasi |
-| `EDUTREN_LICENSE_SERVER_IP` | IP server yang diaktifkan untuk lisensi | — |
-| `EDUTREN_LICENSE_GRACE_DAYS` | Masa tenggang bila verifikasi daring gagal (hari) | 30 |
 | `EDUTREN_LICENSE_DASHBOARD_URL` | Dashboard Edutren untuk tautan "Dapatkan token"; sebaiknya lewat `dashboard_url` di berkas konfigurasi | berkas konfigurasi |
 | `EDUTREN_INSTALLATION_ID` | ID instalasi untuk aktivasi lisensi console (8–128 karakter); sebaiknya lewat `installation_id` di berkas konfigurasi | dibuat sekali, disimpan di basis data |
 | `EDUTREN_SSO_ISSUER` | Penerbit OIDC instalasi; bila kosong memakai `PUBLIC_APP_URL` | PUBLIC_APP_URL |

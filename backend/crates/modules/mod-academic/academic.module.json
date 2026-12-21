@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "academic",
   "name": {
-    "id": "Academic / SIAKAD"
+    "id": "SIAKAD"
   },
   "summary": {
     "id": "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN"
@@ -305,7 +305,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Akademik"
+            "id": "SIAKAD"
           },
           "route": "/modules/academic",
           "order": 0,

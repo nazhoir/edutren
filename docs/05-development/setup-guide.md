@@ -30,8 +30,8 @@ Prasyarat: Podman rootless dan Python 3.
    infra/dev-db-test.sh          # membuat edutren_test (tambahkan --reset untuk mengulang)
    infra/dev-test.sh cargo test --workspace
    ```
-   `dev-test.sh` menyetel `DATABASE_URL` ke `edutren_test` tanpa mengubah `backend/.env`. Uji kontrak lisensi:
-   `infra/license-contract-test.sh` (memerlukan repositori `edutren-console` bersebelahan).
+   `dev-test.sh` menyetel `DATABASE_URL` ke `edutren_test` tanpa mengubah `backend/.env`. Alur lisensi
+   dashboard Edutren diuji `backend/tests/tenant/tests/license_console_flow.rs` dengan server tiruan.
    `sqlx::migrate!` menanam migrasi saat kompilasi: setelah menambah migrasi, sentuh berkas uji agar binary uji dibangun ulang.
 
 ## 2. Cara B — Toolchain Lokal

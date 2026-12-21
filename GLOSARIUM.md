@@ -23,10 +23,10 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Copot vs nonaktifkan** | *Copot* menghapus modul dari ruang kerja dan hanya boleh bila modul belum punya data; *nonaktifkan* menyembunyikan menu dan menolak akses tetapi menyimpan data (K-67 butir 8). |
 | **Zero-Overhead** | Prinsip modul nonaktif tidak memuat route, tabel, maupun memori tambahan. |
 | **Aplikasi mobile resmi** | Aplikasi Edutren dari toko aplikasi, gratis untuk semua instalasi, tanpa header merek (D-08). |
-| **White-Label / Custom Branding** | Aplikasi mobile dengan nama, logo, warna, dan bundle id milik yayasan/lembaga; satu-satunya layanan berbayar (K-67). |
+| **White-Label / Custom Branding** | Aplikasi mobile dengan nama, logo, warna, dan bundle id milik yayasan/lembaga; dijual sebagai layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga). |
 | **Gerbang merek** | Pemeriksaan di ekstraktor `AuthContext` bahwa header `x-tenant-brand-id`/`x-brand-app-id` aplikasi white-label cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif; gagal → `403 BRAND_TENANT_MISMATCH`. |
-| **Token lisensi (`EDT1`)** | Token gratis bertanda tangan Ed25519 dari `edutren-console`, wajib saat membuat Yayasan/lembaga mandiri dan terikat satu IP server (K-46, K-47). |
-| **`edutren-console`** | Aplikasi terpisah penerbit token lisensi (repo sebelah). |
+| **Token lisensi** | Token gratis PASETO `v4.public` (Ed25519) dari dashboard Edutren, wajib saat membuat Yayasan/lembaga mandiri, diaktifkan untuk satu instalasi dan melapor harian (K-46, K-47). |
+| **Dashboard Edutren** | Aplikasi `dash.edutren.com` (repo `edutren-website`) tempat pendaftar membuat token lisensi; API-nya di `api.edutren.com`. |
 | **Brand Tenant Slug** | Kunci identitas merek (`BRAND_TENANT_SLUG`) untuk memilih konfigurasi branding mobile. |
 | **`core_mobile_brand_configs`** | Tabel konfigurasi branding aplikasi mobile (nama tampilan, warna primer, aset ikon/splash, package/bundle id, versi terbaru Android/iOS). |
 | **E-Card** | Kartu identitas digital yang dirender di aplikasi mobile. |

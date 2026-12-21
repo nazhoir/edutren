@@ -304,7 +304,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Atribut | Nilai |
 |---|---|
 | Kode | `students` |
-| Nama manifest | Students & PPDB |
+| Nama manifest | Data Siswa |
 | Tier | Inti (core) |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-students` |
@@ -617,7 +617,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Peserta Didik** — layar `/students/<key>` dirender `DynamicModuleView`.
+Judul: **Data Siswa** — layar `/students/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

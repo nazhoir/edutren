@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Sign (E-Signature) API",
+    "title": "Tanda Tangan Elektronik API",
     "version": "0.1.0",
     "description": "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi"
   },

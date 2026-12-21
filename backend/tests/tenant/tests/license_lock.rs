@@ -2,7 +2,7 @@
 //!
 //! - a console token with a past `lock_after`, or revoked/expired: locked;
 //! - `lock_after` still ahead: not locked;
-//! - old rows without `lock_after` (`EDT1` tokens) never lock;
+//! - rows without `lock_after` never lock;
 //! - the gateway layer rejects writes with `403 LICENSE_LOCKED`, but reads and the
 //!   login/license paths stay open.
 //!

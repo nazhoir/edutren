@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "elearning",
   "name": {
-    "id": "LMS / E-Learning"
+    "id": "LMS"
   },
   "summary": {
     "id": "Ruang kelas harian (materi, tugas, pengumuman) & kursus daring"
@@ -136,7 +136,7 @@
         {
           "id": "home",
           "label": {
-            "id": "E-Learning"
+            "id": "LMS"
           },
           "route": "/modules/elearning",
           "order": 0,

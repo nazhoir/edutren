@@ -20,19 +20,13 @@ pub const PATH_ENV: &str = "EDUTREN_CONFIG_FILE";
 pub const DEFAULT_CONTENT: &str = include_str!("../config/edutren.toml");
 
 /// Keys of the `[license]` section.
-pub const LICENSE_KEYS: [&str; 4] = [
-    "activate_url",
-    "dashboard_url",
-    "verify_url",
-    "installation_id",
-];
+pub const LICENSE_KEYS: [&str; 3] = ["activate_url", "dashboard_url", "installation_id"];
 
 /// Values read from the configuration file. Empty strings count as unset.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileConfig {
     pub license_activate_url: Option<String>,
     pub license_dashboard_url: Option<String>,
-    pub license_verify_url: Option<String>,
     pub installation_id: Option<String>,
 }
 
@@ -116,7 +110,6 @@ pub fn parse(content: &str) -> Result<FileConfig, String> {
         match key {
             "activate_url" => config.license_activate_url = value,
             "dashboard_url" => config.license_dashboard_url = value,
-            "verify_url" => config.license_verify_url = value,
             "installation_id" => config.installation_id = value,
             other => {
                 return Err(format!(
@@ -225,19 +218,18 @@ mod tests {
             config.license_dashboard_url.as_deref(),
             Some("https://dash.edutren.com")
         );
-        assert_eq!(config.license_verify_url, None);
         assert_eq!(config.installation_id, None);
     }
 
     #[test]
     fn values_and_trailing_comments_are_read() {
         let config = parse(
-            "# top\n[license]\nverify_url = \"https://c.example/v1/licenses/verify\" # old tokens\ninstallation_id = \"inst-1\"\n",
+            "# top\n[license]\nactivate_url = \"https://c.example/v1/licenses/activate\" # own console\ninstallation_id = \"inst-1\"\n",
         )
         .unwrap();
         assert_eq!(
-            config.license_verify_url.as_deref(),
-            Some("https://c.example/v1/licenses/verify")
+            config.license_activate_url.as_deref(),
+            Some("https://c.example/v1/licenses/activate")
         );
         assert_eq!(config.installation_id.as_deref(), Some("inst-1"));
     }
@@ -251,6 +243,9 @@ mod tests {
         assert!(parse("[license]\nactivate_url = \"ftp://x\"\n").is_err());
         assert!(parse("[license]\nactivate_url = \"https://x\" extra\n").is_err());
         assert!(parse("[license\n").is_err());
+        // `verify_url` belonged to the old token format; the server stops instead of
+        // ignoring it.
+        assert!(parse("[license]\nverify_url = \"https://x\"\n").is_err());
     }
 
     #[test]
@@ -262,14 +257,18 @@ mod tests {
 
     #[test]
     fn set_license_value_replaces_in_place_and_keeps_comments() {
-        let updated =
-            set_license_value(DEFAULT_CONTENT, "verify_url", "https://c.example/verify").unwrap();
-        assert!(updated.contains("# Status check URL for older EDT1 tokens"));
+        let updated = set_license_value(
+            DEFAULT_CONTENT,
+            "activate_url",
+            "https://c.example/activate",
+        )
+        .unwrap();
+        assert!(updated.contains("# Where license tokens from the Edutren dashboard"));
         assert_eq!(
-            parse(&updated).unwrap().license_verify_url.as_deref(),
-            Some("https://c.example/verify")
+            parse(&updated).unwrap().license_activate_url.as_deref(),
+            Some("https://c.example/activate")
         );
-        assert_eq!(updated.matches("verify_url =").count(), 1);
+        assert_eq!(updated.matches("activate_url =").count(), 1);
         assert_eq!(updated.lines().count(), DEFAULT_CONTENT.lines().count());
     }
 
@@ -284,6 +283,6 @@ mod tests {
             set_license_value("# empty\n", "activate_url", "https://a.example/activate").unwrap();
         assert!(fresh.contains("[license]\nactivate_url = \"https://a.example/activate\""));
         assert!(set_license_value("", "unknown", "x").is_err());
-        assert!(set_license_value("", "verify_url", "https://x\"y").is_err());
+        assert!(set_license_value("", "activate_url", "https://x\"y").is_err());
     }
 }

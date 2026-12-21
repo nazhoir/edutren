@@ -350,7 +350,6 @@ Alamat layanan lisensi dan ID instalasi dibaca dari `/etc/edutren/edutren.toml` 
 [license]
 activate_url = "https://api.edutren.com/v1/licenses/activate"
 dashboard_url = "https://dash.edutren.com"
-verify_url = ""
 installation_id = ""
 ```
 
@@ -363,7 +362,7 @@ services:
       - ./edutren.toml:/etc/edutren/edutren.toml:ro
 ```
 
-Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci lain membuat API menolak start agar salah ketik tidak terlewat. Variabel lingkungan dengan nama lama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_INSTALLATION_ID`) masih diterima dan menang atas berkas, jadi server lama yang sudah mengisinya tetap jalan.
+Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci lain membuat API menolak start agar salah ketik tidak terlewat. Variabel lingkungan dengan nama lama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID`) masih diterima dan menang atas berkas, jadi server lama yang sudah mengisinya tetap jalan.
 
 ## 11. Pemecahan masalah
 

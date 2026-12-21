@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "payroll",
   "name": {
-    "id": "Payroll"
+    "id": "Penggajian"
   },
   "summary": {
     "id": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"

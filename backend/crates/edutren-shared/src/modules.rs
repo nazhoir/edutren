@@ -284,77 +284,77 @@ impl ModuleCode {
     pub const fn manifest(self) -> ModuleManifest {
         let (name, summary, category) = match self {
             Self::Invoicing => (
-                "Invoicing",
+                "Tagihan",
                 "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway",
                 ModuleCategory::Finance,
             ),
             Self::Accounting => (
-                "Accounting",
+                "Akuntansi",
                 "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)",
                 ModuleCategory::Finance,
             ),
             Self::Expenses => (
-                "Expenses",
+                "Pengeluaran",
                 "Klaim pengeluaran operasional & reimbursement pegawai berfoto struk",
                 ModuleCategory::Finance,
             ),
             Self::Wallet => (
-                "Wallet & Tabungan",
+                "Tabungan",
                 "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan",
                 ModuleCategory::Finance,
             ),
             Self::Pos => (
-                "Point of Sale",
+                "Kasir & Kantin",
                 "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet",
                 ModuleCategory::Operations,
             ),
             Self::Inventory => (
-                "Inventory",
+                "Inventaris",
                 "Stok multi-gudang (koperasi, dapur asrama, ATK) & potong stok otomatis",
                 ModuleCategory::Operations,
             ),
             Self::Assets => (
-                "Assets & Maintenance",
+                "Aset & Pemeliharaan",
                 "Inventaris QR Label, tiket kerusakan sarpras, & peminjaman aset/ruang",
                 ModuleCategory::Operations,
             ),
             Self::Employees => (
-                "Employees (GTK)",
+                "GTK",
                 "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK",
                 ModuleCategory::HumanResources,
             ),
             Self::Recruitment => (
-                "Recruitment",
+                "Rekrutmen",
                 "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees",
                 ModuleCategory::HumanResources,
             ),
             Self::TimeOff => (
-                "Time Off",
+                "Cuti",
                 "Alokasi cuti tahunan (PTO) & izin yang terhubung ke Guru Pengganti",
                 ModuleCategory::HumanResources,
             ),
             Self::Payroll => (
-                "Payroll",
+                "Penggajian",
                 "Slip gaji, honor mengajar & guru pengganti, serta employer costs",
                 ModuleCategory::HumanResources,
             ),
             Self::Appraisals => (
-                "Appraisals",
+                "Penilaian Kinerja",
                 "Evaluasi kinerja berkala & supervisi akademik pengajar",
                 ModuleCategory::HumanResources,
             ),
             Self::Approvals => (
-                "Approvals",
+                "Persetujuan",
                 "Mesin alur persetujuan dinamis berjenjang lintas unit",
                 ModuleCategory::Governance,
             ),
             Self::Sign => (
-                "Sign (E-Signature)",
+                "Tanda Tangan Elektronik",
                 "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi",
                 ModuleCategory::Governance,
             ),
             Self::Letters => (
-                "Letters & Permits",
+                "Persuratan & Perizinan",
                 "Pembuat surat resmi, SK, & surat perizinan otomatis",
                 ModuleCategory::Governance,
             ),
@@ -374,12 +374,12 @@ impl ModuleCode {
                 ModuleCategory::WebAndLearning,
             ),
             Self::Elearning => (
-                "LMS / E-Learning",
+                "LMS",
                 "Ruang kelas harian (materi, tugas, pengumuman) & kursus daring",
                 ModuleCategory::WebAndLearning,
             ),
             Self::Cbt => (
-                "CBT",
+                "Ujian CBT",
                 "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara",
                 ModuleCategory::WebAndLearning,
             ),
@@ -389,17 +389,17 @@ impl ModuleCode {
                 ModuleCategory::WebAndLearning,
             ),
             Self::Students => (
-                "Students & PPDB",
+                "Data Siswa",
                 "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah",
                 ModuleCategory::Education,
             ),
             Self::Attendance => (
-                "Attendance",
+                "Presensi",
                 "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)",
                 ModuleCategory::Education,
             ),
             Self::Academic => (
-                "Academic / SIAKAD",
+                "SIAKAD",
                 "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN",
                 ModuleCategory::Education,
             ),
@@ -409,7 +409,7 @@ impl ModuleCode {
                 ModuleCategory::Education,
             ),
             Self::Counseling => (
-                "Bimbingan Konseling",
+                "BK",
                 "Booking konseling, early warning otomatis, minat-bakat, & home visit",
                 ModuleCategory::Education,
             ),
@@ -424,12 +424,12 @@ impl ModuleCode {
                 ModuleCategory::Education,
             ),
             Self::Industry => (
-                "Industri / DU-DI",
+                "Industri/DU-DI",
                 "Mitra DU/DI, PKL/Magang, Jurnal Harian foto+GPS, & BKK",
                 ModuleCategory::Education,
             ),
             Self::Boarding => (
-                "Boarding & Pesantren",
+                "Asrama & Kamar",
                 "Asrama putra/putri, Tahfidz, kitab, izin pulang QR, & Poskestren",
                 ModuleCategory::Education,
             ),
@@ -439,17 +439,17 @@ impl ModuleCode {
                 ModuleCategory::HigherEducation,
             ),
             Self::Repository => (
-                "Repository Kampus",
+                "Repositori",
                 "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)",
                 ModuleCategory::HigherEducation,
             ),
             Self::Journal => (
-                "Portal Jurnal Ilmiah",
+                "Portal Jurnal",
                 "Manajemen jurnal OJS-style double-blind review & DOI Crossref",
                 ModuleCategory::HigherEducation,
             ),
             Self::QualityAssurance => (
-                "SPMI & SPME",
+                "SPMI & Akreditasi",
                 "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM",
                 ModuleCategory::HigherEducation,
             ),
@@ -459,7 +459,7 @@ impl ModuleCode {
                 ModuleCategory::HigherEducation,
             ),
             Self::Courses => (
-                "Kursus / LKP",
+                "Kursus/LKP",
                 "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran",
                 ModuleCategory::Education,
             ),
@@ -514,7 +514,7 @@ impl ModuleCode {
                 ModuleCategory::Finance,
             ),
             Self::QuestionBank => (
-                "Bank Soal",
+                "Bank Soal & Konten Belajar",
                 "Bank soal yang bisa dipakai bersama antar guru dan antar unit",
                 ModuleCategory::WebAndLearning,
             ),

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Wallet & Tabungan API",
+    "title": "Tabungan API",
     "version": "0.1.0",
     "description": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
   },

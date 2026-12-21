@@ -86,7 +86,7 @@ const PONDOK = ["PESANTREN"] as const;
 export const EDUCATION_MODULES: ModuleUi[] = [
 	{
 		code: "students",
-		label: "Peserta Didik",
+		label: "Data Siswa",
 		icon: "graduation",
 		description:
 			"Buku induk berbasis NIK dan nomor induk, status (cuti, mutasi, lulus), wali, SPMB/PMB, mutasi & pindah lembaga dalam yayasan.",
@@ -401,7 +401,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "academic",
-		label: "Akademik",
+		label: "SIAKAD",
 		icon: "school",
 		description:
 			"Tahun ajaran & semester aktif, mapel, penugasan, jadwal, penilaian sesuai kurikulum lembaga, rapor, kenaikan kelas, dan SIAKAD perguruan tinggi.",
@@ -1762,7 +1762,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "counseling",
-		label: "Bimbingan Konseling",
+		label: "BK",
 		icon: "heart",
 		description:
 			"Program BK (layanan dasar, peminatan, responsif, dukungan sistem), layanan klasikal, permintaan konseling, kasus & sesi rahasia, rujukan, asesmen, kontrak perilaku, kunjungan rumah, panggilan orang tua, dan laporan.",
@@ -2062,7 +2062,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "boarding",
-		label: "Asrama & Pesantren",
+		label: "Asrama & Kamar",
 		icon: "home",
 		description:
 			"Asrama & kamar, halaqah tahfidz (setoran, muraja'ah, ujian, syahadah), kitab & sorogan, absensi ibadah, keamanan & takzir, perizinan ber-QR, sambang wali, kebersihan kamar, dan poskestren.",
@@ -2362,7 +2362,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "industry",
-		label: "Hubungan Industri & PKL",
+		label: "Industri/DU-DI",
 		icon: "briefcase",
 		description:
 			"Mitra DU/DI dan MoU, penempatan PKL, jurnal harian tervalidasi pembimbing, dan bursa kerja.",
@@ -2538,7 +2538,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "teaching_modules",
-		label: "Modul Ajar",
+		label: "Modul Ajar & AI",
 		icon: "sparkles",
 		description:
 			"Modul ajar pembelajaran mendalam per jadwal dengan generator AI, telaah kepala sekolah, dan terbit ke kelas LMS.",

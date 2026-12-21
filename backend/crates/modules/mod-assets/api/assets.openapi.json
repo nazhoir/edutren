@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Assets & Maintenance API",
+    "title": "Aset & Pemeliharaan API",
     "version": "0.1.0",
     "description": "Inventaris QR Label, tiket kerusakan sarpras, & peminjaman aset/ruang"
   },

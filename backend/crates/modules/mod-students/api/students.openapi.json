@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Students & PPDB API",
+    "title": "Data Siswa API",
     "version": "0.1.0",
     "description": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah"
   },

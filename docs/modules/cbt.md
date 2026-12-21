@@ -214,7 +214,7 @@ guru — esai menunggu nilai.
 | Atribut | Nilai |
 |---|---|
 | Kode | `cbt` |
-| Nama manifest | CBT |
+| Nama manifest | Ujian CBT |
 | Tier | Plugin |
 | Kategori | Web & Pembelajaran (`WebAndLearning`) |
 | Crate | `mod-cbt` |
@@ -471,7 +471,7 @@ Unik: `UNIQUE (session_id, student_id)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Ujian (CBT)** — layar `/cbt/<key>` dirender `DynamicModuleView`.
+Judul: **Ujian CBT** — layar `/cbt/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

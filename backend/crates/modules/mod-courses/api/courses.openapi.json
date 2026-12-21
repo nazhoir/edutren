@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Kursus / LKP API",
+    "title": "Kursus/LKP API",
     "version": "0.1.0",
     "description": "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran"
   },

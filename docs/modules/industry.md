@@ -155,7 +155,7 @@ Notifikasi (target): pembimbing — jurnal menunggu validasi; siswa — jurnal d
 | Atribut | Nilai |
 |---|---|
 | Kode | `industry` |
-| Nama manifest | Industri / DU-DI |
+| Nama manifest | Industri/DU-DI |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-industry` |
@@ -336,7 +336,7 @@ Unik: `UNIQUE (student_id, starts_on)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Hubungan Industri & PKL** — layar `/industry/<key>` dirender `DynamicModuleView`.
+Judul: **Industri/DU-DI** — layar `/industry/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

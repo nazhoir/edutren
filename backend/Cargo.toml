@@ -50,7 +50,6 @@ members = [
     "bins/edutren-agent",
     "bins/edutren-license",
     "tests/authz",
-    "tests/license-contract",
     "tests/tenant",
 ]
 

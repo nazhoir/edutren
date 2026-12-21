@@ -5,13 +5,14 @@
 //! edutren-license verify -         # token read from stdin (recommended)
 //! ```
 //!
-//! The public key and issuer come from `EDUTREN_LICENSE_PUBLIC_KEY` and
-//! `EDUTREN_LICENSE_ISSUER` (default `edutren-console`). Exit codes: 0 valid,
-//! 1 token rejected, 2 incomplete configuration.
+//! Checks a token from the Edutren dashboard (PASETO `v4.public`) offline. The public key
+//! comes from `EDUTREN_LICENSE_PUBLIC_KEY`; `EDUTREN_LICENSE_ISSUER`, when set, is
+//! compared with the token `iss`. Exit codes: 0 valid, 1 token rejected, 2 incomplete
+//! configuration.
 
 use std::io::Read;
 
-use edutren_core::license::{DEFAULT_ISSUER, verify_offline};
+use edutren_core::license_console::verify_token;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -67,22 +68,24 @@ fn run(raw_token: &str) -> Result<String, Exit> {
     let issuer = std::env::var("EDUTREN_LICENSE_ISSUER")
         .ok()
         .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_ISSUER.to_string());
+        .filter(|value| !value.is_empty());
 
-    let claims = verify_offline(token, &public_key, &issuer, chrono::Utc::now())
+    let claims = verify_token(token, &public_key, issuer.as_deref(), chrono::Utc::now())
         .map_err(|err| Exit::Invalid(err.code(), err.message()))?;
 
-    let expires = chrono::DateTime::<chrono::Utc>::from_timestamp(claims.exp, 0)
+    let expires = claims
+        .expires_at()
         .map(|at| at.format("%Y-%m-%d %H:%M UTC").to_string())
-        .unwrap_or_else(|| claims.exp.to_string());
+        .unwrap_or_else(|| claims.exp.clone());
     Ok(format!(
-        "SAH lisensi={} organisasi=\"{}\" jenis={} berlaku_sampai={} ruang_kerja={} lembaga={}",
+        "SAH lisensi={} pemilik={} berlaku_sampai={}{}",
         claims.sub,
-        claims.org_name,
-        claims.org_type,
+        claims.ent,
         expires,
-        claims.limits.workspaces,
-        claims.limits.institutions
+        if claims.is_development() {
+            " pengembangan"
+        } else {
+            ""
+        }
     ))
 }

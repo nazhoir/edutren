@@ -362,7 +362,7 @@ Unik: `UNIQUE (scope_id, barcode)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Perpustakaan** — layar `/library/<key>` dirender `DynamicModuleView`.
+Judul: **e-Perpus** — layar `/library/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

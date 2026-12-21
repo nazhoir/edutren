@@ -27,13 +27,8 @@ Binary inti sekaligus menjadi pemasang:
 
 ```bash
 # Server baru (root). Mengunduh rilis terbaru, memeriksa checksum, lalu memasang.
-# Dari terminal, skrip menanyakan yang dibutuhkan (lihat di bawah).
 curl -fsSL https://github.com/nazhoir/edutren/releases/latest/download/install.sh -o install.sh
-sudo bash install.sh
-# Tanpa pertanyaan, untuk otomasi (kata sandi admin hanya lewat variabel lingkungan):
-sudo EDUTREN_ADMIN_PASSWORD='…' bash install.sh -y --install-node \
-  --domain https://erp.sekolah.sch.id \
-  --admin-name "Nama Admin" --admin-email admin@sekolah.sch.id --admin-nik 3201xxxxxxxxxxxx
+sudo bash install.sh --install-node
 # Hanya memeriksa kesiapan server, tanpa memasang apa pun:
 sudo bash install.sh --check-only
 # Dari paket yang sudah diunduh (mis. artifact workflow main-<commit>):
@@ -46,9 +41,7 @@ sudo bash update.sh --version v0.3.0 --check-only
 
 `install.sh` lebih dulu memeriksa kesiapan server: dijalankan sebagai root, Linux dengan systemd, Ubuntu 24.04/26.04 atau Debian 13 (OS lain butuh `--force`), arsitektur x86_64/aarch64, memori dan ruang disk, perintah yang dibutuhkan, port 8080 dan 3000 masih kosong, Node.js 20+ (`--install-node` memasangnya; di Ubuntu 24.04 versi distribusi terlalu lama sehingga diambil dari repositori NodeSource), dan jaringan ke GitHub serta layanan lisensi. Bila semua lolos, ia mengunduh paket, mencocokkan `SHA256SUMS`, mengekstrak inti ke `/opt/edutren/releases/<versi>` dan web ke `/opt/edutren/web`, mengambil kunci publik lisensi dari layanan lisensi, membuat pasangan kunci penerbit modul di `/etc/edutren/module-publisher.pem` (bisa diganti `--license-public-key` dan `--module-public-key`), lalu menjalankan `edutren-server install` di bawah.
 
-Dijalankan dari terminal, `install.sh` bertanya: memasang ulang bila Edutren sudah ada (kredensial dan data dipertahankan), memasang Node.js bila belum ada, alamat publik (isian bawaan: IP publik server dari layanan metadata cloud AWS/Google Cloud/Azure/DigitalOcean/Alibaba, lalu `checkip.amazonaws.com` atau `api.ipify.org`; pada pemasangan ulang, alamat yang sudah tersimpan), kunci publik lisensi bila tidak bisa diambil dari layanan lisensi (wajib: API tidak start tanpanya), dan akun admin pertama (nama, email, NIK 16 digit, kata sandi yang tidak tampil di layar). Setelah layanan berjalan, admin dibuat lewat `POST /api/v1/setup` di `127.0.0.1:8080`, jadi `/setup` tidak terbuka untuk siapa pun yang lebih dulu membukanya. Token lisensi dari dashboard Edutren diisi di web pada langkah Ruang kerja setelah masuk. Tanpa terminal, atau dengan `-y`/`--non-interactive`, tidak ada pertanyaan: alamat memakai `--domain` atau IP publik yang terdeteksi, dan admin dibuat hanya bila `--admin-name`, `--admin-email`, `--admin-nik`, dan `EDUTREN_ADMIN_PASSWORD` (atau `EDUTREN_ADMIN_NAME`/`EMAIL`/`NIK`) lengkap; `--no-admin` melewatinya. Di server cloud, buka port 3000 (atau port reverse proxy) di firewall/security group.
-
-`edutren-server install` yang dijalankan ulang di atas berkas env yang tidak lengkap (mis. tanpa `DATABASE_URL`) menambahkan baris wajib yang belum ada dengan nilai baru dan tidak mengubah baris lain.
+Dijalankan dari terminal, `install.sh` bertanya: tindakan bila Edutren sudah terpasang (reset penuh termasuk database, repair tanpa menyentuh database, pasang ulang aman yang melengkapi baris env yang hilang, atau batal), memasang Node.js bila belum ada, dan alamat publik (isian bawaan: IP publik server, termasuk di server cloud yang hanya melihat IP privat). Kunci publik lisensi diambil otomatis; bila gagal, skrip meminta kunci itu dan tidak melanjutkan tanpa kunci yang sah, karena API tidak berjalan tanpanya pada `APP_ENV=production`. Token lisensi diisi di `/setup`. Dengan `-y` tidak ada pertanyaan. Pemasangan ulang tetap berhasil walau layanan sedang berjalan (biner diganti lewat salin lalu ganti nama).
 
 `update.sh` memeriksa server, membandingkan versi terpasang (`/opt/edutren/VERSION`) dengan versi tujuan, mencadangkan database dengan `pg_dump` dan folder web ke `/var/backups/edutren` (lewati dengan `--skip-backup`), mengunduh dan mencocokkan paket, lalu menjalankan `edutren-server upgrade`. Bila upgrade gagal, folder web lama dipulihkan dan skrip keluar dengan galat.
 

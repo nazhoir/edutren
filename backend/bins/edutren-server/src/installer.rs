@@ -44,15 +44,23 @@ mod unix_install {
         "pemakaian: edutren-server install [--domain http://IP-SERVER:3000 | https://domain.anda]
        [--license-public-key KUNCI]
        [--license-activate-url https://api.edutren.com/v1/licenses/activate]
-       [--module-public-key KUNCI]";
+       [--module-public-key KUNCI]
+       [--repair | --fresh]
+       [--reset-db]";
+
+    const DEFAULT_LICENSE_PUBLIC_KEY_URL: &str = "https://api.edutren.com/v1/licenses/public-key";
 
     /// Options of `edutren-server install`.
     ///
     /// `--domain` sets the web service `ORIGIN`, the API `CORS_ALLOWED_ORIGINS`, and
     /// `PUBLIC_APP_URL` (base URL of document verification QR codes). Without it the
-    /// installer uses `http://<server-IP>:3000` so the `/setup` page can be opened from
+    /// installer uses `http://<public-IP>:3000` so the `/setup` page can be opened from
     /// another machine before the domain/subdomain is pointed. A value that does not match
     /// the browser origin makes login/forms fail with `CSRF_ORIGIN_MISMATCH`.
+    ///
+    /// `--repair` (alias `--fresh`) overwrites existing configuration, env file,
+    /// credentials, and systemd units from scratch. With `--reset-db` it also drops and
+    /// recreates the PostgreSQL `edutren` database.
     ///
     /// Default license/package keys are embedded when the official release is built
     /// (`EDUTREN_DEFAULT_*`); the options here override them.
@@ -62,6 +70,8 @@ mod unix_install {
         pub license_public_key: Option<String>,
         pub license_activate_url: Option<String>,
         pub module_public_key: Option<String>,
+        pub repair: bool,
+        pub reset_db: bool,
     }
 
     pub fn parse_args() -> anyhow::Result<InstallArgs> {
@@ -74,6 +84,14 @@ mod unix_install {
         while let Some(arg) = args.next() {
             if arg == "--help" || arg == "-h" {
                 anyhow::bail!(USAGE);
+            }
+            if arg == "--repair" || arg == "--fresh" {
+                out.repair = true;
+                continue;
+            }
+            if arg == "--reset-db" {
+                out.reset_db = true;
+                continue;
             }
             let (flag, inline) = match arg.split_once('=') {
                 Some((flag, value)) if flag.starts_with("--") => {
@@ -90,15 +108,7 @@ mod unix_install {
             match flag.as_str() {
                 "--domain" | "--public-url" => out.domain = Some(normalize_domain(&value)?),
                 "--license-public-key" => {
-                    let key = value.trim();
-                    // The license service publishes PASERK (`k4.public.…`); base64url
-                    // and hex are accepted too, as the gateway does.
-                    if edutren_core::license_console::decode_public_key(key).is_none() {
-                        anyhow::bail!(
-                            "{flag}: kunci publik lisensi harus berbentuk k4.public.…, base64url, atau hex (32 byte)"
-                        );
-                    }
-                    out.license_public_key = Some(key.to_string())
+                    out.license_public_key = Some(normalize_license_key(&value, &flag)?)
                 }
                 "--license-activate-url" => {
                     out.license_activate_url = Some(normalize_domain(&value)?)
@@ -108,6 +118,9 @@ mod unix_install {
                 }
                 _ => anyhow::bail!("argumen tidak dikenal: {arg}\n{USAGE}"),
             }
+        }
+        if out.reset_db && !out.repair {
+            anyhow::bail!("--reset-db hanya boleh dipakai bersama --repair atau --fresh\n{USAGE}");
         }
         Ok(out)
     }
@@ -124,6 +137,90 @@ mod unix_install {
             anyhow::bail!("{flag}: kunci publik harus hex atau base64url tanpa spasi");
         }
         Ok(value.to_string())
+    }
+
+    /// Ed25519 license public key in PASERK (`k4.public.…`), base64url, or hex.
+    fn normalize_license_key(raw: &str, flag: &str) -> anyhow::Result<String> {
+        let value = raw.trim();
+        let body = value.strip_prefix("k4.public.").unwrap_or(value);
+        let valid = !body.is_empty()
+            && value.len() <= 160
+            && body
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !valid {
+            anyhow::bail!(
+                "{flag}: kunci publik lisensi harus PASERK (k4.public.…), hex, atau base64url tanpa spasi"
+            );
+        }
+        Ok(value.to_string())
+    }
+
+    /// Extracts the license public key from `GET /v1/licenses/public-key`, preferring
+    /// the key marked `"status": "active"`.
+    fn extract_license_public_key_from_json(body: &str) -> Option<String> {
+        let value: serde_json::Value = serde_json::from_str(body).ok()?;
+        if let Some(keys) = value.get("keys").and_then(serde_json::Value::as_array) {
+            let active = keys
+                .iter()
+                .find(|entry| {
+                    entry.get("status").and_then(serde_json::Value::as_str) == Some("active")
+                })
+                .or_else(|| keys.first());
+            if let Some(key) = active
+                .and_then(|entry| {
+                    entry
+                        .get("paserk")
+                        .or_else(|| entry.get("public_key"))
+                        .or_else(|| entry.get("key"))
+                })
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(key.to_string());
+            }
+        }
+        for field in ["paserk", "public_key", "key"] {
+            if let Some(key) = value
+                .get(field)
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(key.to_string());
+            }
+        }
+        None
+    }
+
+    /// Derives `.../v1/licenses/public-key` from an `activate_url` when possible.
+    fn public_key_url_from_activate(activate_url: &str) -> String {
+        let trimmed = activate_url.trim().trim_end_matches('/');
+        if let Some(base) = trimmed.strip_suffix("/activate") {
+            format!("{base}/public-key")
+        } else {
+            DEFAULT_LICENSE_PUBLIC_KEY_URL.to_string()
+        }
+    }
+
+    /// Fetches the Edutren license public key automatically so users do not have to
+    /// supply it manually when the server can reach the official license service.
+    fn fetch_license_public_key(activate_url: &str) -> Option<String> {
+        let url = if activate_url.trim().is_empty() {
+            DEFAULT_LICENSE_PUBLIC_KEY_URL.to_string()
+        } else {
+            public_key_url_from_activate(activate_url)
+        };
+        let output = Command::new("curl")
+            .args(["-fsS", "--max-time", "10", &url])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let body = String::from_utf8_lossy(&output.stdout);
+        extract_license_public_key_from_json(&body)
     }
 
     /// License/package env values written by the installer: command-line options, then
@@ -157,43 +254,116 @@ mod unix_install {
         }
     }
 
-    /// Origin the browser uses during setup: the server IP first.
+    /// Origin the browser uses during setup: the public server IP first.
     ///
     /// The domain/subdomain is usually pointed only **after** setup finishes, so the
-    /// installer default is `http://<server-IP>:3000` so the `/setup` page can be
-    /// opened from another machine. When the server has several addresses, the admin should
-    /// run `install --domain http://IP-in-use:3000`; a wrong value
-    /// makes login/forms fail with `CSRF_ORIGIN_MISMATCH`.
-    fn default_origin() -> String {
-        match server_ips().first() {
+    /// installer default is `http://<public-IP>:3000` so the `/setup` page can be
+    /// opened from another machine. Cloud VMs (e.g. EC2) often only list a private VPC IP
+    /// in `hostname -I`, so public IP lookup runs first. A wrong value makes login/forms
+    /// fail with `CSRF_ORIGIN_MISMATCH`.
+    fn default_origin(candidates: &[String]) -> String {
+        match candidates.first() {
             Some(ip) => format!("http://{ip}:3000"),
             None => "http://127.0.0.1:3000".to_string(),
         }
     }
 
-    /// Non-loopback IPv4 addresses owned by the server, according to `hostname -I`.
-    ///
-    /// Only for the default suggestion; the right address is still set by the admin through
-    /// `--domain` because one machine can have a public IP, a LAN IP, and a container
-    /// bridge at the same time.
-    fn server_ips() -> Vec<String> {
-        let Ok(output) = Command::new("hostname").arg("-I").output() else {
-            return Vec::new();
-        };
-        String::from_utf8_lossy(&output.stdout)
-            .split_whitespace()
-            .filter(|candidate| candidate.parse::<std::net::Ipv4Addr>().is_ok())
-            .filter(|candidate| {
-                !candidate.starts_with("127.") && !candidate.starts_with("169.254.")
-            })
-            .map(str::to_string)
-            .collect()
+    /// True when `ip` is a globally routable public IPv4 address (not loopback, private
+    /// RFC1918, link-local, CGNAT, documentation, multicast, broadcast, or unspecified).
+    fn is_public_ipv4(ip: std::net::Ipv4Addr) -> bool {
+        let octets = ip.octets();
+        let is_cgnat = octets[0] == 100 && (64..=127).contains(&octets[1]);
+        let is_doc = (octets[0] == 192 && octets[1] == 0 && octets[2] == 2)
+            || (octets[0] == 198 && octets[1] == 51 && octets[2] == 100)
+            || (octets[0] == 203 && octets[1] == 0 && octets[2] == 113);
+        !(ip.is_private()
+            || ip.is_loopback()
+            || ip.is_link_local()
+            || ip.is_broadcast()
+            || ip.is_multicast()
+            || ip.is_unspecified()
+            || is_cgnat
+            || is_doc)
     }
 
-    /// Carrier-grade NAT range (100.64.0.0/10), private in practice.
-    fn is_shared(addr: std::net::Ipv4Addr) -> bool {
-        let [a, b, ..] = addr.octets();
-        a == 100 && (64..128).contains(&b)
+    /// Orders candidate IPs with public IPv4 addresses first, deduplicated.
+    fn merge_server_ips(external_public: Option<String>, local: Vec<String>) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut push_unique = |ip: String| {
+            if !out.contains(&ip) {
+                out.push(ip);
+            }
+        };
+        if let Some(ip) = external_public
+            && ip.parse::<std::net::Ipv4Addr>().is_ok_and(is_public_ipv4)
+        {
+            push_unique(ip);
+        }
+        for ip in &local {
+            if ip.parse::<std::net::Ipv4Addr>().is_ok_and(is_public_ipv4) {
+                push_unique(ip.clone());
+            }
+        }
+        for ip in local {
+            if ip
+                .parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|addr| !addr.is_loopback() && !addr.is_link_local())
+            {
+                push_unique(ip);
+            }
+        }
+        out
+    }
+
+    /// Queries external IP echo services for the server's public IPv4 address.
+    fn detect_public_ip() -> Option<String> {
+        for url in [
+            "https://api.ipify.org",
+            "https://checkip.amazonaws.com",
+            "https://ifconfig.me/ip",
+        ] {
+            let Ok(output) = Command::new("curl")
+                .args(["-4", "-fsS", "--max-time", "4", url])
+                .output()
+            else {
+                continue;
+            };
+            if !output.status.success() {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if text.parse::<std::net::Ipv4Addr>().is_ok_and(is_public_ipv4) {
+                return Some(text);
+            }
+        }
+        None
+    }
+
+    /// Non-loopback IPv4 addresses for the server, with the public IPv4 first.
+    fn server_ips() -> Vec<String> {
+        let local = Command::new("hostname")
+            .arg("-I")
+            .output()
+            .map(|output| {
+                String::from_utf8_lossy(&output.stdout)
+                    .split_whitespace()
+                    .filter(|candidate| candidate.parse::<std::net::Ipv4Addr>().is_ok())
+                    .filter(|candidate| {
+                        !candidate.starts_with("127.") && !candidate.starts_with("169.254.")
+                    })
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let has_local_public = local
+            .iter()
+            .any(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok_and(is_public_ipv4));
+        let external = if has_local_public {
+            None
+        } else {
+            detect_public_ip()
+        };
+        merge_server_ips(external, local)
     }
 
     fn normalize_domain(raw: &str) -> anyhow::Result<String> {
@@ -212,7 +382,7 @@ mod unix_install {
 
     pub fn run(args: InstallArgs) -> anyhow::Result<()> {
         let domain = args.domain.clone();
-        let keys = key_settings(&args);
+        let mut keys = key_settings(&args);
         if !cfg!(target_os = "linux") {
             anyhow::bail!("Pemasang ini hanya untuk Linux (Ubuntu/Debian).");
         }
@@ -229,103 +399,138 @@ mod unix_install {
         }
         let exe = std::env::current_exe()?;
 
+        if args.repair {
+            // Stop running services before overwriting binaries, config, or resetting the DB.
+            let _ = Command::new("systemctl")
+                .args(["stop", "edutren-web", "edutren"])
+                .status();
+            println!(
+                "Mode repair / reinstall: menimpa konfigurasi, env, biner, dan unit systemd dari awal."
+            );
+        }
+
         install_binary(&exe)?;
         create_layout()?;
         ensure_postgres()?;
 
-        let fresh = !Path::new(ENV_FILE).exists();
+        let fresh = !Path::new(ENV_FILE).exists() || args.repair;
         // Origin the browser uses. Priority: `--domain`, then the existing env file
-        // (do not overwrite the final domain with an IP), then the server IP so
-        // `/setup` can be opened before the domain/subdomain is pointed.
+        // (unless `--repair`), then the server public IP so `/setup` can be opened
+        // before the domain/subdomain is pointed.
+        let candidates = if domain.is_none() {
+            server_ips()
+        } else {
+            Vec::new()
+        };
         let (origin, origin_source) = match &domain {
             Some(value) => (value.clone(), "opsi --domain"),
-            None if fresh => (default_origin(), "deteksi IP server"),
+            None if fresh => (default_origin(&candidates), "deteksi IP publik server"),
             None => match env_origin(ENV_FILE)? {
                 Some(value) => (value, "berkas env yang sudah ada"),
-                None => (default_origin(), "deteksi IP server"),
+                None => (default_origin(&candidates), "deteksi IP publik server"),
             },
         };
         if domain.is_none() {
-            let candidates = server_ips();
             if candidates.is_empty() {
                 println!(
-                    "PERINGATAN: IP server tidak terdeteksi; ORIGIN memakai {origin}. Buka /setup dari\nmesin ini saja, atau jalankan ulang: edutren-server install --domain http://IP-SERVER:3000"
+                    "PERINGATAN: IP publik server tidak terdeteksi; ORIGIN memakai {origin}. Buka /setup dari\nmesin ini saja, atau jalankan ulang: edutren-server install --domain http://IP-PUBLIK:3000"
                 );
             } else {
                 println!(
                     "Alamat yang bisa dipakai membuka /setup: {}",
                     candidates
                         .iter()
-                        .map(|ip| {
-                            let private = ip
-                                .parse::<std::net::Ipv4Addr>()
-                                .is_ok_and(|addr| addr.is_private() || is_shared(addr));
-                            format!(
-                                "http://{ip}:3000{}",
-                                if private { " (IP privat)" } else { "" }
-                            )
-                        })
+                        .map(|ip| format!("http://{ip}:3000"))
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
                 println!(
-                    "IP privat hanya terjangkau dari jaringan yang sama. Di server cloud (mis. AWS),\nIP publik tidak terlihat dari dalam server; jalankan ulang dengan alamat publik:\n  edutren-server install --domain http://IP-PUBLIK:3000"
+                    "Origin aktif: {origin}. Bila bukan alamat itu yang dipakai, jalankan ulang:\n  edutren-server install --domain http://IP-PUBLIK:3000"
                 );
             }
         }
-        // Credentials are always known: created on the first install, read
-        // again from the env file on later installs. Database provisioning
-        // runs on both paths so a repeated `install` restores a deleted role/database
-        // instead of finishing "successfully" with a gateway that cannot
-        // connect.
+
         write_config_file(&keys, &args)?;
+        // Auto-fetch the official license public key when it is still missing so users
+        // only need to paste their license token at /setup.
+        if keys.license_public_key.is_empty()
+            && (fresh || env_value(ENV_FILE, "EDUTREN_LICENSE_PUBLIC_KEY")?.is_empty())
+            && let Some(fetched) = fetch_license_public_key(&keys.license_activate_url)
+        {
+            println!("Kunci publik lisensi diambil otomatis dari layanan Edutren.");
+            keys.license_public_key = fetched;
+        }
+
+        // Credentials are always known: created on fresh install or `--repair`, or read
+        // (and backfilled if missing) from the existing env file on safe reinstalls.
         let (app_password, migration_password) = if fresh {
             let app = random_hex(24);
             let migrator = random_hex(24);
             write_env_file(&app, &migrator, &origin, &keys)?;
+            if args.repair {
+                println!("Environment {ENV_FILE} dibuat ulang dari awal.");
+            }
             (app, migrator)
         } else {
             println!("Environment {ENV_FILE} sudah ada; kredensial lama dipertahankan.");
-            // An env file from an interrupted or hand-made setup can miss required lines
-            // (for example DATABASE_URL). Add the missing ones with fresh values instead of
-            // stopping; existing lines are kept as they are.
-            let added = complete_env_file(ENV_FILE, &origin, &keys)?;
-            if !added.is_empty() {
-                println!(
-                    "Baris yang belum ada ditambahkan ke {ENV_FILE}: {}.",
-                    added.join(", ")
-                );
-            }
             // The IP/domain can change after setup; only the origin lines are
             // updated, so `install --domain …` can simply be run again
-            // when DNS is ready, without touching credentials.
+            // when DNS is ready, without touching valid credentials.
             upsert_env_origin(ENV_FILE, &origin)?;
             upsert_env_key(ENV_FILE, "PUBLIC_APP_URL=", &origin)?;
-            // Keys are only overwritten when given explicitly; build defaults do not
-            // overwrite keys the admin has already configured.
-            // The license URLs now live in the configuration file; values given here go
-            // there (see `write_config_file`).
-            for (key, value) in [
-                ("EDUTREN_LICENSE_PUBLIC_KEY=", &args.license_public_key),
+            // Keys are updated when given explicitly, or when the existing env lacks them.
+            for (key, explicit, resolved) in [
+                (
+                    "EDUTREN_LICENSE_PUBLIC_KEY=",
+                    &args.license_public_key,
+                    &keys.license_public_key,
+                ),
                 (
                     "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=",
                     &args.module_public_key,
+                    &keys.module_public_key,
                 ),
             ] {
-                if let Some(value) = value {
+                if let Some(value) = explicit {
                     upsert_env_key(ENV_FILE, key, value)?;
+                } else if !resolved.is_empty()
+                    && env_value(ENV_FILE, key.trim_end_matches('='))?.is_empty()
+                {
+                    upsert_env_key(ENV_FILE, key, resolved)?;
+                    println!("{} ditambahkan ke {ENV_FILE}.", key.trim_end_matches('='));
                 }
             }
-            // Older env files lack the module database secret, which production requires.
-            if env_value(ENV_FILE, "EDUTREN_MODULE_DB_SECRET")?.is_empty() {
-                upsert_env_key(ENV_FILE, "EDUTREN_MODULE_DB_SECRET=", &random_hex(32))?;
-                println!("EDUTREN_MODULE_DB_SECRET ditambahkan ke {ENV_FILE}.");
+            let existing = fs::read_to_string(ENV_FILE)
+                .map_err(|err| anyhow::anyhow!("tidak dapat membaca {ENV_FILE}: {err}"))?;
+            let modules_mode = if cfg!(feature = "embedded") {
+                "embedded"
+            } else {
+                "sidecar"
+            };
+            let (updated, app, migrator, added) = ensure_existing_env_complete(
+                &existing,
+                &origin,
+                modules_mode,
+                || random_hex(24),
+                || random_hex(32),
+            );
+            if !added.is_empty() {
+                fs::write(ENV_FILE, updated)?;
+                fs::set_permissions(ENV_FILE, fs::Permissions::from_mode(0o640))?;
+                let _ = Command::new("chown")
+                    .args(["root:edutren", ENV_FILE])
+                    .status();
+                println!(
+                    "Env yang hilang ditambahkan ke {ENV_FILE}: {}",
+                    added.join(", ")
+                );
             }
-            (
-                env_password(ENV_FILE, "DATABASE_URL")?,
-                env_password(ENV_FILE, "MIGRATION_DATABASE_URL")?,
-            )
+            (app, migrator)
         };
+        if args.reset_db {
+            reset_database()?;
+            clear_storage_dir()?;
+        }
         provision_database(&app_password, &migration_password)?;
 
         write_api_unit()?;
@@ -580,11 +785,11 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
     /// Used when `install --domain …` is run again after the domain/subdomain is
     /// pointed: credentials are not touched, only the origin moves. Other lines
     /// (including comments) are kept as they are.
-    /// Writes `/etc/edutren/edutren.toml` when it is missing, then applies license URLs
-    /// given on the command line (or embedded as release defaults on a fresh file).
+    /// Writes `/etc/edutren/edutren.toml` when missing or `--repair`, then applies
+    /// license URLs given on the command line (or release defaults on a fresh/repaired file).
     fn write_config_file(keys: &KeySettings, args: &InstallArgs) -> anyhow::Result<()> {
         let path = Path::new(CONFIG_FILE);
-        let fresh = !path.exists();
+        let fresh = !path.exists() || args.repair;
         let mut content = if fresh {
             edutren_core::config_file::DEFAULT_CONTENT.to_string()
         } else {
@@ -600,14 +805,20 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
             fs::write(path, content)?;
             println!(
                 "Konfigurasi {CONFIG_FILE} {}.",
-                if fresh { "dibuat" } else { "diperbarui" }
+                if args.repair {
+                    "dibuat ulang"
+                } else if fresh {
+                    "dibuat"
+                } else {
+                    "diperbarui"
+                }
             );
         }
         ensure_config_access()
     }
 
     /// License URLs to write into the configuration file: explicit options always,
-    /// release defaults only when the file is created.
+    /// release defaults when the file is created or repaired.
     fn config_updates(
         keys: &KeySettings,
         args: &InstallArgs,
@@ -623,75 +834,6 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
         value
             .map(|value| vec![("activate_url", value)])
             .unwrap_or_default()
-    }
-
-    /// Appends every `KEY=value` line of a fresh env file whose key is missing or empty
-    /// in `path`, with new random credentials. Returns the keys that were added.
-    fn complete_env_file(
-        path: &str,
-        origin: &str,
-        keys: &KeySettings,
-    ) -> anyhow::Result<Vec<String>> {
-        let content = fs::read_to_string(path)
-            .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
-        let template = env_file_content(
-            &random_hex(24),
-            &random_hex(24),
-            origin,
-            keys,
-            &random_hex(32),
-            &random_hex(32),
-            &random_hex(32),
-        );
-        let (updated, added) = missing_env_lines(&content, &template);
-        if !added.is_empty() {
-            fs::write(path, updated)?;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o640))?;
-        }
-        Ok(added)
-    }
-
-    /// `content` with the lines of `template` whose key is absent or empty in `content`
-    /// appended (an empty line is replaced). Keys that are empty in the template too
-    /// (optional settings) are only added when absent.
-    fn missing_env_lines(content: &str, template: &str) -> (String, Vec<String>) {
-        let value_of = |text: &str, key: &str| -> Option<String> {
-            let prefix = format!("{key}=");
-            text.lines()
-                .find_map(|line| line.trim().strip_prefix(&prefix))
-                .map(|value| value.trim().to_string())
-        };
-        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
-        let mut added = Vec::new();
-        for line in template.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('#') {
-                continue;
-            }
-            let Some((key, value)) = trimmed.split_once('=') else {
-                continue;
-            };
-            match value_of(content, key) {
-                None => {
-                    lines.push(trimmed.to_string());
-                    added.push(key.to_string());
-                }
-                Some(current) if current.is_empty() && !value.trim().is_empty() => {
-                    let prefix = format!("{key}=");
-                    if let Some(existing) = lines
-                        .iter_mut()
-                        .find(|line| line.trim().starts_with(&prefix))
-                    {
-                        *existing = trimmed.to_string();
-                    }
-                    added.push(key.to_string());
-                }
-                Some(_) => {}
-            }
-        }
-        let mut updated = lines.join("\n");
-        updated.push('\n');
-        (updated, added)
     }
 
     /// Value of `KEY=value` in an env file; empty when the line is missing.
@@ -733,6 +875,137 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
         updated.push('\n');
         fs::write(path, updated)?;
         fs::set_permissions(path, fs::Permissions::from_mode(0o640))?;
+        let _ = Command::new("chown").args(["root:edutren", path]).status();
+        Ok(())
+    }
+
+    /// Ensures an existing env file has all required database and runtime entries.
+    /// Valid existing credentials are preserved; missing or broken lines are filled in
+    /// so `install` recovers cleanly from partial or older env files.
+    fn ensure_existing_env_complete(
+        content: &str,
+        origin: &str,
+        modules_mode: &str,
+        mut gen_db_password: impl FnMut() -> String,
+        mut gen_secret: impl FnMut() -> String,
+    ) -> (String, String, String, Vec<&'static str>) {
+        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+        let mut added = Vec::new();
+
+        let get_val = |lines: &[String], key: &str| -> Option<String> {
+            let prefix = format!("{key}=");
+            lines
+                .iter()
+                .find_map(|line| line.trim().strip_prefix(&prefix))
+                .map(|value| value.trim().to_string())
+        };
+        let set_val = |lines: &mut Vec<String>, key: &str, value: &str| {
+            let prefix = format!("{key}=");
+            let new_line = format!("{key}={value}");
+            if let Some(slot) = lines
+                .iter_mut()
+                .find(|line| line.trim_start().starts_with(&prefix))
+            {
+                *slot = new_line;
+            } else {
+                lines.push(new_line);
+            }
+        };
+
+        let db_password_for = |lines: &mut Vec<String>,
+                               key: &'static str,
+                               user: &str,
+                               generate: &mut dyn FnMut() -> String,
+                               added: &mut Vec<&'static str>|
+         -> String {
+            if let Some(raw) = get_val(lines, key)
+                && let Some(pw) = password_from_url(&raw)
+            {
+                return pw;
+            }
+            let pw = generate();
+            set_val(
+                lines,
+                key,
+                &format!("postgres://{user}:{pw}@127.0.0.1:5432/edutren"),
+            );
+            added.push(key);
+            pw
+        };
+
+        let app_pw = db_password_for(
+            &mut lines,
+            "DATABASE_URL",
+            "edutren_app",
+            &mut gen_db_password,
+            &mut added,
+        );
+        let migrator_pw = db_password_for(
+            &mut lines,
+            "MIGRATION_DATABASE_URL",
+            "edutren_migrator",
+            &mut gen_db_password,
+            &mut added,
+        );
+
+        for (key, value_fn) in [
+            ("APP_ENV", "production".to_string()),
+            ("APP_HOST", "127.0.0.1".to_string()),
+            ("APP_PORT", "8080".to_string()),
+            ("DATABASE_MAX_CONNECTIONS", "20".to_string()),
+            ("TRUSTED_PROXIES", "127.0.0.1,::1".to_string()),
+            ("EDUTREN_MODULES", modules_mode.to_string()),
+            ("EDUTREN_MODULES_DIR", MODULES_DIR.to_string()),
+            ("EDUTREN_MODULE_SOCKET_DIR", "/run/edutren".to_string()),
+            ("LOCAL_STORAGE_DIR", "/var/lib/edutren/storage".to_string()),
+            ("CORS_ALLOWED_ORIGINS", origin.to_string()),
+            ("PUBLIC_APP_URL", origin.to_string()),
+        ] {
+            if get_val(&lines, key).is_none_or(|v| v.is_empty()) {
+                set_val(&mut lines, key, &value_fn);
+                added.push(key);
+            }
+        }
+
+        for secret_key in [
+            "JWT_ACCESS_SECRET",
+            "JWT_REFRESH_SECRET",
+            "EDUTREN_MODULE_DB_SECRET",
+        ] {
+            if get_val(&lines, secret_key).is_none_or(|v| v.is_empty()) {
+                set_val(&mut lines, secret_key, &gen_secret());
+                added.push(secret_key);
+            }
+        }
+
+        let mut updated = lines.join("\n");
+        updated.push('\n');
+        (updated, app_pw, migrator_pw, added)
+    }
+
+    /// Drops and recreates the `edutren` database cleanly for `--repair --reset-db`.
+    fn reset_database() -> anyhow::Result<()> {
+        let db_exists = psql_as_postgres("SELECT 1 FROM pg_database WHERE datname='edutren'")?;
+        if db_exists.trim() == "1" {
+            println!("Menghapus database PostgreSQL 'edutren' untuk pemasangan ulang dari awal...");
+            psql_as_postgres(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='edutren' AND pid <> pg_backend_pid()",
+            )?;
+            psql_as_postgres("DROP DATABASE IF EXISTS edutren")?;
+        }
+        Ok(())
+    }
+
+    /// Clears local module upload storage when resetting the database from scratch.
+    fn clear_storage_dir() -> anyhow::Result<()> {
+        let storage = Path::new("/var/lib/edutren/storage");
+        if storage.exists() {
+            fs::remove_dir_all(storage)?;
+        }
+        fs::create_dir_all(storage)?;
+        let _ = Command::new("chown")
+            .args(["-R", "edutren:edutren", "/var/lib/edutren/storage"])
+            .status();
         Ok(())
     }
 
@@ -932,11 +1205,23 @@ WantedBy=multi-user.target
         Ok(())
     }
 
+    /// Extracts password from a PostgreSQL connection URL.
+    fn password_from_url(url: &str) -> Option<String> {
+        let userinfo = url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.split_once('@'))
+            .map(|(userinfo, _)| userinfo)?;
+        userinfo
+            .split_once(':')
+            .map(|(_, password)| password)
+            .filter(|password| !password.is_empty())
+            .map(str::to_string)
+    }
+
     /// Password from `DATABASE_URL`/`MIGRATION_DATABASE_URL` in the env file.
     ///
-    /// Used when `install` is run again: the role and database are restored
-    /// with the same password, without rewriting the env file. The password
-    /// is generated by the installer as hex, so there is no URL escaping to decode.
+    /// Kept for unit tests verifying URL password parsing from env files.
+    #[cfg(test)]
     fn env_password(path: &str, key: &str) -> anyhow::Result<String> {
         let content = fs::read_to_string(path)
             .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
@@ -945,21 +1230,14 @@ WantedBy=multi-user.target
             .lines()
             .find_map(|line| line.trim().strip_prefix(&prefix))
             .ok_or_else(|| anyhow::anyhow!("{key} tidak ditemukan di {path}"))?;
-        let userinfo = line
-            .split_once("://")
-            .and_then(|(_, rest)| rest.split_once('@'))
-            .map(|(userinfo, _)| userinfo)
-            .ok_or_else(|| anyhow::anyhow!("{key} di {path} bukan URL PostgreSQL"))?;
-        let password = userinfo
-            .split_once(':')
-            .map(|(_, password)| password)
-            .filter(|password| !password.is_empty())
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{key} di {path} tidak memuat kata sandi; periksa berkas env lalu jalankan ulang"
-                )
-            })?;
-        Ok(password.to_string())
+        if !line.contains("://") || !line.contains('@') {
+            anyhow::bail!("{key} di {path} bukan URL PostgreSQL");
+        }
+        password_from_url(line).ok_or_else(|| {
+            anyhow::anyhow!(
+                "{key} di {path} tidak memuat kata sandi; periksa berkas env lalu jalankan ulang"
+            )
+        })
     }
 
     fn random_hex(bytes: usize) -> String {
@@ -972,8 +1250,7 @@ WantedBy=multi-user.target
     mod tests {
         use super::{
             InstallArgs, KeySettings, config_updates, env_file_content, env_origin, env_password,
-            is_shared, missing_env_lines, normalize_domain, parse_args_from, upsert_env_key,
-            upsert_env_origin,
+            normalize_domain, parse_args_from, upsert_env_key, upsert_env_origin,
         };
 
         fn args(list: &[&str]) -> anyhow::Result<InstallArgs> {
@@ -985,27 +1262,51 @@ WantedBy=multi-user.target
             let parsed = args(&[
                 "--domain",
                 "https://sekolah.contoh.id/",
-                "--license-public-key=k4.public.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "--license-public-key=abcDEF_09-",
                 "--license-activate-url",
                 "https://console.contoh.id/api/v1/licenses/activate",
                 "--module-public-key",
                 "00ff",
+                "--repair",
+                "--reset-db",
             ])
             .expect("opsi valid");
             assert_eq!(
                 parsed,
                 InstallArgs {
                     domain: Some("https://sekolah.contoh.id".into()),
-                    license_public_key: Some(
-                        "k4.public.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into()
-                    ),
+                    license_public_key: Some("abcDEF_09-".into()),
                     license_activate_url: Some(
                         "https://console.contoh.id/api/v1/licenses/activate".into()
                     ),
                     module_public_key: Some("00ff".into()),
+                    repair: true,
+                    reset_db: true,
+                }
+            );
+            assert_eq!(
+                args(&["--fresh"]).unwrap(),
+                InstallArgs {
+                    repair: true,
+                    ..InstallArgs::default()
                 }
             );
             assert_eq!(args(&[]).unwrap(), InstallArgs::default());
+        }
+
+        #[test]
+        fn opsi_kunci_lisensi_paserk_diterima() {
+            let parsed = args(&[
+                "--license-public-key",
+                "k4.public.abcdefghijklmnopqrstuvwxyz0123456789_-",
+            ])
+            .expect("PASERK harus diterima");
+            assert_eq!(
+                parsed.license_public_key.as_deref(),
+                Some("k4.public.abcdefghijklmnopqrstuvwxyz0123456789_-")
+            );
+            assert!(args(&["--license-public-key", "k4.public."]).is_err());
+            assert!(args(&["--license-public-key", "k4.public.ada spasi"]).is_err());
         }
 
         #[test]
@@ -1013,31 +1314,85 @@ WantedBy=multi-user.target
             assert!(args(&["--domain"]).is_err(), "nilai wajib");
             assert!(args(&["--license-public-key", "kunci spasi"]).is_err());
             assert!(
-                args(&["--license-public-key", "abcDEF_09-"]).is_err(),
-                "bukan 32 byte"
-            );
-            assert!(
-                args(&[
-                    "--license-public-key",
-                    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-                ])
-                .is_ok(),
-                "base64url"
-            );
-            assert!(
-                args(&[
-                    "--license-public-key",
-                    "0000000000000000000000000000000000000000000000000000000000000000"
-                ])
-                .is_ok(),
-                "hex"
-            );
-            assert!(
                 args(&["--license-verify-url", "https://x.example/verify"]).is_err(),
                 "opsi URL verifikasi token lama sudah dihapus"
             );
             assert!(args(&["--license-activate-url", "console.contoh.id"]).is_err());
+            assert!(
+                args(&["--reset-db"]).is_err(),
+                "--reset-db harus bersama --repair/--fresh"
+            );
             assert!(args(&["--tidak-dikenal", "x"]).is_err());
+        }
+
+        #[test]
+        fn deteksi_ip_publik_mengutamakan_ip_publik_di_atas_privat() {
+            use super::{default_origin, is_public_ipv4, merge_server_ips};
+            assert!(is_public_ipv4("108.136.243.22".parse().unwrap()));
+            assert!(!is_public_ipv4("172.31.10.127".parse().unwrap()));
+            assert!(!is_public_ipv4("10.0.0.5".parse().unwrap()));
+            assert!(!is_public_ipv4("192.168.1.10".parse().unwrap()));
+            assert!(!is_public_ipv4("100.64.0.1".parse().unwrap()));
+            assert!(!is_public_ipv4("127.0.0.1".parse().unwrap()));
+            assert!(!is_public_ipv4("169.254.169.254".parse().unwrap()));
+
+            let merged =
+                merge_server_ips(Some("108.136.243.22".into()), vec!["172.31.10.127".into()]);
+            assert_eq!(merged, vec!["108.136.243.22", "172.31.10.127"]);
+            assert_eq!(default_origin(&merged), "http://108.136.243.22:3000");
+
+            let local_pub =
+                merge_server_ips(None, vec!["172.31.10.127".into(), "108.136.243.22".into()]);
+            assert_eq!(local_pub, vec!["108.136.243.22", "172.31.10.127"]);
+        }
+
+        #[test]
+        fn ekstrak_kunci_lisensi_mengutamakan_status_active() {
+            use super::{extract_license_public_key_from_json, public_key_url_from_activate};
+            let body = r#"{
+                "issuer": "https://api.edutren.com",
+                "keys": [
+                    { "kid": "k4.pid.old", "paserk": "k4.public.oldkey", "status": "retired" },
+                    { "kid": "k4.pid.cur", "paserk": "k4.public.activekey", "status": "active" }
+                ]
+            }"#;
+            assert_eq!(
+                extract_license_public_key_from_json(body).as_deref(),
+                Some("k4.public.activekey")
+            );
+            assert_eq!(
+                public_key_url_from_activate("https://api.edutren.com/v1/licenses/activate"),
+                "https://api.edutren.com/v1/licenses/public-key"
+            );
+        }
+
+        #[test]
+        fn env_lama_tidak_lengkap_dilengkapi_tanpa_menimpa_kredensial_valid() {
+            use super::ensure_existing_env_complete;
+            let mut db_seq = ["new_app_pw", "new_mig_pw"].into_iter();
+            let mut sec_seq = ["jwt_a", "jwt_r", "mod_s"].into_iter();
+            let (updated, app_pw, mig_pw, added) = ensure_existing_env_complete(
+                "EDUTREN_MODULE_DB_SECRET=existing_mod\n",
+                "http://108.136.243.22:3000",
+                "embedded",
+                || db_seq.next().unwrap().to_string(),
+                || sec_seq.next().unwrap().to_string(),
+            );
+            assert_eq!(app_pw, "new_app_pw");
+            assert_eq!(mig_pw, "new_mig_pw");
+            assert!(added.contains(&"DATABASE_URL"));
+            assert!(added.contains(&"MIGRATION_DATABASE_URL"));
+            assert!(!added.contains(&"EDUTREN_MODULE_DB_SECRET"));
+            assert!(updated.contains("EDUTREN_MODULE_DB_SECRET=existing_mod"));
+            assert!(
+                updated.contains(
+                    "DATABASE_URL=postgres://edutren_app:new_app_pw@127.0.0.1:5432/edutren"
+                )
+            );
+            assert!(updated.contains(
+                "MIGRATION_DATABASE_URL=postgres://edutren_migrator:new_mig_pw@127.0.0.1:5432/edutren"
+            ));
+            assert!(updated.contains("PUBLIC_APP_URL=http://108.136.243.22:3000"));
         }
 
         #[test]
@@ -1082,68 +1437,6 @@ WantedBy=multi-user.target
                     .lines()
                     .any(|l| l == "PUBLIC_APP_URL=http://10.0.0.2:3000")
             );
-        }
-
-        #[test]
-        fn env_lama_tanpa_database_url_dilengkapi() {
-            let template = env_file_content(
-                "app",
-                "mig",
-                "http://203.0.113.5:3000",
-                &KeySettings {
-                    license_public_key: "KUNCI".into(),
-                    ..KeySettings::default()
-                },
-                "a",
-                "r",
-                "s",
-            );
-            let old = "# catatan admin\nAPP_ENV=production\nEDUTREN_LICENSE_PUBLIC_KEY=\nCORS_ALLOWED_ORIGINS=https://lama.contoh.id\n";
-            let (updated, added) = missing_env_lines(old, &template);
-            assert!(updated.starts_with("# catatan admin\nAPP_ENV=production\n"));
-            assert!(
-                updated
-                    .lines()
-                    .any(|l| l == "DATABASE_URL=postgres://edutren_app:app@127.0.0.1:5432/edutren")
-            );
-            assert!(
-                updated
-                    .lines()
-                    .any(|l| l == "EDUTREN_LICENSE_PUBLIC_KEY=KUNCI")
-            );
-            // Existing values stay, including the origin.
-            assert!(
-                updated
-                    .lines()
-                    .any(|l| l == "CORS_ALLOWED_ORIGINS=https://lama.contoh.id")
-            );
-            assert_eq!(updated.matches("CORS_ALLOWED_ORIGINS=").count(), 1);
-            for key in [
-                "DATABASE_URL",
-                "MIGRATION_DATABASE_URL",
-                "JWT_ACCESS_SECRET",
-                "EDUTREN_LICENSE_PUBLIC_KEY",
-            ] {
-                assert!(added.iter().any(|k| k == key), "{key}");
-            }
-            assert!(
-                !added
-                    .iter()
-                    .any(|k| k == "APP_ENV" || k == "CORS_ALLOWED_ORIGINS")
-            );
-
-            // A complete file is left alone.
-            let (same, none) = missing_env_lines(&template, &template);
-            assert!(none.is_empty());
-            assert_eq!(same.trim_end(), template.trim_end());
-        }
-
-        #[test]
-        fn rentang_cgnat_dianggap_privat() {
-            assert!(is_shared("100.64.0.1".parse().unwrap()));
-            assert!(is_shared("100.127.255.1".parse().unwrap()));
-            assert!(!is_shared("100.128.0.1".parse().unwrap()));
-            assert!(!is_shared("108.136.243.22".parse().unwrap()));
         }
 
         #[test]

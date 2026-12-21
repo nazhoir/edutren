@@ -39,6 +39,16 @@ export function licenseNotices(
 				title: "Lisensi kedaluwarsa",
 				body: `Lisensi${owner} sudah habis masa berlakunya. Perpanjang di dashboard Edutren.`,
 			});
+		} else if (item.warning_code === "development_user_limit_exceeded") {
+			const detail =
+				item.warning_total != null && item.warning_quota != null
+					? ` (${item.warning_total} dari batas ${item.warning_quota})`
+					: "";
+			notices.push({
+				tone: "danger",
+				title: "Batas pengguna lisensi uji terlampaui",
+				body: `Jumlah pengguna${detail} melebihi batas lisensi pengembangan, jadi aplikasi terkunci. Kurangi pengguna uji atau minta admin Edutren menaikkan batasnya.`,
+			});
 		} else if (item.locked) {
 			notices.push({
 				tone: "danger",
@@ -81,7 +91,7 @@ export function licenseNotices(
 			notices.push({
 				tone: "info",
 				title: "Mode pengembangan",
-				body: "Instalasi ini memakai lisensi pengembangan. Gunakan hanya untuk uji coba, bukan data sungguhan.",
+				body: "Instalasi ini memakai lisensi pengembangan. Gunakan hanya untuk uji coba, bukan data sungguhan, juga bila server uji ini bisa dibuka dari internet.",
 			});
 		}
 	}

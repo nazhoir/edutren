@@ -84,7 +84,8 @@ export function isSummaryScreen(
  * It takes the columns, form, and write rules of `twin`, the regular view of the same
  * table, and keeps the custom view's own name, menu place, and visibility. Create, edit,
  * and delete then follow the same role permissions and endpoint checks as the regular
- * view. Summary screens stay read-only.
+ * view. The twin's own create route and button text are not taken. Summary screens stay
+ * read-only.
  */
 export function fallbackView(
 	custom: ViewConfig,
@@ -104,6 +105,10 @@ export function fallbackView(
 		units: custom.units ?? base.units,
 		scopes: custom.scopes ?? base.scopes,
 		read: custom.read ?? base.read,
+		// The twin's create route and button text belong to the twin screen (for
+		// example employee onboarding); the fallback adds through its own form.
+		createPath: custom.createPath,
+		createLabel: custom.createLabel,
 		hidden: custom.hidden,
 		custom: undefined,
 		readonly: isSummaryScreen(custom) || Boolean(base.readonly),

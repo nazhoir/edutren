@@ -126,7 +126,9 @@ Token lisensi **gratis** (K-67) dan wajib saat membuat Yayasan/Lembaga. Dengan `
 - `installation_id`: `installation_id` di berkas konfigurasi (atau `EDUTREN_INSTALLATION_ID`) bila diisi, selain itu `inst-<16 hex>` acak yang dibuat sekali di tabel `core_license_installation`.
 - Job harian `core.license_status` mengirim heartbeat ke `…/v1/licenses/heartbeat` (diturunkan dari URL aktivasi) beserta statistik pengguna. Jawaban disimpan di `core_license_status` (status, `lock_after`, mode pengembangan, hak paket, pemberitahuan pembaruan); `new_token` yang lolos verifikasi menggantikan token lama.
 - Admin melihat status di kerangka staf: lisensi dicabut/kedaluwarsa, laporan tertunda, mode pengembangan, pembaruan, dan kuota (`GET /api/v1/license-status`).
-- Lisensi pengembangan hanya diterima layanan lisensi bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal.
+- Lisensi pengembangan punya dua tempat uji. Lisensi uji lokal hanya diterima layanan lisensi bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal. Lisensi server uji juga menerima domain atau IP publik yang didaftarkan admin Edutren (paling lama 30 hari, bawaan 100 pengguna); bila admin juga membatasi IP, server harus memakai salah satu IP itu.
+  - Domain tidak terdaftar ditolak dengan `LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED`, IP di luar daftar dengan `LICENSE_DEVELOPMENT_IP_NOT_ALLOWED`, dan aktivasi dengan pengguna di atas batas dengan `LICENSE_DEVELOPMENT_USER_LIMIT`.
+  - Bila pengguna melewati batas setelah aktif, heartbeat menjawab `user_limit_exceeded`: aplikasi terkunci dan admin melihat pemberitahuan batas pengguna lisensi uji.
 
 Periksa token sebelum pemasangan tanpa basis data/jaringan:
 

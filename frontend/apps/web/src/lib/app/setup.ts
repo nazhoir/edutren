@@ -88,8 +88,14 @@ const LICENSE_ERROR_TEXT: Record<string, string> = {
 		"ID instalasi server ini tidak diterima Edutren. Hubungi pengelola server.",
 	LICENSE_INSTALLATION_ID_MISSING:
 		"Server belum punya ID instalasi untuk aktivasi lisensi. Hubungi pengelola server.",
+	LICENSE_DEVELOPMENT_DOMAIN_REQUIRED:
+		"Lisensi pengembangan perlu alamat aplikasi server ini. Minta pengelola server mengisi alamat publik aplikasi.",
 	LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED:
-		"Lisensi pengembangan hanya berlaku di localhost atau jaringan lokal.",
+		"Domain ini tidak diizinkan untuk lisensi pengembangan. Lisensi uji lokal hanya untuk localhost atau jaringan lokal; untuk server uji, minta admin Edutren mendaftarkan domain ini.",
+	LICENSE_DEVELOPMENT_IP_NOT_ALLOWED:
+		"IP server ini tidak diizinkan untuk lisensi pengembangan. Minta admin Edutren menambahkan IP server ini.",
+	LICENSE_DEVELOPMENT_USER_LIMIT:
+		"Jumlah pengguna melebihi batas lisensi pengembangan. Kurangi pengguna uji atau minta admin Edutren menaikkan batasnya.",
 	LICENSE_ORG_TYPE_MISMATCH:
 		"Jenis token tidak cocok: token yayasan untuk membuat Yayasan, token lembaga untuk lembaga mandiri.",
 	LICENSE_LOCKED:

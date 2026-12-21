@@ -45,7 +45,21 @@ describe("layar kustom yang belum dibuat", () => {
 				expect(fallback.editBlocked).toBe(twin.editBlocked);
 				expect(fallback.deleteBlocked).toBe(twin.deleteBlocked);
 			}
+			expect(fallback.createPath).toBe(view.createPath);
+			expect(fallback.createLabel).toBe(view.createLabel);
 		}
+	});
+
+	test("lintas lembaga tidak membuka onboarding pegawai", () => {
+		const hr = MODULES.find((module) =>
+			module.views.some((view) => view.key === "lintas-lembaga"),
+		);
+		const view = hr?.views.find((item) => item.key === "lintas-lembaga");
+		expect(view).toBeDefined();
+		if (!hr || !view) return;
+		const fallback = fallbackView(view, twinOf(hr.views, view));
+		expect(fallback.createPath).toBeUndefined();
+		expect(fallback.createLabel).not.toBe("Tambah pegawai");
 	});
 
 	test("layar ringkasan tetap hanya baca", () => {

@@ -433,7 +433,10 @@ async fn main() -> anyhow::Result<()> {
     // In sidecar mode the module code is not linked here; the module host registers
     // the port in the invoicing process instead.
     #[cfg(feature = "embedded")]
-    mod_wallet::register_ports();
+    {
+        mod_wallet::register_ports();
+        mod_approvals::register_ports();
+    }
     // Module catalog/versions/instances are derived from the manifest on every start.
     if let Err(err) = state.modules.sync_catalog().await {
         tracing::warn!(error = %err, "sinkronisasi katalog modul gagal; memakai manifest tertanam");
@@ -484,8 +487,10 @@ async fn main() -> anyhow::Result<()> {
             .merge(mod_website::public_router())
             .merge(mod_repository::public_router())
             .merge(mod_invoicing::public_router())
-            // QR dokumen bertanda tangan menunjuk `/verify/{id}` (edutren-shared pdf_qr).
+            // QR dokumen bertanda tangan menunjuk `/verify/{id}` atau `/verify/token/{token}` (edutren-shared pdf_qr).
             .merge(mod_sign::public_router())
+            // QR kartu identitas menunjuk `/verify/card/{token}`.
+            .merge(mod_id_cards::public_router())
             .merge(mod_journal::public_router());
     }
     if config.modules_mode == ModulesMode::Sidecar {

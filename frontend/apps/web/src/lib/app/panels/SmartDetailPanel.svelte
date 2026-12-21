@@ -60,7 +60,7 @@ const journalLines = $derived.by(() => {
 });
 
 const journalTotals = $derived.by(() =>
-	journalLines.reduce(
+	journalLines.reduce<{ debit: number; credit: number }>(
 		(acc, l) => ({
 			debit: acc.debit + Number(l.debit_minor ?? 0),
 			credit: acc.credit + Number(l.credit_minor ?? 0),

@@ -193,6 +193,7 @@ PUBLIC_ROUTES = [
     ("repository", "mod-repository", "repository"),
     ("federation", "mod-federation", "federation"),
     ("verify", "mod-sign", "sign"),
+    ("id-cards", "mod-id-cards", "id_cards"),
     ("journals", "mod-journal", "journal"),
 ]
 

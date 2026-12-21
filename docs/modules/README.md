@@ -71,14 +71,14 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 23 | Penggajian | `payroll` | Plugin | SDM | 13 | 4 | ya | [payroll.md](./payroll.md) |
 | 24 | Penilaian Kinerja | `appraisals` | Plugin | SDM | 5 | 2 | ya | [appraisals.md](./appraisals.md) |
 | 25 | Rekrutmen | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
-| 26 | Kartu Identitas | `id_cards` | Plugin | Tata Kelola | 8 | 2 | ya | [id_cards.md](./id_cards.md) |
-| 27 | Persuratan & Perizinan | `letters` | Plugin | Tata Kelola | 14 | 5 | ya | [letters.md](./letters.md) |
-| 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 6 | 1 | ya | [sign.md](./sign.md) |
+| 26 | Kartu Identitas | `id_cards` | Plugin | Tata Kelola | 19 | 3 | ya | [id_cards.md](./id_cards.md) |
+| 27 | Persuratan & Perizinan | `letters` | Plugin | Tata Kelola | 39 | 9 | ya | [letters.md](./letters.md) |
+| 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 12 | 2 | ya | [sign.md](./sign.md) |
 | 29 | Bank Soal & Konten Belajar | `question_bank` | Plugin | Web & Pembelajaran | 4 | 0 | ya | [question_bank.md](./question_bank.md) |
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
 | 31 | LMS | `elearning` | Plugin | Web & Pembelajaran | 16 | 7 | ya | [elearning.md](./elearning.md) |
 | 32 | Ujian CBT | `cbt` | Plugin | Web & Pembelajaran | 14 | 8 | ya | [cbt.md](./cbt.md) |
-| 33 | Website | `website` | Plugin | Web & Pembelajaran | 16 | 3 | ya | [website.md](./website.md) |
+| 33 | Website | `website` | Plugin | Web & Pembelajaran | 19 | 3 | ya | [website.md](./website.md) |
 | 34 | e-Perpus | `library` | Plugin | Web & Pembelajaran | 11 | 5 | ya | [library.md](./library.md) |
 | 35 | Alumni & Tracer Study | `alumni` | Plugin | Pendidikan | 6 | 2 | ya | [alumni.md](./alumni.md) |
 | 36 | Asrama & Kamar | `boarding` | Plugin | Pendidikan | 10 | 13 | ya | [boarding.md](./boarding.md) |

@@ -55,17 +55,22 @@ export const NUMBER_SUBJECTS: { code: string; label: string; hint: string }[] =
 	];
 
 export const NUMBER_TOKENS: [string, string][] = [
-	[
-		"{SEQ:4}",
-		"nomor urut 4 digit (ganti angka sesuai panjang; {SEQ5} juga dikenali)",
-	],
-	["{TAHUN}", "tahun Masehi berjalan"],
+	["{nomor}", "nomor urut sesuai panjang digit (sama dengan {SEQ})"],
+	["{SEQ:4}", "nomor urut 4 digit (ganti angka sesuai panjang; {SEQ5} juga dikenali)"],
+	["{kode_unit}", "kode unit/divisi/lembaga (mis. HUMAS, SMK)"],
+	["{kode_surat}", "kode klasifikasi / jenis surat (mis. UND, SK)"],
+	["{bulan}", "bulan 2 digit (01-12)"],
+	["{bulan_romawi}", "bulan dalam angka Romawi (I-XII)"],
+	["{tahun}", "tahun Masehi berjalan (4 digit)"],
+	["{tanggal}", "tanggal lengkap DD-MM-YYYY"],
+	["{TAHUN}", "tahun Masehi berjalan (alias huruf besar)"],
 	["{TAHUN_MASUK}", "tahun masuk / TMT"],
 	["{YY}", "2 digit tahun"],
-	["{BULAN}", "bulan 2 digit (01–12)"],
+	["{BULAN}", "bulan 2 digit (alias huruf besar)"],
 	["{TAHUN_HIJRIAH}", "tahun Hijriah berjalan (perkiraan)"],
-	["{BULAN_ROMAWI}", "bulan dalam angka Romawi"],
+	["{BULAN_ROMAWI}", "bulan Romawi (alias huruf besar)"],
 	["{KLASIFIKASI}", "kode klasifikasi arsip surat (bawaan PP.03)"],
+	["{KODE_UNIT}", "kode unit (alias huruf besar)"],
 	["{KODE_PRODI}", "kode program studi (bawaan 101)"],
 	["{PROGRAM}", "kode program (bawaan UMUM)"],
 	["{KODE_LEMBAGA}", "kode lembaga pengguna format (bawaan LEMBAGA)"],
@@ -92,20 +97,37 @@ export function renderNumberPattern(
 	seq: number,
 	padding: number,
 	now = new Date(),
+	opts?: { classification?: string; unitCode?: string },
 ): string {
 	const year = now.getUTCFullYear();
 	const month = now.getUTCMonth() + 1;
+	const day = now.getUTCDate();
+	const monthStr = String(month).padStart(2, "0");
+	const dayStr = `${String(day).padStart(2, "0")}-${monthStr}-${year}`;
+	const roman = ROMAN[month - 1] ?? "I";
+	const cls = opts?.classification?.trim() || "PP.03";
+	const unit = opts?.unitCode?.trim() || "LEMBAGA";
+
 	const out = pattern
 		.replaceAll("{TAHUN_MASUK}", String(year))
 		.replaceAll("{TAHUN_HIJRIAH}", String(year - 578))
 		.replaceAll("{TAHUN}", String(year))
+		.replaceAll("{tahun}", String(year))
 		.replaceAll("{YY}", String(year % 100).padStart(2, "0"))
-		.replaceAll("{BULAN}", String(month).padStart(2, "0"))
-		.replaceAll("{BULAN_ROMAWI}", ROMAN[month - 1] ?? "I")
-		.replaceAll("{KLASIFIKASI}", "PP.03")
+		.replaceAll("{BULAN_ROMAWI}", roman)
+		.replaceAll("{bulan_romawi}", roman)
+		.replaceAll("{BULAN}", monthStr)
+		.replaceAll("{bulan}", monthStr)
+		.replaceAll("{TANGGAL}", dayStr)
+		.replaceAll("{tanggal}", dayStr)
+		.replaceAll("{KLASIFIKASI}", cls)
+		.replaceAll("{kode_surat}", cls)
 		.replaceAll("{KODE_PRODI}", "101")
 		.replaceAll("{PROGRAM}", "UMUM")
-		.replaceAll("{KODE_LEMBAGA}", "LEMBAGA");
+		.replaceAll("{KODE_LEMBAGA}", "LEMBAGA")
+		.replaceAll("{KODE_UNIT}", unit)
+		.replaceAll("{kode_unit}", unit)
+		.replaceAll("{nomor}", "{SEQ}");
 	const withSeq = out.replace(
 		/\{SEQ(?::(\d+)|(\d+))?\}/g,
 		(_, colon?: string, digits?: string) => {
@@ -143,7 +165,7 @@ export function subjectProblem(subject: string, kind: string): string | null {
 export function patternProblem(pattern: string): string | null {
 	if (!pattern.trim()) return "Pola penomoran wajib diisi.";
 	if (pattern.length > 120) return "Pola maksimal 120 karakter.";
-	if (!/\{SEQ(?::\d+|\d+)?\}/.test(pattern))
-		return "Pola wajib memuat {SEQ}, {SEQ:n}, atau {SEQn} agar setiap nomor unik.";
+	if (!pattern.includes("{nomor}") && !/\{SEQ(?::\d+|\d+)?\}/.test(pattern))
+		return "Pola wajib memuat {SEQ}, {SEQ:n}, {SEQn}, atau {nomor} agar setiap nomor unik.";
 	return null;
 }

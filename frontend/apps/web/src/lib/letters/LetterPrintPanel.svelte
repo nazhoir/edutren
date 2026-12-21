@@ -1,73 +1,232 @@
 <script lang="ts">
-// Print panel under a saved letter's details: the letter on the workspace letterhead.
+// Print & export panel under a saved letter's details: renders using DB letterhead,
+// signers, QR verification config, and provides PDF/DOCX downloads, revise, and duplicate.
 import { onMount } from "svelte";
+import { goto } from "$app/navigation";
 import { session } from "#lib";
 import { viewHref } from "../app/viewSlugs";
 import { loadPrintProfile } from "../print/loadProfile";
 import PrintSheet from "../print/PrintSheet.svelte";
-import { defaultProfile, type PrintProfile, resolveLayout } from "../print/profile";
+import {
+	defaultProfile,
+	type Letterhead,
+	normalizeProfile,
+	type PrintProfile,
+	resolveLayout,
+} from "../print/profile";
 import type { Row } from "../shared/core/index";
-import { Button } from "../shared/ui/index";
+import { Banner, Button } from "../shared/ui/index";
 import LetterDocument from "./LetterDocument.svelte";
+import {
+	defaultDesign,
+	defaultQrConfig,
+	type LetterDesign,
+	type LetterheadRecord,
+	type LetterQrConfig,
+	type LetterRecord,
+	LETTER_STATUS_LABELS,
+	normalizeSigners,
+	type SignerBlock,
+} from "./LetterStudioTypes";
 import { loadLetterMeta } from "./meta";
 
 const { code, row }: { code: string; viewKey: string; row: Row } = $props();
 
 let profile = $state<PrintProfile>(defaultProfile());
-let signerName = $state("");
-let signerRole = $state("");
-let attachment = $state("");
-const layout = $derived(resolveLayout(profile, "letters"));
-const text = (key: string) => (typeof row[key] === "string" ? (row[key] as string) : "");
+let letter = $state<LetterRecord | null>(null);
+let letterheads = $state<LetterheadRecord[]>([]);
+let notice = $state<string | null>(null);
+let error = $state<string | null>(null);
+let busy = $state(false);
+let legacySignerName = $state("");
+let legacySignerRole = $state("");
+let legacyAttachment = $state("");
+
+const design = $derived<LetterDesign>({
+	...defaultDesign(),
+	...(letter?.design_json ?? {}),
+	margin_mm: {
+		...defaultDesign().margin_mm,
+		...(letter?.design_json?.margin_mm ?? {}),
+	},
+});
+const qrConfig = $derived<LetterQrConfig>({
+	...defaultQrConfig(),
+	...(letter?.qr_config_json ?? {}),
+});
+const signers = $derived<SignerBlock[]>(normalizeSigners(letter?.signers_json));
+const activeLetterhead = $derived.by<LetterheadRecord | null>(() => {
+	const id = letter?.letterhead_id;
+	if (id) return letterheads.find((lh) => lh.id === id) ?? null;
+	return letterheads.find((lh) => lh.is_default) ?? null;
+});
+const layout = $derived.by(() => {
+	const base: PrintProfile = {
+		...profile,
+		paper: design.paper,
+		custom_width_mm: design.custom_width_mm,
+		custom_height_mm: design.custom_height_mm,
+		orientation: design.orientation,
+		margin_mm: design.margin_mm,
+		font_family: design.font_family,
+		font_size_pt: design.font_size_pt,
+		line_height: design.line_height,
+		place: design.place || profile.place,
+		letterhead: activeLetterhead
+			? (normalizeProfile(
+					{ ...profile, letterhead: activeLetterhead.config_json },
+					session.activeContext?.workspace_name ?? "",
+				).letterhead)
+			: profile.letterhead,
+	};
+	return resolveLayout(base, "letters");
+});
+const verifyUrl = $derived(
+	letter?.verification_token
+		? `${window.location.origin}/verify/token/${letter.verification_token}`
+		: "",
+);
+const statusLabel = $derived(LETTER_STATUS_LABELS[letter?.status ?? String(row.status ?? "DRAFT")] ?? String(row.status ?? "DRAFT"));
+const isDraft = $derived((letter?.status ?? String(row.status ?? "DRAFT")) === "DRAFT" && !letter?.sign_document_id && !row.sign_document_id);
 
 onMount(async () => {
 	const workspace = session.activeContext?.id ?? "";
 	const meta = loadLetterMeta(workspace, String(row.id));
-	signerName = meta.signerName ?? localStorage.getItem(`edutren-letter-signer:${workspace}`) ?? "";
-	attachment = meta.attachment ?? "";
-	signerRole = meta.signerRole ?? "";
-	const templateId = text("template_id");
-	const [loaded, templates] = await Promise.all([
-		loadPrintProfile(),
-		!signerRole && templateId
-			? session.client
-					.apiList<{ data: { id: string; signer_role: string }[] }>("/letters/templates", "limit=100")
-					.then((res) => res.data ?? [])
-					.catch(() => [])
-			: Promise.resolve([] as { id: string; signer_role: string }[]),
-	]);
-	profile = loaded;
-	if (!signerRole) signerRole = templates.find((t) => t.id === templateId)?.signer_role ?? "";
+	legacySignerName = meta.signerName ?? "";
+	legacyAttachment = meta.attachment ?? "";
+	legacySignerRole = meta.signerRole ?? "";
+	try {
+		const [loadedProfile, loadedLetter, lhRes] = await Promise.all([
+			loadPrintProfile(),
+			session.client.api<LetterRecord>(`/letters/${encodeURIComponent(String(row.id))}`),
+			session.client
+				.api<LetterheadRecord[]>("/letters/letterheads")
+				.catch(() => [] as LetterheadRecord[]),
+		]);
+		profile = loadedProfile;
+		letter = loadedLetter;
+		letterheads = lhRes ?? [];
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat detail surat.";
+	}
 });
+
+async function downloadBinary(kind: "pdf" | "docx") {
+	if (!letter) return;
+	busy = true;
+	error = null;
+	try {
+		const blob =
+			kind === "pdf"
+				? await session.client.downloadLetterPdf(letter.id)
+				: await session.client.downloadLetterDocx(letter.id);
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `${letter.letter_number.replace(/[^a-zA-Z0-9_-]+/g, "-") || "surat"}.${kind}`;
+		a.click();
+		URL.revokeObjectURL(url);
+	} catch (e) {
+		error = e instanceof Error ? e.message : `Gagal mengunduh ${kind.toUpperCase()}.`;
+	} finally {
+		busy = false;
+	}
+}
+
+async function cloneAction(mode: "revise" | "duplicate") {
+	if (!letter) return;
+	busy = true;
+	error = null;
+	try {
+		const res = await session.client.apiWrite<LetterRecord>(
+			`/letters/${encodeURIComponent(letter.id)}/${mode}`,
+			{ method: "POST", body: JSON.stringify({}) },
+		);
+		notice = mode === "revise"
+			? `Revisi baru dibuat dengan nomor ${res.data.letter_number}.`
+			: `Surat diduplikasi dengan nomor ${res.data.letter_number}.`;
+		await goto(`${viewHref(code, "editor")}?id=${encodeURIComponent(res.data.id)}`);
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memproses surat.";
+	} finally {
+		busy = false;
+	}
+}
+
+async function copyVerifyLink() {
+	if (!verifyUrl) return;
+	try {
+		await navigator.clipboard.writeText(verifyUrl);
+		notice = "Tautan verifikasi QR disalin.";
+	} catch {
+		notice = verifyUrl;
+	}
+}
 </script>
 
 <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h2 class="text-base font-semibold text-slate-900">Cetak surat</h2>
-			<p class="text-sm text-slate-600">Memakai kop dan ukuran kertas dari Kop &amp; cetak.</p>
+			<h2 class="text-base font-semibold text-slate-900">
+				Pratinjau &amp; ekspor surat
+				<span class="ml-2 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{statusLabel}</span>
+			</h2>
+			<p class="text-sm text-slate-600">
+				Versi {letter?.version_no ?? 1} · {design.paper} · {design.orientation === "landscape" ? "Mendatar" : "Tegak"}
+				{#if letter?.cancellation_reason}
+					· Alasan pembatalan: {letter.cancellation_reason}
+				{/if}
+			</p>
 		</div>
 		<div class="flex flex-wrap gap-2">
-			{#if text("status") === "DRAFT" && !row.sign_document_id}
-				<Button icon="edit" href={`${viewHref(code, "editor")}?id=${encodeURIComponent(String(row.id))}`}>Ubah di editor</Button>
+			{#if isDraft}
+				<Button icon="edit" href={`${viewHref(code, "editor")}?id=${encodeURIComponent(String(row.id))}`}>Ubah di studio</Button>
+			{:else}
+				<Button icon="edit" onclick={() => cloneAction("revise")} disabled={busy}>Buat revisi</Button>
+			{/if}
+			<Button icon="copy" onclick={() => cloneAction("duplicate")} disabled={busy}>Duplikasi</Button>
+			<Button icon="download" onclick={() => downloadBinary("pdf")} disabled={busy}>PDF</Button>
+			<Button icon="file-text" onclick={() => downloadBinary("docx")} disabled={busy}>DOCX</Button>
+			{#if verifyUrl}
+				<Button icon="shield-check" onclick={copyVerifyLink}>Salin QR URL</Button>
 			{/if}
 			<Button variant="primary" icon="printer" onclick={() => window.print()}>Cetak</Button>
 		</div>
 	</div>
-	<PrintSheet {layout} label="Pratinjau cetak surat" maxScale={0.9}>
+
+	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
+
+	<PrintSheet
+		{layout}
+		letterhead={design.show_letterhead !== false}
+		headerText={letter?.header_text ?? ""}
+		footerText={letter?.footer_text ?? ""}
+		showPageNumbers={design.show_page_numbers}
+		label="Pratinjau cetak surat"
+		maxScale={0.92}
+	>
 		<LetterDocument
 			letter={{
-				letter_number: text("letter_number"),
-				title: text("title"),
-				recipient: text("recipient"),
-				letter_date: text("letter_date") || text("created_at").slice(0, 10),
-				body: text("body"),
-				attachment,
+				letter_number: letter?.letter_number ?? String(row.letter_number ?? ""),
+				title: letter?.title ?? String(row.title ?? ""),
+				recipient: letter?.recipient ?? (row.recipient ? String(row.recipient) : ""),
+				recipient_role: letter?.recipient_role ?? "",
+				recipient_address: letter?.recipient_address ?? "",
+				letter_date: letter?.letter_date ?? String(row.created_at ?? "").slice(0, 10),
+				body: letter?.body ?? String(row.body ?? ""),
+				attachment: letter?.attachment ?? legacyAttachment,
+				classification_code: letter?.classification_code ?? "",
 			}}
 			place={layout.place}
 			institution={session.activeContext?.workspace_name ?? ""}
-			{signerName}
-			{signerRole}
+			signerName={legacySignerName}
+			signerRole={legacySignerRole}
+			{signers}
+			signerLayout={design.signer_layout}
+			signerGapMm={design.signer_gap_mm}
+			{qrConfig}
+			{verifyUrl}
 		/>
 	</PrintSheet>
 </section>

@@ -17,8 +17,8 @@ use crate::{middleware::AuthContext, state::AppState};
 pub const SETTING_KEY: &str = "print_profile";
 
 /// Paper sizes offered in the UI (F4 is the 215 x 330 mm folio common in Indonesia,
-/// CR80 is the 85.6 x 53.98 mm ISO/IEC 7810 ID card standard).
-pub const PAPERS: &[&str] = &["A4", "F4", "LETTER", "LEGAL", "A5", "CR80"];
+/// CR80 is the 85.6 x 53.98 mm ISO/IEC 7810 ID card standard, CUSTOM uses mm fields).
+pub const PAPERS: &[&str] = &["A4", "F4", "LETTER", "LEGAL", "A5", "CR80", "CUSTOM"];
 /// Fonts offered in the UI. The web app maps each key to an installed or bundled
 /// font family; keys stay stable even if the bundled fallback changes.
 pub const FONTS: &[&str] = &[
@@ -66,15 +66,39 @@ struct LetterheadLine {
 struct Letterhead {
     enabled: bool,
     #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    header_image: Option<String>,
+    #[serde(default)]
+    header_height_mm: Option<f64>,
+    #[serde(default)]
+    header_width_mm: Option<f64>,
+    #[serde(default)]
     logo: Option<String>,
     #[serde(default)]
     logo_right: Option<String>,
+    #[serde(default)]
+    logo_size_mm: Option<f64>,
+    #[serde(default)]
+    logo_align: Option<String>,
+    #[serde(default)]
+    logo_offset_x_mm: Option<f64>,
+    #[serde(default)]
+    logo_offset_y_mm: Option<f64>,
     #[serde(default)]
     lines: Vec<LetterheadLine>,
     #[serde(default)]
     align: Option<String>,
     #[serde(default)]
+    text_color: Option<String>,
+    #[serde(default)]
+    line_height: Option<f64>,
+    #[serde(default)]
     rule: Option<String>,
+    #[serde(default)]
+    rule_thickness_mm: Option<f64>,
+    #[serde(default)]
+    rule_color: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +106,10 @@ struct Letterhead {
 struct Layout {
     #[serde(default)]
     paper: Option<String>,
+    #[serde(default)]
+    custom_width_mm: Option<f64>,
+    #[serde(default)]
+    custom_height_mm: Option<f64>,
     #[serde(default)]
     orientation: Option<String>,
     #[serde(default)]
@@ -102,6 +130,10 @@ struct Layout {
 #[serde(deny_unknown_fields)]
 struct Profile {
     paper: String,
+    #[serde(default)]
+    custom_width_mm: Option<f64>,
+    #[serde(default)]
+    custom_height_mm: Option<f64>,
     orientation: String,
     margin_mm: Margins,
     font_family: String,
@@ -135,10 +167,39 @@ fn check_margins(margins: &Margins) -> Result<(), AppError> {
     Ok(())
 }
 
+fn check_hex_color(value: &str, field: &str) -> Result<(), AppError> {
+    let clean = value.trim();
+    if clean.len() == 7
+        && clean.starts_with('#')
+        && clean[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "Warna `{field}` harus format hex #RRGGBB."
+        )))
+    }
+}
+
+fn check_custom_dims(w: Option<f64>, h: Option<f64>) -> Result<(), AppError> {
+    if let Some(val) = w
+        && !(40.0..=600.0).contains(&val)
+    {
+        return Err(invalid("Lebar kertas kustom harus 40 sampai 600 mm."));
+    }
+    if let Some(val) = h
+        && !(40.0..=600.0).contains(&val)
+    {
+        return Err(invalid("Tinggi kertas kustom harus 40 sampai 600 mm."));
+    }
+    Ok(())
+}
+
 fn check_layout(layout: &Layout) -> Result<(), AppError> {
     if let Some(paper) = &layout.paper {
         one_of(paper, PAPERS, "paper")?;
     }
+    check_custom_dims(layout.custom_width_mm, layout.custom_height_mm)?;
     if let Some(orientation) = &layout.orientation {
         one_of(orientation, &["portrait", "landscape"], "orientation")?;
     }
@@ -161,26 +222,26 @@ fn check_layout(layout: &Layout) -> Result<(), AppError> {
     Ok(())
 }
 
-/// A logo is a small raster image as a data URL. SVG is refused because it can
-/// carry script; the upload is checked for type, encoding, and size.
-fn check_logo(logo: &str) -> Result<(), AppError> {
+/// A logo or letterhead image is a small PNG, JPG, WebP, or sanitized SVG data URL.
+/// Magic bytes and SVG safety rules are checked before saving.
+fn check_logo(logo: &str, max_bytes: usize) -> Result<(), AppError> {
     let Some((head, data)) = logo.split_once(',') else {
-        return Err(invalid("Logo kop harus berupa gambar PNG, JPG, atau WebP."));
+        return Err(invalid("Gambar kop harus berupa PNG, JPG, WebP, atau SVG."));
     };
-    let allowed = [
-        "data:image/png;base64",
-        "data:image/jpeg;base64",
-        "data:image/webp;base64",
-    ];
-    if !allowed.contains(&head) {
-        return Err(invalid("Logo kop harus berupa gambar PNG, JPG, atau WebP."));
-    }
+    let mime = match head {
+        "data:image/png;base64" => "image/png",
+        "data:image/jpeg;base64" => "image/jpeg",
+        "data:image/webp;base64" => "image/webp",
+        "data:image/svg+xml;base64" => "image/svg+xml",
+        _ => {
+            return Err(invalid("Gambar kop harus berupa PNG, JPG, WebP, atau SVG."));
+        }
+    };
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
-        .map_err(|_| invalid("Berkas logo kop rusak."))?;
-    if bytes.len() > MAX_LOGO_BYTES {
-        return Err(invalid("Logo kop maksimal 256 KB."));
-    }
+        .map_err(|_| invalid("Berkas gambar kop rusak."))?;
+    edutren_shared::validate_image_bytes(mime, &bytes, max_bytes)
+        .map_err(|e| invalid(e.to_string()))?;
     Ok(())
 }
 
@@ -189,6 +250,7 @@ pub fn validate(value: &Value) -> Result<(), AppError> {
     let profile: Profile = serde_json::from_value(value.clone())
         .map_err(|_| invalid("Format pengaturan cetak tidak dikenali."))?;
     one_of(&profile.paper, PAPERS, "paper")?;
+    check_custom_dims(profile.custom_width_mm, profile.custom_height_mm)?;
     one_of(
         &profile.orientation,
         &["portrait", "landscape"],
@@ -203,6 +265,37 @@ pub fn validate(value: &Value) -> Result<(), AppError> {
         return Err(invalid("Jarak baris harus 1 sampai 2,5."));
     }
     let head = &profile.letterhead;
+    if let Some(mode) = &head.mode {
+        one_of(mode, &["manual", "image", "MANUAL", "IMAGE"], "mode")?;
+    }
+    if let Some(h) = head.header_height_mm
+        && !(10.0..=100.0).contains(&h)
+    {
+        return Err(invalid("Tinggi kop harus 10 sampai 100 mm."));
+    }
+    if let Some(w) = head.header_width_mm
+        && !(50.0..=300.0).contains(&w)
+    {
+        return Err(invalid("Lebar kop harus 50 sampai 300 mm."));
+    }
+    if let Some(sz) = head.logo_size_mm
+        && !(8.0..=60.0).contains(&sz)
+    {
+        return Err(invalid("Ukuran logo harus 8 sampai 60 mm."));
+    }
+    if let Some(la) = &head.logo_align {
+        one_of(la, &["left", "center", "right"], "logo_align")?;
+    }
+    if let Some(ox) = head.logo_offset_x_mm
+        && !(-50.0..=50.0).contains(&ox)
+    {
+        return Err(invalid("Geser horizontal logo harus -50 sampai 50 mm."));
+    }
+    if let Some(oy) = head.logo_offset_y_mm
+        && !(-30.0..=30.0).contains(&oy)
+    {
+        return Err(invalid("Geser vertikal logo harus -30 sampai 30 mm."));
+    }
     if head.lines.len() > MAX_LINES {
         return Err(invalid("Kop surat maksimal 6 baris."));
     }
@@ -216,13 +309,32 @@ pub fn validate(value: &Value) -> Result<(), AppError> {
         let _ = line.bold;
     }
     if let Some(align) = &head.align {
-        one_of(align, &["center", "left"], "align")?;
+        one_of(align, &["center", "left", "right"], "align")?;
+    }
+    if let Some(color) = &head.text_color {
+        check_hex_color(color, "text_color")?;
+    }
+    if let Some(lh) = head.line_height
+        && !(1.0..=2.2).contains(&lh)
+    {
+        return Err(invalid("Jarak baris kop harus 1 sampai 2,2."));
     }
     if let Some(rule) = &head.rule {
         one_of(rule, &["double", "single", "thick_thin", "none"], "rule")?;
     }
+    if let Some(rt) = head.rule_thickness_mm
+        && !(0.2..=4.0).contains(&rt)
+    {
+        return Err(invalid("Ketebalan garis kop harus 0,2 sampai 4 mm."));
+    }
+    if let Some(rc) = &head.rule_color {
+        check_hex_color(rc, "rule_color")?;
+    }
     for logo in [&head.logo, &head.logo_right].into_iter().flatten() {
-        check_logo(logo)?;
+        check_logo(logo, MAX_LOGO_BYTES)?;
+    }
+    if let Some(hdr_img) = &head.header_image {
+        check_logo(hdr_img, 512 * 1024)?;
     }
     if let Some(place) = &profile.place
         && place.chars().count() > 80
@@ -278,7 +390,12 @@ mod tests {
             "place": "Jombang",
             "letterhead": {
                 "enabled": true,
+                "mode": "manual",
                 "logo": "data:image/png;base64,iVBORw0KGgo=",
+                "logo_size_mm": 20,
+                "text_color": "#111827",
+                "rule_color": "#0B6B4E",
+                "rule_thickness_mm": 0.8,
                 "lines": [
                     {"text": "YAYASAN CONTOH", "size": "md", "bold": true},
                     {"text": "MA CONTOH", "size": "lg", "bold": true},
@@ -313,10 +430,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_svg_and_oversized_logo() {
+    fn accepts_safe_svg_and_rejects_unsafe_svg_or_oversized_logo() {
+        let safe_svg = base64::engine::general_purpose::STANDARD.encode(
+            br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0b6b4e"/></svg>"##,
+        );
+        let mut good = sample();
+        good["letterhead"]["logo"] = json!(format!("data:image/svg+xml;base64,{safe_svg}"));
+        assert!(validate(&good).is_ok());
+
+        let unsafe_svg = base64::engine::general_purpose::STANDARD
+            .encode(b"<svg><script>alert(1)</script></svg>");
         let mut bad = sample();
-        bad["letterhead"]["logo"] = json!("data:image/svg+xml;base64,PHN2Zz4=");
+        bad["letterhead"]["logo"] = json!(format!("data:image/svg+xml;base64,{unsafe_svg}"));
         assert!(validate(&bad).is_err());
+
         let big = base64::engine::general_purpose::STANDARD.encode(vec![0u8; MAX_LOGO_BYTES + 1]);
         let mut bad = sample();
         bad["letterhead"]["logo"] = json!(format!("data:image/png;base64,{big}"));

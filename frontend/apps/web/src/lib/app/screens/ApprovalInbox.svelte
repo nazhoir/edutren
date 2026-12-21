@@ -27,7 +27,9 @@ interface ApprovalItem {
 const { code }: { code: string; viewKey: string } = $props();
 
 let rows = $state<ApprovalItem[]>([]);
+let nextCursor = $state<string | null>(null);
 let loading = $state(true);
+let loadingMore = $state(false);
 let busyId = $state<string | null>(null);
 let tab = $state<"PENDING" | "APPROVED" | "REJECTED" | "ALL">("PENDING");
 let notes = $state<Record<string, string>>({});
@@ -43,19 +45,28 @@ const counts = $derived({
 	rejected: rows.filter((r) => r.status === "REJECTED").length,
 });
 
-async function load() {
-	loading = true;
-	error = null;
+async function load(more = false) {
+	if (more) {
+		if (!nextCursor || loadingMore) return;
+		loadingMore = true;
+	} else {
+		loading = true;
+		error = null;
+	}
 	try {
-		const res = await session.client.apiList<{ data?: ApprovalItem[] }>(
-			"/approvals",
-			"limit=100",
-		);
-		rows = Array.isArray(res?.data) ? res.data : [];
+		const query = `limit=100${more && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ""}`;
+		const res = await session.client.apiList<{
+			data?: ApprovalItem[];
+			meta?: { next_cursor?: string | null };
+		}>("/approvals", query);
+		const items = Array.isArray(res?.data) ? res.data : [];
+		rows = more ? [...rows, ...items] : items;
+		nextCursor = res?.meta?.next_cursor ?? null;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat antrean persetujuan.";
 	} finally {
 		loading = false;
+		loadingMore = false;
 	}
 }
 
@@ -173,8 +184,12 @@ onMount(() => void load());
 				</li>
 			{/each}
 		</ul>
-		{#if rows.length === 100}
-			<p class="text-xs text-slate-500">Menampilkan 100 permintaan terbaru.</p>
+		{#if nextCursor}
+			<div class="flex justify-center">
+				<Button size="sm" variant="secondary" loading={loadingMore} onclick={() => void load(true)}>
+					Muat lebih banyak
+				</Button>
+			</div>
 		{/if}
 	{/if}
 </div>

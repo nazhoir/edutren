@@ -27,9 +27,11 @@ interface InvoiceItem {
 const { code }: { code: string; viewKey: string } = $props();
 
 let rows = $state<InvoiceItem[]>([]);
+let nextCursor = $state<string | null>(null);
 let query = $state("");
 let filterStatus = $state("ALL");
 let loading = $state(true);
+let loadingMore = $state(false);
 let error = $state<string | null>(null);
 
 const filtered = $derived.by(() => {
@@ -48,19 +50,28 @@ const totalDue = $derived(
 const totalPaid = $derived(rows.reduce((sum, r) => sum + (r.paid_minor ?? 0), 0));
 const overdueCount = $derived(rows.filter((r) => r.status === "OVERDUE").length);
 
-async function load() {
-	loading = true;
-	error = null;
+async function load(more = false) {
+	if (more) {
+		if (!nextCursor || loadingMore) return;
+		loadingMore = true;
+	} else {
+		loading = true;
+		error = null;
+	}
 	try {
-		const res = await session.client.apiList<{ data?: InvoiceItem[] }>(
-			"/invoicing",
-			"limit=100",
-		);
-		rows = Array.isArray(res?.data) ? res.data : [];
+		const qs = `limit=100${more && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ""}`;
+		const res = await session.client.apiList<{
+			data?: InvoiceItem[];
+			meta?: { next_cursor?: string | null };
+		}>("/invoicing", qs);
+		const items = Array.isArray(res?.data) ? res.data : [];
+		rows = more ? [...rows, ...items] : items;
+		nextCursor = res?.meta?.next_cursor ?? null;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat data tagihan.";
 	} finally {
 		loading = false;
+		loadingMore = false;
 	}
 }
 
@@ -137,8 +148,12 @@ onMount(() => void load());
 				</tbody>
 			</table>
 		</div>
-		{#if rows.length === 100}
-			<p class="text-xs text-slate-500">Menampilkan 100 tagihan pertama. Buka kelola tagihan untuk melihat semua data.</p>
+		{#if nextCursor}
+			<div class="flex justify-center">
+				<Button size="sm" variant="secondary" loading={loadingMore} onclick={() => void load(true)}>
+					Muat lebih banyak
+				</Button>
+			</div>
 		{/if}
 	{/if}
 </div>

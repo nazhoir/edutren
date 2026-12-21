@@ -59,6 +59,7 @@ pub enum FilePurpose {
     EmployeeDocument,
     ExpenseReceipt,
     ApplicantAttachment,
+    BuilderAsset,
 }
 
 impl FilePurpose {
@@ -68,6 +69,7 @@ impl FilePurpose {
             "EMPLOYEE_DOCUMENT" => Some(Self::EmployeeDocument),
             "EXPENSE_RECEIPT" => Some(Self::ExpenseReceipt),
             "APPLICANT_ATTACHMENT" => Some(Self::ApplicantAttachment),
+            "BUILDER_ASSET" => Some(Self::BuilderAsset),
             _ => None,
         }
     }
@@ -78,6 +80,7 @@ impl FilePurpose {
             Self::EmployeeDocument => "EMPLOYEE_DOCUMENT",
             Self::ExpenseReceipt => "EXPENSE_RECEIPT",
             Self::ApplicantAttachment => "APPLICANT_ATTACHMENT",
+            Self::BuilderAsset => "BUILDER_ASSET",
         }
     }
 
@@ -92,6 +95,11 @@ impl FilePurpose {
             Self::EmployeeDocument | Self::ApplicantAttachment => {
                 &[Permission::Manage, Permission::HrWrite]
             }
+            Self::BuilderAsset => &[
+                Permission::Manage,
+                Permission::HrWrite,
+                Permission::LetterProcess,
+            ],
             // Employees upload their own claim receipts through self-service.
             Self::ExpenseReceipt => &[
                 Permission::Manage,
@@ -115,6 +123,12 @@ impl FilePurpose {
                 &[Permission::Manage, Permission::HrRead, Permission::HrWrite]
             }
             Self::ApplicantAttachment => &[Permission::Manage, Permission::HrWrite],
+            Self::BuilderAsset => &[
+                Permission::Manage,
+                Permission::HrRead,
+                Permission::HrWrite,
+                Permission::LetterProcess,
+            ],
             Self::ExpenseReceipt => &[
                 Permission::Manage,
                 Permission::FinanceRead,
@@ -538,6 +552,39 @@ pub async fn issue_link_for(
     })
 }
 
+/// Reads raw bytes, MIME type, and file name for a private file by id (caller must have
+/// already authorized access via token, permission, or public verification token).
+pub async fn read_private_file_bytes(
+    state: &AppState,
+    file_id: Uuid,
+) -> Result<(Vec<u8>, String, String), AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let row: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT storage_key, file_name, mime_type, storage_backend, external_key
+         FROM core_private_files WHERE id = $1",
+    )
+    .bind(file_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let (storage_key, file_name, mime, storage_backend, external_key) =
+        row.ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
+    let bytes = if storage_backend == "local" {
+        tokio::fs::read(storage_path(state, &storage_key))
+            .await
+            .map_err(|_| AppError::not_found("FILE_NOT_FOUND", "Isi berkas tidak ditemukan."))?
+    } else {
+        let key = external_key.as_deref().ok_or_else(|| {
+            AppError::not_found(
+                "FILE_NOT_FOUND",
+                "Kunci penyimpanan eksternal tidak ditemukan.",
+            )
+        })?;
+        crate::storage_bridge::get_object(state, &storage_backend, key).await?
+    };
+    Ok((bytes, mime, file_name))
+}
+
 async fn download(
     State(state): State<AppState>,
     Path(token): Path<String>,
@@ -563,31 +610,7 @@ async fn download(
             ));
         }
     };
-    // The token already proves the requester's permission; metadata is read across tenants.
-    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
-    let row: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT storage_key, file_name, mime_type, storage_backend, external_key
-         FROM core_private_files WHERE id = $1",
-    )
-    .bind(file_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    let (storage_key, file_name, mime, storage_backend, external_key) =
-        row.ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
-    let bytes = if storage_backend == "local" {
-        tokio::fs::read(storage_path(&state, &storage_key))
-            .await
-            .map_err(|_| AppError::not_found("FILE_NOT_FOUND", "Isi berkas tidak ditemukan."))?
-    } else {
-        let key = external_key.as_deref().ok_or_else(|| {
-            AppError::not_found(
-                "FILE_NOT_FOUND",
-                "Kunci penyimpanan eksternal tidak ditemukan.",
-            )
-        })?;
-        crate::storage_bridge::get_object(&state, &storage_backend, key).await?
-    };
+    let (bytes, mime, file_name) = read_private_file_bytes(&state, file_id).await?;
     let disposition = format!(
         "attachment; filename=\"{}\"",
         file_name.replace(|c: char| !c.is_ascii() || c == '"', "_")

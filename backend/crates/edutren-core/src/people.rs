@@ -373,6 +373,205 @@ where
     .await?)
 }
 
+/// Card candidate row for ID card bulk generation (no NIK, address, birth date, or contact).
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct CardCandidate {
+    pub person_id: Uuid,
+    pub full_name: String,
+    pub role: String,
+    pub number: Option<String>,
+    pub unit: Option<String>,
+    pub status: String,
+    pub joined_at: chrono::DateTime<chrono::Utc>,
+    pub photo_file_key: Option<String>,
+}
+
+/// Filter parameters for listing ID card candidates.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CardCandidateFilter<'a> {
+    pub role: Option<&'a str>,
+    pub unit: Option<&'a str>,
+    pub query: Option<&'a str>,
+    pub include_inactive: bool,
+    pub limit: i64,
+}
+
+/// Lists students and/or employees in the active workspace as candidates for ID card
+/// issuance. Intentionally excludes NIK, KK, birth_date, phone, email, and address.
+pub async fn list_card_candidates<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    filter: CardCandidateFilter<'_>,
+) -> Result<Vec<CardCandidate>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let role = filter
+        .role
+        .map(|r| r.trim().to_ascii_uppercase())
+        .filter(|r| matches!(r.as_str(), "STUDENT" | "EMPLOYEE"));
+    let unit = filter
+        .unit
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(|u| format!("%{}%", u.to_ascii_lowercase()));
+    let q = filter
+        .query
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("%{}%", s.to_ascii_lowercase()));
+    let clamped = filter.limit.clamp(1, 500);
+    let include_inactive = filter.include_inactive;
+
+    Ok(sqlx::query_as(
+        r#"
+        WITH combined AS (
+            SELECT COALESCE(s.person_id, s.id) AS person_id,
+                   s.full_name,
+                   'STUDENT'::text AS role,
+                   COALESCE(s.nis, s.nisn) AS number,
+                   s.grade AS unit,
+                   s.status,
+                   s.created_at AS joined_at
+            FROM m_students.mod_students s
+            WHERE s.scope_type = $1 AND s.scope_id = $2
+              AND ($3::text IS NULL OR $3 = 'STUDENT')
+              AND ($6::boolean OR UPPER(s.status) = 'ACTIVE')
+            UNION ALL
+            SELECT COALESCE(e.person_id, e.id) AS person_id,
+                   e.full_name,
+                   'EMPLOYEE'::text AS role,
+                   COALESCE(e.nip, e.member_number) AS number,
+                   e.position AS unit,
+                   e.status,
+                   e.created_at AS joined_at
+            FROM m_employees.mod_employees e
+            WHERE e.scope_type = $1 AND e.scope_id = $2
+              AND ($3::text IS NULL OR $3 = 'EMPLOYEE')
+              AND ($6::boolean OR UPPER(e.status) = 'ACTIVE')
+        )
+        SELECT c.person_id, c.full_name, c.role, c.number, c.unit, c.status, c.joined_at,
+               pd.file_key AS photo_file_key
+        FROM combined c
+        LEFT JOIN LATERAL (
+            SELECT d.file_key
+            FROM core_person_documents d
+            WHERE d.scope_type = $1 AND d.scope_id = $2
+              AND d.person_id = c.person_id AND d.kind = 'PHOTO'
+            ORDER BY d.updated_at DESC LIMIT 1
+        ) pd ON TRUE
+        WHERE ($4::text IS NULL OR LOWER(COALESCE(c.unit, '')) LIKE $4)
+          AND ($5::text IS NULL
+               OR LOWER(c.full_name) LIKE $5
+               OR LOWER(COALESCE(c.number, '')) LIKE $5
+               OR LOWER(COALESCE(c.unit, '')) LIKE $5)
+        ORDER BY c.role, c.unit NULLS LAST, c.full_name
+        LIMIT $7
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(role)
+    .bind(unit)
+    .bind(q)
+    .bind(include_inactive)
+    .bind(clamped)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Optional photo & join-date enrichment for ID card print/preview payloads.
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct CardHolderExtra {
+    pub person_id: Uuid,
+    pub joined_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub photo_file_key: Option<String>,
+}
+
+pub async fn card_holder_extras<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_ids: &[Uuid],
+) -> Result<Vec<CardHolderExtra>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        r#"
+        SELECT p.person_id,
+               COALESCE(s.created_at, e.created_at) AS joined_at,
+               pd.file_key AS photo_file_key
+        FROM unnest($3::uuid[]) AS p(person_id)
+        LEFT JOIN LATERAL (
+            SELECT st.created_at FROM m_students.mod_students st
+            WHERE (st.person_id = p.person_id OR st.id = p.person_id)
+              AND st.scope_type = $1 AND st.scope_id = $2
+            ORDER BY st.created_at DESC LIMIT 1
+        ) s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT em.created_at FROM m_employees.mod_employees em
+            WHERE (em.person_id = p.person_id OR em.id = p.person_id)
+              AND em.scope_type = $1 AND em.scope_id = $2
+            ORDER BY em.created_at DESC LIMIT 1
+        ) e ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT d.file_key FROM core_person_documents d
+            WHERE d.scope_type = $1 AND d.scope_id = $2
+              AND d.person_id = p.person_id AND d.kind = 'PHOTO'
+            ORDER BY d.updated_at DESC LIMIT 1
+        ) pd ON TRUE
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Resolves holder `number` values (NIS, NISN, NIP, or member_number) to `(number, person_id, full_name)`
+/// inside the active workspace (used by ID Card RFID UID CSV import without cross-module SQL).
+pub async fn find_persons_by_numbers<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    numbers: &[String],
+) -> Result<Vec<(String, Uuid, String)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        r#"
+        SELECT n.num AS matched_number,
+               COALESCE(s.person_id, s.id, e.person_id, e.id) AS person_id,
+               COALESCE(s.full_name, e.full_name) AS full_name
+        FROM unnest($3::text[]) AS n(num)
+        LEFT JOIN LATERAL (
+            SELECT st.id, st.person_id, st.full_name
+            FROM m_students.mod_students st
+            WHERE st.scope_type = $1 AND st.scope_id = $2
+              AND (st.nis = n.num OR st.nisn = n.num)
+            ORDER BY st.created_at DESC LIMIT 1
+        ) s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT em.id, em.person_id, em.full_name
+            FROM m_employees.mod_employees em
+            WHERE em.scope_type = $1 AND em.scope_id = $2
+              AND (em.nip = n.num OR em.member_number = n.num)
+            ORDER BY em.created_at DESC LIMIT 1
+        ) e ON TRUE
+        WHERE COALESCE(s.id, e.id) IS NOT NULL
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(numbers)
+    .fetch_all(executor)
+    .await?)
+}
+
 /// Names of extracurricular activities (student affairs) for report cards.
 pub async fn extracurricular_names<'e, E>(
     executor: E,

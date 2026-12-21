@@ -76,6 +76,28 @@ export interface VerifyResult {
 	revoked_at: string | null;
 	uploaded_sha256?: string;
 	file_matches_seal?: boolean;
+	letter_number?: string | null;
+	category?: string | null;
+	letter_date?: string | null;
+	subject?: string | null;
+	signer_names?: string[] | null;
+	issuer_name?: string | null;
+}
+
+export interface CardVerifyResult {
+	holder_name: string;
+	role: string;
+	number: string | null;
+	unit: string | null;
+	status: "ACTIVE" | "EXPIRED" | "REVOKED" | string;
+	verdict: "AKTIF" | "KEDALUWARSA" | "DICABUT" | "TIDAK_AKTIF" | string;
+	valid_until: string | null;
+	issued_at: string;
+	card_version: number;
+	card_uid_masked: string | null;
+	issuer_name: string | null;
+	show_photo_on_verify: boolean;
+	photo_url: string | null;
 }
 
 export interface RepositoryItem {

@@ -13,6 +13,11 @@ const {
 	letterhead = true,
 	label = "Pratinjau cetak",
 	maxScale = 1,
+	zoom = 1,
+	headerText = "",
+	footerText = "",
+	showPageNumbers = false,
+	pageNumberLabel = "Halaman 1",
 }: {
 	layout: ResolvedLayout;
 	children: Snippet;
@@ -20,15 +25,21 @@ const {
 	letterhead?: boolean;
 	label?: string;
 	maxScale?: number;
+	zoom?: number;
+	headerText?: string;
+	footerText?: string;
+	showPageNumbers?: boolean;
+	pageNumberLabel?: string;
 } = $props();
 
 const MM = 96 / 25.4;
 let available = $state(0);
 let paperHeight = $state(0);
 const paperWidth = $derived(layout.widthMm * MM);
-const scale = $derived(
+const baseScale = $derived(
 	available > 0 ? Math.min(maxScale, (available - 2) / paperWidth) : 1,
 );
+const scale = $derived(Math.max(0.25, Math.min(2, baseScale * zoom)));
 const styleTag = $derived(
 	`<style>${pageRule(layout)} @media print { html, body { background: #fff !important; } }</style>`,
 );
@@ -60,10 +71,21 @@ function portal(node: HTMLElement) {
 			? `${layout.margin.top}mm ${layout.margin.right}mm ${layout.margin.bottom}mm ${layout.margin.left}mm`
 			: undefined}
 	>
+		{#if headerText}
+			<div class="sheet-running-header">{headerText}</div>
+		{/if}
 		{#if letterhead && layout.letterhead}
 			<Letterhead letterhead={layout.letterhead} />
 		{/if}
-		{@render children()}
+		<div class="sheet-body">
+			{@render children()}
+		</div>
+		{#if footerText || showPageNumbers}
+			<div class="sheet-running-footer">
+				<span>{footerText}</span>
+				{#if showPageNumbers}<span>{pageNumberLabel}</span>{/if}
+			</div>
+		{/if}
 	</div>
 {/snippet}
 
@@ -92,11 +114,46 @@ function portal(node: HTMLElement) {
 
 <style>
 	.sheet {
+		display: flex;
+		flex-direction: column;
 		box-sizing: border-box;
 		background: #fff;
 		color: #000;
 		color-scheme: light;
 		overflow-wrap: anywhere;
+	}
+	.sheet-body {
+		flex: 1;
+	}
+	.sheet-running-header {
+		font-size: 0.72em;
+		color: #4b5563;
+		text-align: center;
+		margin-bottom: 3mm;
+		padding-bottom: 1mm;
+		border-bottom: 0.15mm solid #d1d5db;
+	}
+	.sheet-running-footer {
+		display: flex;
+		justify-content: space-between;
+		gap: 4mm;
+		font-size: 0.72em;
+		color: #4b5563;
+		margin-top: 6mm;
+		padding-top: 1.5mm;
+		border-top: 0.15mm solid #d1d5db;
+	}
+	.sheet :global(.page-break) {
+		break-before: page;
+		border-top: 1px dashed #94a3b8;
+		margin: 4mm 0;
+	}
+	@media print {
+		.sheet :global(.page-break) {
+			border: 0;
+			margin: 0;
+			height: 0;
+		}
 	}
 	.sheet :global(p) {
 		margin: 0 0 0.6em;

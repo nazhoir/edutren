@@ -36,11 +36,11 @@ pencabutan, arsip surat masuk/keluar, permohonan izin (target).
 | F-01 | Surat bernomor | Judul + isi; nomor unik per ruang kerja dari mesin nomor urut. | Ada | FR-GOV-03 |
 | F-02 | Tanda tangan elektronik | Membuat dokumen bersegel di `sign` dan menautkan `sign_document_id`; sekali saja. | Ada | FR-GOV-02 |
 | F-03 | Terbit dari modul lain | `issue_letter` dipakai `employees` untuk SK. | Ada | BR-HR-02 |
-| F-04 | Templat surat | Jenis surat, kop, variabel (`{{nama}}`, `{{nip}}`), pola nomor per jenis. | Belum | — |
-| F-05 | Persetujuan sebelum tanda tangan | Kategori approval per jenis surat. | Belum (`letters` belum menerbitkan event approval) | catatan WP-2.1 |
-| F-06 | Surat masuk/keluar | Register surat masuk (pengirim, perihal, disposisi). | Belum | — |
+| F-04 | Templat surat | Jenis surat, kop, variabel (`{nama_penerima}`, `{nomor_surat}`, dll.), pola nomor per jenis, favorit/default. | Ada | — |
+| F-05 | Persetujuan sebelum tanda tangan | Kategori approval per jenis surat. | Ada (`ApprovalPort` mengirim permintaan `LETTER_APPROVAL` saat status beralih ke `PENDING` dan menyimpan `approval_request_id`) | catatan WP-2.1 |
+| F-06 | Surat masuk/keluar | Register surat masuk (pengirim, perihal, disposisi). | Ada (API & DB; UI register lanjutan) | — |
 | F-07 | Perizinan | Permohonan izin (keluar asrama, kegiatan) → persetujuan → surat izin. | Belum (izin asrama ada di `boarding`) | — |
-| F-08 | Detail & cetak | Pratinjau surat, unduh PDF bersegel. | Sebagian (PDF lewat `sign`) | — |
+| F-08 | Detail & cetak | Pratinjau surat berkop, ekspor PDF multi-halaman & DOCX, unduh PDF bersegel. | Ada | — |
 
 ## 4. Entitas dan Relasi
 
@@ -56,6 +56,17 @@ erDiagram
     mod_letters |o--o| mod_sign_documents : sign_document_id
     mod_letters ||--o| mod_employees : SK
 ```
+
+### 4.4 Builder Surat: Kop, Aset, Profil Penandatangan, dan Revisi (migrasi 20261221000118)
+
+| Entitas | Tabel | Siklus/opsi | Rujukan |
+|---|---|---|---|
+| Kop surat | `ltr_letterheads` | `mode`: `MANUAL`, `IMAGE`; `config_json`; `is_default` | `core_users` |
+| Aset surat | `ltr_assets` | `kind`: `LETTERHEAD`, `LOGO`, `SIGNATURE`, `STAMP`, `QR_LOGO`, `BODY_IMAGE`; PNG/JPG/WebP/SVG aman | `core_users` |
+| Profil penandatangan | `ltr_signer_profiles` | `opening_phrase`, `role_title`, `full_name`, `identity_label`, `identity_number`, `rank_title`, aset TTD & stempel | `ltr_assets`, `core_users` |
+| Riwayat versi surat | `ltr_letter_revisions` | Snapshot `version_no` unik per surat; pulihkan hanya untuk status `DRAFT` | `mod_letters`, `core_users` |
+
+Perluasan `mod_letters`: `DRAFT`, `PENDING`, `FINAL`, `APPROVED`, `SIGNED`, `PUBLISHED`, `REVOKED`, `CANCELLED`, plus `verification_token` (token verifikasi publik tak tertebak), `number_manual`, `design_json`, `signers_json`, `qr_config_json`, `header_text`, `footer_text`, `revised_from_id`, dan `cancellation_reason`. Perluasan `ltr_templates`: kategori bertambah `PERMOHONAN` & `BERITA_ACARA` serta metadata favorit/default/akses/desain lengkap.
 
 ### 4.3 Register & templat surat (migrasi 20261210000034)
 
@@ -74,9 +85,9 @@ lewat `GET /portal/letters/requests` (identitas dari token).
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/letters` | list | `HrRead` | Sebagian |
-| H-02 | `/modules/letters/{id}` | detail (pratinjau, status tanda tangan, tautan verifikasi) | `HrRead` | Belum |
-| H-03 | `/modules/letters/editor` | editor surat: pilih templat, format teks, kolom gabung, pratinjau berkop (Kop & cetak), simpan draf/templat, cetak | `LetterProcess` atau `HrWrite` | Ada |
-| H-04 | `/modules/letters/templates` | list + editor | `Manage` | Belum |
+| H-02 | `/modules/letters/{id}` | detail (pratinjau berkop, ekspor PDF/DOCX, status tanda tangan, tautan verifikasi, revisi/duplikasi) | `HrRead` | Ada |
+| H-03 | `/modules/letters/editor` | studio surat 3-panel: kop, templat, format teks, variabel, multi-penandatangan, stempel, QR, riwayat, ekspor PDF/DOCX | `LetterProcess` atau `HrWrite` | Ada |
+| H-04 | `/modules/letters/templates` | manajemen templat terpadu di Studio Surat (simpan, favorit, default, duplikasi, hapus) | `LetterProcess` atau `HrWrite` | Ada |
 
 **H-01:** cari nomor/judul; filter jenis, status (draf/ditandatangani/dicabut), tanggal; kolom Nomor,
 Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tangani** (draf), **Unduh PDF**,
@@ -87,7 +98,7 @@ Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tan
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Buat surat | `POST /letters` | Templat/jenis (target), Judul (`title`; ya), Isi (`body`, editor teks kaya; ya) | `LETTER_INCOMPLETE` | Ada |
-| FM-02 Templat (target) | `POST /letters/templates` | Jenis, nama, kop, isi dengan variabel, pola nomor | variabel dikenal | Belum |
+| FM-02 Templat | `POST /letters/templates` | Kategori (12 nilai), nama, deskripsi, kop, isi dengan variabel, penandatangan, QR, akses peran, favorit/default | `INVALID_CATEGORY`, `CONFIG_TOO_LARGE` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -114,13 +125,43 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | list dispositions | `HrRead` atau `LetterProcess` | `GET /letters/dispositions` | — | Ada (API) |
 | create disposition | `Approve` atau `LetterProcess` | `POST /letters/dispositions` | — | Ada (API) |
 
+### 7.2 Endpoint Studio Builder Surat, Ekspor, dan Riwayat
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| Unduh PDF surat (multi-halaman, kop, penandatangan, QR) | `HrRead` atau `LetterProcess` | `GET /letters/{id}/pdf` | `LETTER_NOT_FOUND` | Ada |
+| Unduh DOCX surat (OOXML) | `HrRead` atau `LetterProcess` | `GET /letters/{id}/docx` | `LETTER_NOT_FOUND` | Ada |
+| Daftar riwayat versi | `HrRead` atau `LetterProcess` | `GET /letters/{id}/revisions` | — | Ada |
+| Pulihkan versi draf | `HrWrite` atau `LetterProcess` | `POST /letters/{id}/revisions/{rev_id}/restore` | `LETTER_NOT_EDITABLE`, `REVISION_NOT_FOUND` | Ada |
+| Transisi status siklus hidup | `Approve` (`APPROVED`/`PUBLISHED`/`REVOKED`) atau `LetterProcess`/`HrWrite` | `POST /letters/{id}/status` | `INVALID_TRANSITION`, `REASON_REQUIRED` | Ada |
+| Buat revisi surat terkunci | `HrWrite` atau `LetterProcess` | `POST /letters/{id}/revise` | `LETTER_NUMBER_EXISTS` | Ada |
+| Duplikasi surat | `HrWrite` atau `LetterProcess` | `POST /letters/{id}/duplicate` | `LETTER_NUMBER_EXISTS` | Ada |
+| Hapus draf belum ditandatangani | `HrWrite` atau `LetterProcess` | `DELETE /letters/{id}` | `LETTER_NOT_DELETABLE` | Ada |
+| Daftar kop surat | `HrRead` atau `LetterProcess` | `GET /letters/letterheads` | — | Ada |
+| Buat kop surat | `HrWrite` atau `LetterProcess` | `POST /letters/letterheads` | `LETTERHEAD_EXISTS`, `ASSET_UNSAFE_SVG` | Ada |
+| Ubah kop surat | `HrWrite` atau `LetterProcess` | `PATCH /letters/letterheads/{id}` | `LETTERHEAD_NOT_FOUND` | Ada |
+| Hapus kop surat | `HrWrite` atau `LetterProcess` | `DELETE /letters/letterheads/{id}` | `LETTERHEAD_NOT_FOUND` | Ada |
+| Daftar profil penandatangan | `HrRead` atau `LetterProcess` | `GET /letters/signer-profiles` | — | Ada |
+| Buat profil penandatangan | `HrWrite` atau `LetterProcess` | `POST /letters/signer-profiles` | `SIGNER_EXISTS` | Ada |
+| Ubah profil penandatangan | `HrWrite` atau `LetterProcess` | `PATCH /letters/signer-profiles/{id}` | `SIGNER_NOT_FOUND` | Ada |
+| Hapus profil penandatangan | `HrWrite` atau `LetterProcess` | `DELETE /letters/signer-profiles/{id}` | `SIGNER_NOT_FOUND` | Ada |
+| Daftar aset surat | `HrRead` atau `LetterProcess` | `GET /letters/assets` | — | Ada |
+| Unggah aset surat (PNG/JPG/WebP/SVG aman) | `HrWrite` atau `LetterProcess` | `POST /letters/assets` | `ASSET_INVALID_MIME`, `ASSET_UNSAFE_SVG`, `ASSET_TOO_LARGE` | Ada |
+| Ambil satu aset surat | `HrRead` atau `LetterProcess` | `GET /letters/assets/{id}` | `ASSET_NOT_FOUND` | Ada |
+| Hapus aset surat | `HrWrite` atau `LetterProcess` | `DELETE /letters/assets/{id}` | `ASSET_NOT_FOUND` | Ada |
+| Ubah templat surat | `HrWrite` atau `LetterProcess` | `PATCH /letters/templates/{id}` | `LETTER_TEMPLATE_NOT_FOUND` | Ada |
+| Hapus templat surat | `HrWrite` atau `LetterProcess` | `DELETE /letters/templates/{id}` | `LETTER_TEMPLATE_NOT_FOUND` | Ada |
+| Duplikasi templat surat | `HrWrite` atau `LetterProcess` | `POST /letters/templates/{id}/duplicate` | `TEMPLATE_EXISTS` | Ada |
+| Buat surat massal (Mail Merge) | `HrWrite` atau `LetterProcess` | `POST /letters/bulk-generate` | `BULK_RECIPIENTS_INVALID` | Ada |
+| Ekspor register surat keluar (CSV aman) | `HrRead` atau `LetterProcess` | `GET /letters/export` | — | Ada |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
 |---|---|---|---|
-| B-01 | Surat massal (mail merge) | Satu templat × daftar orang → banyak surat bernomor berurutan. | Belum |
+| B-01 | Surat massal (mail merge) | Satu templat × daftar orang → banyak surat bernomor berurutan. | Ada (`POST /letters/bulk-generate`) |
 | B-02 | Tanda tangan massal | Surat draf terpilih; satu dokumen `sign` per surat. | Belum |
-| B-03 | Ekspor register | Register surat keluar per periode. | Belum |
+| B-03 | Ekspor register | Register surat keluar per periode (CSV aman formula injection). | Ada (`GET /letters/export`) |
 
 ## 9. Matriks CRUD
 
@@ -155,10 +196,10 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Templat, variabel, pola nomor per jenis belum ada. | Setiap surat diketik manual. | P1 | — |
-| G-02 | Persetujuan sebelum tanda tangan belum ada. | Penanda tangan langsung tanpa review. | P2 | catatan WP-2.1 |
-| G-03 | Perizinan & surat masuk belum ada. | — | P2 | — |
-| G-04 | Detail/pratinjau belum ada; surat terbaca semua pengguna login. | — | P2 | T-110, §10 standar |
+| G-01 | ~~Templat, variabel, pola nomor per jenis belum ada.~~ Sudah tersedia (`ltr_templates`, `ltr_letterheads`, substitusi variabel, pola nomor per jenis, dan Studio Surat). | Selesai | P1 | — |
+| G-02 | ~~Persetujuan sebelum tanda tangan belum mengirim event otomatis ke `approvals`.~~ Sudah terhubung lewat `ApprovalPort` (`LETTER_APPROVAL`). | Selesai | P2 | catatan WP-2.1 |
+| G-03 | ~~Perizinan & surat masuk belum ada.~~ Sudah tersedia (`ltr_requests`, `ltr_incoming`, `ltr_dispositions`). | Selesai | P2 | — |
+| G-04 | Daftar/detail surat memakai guard `LetterProcess`/`HrRead`/`SelfService`; editor rich-text Tiptap belum terpasang. | Pengeditan isi masih berbasis HTML/toolbar ringan. | P2 | T-110, §10 standar |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -180,18 +221,43 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Prasyarat (informasi, tidak ditegakkan) | `sign` |
 | Peran terkait | — |
 | UI web generik `/modules/letters` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte` |
-| Jumlah endpoint / tabel | 14 / 5 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte`, `frontend/apps/web/src/routes/print-settings/+page.svelte` |
+| Jumlah endpoint / tabel | 39 / 9 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/letters` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `LetterRow` | — | — |
-| POST | `/letters` | `create` | staff | HrWrite atau LetterProcess | CreateRequest | `LetterRow` | gateway | — |
+| POST | `/letters` | `create` | staff | HrWrite atau LetterProcess | CreateRequest | `LetterRow` | domain + gateway | — |
 | GET | `/letters/{id}` | `get_letter` | staff | HrRead + LetterProcess | path:Uuid | `LetterRow` | — | — |
 | PATCH | `/letters/{id}` | `update_letter` | staff | HrWrite atau LetterProcess | UpdateRequest | `LetterRow` | gateway | — |
-| POST | `/letters/{id}/sign` | `sign_letter` | staff | Approve | path:Uuid | `Value` | gateway | — |
+| POST | `/letters/{id}/sign` | `sign_letter` | staff | Approve | path:Uuid | `Value` | domain + gateway | — |
+| POST | `/letters/bulk-generate` | `bulk_generate` | staff | HrWrite atau LetterProcess | BulkGenerateRequest | daftar `LetterRow` | domain + gateway | — |
+| GET | `/letters/export` | `export_register_csv` | staff | HrRead + LetterProcess | — | Response | — | — |
+| GET | `/letters/{id}/pdf` | `download_pdf` | staff | HrRead + LetterProcess | path:Uuid | Response | — | — |
+| GET | `/letters/{id}/docx` | `download_docx` | staff | HrRead + LetterProcess | path:Uuid | Response | — | — |
+| GET | `/letters/{id}/revisions` | `list_revisions` | staff | HrRead + LetterProcess | path:Uuid | daftar `RevisionRow` | — | — |
+| POST | `/letters/{id}/revisions/{rev_id}/restore` | `restore_revision` | staff | HrWrite atau LetterProcess | — | `LetterRow` | domain + gateway | — |
+| POST | `/letters/{id}/status` | `transition_status` | staff | Approve atau HrWrite atau LetterProcess atau SelfService | StatusTransitionRequest | `LetterRow` | domain + gateway | — |
+| POST | `/letters/{id}/revise` | `revise_letter` | staff | HrWrite atau LetterProcess | ReviseRequest | `LetterRow` | domain + gateway | — |
+| POST | `/letters/{id}/duplicate` | `duplicate_letter` | staff | HrWrite atau LetterProcess | path:Uuid | `LetterRow` | domain + gateway | — |
+| DELETE | `/letters/{id}` | `delete_draft` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
+| GET | `/letters/letterheads` | `list_letterheads` | staff | HrRead atau LetterProcess | — | daftar `LetterheadRow` | — | — |
+| POST | `/letters/letterheads` | `create_letterhead` | staff | HrWrite atau LetterProcess | LetterheadRequest | `LetterheadRow` | domain + gateway | — |
+| PATCH | `/letters/letterheads/{id}` | `update_letterhead` | staff | HrWrite atau LetterProcess | LetterheadUpdateRequest | `LetterheadRow` | domain + gateway | — |
+| DELETE | `/letters/letterheads/{id}` | `delete_letterhead` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
+| GET | `/letters/signer-profiles` | `list_signer_profiles` | staff | HrRead atau LetterProcess | — | daftar `SignerProfileRow` | — | — |
+| POST | `/letters/signer-profiles` | `create_signer_profile` | staff | HrWrite atau LetterProcess | SignerProfileRequest | `SignerProfileRow` | domain + gateway | — |
+| PATCH | `/letters/signer-profiles/{id}` | `update_signer_profile` | staff | HrWrite atau LetterProcess | SignerProfileRequest | `SignerProfileRow` | domain + gateway | — |
+| DELETE | `/letters/signer-profiles/{id}` | `delete_signer_profile` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
+| GET | `/letters/assets` | `list_assets` | staff | HrRead atau LetterProcess | AssetListQuery | daftar `AssetMetaRow` | — | — |
+| POST | `/letters/assets` | `upload_asset` | staff | HrWrite atau LetterProcess | UploadAssetRequest | `AssetMetaRow` | domain + gateway | — |
+| GET | `/letters/assets/{id}` | `get_asset` | staff | HrRead atau LetterProcess | path:Uuid | `AssetMetaRow` | — | — |
+| DELETE | `/letters/assets/{id}` | `delete_asset` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
+| PATCH | `/letters/templates/{id}` | `update_template` | staff | HrWrite atau LetterProcess | TemplateUpdateRequest | `Value` | domain + gateway | — |
+| DELETE | `/letters/templates/{id}` | `delete_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
+| POST | `/letters/templates/{id}/duplicate` | `duplicate_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/letters/templates` | `list_templates` | staff | HrRead atau LetterProcess atau SelfService | — | daftar `TemplateRow` | — | — |
 | POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | gateway | — |
 | GET | `/letters/requests` | `list_requests` | staff | HrRead atau LetterProcess atau SelfService | KeysetQuery | halaman `RequestRow` | — | — |
@@ -219,9 +285,20 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `body` | `String` | ya | — |
 | `kind` | `Option<String>` | tidak | Letter kind (e.g. `UNDANGAN`, `SK`); selects the `(LETTER, kind)` numbering format (K-51). |
 | `template_id` | `Option<Uuid>` | tidak | Template the letter was written from (letter editor); must belong to the workspace. |
+| `letter_number` | `Option<String>` | tidak | Optional manual letter number override (checked unique in the workspace). |
+| `unit_code` | `Option<String>` | tidak | Optional unit code passed into `{kode_unit}` / `{KODE_UNIT}` pattern token. |
 | `recipient` | `Option<String>` | tidak | — |
+| `recipient_role` | `Option<String>` | tidak | — |
+| `recipient_address` | `Option<String>` | tidak | — |
+| `attachment` | `Option<String>` | tidak | — |
 | `classification_code` | `Option<String>` | tidak | — |
 | `letter_date` | `Option<NaiveDate>` | tidak | — |
+| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `design_json` | `Option<Value>` | tidak | — |
+| `signers_json` | `Option<Value>` | tidak | — |
+| `qr_config_json` | `Option<Value>` | tidak | — |
+| `header_text` | `Option<String>` | tidak | — |
+| `footer_text` | `Option<String>` | tidak | — |
 
 **`UpdateRequest`** — dipakai `PATCH /letters/{id}`
 
@@ -230,8 +307,115 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `title` | `Option<String>` | tidak | — |
 | `body` | `Option<String>` | tidak | — |
 | `recipient` | `Option<String>` | tidak | — |
+| `recipient_role` | `Option<String>` | tidak | — |
+| `recipient_address` | `Option<String>` | tidak | — |
+| `attachment` | `Option<String>` | tidak | — |
 | `classification_code` | `Option<String>` | tidak | — |
 | `letter_date` | `Option<NaiveDate>` | tidak | — |
+| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `design_json` | `Option<Value>` | tidak | — |
+| `signers_json` | `Option<Value>` | tidak | — |
+| `qr_config_json` | `Option<Value>` | tidak | — |
+| `header_text` | `Option<String>` | tidak | — |
+| `footer_text` | `Option<String>` | tidak | — |
+| `save_revision` | `Option<bool>` | tidak | Set to `false` for silent autosave so version history stays clean. |
+| `change_note` | `Option<String>` | tidak | — |
+
+**`BulkGenerateRequest`** — dipakai `POST /letters/bulk-generate`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `template_id` | `Uuid` | ya | — |
+| `unit_code` | `Option<String>` | tidak | — |
+| `letter_date` | `Option<chrono::NaiveDate>` | tidak | — |
+| `recipients` | `Vec<BulkRecipientItem>` | ya | — |
+
+**`StatusTransitionRequest`** — dipakai `POST /letters/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `reason` | `Option<String>` | tidak | — |
+
+**`ReviseRequest`** — dipakai `POST /letters/{id}/revise`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `letter_number` | `Option<String>` | tidak | — |
+| `change_note` | `Option<String>` | tidak | — |
+
+**`LetterheadRequest`** — dipakai `POST /letters/letterheads`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `mode` | `Option<String>` | tidak | — |
+| `config_json` | `Option<Value>` | tidak | — |
+| `is_default` | `Option<bool>` | tidak | — |
+
+**`LetterheadUpdateRequest`** — dipakai `PATCH /letters/letterheads/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `Option<String>` | tidak | — |
+| `mode` | `Option<String>` | tidak | — |
+| `config_json` | `Option<Value>` | tidak | — |
+| `is_default` | `Option<bool>` | tidak | — |
+
+**`SignerProfileRequest`** — dipakai `POST /letters/signer-profiles`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `label` | `String` | ya | — |
+| `opening_phrase` | `Option<String>` | tidak | — |
+| `role_title` | `String` | ya | — |
+| `full_name` | `String` | ya | — |
+| `identity_label` | `Option<String>` | tidak | — |
+| `identity_number` | `Option<String>` | tidak | — |
+| `rank_title` | `Option<String>` | tidak | — |
+| `signature_asset_id` | `Option<Uuid>` | tidak | — |
+| `stamp_asset_id` | `Option<Uuid>` | tidak | — |
+| `extra_info` | `Option<String>` | tidak | — |
+| `is_default` | `Option<bool>` | tidak | — |
+
+**`AssetListQuery`** — dipakai `GET /letters/assets`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `kind` | `Option<String>` | tidak | — |
+
+**`UploadAssetRequest`** — dipakai `POST /letters/assets`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `kind` | `String` | ya | — |
+| `name` | `String` | ya | — |
+| `mime_type` | `String` | ya | — |
+| `data_base64` | `String` | ya | Raw base64 or `data:<mime>;base64,<payload>`. |
+
+**`TemplateUpdateRequest`** — dipakai `PATCH /letters/templates/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `Option<String>` | tidak | — |
+| `category` | `Option<String>` | tidak | — |
+| `description` | `Option<String>` | tidak | — |
+| `classification_code` | `Option<String>` | tidak | — |
+| `body` | `Option<String>` | tidak | — |
+| `signer_role` | `Option<String>` | tidak | — |
+| `requestable` | `Option<bool>` | tidak | — |
+| `requires_approval` | `Option<bool>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
+| `is_favorite` | `Option<bool>` | tidak | — |
+| `is_default` | `Option<bool>` | tidak | — |
+| `access_role` | `Option<String>` | tidak | — |
+| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `number_kind` | `Option<String>` | tidak | — |
+| `design_json` | `Option<Value>` | tidak | — |
+| `signers_json` | `Option<Value>` | tidak | — |
+| `qr_config_json` | `Option<Value>` | tidak | — |
+| `header_text` | `Option<String>` | tidak | — |
+| `footer_text` | `Option<String>` | tidak | — |
 
 **`CreateTemplateRequest`** — dipakai `POST /letters/templates`
 
@@ -239,11 +423,22 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 |---|---|---|---|
 | `name` | `String` | ya | — |
 | `category` | `String` | ya | — |
+| `description` | `Option<String>` | tidak | — |
 | `classification_code` | `String` | ya | — |
 | `body` | `String` | ya | — |
 | `signer_role` | `String` | ya | — |
 | `requestable` | `Option<bool>` | tidak | — |
 | `requires_approval` | `Option<bool>` | tidak | — |
+| `is_favorite` | `Option<bool>` | tidak | — |
+| `is_default` | `Option<bool>` | tidak | — |
+| `access_role` | `Option<String>` | tidak | — |
+| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `number_kind` | `Option<String>` | tidak | — |
+| `design_json` | `Option<serde_json::Value>` | tidak | — |
+| `signers_json` | `Option<serde_json::Value>` | tidak | — |
+| `qr_config_json` | `Option<serde_json::Value>` | tidak | — |
+| `header_text` | `Option<String>` | tidak | — |
+| `footer_text` | `Option<String>` | tidak | — |
 
 **`CreateLetterRequest`** — dipakai `POST /letters/requests`
 
@@ -280,13 +475,34 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 
 ### A.4 DTO response
 
-- **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`, `status`, `template_id`?, `recipient`?, `classification_code`?, `letter_date`?
-- **`TemplateRow`**: `id`, `name`, `category`, `classification_code`, `body`, `signer_role`, `requestable`, `requires_approval`, `status`
+- **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`, `status`, `template_id`?, `recipient`?, `recipient_role`?, `recipient_address`?, `attachment`?, `classification_code`?, `letter_date`?, `letterhead_id`?, `design_json`, `signers_json`, `qr_config_json`, `header_text`?, `footer_text`?, `number_manual`, `verification_token`?, `version_no`, `revised_from_id`?, `published_at`?, `cancelled_at`?, `cancellation_reason`?, `updated_at`
+- **`RevisionRow`**: `id`, `letter_id`, `version_no`, `status`, `title`, `body`, `design_json`, `signers_json`, `qr_config_json`, `change_note`?, `created_by`?, `created_at`
+- **`LetterheadRow`**: `id`, `name`, `mode`, `config_json`, `is_default`, `created_at`, `updated_at`
+- **`SignerProfileRow`**: `id`, `label`, `opening_phrase`?, `role_title`, `full_name`, `identity_label`?, `identity_number`?, `rank_title`?, `signature_asset_id`?, `stamp_asset_id`?, `extra_info`?, `is_default`, `created_at`, `updated_at`
+- **`AssetMetaRow`**: `id`, `kind`, `name`, `mime_type`, `size_bytes`, `sha256_hex`, `storage_ref`?, `data_url`, `created_at`
+- **`TemplateRow`**: `id`, `name`, `category`, `description`?, `classification_code`, `body`, `signer_role`, `requestable`, `requires_approval`, `status`, `is_favorite`, `is_default`, `access_role`?, `letterhead_id`?, `number_kind`?, `design_json`, `signers_json`, `qr_config_json`, `header_text`?, `footer_text`?
 - **`RequestRow`**: `id`, `request_number`?, `template_id`, `requester_kind`, `requester_name`, `purpose`, `needed_by`?, `status`
 - **`IncomingRow`**: `id`, `agenda_number`?, `received_on`, `letter_number`, `sender`, `subject`, `nature`, `status`
 - **`DispositionRow`**: `id`, `incoming_id`, `to_employee_id`, `instruction`, `note`?, `due_on`?, `status`
 
 ### A.5 Tabel dan kolom
+
+**`ltr_assets`** — migrasi `20261221000118_letters_builder.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `kind` | `VARCHAR(24)` | ya | — | `LETTERHEAD`, `LOGO`, `SIGNATURE`, `STAMP`, `QR_LOGO`, `BODY_IMAGE` | — |
+| `name` | `VARCHAR(160)` | ya | — | — | — |
+| `mime_type` | `VARCHAR(64)` | ya | — | `image/png`, `image/jpeg`, `image/webp`, `image/svg+xml` | — |
+| `size_bytes` | `INTEGER` | ya | — | — | — |
+| `sha256_hex` | `VARCHAR(64)` | ya | — | — | — |
+| `data_base64` | `TEXT` | ya | — | — | — |
+| `created_by` | `UUID` | tidak | — | — | `core_users` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `storage_ref` | `VARCHAR(120)` | tidak | — | — | — |
 
 **`ltr_dispositions`** — migrasi `20261210000034_letters_workflows_sign.sql`; RLS: ya
 
@@ -325,6 +541,44 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 
+**`ltr_letter_revisions`** — migrasi `20261221000118_letters_builder.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `letter_id` | `UUID` | ya | — | — | `mod_letters` |
+| `version_no` | `INTEGER` | ya | — | — | — |
+| `status` | `VARCHAR(20)` | ya | — | — | — |
+| `title` | `VARCHAR(200)` | ya | — | — | — |
+| `body` | `TEXT` | ya | — | — | — |
+| `design_json` | `JSONB` | ya | '{}' | — | — |
+| `signers_json` | `JSONB` | ya | '[]' | — | — |
+| `qr_config_json` | `JSONB` | ya | '{}' | — | — |
+| `change_note` | `VARCHAR(300)` | tidak | — | — | — |
+| `created_by` | `UUID` | tidak | — | — | `core_users` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (letter_id, version_no)`
+
+**`ltr_letterheads`** — migrasi `20261221000118_letters_builder.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `name` | `VARCHAR(160)` | ya | — | — | — |
+| `mode` | `VARCHAR(16)` | ya | 'MANUAL' | `MANUAL`, `IMAGE` | — |
+| `config_json` | `JSONB` | ya | '{}' | — | — |
+| `is_default` | `BOOLEAN` | ya | FALSE | — | — |
+| `created_by` | `UUID` | tidak | — | — | `core_users` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (scope_id, name)`
+
 **`ltr_requests`** — migrasi `20261210000034_letters_workflows_sign.sql`; RLS: ya
 
 | Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
@@ -347,6 +601,30 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
 
+**`ltr_signer_profiles`** — migrasi `20261221000118_letters_builder.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `label` | `VARCHAR(160)` | ya | — | — | — |
+| `opening_phrase` | `VARCHAR(120)` | tidak | — | — | — |
+| `role_title` | `VARCHAR(160)` | ya | — | — | — |
+| `full_name` | `VARCHAR(160)` | ya | — | — | — |
+| `identity_label` | `VARCHAR(40)` | tidak | 'NIP' | — | — |
+| `identity_number` | `VARCHAR(80)` | tidak | — | — | — |
+| `rank_title` | `VARCHAR(120)` | tidak | — | — | — |
+| `signature_asset_id` | `UUID` | tidak | — | — | `ltr_assets` |
+| `stamp_asset_id` | `UUID` | tidak | — | — | `ltr_assets` |
+| `extra_info` | `VARCHAR(240)` | tidak | — | — | — |
+| `is_default` | `BOOLEAN` | ya | FALSE | — | — |
+| `created_by` | `UUID` | tidak | — | — | `core_users` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (scope_id, label)`
+
 **`ltr_templates`** — migrasi `20261210000034_letters_workflows_sign.sql`; RLS: ya
 
 | Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
@@ -355,7 +633,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
 | `scope_id` | `UUID` | ya | — | — | — |
 | `name` | `VARCHAR(160)` | ya | — | — | — |
-| `category` | `VARCHAR(24)` | ya | — | `KETERANGAN`, `REKOMENDASI`, `TUGAS`, `UNDANGAN`, `KEPUTUSAN`, `PANGGILAN`, `PEMBERITAHUAN`, `IZIN`, `MUTASI`, `EDARAN` | — |
+| `category` | `VARCHAR(24)` | ya | — | `KETERANGAN`, `REKOMENDASI`, `TUGAS`, `UNDANGAN`, `KEPUTUSAN`, `PANGGILAN`, `PEMBERITAHUAN`, `IZIN`, `MUTASI`, `EDARAN`, `PERMOHONAN`, `BERITA_ACARA` | — |
 | `classification_code` | `VARCHAR(20)` | ya | — | — | — |
 | `body` | `TEXT` | ya | — | — | — |
 | `signer_role` | `VARCHAR(100)` | ya | — | — | — |
@@ -364,6 +642,17 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `status` | `VARCHAR(16)` | ya | 'ACTIVE' | `ACTIVE`, `INACTIVE` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `description` | `VARCHAR(300)` | tidak | — | — | — |
+| `is_favorite` | `BOOLEAN` | ya | FALSE | — | — |
+| `is_default` | `BOOLEAN` | ya | FALSE | — | — |
+| `access_role` | `VARCHAR(40)` | tidak | — | — | — |
+| `letterhead_id` | `UUID` | tidak | — | — | `ltr_letterheads` |
+| `number_kind` | `VARCHAR(40)` | tidak | — | — | — |
+| `design_json` | `JSONB` | ya | '{}' | — | — |
+| `signers_json` | `JSONB` | ya | '[]' | — | — |
+| `qr_config_json` | `JSONB` | ya | '{}' | — | — |
+| `header_text` | `TEXT` | tidak | — | — | — |
+| `footer_text` | `TEXT` | tidak | — | — | — |
 
 **`mod_letters`** — migrasi `20261203000001_fase1_modules.sql`; RLS: ya
 
@@ -378,11 +667,31 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `sign_document_id` | `UUID` | tidak | — | — | `mod_sign_documents` |
 | `created_by` | `UUID` | ya | — | — | `core_users` |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
-| `status` | `VARCHAR(20)` | ya | 'DRAFT' | — | — |
+| `status` | `VARCHAR(20)` | ya | 'DRAFT' | `DRAFT`, `PENDING`, `FINAL`, `APPROVED`, `SIGNED`, `PUBLISHED`, `REVOKED`, `CANCELLED` | — |
 | `template_id` | `UUID` | tidak | — | — | `ltr_templates` |
 | `recipient` | `VARCHAR(200)` | tidak | — | — | — |
 | `classification_code` | `VARCHAR(20)` | tidak | — | — | — |
 | `letter_date` | `DATE` | tidak | — | — | — |
+| `letterhead_id` | `UUID` | tidak | — | — | `ltr_letterheads` |
+| `attachment` | `VARCHAR(120)` | tidak | — | — | — |
+| `recipient_role` | `VARCHAR(160)` | tidak | — | — | — |
+| `recipient_address` | `TEXT` | tidak | — | — | — |
+| `design_json` | `JSONB` | ya | '{}' | — | — |
+| `signers_json` | `JSONB` | ya | '[]' | — | — |
+| `qr_config_json` | `JSONB` | ya | '{}' | — | — |
+| `header_text` | `TEXT` | tidak | — | — | — |
+| `footer_text` | `TEXT` | tidak | — | — | — |
+| `number_manual` | `BOOLEAN` | ya | FALSE | — | — |
+| `verification_token` | `VARCHAR(64)` | tidak | — | — | — |
+| `version_no` | `INTEGER` | ya | 1 | — | — |
+| `revised_from_id` | `UUID` | tidak | — | — | `mod_letters` |
+| `published_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `published_by` | `UUID` | tidak | — | — | `core_users` |
+| `cancelled_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `cancelled_by` | `UUID` | tidak | — | — | `core_users` |
+| `cancellation_reason` | `TEXT` | tidak | — | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `approval_request_id` | `UUID` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_id, letter_number)`
 
@@ -390,30 +699,64 @@ Unik: `UNIQUE (scope_id, letter_number)`
 
 | Dari | Ke | Modul tujuan | Lintas modul |
 |---|---|---|---|
+| `ltr_assets.created_by` | `core_users` | `core` | tidak |
 | `ltr_dispositions.incoming_id` | `ltr_incoming` | `letters` | tidak |
 | `ltr_dispositions.to_employee_id` | `mod_employees` | `employees` | ya |
 | `ltr_dispositions.person_id` | `core_persons` | `core` | tidak |
+| `ltr_letter_revisions.letter_id` | `mod_letters` | `letters` | tidak |
+| `ltr_letter_revisions.created_by` | `core_users` | `core` | tidak |
+| `ltr_letterheads.created_by` | `core_users` | `core` | tidak |
 | `ltr_requests.template_id` | `ltr_templates` | `letters` | tidak |
 | `ltr_requests.requester_user_id` | `core_users` | `core` | tidak |
 | `ltr_requests.student_id` | `mod_students` | `students` | ya |
 | `ltr_requests.letter_id` | `mod_letters` | `letters` | tidak |
 | `ltr_requests.person_id` | `core_persons` | `core` | tidak |
+| `ltr_signer_profiles.signature_asset_id` | `ltr_assets` | `letters` | tidak |
+| `ltr_signer_profiles.stamp_asset_id` | `ltr_assets` | `letters` | tidak |
+| `ltr_signer_profiles.created_by` | `core_users` | `core` | tidak |
+| `ltr_templates.letterhead_id` | `ltr_letterheads` | `letters` | tidak |
 | `mod_letters.sign_document_id` | `mod_sign_documents` | `sign` | ya |
 | `mod_letters.created_by` | `core_users` | `core` | tidak |
 | `mod_letters.template_id` | `ltr_templates` | `letters` | tidak |
+| `mod_letters.letterhead_id` | `ltr_letterheads` | `letters` | tidak |
+| `mod_letters.revised_from_id` | `mod_letters` | `letters` | tidak |
+| `mod_letters.published_by` | `core_users` | `core` | tidak |
+| `mod_letters.cancelled_by` | `core_users` | `core` | tidak |
 | `mod_employees.sk_letter_id` (modul `employees`) | `mod_letters` | `letters` | masuk |
 
 ### A.7 Kode galat
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `ASSET_INVALID` | — | Gambar kop rusak. | PATCH /letters/letterheads/{id}; POST /letters/assets; POST /letters/letterheads |
+| `ASSET_INVALID_KIND` | — | Jenis aset surat tidak dikenali. | POST /letters/assets |
+| `ASSET_INVALID_MIME` | — | Format berkas gambar harus PNG, JPG, WebP, atau SVG. | PATCH /letters/letterheads/{id}; POST /letters/letterheads |
+| `ASSET_NOT_FOUND` | — | Aset surat tidak ditemukan. | DELETE /letters/assets/{id}; GET /letters/assets/{id} |
+| `BULK_RECIPIENTS_INVALID` | — | Kirim 1 sampai 200 penerima untuk surat massal. | POST /letters/bulk-generate |
+| `CONFIG_TOO_LARGE` | — | Ukuran konfigurasi {label} terlalu besar (maksimal 512 KB). | PATCH /letters/letterheads/{id}; PATCH /letters/templates/{id}; PATCH /letters/{id}; POST /letters; POST /letters/letterheads; POST /letters/templates |
+| `FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/signer-profiles/{id}; POST /letters/signer-profiles |
+| `INVALID_CATEGORY` | — | Kategori templat surat tidak dikenal. | PATCH /letters/templates/{id}; POST /letters/templates |
+| `INVALID_MODE` | — | Mode kop harus MANUAL atau IMAGE. | PATCH /letters/letterheads/{id}; POST /letters/letterheads |
+| `INVALID_STATUS` | — | Status surat tidak dikenali. | PATCH /letters/templates/{id}; POST /letters/{id}/status |
+| `INVALID_TRANSITION` | — | Perubahan status dari {from} ke {target} tidak diizinkan. | POST /letters/{id}/status |
+| `LETTERHEAD_EXISTS` | — | Nama kop surat sudah digunakan. | PATCH /letters/letterheads/{id}; POST /letters/letterheads |
+| `LETTERHEAD_NOT_FOUND` | — | Kop surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/letterheads/{id}; PATCH /letters/letterheads/{id}; POST /letters |
 | `LETTER_ALREADY_SIGNED` | — | Surat ini sudah ditandatangani. | POST /letters/{id}/sign |
 | `LETTER_BODY_TOO_LARGE` | — | Isi surat terlalu panjang. | PATCH /letters/{id}; POST /letters |
 | `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters |
 | `LETTER_INCOMPLETE` | — | Judul dan isi surat wajib diisi. | PATCH /letters/{id}; POST /letters |
-| `LETTER_NOT_EDITABLE` | — | Hanya surat berstatus draf yang dapat diubah. | PATCH /letters/{id} |
-| `LETTER_NOT_FOUND` | — | Surat tidak ditemukan. | GET /letters/{id}; PATCH /letters/{id}; POST /letters; POST /letters/{id}/sign |
-| `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | POST /letters |
+| `LETTER_NOT_DELETABLE` | — | Hanya surat berstatus draf yang belum ditandatangani yang dapat dihapus. | DELETE /letters/{id} |
+| `LETTER_NOT_EDITABLE` | — | Hanya surat berstatus draf yang dapat diubah. | PATCH /letters/{id}; POST /letters/{id}/revisions/{rev_id}/restore |
+| `LETTER_NOT_SIGNABLE` | — | Surat yang sudah dibatalkan atau dicabut tidak dapat ditandatangani. | POST /letters/{id}/sign |
+| `LETTER_NUMBER_EXISTS` | — | Nomor surat sudah digunakan pada ruang kerja ini. | POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/revise |
+| `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/templates/{id}; PATCH /letters/templates/{id}; POST /letters; POST /letters/bulk-generate; POST /letters/templates/{id}/duplicate |
+| `NAME_REQUIRED` | — | Nama kop surat wajib diisi (maksimal 160 karakter). | PATCH /letters/letterheads/{id}; POST /letters/assets; POST /letters/letterheads |
+| `REASON_REQUIRED` | — | Alasan pembatalan atau pencabutan wajib diisi. | POST /letters/{id}/status |
+| `REVISION_NOT_FOUND` | — | Versi surat tidak ditemukan. | POST /letters/{id}/revisions/{rev_id}/restore |
+| `SIGNER_EXISTS` | — | Label profil penandatangan sudah digunakan. | POST /letters/signer-profiles |
+| `SIGNER_INCOMPLETE` | — | Label, jabatan, dan nama lengkap penandatangan wajib diisi. | PATCH /letters/signer-profiles/{id}; POST /letters/signer-profiles |
+| `SIGNER_NOT_FOUND` | — | Profil penandatangan tidak ditemukan. | DELETE /letters/signer-profiles/{id}; PATCH /letters/signer-profiles/{id} |
+| `TEMPLATE_EXISTS` | — | Salinan dengan nama tersebut sudah ada. Ubah nama templat terlebih dahulu. | POST /letters/templates/{id}/duplicate |
 
 ### A.8 Konfigurasi UI web generik
 

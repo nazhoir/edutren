@@ -96,7 +96,7 @@ kiri (jenis blok), kanvas tengah, properti kanan, tab SEO (judul meta, deskripsi
 | A-04 | Lihat/buat halaman | `ContentPublish` | `GET /website/websites/{id}/pages`, `POST /website/websites/{id}/pages` | Ada (API) |
 | A-05 | Terbitkan/draf halaman | `ContentPublish` | `POST /website/pages/{id}/status` | Ada (API) |
 | A-06 | Lihat/tambah blok | `ContentPublish` | `GET /website/pages/{id}/blocks`, `POST /website/pages/{id}/blocks` | Ada (API) |
-| A-07 | Ubah/urutkan/hapus blok | `ContentPublish` | target `PATCH /website/blocks/{id}`, `DELETE /website/blocks/{id}`, `POST /website/pages/{id}/blocks/reorder` | Belum |
+| A-07 | Ubah/urutkan/hapus blok | `ContentPublish` | `PATCH /website/pages/{id}/blocks/{block_id}`, `DELETE /website/pages/{id}/blocks/{block_id}`, `POST /website/pages/{id}/blocks/reorder` | Ada |
 | A-08 | Ubah halaman/website | `ContentPublish` | target `PATCH /website/pages/{id}`, `PATCH /website/websites/{id}` | Belum |
 | A-09 | Halaman publik website | publik | `GET /public/websites/{slug}` | Ada |
 | A-10 | Daftar artikel publik | publik | `GET /public/websites/{slug}/posts` | Ada |
@@ -115,7 +115,7 @@ kiri (jenis blok), kanvas tengah, properti kanan, tab SEO (judul meta, deskripsi
 |---|---|---|---|---|---|
 | Website | Ada | Ada | publik Ada; admin Belum | status & domain Ada; lain Belum | Belum (turunkan = DRAFT) |
 | Halaman | Ada | Ada | Belum | status Ada; isi Belum | Belum (hanya DRAFT) |
-| Blok | Ada | Ada | — | Belum | Belum |
+| Blok | Ada | Ada | — | Ada | Ada |
 
 ## 10. Alur Status
 
@@ -171,7 +171,7 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | Peran terkait | `HUMAS` (Humas) |
 | UI web generik `/modules/website` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/website/PageBuilderPanel.svelte`, `frontend/apps/web/src/lib/website/WebsiteCmsPanel.svelte` |
-| Jumlah endpoint / tabel | 16 / 3 |
+| Jumlah endpoint / tabel | 19 / 3 |
 
 ### A.2 Endpoint
 
@@ -189,6 +189,9 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | POST | `/website/pages/{id}/status` | `set_page_status` | staff | ContentPublish | StatusRequest | `PageRow` | gateway | — |
 | GET | `/website/pages/{id}/blocks` | `list_blocks` | staff | ContentPublish | KeysetQuery | halaman `BlockRow` | — | — |
 | POST | `/website/pages/{id}/blocks` | `create_block` | staff | ContentPublish | CreateBlockRequest | `BlockRow` | gateway | — |
+| PATCH | `/website/pages/{id}/blocks/{block_id}` | `update_block` | staff | ContentPublish | UpdateBlockRequest | `BlockRow` | gateway | — |
+| DELETE | `/website/pages/{id}/blocks/{block_id}` | `delete_block` | staff | ContentPublish | — | `Value` | gateway | — |
+| POST | `/website/pages/{id}/blocks/reorder` | `reorder_blocks` | staff | ContentPublish | ReorderBlocksRequest | daftar `BlockRow` | gateway | — |
 | GET | `/public/websites` | `public_website_for_host` | public | publik (tanpa token) | HostQuery | `Value` | — | — |
 | GET | `/public/websites/{slug}` | `public_website` | public | publik (tanpa token) | path:String | `Value` | — | — |
 | GET | `/public/websites/{slug}/posts` | `public_posts` | public | publik (tanpa token) | path:String | daftar `PublicPost` | — | — |
@@ -240,6 +243,20 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | `block_type` | `String` | ya | — |
 | `content` | `Option<Value>` | tidak | — |
 | `position` | `Option<i16>` | tidak | — |
+
+**`UpdateBlockRequest`** — dipakai `PATCH /website/pages/{id}/blocks/{block_id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `block_type` | `Option<String>` | tidak | — |
+| `content` | `Option<Value>` | tidak | — |
+| `position` | `Option<i16>` | tidak | — |
+
+**`ReorderBlocksRequest`** — dipakai `POST /website/pages/{id}/blocks/reorder`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `block_ids` | `Vec<Uuid>` | ya | — |
 
 **`HostQuery`** — dipakai `GET /public/websites`
 
@@ -319,14 +336,16 @@ Unik: `UNIQUE (slug)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `WEB_BLOCK_INVALID` | FR-WEB-01 | Tipe blok wajib diisi, maksimal 40 karakter. | POST /website/pages/{id}/blocks |
+| `WEB_BLOCK_INVALID` | FR-WEB-01 | Tipe blok wajib diisi, maksimal 40 karakter. | PATCH /website/pages/{id}/blocks/{block_id}; POST /website/pages/{id}/blocks |
+| `WEB_BLOCK_NOT_FOUND` | — | Blok halaman tidak ditemukan pada ruang kerja ini. | DELETE /website/pages/{id}/blocks/{block_id}; PATCH /website/pages/{id}/blocks/{block_id} |
+| `WEB_BLOCK_REORDER_INVALID` | — | Daftar urutan blok harus berisi 1 sampai 200 ID blok. | POST /website/pages/{id}/blocks/reorder |
 | `WEB_DOMAIN_DUPLICATE` | FR-WEB-01 | Domain sudah dipakai website lain. | POST /website/websites/{id}/domain |
 | `WEB_DOMAIN_INVALID` | FR-WEB-01 | Domain tidak valid. Masukkan nama host seperti sekolah.sch.id atau www.sekolah.sch.id. | POST /website/websites/{id}/domain |
 | `WEB_DOMAIN_MISSING` | — | Tambahkan domain kustom terlebih dahulu sebelum verifikasi DNS. | POST /website/websites/{id}/domain/verify |
 | `WEB_NAME_INVALID` | FR-WEB-01 | Nama website wajib diisi, maksimal 120 karakter. | POST /website/websites |
 | `WEB_NO_PUBLISHED_PAGE` | FR-WEB-01 | Terbitkan minimal satu halaman sebelum website LIVE. | POST /website/websites/{id}/status |
 | `WEB_PAGE_DUPLICATE` | FR-WEB-01 | Slug halaman sudah dipakai pada website ini. | POST /website/websites/{id}/pages |
-| `WEB_PAGE_NOT_FOUND` | — | Halaman tidak ditemukan pada ruang kerja ini. | POST /website/pages/{id}/blocks; POST /website/pages/{id}/status |
+| `WEB_PAGE_NOT_FOUND` | — | Halaman tidak ditemukan pada ruang kerja ini. | POST /website/pages/{id}/blocks; POST /website/pages/{id}/blocks/reorder; POST /website/pages/{id}/status |
 | `WEB_POST_NOT_FOUND` | — | Artikel tidak ditemukan atau belum terbit. | GET /public/websites/{slug}/posts/{post_slug} |
 | `WEB_SLUG_DUPLICATE` | FR-WEB-01 | Slug website sudah dipakai lembaga lain. | POST /website/websites |
 | `WEB_SLUG_INVALID` | FR-WEB-01 | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /website/websites; POST /website/websites/{id}/pages |

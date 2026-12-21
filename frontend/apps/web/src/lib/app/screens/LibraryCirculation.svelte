@@ -27,11 +27,13 @@ interface CirculationItem {
 const { code }: { code: string; viewKey: string } = $props();
 
 let rows = $state<CirculationItem[]>([]);
+let nextCursor = $state<string | null>(null);
 let tab = $state<"ACTIVE" | "RETURNED" | "ALL">("ACTIVE");
 let copyId = $state("");
 let studentId = $state("");
 let dueOn = $state("");
 let loading = $state(true);
+let loadingMore = $state(false);
 let busy = $state(false);
 let notice = $state<string | null>(null);
 let error = $state<string | null>(null);
@@ -44,19 +46,28 @@ const filtered = $derived(
 			: rows.filter((r) => !r.returned_on),
 );
 
-async function load() {
-	loading = true;
-	error = null;
+async function load(more = false) {
+	if (more) {
+		if (!nextCursor || loadingMore) return;
+		loadingMore = true;
+	} else {
+		loading = true;
+		error = null;
+	}
 	try {
-		const res = await session.client.apiList<{ data?: CirculationItem[] }>(
-			"/library/circulations",
-			"limit=100",
-		);
-		rows = Array.isArray(res?.data) ? res.data : [];
+		const qs = `limit=100${more && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ""}`;
+		const res = await session.client.apiList<{
+			data?: CirculationItem[];
+			meta?: { next_cursor?: string | null };
+		}>("/library/circulations", qs);
+		const items = Array.isArray(res?.data) ? res.data : [];
+		rows = more ? [...rows, ...items] : items;
+		nextCursor = res?.meta?.next_cursor ?? null;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat sirkulasi perpustakaan.";
 	} finally {
 		loading = false;
+		loadingMore = false;
 	}
 }
 
@@ -173,8 +184,12 @@ onMount(() => void load());
 				</tbody>
 			</table>
 		</div>
-		{#if rows.length === 100}
-			<p class="text-xs text-slate-500">Menampilkan 100 transaksi sirkulasi pertama.</p>
+		{#if nextCursor}
+			<div class="flex justify-center">
+				<Button size="sm" variant="secondary" loading={loadingMore} onclick={() => void load(true)}>
+					Muat lebih banyak
+				</Button>
+			</div>
 		{/if}
 	{/if}
 </div>

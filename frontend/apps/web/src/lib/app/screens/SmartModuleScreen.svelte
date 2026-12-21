@@ -4,9 +4,8 @@
 // CSV export, print, and a working tab to the underlying `DynamicModuleView` CRUD form.
 import { session } from "#lib";
 import { autoDateId, enumLabel, rupiah } from "../../shared/core/format";
-import type { ColumnDef, Row } from "../../shared/core/index";
+import type { Row } from "../../shared/core/index";
 import { moduleByCode } from "../../shared/modules/index";
-import { SCHEMA } from "../../shared/schema/schema";
 import { titleOf } from "../../shared/schema/titles";
 import {
 	Banner,
@@ -72,16 +71,12 @@ const readEndpoint = $derived(
 
 let activeTab = $state<"primary" | "manage">("primary");
 let rows = $state<Row[]>([]);
+let nextCursor = $state<string | null>(null);
 let loading = $state(true);
+let loadingMore = $state(false);
 let error = $state<string | null>(null);
 let query = $state("");
 let statusFilter = $state("ALL");
-
-const schemaColumns = $derived<ColumnDef[]>(
-	effectiveView
-		? ((SCHEMA[effectiveView.table]?.columns as ColumnDef[] | undefined) ?? [])
-		: [],
-);
 
 const availableKeys = $derived.by(() => {
 	const set = new Set<string>();
@@ -235,10 +230,14 @@ const calendarGroups = $derived.by(() => {
 	return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 });
 
+function formatCalendarDay(day: string): string {
+	return /^\d{4}-\d{2}-\d{2}$/.test(day) ? autoDateId(day) : day;
+}
+
 function columnLabel(name: string): string {
-	const col = schemaColumns.find((c) => c.name === name);
-	if (col?.label) return col.label;
-	return name.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+	const label = effectiveView?.fields?.[name]?.label;
+	if (label) return label;
+	return name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function formatValue(name: string, value: unknown): string {
@@ -303,25 +302,39 @@ function exportCsv() {
 
 let loadSeq = 0;
 
-async function load() {
+async function load(more = false) {
 	const seq = ++loadSeq;
 	if (!effectiveView || !readEndpoint) {
 		loading = false;
+		loadingMore = false;
 		rows = [];
+		nextCursor = null;
 		return;
 	}
-	loading = true;
-	error = null;
+	if (more) {
+		if (!nextCursor || loadingMore) return;
+		loadingMore = true;
+	} else {
+		loading = true;
+		error = null;
+	}
 	try {
-		const res = await httpApiAdapter.listRows(effectiveView, { limit: 100 });
+		const res = await httpApiAdapter.listRows(effectiveView, {
+			limit: 100,
+			cursor: more ? (nextCursor ?? undefined) : undefined,
+		});
 		if (seq !== loadSeq) return;
-		rows = res.items;
+		rows = more ? [...rows, ...res.items] : res.items;
+		nextCursor = res.nextCursor ?? null;
 	} catch (e) {
 		if (seq !== loadSeq) return;
-		rows = [];
+		if (!more) rows = [];
 		error = e instanceof Error ? e.message : "Gagal memuat data layar.";
 	} finally {
-		if (seq === loadSeq) loading = false;
+		if (seq === loadSeq) {
+			loading = false;
+			loadingMore = false;
+		}
 	}
 }
 
@@ -514,7 +527,7 @@ const relatedLinks = $derived(
 					<section class="rounded-xl border border-slate-200 bg-white p-4">
 						<div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
 							<h2 class="text-sm font-semibold text-slate-900">
-								{/^\d{4}-\d{2}-\d{2}$/.test(day) ? autoDateId(day) : day}
+								{formatCalendarDay(day)}
 							</h2>
 							<span class="text-xs text-slate-500 tabular-nums">{items.length} entri</span>
 						</div>
@@ -596,6 +609,13 @@ const relatedLinks = $derived(
 						{/each}
 					</tbody>
 				</table>
+			</div>
+		{/if}
+		{#if !loading && nextCursor && readEndpoint}
+			<div class="flex justify-center pt-1">
+				<Button size="sm" variant="secondary" loading={loadingMore} onclick={() => void load(true)}>
+					Muat lebih banyak
+				</Button>
 			</div>
 		{/if}
 	{/if}

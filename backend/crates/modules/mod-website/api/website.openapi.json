@@ -180,6 +180,94 @@
         ]
       }
     },
+    "/api/v1/website/pages/{id}/blocks/reorder": {
+      "post": {
+        "operationId": "post_website_reorder_blocks",
+        "summary": "reorder blocks",
+        "tags": [
+          "website"
+        ],
+        "x-edutren-module": "website",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "website.publish",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/website/pages/{id}/blocks/{block_id}": {
+      "patch": {
+        "operationId": "patch_website_update_block",
+        "summary": "update block",
+        "tags": [
+          "website"
+        ],
+        "x-edutren-module": "website",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "website.publish",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_website_delete_block",
+        "summary": "delete block",
+        "tags": [
+          "website"
+        ],
+        "x-edutren-module": "website",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "website.publish",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/website/pages/{id}/status": {
       "post": {
         "operationId": "post_website_set_page_status",

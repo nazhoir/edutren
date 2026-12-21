@@ -64,6 +64,10 @@
     "migrations_dir": "../../migrations",
     "tables": [
       {
+        "name": "ltr_assets",
+        "pii": "none"
+      },
+      {
         "name": "ltr_dispositions",
         "pii": "personal"
       },
@@ -72,7 +76,19 @@
         "pii": "none"
       },
       {
+        "name": "ltr_letter_revisions",
+        "pii": "none"
+      },
+      {
+        "name": "ltr_letterheads",
+        "pii": "none"
+      },
+      {
         "name": "ltr_requests",
+        "pii": "personal"
+      },
+      {
+        "name": "ltr_signer_profiles",
         "pii": "personal"
       },
       {

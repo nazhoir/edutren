@@ -1,3 +1,5 @@
+pub mod builders;
+pub mod export;
 pub mod workflows;
 
 use axum::{
@@ -10,9 +12,10 @@ use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, require_read_permission,
 };
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
@@ -26,16 +29,40 @@ pub struct CreateRequest {
     /// Template the letter was written from (letter editor); must belong to the workspace.
     #[serde(default)]
     pub template_id: Option<Uuid>,
+    /// Optional manual letter number override (checked unique in the workspace).
+    #[serde(default)]
+    pub letter_number: Option<String>,
+    /// Optional unit code passed into `{kode_unit}` / `{KODE_UNIT}` pattern token.
+    #[serde(default)]
+    pub unit_code: Option<String>,
     #[serde(default)]
     pub recipient: Option<String>,
+    #[serde(default)]
+    pub recipient_role: Option<String>,
+    #[serde(default)]
+    pub recipient_address: Option<String>,
+    #[serde(default)]
+    pub attachment: Option<String>,
     #[serde(default)]
     pub classification_code: Option<String>,
     #[serde(default)]
     pub letter_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub letterhead_id: Option<Uuid>,
+    #[serde(default)]
+    pub design_json: Option<Value>,
+    #[serde(default)]
+    pub signers_json: Option<Value>,
+    #[serde(default)]
+    pub qr_config_json: Option<Value>,
+    #[serde(default)]
+    pub header_text: Option<String>,
+    #[serde(default)]
+    pub footer_text: Option<String>,
 }
 
-/// Changes to a draft letter from the letter editor. Signed, approved, or revoked
-/// letters are frozen.
+/// Changes to a draft letter from the letter editor. Signed, approved, published, or revoked
+/// letters are frozen (use `/revise` to start a tracked revision).
 #[derive(Debug, Deserialize)]
 pub struct UpdateRequest {
     #[serde(default)]
@@ -45,9 +72,32 @@ pub struct UpdateRequest {
     #[serde(default)]
     pub recipient: Option<String>,
     #[serde(default)]
+    pub recipient_role: Option<String>,
+    #[serde(default)]
+    pub recipient_address: Option<String>,
+    #[serde(default)]
+    pub attachment: Option<String>,
+    #[serde(default)]
     pub classification_code: Option<String>,
     #[serde(default)]
     pub letter_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub letterhead_id: Option<Uuid>,
+    #[serde(default)]
+    pub design_json: Option<Value>,
+    #[serde(default)]
+    pub signers_json: Option<Value>,
+    #[serde(default)]
+    pub qr_config_json: Option<Value>,
+    #[serde(default)]
+    pub header_text: Option<String>,
+    #[serde(default)]
+    pub footer_text: Option<String>,
+    /// Set to `false` for silent autosave so version history stays clean.
+    #[serde(default)]
+    pub save_revision: Option<bool>,
+    #[serde(default)]
+    pub change_note: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -61,12 +111,35 @@ pub struct LetterRow {
     pub status: String,
     pub template_id: Option<Uuid>,
     pub recipient: Option<String>,
+    pub recipient_role: Option<String>,
+    pub recipient_address: Option<String>,
+    pub attachment: Option<String>,
     pub classification_code: Option<String>,
     pub letter_date: Option<NaiveDate>,
+    pub letterhead_id: Option<Uuid>,
+    pub design_json: Value,
+    pub signers_json: Value,
+    pub qr_config_json: Value,
+    pub header_text: Option<String>,
+    pub footer_text: Option<String>,
+    pub number_manual: bool,
+    pub verification_token: Option<String>,
+    pub version_no: i32,
+    pub revised_from_id: Option<Uuid>,
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub cancelled_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub cancellation_reason: Option<String>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
 }
 
 const LETTER_COLUMNS: &str = "id, letter_number, title, body, sign_document_id, created_at, \
-     status, template_id, recipient, classification_code, letter_date";
+     status, template_id, recipient, recipient_role, recipient_address, attachment, \
+     classification_code, letter_date, letterhead_id, \
+     COALESCE(design_json, '{}'::jsonb) AS design_json, \
+     COALESCE(signers_json, '[]'::jsonb) AS signers_json, \
+     COALESCE(qr_config_json, '{}'::jsonb) AS qr_config_json, \
+     header_text, footer_text, number_manual, verification_token, version_no, \
+     revised_from_id, published_at, cancelled_at, cancellation_reason, updated_at";
 /// The editor stores formatted HTML; this caps a single letter body.
 const MAX_BODY_BYTES: usize = 200 * 1024;
 
@@ -88,6 +161,8 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/{id}", get(get_letter).patch(update_letter))
         .route("/{id}/sign", post(sign_letter))
+        .merge(export::router())
+        .merge(builders::router())
         .merge(workflows::router())
 }
 
@@ -246,16 +321,42 @@ pub async fn create(
     // Staff who process letters (LETTER_PROCESS) write them in the editor; HR keeps access
     // for SK letters it issues.
     require_any_permission(&auth, &[Permission::HrWrite, Permission::LetterProcess])?;
+    if req.title.trim().is_empty() || req.body.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "LETTER_INCOMPLETE",
+            "Judul dan isi surat wajib diisi.",
+        ));
+    }
     if req.body.len() > MAX_BODY_BYTES {
         return Err(AppError::bad_request(
             "LETTER_BODY_TOO_LARGE",
             "Isi surat terlalu panjang.",
         ));
     }
+    let design_json = req.design_json.unwrap_or_else(|| serde_json::json!({}));
+    let signers_json = req.signers_json.unwrap_or_else(|| serde_json::json!([]));
+    let qr_config_json = req.qr_config_json.unwrap_or_else(|| serde_json::json!({}));
+    builders::check_json_size(&design_json, "desain surat")?;
+    builders::check_json_size(&signers_json, "penandatangan")?;
+    builders::check_json_size(&qr_config_json, "QR surat")?;
+
     let recipient = optional_text(req.recipient.as_deref(), 200, "tujuan")?;
+    let recipient_role = optional_text(req.recipient_role.as_deref(), 160, "jabatan penerima")?;
+    let recipient_address =
+        optional_text(req.recipient_address.as_deref(), 500, "alamat penerima")?;
+    let attachment = optional_text(req.attachment.as_deref(), 120, "lampiran")?;
     let classification = optional_text(req.classification_code.as_deref(), 20, "kode klasifikasi")?;
+    let header_text = optional_text(req.header_text.as_deref(), 1000, "header surat")?;
+    let footer_text = optional_text(req.footer_text.as_deref(), 1000, "footer surat")?;
+    let manual_num = optional_text(req.letter_number.as_deref(), 120, "nomor surat")?;
+
     // The scope is taken from the token (not the body) before the letter is issued (F1.02).
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let token = mod_sign::generate_verification_token();
+    let kind = edutren_shared::normalize_kind(req.kind.as_deref());
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+
     if let Some(template_id) = req.template_id {
         let found: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM m_letters.ltr_templates WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -263,7 +364,7 @@ pub async fn create(
         .bind(template_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .fetch_optional(&state.pool)
+        .fetch_optional(&mut *tx)
         .await?;
         if found.is_none() {
             return Err(AppError::not_found(
@@ -272,28 +373,134 @@ pub async fn create(
             ));
         }
     }
-    let id = issue_letter_kind(&state, &auth, &req.title, &req.body, req.kind.as_deref()).await?;
+    if let Some(lh_id) = req.letterhead_id {
+        let found: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM m_letters.ltr_letterheads WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(lh_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if found.is_none() {
+            return Err(AppError::not_found(
+                "LETTERHEAD_NOT_FOUND",
+                "Kop surat tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+    }
+
+    let (letter_number, number_manual) = match manual_num {
+        Some(num) => (num, true),
+        None => {
+            let ctx = edutren_shared::PatternContext {
+                classification: classification.as_deref(),
+                unit_code: req.unit_code.as_deref(),
+                ..Default::default()
+            };
+            let issued = edutren_shared::numbering::next_number_with_kind(
+                &mut tx,
+                scope_id,
+                auth.foundation_id,
+                "LETTER",
+                kind.as_deref(),
+                &ctx,
+            )
+            .await?;
+            (issued, false)
+        }
+    };
+
     sqlx::query(
         r#"
-        UPDATE m_letters.mod_letters
-        SET template_id = $1, recipient = $2, classification_code = $3, letter_date = $4
-        WHERE id = $5 AND scope_type = $6 AND scope_id = $7
+        INSERT INTO m_letters.mod_letters
+            (id, scope_type, scope_id, letter_number, title, body, created_by,
+             template_id, recipient, recipient_role, recipient_address, attachment,
+             classification_code, letter_date, letterhead_id, design_json, signers_json,
+             qr_config_json, header_text, footer_text, number_manual, verification_token,
+             version_no)
+        VALUES ($1, $2, $3, $4, $5, $6, $7,
+                $8, $9, $10, $11, $12,
+                $13, $14, $15, $16, $17,
+                $18, $19, $20, $21, $22, 1)
         "#,
     )
-    .bind(req.template_id)
-    .bind(&recipient)
-    .bind(&classification)
-    .bind(req.letter_date)
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .bind(&letter_number)
+    .bind(req.title.trim())
+    .bind(req.body.trim())
+    .bind(auth.user_id)
+    .bind(req.template_id)
+    .bind(&recipient)
+    .bind(&recipient_role)
+    .bind(&recipient_address)
+    .bind(&attachment)
+    .bind(&classification)
+    .bind(req.letter_date)
+    .bind(req.letterhead_id)
+    .bind(&design_json)
+    .bind(&signers_json)
+    .bind(&qr_config_json)
+    .bind(&header_text)
+    .bind(&footer_text)
+    .bind(number_manual)
+    .bind(&token)
+    .execute(&mut *tx)
+    .await
+    .map_err(|err| match &err {
+        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::conflict(
+            "LETTER_NUMBER_EXISTS",
+            None,
+            "Nomor surat sudah digunakan pada ruang kerja ini.",
+        ),
+        _ => AppError::from(err),
+    })?;
+
+    sqlx::query(
+        "INSERT INTO m_letters.ltr_letter_revisions
+            (id, scope_type, scope_id, letter_id, version_no, status, title, body,
+             design_json, signers_json, qr_config_json, change_note, created_by)
+         VALUES ($1, $2, $3, $4, 1, 'DRAFT', $5, $6, $7, $8, $9, 'Draf awal', $10)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(req.title.trim())
+    .bind(req.body.trim())
+    .bind(&design_json)
+    .bind(&signers_json)
+    .bind(&qr_config_json)
+    .bind(auth.user_id)
+    .execute(&mut *tx)
     .await?;
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_letters",
+            entity_id: id,
+            action: "LETTER_CREATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({
+                "letter_number": letter_number,
+                "number_manual": number_manual
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     let row = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
     Ok(Json(ApiResponse::new(row)))
 }
 
-async fn fetch_letter(
+pub(crate) async fn fetch_letter(
     state: &AppState,
     id: Uuid,
     scope_type: &str,
@@ -368,33 +575,112 @@ pub async fn update_letter(
         Some(body) => body.to_string(),
         None => current.body,
     };
+    if let Some(dj) = &req.design_json {
+        builders::check_json_size(dj, "desain surat")?;
+    }
+    if let Some(sj) = &req.signers_json {
+        builders::check_json_size(sj, "penandatangan")?;
+    }
+    if let Some(qj) = &req.qr_config_json {
+        builders::check_json_size(qj, "QR surat")?;
+    }
     let recipient = match req.recipient.as_deref() {
         Some(value) => optional_text(Some(value), 200, "tujuan")?,
         None => current.recipient,
+    };
+    let recipient_role = match req.recipient_role.as_deref() {
+        Some(value) => optional_text(Some(value), 160, "jabatan penerima")?,
+        None => current.recipient_role,
+    };
+    let recipient_address = match req.recipient_address.as_deref() {
+        Some(value) => optional_text(Some(value), 500, "alamat penerima")?,
+        None => current.recipient_address,
+    };
+    let attachment = match req.attachment.as_deref() {
+        Some(value) => optional_text(Some(value), 120, "lampiran")?,
+        None => current.attachment,
     };
     let classification = match req.classification_code.as_deref() {
         Some(value) => optional_text(Some(value), 20, "kode klasifikasi")?,
         None => current.classification_code,
     };
+    let header_text = match req.header_text.as_deref() {
+        Some(value) => optional_text(Some(value), 1000, "header surat")?,
+        None => current.header_text,
+    };
+    let footer_text = match req.footer_text.as_deref() {
+        Some(value) => optional_text(Some(value), 1000, "footer surat")?,
+        None => current.footer_text,
+    };
     let letter_date = req.letter_date.or(current.letter_date);
+    let letterhead_id = req.letterhead_id.or(current.letterhead_id);
+    let design_json = req.design_json.unwrap_or(current.design_json);
+    let signers_json = req.signers_json.unwrap_or(current.signers_json);
+    let qr_config_json = req.qr_config_json.unwrap_or(current.qr_config_json);
+    let save_revision = req.save_revision.unwrap_or(true);
+    let next_ver = if save_revision {
+        current.version_no + 1
+    } else {
+        current.version_no
+    };
+
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
         UPDATE m_letters.mod_letters
-        SET title = $1, body = $2, recipient = $3, classification_code = $4, letter_date = $5
-        WHERE id = $6 AND scope_type = $7 AND scope_id = $8
+        SET title = $1, body = $2, recipient = $3, recipient_role = $4,
+            recipient_address = $5, attachment = $6, classification_code = $7,
+            letter_date = $8, letterhead_id = $9, design_json = $10, signers_json = $11,
+            qr_config_json = $12, header_text = $13, footer_text = $14,
+            version_no = $15, updated_at = NOW()
+        WHERE id = $16 AND scope_type = $17 AND scope_id = $18
           AND status = 'DRAFT' AND sign_document_id IS NULL
         "#,
     )
     .bind(&title)
     .bind(&body)
     .bind(&recipient)
+    .bind(&recipient_role)
+    .bind(&recipient_address)
+    .bind(&attachment)
     .bind(&classification)
     .bind(letter_date)
+    .bind(letterhead_id)
+    .bind(&design_json)
+    .bind(&signers_json)
+    .bind(&qr_config_json)
+    .bind(&header_text)
+    .bind(&footer_text)
+    .bind(next_ver)
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+
+    if save_revision {
+        sqlx::query(
+            "INSERT INTO m_letters.ltr_letter_revisions
+                (id, scope_type, scope_id, letter_id, version_no, status, title, body,
+                 design_json, signers_json, qr_config_json, change_note, created_by)
+             VALUES ($1, $2, $3, $4, $5, 'DRAFT', $6, $7, $8, $9, $10, $11, $12)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(id)
+        .bind(next_ver)
+        .bind(&title)
+        .bind(&body)
+        .bind(&design_json)
+        .bind(&signers_json)
+        .bind(&qr_config_json)
+        .bind(req.change_note.as_deref().unwrap_or("Perubahan draf"))
+        .bind(auth.user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
     let row = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -415,22 +701,89 @@ pub async fn sign_letter(
             "Surat ini sudah ditandatangani.",
         ));
     }
+    if matches!(letter.status.as_str(), "CANCELLED" | "REVOKED") {
+        return Err(AppError::conflict(
+            "LETTER_NOT_SIGNABLE",
+            None,
+            "Surat yang sudah dibatalkan atau dicabut tidak dapat ditandatangani.",
+        ));
+    }
 
-    let document_id = mod_sign::issue_document(&state, &auth, &letter.title, &letter.body).await?;
+    let token = letter
+        .verification_token
+        .clone()
+        .unwrap_or_else(mod_sign::generate_verification_token);
+    let verify_url = mod_sign::token_verification_url(&export::public_app_url(), &token);
+    let hash = edutren_shared::DocumentPdfQrEngine::sha256_hex(letter.body.as_bytes());
+    let (pdf_bytes, signer_names, issuer_name) = export::build_pdf_for_letter(
+        &state,
+        scope_type.as_str(),
+        scope_id,
+        &letter,
+        &verify_url,
+        Some(&hash),
+    )
+    .await?;
+    let meta = serde_json::json!({
+        "letter_number": letter.letter_number,
+        "category": letter.classification_code,
+        "letter_date": letter.letter_date.map(|d| d.to_string()),
+        "subject": letter.title,
+        "signer_names": signer_names,
+        "issuer_name": issuer_name,
+    });
+
+    let document_id = mod_sign::issue_document_with_options(
+        &state,
+        &auth,
+        &letter.title,
+        &letter.body,
+        mod_sign::SignDocumentOptions {
+            verification_token: Some(token.clone()),
+            verification_url: Some(verify_url.clone()),
+            pdf_bytes: Some(pdf_bytes),
+            document_meta_json: Some(meta),
+        },
+    )
+    .await?;
+
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
-        "UPDATE m_letters.mod_letters SET sign_document_id = $1
-         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        "UPDATE m_letters.mod_letters
+         SET sign_document_id = $1, status = 'SIGNED', verification_token = $2, updated_at = NOW()
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
     )
     .bind(document_id)
+    .bind(&token)
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_letters",
+            entity_id: id,
+            action: "LETTER_SIGNED",
+            before_state: Some(serde_json::json!({ "status": letter.status })),
+            after_state: Some(
+                serde_json::json!({ "status": "SIGNED", "sign_document_id": document_id }),
+            ),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
 
     Ok(Json(ApiResponse::new(serde_json::json!({
         "signed": true,
-        "sign_document_id": document_id
+        "sign_document_id": document_id,
+        "verification_token": token,
+        "verification_url": verify_url,
     }))))
 }
 

@@ -62,6 +62,10 @@
       {
         "name": "mod_sign_documents",
         "pii": "none"
+      },
+      {
+        "name": "mod_sign_signers",
+        "pii": "none"
       }
     ],
     "public_tables": [

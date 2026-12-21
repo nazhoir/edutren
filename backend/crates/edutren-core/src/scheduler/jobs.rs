@@ -111,6 +111,16 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: "id_cards.expire_overdue",
+            name: "Kedaluwarsa otomatis kartu identitas lewat masa berlaku",
+            module_code: Some("id_cards"),
+            cron: "0 17 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move { id_cards_expire_overdue(&state, Utc::now()).await })
+                    as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "core.idempotency_cleanup",
             name: "Pembersihan kunci idempotensi kedaluwarsa",
             module_code: None,
@@ -411,6 +421,34 @@ pub async fn data_retention(
         login_attempts,
         persons_anonymized,
     })
+}
+
+/// Flips `ACTIVE` ID cards past `valid_until` (WIB operational date) to `EXPIRED`.
+pub async fn id_cards_expire_overdue(
+    state: &AppState,
+    now: DateTime<Utc>,
+) -> Result<usize, AppError> {
+    let today = local_date(now);
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let table_exists: bool =
+        sqlx::query_scalar("SELECT to_regclass('m_id_cards.mod_id_cards') IS NOT NULL")
+            .fetch_one(&mut *tx)
+            .await?;
+    if !table_exists {
+        return Ok(0);
+    }
+    // scope-lint: allow — scheduled maintenance job expiring overdue ID cards across tenants.
+    let updated = sqlx::query(
+        "UPDATE m_id_cards.mod_id_cards
+         SET status = 'EXPIRED'
+         WHERE status = 'ACTIVE' AND valid_until IS NOT NULL AND valid_until < $1",
+    )
+    .bind(today)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(usize::try_from(updated).unwrap_or(usize::MAX))
 }
 
 #[cfg(test)]

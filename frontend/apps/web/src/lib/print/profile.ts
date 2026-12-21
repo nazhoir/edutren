@@ -9,6 +9,7 @@ export const PAPERS = {
 	LEGAL: { label: "Legal (216 × 356 mm)", width: 215.9, height: 355.6 },
 	A5: { label: "A5 (148 × 210 mm)", width: 148, height: 210 },
 	CR80: { label: "CR80 · Kartu identitas (85,6 × 54 mm)", width: 53.98, height: 85.6 },
+	CUSTOM: { label: "Kustom (mm)", width: 210, height: 297 },
 } as const;
 export type PaperCode = keyof typeof PAPERS;
 
@@ -83,16 +84,30 @@ export interface LetterheadLine {
 
 export interface Letterhead {
 	enabled: boolean;
+	mode?: "manual" | "image";
+	header_image?: string | null;
+	header_height_mm?: number;
+	header_width_mm?: number;
 	logo?: string | null;
 	logo_right?: string | null;
+	logo_size_mm?: number;
+	logo_align?: "left" | "center" | "right";
+	logo_offset_x_mm?: number;
+	logo_offset_y_mm?: number;
 	lines: LetterheadLine[];
-	align?: "center" | "left";
+	align?: "center" | "left" | "right";
+	text_color?: string;
+	line_height?: number;
 	rule?: RuleStyle;
+	rule_thickness_mm?: number;
+	rule_color?: string;
 }
 
 /** A per-document override; any field left out follows the base profile. */
 export interface LayoutOverride {
 	paper?: PaperCode;
+	custom_width_mm?: number;
+	custom_height_mm?: number;
 	orientation?: "portrait" | "landscape";
 	margin_mm?: Margins;
 	font_family?: FontKey;
@@ -103,6 +118,8 @@ export interface LayoutOverride {
 
 export interface PrintProfile {
 	paper: PaperCode;
+	custom_width_mm?: number;
+	custom_height_mm?: number;
 	orientation: "portrait" | "landscape";
 	margin_mm: Margins;
 	font_family: FontKey;
@@ -130,6 +147,7 @@ export interface ResolvedLayout {
 }
 
 export const MAX_LOGO_BYTES = 256 * 1024;
+export const MAX_HEADER_IMAGE_BYTES = 512 * 1024;
 export const MAX_LINES = 6;
 export const MAX_LINE_CHARS = 160;
 
@@ -176,6 +194,10 @@ export function normalizeProfile(
 	const out: PrintProfile = { ...base, overrides: {} };
 	if (typeof value.paper === "string" && value.paper in PAPERS)
 		out.paper = value.paper as PaperCode;
+	if (inRange(value.custom_width_mm, 40, 600))
+		out.custom_width_mm = value.custom_width_mm as number;
+	if (inRange(value.custom_height_mm, 40, 600))
+		out.custom_height_mm = value.custom_height_mm as number;
 	if (value.orientation === "landscape" || value.orientation === "portrait")
 		out.orientation = value.orientation;
 	const margins = readMargins(value.margin_mm);
@@ -189,10 +211,33 @@ export function normalizeProfile(
 	if (typeof value.place === "string") out.place = value.place;
 	if (isObject(value.letterhead)) {
 		const lh = value.letterhead;
+		const HEX = /^#[0-9a-fA-F]{6}$/;
 		out.letterhead = {
 			enabled: lh.enabled !== false,
+			mode:
+				lh.mode === "image" || lh.mode === "IMAGE" ? "image" : "manual",
+			header_image: typeof lh.header_image === "string" ? lh.header_image : null,
+			header_height_mm: inRange(lh.header_height_mm, 10, 100)
+				? (lh.header_height_mm as number)
+				: undefined,
+			header_width_mm: inRange(lh.header_width_mm, 50, 300)
+				? (lh.header_width_mm as number)
+				: undefined,
 			logo: typeof lh.logo === "string" ? lh.logo : null,
 			logo_right: typeof lh.logo_right === "string" ? lh.logo_right : null,
+			logo_size_mm: inRange(lh.logo_size_mm, 8, 60)
+				? (lh.logo_size_mm as number)
+				: undefined,
+			logo_align:
+				lh.logo_align === "center" || lh.logo_align === "right"
+					? lh.logo_align
+					: "left",
+			logo_offset_x_mm: inRange(lh.logo_offset_x_mm, -50, 50)
+				? (lh.logo_offset_x_mm as number)
+				: undefined,
+			logo_offset_y_mm: inRange(lh.logo_offset_y_mm, -30, 30)
+				? (lh.logo_offset_y_mm as number)
+				: undefined,
 			lines: Array.isArray(lh.lines)
 				? lh.lines
 						.filter(isObject)
@@ -207,11 +252,26 @@ export function normalizeProfile(
 							bold: line.bold === true,
 						}))
 				: [],
-			align: lh.align === "left" ? "left" : "center",
+			align:
+				lh.align === "left" || lh.align === "right" ? lh.align : "center",
+			text_color:
+				typeof lh.text_color === "string" && HEX.test(lh.text_color)
+					? lh.text_color
+					: undefined,
+			line_height: inRange(lh.line_height, 1, 2.2)
+				? (lh.line_height as number)
+				: undefined,
 			rule:
 				typeof lh.rule === "string" && lh.rule in RULES
 					? (lh.rule as RuleStyle)
 					: "double",
+			rule_thickness_mm: inRange(lh.rule_thickness_mm, 0.2, 4)
+				? (lh.rule_thickness_mm as number)
+				: undefined,
+			rule_color:
+				typeof lh.rule_color === "string" && HEX.test(lh.rule_color)
+					? lh.rule_color
+					: undefined,
 		};
 	}
 	if (isObject(value.overrides)) {
@@ -264,7 +324,13 @@ export function resolveLayout(
 	const paper = override.paper ?? (isCard ? "CR80" : profile.paper);
 	const orientation =
 		override.orientation ?? (isCard ? "landscape" : profile.orientation);
-	const size = PAPERS[paper];
+	const baseSize =
+		paper === "CUSTOM"
+			? {
+					width: override.custom_width_mm ?? profile.custom_width_mm ?? 210,
+					height: override.custom_height_mm ?? profile.custom_height_mm ?? 297,
+				}
+			: PAPERS[paper];
 	const landscape = orientation === "landscape";
 	const defaultMargin: Margins = isCard
 		? { top: 3, right: 3, bottom: 3, left: 3 }
@@ -273,13 +339,16 @@ export function resolveLayout(
 		(override.letterhead_enabled ?? (isCard ? false : profile.letterhead.enabled)) &&
 		(profile.letterhead.lines.length > 0 ||
 			Boolean(profile.letterhead.logo) ||
-			Boolean(profile.letterhead.logo_right));
+			Boolean(profile.letterhead.logo_right) ||
+			Boolean(profile.letterhead.header_image));
+	const w = landscape ? Math.max(baseSize.width, baseSize.height) : Math.min(baseSize.width, baseSize.height);
+	const h = landscape ? Math.min(baseSize.width, baseSize.height) : Math.max(baseSize.width, baseSize.height);
 	return {
 		kind,
 		paper,
 		orientation,
-		widthMm: landscape ? size.height : size.width,
-		heightMm: landscape ? size.width : size.height,
+		widthMm: paper === "CUSTOM" ? (landscape && baseSize.width < baseSize.height ? baseSize.height : baseSize.width) : w,
+		heightMm: paper === "CUSTOM" ? (landscape && baseSize.width < baseSize.height ? baseSize.width : baseSize.height) : h,
 		margin: override.margin_mm ?? defaultMargin,
 		fontStack: FONTS[override.font_family ?? profile.font_family].stack,
 		fontSizePt: override.font_size_pt ?? (isCard ? 8 : profile.font_size_pt),
@@ -360,10 +429,14 @@ export function longDate(value: string | Date | null | undefined): string {
 	}).format(date);
 }
 
-/** Checks a logo file before it is read into a data URL. */
-export function logoProblem(file: { type: string; size: number }): string | null {
-	if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
-		return "Logo kop harus berupa gambar PNG, JPG, atau WebP.";
-	if (file.size > MAX_LOGO_BYTES) return "Logo kop maksimal 256 KB.";
+/** Checks a logo or header image file before it is read into a data URL. */
+export function logoProblem(
+	file: { type: string; size: number },
+	maxBytes: number = MAX_LOGO_BYTES,
+): string | null {
+	if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(file.type))
+		return "Gambar harus berupa PNG, JPG, WebP, atau SVG.";
+	if (file.size > maxBytes)
+		return `Ukuran gambar maksimal ${Math.round(maxBytes / 1024)} KB.`;
 	return null;
 }

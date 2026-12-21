@@ -28,6 +28,11 @@ pub fn router() -> Router<AppState> {
         .route("/websites/{id}/pages", get(list_pages).post(create_page))
         .route("/pages/{id}/status", post(set_page_status))
         .route("/pages/{id}/blocks", get(list_blocks).post(create_block))
+        .route(
+            "/pages/{id}/blocks/{block_id}",
+            axum::routing::patch(update_block).delete(delete_block),
+        )
+        .route("/pages/{id}/blocks/reorder", post(reorder_blocks))
 }
 
 pub fn blog_router() -> Router<AppState> {
@@ -810,6 +815,171 @@ pub async fn create_block(
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateBlockRequest {
+    #[serde(default)]
+    pub block_type: Option<String>,
+    #[serde(default)]
+    pub content: Option<Value>,
+    #[serde(default)]
+    pub position: Option<i16>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReorderBlocksRequest {
+    pub block_ids: Vec<Uuid>,
+}
+
+pub async fn update_block(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((page_id, block_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateBlockRequest>,
+) -> Result<Json<ApiResponse<BlockRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let block_type = match req.block_type.as_deref() {
+        Some(raw) => Some(clean_text(raw, 40).ok_or_else(|| {
+            invalid(
+                "block_type",
+                "WEB_BLOCK_INVALID",
+                Some("FR-WEB-01"),
+                "Tipe blok wajib diisi, maksimal 40 karakter.",
+                raw,
+            )
+        })?),
+        None => None,
+    };
+    let updated = sqlx::query(
+        r#"
+        UPDATE m_website.cms_page_blocks
+        SET block_type = COALESCE($1, block_type),
+            content = COALESCE($2, content),
+            position = COALESCE($3, position)
+        WHERE id = $4 AND page_id = $5 AND scope_type = $6 AND scope_id = $7
+        "#,
+    )
+    .bind(block_type)
+    .bind(req.content)
+    .bind(req.position)
+    .bind(block_id)
+    .bind(page_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WEB_BLOCK_NOT_FOUND",
+            "Blok halaman tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let row = sqlx::query_as::<_, BlockRow>(
+        r#"
+        SELECT id, page_id, block_type, content, position, created_at
+        FROM m_website.cms_page_blocks
+        WHERE id = $1 AND page_id = $2 AND scope_type = $3 AND scope_id = $4
+        "#,
+    )
+    .bind(block_id)
+    .bind(page_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+pub async fn delete_block(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((page_id, block_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let deleted = sqlx::query(
+        "DELETE FROM m_website.cms_page_blocks
+         WHERE id = $1 AND page_id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(block_id)
+    .bind(page_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(AppError::not_found(
+            "WEB_BLOCK_NOT_FOUND",
+            "Blok halaman tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    Ok(Json(ApiResponse::new(json!({ "deleted": block_id }))))
+}
+
+pub async fn reorder_blocks(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(page_id): Path<Uuid>,
+    Json(req): Json<ReorderBlocksRequest>,
+) -> Result<Json<ApiResponse<Vec<BlockRow>>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
+    if req.block_ids.is_empty() || req.block_ids.len() > 200 {
+        return Err(AppError::bad_request(
+            "WEB_BLOCK_REORDER_INVALID",
+            "Daftar urutan blok harus berisi 1 sampai 200 ID blok.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !in_scope(
+        &state.pool,
+        "m_website.cms_pages",
+        page_id,
+        scope_type.as_str(),
+        scope_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
+            "WEB_PAGE_NOT_FOUND",
+            "Halaman tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let mut tx =
+        edutren_core::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id)
+            .await?;
+    for (idx, block_id) in req.block_ids.iter().enumerate() {
+        let pos = i16::try_from(idx + 1).unwrap_or(i16::MAX);
+        sqlx::query(
+            "UPDATE m_website.cms_page_blocks
+             SET position = $1
+             WHERE id = $2 AND page_id = $3 AND scope_type = $4 AND scope_id = $5",
+        )
+        .bind(pos)
+        .bind(block_id)
+        .bind(page_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let rows = sqlx::query_as::<_, BlockRow>(
+        r#"
+        SELECT id, page_id, block_type, content, position, created_at
+        FROM m_website.cms_page_blocks
+        WHERE page_id = $1 AND scope_type = $2 AND scope_id = $3
+        ORDER BY position, created_at, id
+        LIMIT 200
+        "#,
+    )
+    .bind(page_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 #[derive(Debug, Deserialize)]

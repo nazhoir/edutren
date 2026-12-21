@@ -23,23 +23,56 @@ pub struct TemplateRow {
     pub id: Uuid,
     pub name: String,
     pub category: String,
+    pub description: Option<String>,
     pub classification_code: String,
     pub body: String,
     pub signer_role: String,
     pub requestable: bool,
     pub requires_approval: bool,
     pub status: String,
+    pub is_favorite: bool,
+    pub is_default: bool,
+    pub access_role: Option<String>,
+    pub letterhead_id: Option<Uuid>,
+    pub number_kind: Option<String>,
+    pub design_json: serde_json::Value,
+    pub signers_json: serde_json::Value,
+    pub qr_config_json: serde_json::Value,
+    pub header_text: Option<String>,
+    pub footer_text: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CreateTemplateRequest {
     pub name: String,
     pub category: String,
+    #[serde(default)]
+    pub description: Option<String>,
     pub classification_code: String,
     pub body: String,
     pub signer_role: String,
     pub requestable: Option<bool>,
     pub requires_approval: Option<bool>,
+    #[serde(default)]
+    pub is_favorite: Option<bool>,
+    #[serde(default)]
+    pub is_default: Option<bool>,
+    #[serde(default)]
+    pub access_role: Option<String>,
+    #[serde(default)]
+    pub letterhead_id: Option<Uuid>,
+    #[serde(default)]
+    pub number_kind: Option<String>,
+    #[serde(default)]
+    pub design_json: Option<serde_json::Value>,
+    #[serde(default)]
+    pub signers_json: Option<serde_json::Value>,
+    #[serde(default)]
+    pub qr_config_json: Option<serde_json::Value>,
+    #[serde(default)]
+    pub header_text: Option<String>,
+    #[serde(default)]
+    pub footer_text: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -135,11 +168,16 @@ async fn list_templates(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, TemplateRow>(
-        "SELECT id, name, category, classification_code, body, signer_role,
-                requestable, requires_approval, status
+        "SELECT id, name, category, description, classification_code, body, signer_role,
+                requestable, requires_approval, status, is_favorite, is_default, access_role,
+                letterhead_id, number_kind,
+                COALESCE(design_json, '{}'::jsonb) AS design_json,
+                COALESCE(signers_json, '[]'::jsonb) AS signers_json,
+                COALESCE(qr_config_json, '{}'::jsonb) AS qr_config_json,
+                header_text, footer_text
          FROM m_letters.ltr_templates
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY name",
+         ORDER BY is_default DESC, is_favorite DESC, name",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -155,27 +193,72 @@ async fn create_template(
     Json(req): Json<CreateTemplateRequest>,
 ) -> Result<Json<ApiResponse<TemplateRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrWrite])?;
+    let category = crate::builders::validate_category(&req.category)?;
+    let design_json = req.design_json.unwrap_or_else(|| serde_json::json!({}));
+    let signers_json = req.signers_json.unwrap_or_else(|| serde_json::json!([]));
+    let qr_config_json = req.qr_config_json.unwrap_or_else(|| serde_json::json!({}));
+    crate::builders::check_json_size(&design_json, "desain templat")?;
+    crate::builders::check_json_size(&signers_json, "penandatangan templat")?;
+    crate::builders::check_json_size(&qr_config_json, "QR templat")?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    let is_default = req.is_default.unwrap_or(false);
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    if is_default {
+        sqlx::query(
+            "UPDATE m_letters.ltr_templates SET is_default = FALSE
+             WHERE scope_type = $1 AND scope_id = $2 AND is_default = TRUE",
+        )
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let row = sqlx::query_as::<_, TemplateRow>(
         "INSERT INTO m_letters.ltr_templates
-            (id, scope_type, scope_id, name, category, classification_code, body,
-             signer_role, requestable, requires_approval)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, name, category, classification_code, body, signer_role,
-                   requestable, requires_approval, status",
+            (id, scope_type, scope_id, name, category, description, classification_code, body,
+             signer_role, requestable, requires_approval, is_favorite, is_default, access_role,
+             letterhead_id, number_kind, design_json, signers_json, qr_config_json,
+             header_text, footer_text)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                 $9, $10, $11, $12, $13, $14,
+                 $15, $16, $17, $18, $19,
+                 $20, $21)
+         RETURNING id, name, category, description, classification_code, body, signer_role,
+                   requestable, requires_approval, status, is_favorite, is_default, access_role,
+                   letterhead_id, number_kind,
+                   COALESCE(design_json, '{}'::jsonb) AS design_json,
+                   COALESCE(signers_json, '[]'::jsonb) AS signers_json,
+                   COALESCE(qr_config_json, '{}'::jsonb) AS qr_config_json,
+                   header_text, footer_text",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.name.trim())
-    .bind(req.category.trim().to_ascii_uppercase())
+    .bind(&category)
+    .bind(req.description.as_deref())
     .bind(req.classification_code.trim())
     .bind(req.body.trim())
     .bind(req.signer_role.trim())
     .bind(req.requestable.unwrap_or(false))
     .bind(req.requires_approval.unwrap_or(true))
+    .bind(req.is_favorite.unwrap_or(false))
+    .bind(is_default)
+    .bind(req.access_role.as_deref())
+    .bind(req.letterhead_id)
+    .bind(
+        req.number_kind
+            .as_deref()
+            .map(|s| s.trim().to_ascii_uppercase())
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(&design_json)
+    .bind(&signers_json)
+    .bind(&qr_config_json)
+    .bind(req.header_text.as_deref())
+    .bind(req.footer_text.as_deref())
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

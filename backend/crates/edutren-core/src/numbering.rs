@@ -72,6 +72,10 @@ pub struct PreviewRequest {
     pub classification: Option<String>,
     pub prodi_code: Option<String>,
     pub program: Option<String>,
+    #[serde(default)]
+    pub unit_code: Option<String>,
+    #[serde(default)]
+    pub institution_code: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,9 +91,11 @@ pub struct FormatQuery {
     pub kind: Option<String>,
 }
 
-/// Recognized sequence number tokens: `{SEQ}`, `{SEQ:n}`, `{SEQn}` (same as
-/// `render_pattern_at` and the UI `patternProblem` validation).
+/// Recognized sequence number tokens: `{SEQ}`, `{SEQ:n}`, `{SEQn}`, `{nomor}`.
 fn has_sequence_token(pattern: &str) -> bool {
+    if pattern.contains("{nomor}") {
+        return true;
+    }
     let mut rest = pattern;
     while let Some(pos) = rest.find("{SEQ") {
         let tail = &rest[pos + 4..];
@@ -122,7 +128,7 @@ fn validate_pattern(raw: &str) -> Result<String, AppError> {
     if !has_sequence_token(&pattern) {
         return Err(AppError::bad_request(
             "INVALID_PATTERN",
-            "Pola wajib memuat {SEQ}, {SEQ:n}, atau {SEQn} agar setiap nomor unik.",
+            "Pola wajib memuat {SEQ}, {SEQ:n}, {SEQn}, atau {nomor} agar setiap nomor unik.",
         ));
     }
     Ok(pattern)
@@ -151,7 +157,10 @@ async fn list_formats(
     auth: AuthContext,
     Query(query): Query<FormatQuery>,
 ) -> Result<Json<ApiResponse<Vec<NumberFormatDto>>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    crate::permissions::require_any_permission(
+        &auth,
+        &[Permission::Manage, Permission::LetterProcess],
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query(
@@ -344,14 +353,23 @@ async fn preview_format(
     auth: AuthContext,
     Json(req): Json<PreviewRequest>,
 ) -> Result<Json<ApiResponse<PreviewResponse>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
-    let preview = render_pattern(
+    crate::permissions::require_any_permission(
+        &auth,
+        &[Permission::Manage, Permission::LetterProcess],
+    )?;
+    let ctx = PatternContext {
+        classification: req.classification.as_deref(),
+        prodi_code: req.prodi_code.as_deref(),
+        program: req.program.as_deref(),
+        institution_code: req.institution_code.as_deref(),
+        unit_code: req.unit_code.as_deref(),
+    };
+    let preview = numbering::render_pattern_at(
         &req.pattern,
-        req.seq.unwrap_or(1),
+        req.seq.unwrap_or(1) as i64,
         req.padding.unwrap_or(4) as usize,
-        req.classification.as_deref(),
-        req.prodi_code.as_deref(),
-        req.program.as_deref(),
+        &ctx,
+        chrono::Utc::now(),
     );
     Ok(Json(ApiResponse::new(PreviewResponse { preview })))
 }

@@ -17,6 +17,7 @@ import {
 	type LineSize,
 	logoProblem,
 	longDate,
+	MAX_HEADER_IMAGE_BYTES,
 	MAX_LINES,
 	PAPERS,
 	type PaperCode,
@@ -48,6 +49,16 @@ let notice = $state<string | null>(null);
 let tab = $state<"base" | DocumentKind>("base");
 let previewKind = $state<DocumentKind>("letters");
 
+interface SavedLetterhead {
+	id: string;
+	name: string;
+	mode: "MANUAL" | "IMAGE";
+	config_json: PrintProfile["letterhead"];
+	is_default: boolean;
+}
+let letterheads = $state<SavedLetterhead[]>([]);
+let newLhName = $state("");
+
 const canManage = $derived(
 	session.isSuperadmin ||
 		session.permissions.length === 0 ||
@@ -64,7 +75,12 @@ onMount(async () => {
 		return;
 	}
 	try {
-		profile = structuredClone(await loadPrintProfile(true));
+		const [loaded, lhs] = await Promise.all([
+			loadPrintProfile(true),
+			session.client.api<SavedLetterhead[]>("/letters/letterheads").catch(() => [] as SavedLetterhead[]),
+		]);
+		profile = structuredClone(loaded);
+		letterheads = lhs ?? [];
 		savedJson = JSON.stringify(profileForSave(profile));
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat pengaturan cetak.";
@@ -125,12 +141,12 @@ function moveLine(index: number, delta: number) {
 	profile.letterhead.lines = lines;
 }
 
-function pickLogo(side: "logo" | "logo_right", event: Event) {
+function pickLogo(side: "logo" | "logo_right" | "header_image", event: Event) {
 	const input = event.currentTarget as HTMLInputElement;
 	const file = input.files?.[0];
 	input.value = "";
 	if (!file) return;
-	const issue = logoProblem(file);
+	const issue = logoProblem(file, side === "header_image" ? MAX_HEADER_IMAGE_BYTES : undefined);
 	if (issue) {
 		error = issue;
 		return;
@@ -140,6 +156,67 @@ function pickLogo(side: "logo" | "logo_right", event: Event) {
 		profile.letterhead[side] = String(reader.result);
 	};
 	reader.readAsDataURL(file);
+}
+
+async function saveLetterheadPreset(asDefault = false) {
+	const lhName = newLhName.trim();
+	if (!lhName) {
+		error = "Isi nama templat kop terlebih dahulu.";
+		return;
+	}
+	error = null;
+	try {
+		const mode = profile.letterhead.mode === "image" ? "IMAGE" : "MANUAL";
+		const res = await session.client.apiWrite<SavedLetterhead>("/letters/letterheads", {
+			method: "POST",
+			body: JSON.stringify({
+				name: lhName,
+				mode,
+				config_json: profileForSave(profile).letterhead,
+				is_default: asDefault,
+			}),
+		});
+		letterheads = asDefault
+			? [res.data, ...letterheads.map((l) => ({ ...l, is_default: false }))]
+			: [res.data, ...letterheads];
+		newLhName = "";
+		notice = `Kop "${res.data.name}" disimpan ke pustaka kop surat.`;
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menyimpan kop surat.";
+	}
+}
+
+async function setDefaultLetterhead(id: string) {
+	try {
+		const res = await session.client.apiWrite<SavedLetterhead>(`/letters/letterheads/${encodeURIComponent(id)}`, {
+			method: "PATCH",
+			body: JSON.stringify({ is_default: true }),
+		});
+		letterheads = letterheads.map((l) => ({ ...l, is_default: l.id === res.data.id }));
+		notice = `Kop "${res.data.name}" dijadikan default.`;
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal mengubah kop default.";
+	}
+}
+
+async function deleteLetterheadPreset(id: string) {
+	if (!confirm("Hapus templat kop ini?")) return;
+	try {
+		await session.client.apiWrite(`/letters/letterheads/${encodeURIComponent(id)}`, { method: "DELETE" });
+		letterheads = letterheads.filter((l) => l.id !== id);
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menghapus kop surat.";
+	}
+}
+
+function loadLetterheadPreset(lh: SavedLetterhead) {
+	profile.letterhead = {
+		...profile.letterhead,
+		...structuredClone(lh.config_json),
+		mode: lh.mode === "IMAGE" ? "image" : "manual",
+		enabled: true,
+	};
+	notice = `Kop "${lh.name}" dimuat ke pratinjau.`;
 }
 
 function numberOr(value: string, fallback: number | undefined): number | undefined {
@@ -238,6 +315,18 @@ const today = new Date();
 						<input class={controlClass} maxlength="80" placeholder="mis. Jombang" bind:value={profile.place} />
 					</label>
 				</div>
+				{#if profile.paper === "CUSTOM"}
+					<div class="grid gap-3 sm:grid-cols-2">
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Lebar kustom (mm)</span>
+							<input class={controlClass} type="number" min="40" max="600" bind:value={profile.custom_width_mm} />
+						</label>
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Tinggi kustom (mm)</span>
+							<input class={controlClass} type="number" min="40" max="600" bind:value={profile.custom_height_mm} />
+						</label>
+					</div>
+				{/if}
 				<div>
 					<p class="{fieldLabelTextClass} text-sm">Margin (mm)</p>
 					<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -261,13 +350,38 @@ const today = new Date();
 				<div class="flex items-start justify-between gap-3">
 					<div>
 						<h2 class="text-base font-semibold text-slate-900">Kop surat</h2>
-						<p class="text-sm text-slate-600">Nama yayasan/lembaga, alamat, dan kontak. Logo PNG, JPG, atau WebP maksimal 256 KB.</p>
+						<p class="text-sm text-slate-600">Pilih mode manual (logo + teks) atau unggah gambar kop penuh (PNG, JPG, WebP, atau SVG aman).</p>
 					</div>
 					<label class="flex min-h-11 shrink-0 items-center gap-2 text-sm text-slate-800">
 						<input type="checkbox" class="size-4 accent-teal-700" bind:checked={profile.letterhead.enabled} />
 						Tampilkan
 					</label>
 				</div>
+				<div class="flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Mode kop surat">
+					<button type="button" role="tab" aria-selected={profile.letterhead.mode !== "image"} class="min-h-9 flex-1 rounded-md text-xs font-medium {profile.letterhead.mode !== 'image' ? 'bg-teal-800 text-white' : 'text-slate-700'}" onclick={() => (profile.letterhead.mode = "manual")}>Mode manual (logo &amp; teks)</button>
+					<button type="button" role="tab" aria-selected={profile.letterhead.mode === "image"} class="min-h-9 flex-1 rounded-md text-xs font-medium {profile.letterhead.mode === 'image' ? 'bg-teal-800 text-white' : 'text-slate-700'}" onclick={() => (profile.letterhead.mode = "image")}>Mode gambar kop penuh</button>
+				</div>
+				{#if profile.letterhead.mode === "image"}
+					<div class="space-y-3 rounded-lg border border-dashed border-slate-300 p-3">
+						<p class="text-sm font-medium text-slate-800">Gambar kop surat penuh (maks. 512 KB)</p>
+						{#if profile.letterhead.header_image}
+							<img src={profile.letterhead.header_image} alt="Kop surat" class="max-h-28 w-full rounded border border-slate-200 bg-white object-contain" />
+						{/if}
+						<div class="flex flex-wrap gap-2">
+							<label class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+								Unggah kop PNG/JPG/WebP/SVG
+								<input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange={(e) => pickLogo("header_image", e)} />
+							</label>
+							{#if profile.letterhead.header_image}
+								<Button size="sm" variant="ghost" icon="x" onclick={() => (profile.letterhead.header_image = null)}>Hapus</Button>
+							{/if}
+						</div>
+						<div class="grid grid-cols-2 gap-3">
+							<label class={fieldLabelClass}><span class="text-xs text-slate-600">Tinggi kop (mm)</span><input class={controlClass} type="number" min="10" max="100" bind:value={profile.letterhead.header_height_mm} placeholder="Otomatis" /></label>
+							<label class={fieldLabelClass}><span class="text-xs text-slate-600">Lebar kop (mm)</span><input class={controlClass} type="number" min="50" max="300" bind:value={profile.letterhead.header_width_mm} placeholder="100%" /></label>
+						</div>
+					</div>
+				{:else}
 				<div class="grid gap-3 sm:grid-cols-2">
 					{#each [["logo", "Logo kiri"], ["logo_right", "Logo kanan (opsional)"]] as [side, text] (side)}
 						{@const key = side as "logo" | "logo_right"}
@@ -282,7 +396,7 @@ const today = new Date();
 								<div class="flex flex-wrap gap-2">
 									<label class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
 										Pilih gambar
-										<input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pickLogo(key, e)} />
+										<input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange={(e) => pickLogo(key, e)} />
 									</label>
 									{#if profile.letterhead[key]}
 										<Button size="sm" variant="ghost" icon="x" onclick={() => (profile.letterhead[key] = null)}>Hapus</Button>
@@ -291,6 +405,11 @@ const today = new Date();
 							</div>
 						</div>
 					{/each}
+				</div>
+				<div class="grid gap-3 sm:grid-cols-3">
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Ukuran logo (mm)</span><input class={controlClass} type="number" min="8" max="60" bind:value={profile.letterhead.logo_size_mm} placeholder="22" /></label>
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Geser X logo (mm)</span><input class={controlClass} type="number" min="-50" max="50" bind:value={profile.letterhead.logo_offset_x_mm} placeholder="0" /></label>
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Geser Y logo (mm)</span><input class={controlClass} type="number" min="-30" max="30" bind:value={profile.letterhead.logo_offset_y_mm} placeholder="0" /></label>
 				</div>
 				<div class="space-y-2">
 					{#each profile.letterhead.lines as line, index (index)}
@@ -322,12 +441,14 @@ const today = new Date();
 					{/each}
 					<Button icon="plus" size="sm" onclick={addLine} disabled={profile.letterhead.lines.length >= MAX_LINES}>Tambah baris</Button>
 				</div>
+				{/if}
 				<div class="grid gap-3 sm:grid-cols-2">
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Perataan teks</span>
 						<select class={controlClass} bind:value={profile.letterhead.align}>
 							<option value="center">Tengah</option>
 							<option value="left">Kiri</option>
+							<option value="right">Kanan</option>
 						</select>
 					</label>
 					<label class={fieldLabelClass}>
@@ -338,7 +459,54 @@ const today = new Date();
 							{/each}
 						</select>
 					</label>
+					<label class={fieldLabelClass}>
+						<span class="text-xs text-slate-600">Warna teks kop</span>
+						<input class="h-11 w-full cursor-pointer rounded-md border border-slate-300 bg-white" type="color" value={profile.letterhead.text_color ?? "#000000"} oninput={(e) => (profile.letterhead.text_color = e.currentTarget.value)} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class="text-xs text-slate-600">Warna garis pembatas</span>
+						<input class="h-11 w-full cursor-pointer rounded-md border border-slate-300 bg-white" type="color" value={profile.letterhead.rule_color ?? "#000000"} oninput={(e) => (profile.letterhead.rule_color = e.currentTarget.value)} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class="text-xs text-slate-600">Ketebalan garis (mm)</span>
+						<input class={controlClass} type="number" min="0.2" max="4" step="0.1" bind:value={profile.letterhead.rule_thickness_mm} placeholder="0.5" />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class="text-xs text-slate-600">Jarak baris kop</span>
+						<input class={controlClass} type="number" min="1" max="2.2" step="0.05" bind:value={profile.letterhead.line_height} placeholder="1.25" />
+					</label>
 				</div>
+			</section>
+
+			<section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+				<div>
+					<h2 class="text-base font-semibold text-slate-900">Pustaka kop surat tersimpan</h2>
+					<p class="text-sm text-slate-600">Simpan beberapa versi kop (mis. Yayasan, Sekolah, Panitia) untuk dipilih langsung di Studio Surat.</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<input class="{controlClass} flex-1" placeholder="Nama kop baru (mis. Kop SMA)" bind:value={newLhName} />
+					<Button size="sm" icon="plus" onclick={() => saveLetterheadPreset(false)}>Simpan kop</Button>
+					<Button size="sm" variant="primary" onclick={() => saveLetterheadPreset(true)}>Simpan &amp; Default</Button>
+				</div>
+				<ul class="space-y-2">
+					{#each letterheads as lh (lh.id)}
+						<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+							<div>
+								<div class="font-medium text-slate-900">{lh.name}{lh.is_default ? " · Default" : ""}</div>
+								<div class="text-xs text-slate-500">Mode: {lh.mode === "IMAGE" ? "Gambar penuh" : "Manual"}</div>
+							</div>
+							<div class="flex flex-wrap gap-1">
+								<Button size="sm" variant="ghost" onclick={() => loadLetterheadPreset(lh)}>Muat</Button>
+								{#if !lh.is_default}
+									<Button size="sm" variant="ghost" onclick={() => setDefaultLetterhead(lh.id)}>Default</Button>
+								{/if}
+								<Button size="sm" variant="ghost" onclick={() => deleteLetterheadPreset(lh.id)}>Hapus</Button>
+							</div>
+						</li>
+					{:else}
+						<li class="text-xs text-slate-500">Belum ada templat kop tersimpan.</li>
+					{/each}
+				</ul>
 			</section>
 		{:else if override}
 			{#if tab === "id_cards"}

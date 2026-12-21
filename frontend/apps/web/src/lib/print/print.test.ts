@@ -39,7 +39,7 @@ describe("print profile", () => {
 	test("checks the same limits as the backend", () => {
 		const p = defaultProfile();
 		expect(profileProblem(p)).toBeNull();
-		expect(profileProblem({ ...p, font_size_pt: 20 })).toContain("8 sampai 16");
+		expect(profileProblem({ ...p, font_size_pt: 20 })).toContain("8–16");
 		expect(
 			profileProblem({ ...p, overrides: { letters: { margin_mm: { top: 60, right: 0, bottom: 0, left: 0 } } } }),
 		).toContain("Margin");

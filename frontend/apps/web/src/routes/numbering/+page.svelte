@@ -42,6 +42,8 @@ let padding = $state(4);
 let nextValue = $state(1);
 let description = $state("");
 let previewText = $state("");
+let previewUnitCode = $state("HUMAS");
+let previewClassification = $state("UND");
 let formError = $state("");
 
 function subjectLabel(code: string): string {
@@ -95,7 +97,9 @@ async function runPreview() {
 			pattern,
 			seq: Number(nextValue),
 			padding: Number(padding),
-		});
+			unit_code: previewUnitCode.trim() || undefined,
+			classification: previewClassification.trim() || undefined,
+		} as Parameters<typeof session.client.previewNumberFormat>[0]);
 		previewText = res.preview ?? "";
 	} catch (err) {
 		formError = err instanceof Error ? err.message : "Gagal membuat pratinjau.";
@@ -324,8 +328,25 @@ onMount(() => {
 			</label>
 		</div>
 
+		<div class="grid gap-3 sm:grid-cols-2">
+			<label class="block text-sm">
+				<span class="mb-1 block font-medium text-slate-800">Uji kode unit ({`{kode_unit}`})</span>
+				<input type="text" bind:value={previewUnitCode} placeholder="HUMAS" class={controlClass} />
+			</label>
+			<label class="block text-sm">
+				<span class="mb-1 block font-medium text-slate-800">Uji kode surat ({`{kode_surat}`})</span>
+				<input type="text" bind:value={previewClassification} placeholder="UND" class={controlClass} />
+			</label>
+		</div>
+
 		<div class="rounded-lg bg-teal-50/70 p-3 text-xs text-teal-950">
-			Contoh hasil: <code class="font-mono font-semibold">{previewText || renderNumberPattern(pattern, Number(nextValue), Number(padding))}</code>
+			Contoh hasil: <code class="font-mono font-semibold">{previewText || renderNumberPattern(pattern, Number(nextValue), Number(padding), new Date(), { classification: previewClassification, unitCode: previewUnitCode })}</code>
+		</div>
+
+		<div class="flex flex-wrap gap-1.5 text-xs">
+			<span class="py-1 font-medium text-slate-600">Preset surat:</span>
+			<button type="button" class="rounded border border-slate-300 bg-white px-2 py-1 hover:border-teal-700" onclick={() => (pattern = "{nomor}/{kode_unit}/{kode_surat}/{bulan_romawi}/{tahun}")}>Standar Indonesia</button>
+			<button type="button" class="rounded border border-slate-300 bg-white px-2 py-1 hover:border-teal-700" onclick={() => (pattern = "{kode_surat}/{nomor}/{bulan}/{tahun}")}>Ringkas Bulanan</button>
 		</div>
 
 		<div class="rounded-lg border border-slate-200 bg-slate-50 p-3">

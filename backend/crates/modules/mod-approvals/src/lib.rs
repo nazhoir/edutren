@@ -264,6 +264,12 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
         "Persetujuan Void Penjualan POS",
         &["INSTITUTION_ADMIN"],
     ),
+    (
+        "letters",
+        "LETTER_APPROVAL",
+        "Persetujuan Surat Resmi",
+        &["INSTITUTION_ADMIN"],
+    ),
 ];
 
 /// Indonesian labels for request statuses in decision notifications.
@@ -1193,6 +1199,38 @@ pub async fn resubmit(
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+pub struct ApprovalPortImpl;
+
+impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
+    fn create_request<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        module_code: &'a str,
+        entity_id: Uuid,
+        stage: &'a str,
+        category_code: Option<&'a str>,
+    ) -> edutren_core::ports::PortFuture<'a, Uuid> {
+        Box::pin(async move {
+            issue_request_with_category(
+                state,
+                auth,
+                module_code,
+                entity_id,
+                stage,
+                category_code,
+                None,
+            )
+            .await
+        })
+    }
+}
+
+/// Registers the approval queue port for other modules (e.g. `mod-letters`).
+pub fn register_ports() {
+    edutren_core::ports::register_approval_port(std::sync::Arc::new(ApprovalPortImpl));
 }
 
 #[cfg(test)]

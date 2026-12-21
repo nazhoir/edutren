@@ -1,5 +1,5 @@
 <script lang="ts">
-// Front and back of one issued card, using its design, under the card's details.
+// Front and back preview of one issued ID card with real member photo & public QR verification URL.
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { viewHref } from "../app/viewSlugs";
@@ -14,6 +14,8 @@ const { code, row }: { code: string; viewKey: string; row: Row } = $props();
 interface Template {
 	id: string;
 	size_code: string;
+	width_mm?: number | null;
+	height_mm?: number | null;
 	front_json: unknown;
 	back_json: unknown;
 }
@@ -23,12 +25,22 @@ let card = $state<(CardData & { template_id: string | null }) | null>(null);
 let template = $state<Template | null>(null);
 let logo = $state<string | null>(null);
 let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
 let width = $state(0);
 
 const front = $derived(normalizeSide(template?.front_json, defaultFront()));
 const back = $derived(normalizeSide(template?.back_json, defaultBack()));
-const size = $derived(cardSize(template?.size_code, front.orientation ?? "landscape"));
-const scale = $derived(width > 0 ? Math.min(3, (width / (width >= 640 ? 2 : 1) - 24) / (size.width * MM)) : 2);
+const size = $derived(
+	cardSize(
+		template?.size_code,
+		front.orientation ?? "landscape",
+		template?.width_mm,
+		template?.height_mm,
+	),
+);
+const scale = $derived(
+	width > 0 ? Math.min(3, (width / (width >= 640 ? 2 : 1) - 24) / (size.width * MM)) : 2,
+);
 
 onMount(async () => {
 	try {
@@ -48,6 +60,16 @@ onMount(async () => {
 		error = e instanceof Error ? e.message : "Gagal memuat pratinjau kartu.";
 	}
 });
+
+async function copyVerifyUrl() {
+	if (!card?.verify_url) return;
+	try {
+		await navigator.clipboard.writeText(card.verify_url);
+		notice = "Tautan verifikasi QR kartu disalin.";
+	} catch {
+		notice = card.verify_url;
+	}
+}
 </script>
 
 <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4" bind:clientWidth={width}>
@@ -56,8 +78,14 @@ onMount(async () => {
 			<h2 class="text-base font-semibold text-slate-900">Pratinjau kartu</h2>
 			<p class="text-sm text-slate-600">Tampilan kartu sesuai desain{template ? "" : " contoh bawaan"}.</p>
 		</div>
-		<Button href={viewHref(code, "cetak-massal")} icon="printer">Cetak kartu</Button>
+		<div class="flex flex-wrap gap-2">
+			{#if card?.verify_url}
+				<Button icon="shield-check" onclick={copyVerifyUrl}>Salin tautan QR</Button>
+			{/if}
+			<Button href={viewHref(code, "cetak-massal")} icon="printer">Cetak kartu</Button>
+		</div>
 	</div>
+	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 	{#if error}
 		<Banner tone="danger">{error}</Banner>
 	{:else if card}
@@ -74,6 +102,6 @@ onMount(async () => {
 			{/each}
 		</div>
 	{:else}
-		<p class="text-sm text-slate-600">Memuat pratinjau…</p>
+		<p class="text-sm text-slate-600">Memuat pratinjau...</p>
 	{/if}
 </section>

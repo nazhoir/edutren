@@ -147,6 +147,9 @@ pub struct MeResponse {
     pub active_context: Option<ContextMembershipDto>,
     pub available_contexts: Vec<ContextMembershipDto>,
     pub enabled_modules: Vec<ModuleCode>,
+    /// All active module IDs including platform modules (`files`, `notifications`,
+    /// `payments_gateway`, `webhooks`) and external `.pmod` packages.
+    pub enabled_module_ids: Vec<String>,
     pub is_superadmin: bool,
     pub terminology: serde_json::Value,
     /// Effective role permissions in the active workspace; used by the UI to hide actions
@@ -1864,19 +1867,20 @@ pub async fn me(
         .and_then(|cid| contexts.iter().find(|c| c.id == cid).cloned())
         .or_else(|| contexts.first().cloned());
 
-    let enabled_modules = if let Ok((scope_type, scope_id)) = auth.active_module_scope() {
-        let set = state
-            .modules
-            .get_enabled_modules(scope_type, scope_id)
-            .await?;
-        all_manifests()
-            .into_iter()
-            .map(|m| m.code)
-            .filter(|c| set.contains(c))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let (enabled_modules, enabled_module_ids) =
+        if let Ok((scope_type, scope_id)) = auth.active_module_scope() {
+            let ids = state.modules.enabled_ids(scope_type, scope_id).await?;
+            let codes: Vec<ModuleCode> = all_manifests()
+                .into_iter()
+                .map(|m| m.code)
+                .filter(|c| ids.contains(c.as_str()))
+                .collect();
+            let mut sorted_ids: Vec<String> = ids.iter().cloned().collect();
+            sorted_ids.sort();
+            (codes, sorted_ids)
+        } else {
+            (Vec::new(), Vec::new())
+        };
 
     let terminology = if let Some(institution_id) = auth.institution_id {
         let row = sqlx::query(
@@ -1904,6 +1908,7 @@ pub async fn me(
         active_context,
         available_contexts: contexts,
         enabled_modules,
+        enabled_module_ids,
         is_superadmin: auth.is_superadmin,
         terminology,
         permissions: if auth.is_superadmin {

@@ -661,6 +661,83 @@ export class EdutrenClient {
 		);
 	}
 
+	/** Authenticated binary fetch (PDF, DOCX, CSV) with automatic access-token refresh on 401. */
+	async apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+		const res = await this.request<Response>(
+			path.replace(/^\/api\/v1/, ""),
+			init,
+			{ raw: true },
+		);
+		if (!res.ok) {
+			const text = await res.text().catch(() => "");
+			let msg = `Permintaan gagal dengan status ${res.status}.`;
+			let code = `HTTP_${res.status}`;
+			if (text) {
+				try {
+					const parsed = JSON.parse(text) as { error?: ApiErrorBody; message?: string };
+					code = parsed.error?.code ?? code;
+					msg = parsed.error?.message ?? parsed.message ?? msg;
+				} catch {
+					msg = text.slice(0, 240);
+				}
+			}
+			const err = new EdutrenApiError(res.status, {
+				code,
+				message: msg,
+				trace_id: "unknown",
+			});
+			this.onError?.(err);
+			throw err;
+		}
+		return res.blob();
+	}
+
+	downloadLetterPdf(id: string): Promise<Blob> {
+		return this.apiBlob(`/letters/${encodeURIComponent(id)}/pdf`);
+	}
+
+	downloadLetterDocx(id: string): Promise<Blob> {
+		return this.apiBlob(`/letters/${encodeURIComponent(id)}/docx`);
+	}
+
+	exportLettersCsv(): Promise<Blob> {
+		return this.apiBlob("/letters/export");
+	}
+
+	downloadIdCardSheetPdf(payload: {
+		card_ids: string[];
+		sheet_width_mm?: number;
+		sheet_height_mm?: number;
+		margin_mm?: number;
+		card_width_mm?: number;
+		card_height_mm?: number;
+		gap_mm?: number;
+		cut_marks?: boolean;
+		include_back?: boolean;
+		accent_hex?: string;
+	}): Promise<Blob> {
+		return this.apiBlob("/id_cards/sheet-pdf", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(payload),
+		});
+	}
+
+	verifyCheckFileByToken<T = Record<string, unknown>>(
+		token: string,
+		file: Blob | ArrayBuffer,
+	): Promise<T> {
+		return this.request<T>(
+			`/public/verify/token/${encodeURIComponent(token)}/check-file`,
+			{
+				method: "POST",
+				headers: { "content-type": "application/octet-stream" },
+				body: file,
+			},
+			{ refresh: false },
+		);
+	}
+
 	/** Panggilan tulis generik; mengembalikan status + data utuh (kode idempotensi otomatis). */
 	async apiWrite<T = unknown>(
 		path: string,

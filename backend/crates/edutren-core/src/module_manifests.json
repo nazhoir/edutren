@@ -5681,6 +5681,10 @@
         {
           "prefix": "id_cards",
           "guard": "id_cards"
+        },
+        {
+          "prefix": "id-cards",
+          "public": true
         }
       ],
       "isolation": "none",
@@ -5692,6 +5696,10 @@
       "migrations_dir": "../../migrations",
       "tables": [
         {
+          "name": "mod_id_card_assets",
+          "pii": "none"
+        },
+        {
           "name": "mod_id_card_templates",
           "pii": "none"
         },
@@ -5701,7 +5709,9 @@
         }
       ],
       "public_tables": [],
-      "core_references": [],
+      "core_references": [
+        "user"
+      ],
       "uninstall": {
         "default_policy": "archive",
         "allow_purge": true,
@@ -7085,6 +7095,10 @@
       "migrations_dir": "../../migrations",
       "tables": [
         {
+          "name": "ltr_assets",
+          "pii": "none"
+        },
+        {
           "name": "ltr_dispositions",
           "pii": "personal"
         },
@@ -7093,7 +7107,19 @@
           "pii": "none"
         },
         {
+          "name": "ltr_letter_revisions",
+          "pii": "none"
+        },
+        {
+          "name": "ltr_letterheads",
+          "pii": "none"
+        },
+        {
           "name": "ltr_requests",
+          "pii": "personal"
+        },
+        {
+          "name": "ltr_signer_profiles",
           "pii": "personal"
         },
         {
@@ -10027,6 +10053,10 @@
       "tables": [
         {
           "name": "mod_sign_documents",
+          "pii": "none"
+        },
+        {
+          "name": "mod_sign_signers",
           "pii": "none"
         }
       ],

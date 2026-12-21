@@ -2,7 +2,7 @@
 //! (`core_number_formats` + `core_sequences`). Used by the
 //! `/api/v1/number-formats/preview` preview and all number issuers (invoices, journals, POS, letters).
 //!
-//! Recognized tokens (processed in order): `{TAHUN}`, `{TAHUN_MASUK}`, `{TAHUN_HIJRIAH}`, `{YY}`, `{BULAN}`, `{BULAN_ROMAWI}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}`, `{KODE_LEMBAGA}`, `{SEQ}`, `{SEQ:n}`, `{SEQ5}`.
+//! Recognized tokens (processed in order): `{TAHUN}`, `{TAHUN_MASUK}`, `{TAHUN_HIJRIAH}`, `{YY}`, `{BULAN}`, `{BULAN_ROMAWI}`, `{TANGGAL}`, `{KLASIFIKASI}`, `{KODE_PRODI}`, `{PROGRAM}`, `{KODE_LEMBAGA}`, `{KODE_UNIT}`, `{SEQ}`, `{SEQ:n}`, `{SEQ5}`, plus Indonesian lowercase aliases `{nomor}`, `{kode_unit}`, `{kode_surat}`, `{bulan}`, `{bulan_romawi}`, `{tahun}`, `{tanggal}`.
 use chrono::{DateTime, Datelike, Utc};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -20,6 +20,7 @@ pub struct PatternContext<'a> {
     pub prodi_code: Option<&'a str>,
     pub program: Option<&'a str>,
     pub institution_code: Option<&'a str>,
+    pub unit_code: Option<&'a str>,
 }
 
 /// Format subject for one document type. Known type → its subject; empty or
@@ -57,17 +58,32 @@ pub fn render_pattern_at(
     let hijri = year - 578; // approximate Hijri year for quick numbering
     let month_roman = ROMAN[(now.month() as usize).saturating_sub(1).min(11)];
 
+    let month_str = format!("{:02}", now.month());
+    let day_str = format!("{:02}-{:02}-{year:04}", now.day(), now.month());
+    let cls = ctx.classification.unwrap_or("PP.03");
+    let inst = ctx.institution_code.unwrap_or("LEMBAGA");
+    let unit = ctx.unit_code.or(ctx.prodi_code).unwrap_or(inst);
+
     let out = pattern
         .replace("{TAHUN_MASUK}", &year.to_string())
         .replace("{TAHUN_HIJRIAH}", &hijri.to_string())
         .replace("{TAHUN}", &year.to_string())
+        .replace("{tahun}", &year.to_string())
         .replace("{YY}", &yy)
-        .replace("{BULAN}", &format!("{:02}", now.month()))
         .replace("{BULAN_ROMAWI}", month_roman)
-        .replace("{KLASIFIKASI}", ctx.classification.unwrap_or("PP.03"))
+        .replace("{bulan_romawi}", month_roman)
+        .replace("{BULAN}", &month_str)
+        .replace("{bulan}", &month_str)
+        .replace("{TANGGAL}", &day_str)
+        .replace("{tanggal}", &day_str)
+        .replace("{KLASIFIKASI}", cls)
+        .replace("{kode_surat}", cls)
         .replace("{KODE_PRODI}", ctx.prodi_code.unwrap_or("101"))
         .replace("{PROGRAM}", ctx.program.unwrap_or("UMUM"))
-        .replace("{KODE_LEMBAGA}", ctx.institution_code.unwrap_or("LEMBAGA"));
+        .replace("{KODE_LEMBAGA}", inst)
+        .replace("{KODE_UNIT}", unit)
+        .replace("{kode_unit}", unit)
+        .replace("{nomor}", "{SEQ}");
 
     let out = replace_seq_tokens(&out, seq, padding);
     out.replace(
@@ -123,6 +139,7 @@ pub fn render_pattern(
             prodi_code,
             program,
             institution_code: None,
+            unit_code: None,
         },
         Utc::now(),
     )
@@ -421,15 +438,33 @@ mod tests {
             prodi_code: Some("101"),
             program: Some("SMA"),
             institution_code: Some("LK-01"),
+            unit_code: Some("SMK"),
         };
         let out = render_pattern_at(
-            "{SEQ:3}/{KLASIFIKASI}/SMAAH/{BULAN_ROMAWI}/{TAHUN}/{BULAN}/{YY}/{KODE_PRODI}/{PROGRAM}/{KODE_LEMBAGA}",
+            "{SEQ:3}/{KLASIFIKASI}/SMAAH/{BULAN_ROMAWI}/{TAHUN}/{BULAN}/{YY}/{KODE_PRODI}/{PROGRAM}/{KODE_LEMBAGA}/{KODE_UNIT}",
             7,
             4,
             &ctx,
             at(2026, 3),
         );
-        assert_eq!(out, "007/PP.03/SMAAH/III/2026/03/26/101/SMA/LK-01");
+        assert_eq!(out, "007/PP.03/SMAAH/III/2026/03/26/101/SMA/LK-01/SMK");
+    }
+
+    #[test]
+    fn renders_indonesian_lowercase_tokens() {
+        let ctx = PatternContext {
+            classification: Some("UND"),
+            unit_code: Some("HUMAS"),
+            ..Default::default()
+        };
+        let out = render_pattern_at(
+            "{nomor}/{kode_unit}/{kode_surat}/{bulan}/{bulan_romawi}/{tahun}/{tanggal}",
+            12,
+            3,
+            &ctx,
+            at(2026, 3),
+        );
+        assert_eq!(out, "012/HUMAS/UND/03/III/2026/05-03-2026");
     }
 
     #[test]

@@ -96,10 +96,40 @@ async function checkFile(event: Event) {
 	</div>
 
 	<dl class="mt-6 grid gap-x-6 gap-y-4 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2">
+		{#if doc.letter_number}
+			<div>
+				<dt class="text-slate-500">Nomor surat</dt>
+				<dd class="mt-0.5 font-medium text-slate-900">{doc.letter_number}</dd>
+			</div>
+		{/if}
+		{#if doc.category}
+			<div>
+				<dt class="text-slate-500">Jenis / klasifikasi</dt>
+				<dd class="mt-0.5 text-slate-900">{doc.category}</dd>
+			</div>
+		{/if}
 		<div class="sm:col-span-2">
 			<dt class="text-slate-500">Judul dokumen</dt>
-			<dd class="mt-0.5 font-medium text-slate-900">{doc.title}</dd>
+			<dd class="mt-0.5 font-medium text-slate-900">{doc.subject ?? doc.title}</dd>
 		</div>
+		{#if doc.issuer_name}
+			<div>
+				<dt class="text-slate-500">Penerbit</dt>
+				<dd class="mt-0.5 text-slate-900">{doc.issuer_name}</dd>
+			</div>
+		{/if}
+		{#if doc.letter_date}
+			<div>
+				<dt class="text-slate-500">Tanggal surat</dt>
+				<dd class="mt-0.5 text-slate-900">{doc.letter_date}</dd>
+			</div>
+		{/if}
+		{#if doc.signer_names && doc.signer_names.length}
+			<div class="sm:col-span-2">
+				<dt class="text-slate-500">Penandatangan</dt>
+				<dd class="mt-0.5 text-slate-900">{doc.signer_names.join(", ")}</dd>
+			</div>
+		{/if}
 		<div>
 			<dt class="text-slate-500">Ditandatangani</dt>
 			<dd class="mt-0.5 text-slate-900">{dateTime(doc.signed_at)}</dd>

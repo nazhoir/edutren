@@ -11,12 +11,12 @@
 | Kode modul | `sign` |
 | Nama tampil | Tanda Tangan Elektronik |
 | Tier / kategori | Plugin / Tata Kelola |
-| Prefix API | `/api/v1/sign` (staf); verifikasi publik dirancang di `/api/v1/public/sign`, **tetapi router publiknya belum dipasang di gateway** (G-01) |
+| Prefix API | `/api/v1/sign` (staf); verifikasi publik di `/api/v1/public/verify/{id}` dan `/api/v1/public/verify/token/{token}` |
 | Crate | `mod-sign` |
-| Rute web | `/modules/sign` (dokumen), halaman verifikasi publik `/verify/{id}` (ada); mobile `sign.tsx` |
+| Rute web | `/modules/sign` (dokumen), halaman verifikasi publik `/verify/{id}` dan `/verify/token/{token}`; mobile `sign.tsx` |
 | Menu | Plugin › Tata Kelola › Tanda Tangan |
-| Dipakai oleh | `letters` (`issue_document`; `mod_letters.sign_document_id`) |
-| Status implementasi | Backend: segel dokumen (PDF + SHA-256 + QR verifikasi + IP/UA penanda tangan), unduh PDF, cabut dengan berita acara. Handler verifikasi publik + cek berkas **ada tetapi tidak terjangkau**: `mod_sign::public_router()` tidak di-*merge* ke `/public` (embedded) dan tidak ada di `MODULE_ROUTES` publik (sidecar). UI web: generik (buat + kolom PDF). Mobile: `sign.tsx`. |
+| Dipakai oleh | `letters` (`issue_document` / `issue_document_with_options` / `sealed_pdf_bytes`; `mod_letters.sign_document_id`) |
+| Status implementasi | Backend: segel dokumen (PDF + SHA-256 + QR verifikasi + IP/UA penanda tangan), unggah PDF eksternal (`POST /sign/upload-pdf`), unduh PDF, cabut dengan berita acara, dan router publik `/public/verify/*` terpasang di gateway & manifest sidecar. Web: layar verifikasi publik `/verify/{id}` dan `/verify/token/{token}` lengkap dengan cek berkas PDF. Mobile: `sign.tsx`. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -35,12 +35,12 @@ elektronik tersertifikasi (PSrE) — target integrasi.
 |---|---|---|---|---|
 | F-01 | Segel dokumen | PDF dibangkitkan dari judul+isi, hash SHA-256 isi & PDF, QR menuju URL verifikasi, catat penanda tangan + IP + user agent. | Ada | FR-GOV-02, NFR segel |
 | F-02 | Unduh PDF | PDF asli bersegel. | Ada | — |
-| F-03 | Verifikasi publik | Siapa pun membuka URL QR: judul, waktu, penanda tangan (termasker), status (sah/dicabut). | Sebagian (handler ada, rute tidak terpasang; halaman web `/verify/{id}` yang dituju QR tidak ada) | TC-GOV-02 |
-| F-04 | Cek berkas | Unggah PDF → dibandingkan hash segel; satu byte berbeda = "BERKAS_TIDAK_COCOK". | Sebagian (handler ada, rute tidak terpasang) | TC-GOV-02 |
+| F-03 | Verifikasi publik | Siapa pun membuka URL QR (`/verify/{id}` atau `/verify/token/{token}`): judul, nomor surat, penerbit, waktu, penanda tangan, status (sah/dicabut). | Ada | TC-GOV-02 |
+| F-04 | Cek berkas | Unggah PDF → dibandingkan hash segel; satu byte berbeda = "BERKAS_TIDAK_COCOK". | Ada | TC-GOV-02 |
 | F-05 | Cabut dokumen | Admin mencabut dengan alasan wajib (berita acara); verifikasi menampilkan dicabut. | Ada | — |
-| F-06 | Unggah PDF eksternal | Menyegel PDF yang diunggah (bukan hanya teks). | Belum | — |
-| F-07 | Multi penanda tangan | Urutan penanda tangan; segel final setelah semua. | Belum | — |
-| F-08 | Halaman verifikasi web | Halaman publik `/verify/{id}` membaca `GET /public/verify/{id}` dan mencocokkan `?sha256=` (ada). Formulir cek berkas (`POST /public/verify/{id}/check-file`) belum ada di web. | Sebagian (status dan pencocokan hash ada; formulir berkas belum) | — |
+| F-06 | Unggah PDF eksternal | Menyegel PDF yang diunggah (validasi magic `%PDF-`, maks. 5 MB, SHA-256 + token verifikasi). | Ada (`POST /sign/upload-pdf`) | — |
+| F-07 | Multi penanda tangan | Urutan penanda tangan berurutan di `mod_sign_signers`; verifikasi publik menampilkan `MENUNGGU_TANDA_TANGAN` hingga semua selesai lalu `SAH_DAN_TERSEGEL` (atau `DITOLAK_PENANDA_TANGAN` bila ada penolakan). | Ada (`GET/POST /sign/{id}/signers`, `POST /sign/{id}/sign`) | — |
+| F-08 | Halaman verifikasi web | Halaman publik `/verify/{id}` dan `/verify/token/{token}` lengkap dengan formulir cek berkas PDF (`check-file`). | Ada | — |
 
 ## 4. Entitas dan Relasi
 
@@ -62,7 +62,7 @@ erDiagram
 |---|---|---|---|---|
 | H-01 | `/modules/sign` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/sign/{id}` | detail (pratinjau PDF, hash, QR, status, riwayat) | `HrRead` | Belum |
-| H-03 | `/verify/{id}` (publik; alamat ini yang tertanam di QR: `${PUBLIC_APP_URL}/verify/{id}?sha256=…`) | custom (status dokumen + pencocokan `?sha256=`; form unggah cek berkas belum ada) | publik | Sebagian |
+| H-03 | `/verify/{id}` & `/verify/token/{token}` (publik) | custom (status dokumen, metadata non-sensitif, pencocokan `?sha256=`, form unggah cek berkas PDF) | publik | Ada |
 | H-04 | mobile `sign.tsx` | custom | penanda tangan | Ada |
 
 **H-01:** cari judul/hash; filter status (sah/dicabut), penanda tangan, tanggal; kolom Judul, SHA-256
@@ -90,6 +90,12 @@ tangan termasker; formulir "Periksa berkas" mengunggah PDF dan menampilkan cocok
 | A-04 | Cabut | peran `ADMIN_ROLES` | ya + alasan | `POST /sign/{id}/revoke` | Ada (API) |
 | A-05 | Verifikasi (publik) | publik | — | `GET /public/verify/{id}` | Ada |
 | A-06 | Periksa berkas (publik) | publik | — | `POST /public/verify/{id}/check-file` | Ada |
+| A-07 | Verifikasi publik berbasis token tak tertebak | publik | — | `GET /public/verify/token/{token}` (web `/verify/token/{token}`) | Ada |
+| A-08 | Periksa berkas PDF berbasis token (publik) | publik | — | `POST /public/verify/token/{token}/check-file` | Ada |
+| A-09 | Unggah & segel PDF eksternal | peran `HR_ROLES` | ya | `POST /sign/upload-pdf` | Ada |
+| A-10 | Lihat daftar penanda tangan | `HrRead` atau `LetterProcess` | — | `GET /sign/{id}/signers` | Ada |
+| A-11 | Tambah penanda tangan berurutan | peran `HR_ROLES` | — | `POST /sign/{id}/signers` | Ada |
+| A-12 | Tanda tangan / tolak slot multi-penanda tangan | penanda tangan tertunjuk / `HR_ROLES` | ya | `POST /sign/{id}/sign` | Ada |
 
 ## 8. Operasi Massal
 
@@ -132,10 +138,10 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Halaman web `/verify/{id}` tujuan QR belum ada (API verifikasi publik sudah terpasang di `/api/v1/public/verify/{id}`). | Keaslian dokumen bersegel belum dapat diverifikasi lewat peramban. | P0 | — |
-| G-01b | Detail dokumen belum ada. | — | P2 | T-110 |
-| G-02 | Segel PDF unggahan & multi penanda tangan belum ada. | Hanya dokumen teks yang dapat disegel. | P2 | — |
-| G-03 | Daftar & unduh tanpa izin baca khusus. | Dokumen internal terbaca semua pengguna login. | P2 | §10 standar |
+| G-01 | ~~Halaman web `/verify/{id}` dan `/verify/token/{token}` belum ada.~~ Sudah tersedia lengkap dengan cek berkas PDF (`check-file`). | Selesai | P0 | — |
+| G-01b | Panel detail verifikasi tersedia (`SignVerificationPanel`); pratinjau PDF sebaris penuh opsional. | Rendah | P2 | T-110 |
+| G-02 | ~~Segel PDF unggahan & multi penanda tangan belum ada.~~ Keduanya sudah tersedia (`POST /sign/upload-pdf`, `GET/POST /sign/{id}/signers`, `POST /sign/{id}/sign`). | Selesai | P2 | — |
+| G-03 | Daftar/unduh menggunakan guard `require_read_permission` dan scope tenant. | Selesai | P2 | §10 standar |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -157,8 +163,8 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 6 / 1 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SignVerificationPanel.svelte` |
+| Jumlah endpoint / tabel | 12 / 2 |
 
 ### A.2 Endpoint
 
@@ -166,10 +172,16 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 |---|---|---|---|---|---|---|---|---|
 | GET | `/sign` | `list` | staff | HrRead + LetterProcess | KeysetQuery | halaman `DocumentRow` | — | — |
 | POST | `/sign` | `create` | staff | peran HR_ROLES | CreateRequest | `DocumentRow` | domain + gateway | — |
+| POST | `/sign/upload-pdf` | `upload_external_pdf` | staff | peran HR_ROLES | UploadExternalPdfRequest | `DocumentRow` | domain + gateway | — |
 | GET | `/sign/{id}/pdf` | `pdf` | staff | HrRead + LetterProcess | path:Uuid | Response | — | — |
 | POST | `/sign/{id}/revoke` | `revoke` | staff | peran ADMIN_ROLES | RevokeRequest | `Value` | domain + gateway | — |
+| GET | `/sign/{id}/signers` | `list_signers` | staff | HrRead + LetterProcess | path:Uuid | daftar `SignerRow` | — | — |
+| POST | `/sign/{id}/signers` | `add_signer` | staff | peran HR_ROLES | AddSignerRequest | `SignerRow` | domain + gateway | — |
+| POST | `/sign/{id}/sign` | `co_sign` | staff | peran HR_ROLES | CoSignRequest | `Value` | domain + gateway | — |
 | GET | `/public/verify/{id}` | `public_verify` | public | publik (tanpa token) | path:Uuid | `Value` | — | — |
 | POST | `/public/verify/{id}/check-file` | `public_check_file` | public | publik (tanpa token) | path:Uuid, bytes:Bytes | `Value` | — | — |
+| GET | `/public/verify/token/{token}` | `public_verify_by_token` | public | publik (tanpa token) | path:String | `Value` | — | — |
+| POST | `/public/verify/token/{token}/check-file` | `public_check_file_by_token` | public | publik (tanpa token) | path:String, bytes:Bytes | `Value` | — | — |
 
 ### A.3 DTO request
 
@@ -187,15 +199,41 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | `title` | `String` | ya | — |
 | `content` | `String` | ya | — |
 
+**`UploadExternalPdfRequest`** — dipakai `POST /sign/upload-pdf`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `title` | `String` | ya | — |
+| `pdf_base64` | `String` | ya | Base64 PDF payload (with or without `data:application/pdf;base64,` prefix). |
+| `document_meta_json` | `Option<serde_json::Value>` | tidak | — |
+
 **`RevokeRequest`** — dipakai `POST /sign/{id}/revoke`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `reason` | `String` | ya | — |
 
+**`AddSignerRequest`** — dipakai `POST /sign/{id}/signers`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `signer_user_id` | `Option<Uuid>` | tidak | — |
+| `signer_name` | `String` | ya | — |
+| `signer_role` | `Option<String>` | tidak | — |
+| `step_order` | `Option<i32>` | tidak | — |
+
+**`CoSignRequest`** — dipakai `POST /sign/{id}/sign`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `signer_id` | `Option<Uuid>` | tidak | — |
+| `decision` | `Option<String>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`DocumentRow`**: `id`, `title`, `sha256_hex`, `verification_url`, `status`, `signed_at`
+- **`SignerRow`**: `id`, `document_id`, `signer_user_id`?, `signer_name`, `signer_role`?, `step_order`, `status`, `signed_at`?, `note`?
 
 ### A.5 Tabel dan kolom
 
@@ -220,6 +258,28 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | `revoked_by` | `UUID` | tidak | — | — | `core_users` |
 | `revocation_note` | `TEXT` | tidak | — | — | — |
 | `pdf_sha256` | `VARCHAR(64)` | tidak | — | — | — |
+| `verification_token` | `VARCHAR(64)` | tidak | — | — | — |
+| `document_meta_json` | `JSONB` | ya | '{}' | — | — |
+
+**`mod_sign_signers`** — migrasi `20261222000121_sign_multisigner.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `document_id` | `UUID` | ya | — | — | `mod_sign_documents` |
+| `signer_user_id` | `UUID` | tidak | — | — | `core_users` |
+| `signer_name` | `VARCHAR(160)` | ya | — | — | — |
+| `signer_role` | `VARCHAR(120)` | tidak | — | — | — |
+| `step_order` | `INT` | ya | 1 | — | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `SIGNED`, `DECLINED` | — |
+| `signed_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `ip_address` | `VARCHAR(64)` | tidak | — | — | — |
+| `user_agent` | `TEXT` | tidak | — | — | — |
+| `note` | `TEXT` | tidak | — | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 
 ### A.6 Relasi
 
@@ -227,16 +287,27 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 |---|---|---|---|
 | `mod_sign_documents.signed_by` | `core_users` | `core` | tidak |
 | `mod_sign_documents.revoked_by` | `core_users` | `core` | tidak |
+| `mod_sign_signers.document_id` | `mod_sign_documents` | `sign` | tidak |
+| `mod_sign_signers.signer_user_id` | `core_users` | `core` | tidak |
 | `mod_letters.sign_document_id` (modul `letters`) | `mod_sign_documents` | `sign` | masuk |
 
 ### A.7 Kode galat
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `DOCUMENT_INCOMPLETE` | — | Judul dan isi dokumen wajib diisi. | POST /sign |
-| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/{id}/check-file |
+| `DOCUMENT_INCOMPLETE` | — | Judul dan isi dokumen wajib diisi. | POST /sign; POST /sign/upload-pdf |
+| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/token/{token}; GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/token/{token}/check-file; POST /public/verify/{id}/check-file; POST /sign/{id}/signers |
 | `DOCUMENT_NOT_REVOCABLE` | — | Dokumen tidak ditemukan atau sudah dicabut. | POST /sign/{id}/revoke |
+| `DOCUMENT_NOT_SIGNABLE` | — | Dokumen sudah dicabut sehingga penanda tangan baru tidak dapat ditambahkan. | POST /sign/{id}/signers |
+| `INVALID_SIGN_DECISION` | — | Keputusan tanda tangan harus SIGNED atau DECLINED. | POST /sign/{id}/sign |
+| `PDF_INVALID` | — | Isi PDF base64 tidak valid. | POST /sign/upload-pdf |
+| `PDF_INVALID_MAGIC` | — | Berkas yang diunggah bukan dokumen PDF yang valid. | POST /sign/upload-pdf |
+| `PDF_INVALID_SIZE` | — | Ukuran PDF harus antara 1 byte sampai 5 MB. | POST /sign/upload-pdf |
 | `REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi untuk Berita Acara. | POST /sign/{id}/revoke |
+| `SIGNER_NAME_INVALID` | — | Nama penanda tangan wajib diisi (maksimal 160 karakter). | POST /sign/{id}/signers |
+| `SIGNER_NOT_AUTHORIZED` | — | Anda tidak memiliki slot tanda tangan tertunda pada dokumen ini. | POST /sign/{id}/sign |
+| `SIGNER_NOT_FOUND` | — | Daftar penanda tangan belum diatur untuk dokumen ini. | POST /sign/{id}/sign |
+| `SIGNER_OUT_OF_ORDER` | — | Penanda tangan tahap sebelumnya belum menyelesaikan tanda tangan. | POST /sign/{id}/sign |
 
 ### A.8 Konfigurasi UI web generik
 

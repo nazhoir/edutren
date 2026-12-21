@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit";
 import {
+	type CardVerifyResult,
 	EMPTY_HOST_SITE,
 	type HostSite,
 	type PublicJournal,
@@ -108,6 +109,20 @@ export function getVerify(fetcher: typeof fetch, id: string) {
 	return publicGet<VerifyResult>(
 		fetcher,
 		`/public/verify/${encodeURIComponent(id)}`,
+	);
+}
+
+export function getVerifyByToken(fetcher: typeof fetch, token: string) {
+	return publicGet<VerifyResult>(
+		fetcher,
+		`/public/verify/token/${encodeURIComponent(token)}`,
+	);
+}
+
+export function getCardVerify(fetcher: typeof fetch, token: string) {
+	return publicGet<CardVerifyResult>(
+		fetcher,
+		`/public/id-cards/verify/${encodeURIComponent(token)}`,
 	);
 }
 

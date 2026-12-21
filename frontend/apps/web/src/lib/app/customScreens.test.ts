@@ -26,12 +26,9 @@ describe("layar kustom yang belum dibuat", () => {
 	});
 
 	test("layar entri memakai form dan aturan tulis tampilan sejenis", () => {
-		const pending = CUSTOM_VIEWS.filter(
-			({ view }) =>
-				view.custom && !CUSTOM_SCREENS[view.custom] && !isSummaryScreen(view),
-		);
-		expect(pending.length).toBeGreaterThan(15);
-		for (const { module, view } of pending) {
+		const candidates = CUSTOM_VIEWS.filter(({ view }) => !isSummaryScreen(view));
+		expect(candidates.length).toBeGreaterThan(15);
+		for (const { module, view } of candidates) {
 			const twin = twinOf(module.views, view);
 			const fallback = fallbackView(view, twin);
 			expect(fallback.custom).toBeUndefined();
@@ -48,6 +45,10 @@ describe("layar kustom yang belum dibuat", () => {
 			expect(fallback.createPath).toBe(view.createPath);
 			expect(fallback.createLabel).toBe(view.createLabel);
 		}
+		const pending = candidates.filter(
+			({ view }) => view.custom && !CUSTOM_SCREENS[view.custom],
+		);
+		expect(pending).toEqual([]);
 	});
 
 	test("lintas lembaga tidak membuka onboarding pegawai", () => {

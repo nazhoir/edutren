@@ -11,7 +11,7 @@ describe("card design", () => {
 		);
 		expect(side.background).toBe("#ffffff");
 		expect(side.elements).toHaveLength(1);
-		expect(side.elements[0]?.x).toBe(110);
+		expect(side.elements[0]?.x).toBe(300);
 		expect(side.elements[0]?.color).toBeUndefined();
 	});
 

@@ -25,12 +25,14 @@ interface WalletItem {
 const { code }: { code: string; viewKey: string } = $props();
 
 let wallets = $state<WalletItem[]>([]);
+let nextCursor = $state<string | null>(null);
 let selectedId = $state<string | null>(null);
 let query = $state("");
 let amount = $state("");
 let cardUid = $state("");
 let pin = $state("");
 let loading = $state(true);
+let loadingMore = $state(false);
 let busy = $state(false);
 let notice = $state<string | null>(null);
 let error = $state<string | null>(null);
@@ -45,20 +47,29 @@ const filtered = $derived.by(() => {
 const selected = $derived(wallets.find((w) => w.id === selectedId) ?? null);
 const totalBalance = $derived(wallets.reduce((sum, w) => sum + (w.balance_minor ?? 0), 0));
 
-async function load() {
-	loading = true;
-	error = null;
+async function load(more = false) {
+	if (more) {
+		if (!nextCursor || loadingMore) return;
+		loadingMore = true;
+	} else {
+		loading = true;
+		error = null;
+	}
 	try {
-		const res = await session.client.apiList<{ data?: WalletItem[] }>(
-			"/wallet",
-			"limit=100",
-		);
-		wallets = Array.isArray(res?.data) ? res.data : [];
+		const qs = `limit=100${more && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ""}`;
+		const res = await session.client.apiList<{
+			data?: WalletItem[];
+			meta?: { next_cursor?: string | null };
+		}>("/wallet", qs);
+		const items = Array.isArray(res?.data) ? res.data : [];
+		wallets = more ? [...wallets, ...items] : items;
+		nextCursor = res?.meta?.next_cursor ?? null;
 		if (!selectedId && wallets.length > 0) selectedId = wallets[0].id;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat data dompet.";
 	} finally {
 		loading = false;
+		loadingMore = false;
 	}
 }
 
@@ -162,8 +173,12 @@ onMount(() => void load());
 						</li>
 					{/each}
 				</ul>
-				{#if wallets.length === 100}
-					<p class="mt-2 text-xs text-slate-500">Menampilkan 100 akun dompet pertama.</p>
+				{#if nextCursor}
+					<div class="mt-2 flex justify-center">
+						<Button size="sm" variant="secondary" loading={loadingMore} onclick={() => void load(true)}>
+							Muat lebih banyak
+						</Button>
+					</div>
 				{/if}
 			{/if}
 		</section>

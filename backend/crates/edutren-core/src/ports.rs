@@ -61,3 +61,31 @@ pub fn wallet_ledger() -> Result<&'static Arc<dyn WalletLedgerPort>, AppError> {
         )
     })
 }
+
+/// Approval queue operations needed by other modules (e.g. `mod-letters` submitting
+/// letters for review before signing).
+pub trait ApprovalPort: Send + Sync {
+    /// Creates an approval request inside the active workspace using the module's
+    /// default approval category (or explicit `category_code`).
+    fn create_request<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        module_code: &'a str,
+        entity_id: Uuid,
+        stage: &'a str,
+        category_code: Option<&'a str>,
+    ) -> PortFuture<'a, Uuid>;
+}
+
+static APPROVAL_PORT: OnceLock<Arc<dyn ApprovalPort>> = OnceLock::new();
+
+/// Registers the approval queue implementation.
+pub fn register_approval_port(port: Arc<dyn ApprovalPort>) {
+    let _ = APPROVAL_PORT.set(port);
+}
+
+/// Gets the registered approval implementation, if linked into this process.
+pub fn approval_port() -> Option<&'static Arc<dyn ApprovalPort>> {
+    APPROVAL_PORT.get()
+}

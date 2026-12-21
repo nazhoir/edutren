@@ -27,7 +27,7 @@ terbatas, asesmen minat/bakat, kunjungan rumah, dan panggilan orang tua, dengan 
 **Termasuk.** Sesi (dari booking atau peringatan otomatis), kasus + tindak lanjut, akses per kasus,
 asesmen, kunjungan rumah, surat panggilan, tampilan wali kelas (status saja), statistik agregat, portal wali.
 
-**Tidak termasuk.** Poin pelanggaran & SP kesiswaan (`student_affairs`).
+**Tidak termasuk.** Poin pelanggaran & SP (`discipline`). BK menerima rujukan dari modul itu: event `discipline.point.referred.v1` lewat outbox menjadi sesi bersumber `DISCIPLINE_ALERT` dengan `source_ref` = id catatan poin (`apply_discipline_referral`, migrasi `20261210000116`). Kedua modul tetap bisa diaktifkan sendiri-sendiri.
 
 ## 3. Fitur
 
@@ -141,6 +141,17 @@ Semua **Belum**.
 | A-15 | Cetak surat panggilan | `CounselingRead` | target PDF lewat `letters`/`sign` | Belum |
 | A-16 | Permintaan konseling (siswa/wali) | `PortalSelf` | `GET /portal/counseling/requests`, `POST /portal/counseling/requests` | API Ada |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas.
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list programs | `CounselingRead` | `GET /counseling/programs` | — | Ada (API) |
+| create program | `CounselingWrite` | `POST /counseling/programs` | — | Ada (API) |
+| list requests | `CounselingRead` | `GET /counseling/requests` | — | Ada (API) |
+| create request | `SelfService` | `POST /counseling/requests` | — | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -224,7 +235,7 @@ baru ditugaskan.
 | Peran terkait | `COUNSELOR` (Guru BK) |
 | UI web generik `/modules/counseling` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 19 / 12 |
+| Jumlah endpoint / tabel | 23 / 12 |
 
 ### A.2 Endpoint
 
@@ -245,6 +256,10 @@ baru ditugaskan.
 | POST | `/counseling/home-visits` | `create_home_visit` | staff | CounselingWrite | CreateHomeVisitRequest | `HomeVisitRow` | gateway | — |
 | GET | `/counseling/summons` | `list_summons` | staff | CounselingRead | KeysetQuery | halaman `SummonsRow` | — | — |
 | POST | `/counseling/summons` | `create_summons` | staff | CounselingWrite | CreateSummonsRequest | `SummonsRow` | gateway | — |
+| GET | `/counseling/programs` | `list_programs` | staff | CounselingRead | — | daftar `ProgramRow` | — | — |
+| POST | `/counseling/programs` | `create_program` | staff | CounselingWrite | CreateProgramRequest | `ProgramRow` | gateway | — |
+| GET | `/counseling/requests` | `list_requests` | staff | CounselingRead | KeysetQuery | halaman `BkRequestRow` | — | — |
+| POST | `/counseling/requests` | `create_request` | staff | SelfService | CreateBkRequest | `BkRequestRow` | gateway | — |
 | GET | `/portal/counseling/cases` | `portal_cases` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `GuardianCaseRow` | — | — |
 | GET | `/portal/counseling/sessions` | `portal_sessions` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `GuardianSessionRow` | — | — |
 | GET | `/portal/counseling/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
@@ -324,6 +339,26 @@ baru ditugaskan.
 | `reason` | `String` | ya | — |
 | `issued_on` | `Option<String>` | tidak | — |
 
+**`CreateProgramRequest`** — dipakai `POST /counseling/programs`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `kind` | `String` | ya | — |
+| `component` | `String` | ya | — |
+| `field` | `String` | ya | — |
+| `objective` | `String` | ya | — |
+
+**`CreateBkRequest`** — dipakai `POST /counseling/requests`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `requested_by` | `String` | ya | — |
+| `topic` | `String` | ya | — |
+| `description` | `String` | ya | — |
+| `preferred_on` | `Option<NaiveDate>` | tidak | — |
+
 **`MyRequestInput`** — dipakai `POST /portal/counseling/requests`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -334,13 +369,15 @@ baru ditugaskan.
 
 ### A.4 DTO response
 
-- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `created_at`
+- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `source_ref`?, `created_at`
 - **`CaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `share_with_guardian`, `counselor_user_id`?, `created_at`
 - **`HomeroomCaseRow`**: `id`, `student_id`, `status`, `created_at`
 - **`CaseStatRow`**: `status`, `severity`, `total`
 - **`InterestRow`**: `id`, `student_id`, `instrument`, `result`, `created_at`
 - **`HomeVisitRow`**: `id`, `student_id`, `visited_on`, `findings`, `created_at`
 - **`SummonsRow`**: `id`, `student_id`, `level`, `reason`, `issued_on`, `created_at`
+- **`ProgramRow`**: `id`, `name`, `kind`, `component`, `field`, `objective`, `status`
+- **`BkRequestRow`**: `id`, `student_id`, `requested_by`, `topic`, `description`, `preferred_on`?, `status`
 - **`GuardianCaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `created_at`
 - **`GuardianSessionRow`**: `id`, `student_id`, `scheduled_at`?, `status`, `notes`?, `created_at`
 
@@ -541,6 +578,7 @@ baru ditugaskan.
 | `case_id` | `UUID` | tidak | — | — | `bk_cases` |
 | `follow_up` | `TEXT` | tidak | — | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `source_ref` | `UUID` | tidak | — | — | — |
 
 ### A.6 Relasi
 

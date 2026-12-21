@@ -1,0 +1,155 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "ziswaf",
+  "name": {
+    "id": "ZISWAF & Donasi"
+  },
+  "summary": {
+    "id": "Penerimaan dan penyaluran zakat, infak, sedekah, wakaf, dan donasi program"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "ziswaf",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "ziswaf",
+        "guard": "ziswaf"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_ziswaf",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "zis_distributions",
+        "pii": "none"
+      },
+      {
+        "name": "zis_programs",
+        "pii": "none"
+      },
+      {
+        "name": "zis_receipts",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "zis_"
+  },
+  "contracts": {
+    "api": "api/ziswaf.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "ziswaf.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "ziswaf.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "ZISWAF & Donasi"
+          },
+          "route": "/modules/ziswaf",
+          "order": 0,
+          "icon": "heart"
+        },
+        {
+          "id": "program",
+          "label": {
+            "id": "Program"
+          },
+          "route": "/modules/ziswaf/programs",
+          "order": 1
+        },
+        {
+          "id": "penerimaan",
+          "label": {
+            "id": "Penerimaan"
+          },
+          "route": "/modules/ziswaf/receipts",
+          "order": 2
+        },
+        {
+          "id": "penyaluran",
+          "label": {
+            "id": "Penyaluran"
+          },
+          "route": "/modules/ziswaf/placement",
+          "order": 3
+        }
+      ],
+      "pages": [
+        {
+          "id": "program",
+          "type": "list",
+          "route": "/modules/ziswaf/programs",
+          "entity": "zis_programs"
+        },
+        {
+          "id": "penerimaan",
+          "type": "list",
+          "route": "/modules/ziswaf/receipts",
+          "entity": "zis_receipts"
+        },
+        {
+          "id": "penyaluran",
+          "type": "list",
+          "route": "/modules/ziswaf/placement",
+          "entity": "zis_distributions"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

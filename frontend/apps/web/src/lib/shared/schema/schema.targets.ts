@@ -678,17 +678,6 @@ export const REVISION_TABLES: Record<string, Table> = {
 			...e(["BERJAMAAH", "MASBUQ", "TIDAK_HADIR", "UDZUR", "IZIN"]),
 		}),
 	]),
-	pst_violations: t("pst_violations", "boarding", [
-		c("occurred_on", "date", req),
-		c("student_id", "uuid", { ...req, ...ref("mod_students") }),
-		c("category", "enum", { ...req, ...e(["RINGAN", "SEDANG", "BERAT"]) }),
-		c("violation", "text", req),
-		c("points", "int", req),
-		c("sanction", "text"),
-		c("handled_by_employee_id", "uuid", ref("mod_employees")),
-		c("guardian_notified", "bool", { default: "FALSE" }),
-		status(["OPEN", "SANCTIONED", "CLOSED"], "OPEN"),
-	]),
 	pst_visits: t("pst_visits", "boarding", [
 		c("visit_on", "date", req),
 		c("slot", "enum", { ...req, ...e(["PAGI", "SIANG", "SORE"]) }),

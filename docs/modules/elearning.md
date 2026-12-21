@@ -109,6 +109,15 @@ tab Tugas: judul, tenggat, terkumpul/total, aksi Nilai; tab Peserta: daftar sisw
 | A-09 | Ubah/arsip kelas, materi, tugas | `AcademicWrite` | target `PATCH …/{id}` | Belum |
 | A-10 | Portal siswa: kelas saya | `PortalSelf` | `GET /portal/elearning/courses` | API Ada |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas.
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list submissions | `AcademicRead` | `GET /elearning/submissions` | — | Ada (API) |
+| submit assignment | `SelfService` | `POST /elearning/submissions` | — | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -180,7 +189,7 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | Peran terkait | — |
 | UI web generik `/modules/elearning` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 7 |
+| Jumlah endpoint / tabel | 16 / 7 |
 
 ### A.2 Endpoint
 
@@ -197,6 +206,10 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | POST | `/elearning/courses/{id}/assignments` | `create_assignment` | staff | AcademicWrite | CreateAssignmentRequest | `AssignmentRow` | gateway | — |
 | GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | KeysetQuery | halaman `QuizRow` | — | — |
 | POST | `/elearning/courses/{id}/quizzes` | `create_quiz` | staff | AcademicWrite | CreateQuizRequest | `QuizRow` | gateway | — |
+| GET | `/elearning/submissions` | `list_submissions` | staff | AcademicRead | KeysetQuery | halaman `SubmissionRow` | — | — |
+| POST | `/elearning/submissions` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
+| PATCH | `/elearning/submissions/{id}/grade` | `grade_submission` | staff | AcademicWrite | GradeSubmissionRequest | `SubmissionRow` | gateway | — |
+| POST | `/elearning/assignments/{id}/submit` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
 | GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
@@ -256,6 +269,22 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | `kktp` | `Option<i16>` | tidak | — |
 | `question_count` | `Option<i16>` | tidak | — |
 
+**`SubmitRequest`** — dipakai `POST /elearning/submissions`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `assignment_id` | `Uuid` | ya | — |
+| `student_id` | `Uuid` | ya | — |
+| `answer_text` | `Option<String>` | tidak | — |
+| `file_key` | `Option<String>` | tidak | — |
+
+**`GradeSubmissionRequest`** — dipakai `PATCH /elearning/submissions/{id}/grade`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `score` | `f64` | ya | — |
+| `feedback` | `Option<String>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`CourseRow`**: `id`, `study_group_id`, `subject`, `title`, `description`?, `status`, `created_at`
@@ -263,6 +292,7 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 - **`LessonRow`**: `id`, `course_id`, `teaching_module_id`?, `title`, `content`, `position`, `published_at`, `created_at`
 - **`AssignmentRow`**: `id`, `course_id`, `title`, `instructions`?, `due_at`?, `max_score`, `created_at`
 - **`QuizRow`**: `id`, `course_id`, `title`, `quiz_type`, `kktp`, `question_count`, `created_at`
+- **`SubmissionRow`**: `id`, `assignment_id`, `student_id`, `answer_text`?, `file_key`?, `score`?, `feedback`?, `status`, `submitted_at`?
 
 ### A.5 Tabel dan kolom
 
@@ -405,6 +435,7 @@ Unik: `UNIQUE (assignment_id, student_id)`
 | `LMS_STUDENT_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/enroll |
 | `LMS_SUBJECT_INVALID` | FR-EDU-07 | Mapel wajib diisi, maksimal 80 karakter. | POST /elearning/courses |
 | `LMS_TITLE_INVALID` | FR-EDU-07 | Judul wajib diisi, maksimal 120 karakter. | POST /elearning/courses; POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |
+| `NOT_FOUND` | — | Pengumpulan tugas tidak ditemukan. | PATCH /elearning/submissions/{id}/grade |
 
 ### A.8 Konfigurasi UI web generik
 

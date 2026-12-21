@@ -1,0 +1,298 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Toko Online Wali API",
+    "version": "0.1.0",
+    "description": "Katalog kebutuhan santri yang dipesan wali dan disiapkan koperasi"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "parent_shop",
+      "description": "Katalog kebutuhan santri yang dipesan wali dan disiapkan koperasi"
+    }
+  ],
+  "paths": {
+    "/api/v1/parent_shop/order-items": {
+      "get": {
+        "operationId": "get_parent_shop_list_shop_order_items",
+        "summary": "list shop order items",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/parent_shop/orders": {
+      "get": {
+        "operationId": "get_parent_shop_list_shop_orders",
+        "summary": "list shop orders",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_parent_shop_create_shop_order",
+        "summary": "create shop order",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.sell",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/parent_shop/orders/{id}/status": {
+      "post": {
+        "operationId": "post_parent_shop_set_shop_order_status",
+        "summary": "set shop order status",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.sell",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/parent_shop/products": {
+      "get": {
+        "operationId": "get_parent_shop_list_shop_products",
+        "summary": "list shop products",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_parent_shop_create_shop_product",
+        "summary": "create shop product",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.store_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/parent_shop/orders": {
+      "get": {
+        "operationId": "get_parent_shop_portal_shop_orders",
+        "summary": "portal shop orders",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_parent_shop_portal_create_shop_order",
+        "summary": "portal create shop order",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/parent_shop/products": {
+      "get": {
+        "operationId": "get_parent_shop_portal_shop_products",
+        "summary": "portal shop products",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "parent_shop",
+    "version": "0.1.0"
+  }
+}

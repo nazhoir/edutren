@@ -133,7 +133,6 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	// pesantren
 	pst_halaqahs: "/api/v1/boarding/halaqahs",
 	pst_kitabs: "/api/v1/boarding/kitabs",
-	pst_violations: "/api/v1/boarding/violations",
 	pst_visits: "/api/v1/boarding/visits",
 	edu_dormitories: "/api/v1/boarding/dormitories",
 	edu_leave_permits: "/api/v1/boarding/leave-permits",
@@ -204,14 +203,15 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_assets: "/api/v1/assets",
 	mod_inventory_items: "/api/v1/inventory/items",
 	mod_inventory_warehouses: "/api/v1/inventory/warehouses",
-	mod_inventory_stock: "/api/v1/inventory",
+	mod_inventory_stock: "/api/v1/inventory/items",
 	// keuangan
 	mod_accounts: "/api/v1/accounting/accounts",
 	mod_budgets: "/api/v1/accounting/budgets",
 	mod_journals: "/api/v1/accounting/journals",
+	// poin pelanggaran & pengasuhan
+	saf_discipline_points: "/api/v1/discipline/points",
+	saf_warning_letters: "/api/v1/discipline/warning-letters",
 	// kesiswaan
-	saf_discipline_points: "/api/v1/student_affairs/discipline-points",
-	saf_warning_letters: "/api/v1/student_affairs/warning-letters",
 	saf_extracurriculars: "/api/v1/student_affairs/extracurriculars",
 	saf_student_orgs: "/api/v1/student_affairs/orgs",
 	saf_evote_elections: "/api/v1/evote/elections",
@@ -244,6 +244,37 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	lppm_outputs_hki: "/api/v1/lppm/outputs",
 	lppm_campus_activities: "/api/v1/lppm/activities",
 	lppm_bkd_summaries: "/api/v1/lppm/bkd",
+	// 63 modul: modul baru (crate mod-services & mod-integrations)
+	alm_alumni: "/api/v1/alumni",
+	alm_posts: "/api/v1/alumni/posts",
+	ins_plans: "/api/v1/installments",
+	ins_schedules: "/api/v1/installments/schedules",
+	zis_programs: "/api/v1/ziswaf/programs",
+	zis_receipts: "/api/v1/ziswaf/receipts",
+	zis_distributions: "/api/v1/ziswaf/distributions",
+	kop_members: "/api/v1/cooperative/members",
+	kop_savings: "/api/v1/cooperative/savings",
+	kop_loans: "/api/v1/cooperative/loans",
+	shp_products: "/api/v1/parent_shop/products",
+	shp_orders: "/api/v1/parent_shop/orders",
+	shp_order_items: "/api/v1/parent_shop/order-items",
+	gst_rooms: "/api/v1/guest_house/rooms",
+	gst_bookings: "/api/v1/guest_house/bookings",
+	ksk_devices: "/api/v1/kiosk/devices",
+	trn_vehicles: "/api/v1/transport/vehicles",
+	trn_routes: "/api/v1/transport/routes",
+	trn_passengers: "/api/v1/transport/passengers",
+	trn_boardings: "/api/v1/transport/boardings",
+	fo_visitors: "/api/v1/front_office/visitors",
+	obe_outcomes: "/api/v1/obe/outcomes",
+	obe_course_maps: "/api/v1/obe/course-maps",
+	obe_attainments: "/api/v1/obe/attainments",
+	oapi_webhooks: "/api/v1/open_api/webhooks",
+	oapi_deliveries: "/api/v1/open_api/deliveries",
+	dpd_settings: "/api/v1/dapodik_emis/settings",
+	wa_settings: "/api/v1/whatsapp/settings",
+	wa_templates: "/api/v1/whatsapp/templates",
+	ai_settings: "/api/v1/ai_assistant/settings",
 };
 
 /** Endpoint daftar/tulis untuk tabel, atau `null` bila belum terdaftar di backend. */
@@ -297,7 +328,7 @@ const READ_ENDPOINT_OVERRIDE: Record<string, string> = {
 	cur_teaching_modules: "/api/v1/teaching_modules",
 	lms_courses: "/api/v1/elearning/courses",
 	cbt_exams: "/api/v1/cbt/exams",
-	saf_discipline_points: "/api/v1/student_affairs/discipline-points",
+	saf_discipline_points: "/api/v1/discipline/points",
 	edu_study_groups: "/api/v1/academic/study-groups",
 };
 

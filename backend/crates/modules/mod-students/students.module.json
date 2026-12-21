@@ -103,6 +103,10 @@
   },
   "permissions": [
     {
+      "key": "students.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
       "key": "students.read",
       "description": "Membaca data akademik modul."
     },

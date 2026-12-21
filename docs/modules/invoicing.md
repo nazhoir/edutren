@@ -271,7 +271,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Peran terkait | `FINANCE` (Keuangan / Tagihan) |
 | UI web generik `/modules/invoicing` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 6 |
+| Jumlah endpoint / tabel | 10 / 6 |
 
 ### A.2 Endpoint
 
@@ -280,12 +280,10 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | GET | `/invoicing` | `list` | staff | FinanceRead | KeysetQuery | halaman `InvoiceRow` | — | — |
 | POST | `/invoicing` | `create` | staff | FinanceWrite | CreateRequest | `InvoiceRow` | domain + gateway | — |
 | GET | `/invoicing/export` | `export_invoices` | staff | FinanceRead | KeysetQuery | Response | — | — |
-| GET | `/invoicing/payment-channels` | `payment_channels_handler` | staff | FinanceRead | — | `PaymentChannelsDto` | — | — |
 | GET | `/invoicing/{id}/ledger` | `ledger` | staff | FinanceRead | path:Uuid | daftar `LedgerRow` | — | — |
 | POST | `/invoicing/{id}/pay` | `pay` | staff | FinanceWrite | PayRequest | `InvoiceRow` | domain + gateway | wajib |
 | POST | `/invoicing/{id}/void` | `void_invoice` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
 | POST | `/invoicing/{id}/credit-notes` | `credit_note` | staff | FinanceWrite | CreditNoteRequest | `Value` | gateway | — |
-| POST | `/invoicing/{id}/gateway-charge` | `create_gateway_charge` | staff | FinanceWrite | — | `ChargeRow` | gateway | — |
 | POST | `/invoicing/parent-invoices` | `create_parent_invoice` | staff | FinanceWrite | — | `ParentInvoiceDto` | gateway | — |
 | POST | `/invoicing/parent-invoices/{id}/pay` | `pay_parent_invoice` | staff | FinanceWrite | — | `InvoiceRow` | gateway | wajib |
 | GET | `/portal/invoicing` | `portal_list` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `InvoiceRow` | — | — |
@@ -331,9 +329,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 ### A.4 DTO response
 
 - **`InvoiceRow`**: `id`, `scope_type`, `scope_id`, `invoice_number`, `student_id`, `total_minor`, `paid_minor`, `status`, `channel`?, `created_at`
-- **`PaymentChannelsDto`**: `channels`, `unavailable`
 - **`LedgerRow`**: `id`, `label`, `amount_minor`
-- **`ChargeRow`**: `id`, `invoice_id`, `provider`, `provider_ref`, `channel`, `amount_minor`, `status`, `instructions`?, `created_at`, `paid_at`?
 - **`ParentInvoiceDto`**: `invoice`, `allocations`
 
 ### A.5 Tabel dan kolom

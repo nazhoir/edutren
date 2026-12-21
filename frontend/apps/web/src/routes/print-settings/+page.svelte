@@ -1,0 +1,466 @@
+<script lang="ts">
+// Letterhead and print settings: one profile for every printed administrative
+// document (letters, report cards, ID cards, certificates, receipts), with optional
+// per-document overrides. Saved through `PUT /api/v1/settings/print_profile`.
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { gotoLogin } from "../../lib/app/navigation";
+import { rememberPrintProfile, loadPrintProfile } from "../../lib/print/loadProfile";
+import PrintSheet from "../../lib/print/PrintSheet.svelte";
+import {
+	DOCUMENT_KINDS,
+	type DocumentKind,
+	FONTS,
+	type FontKey,
+	LINE_SIZES,
+	type LayoutOverride,
+	type LineSize,
+	logoProblem,
+	longDate,
+	MAX_LINES,
+	PAPERS,
+	type PaperCode,
+	type PrintProfile,
+	profileForSave,
+	profileProblem,
+	RULES,
+	type RuleStyle,
+	defaultProfile,
+	resolveLayout,
+} from "../../lib/print/profile";
+import {
+	controlClass,
+	fieldLabelClass,
+	fieldLabelTextClass,
+} from "../../lib/shared/ui/form/control";
+import Banner from "../../lib/shared/ui/Banner.svelte";
+import Button from "../../lib/shared/ui/Button.svelte";
+import Icon from "../../lib/shared/ui/Icon.svelte";
+import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import Tabs from "../../lib/shared/ui/Tabs.svelte";
+
+let profile = $state<PrintProfile>(defaultProfile());
+let savedJson = $state("");
+let loading = $state(true);
+let saving = $state(false);
+let error = $state<string | null>(null);
+let notice = $state<string | null>(null);
+let tab = $state<"base" | DocumentKind>("base");
+let previewKind = $state<DocumentKind>("letters");
+
+const canManage = $derived(
+	session.isSuperadmin ||
+		session.permissions.length === 0 ||
+		session.permissions.includes("MANAGE"),
+);
+const dirty = $derived(JSON.stringify(profileForSave(profile)) !== savedJson);
+const problem = $derived(profileProblem(profile));
+const layout = $derived(resolveLayout(profile, tab === "base" ? previewKind : tab));
+const override = $derived(tab === "base" ? null : (profile.overrides?.[tab] ?? {}));
+
+onMount(async () => {
+	if (!session.hasSession()) {
+		await gotoLogin();
+		return;
+	}
+	try {
+		profile = structuredClone(await loadPrintProfile(true));
+		savedJson = JSON.stringify(profileForSave(profile));
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat pengaturan cetak.";
+	} finally {
+		loading = false;
+	}
+});
+
+async function save() {
+	if (problem) {
+		error = problem;
+		return;
+	}
+	saving = true;
+	error = null;
+	notice = null;
+	try {
+		const value = profileForSave(profile);
+		await session.client.putSetting("print_profile", value);
+		savedJson = JSON.stringify(value);
+		rememberPrintProfile(structuredClone(value));
+		notice = "Pengaturan cetak tersimpan. Surat, rapor, dan kartu berikutnya memakai kop dan ukuran ini.";
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menyimpan pengaturan cetak.";
+	} finally {
+		saving = false;
+	}
+}
+
+function resetToDefault() {
+	profile = defaultProfile(session.activeContext?.workspace_name ?? "");
+}
+
+function setOverride<K extends keyof LayoutOverride>(key: K, value: LayoutOverride[K] | undefined) {
+	if (tab === "base") return;
+	const overrides = { ...(profile.overrides ?? {}) };
+	const next: LayoutOverride = { ...(overrides[tab] ?? {}) };
+	if (value === undefined) delete next[key];
+	else next[key] = value;
+	overrides[tab] = next;
+	profile.overrides = overrides;
+}
+
+function addLine() {
+	if (profile.letterhead.lines.length >= MAX_LINES) return;
+	profile.letterhead.lines = [...profile.letterhead.lines, { text: "", size: "md", bold: false }];
+}
+
+function removeLine(index: number) {
+	profile.letterhead.lines = profile.letterhead.lines.filter((_, i) => i !== index);
+}
+
+function moveLine(index: number, delta: number) {
+	const lines = [...profile.letterhead.lines];
+	const target = index + delta;
+	if (target < 0 || target >= lines.length) return;
+	[lines[index], lines[target]] = [lines[target], lines[index]];
+	profile.letterhead.lines = lines;
+}
+
+function pickLogo(side: "logo" | "logo_right", event: Event) {
+	const input = event.currentTarget as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (!file) return;
+	const issue = logoProblem(file);
+	if (issue) {
+		error = issue;
+		return;
+	}
+	const reader = new FileReader();
+	reader.onload = () => {
+		profile.letterhead[side] = String(reader.result);
+	};
+	reader.readAsDataURL(file);
+}
+
+function numberOr(value: string, fallback: number | undefined): number | undefined {
+	if (value.trim() === "") return fallback;
+	const n = Number(value.replace(",", "."));
+	return Number.isFinite(n) ? n : fallback;
+}
+
+const kindTabs = [
+	{ key: "base", label: "Dasar" },
+	...Object.entries(DOCUMENT_KINDS).map(([key, label]) => ({ key, label })),
+];
+const today = new Date();
+</script>
+
+<svelte:head>
+	<title>Kop &amp; cetak · Edutren</title>
+</svelte:head>
+
+<PageHeader
+	title="Kop & cetak"
+	description="Atur kop, ukuran kertas, margin, dan huruf sekali untuk semua cetakan: surat, rapor, kartu identitas, sertifikat, dan kuitansi. Tiap jenis dokumen boleh punya pengaturan sendiri."
+	icon="printer"
+	crumbs={[{ label: "Admin", href: "/" }, { label: "Kop & cetak" }]}
+>
+	{#snippet actions()}
+		{#if canManage}
+			<Button icon="rotate" onclick={resetToDefault} disabled={loading || saving}>Kembalikan bawaan</Button>
+			<Button variant="primary" icon="check" onclick={save} loading={saving} disabled={loading || !dirty}>
+				Simpan
+			</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
+
+{#if !canManage}
+	<div class="mb-4">
+		<Banner tone="info">Anda dapat melihat pengaturan ini. Perubahan kop dan ukuran kertas dilakukan oleh admin ruang kerja.</Banner>
+	</div>
+{/if}
+{#if notice}
+	<div class="mb-4"><Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner></div>
+{/if}
+{#if error}
+	<div class="mb-4"><Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner></div>
+{/if}
+
+<Tabs tabs={kindTabs} active={tab} onChange={(k) => (tab = k as typeof tab)} label="Jenis dokumen" />
+
+<div class="grid gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+	<fieldset class="min-w-0 space-y-5" disabled={!canManage || loading}>
+		{#if tab === "base"}
+			<section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+				<h2 class="text-base font-semibold text-slate-900">Kertas &amp; huruf</h2>
+				<p class="text-sm text-slate-600">
+					Pengaturan dasar dipakai semua cetakan kecuali jenis dokumen yang diatur sendiri pada tab di atas.
+				</p>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Ukuran kertas</span>
+						<select class={controlClass} bind:value={profile.paper}>
+							{#each Object.entries(PAPERS) as [code, paper] (code)}
+								<option value={code}>{paper.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Arah kertas</span>
+						<select class={controlClass} bind:value={profile.orientation}>
+							<option value="portrait">Tegak (portrait)</option>
+							<option value="landscape">Mendatar (landscape)</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis huruf</span>
+						<select class={controlClass} bind:value={profile.font_family}>
+							{#each Object.entries(FONTS) as [key, font] (key)}
+								<option value={key}>{font.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Ukuran huruf (pt)</span>
+						<input class={controlClass} type="number" min="8" max="16" step="0.5" bind:value={profile.font_size_pt} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jarak baris</span>
+						<select class={controlClass} bind:value={profile.line_height}>
+							{#each [1, 1.15, 1.5, 2] as h (h)}
+								<option value={h}>{String(h).replace(".", ",")}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Tempat penandatanganan</span>
+						<input class={controlClass} maxlength="80" placeholder="mis. Jombang" bind:value={profile.place} />
+					</label>
+				</div>
+				<div>
+					<p class="{fieldLabelTextClass} text-sm">Margin (mm)</p>
+					<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+						{#each [["top", "Atas"], ["right", "Kanan"], ["bottom", "Bawah"], ["left", "Kiri"]] as [side, text] (side)}
+							<label class={fieldLabelClass}>
+								<span class="mb-1 block text-xs text-slate-600">{text}</span>
+								<input
+									class={controlClass}
+									type="number"
+									min="0"
+									max="50"
+									bind:value={profile.margin_mm[side as "top" | "right" | "bottom" | "left"]}
+								/>
+							</label>
+						{/each}
+					</div>
+				</div>
+			</section>
+
+			<section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+				<div class="flex items-start justify-between gap-3">
+					<div>
+						<h2 class="text-base font-semibold text-slate-900">Kop surat</h2>
+						<p class="text-sm text-slate-600">Nama yayasan/lembaga, alamat, dan kontak. Logo PNG, JPG, atau WebP maksimal 256 KB.</p>
+					</div>
+					<label class="flex min-h-11 shrink-0 items-center gap-2 text-sm text-slate-800">
+						<input type="checkbox" class="size-4 accent-teal-700" bind:checked={profile.letterhead.enabled} />
+						Tampilkan
+					</label>
+				</div>
+				<div class="grid gap-3 sm:grid-cols-2">
+					{#each [["logo", "Logo kiri"], ["logo_right", "Logo kanan (opsional)"]] as [side, text] (side)}
+						{@const key = side as "logo" | "logo_right"}
+						<div class="rounded-lg border border-dashed border-slate-300 p-3">
+							<p class="mb-2 text-sm font-medium text-slate-800">{text}</p>
+							<div class="flex items-center gap-3">
+								{#if profile.letterhead[key]}
+									<img src={profile.letterhead[key]} alt="" class="size-12 rounded border border-slate-200 bg-white object-contain" />
+								{:else}
+									<span class="grid size-12 place-items-center rounded border border-slate-200 text-slate-400"><Icon name="upload" size={18} /></span>
+								{/if}
+								<div class="flex flex-wrap gap-2">
+									<label class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+										Pilih gambar
+										<input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pickLogo(key, e)} />
+									</label>
+									{#if profile.letterhead[key]}
+										<Button size="sm" variant="ghost" icon="x" onclick={() => (profile.letterhead[key] = null)}>Hapus</Button>
+									{/if}
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+				<div class="space-y-2">
+					{#each profile.letterhead.lines as line, index (index)}
+						<div class="rounded-lg border border-slate-200 p-2">
+							<input
+								class={controlClass}
+								maxlength="160"
+								aria-label="Baris kop {index + 1}"
+								placeholder="Teks baris {index + 1}"
+								bind:value={line.text}
+							/>
+							<div class="mt-2 flex flex-wrap items-center gap-2">
+								<select class="{controlClass} w-auto" aria-label="Ukuran baris {index + 1}" bind:value={line.size}>
+									{#each Object.entries(LINE_SIZES) as [size, info] (size)}
+										<option value={size as LineSize}>{info.label}</option>
+									{/each}
+								</select>
+								<label class="flex min-h-11 items-center gap-2 text-sm text-slate-800">
+									<input type="checkbox" class="size-4 accent-teal-700" bind:checked={line.bold} />
+									Tebal
+								</label>
+								<span class="ml-auto flex gap-1">
+									<button type="button" class="grid size-11 place-items-center rounded-md text-slate-600 hover:bg-slate-100" aria-label="Naikkan baris {index + 1}" onclick={() => moveLine(index, -1)}><Icon name="chevron-up" size={16} /></button>
+									<button type="button" class="grid size-11 place-items-center rounded-md text-slate-600 hover:bg-slate-100" aria-label="Turunkan baris {index + 1}" onclick={() => moveLine(index, 1)}><Icon name="chevron-down" size={16} /></button>
+									<button type="button" class="grid size-11 place-items-center rounded-md text-red-700 hover:bg-red-50" aria-label="Hapus baris {index + 1}" onclick={() => removeLine(index)}><Icon name="x" size={16} /></button>
+								</span>
+							</div>
+						</div>
+					{/each}
+					<Button icon="plus" size="sm" onclick={addLine} disabled={profile.letterhead.lines.length >= MAX_LINES}>Tambah baris</Button>
+				</div>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Perataan teks</span>
+						<select class={controlClass} bind:value={profile.letterhead.align}>
+							<option value="center">Tengah</option>
+							<option value="left">Kiri</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Garis bawah kop</span>
+						<select class={controlClass} bind:value={profile.letterhead.rule}>
+							{#each Object.entries(RULES) as [rule, text] (rule)}
+								<option value={rule as RuleStyle}>{text}</option>
+							{/each}
+						</select>
+					</label>
+				</div>
+			</section>
+		{:else if override}
+			<section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+				<h2 class="text-base font-semibold text-slate-900">{DOCUMENT_KINDS[tab]}</h2>
+				<p class="text-sm text-slate-600">
+					Kolom yang dibiarkan "Ikuti dasar" memakai pengaturan tab Dasar. Contoh: rapor di kertas F4 dengan huruf Arial, surat tetap A4.
+				</p>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Ukuran kertas</span>
+						<select class={controlClass} value={override.paper ?? ""} onchange={(e) => setOverride("paper", (e.currentTarget.value || undefined) as PaperCode | undefined)}>
+							<option value="">Ikuti dasar</option>
+							{#each Object.entries(PAPERS) as [code, paper] (code)}
+								<option value={code}>{paper.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Arah kertas</span>
+						<select class={controlClass} value={override.orientation ?? ""} onchange={(e) => setOverride("orientation", (e.currentTarget.value || undefined) as "portrait" | "landscape" | undefined)}>
+							<option value="">Ikuti dasar</option>
+							<option value="portrait">Tegak (portrait)</option>
+							<option value="landscape">Mendatar (landscape)</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jenis huruf</span>
+						<select class={controlClass} value={override.font_family ?? ""} onchange={(e) => setOverride("font_family", (e.currentTarget.value || undefined) as FontKey | undefined)}>
+							<option value="">Ikuti dasar</option>
+							{#each Object.entries(FONTS) as [key, font] (key)}
+								<option value={key}>{font.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Ukuran huruf (pt)</span>
+						<input class={controlClass} type="number" min="8" max="16" step="0.5" placeholder="Ikuti dasar" value={override.font_size_pt ?? ""} oninput={(e) => setOverride("font_size_pt", numberOr(e.currentTarget.value, undefined))} />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Kop surat</span>
+						<select
+							class={controlClass}
+							value={override.letterhead_enabled === undefined ? "" : String(override.letterhead_enabled)}
+							onchange={(e) => setOverride("letterhead_enabled", e.currentTarget.value === "" ? undefined : e.currentTarget.value === "true")}
+						>
+							<option value="">Ikuti dasar</option>
+							<option value="true">Tampilkan</option>
+							<option value="false">Sembunyikan</option>
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Margin</span>
+						<select
+							class={controlClass}
+							value={override.margin_mm ? "custom" : ""}
+							onchange={(e) => setOverride("margin_mm", e.currentTarget.value ? { ...profile.margin_mm } : undefined)}
+						>
+							<option value="">Ikuti dasar</option>
+							<option value="custom">Atur sendiri</option>
+						</select>
+					</label>
+				</div>
+				{#if override.margin_mm}
+					<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+						{#each [["top", "Atas"], ["right", "Kanan"], ["bottom", "Bawah"], ["left", "Kiri"]] as [side, text] (side)}
+							{@const key = side as "top" | "right" | "bottom" | "left"}
+							<label class={fieldLabelClass}>
+								<span class="mb-1 block text-xs text-slate-600">{text} (mm)</span>
+								<input
+									class={controlClass}
+									type="number"
+									min="0"
+									max="50"
+									value={override.margin_mm[key]}
+									oninput={(e) => setOverride("margin_mm", { ...(override.margin_mm ?? profile.margin_mm), [key]: numberOr(e.currentTarget.value, 0) ?? 0 })}
+								/>
+							</label>
+						{/each}
+					</div>
+				{/if}
+			</section>
+		{/if}
+		{#if dirty && canManage}
+			<p class="text-sm text-amber-800">Ada perubahan yang belum disimpan.</p>
+		{/if}
+	</fieldset>
+
+	<div class="min-w-0 space-y-3 lg:sticky lg:top-4 lg:self-start">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<h2 class="text-base font-semibold text-slate-900">Pratinjau</h2>
+			{#if tab === "base"}
+				<label class="flex items-center gap-2 text-sm text-slate-700">
+					Contoh
+					<select class="{controlClass} w-auto" bind:value={previewKind}>
+						{#each Object.entries(DOCUMENT_KINDS) as [key, label] (key)}
+							<option value={key}>{label}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+		</div>
+		<p class="text-xs text-slate-600">
+			{PAPERS[layout.paper].label} · {layout.orientation === "portrait" ? "tegak" : "mendatar"} · {FONTS[(tab !== "base" && override?.font_family) || profile.font_family].label} {layout.fontSizePt} pt
+		</p>
+		<PrintSheet {layout} label="Pratinjau kop dan halaman">
+			<div style="text-align:center;margin-bottom:1em">
+				<strong style="text-decoration:underline">CONTOH {DOCUMENT_KINDS[layout.kind].toUpperCase()}</strong>
+				<div>Nomor: 001/CONTOH/{today.getFullYear()}</div>
+			</div>
+			<p>Dengan hormat,</p>
+			<p>
+				Halaman ini menunjukkan tampilan cetak dengan kop, ukuran kertas, margin, dan huruf yang sedang diatur.
+				Teks surat dan rapor mengikuti jenis huruf serta jarak baris di sebelah kiri.
+			</p>
+			<p>Demikian, atas perhatiannya kami ucapkan terima kasih.</p>
+			<div style="margin-top:2em;margin-left:55%">
+				<div>{layout.place ? `${layout.place}, ` : ""}{longDate(today)}</div>
+				<div>Kepala Lembaga,</div>
+				<div style="height:4.5em"></div>
+				<div style="font-weight:700;text-decoration:underline">Nama Penandatangan</div>
+			</div>
+		</PrintSheet>
+		<Button icon="printer" onclick={() => window.print()}>Cetak contoh</Button>
+	</div>
+</div>

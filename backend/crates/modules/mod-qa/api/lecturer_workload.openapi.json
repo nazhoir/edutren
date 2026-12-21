@@ -1,0 +1,92 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BKD Dosen API",
+    "version": "0.1.0",
+    "description": "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "lecturer_workload",
+      "description": "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi"
+    }
+  ],
+  "paths": {
+    "/api/v1/lppm/bkd": {
+      "get": {
+        "operationId": "get_lecturer_workload_list_bkd",
+        "summary": "list bkd",
+        "tags": [
+          "lecturer_workload"
+        ],
+        "x-edutren-module": "lecturer_workload",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "lecturer_workload.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_lecturer_workload_upsert_bkd",
+        "summary": "upsert bkd",
+        "tags": [
+          "lecturer_workload"
+        ],
+        "x-edutren-module": "lecturer_workload",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "lecturer_workload.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "lecturer_workload",
+    "version": "0.1.0"
+  }
+}

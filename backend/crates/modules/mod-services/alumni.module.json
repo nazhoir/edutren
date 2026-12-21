@@ -1,0 +1,142 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "alumni",
+  "name": {
+    "id": "Alumni & Tracer Study"
+  },
+  "summary": {
+    "id": "Data alumni, kabar karier, serta lowongan dan acara alumni"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "alumni",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "alumni",
+        "guard": "alumni"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_alumni",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "alm_alumni",
+        "pii": "personal"
+      },
+      {
+        "name": "alm_posts",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "alm_"
+  },
+  "contracts": {
+    "api": "api/alumni.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "alumni.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "alumni.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Alumni & Tracer Study"
+          },
+          "route": "/modules/alumni",
+          "order": 0,
+          "icon": "graduation"
+        },
+        {
+          "id": "alumni",
+          "label": {
+            "id": "Alumni"
+          },
+          "route": "/modules/alumni/alumni",
+          "order": 1
+        },
+        {
+          "id": "kiriman",
+          "label": {
+            "id": "Lowongan & acara"
+          },
+          "route": "/modules/alumni/posts",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "alumni",
+          "type": "list",
+          "route": "/modules/alumni/alumni",
+          "entity": "alm_alumni"
+        },
+        {
+          "id": "kiriman",
+          "type": "list",
+          "route": "/modules/alumni/posts",
+          "entity": "alm_posts"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

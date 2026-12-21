@@ -1,4 +1,6 @@
 <script lang="ts">
+import Logo from "../shared/ui/Logo.svelte";
+import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Kerangka portal siswa/wali/ruang pengajar aplikasi nyata — sama dengan
 // mobile-first (bilah bawah 5 menu + "Lainnya"),
 // menu atas di layar lebar.
@@ -57,9 +59,10 @@ $effect(() => {
 	<a href="#konten" class="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Lewati ke konten</a>
 	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
 		<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
-			<a href={home} class="text-lg font-bold tracking-tight text-teal-800">Edutren</a>
+			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 			<div class="min-w-0 flex-1">{#if topExtra}{@render topExtra()}{/if}</div>
+			<ThemeToggle />
 			<a href={notificationsHref} class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100" aria-label="Notifikasi{notificationCount ? ` (${notificationCount} baru)` : ''}"><Icon name="bell" />{#if notificationCount}<span class="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{notificationCount}</span>{/if}</a>
 			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100" aria-label="Profil {user.name}"><Avatar name={user.name} size="sm" /><span class="hidden text-left lg:block"><span class="block text-sm font-medium">{user.name}</span><span class="block text-xs text-slate-500">{user.sub}</span></span></a>
 		</div>

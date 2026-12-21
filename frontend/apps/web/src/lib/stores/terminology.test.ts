@@ -21,14 +21,25 @@ describe("terminologi per jenis lembaga", () => {
 	});
 
 	test("penimpaan lembaga menang atas preset, sisanya tetap dari preset", () => {
-		const terms = getTerminology("PESANTREN", { student: "Santri Mukim", group: "Halaqah Tahfizh" });
+		const terms = getTerminology("PESANTREN", {
+			student: "Santri Mukim",
+			group: "Halaqah Tahfizh",
+		});
 		expect(terms.student).toBe("Santri Mukim");
 		expect(terms.group).toBe("Halaqah Tahfizh");
 		expect(terms.headmaster).toBe("Mudir / Pimpinan Pondok");
 	});
 
 	test("seluruh kunci istilah selalu terisi", () => {
-		const keys = ["student", "teacher", "group", "level", "period", "headmaster", "idNumber"] as const;
+		const keys = [
+			"student",
+			"teacher",
+			"group",
+			"level",
+			"period",
+			"headmaster",
+			"idNumber",
+		] as const;
 		const empty = keys.filter((key) => !getTerminology("HIGHER_ED")[key]);
 		expect(empty).toEqual([]);
 	});

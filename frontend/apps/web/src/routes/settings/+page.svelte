@@ -357,6 +357,10 @@ onMount(() => {
 					<span class="text-slate-500"> — Nomor induk</span>
 				</li>
 				<li>
+					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/print-settings">Kop surat, ukuran kertas, dan huruf cetak</a>
+					<span class="text-slate-500"> — Kop &amp; cetak</span>
+				</li>
+				<li>
 					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/mobile">Merek aplikasi mobile</a>
 					<span class="text-slate-500"> — Aplikasi mobile</span>
 				</li>

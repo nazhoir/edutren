@@ -1,0 +1,15 @@
+[package]
+name = "mod-discipline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+edutren-core.workspace = true
+edutren-shared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+uuid.workspace = true

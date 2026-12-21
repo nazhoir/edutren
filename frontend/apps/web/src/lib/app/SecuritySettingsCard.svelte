@@ -18,12 +18,48 @@ const FIELDS: {
 	min: number;
 	max: number;
 }[] = [
-	{ key: "password_min_length", label: "Panjang minimum sandi", hint: "8–128 karakter", min: 8, max: 128 },
-	{ key: "login_max_failures_account", label: "Gagal login per akun", hint: "3–50 kali sebelum akun dikunci", min: 3, max: 50 },
-	{ key: "login_max_failures_ip", label: "Gagal login per alamat IP", hint: "5–500 kali sebelum IP dikunci", min: 5, max: 500 },
-	{ key: "lockout_minutes", label: "Lama penguncian", hint: "1–1440 menit", min: 1, max: 1440 },
-	{ key: "audit_retention_days", label: "Lama simpan log audit", hint: "365–3650 hari; lebih lama dihapus otomatis", min: 365, max: 3650 },
-	{ key: "deleted_person_retention_days", label: "Anonimkan data orang terhapus setelah", hint: "7–3650 hari", min: 7, max: 3650 },
+	{
+		key: "password_min_length",
+		label: "Panjang minimum sandi",
+		hint: "8–128 karakter",
+		min: 8,
+		max: 128,
+	},
+	{
+		key: "login_max_failures_account",
+		label: "Gagal login per akun",
+		hint: "3–50 kali sebelum akun dikunci",
+		min: 3,
+		max: 50,
+	},
+	{
+		key: "login_max_failures_ip",
+		label: "Gagal login per alamat IP",
+		hint: "5–500 kali sebelum IP dikunci",
+		min: 5,
+		max: 500,
+	},
+	{
+		key: "lockout_minutes",
+		label: "Lama penguncian",
+		hint: "1–1440 menit",
+		min: 1,
+		max: 1440,
+	},
+	{
+		key: "audit_retention_days",
+		label: "Lama simpan log audit",
+		hint: "365–3650 hari; lebih lama dihapus otomatis",
+		min: 365,
+		max: 3650,
+	},
+	{
+		key: "deleted_person_retention_days",
+		label: "Anonimkan data orang terhapus setelah",
+		hint: "7–3650 hari",
+		min: 7,
+		max: 3650,
+	},
 ];
 
 let form = $state<SecuritySettingsInput | null>(null);

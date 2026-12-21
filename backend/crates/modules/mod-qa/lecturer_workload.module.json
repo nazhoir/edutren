@@ -1,0 +1,125 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "lecturer_workload",
+  "name": {
+    "id": "BKD Dosen"
+  },
+  "summary": {
+    "id": "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "higher_education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "HIGHER_ED"
+    ],
+    "fit": {
+      "FORMAL": "hidden",
+      "PESANTREN": "hidden",
+      "DINIYAH": "hidden",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "recommended"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "lppm_activities"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "lppm",
+    "service": "mod-qa",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_lppm_activities",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    },
+    "host_module": "lppm_activities"
+  },
+  "contracts": {
+    "api": "api/lecturer_workload.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "lecturer_workload.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "lecturer_workload.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "BKD Dosen"
+          },
+          "route": "/modules/lecturer_workload",
+          "order": 0,
+          "icon": "briefcase"
+        },
+        {
+          "id": "bkd",
+          "label": {
+            "id": "bkd"
+          },
+          "route": "/modules/lecturer_workload/lecturer-workload",
+          "order": 1
+        },
+        {
+          "id": "bkd-data",
+          "label": {
+            "id": "bkd-data"
+          },
+          "route": "/modules/lecturer_workload/lecturer-workload-data",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "bkd",
+          "type": "list",
+          "route": "/modules/lecturer_workload/lecturer-workload"
+        },
+        {
+          "id": "bkd-data",
+          "type": "list",
+          "route": "/modules/lecturer_workload/lecturer-workload-data"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

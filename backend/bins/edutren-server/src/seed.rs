@@ -1,7 +1,7 @@
 //! Seeder database idempoten (`APP_MODE=seed` atau `edutren-server seed`).
 //! Mengisi data contoh realistis untuk seluruh kategori lembaga (Formal, Pesantren,
 //! Diniyah PDF/SPM/MDT dengan kalender Hijriah, Perguruan Tinggi, dan Kursus/LKP)
-//! beserta seluruh 35 modul aktif, akun login (password dev: `edutren123`),
+//! beserta seluruh 63 modul aktif, akun login (password dev: `edutren123`),
 //! format penomoran, kebijakan approval berjenjang, siswa, pegawai, akademik,
 //! toko/POS, dan program kursus.
 
@@ -231,7 +231,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     }
 
-    // 3. Enable all 35 modules on every seeded institution + foundation
+    // 3. Enable all 63 modules on every seeded institution + foundation
     for scope_id in [
         fdn_id, sma_id, smp_id, ponpes_id, pdf_id, spm_id, madin_id, stai_id, lkp_id,
     ] {
@@ -450,7 +450,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         "INSERT INTO core_number_formats (id, scope_type, scope_id, subject, pattern, reset_period, padding, next_value, description)
          VALUES ($1, 'FOUNDATION', $2, 'FOUNDATION_PERSON', 'YPAH-{TAHUN_MASUK}-{SEQ:5}', 'YEARLY', 5, 10, 'Nomor Induk Yayasan (NIY)')
-         ON CONFLICT (scope_id, subject) DO NOTHING",
+         ON CONFLICT (scope_id, subject, (COALESCE(kind, ''))) DO NOTHING",
     )
     .bind(u(401))
     .bind(fdn_id)
@@ -467,7 +467,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO core_number_formats (id, scope_type, scope_id, subject, pattern, reset_period, padding, next_value, description)
              VALUES ($1, 'INSTITUTION', $2, 'STUDENT', $3, 'YEARLY', 4, 10, $4)
-             ON CONFLICT (scope_id, subject) DO NOTHING",
+             ON CONFLICT (scope_id, subject, (COALESCE(kind, ''))) DO NOTHING",
         )
         .bind(u(410 + idx as u128))
         .bind(inst_id)
@@ -778,7 +778,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     .await?;
 
     tracing::info!(
-        "Seeded 1 foundation, 8 institutions, 35 modules, 9 accounts (password: edutren123), students, employees, academic, report periods, POS, courses, announcements, and notifications."
+        "Seeded 1 foundation, 8 institutions, 63 modules, 9 accounts (password: edutren123), students, employees, academic, report periods, POS, courses, announcements, and notifications."
     );
     Ok(())
 }

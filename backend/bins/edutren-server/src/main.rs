@@ -163,6 +163,12 @@ fn assemble_app(
         state.clone(),
         edutren_core::middleware::tenant_scope,
     ))
+    // Lisensi console: tulis ditolak `LICENSE_LOCKED` setelah `lock_after` atau bila
+    // token dicabut/kedaluwarsa; baca, masuk, dan halaman lisensi tetap terbuka.
+    .layer(from_fn_with_state(
+        state.clone(),
+        edutren_core::license_lock::lock_guard,
+    ))
     .layer(cors)
     // F1.06: span hanya memuat metode + path. Query string bisa membawa data pribadi
     // (mis. `/persons/lookup?nik=`), jadi tidak pernah ditulis ke log.
@@ -667,15 +673,15 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
-        "/portal/student_affairs",
-        mod_student_affairs::portal_router().layer(from_fn_with_state(
+        "/portal/discipline",
+        mod_discipline::portal_router().layer(from_fn_with_state(
             state.clone(),
             |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
                 module_guard(
                     State(s),
                     auth,
                     RouteAudience::Portal,
-                    ModuleCode::StudentAffairs,
+                    ModuleCode::Discipline,
                     req,
                     next,
                 )
@@ -692,6 +698,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     auth,
                     RouteAudience::Portal,
                     ModuleCode::Evote,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/parent_shop",
+        mod_services::parent_shop_portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::ParentShop,
                     req,
                     next,
                 )
@@ -1233,6 +1255,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
+        "/discipline",
+        mod_discipline::router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Staff,
+                    ModuleCode::Discipline,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/evote",
         mod_evote::router().layer(from_fn_with_state(
             state.clone(),
@@ -1343,6 +1381,99 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
     .nest(
         "/higher_ed",
         module_route(state, ModuleCode::Academic, mod_higher_ed::router()),
+    )
+    .nest(
+        "/alumni",
+        module_route(state, ModuleCode::Alumni, mod_services::alumni_router()),
+    )
+    .nest(
+        "/installments",
+        module_route(
+            state,
+            ModuleCode::Installments,
+            mod_services::installments_router(),
+        ),
+    )
+    .nest(
+        "/ziswaf",
+        module_route(state, ModuleCode::Ziswaf, mod_services::ziswaf_router()),
+    )
+    .nest(
+        "/cooperative",
+        module_route(
+            state,
+            ModuleCode::Cooperative,
+            mod_services::cooperative_router(),
+        ),
+    )
+    .nest(
+        "/parent_shop",
+        module_route(
+            state,
+            ModuleCode::ParentShop,
+            mod_services::parent_shop_router(),
+        ),
+    )
+    .nest(
+        "/guest_house",
+        module_route(
+            state,
+            ModuleCode::GuestHouse,
+            mod_services::guest_house_router(),
+        ),
+    )
+    .nest(
+        "/kiosk",
+        module_route(state, ModuleCode::Kiosk, mod_services::kiosk_router()),
+    )
+    .nest(
+        "/transport",
+        module_route(
+            state,
+            ModuleCode::Transport,
+            mod_services::transport_router(),
+        ),
+    )
+    .nest(
+        "/front_office",
+        module_route(
+            state,
+            ModuleCode::FrontOffice,
+            mod_services::front_office_router(),
+        ),
+    )
+    .nest(
+        "/obe",
+        module_route(state, ModuleCode::Obe, mod_services::obe_router()),
+    )
+    .nest(
+        "/open_api",
+        module_route(state, ModuleCode::OpenApi, mod_services::open_api_router()),
+    )
+    // Integrasi layanan luar tahap rencana (kode dasar, belum memanggil layanan luar).
+    .nest(
+        "/dapodik_emis",
+        module_route(
+            state,
+            ModuleCode::DapodikEmis,
+            mod_integrations::dapodik_emis_router(),
+        ),
+    )
+    .nest(
+        "/whatsapp",
+        module_route(
+            state,
+            ModuleCode::Whatsapp,
+            mod_integrations::whatsapp_router(),
+        ),
+    )
+    .nest(
+        "/ai_assistant",
+        module_route(
+            state,
+            ModuleCode::AiAssistant,
+            mod_integrations::ai_assistant_router(),
+        ),
     )
 }
 

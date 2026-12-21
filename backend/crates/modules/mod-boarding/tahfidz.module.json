@@ -1,0 +1,171 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "tahfidz",
+  "name": {
+    "id": "Tahfidz & Hafalan"
+  },
+  "summary": {
+    "id": "Setoran hafalan, halaqah, murajaah, target juz, dan ujian tahfidz"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ],
+    "requires_capabilities": [
+      "boarding"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "boarding"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "boarding",
+    "service": "mod-boarding",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_boarding",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    },
+    "host_module": "boarding"
+  },
+  "contracts": {
+    "api": "api/tahfidz.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "tahfidz.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "tahfidz.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "tahfidz.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Tahfidz & Hafalan"
+          },
+          "route": "/modules/tahfidz",
+          "order": 0,
+          "icon": "book-open"
+        },
+        {
+          "id": "tahfidz",
+          "label": {
+            "id": "tahfidz"
+          },
+          "route": "/modules/tahfidz/memorization",
+          "order": 1
+        },
+        {
+          "id": "halaqah",
+          "label": {
+            "id": "halaqah"
+          },
+          "route": "/modules/tahfidz/halaqah",
+          "order": 2
+        },
+        {
+          "id": "anggota-halaqah",
+          "label": {
+            "id": "anggota-halaqah"
+          },
+          "route": "/modules/tahfidz/halaqah-members",
+          "order": 3
+        },
+        {
+          "id": "setoran",
+          "label": {
+            "id": "setoran"
+          },
+          "route": "/modules/tahfidz/recitations",
+          "order": 4
+        },
+        {
+          "id": "ujian-tahfidz",
+          "label": {
+            "id": "ujian-tahfidz"
+          },
+          "route": "/modules/tahfidz/memorization-exams",
+          "order": 5
+        }
+      ],
+      "pages": [
+        {
+          "id": "tahfidz",
+          "type": "list",
+          "route": "/modules/tahfidz/memorization"
+        },
+        {
+          "id": "halaqah",
+          "type": "list",
+          "route": "/modules/tahfidz/halaqah"
+        },
+        {
+          "id": "anggota-halaqah",
+          "type": "list",
+          "route": "/modules/tahfidz/halaqah-members"
+        },
+        {
+          "id": "setoran",
+          "type": "list",
+          "route": "/modules/tahfidz/recitations"
+        },
+        {
+          "id": "ujian-tahfidz",
+          "type": "list",
+          "route": "/modules/tahfidz/memorization-exams"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Perkuliahan & KRS API",
+    "version": "0.1.0",
+    "description": "Pengisian KRS, perkuliahan, KHS, dan transkrip mahasiswa"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "course_registration",
+      "description": "Pengisian KRS, perkuliahan, KHS, dan transkrip mahasiswa"
+    }
+  ],
+  "paths": {
+    "/api/v1/higher_ed/grades": {
+      "get": {
+        "operationId": "get_course_registration_list_grades",
+        "summary": "list grades",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/higher_ed/krs": {
+      "get": {
+        "operationId": "get_course_registration_list_krs",
+        "summary": "list krs",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_course_registration_create_krs",
+        "summary": "create krs",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/higher_ed/krs/{id}/status": {
+      "post": {
+        "operationId": "post_course_registration_set_krs_status",
+        "summary": "set krs status",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/higher_ed/student-semesters": {
+      "get": {
+        "operationId": "get_course_registration_list_student_semesters",
+        "summary": "list student semesters",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/academic/krs": {
+      "get": {
+        "operationId": "get_course_registration_portal_krs",
+        "summary": "portal krs",
+        "tags": [
+          "course_registration"
+        ],
+        "x-edutren-module": "course_registration",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "course_registration.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "course_registration",
+    "version": "0.1.0"
+  }
+}

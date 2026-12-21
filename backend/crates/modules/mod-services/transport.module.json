@@ -1,0 +1,170 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "transport",
+  "name": {
+    "id": "Antar Jemput"
+  },
+  "summary": {
+    "id": "Armada, rute antar jemput, penumpang, dan kehadiran di kendaraan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "operations",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "transport",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "transport",
+        "guard": "transport"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_transport",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "trn_boardings",
+        "pii": "none"
+      },
+      {
+        "name": "trn_passengers",
+        "pii": "personal"
+      },
+      {
+        "name": "trn_routes",
+        "pii": "none"
+      },
+      {
+        "name": "trn_vehicles",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "trn_"
+  },
+  "contracts": {
+    "api": "api/transport.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "transport.asset_manage",
+      "description": "Mengelola aset dan peminjaman."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Antar Jemput"
+          },
+          "route": "/modules/transport",
+          "order": 0,
+          "icon": "map-pin"
+        },
+        {
+          "id": "rute",
+          "label": {
+            "id": "Rute"
+          },
+          "route": "/modules/transport/routes",
+          "order": 1
+        },
+        {
+          "id": "kendaraan",
+          "label": {
+            "id": "Kendaraan"
+          },
+          "route": "/modules/transport/vehicles",
+          "order": 2
+        },
+        {
+          "id": "penumpang",
+          "label": {
+            "id": "Penumpang"
+          },
+          "route": "/modules/transport/passengers",
+          "order": 3
+        },
+        {
+          "id": "jemput-antar",
+          "label": {
+            "id": "Jemput & antar"
+          },
+          "route": "/modules/transport/boardings",
+          "order": 4
+        }
+      ],
+      "pages": [
+        {
+          "id": "rute",
+          "type": "list",
+          "route": "/modules/transport/routes",
+          "entity": "trn_routes"
+        },
+        {
+          "id": "kendaraan",
+          "type": "list",
+          "route": "/modules/transport/vehicles",
+          "entity": "trn_vehicles"
+        },
+        {
+          "id": "penumpang",
+          "type": "list",
+          "route": "/modules/transport/passengers",
+          "entity": "trn_passengers"
+        },
+        {
+          "id": "jemput-antar",
+          "type": "list",
+          "route": "/modules/transport/boardings",
+          "entity": "trn_boardings"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

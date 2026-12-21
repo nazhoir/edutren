@@ -43,6 +43,9 @@
     "recommends": [
       {
         "module": "student_affairs"
+      },
+      {
+        "module": "discipline"
       }
     ]
   },
@@ -127,7 +130,14 @@
     "legacy_prefix": "bk_"
   },
   "contracts": {
-    "api": "api/counseling.openapi.json"
+    "api": "api/counseling.openapi.json",
+    "events_consumed": [
+      {
+        "name": "discipline.point.referred.v1",
+        "from_module": "discipline",
+        "optional": true
+      }
+    ]
   },
   "permissions": [
     {
@@ -150,6 +160,10 @@
     {
       "key": "counseling.role_access",
       "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "counseling.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
     },
     {
       "key": "counseling.write",

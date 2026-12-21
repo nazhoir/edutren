@@ -578,6 +578,7 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
@@ -585,6 +586,7 @@ dependencies = [
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
+ "mod-integrations",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",
@@ -596,6 +598,7 @@ dependencies = [
  "mod-qa",
  "mod-recruitment",
  "mod-repository",
+ "mod-services",
  "mod-sign",
  "mod-student-affairs",
  "mod-students",
@@ -628,6 +631,7 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
@@ -635,6 +639,7 @@ dependencies = [
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
+ "mod-integrations",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",
@@ -646,6 +651,7 @@ dependencies = [
  "mod-qa",
  "mod-recruitment",
  "mod-repository",
+ "mod-services",
  "mod-sign",
  "mod-student-affairs",
  "mod-students",
@@ -702,10 +708,12 @@ dependencies = [
  "mod-cbt",
  "mod-counseling",
  "mod-courses",
+ "mod-discipline",
  "mod-elearning",
  "mod-employees",
  "mod-evote",
  "mod-expenses",
+ "mod-id-cards",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",
@@ -1671,6 +1679,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mod-discipline"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "edutren-core",
+ "edutren-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "mod-elearning"
 version = "0.1.0"
 dependencies = [
@@ -1765,6 +1787,19 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "edutren-core",
+ "edutren-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-integrations"
+version = "0.1.0"
+dependencies = [
+ "axum",
  "edutren-core",
  "edutren-shared",
  "serde",
@@ -1940,6 +1975,23 @@ dependencies = [
  "mod-higher-ed",
  "serde",
  "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-services"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "edutren-core",
+ "edutren-shared",
+ "hex",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
  "sqlx",
  "uuid",
 ]

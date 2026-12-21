@@ -25,6 +25,8 @@ DENY_NAMES = {
     'used_quota', 'counter', 'version', 'revision', 'is_active', 'is_published',
     'is_locked', 'is_closed', 'archived', 'void', 'voided', 'verified',
     'published_at', 'is_default', 'is_primary', 'is_verified', 'locked',
+    # Penanda asal sesi BK dari rujukan Poin Pelanggaran; hanya diisi worker outbox.
+    'source_ref',
 }
 # K-53 P2-4: tabel arsip/historis yang tidak boleh punya jalur tulis generik.
 LEGACY_TABLES = {

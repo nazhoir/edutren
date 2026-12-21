@@ -1,5 +1,7 @@
 <script lang="ts">
 import { controlClass } from "../../lib/shared/ui/form/control";
+import Logo from "../../lib/shared/ui/Logo.svelte";
+import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
 // Halaman Masuk aplikasi nyata:
 // tata letak terpusat, tombol tampil/sembunyi sandi, deteksi 429 terkunci, sesi berakhir,
 // dan pemilih ruang kerja/penugasan bila akun memiliki >1 keanggotaan.
@@ -295,8 +297,11 @@ async function handleSubmit(event: SubmitEvent) {
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
 		<div class="flex items-center justify-between">
-			<a href="/" class="text-2xl font-bold tracking-tight text-teal-800">Edutren</a>
-			<a href="/verify" class="text-xs font-medium text-slate-500 hover:text-teal-800">Verifikasi dokumen</a>
+			<a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a>
+			<div class="flex items-center gap-1">
+				<a href="/verify" class="text-xs font-medium text-slate-500 hover:text-teal-800">Verifikasi dokumen</a>
+				<ThemeToggle />
+			</div>
 		</div>
 
 		{#if contexts}

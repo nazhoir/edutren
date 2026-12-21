@@ -1,0 +1,94 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kartu Non-Tunai & Uang Saku API",
+    "version": "0.1.0",
+    "description": "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "cashless_card",
+      "description": "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali"
+    }
+  ],
+  "paths": {
+    "/api/v1/wallet/{id}/limit": {
+      "patch": {
+        "operationId": "patch_cashless_card_set_limit",
+        "summary": "set limit",
+        "tags": [
+          "cashless_card"
+        ],
+        "x-edutren-module": "cashless_card",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cashless_card.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wallet/{id}/pin": {
+      "post": {
+        "operationId": "post_cashless_card_enroll_pin",
+        "summary": "enroll pin",
+        "tags": [
+          "cashless_card"
+        ],
+        "x-edutren-module": "cashless_card",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cashless_card.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "cashless_card",
+    "version": "0.1.0"
+  }
+}

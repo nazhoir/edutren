@@ -41,6 +41,12 @@ def crate_owners(d: Path):
     special = {
         "qa": {"quality_assurance", "lppm"},
         "website": {"website", "blog"},
+        # 63 modul: satu crate melayani beberapa modul kecil.
+        "services": {
+            "alumni", "installments", "ziswaf", "cooperative", "parent_shop",
+            "guest_house", "kiosk", "transport", "front_office", "obe", "open_api",
+        },
+        "integrations": {"dapodik_emis", "whatsapp", "ai_assistant"},
     }
     return special.get(name, {name})
 

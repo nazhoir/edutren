@@ -1,0 +1,119 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "ai_assistant",
+  "name": {
+    "id": "Asisten AI"
+  },
+  "summary": {
+    "id": "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)"
+  },
+  "version": "0.1.0",
+  "kind": "connector",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "integration",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "ai_assistant",
+    "service": "mod-integrations",
+    "routes": [
+      {
+        "prefix": "ai_assistant",
+        "guard": "ai_assistant"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_ai_assistant",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "ai_settings",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "ai_"
+  },
+  "contracts": {
+    "api": "api/ai_assistant.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "ai_assistant.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    },
+    {
+      "key": "ai_assistant.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Asisten AI"
+          },
+          "route": "/modules/ai_assistant",
+          "order": 0,
+          "icon": "sparkles"
+        },
+        {
+          "id": "pengaturan",
+          "label": {
+            "id": "Pengaturan"
+          },
+          "route": "/modules/ai_assistant/settings",
+          "order": 1
+        }
+      ],
+      "pages": [
+        {
+          "id": "pengaturan",
+          "type": "list",
+          "route": "/modules/ai_assistant/settings",
+          "entity": "ai_settings"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

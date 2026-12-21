@@ -412,6 +412,11 @@ impl ModuleRegistry {
             .iter()
             .map(|manifest| (manifest.id.as_str(), manifest.version.as_str()))
             .collect();
+        let mut plan = plan;
+        plan.steps = targets_last(
+            with_facets(&plan.steps, |code| versions.contains_key(code)),
+            targets,
+        );
         let mut tx = self.scope_tx(scope_type, scope_id).await?;
         for module in &plan.steps {
             sqlx::query(
@@ -517,10 +522,36 @@ impl ModuleRegistry {
         }
         let specs: Vec<ModuleSpec> = catalog.iter().map(CatalogManifest::spec).collect();
         let enabled = self.enabled_ids(scope_type, scope_id).await?;
-        let local = installed(&catalog, &enabled);
-        resolve_disable(target, &specs, &local)
+        // Faset ikut dicopot bersama induknya, jadi faset itu sendiri tidak
+        // menghalangi; dependen aktif dari faset tetap menghalangi.
+        let cascade = cascaded_facets(target, |code| enabled.contains(code));
+        let local: Vec<_> = installed(&catalog, &enabled)
+            .into_iter()
+            .filter(|module| !cascade.contains(&module.id))
+            .collect();
+        let mut soft = resolve_disable(target, &specs, &local)
             .map(|plan| plan.soft_dependents)
-            .map_err(resolve_error)
+            .map_err(resolve_error)?;
+        for facet in &cascade {
+            let plan = resolve_disable(facet, &specs, &local).map_err(resolve_error)?;
+            for module in plan.soft_dependents {
+                if !soft.contains(&module) {
+                    soft.push(module);
+                }
+            }
+        }
+        Ok(soft)
+    }
+
+    /// Faset `target` yang aktif pada ruang kerja (ikut dinonaktifkan/dicopot).
+    async fn active_facets(
+        &self,
+        scope_type: ScopeType,
+        scope_id: Uuid,
+        target: &str,
+    ) -> Result<Vec<String>, AppError> {
+        let enabled = self.enabled_ids(scope_type, scope_id).await?;
+        Ok(cascaded_facets(target, |code| enabled.contains(code)))
     }
 
     /// BR-MOD-02: tolak copot selama ada dependen keras yang aktif.
@@ -531,18 +562,20 @@ impl ModuleRegistry {
         target: &str,
     ) -> Result<(), AppError> {
         self.plan_disable(scope_type, scope_id, target).await?;
+        let mut codes = self.active_facets(scope_type, scope_id, target).await?;
+        codes.push(target.to_string());
 
         let mut tx = self.scope_tx(scope_type, scope_id).await?;
         sqlx::query(
             r#"
             UPDATE core_workspace_modules
             SET is_enabled = FALSE, state = 'INACTIVE', updated_at = NOW()
-            WHERE scope_type = $1 AND scope_id = $2 AND module_code = $3
+            WHERE scope_type = $1 AND scope_id = $2 AND module_code = ANY($3)
             "#,
         )
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .bind(target)
+        .bind(&codes)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -561,6 +594,7 @@ impl ModuleRegistry {
         target: &str,
     ) -> Result<(), AppError> {
         self.plan_disable(scope_type, scope_id, target).await?;
+        let facets = self.active_facets(scope_type, scope_id, target).await?;
 
         let mut tx = self.scope_tx(scope_type, scope_id).await?;
         let removed = sqlx::query(
@@ -578,6 +612,17 @@ impl ModuleRegistry {
                 "MODULE_NOT_INSTALLED",
                 format!("Modul '{target}' tidak terpasang pada ruang kerja ini."),
             ));
+        }
+        if !facets.is_empty() {
+            sqlx::query(
+                "DELETE FROM core_workspace_modules
+                 WHERE scope_type = $1 AND scope_id = $2 AND module_code = ANY($3)",
+            )
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(&facets)
+            .execute(&mut *tx)
+            .await?;
         }
         tx.commit().await?;
 
@@ -718,9 +763,79 @@ fn resolve_error(problems: Vec<ResolveProblem>) -> AppError {
     }
 }
 
+/// Langkah pasang ditambah faset dari setiap modul induk yang ikut dipasang
+/// (`edutren_shared::facets`): memasang Boarding tetap memberi Tahfidz, Perizinan,
+/// dan Kesehatan seperti sebelum fitur itu dijadikan modul sendiri. Faset yang
+/// tidak ada di katalog dilewati.
+fn with_facets(steps: &[String], in_catalog: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut out = steps.to_vec();
+    for step in steps {
+        let Some(host) = edutren_shared::ModuleCode::parse(step) else {
+            continue;
+        };
+        for facet in edutren_shared::facets::facets_of(host) {
+            let code = facet.code.as_str();
+            if in_catalog(code) && !out.iter().any(|existing| existing == code) {
+                out.push(code.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Faset milik `target` yang lolos `active`: ikut dinonaktifkan/dicopot
+/// bersama induknya, karena faset tidak punya tabel sendiri.
+fn cascaded_facets(target: &str, active: impl Fn(&str) -> bool) -> Vec<String> {
+    let Some(host) = edutren_shared::ModuleCode::parse(target) else {
+        return Vec::new();
+    };
+    edutren_shared::facets::facets_of(host)
+        .map(|facet| facet.code.as_str())
+        .filter(|code| active(code))
+        .map(str::to_string)
+        .collect()
+}
+
+/// BR-MOD-01: target tetap di akhir langkah pasang walau faset ditambahkan.
+fn targets_last(steps: Vec<String>, targets: &[&str]) -> Vec<String> {
+    let (mut rest, tail): (Vec<String>, Vec<String>) = steps
+        .into_iter()
+        .partition(|step| !targets.contains(&step.as_str()));
+    rest.extend(tail);
+    rest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabling_a_host_cascades_to_its_active_facets() {
+        let out = cascaded_facets("boarding", |code| code != "health");
+        assert_eq!(out, ["tahfidz", "permits"]);
+        assert!(cascaded_facets("alumni", |_| true).is_empty());
+    }
+
+    #[test]
+    fn install_targets_stay_last() {
+        let steps = with_facets(&["students".to_string(), "cbt".to_string()], |_| true);
+        let out = targets_last(steps, &["cbt"]);
+        assert_eq!(out.last().map(String::as_str), Some("cbt"));
+        assert!(out.iter().any(|step| step == "question_bank"));
+    }
+
+    #[test]
+    fn installing_a_host_adds_its_facets() {
+        let steps = vec!["students".to_string(), "boarding".to_string()];
+        let out = with_facets(&steps, |code| code != "health");
+        assert_eq!(
+            out,
+            ["students", "boarding", "admissions", "tahfidz", "permits"]
+        );
+        // Faset yang sudah ada di rencana tidak digandakan.
+        let again = with_facets(&out, |_| true);
+        assert_eq!(again.iter().filter(|s| *s == "tahfidz").count(), 1);
+    }
 
     fn institution_facts(category: &str, capabilities: &[&str]) -> edutren_shared::WorkspaceFacts {
         edutren_shared::WorkspaceFacts {

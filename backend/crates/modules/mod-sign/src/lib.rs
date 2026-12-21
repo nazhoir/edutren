@@ -91,8 +91,12 @@ pub async fn issue_document(
     let hash = DocumentPdfQrEngine::sha256_hex(content.as_bytes());
     let id = Uuid::now_v7();
     let verification_url = DocumentPdfQrEngine::verification_url(&public_base_url(), id, &hash);
+    // The letter editor stores sanitized HTML; the minimal PDF only draws plain text lines
+    // above the QR, so the body is flattened and capped to what fits on the page.
+    let lines = edutren_shared::pdf_qr::body_text_lines(content, 90, 20);
+    let line_refs: Vec<&str> = lines.iter().map(String::as_str).collect();
     let pdf_bytes =
-        DocumentPdfQrEngine::build_pdf(title.trim(), &[content.trim()], &hash, &verification_url)?;
+        DocumentPdfQrEngine::build_pdf(title.trim(), &line_refs, &hash, &verification_url)?;
     let pdf_sha256 = DocumentPdfQrEngine::sha256_hex(&pdf_bytes);
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;

@@ -18,10 +18,12 @@ mod-approvals = { path = "../../crates/modules/mod-approvals" }
 mod-cbt = { path = "../../crates/modules/mod-cbt" }
 mod-elearning = { path = "../../crates/modules/mod-elearning" }
 mod-counseling = { path = "../../crates/modules/mod-counseling" }
+mod-discipline = { path = "../../crates/modules/mod-discipline" }
 mod-employees = { path = "../../crates/modules/mod-employees" }
 mod-expenses = { path = "../../crates/modules/mod-expenses" }
 mod-inventory = { path = "../../crates/modules/mod-inventory" }
 mod-letters = { path = "../../crates/modules/mod-letters" }
+mod-id-cards = { path = "../../crates/modules/mod-id-cards" }
 mod-journal = { path = "../../crates/modules/mod-journal" }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" }
 mod-library = { path = "../../crates/modules/mod-library" }

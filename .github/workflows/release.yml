@@ -1,0 +1,127 @@
+name: Release
+
+# Container images on GitHub Container Registry (ghcr.io) and binary release packages.
+#
+# - pull_request: images are built but not pushed, so a broken Dockerfile shows up
+#   before merge.
+# - push to main: images are pushed with tags `main` and `sha-<commit>`.
+# - tag v*: images are pushed with the version tags and `latest`, then the binary
+#   packages (tools/release/package-binaries.sh) are uploaded to a GitHub Release.
+#
+# Images are not signed here: the release key stays offline
+# (tools/release/sign_image.sh takes the digest this workflow prints).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "infra/Dockerfile.*"
+      - ".github/workflows/release.yml"
+      - "tools/release/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            dockerfile: infra/Dockerfile.backend
+          - name: web
+            dockerfile: infra/Dockerfile.web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Login ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: image
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edutren-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ steps.image.outputs.repo }}
+          tags: |
+            type=ref,event=branch
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+          labels: |
+            org.opencontainers.image.title=edutren-${{ matrix.name }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Digest
+        if: github.event_name != 'pull_request'
+        run: echo "${{ steps.image.outputs.repo }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+
+  binaries:
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            # The web package is architecture independent; only one job uploads it.
+            upload_web: true
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            upload_web: false
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          key: ${{ matrix.arch }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Package
+        run: tools/release/package-binaries.sh "${GITHUB_REF_NAME}"
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+          UPLOAD_WEB: ${{ matrix.upload_web }}
+        run: |
+          cd "dist/release/${GITHUB_REF_NAME}"
+          # Checksums per architecture so the two jobs never overwrite each other.
+          mv SHA256SUMS "SHA256SUMS-${ARCH}"
+          files=(./edutren-*-"${ARCH}"-linux.tar.gz "SHA256SUMS-${ARCH}" modules/*)
+          if [ "${UPLOAD_WEB}" = "true" ]; then files+=(./edutren-web-*.tar.gz); fi
+          # Both jobs may create the release at the same time; a lost race is fine.
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
+            || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "Edutren ${GITHUB_REF_NAME}" \
+            || gh release view "${GITHUB_REF_NAME}" >/dev/null
+          gh release upload "${GITHUB_REF_NAME}" --clobber "${files[@]}"

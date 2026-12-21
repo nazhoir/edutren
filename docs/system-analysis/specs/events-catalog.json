@@ -44,6 +44,16 @@
           "optional": true
         }
       ]
+    },
+    "discipline.point.referred.v1": {
+      "publisher": "discipline",
+      "schema": "contracts/discipline-referral.v1.schema.json",
+      "consumers": [
+        {
+          "module": "counseling",
+          "optional": true
+        }
+      ]
     }
   }
 }

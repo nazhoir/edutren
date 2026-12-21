@@ -55,6 +55,7 @@ import {
 	ensureRelationLabels,
 	invalidateRelationLabels,
 } from "./relationLabels.svelte";
+import { customScreen } from "./customScreens";
 import ServerModuleView from "./ServerModuleView.svelte";
 import TypedCell from "./TypedCell.svelte";
 import TypedInput from "./TypedInput.svelte";
@@ -113,6 +114,7 @@ const customView = $derived(
 			)
 		: undefined,
 );
+const customLoader = $derived(customScreen(customView?.custom));
 const fullView = $derived(
 	customView ? views.find((v) => v.table === customView.table) : undefined,
 );
@@ -235,7 +237,9 @@ async function downloadExport() {
 	exportError = null;
 	try {
 		const csv = await session.client.exportCsvAll(`${exportBase}/export`);
-		const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+		const url = URL.createObjectURL(
+			new Blob([csv], { type: "text/csv;charset=utf-8" }),
+		);
 		const a = document.createElement("a");
 		a.href = url;
 		a.download = `${table}.csv`;
@@ -290,10 +294,34 @@ const title = $derived(
 );
 const description = $derived(
 	activeView?.description ??
-		(activeView
-			? `${activeView.readonly ? "Daftar" : "Kelola"} ${activeView.singular.toLowerCase()} pada modul ${mod?.label ?? ""}.`
-			: (mod?.description ?? "")),
+		(activeView ? viewGuide() : (mod?.description ?? "")),
 );
+
+/**
+ * Guide text for views without a hand-written description: says what this role can
+ * actually do on this screen, so the text never offers a button that is not shown.
+ */
+function viewGuide(): string {
+	if (!activeView) return "";
+	const noun = activeView.singular.toLowerCase();
+	const parts: string[] = [];
+	if (canCreate) {
+		parts.push(
+			`Tambah ${noun} dengan tombol "${activeView.createLabel ?? `Tambah ${noun}`}", cari lewat kotak pencarian, lalu buka baris untuk melihat rinciannya.`,
+		);
+	} else {
+		parts.push(`Daftar ${noun} pada modul ${mod?.label ?? ""}. Cari lewat kotak pencarian${canDetail ? " dan buka baris untuk melihat rinciannya" : ""}.`);
+	}
+	if (canEdit || canDelete) {
+		parts.push(
+			`${canEdit && canDelete ? "Ubah atau hapus" : canEdit ? "Ubah" : "Hapus"} data lewat menu di ujung baris.`,
+		);
+	}
+	if (hasRowActions) parts.push("Proses berikutnya (setujui, terbitkan, dan sejenisnya) ada di tombol aksi tiap baris.");
+	if (canImport) parts.push("Data banyak dapat diimpor dari berkas CSV.");
+	if (!canCreate && !canEdit && fullView && !portal) parts.push(`Perubahan dilakukan di ${liveViewLabel(fullView, category)}.`);
+	return parts.join(" ");
+}
 const crumbs = $derived(
 	portal
 		? [{ label: "Beranda", href: home }, { label: title }]
@@ -378,7 +406,10 @@ function rowLink(row: Row): string | null {
 	// Kerangka portal tidak punya rute `/modules`; detail tampil sebagai panel di tempat.
 	if (portal) return null;
 	if (activeView.detailPath) {
-		return activeView.detailPath.replace("{id}", encodeURIComponent(String(row.id)));
+		return activeView.detailPath.replace(
+			"{id}",
+			encodeURIComponent(String(row.id)),
+		);
 	}
 	return `${viewHref(code, activeView.key)}/${String(row.id)}`;
 }
@@ -775,6 +806,14 @@ $effect(() => {
 		title="Akses layar dibatasi"
 		description={`Peran Anda belum diberi akses melihat ${title}. Admin dapat mengubahnya di Peran & izin → Akses fitur.`}
 	></EmptyState>
+{:else if customLoader}
+	{#await customLoader()}
+		<LoadingState label="Memuat {title}…" />
+	{:then screen}
+		<screen.default {code} viewKey={viewKey} {portal} />
+	{:catch}
+		<ErrorState message="Layar ini gagal dimuat. Muat ulang halaman untuk mencoba lagi." />
+	{/await}
 {:else}
 	<div class="space-y-5">
 		<PageHeader title={title} {description} icon={activeView?.icon ?? mod.icon} {crumbs}>

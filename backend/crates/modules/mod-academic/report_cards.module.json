@@ -1,0 +1,185 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "report_cards",
+  "name": {
+    "id": "Rapor"
+  },
+  "summary": {
+    "id": "Rapor format Kurikulum Merdeka, RDM madrasah, dan diniyah pesantren dari satu data nilai"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "PESANTREN",
+      "DINIYAH",
+      "NON_FORMAL"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "hidden"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "academic",
+    "service": "mod-academic",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_academic",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    },
+    "host_module": "academic"
+  },
+  "contracts": {
+    "api": "api/report_cards.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "report_cards.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "report_cards.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "report_cards.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Rapor"
+          },
+          "route": "/modules/report_cards",
+          "order": 0,
+          "icon": "file-text"
+        },
+        {
+          "id": "rapor",
+          "label": {
+            "id": "rapor"
+          },
+          "route": "/modules/report_cards/report-cards",
+          "order": 1
+        },
+        {
+          "id": "periode-rapor",
+          "label": {
+            "id": "periode-rapor"
+          },
+          "route": "/modules/report_cards/report-periods",
+          "order": 2
+        },
+        {
+          "id": "templat-rapor",
+          "label": {
+            "id": "templat-rapor"
+          },
+          "route": "/modules/report_cards/report-templates",
+          "order": 3
+        },
+        {
+          "id": "kokurikuler",
+          "label": {
+            "id": "kokurikuler"
+          },
+          "route": "/modules/report_cards/cocurricular",
+          "order": 4
+        },
+        {
+          "id": "nilai-ekskul",
+          "label": {
+            "id": "nilai-ekskul"
+          },
+          "route": "/modules/report_cards/extracurricular-grades",
+          "order": 5
+        },
+        {
+          "id": "dispensasi",
+          "label": {
+            "id": "dispensasi"
+          },
+          "route": "/modules/report_cards/dispensations",
+          "order": 6
+        }
+      ],
+      "pages": [
+        {
+          "id": "rapor",
+          "type": "list",
+          "route": "/modules/report_cards/report-cards"
+        },
+        {
+          "id": "periode-rapor",
+          "type": "list",
+          "route": "/modules/report_cards/report-periods"
+        },
+        {
+          "id": "templat-rapor",
+          "type": "list",
+          "route": "/modules/report_cards/report-templates"
+        },
+        {
+          "id": "kokurikuler",
+          "type": "list",
+          "route": "/modules/report_cards/cocurricular"
+        },
+        {
+          "id": "nilai-ekskul",
+          "type": "list",
+          "route": "/modules/report_cards/extracurricular-grades"
+        },
+        {
+          "id": "dispensasi",
+          "type": "list",
+          "route": "/modules/report_cards/dispensations"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

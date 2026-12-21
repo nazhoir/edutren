@@ -72,14 +72,14 @@ Predikat (target), Catatan supervisi (ringkas), Status; aksi Lihat/Nilai. Kondis
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Siklus | `POST /appraisals/cycles` | Nama (ya), Periode (ya, mis. 2026-S1) | `CYCLE_INCOMPLETE`, `CYCLE_EXISTS` | Ada (API) |
-| FM-02 Penilaian | `POST /appraisals/records` (alias `POST /appraisals`) | Siklus (target picker; kode: terbaru), Pegawai (`employee_id`, picker; ya), Skor KPI (`kpi_score`, 0–100; ya), Catatan supervisi (`supervision_note`) | `INVALID_SCORE`, `CYCLE_NOT_FOUND`, `EMPLOYEE_NOT_FOUND`, `APPRAISAL_EXISTS` | Ada (UI: UUID pegawai) |
+| FM-02 Penilaian | `POST /appraisals/records` (alias `POST /appraisals` dihapus 2026-12-21) | Siklus (target picker; kode: terbaru), Pegawai (`employee_id`, picker; ya), Skor KPI (`kpi_score`, 0–100; ya), Catatan supervisi (`supervision_note`) | `INVALID_SCORE`, `CYCLE_NOT_FOUND`, `EMPLOYEE_NOT_FOUND`, `APPRAISAL_EXISTS` | Ada (UI: UUID pegawai) |
 
 ## 7. Tombol dan Aksi
 
 | ID | Tombol | Izin | Endpoint | Status |
 |---|---|---|---|---|
-| A-01 | Lihat penilaian | `HrRead` | `GET /appraisals/records` (alias `GET /appraisals`) | Ada (tanpa izin baca khusus) |
-| A-02 | Beri penilaian | `HrWrite` | `POST /appraisals/records` (alias `POST /appraisals`) | Ada |
+| A-01 | Lihat penilaian | `HrRead` | `GET /appraisals/records` (alias `GET /appraisals` dihapus 2026-12-21) | Ada (tanpa izin baca khusus) |
+| A-02 | Beri penilaian | `HrWrite` | `POST /appraisals/records` (alias `POST /appraisals` dihapus 2026-12-21) | Ada |
 | A-03 | Lihat/tambah siklus | `HrRead` / `HrWrite` | `GET /appraisals/cycles`, `POST /appraisals/cycles` | Ada (API) |
 | A-04 | Ubah penilaian (sebelum final) | `HrWrite` | target `PATCH /appraisals/records/{id}` | Belum |
 | A-05 | Finalkan / tutup siklus | `HrWrite` | target, belum ada di kode: `POST /appraisals/cycles/{id}/close` | Belum |
@@ -153,14 +153,12 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 | Peran terkait | — |
 | UI web generik `/modules/appraisals` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 7 / 2 |
+| Jumlah endpoint / tabel | 5 / 2 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/appraisals` | `list_appraisals` | staff | HrRead | KeysetQuery | halaman `AppraisalRow` | — | — |
-| POST | `/appraisals` | `create_appraisal` | staff | HrWrite | AppraisalRequest | `AppraisalRow` | gateway | — |
 | GET | `/appraisals/cycles` | `list_cycles` | staff | HrRead | — | daftar `CycleRow` | — | — |
 | POST | `/appraisals/cycles` | `create_cycle` | staff | HrWrite | CycleRequest | `CycleRow` | gateway | — |
 | GET | `/appraisals/records` | `list_appraisals` | staff | HrRead | KeysetQuery | halaman `AppraisalRow` | — | — |
@@ -169,21 +167,6 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /appraisals`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `cursor` | `Option<Uuid>` | tidak | — |
-| `limit` | `Option<i64>` | tidak | — |
-
-**`AppraisalRequest`** — dipakai `POST /appraisals`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `employee_id` | `Uuid` | ya | — |
-| `kpi_score` | `i32` | ya | — |
-| `supervision_note` | `Option<String>` | tidak | — |
-
 **`CycleRequest`** — dipakai `POST /appraisals/cycles`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -191,10 +174,25 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 | `name` | `String` | ya | — |
 | `period` | `String` | ya | — |
 
+**`KeysetQuery`** — dipakai `GET /appraisals/records`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`AppraisalRequest`** — dipakai `POST /appraisals/records`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `employee_id` | `Uuid` | ya | — |
+| `kpi_score` | `i32` | ya | — |
+| `supervision_note` | `Option<String>` | tidak | — |
+
 ### A.4 DTO response
 
-- **`AppraisalRow`**: `id`, `cycle_id`, `employee_id`, `kpi_score`, `supervision_note`?, `created_at`
 - **`CycleRow`**: `id`, `name`, `period`, `created_at`
+- **`AppraisalRow`**: `id`, `cycle_id`, `employee_id`, `kpi_score`, `supervision_note`?, `created_at`
 
 ### A.5 Tabel dan kolom
 
@@ -239,12 +237,12 @@ Unik: `UNIQUE (cycle_id, employee_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `APPRAISAL_EXISTS` | — | Penilaian untuk siklus ini sudah ada. | POST /appraisals; POST /appraisals/records |
+| `APPRAISAL_EXISTS` | — | Penilaian untuk siklus ini sudah ada. | POST /appraisals/records |
 | `CYCLE_EXISTS` | — | Siklus ini sudah ada. | POST /appraisals/cycles |
 | `CYCLE_INCOMPLETE` | — | Nama dan periode wajib diisi. | POST /appraisals/cycles |
-| `CYCLE_NOT_FOUND` | — | Buat siklus penilaian terlebih dahulu. | POST /appraisals; POST /appraisals/records |
-| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | POST /appraisals; POST /appraisals/records |
-| `INVALID_SCORE` | — | Skor KPI harus antara 0 dan 100. | POST /appraisals; POST /appraisals/records |
+| `CYCLE_NOT_FOUND` | — | Buat siklus penilaian terlebih dahulu. | POST /appraisals/records |
+| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | POST /appraisals/records |
+| `INVALID_SCORE` | — | Skor KPI harus antara 0 dan 100. | POST /appraisals/records |
 
 ### A.8 Konfigurasi UI web generik
 

@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Buku Tamu API",
+    "version": "0.1.0",
+    "description": "Pencatatan tamu yang datang dan pegawai yang dituju"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "front_office",
+      "description": "Pencatatan tamu yang datang dan pegawai yang dituju"
+    }
+  ],
+  "paths": {
+    "/api/v1/front_office/today": {
+      "get": {
+        "operationId": "get_front_office_front_office_today",
+        "summary": "front office today",
+        "tags": [
+          "front_office"
+        ],
+        "x-edutren-module": "front_office",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "front_office.letter_process",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/front_office/visitors": {
+      "get": {
+        "operationId": "get_front_office_list_front_office_visitors",
+        "summary": "list front office visitors",
+        "tags": [
+          "front_office"
+        ],
+        "x-edutren-module": "front_office",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "front_office.letter_process",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_front_office_check_in_visitor",
+        "summary": "check in visitor",
+        "tags": [
+          "front_office"
+        ],
+        "x-edutren-module": "front_office",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "front_office.letter_process",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/front_office/visitors/{id}/checkout": {
+      "post": {
+        "operationId": "post_front_office_check_out_visitor",
+        "summary": "check out visitor",
+        "tags": [
+          "front_office"
+        ],
+        "x-edutren-module": "front_office",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "front_office.letter_process",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "front_office",
+    "version": "0.1.0"
+  }
+}

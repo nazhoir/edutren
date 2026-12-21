@@ -1,28 +1,134 @@
 @import "tailwindcss";
 @import "@edutren/ui/tokens.css";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/sora";
+/* Metric-compatible fallbacks for print fonts (Times New Roman, Arial, Cambria). */
+@import "@fontsource/tinos/latin-400.css";
+@import "@fontsource/tinos/latin-700.css";
+@import "@fontsource/tinos/latin-400-italic.css";
+@import "@fontsource/arimo/latin-400.css";
+@import "@fontsource/arimo/latin-700.css";
+@import "@fontsource/caladea/latin-400.css";
+@import "@fontsource/caladea/latin-700.css";
+
+@theme {
+	/* Edutren palette (same identity as edutren-website). Each step resolves for the
+	   active theme through light-dark(); see tokens.css for how the theme is chosen. */
+	--color-slate-50: light-dark(#f6f5ef, #0a1913);
+	--color-slate-100: light-dark(#f1f2ea, #132e25);
+	--color-slate-200: light-dark(#e4e5dc, #1f3f34);
+	--color-slate-300: light-dark(#cdd3c6, #2c5446);
+	--color-slate-400: light-dark(#98a59d, #5f7d70);
+	--color-slate-500: light-dark(#66756d, #94ad9f);
+	--color-slate-600: light-dark(#4b5d54, #a7bdb1);
+	--color-slate-700: light-dark(#3a4a42, #c3d4ca);
+	--color-slate-800: light-dark(#22322a, #d9e5de);
+	--color-slate-900: light-dark(#13241d, #e7efe9);
+	--color-slate-950: light-dark(#0b1611, #f3f7f4);
+	--color-teal-50: light-dark(#e3f0e8, #12382b);
+	--color-teal-100: light-dark(#c8e3d3, #164536);
+	--color-teal-200: light-dark(#9fcfb3, #1d5a45);
+	--color-teal-300: light-dark(#6fb592, #2a7a5d);
+	--color-teal-400: light-dark(#3d9a72, #3aa57d);
+	--color-teal-500: light-dark(#1a805c, #4cc99b);
+	--color-teal-600: light-dark(#0f7353, #5fd2a7);
+	--color-teal-700: light-dark(#0b6b4e, #4cc99b);
+	--color-teal-800: light-dark(#07523b, #7fdcb4);
+	--color-teal-900: light-dark(#0b3d2e, #a7ead0);
+	--color-teal-950: light-dark(#08241b, #d3f5e7);
+	--color-rose-50: light-dark(#fff1f2, #431b1a);
+	--color-rose-100: light-dark(#ffe4e6, #56211f);
+	--color-rose-200: light-dark(#fecdd3, #742a27);
+	--color-rose-300: light-dark(#fda4af, #9c3a35);
+	--color-rose-400: light-dark(#fb7185, #d0605a);
+	--color-rose-500: light-dark(#f43f5e, #ea7a73);
+	--color-rose-600: light-dark(#e11d48, #f4a8a3);
+	--color-rose-700: light-dark(#be123c, #f4a8a3);
+	--color-rose-800: light-dark(#9f1239, #f8c4c0);
+	--color-rose-900: light-dark(#881337, #fbd9d6);
+	--color-rose-950: light-dark(#4c0519, #fdecea);
+	--color-red-50: light-dark(#fef2f2, #431b1a);
+	--color-red-100: light-dark(#fee2e2, #56211f);
+	--color-red-200: light-dark(#fecaca, #742a27);
+	--color-red-300: light-dark(#fca5a5, #9c3a35);
+	--color-red-400: light-dark(#f87171, #d0605a);
+	--color-red-500: light-dark(#ef4444, #ea7a73);
+	--color-red-600: light-dark(#dc2626, #f4a8a3);
+	--color-red-700: light-dark(#b91c1c, #f4a8a3);
+	--color-red-800: light-dark(#991b1b, #f8c4c0);
+	--color-red-900: light-dark(#7f1d1d, #fbd9d6);
+	--color-red-950: light-dark(#450a0a, #fdecea);
+	--color-amber-50: light-dark(#fdf6e7, #3a2b0d);
+	--color-amber-100: light-dark(#fcecc8, #4a3610);
+	--color-amber-200: light-dark(#f8d996, #6b4e14);
+	--color-amber-300: light-dark(#f2c05e, #8a6518);
+	--color-amber-400: light-dark(#eeae46, #c48a2a);
+	--color-amber-500: light-dark(#e9a23b, #e9a23b);
+	--color-amber-600: light-dark(#c47d12, #f2b451);
+	--color-amber-700: light-dark(#9a5f0a, #f3c46e);
+	--color-amber-800: light-dark(#7a4a0b, #f6d08c);
+	--color-amber-900: light-dark(#5f3a0b, #f9dfb0);
+	--color-amber-950: light-dark(#3b2400, #fcefd6);
+	--color-emerald-50: light-dark(#e3f2ea, #0f3a29);
+	--color-emerald-100: light-dark(#c9e8d7, #13442f);
+	--color-emerald-200: light-dark(#a1d6b9, #1a5a3e);
+	--color-emerald-300: light-dark(#6fbf95, #267754);
+	--color-emerald-400: light-dark(#3fa372, #33a372);
+	--color-emerald-500: light-dark(#1d8a5c, #3fbf8a);
+	--color-emerald-600: light-dark(#0f7a4f, #5fd2a7);
+	--color-emerald-700: light-dark(#0b6b4e, #7fdcb4);
+	--color-emerald-800: light-dark(#09553e, #a5e8c9);
+	--color-emerald-900: light-dark(#08412f, #c9f2de);
+	--color-emerald-950: light-dark(#05271c, #e3f9ee);
+	--color-sky-50: light-dark(#e7eff8, #13293d);
+	--color-sky-100: light-dark(#d3e3f3, #173352);
+	--color-sky-200: light-dark(#adcbe9, #1f4469);
+	--color-sky-300: light-dark(#7eaedc, #2e5f8f);
+	--color-sky-400: light-dark(#4f8fca, #4a8fd0);
+	--color-sky-500: light-dark(#2f73b5, #5fb3f0);
+	--color-sky-600: light-dark(#21609c, #7cc2f3);
+	--color-sky-700: light-dark(#21528a, #9cc7f0);
+	--color-sky-800: light-dark(#1c4572, #b8d8f5);
+	--color-sky-900: light-dark(#17375a, #d3e7f9);
+	--color-sky-950: light-dark(#0e2238, #e9f3fc);
+	--color-white: light-dark(#ffffff, #0f231c);
+	--font-title:
+		"Sora Variable", "Sora", "Plus Jakarta Sans Variable", system-ui, sans-serif;
+}
 
 @layer base {
 	html {
-		font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+		font-family: var(--font-sans);
 	}
 
 	body {
 		@apply bg-slate-50 text-slate-900 antialiased;
 	}
 
+	h1,
+	h2,
+	.font-title {
+		font-family: var(--font-title);
+		letter-spacing: -0.015em;
+	}
+
+	::selection {
+		background: color-mix(in srgb, var(--color-gold) 40%, transparent);
+	}
+
 	:where(
-			a[href],
-			button,
-			select,
-			summary,
-			label[for],
-			input[type="checkbox"],
-			input[type="radio"],
-			input[type="button"],
-			input[type="submit"],
-			[role="button"],
-			[role="tab"]
-		):not(:disabled) {
+		a[href],
+		button,
+		select,
+		summary,
+		label[for],
+		input[type="checkbox"],
+		input[type="radio"],
+		input[type="button"],
+		input[type="submit"],
+		[role="button"],
+		[role="tab"]
+	):not(:disabled) {
 		cursor: pointer;
 	}
 

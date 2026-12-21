@@ -56,7 +56,6 @@ pub struct StockRow {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/", get(list_items).post(create_item))
         .route("/warehouses", get(list_warehouses).post(create_warehouse))
         .route("/items", get(list_items).post(create_item))
         .route("/items/{id}/adjust", post(adjust))

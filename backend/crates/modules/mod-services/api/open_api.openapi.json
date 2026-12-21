@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API & Webhook API",
+    "version": "0.1.0",
+    "description": "Langganan webhook untuk menyambungkan aplikasi lain yang dipakai lembaga"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "open_api",
+      "description": "Langganan webhook untuk menyambungkan aplikasi lain yang dipakai lembaga"
+    }
+  ],
+  "paths": {
+    "/api/v1/open_api/deliveries": {
+      "get": {
+        "operationId": "get_open_api_list_webhook_deliveries",
+        "summary": "list webhook deliveries",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/open_api/webhooks": {
+      "get": {
+        "operationId": "get_open_api_list_webhooks",
+        "summary": "list webhooks",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_open_api_create_webhook",
+        "summary": "create webhook",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/open_api/webhooks/{id}/status": {
+      "post": {
+        "operationId": "post_open_api_set_webhook_status",
+        "summary": "set webhook status",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/open_api/webhooks/{id}/test": {
+      "post": {
+        "operationId": "post_open_api_test_webhook",
+        "summary": "test webhook",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "open_api",
+    "version": "0.1.0"
+  }
+}

@@ -3,14 +3,17 @@ import type { InstitutionCategory } from "@edutren/i18n-terms";
 import { CATEGORY_LABELS } from "../core/labels";
 import type { ModuleMeta } from "../core/types";
 import { childTables, MODULE_META, SCHEMA } from "../schema/schema";
+import { MODULE_ICONS } from "../ui/moduleIcons.generated";
 import { COURSE_MODULES } from "./courses";
 import { EDUCATION_MODULES } from "./education";
 import { EVOTE_MODULES } from "./evote";
+import { FACET_MODULES } from "./facets";
 import { FINANCE_MODULES } from "./finance";
 import { GOVERNANCE_MODULES } from "./governance";
 import { HIGHER_MODULES } from "./higher";
 import { HR_MODULES } from "./hr";
 import { OPERATIONS_MODULES } from "./operations";
+import { SERVICE_MODULES } from "./services";
 import type { ChildConfig, ModuleUi, ViewConfig } from "./types";
 import { WEB_MODULES } from "./web";
 
@@ -29,6 +32,8 @@ const CONFIGS: ModuleUi[] = [
 	...EVOTE_MODULES,
 	...HIGHER_MODULES,
 	...COURSE_MODULES,
+	...FACET_MODULES,
+	...SERVICE_MODULES,
 ];
 
 export const MODULES: RegisteredModule[] = MODULE_META.map((meta) => {
@@ -36,7 +41,13 @@ export const MODULES: RegisteredModule[] = MODULE_META.map((meta) => {
 	if (!ui) throw new Error(`Modul ${meta.code} belum punya konfigurasi UI`);
 	return {
 		...ui,
-		views: ui.views.map((view) => ({ ...view, module: meta.code })),
+		// Edutren module icon set (green line + gold accent) when one exists.
+		icon: MODULE_ICONS[meta.code] ? `mod:${meta.code}` : ui.icon,
+		// Layar faset tetap memakai modul induk untuk data dan akses fitur.
+		views: ui.views.map((view) => ({
+			...view,
+			module: view.dataModule ?? meta.code,
+		})),
 		meta,
 		categoryLabel: CATEGORY_LABELS[meta.category] ?? meta.category,
 	};
@@ -145,4 +156,3 @@ export function dependents(code: string): string[] {
 		(m) => m.code,
 	);
 }
-

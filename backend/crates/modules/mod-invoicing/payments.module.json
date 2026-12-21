@@ -1,0 +1,122 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "payments",
+  "name": {
+    "id": "Pembayaran Online"
+  },
+  "summary": {
+    "id": "Pembayaran lewat VA, QRIS, e-wallet, dan minimarket dengan Payment Gateway"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "invoicing"
+      }
+    ],
+    "recommends": [],
+    "capabilities": {
+      "requires": [
+        {
+          "capability": "payments.gateway",
+          "optional": true
+        }
+      ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "invoicing",
+    "service": "mod-invoicing",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_invoicing",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    },
+    "host_module": "invoicing"
+  },
+  "contracts": {
+    "api": "api/payments.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "payments.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "payments.write",
+      "description": "Menulis data keuangan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Pembayaran Online"
+          },
+          "route": "/modules/payments",
+          "order": 0,
+          "icon": "credit-card"
+        },
+        {
+          "id": "tagihan-gateway",
+          "label": {
+            "id": "Tagihan gateway"
+          },
+          "route": "/modules/payments/gateway-charges",
+          "order": 1,
+          "permission": "payments.read"
+        }
+      ],
+      "pages": [
+        {
+          "id": "tagihan-gateway",
+          "type": "list",
+          "route": "/modules/payments/gateway-charges",
+          "permission": "payments.read"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

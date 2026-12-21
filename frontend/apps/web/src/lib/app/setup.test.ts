@@ -39,6 +39,35 @@ describe("format token lisensi", () => {
 		).toBeNull();
 	});
 
+	test("token dashboard Edutren (v4.public) diterima", () => {
+		expect(
+			licenseTokenProblem(
+				"v4.public.eyJpc3MiOiJ4In0abc_-.eyJraWQiOiJrNCJ9",
+				true,
+			),
+		).toBeNull();
+		expect(licenseTokenProblem("v4.public.eyJpc3MiOiJ4In0", true)).toBeNull();
+		expect(licenseTokenProblem("v4.public.", true)).toContain("tidak lengkap");
+		expect(licenseTokenProblem("v4.public.a.b.c", true)).toContain(
+			"tidak lengkap",
+		);
+		expect(licenseTokenProblem("v4.public.ada spasi", true)).toContain(
+			"tidak lengkap",
+		);
+	});
+
+	test("kode galat dashboard Edutren dijelaskan", () => {
+		expect(licenseErrorText("LICENSE_BOUND_ELSEWHERE", "x")).toContain(
+			"instalasi lain",
+		);
+		expect(licenseErrorText("LICENSE_TOKEN_STALE", "x")).toContain(
+			"token terbaru",
+		);
+		expect(licenseErrorText("LICENSE_ORG_TYPE_MISMATCH", "x")).toContain(
+			"token yayasan",
+		);
+	});
+
 	test("mode lama tetap menerima token minimal 8 karakter", () => {
 		expect(licenseTokenProblem("token-lama-123", false)).toBeNull();
 		expect(licenseTokenProblem("pendek", false)).toContain("wajib diisi");

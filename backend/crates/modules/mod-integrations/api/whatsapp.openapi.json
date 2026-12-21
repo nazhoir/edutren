@@ -1,0 +1,210 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Notifikasi WhatsApp API",
+    "version": "0.1.0",
+    "description": "Kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp (tahap rencana)"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "whatsapp",
+      "description": "Kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp (tahap rencana)"
+    }
+  ],
+  "paths": {
+    "/api/v1/whatsapp/send-test": {
+      "post": {
+        "operationId": "post_whatsapp_whatsapp_send_test",
+        "summary": "whatsapp send test",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/whatsapp/settings": {
+      "get": {
+        "operationId": "get_whatsapp_list_whatsapp_settings",
+        "summary": "list whatsapp settings",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_whatsapp_save_whatsapp_settings",
+        "summary": "save whatsapp settings",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/whatsapp/status": {
+      "get": {
+        "operationId": "get_whatsapp_whatsapp_status",
+        "summary": "whatsapp status",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/whatsapp/templates": {
+      "get": {
+        "operationId": "get_whatsapp_list_whatsapp_templates",
+        "summary": "list whatsapp templates",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_whatsapp_save_whatsapp_template",
+        "summary": "save whatsapp template",
+        "tags": [
+          "whatsapp"
+        ],
+        "x-edutren-module": "whatsapp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "whatsapp.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "whatsapp",
+    "version": "0.1.0"
+  }
+}

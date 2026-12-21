@@ -118,10 +118,6 @@
         "pii": "personal"
       },
       {
-        "name": "pst_violations",
-        "pii": "personal"
-      },
-      {
         "name": "pst_visits",
         "pii": "personal"
       }
@@ -239,20 +235,12 @@
           "order": 10
         },
         {
-          "id": "pelanggaran",
-          "label": {
-            "id": "Pelanggaran & takzir"
-          },
-          "route": "/modules/boarding/violations",
-          "order": 12
-        },
-        {
           "id": "izin",
           "label": {
             "id": "Izin keluar & pulang"
           },
           "route": "/modules/boarding/leave-permits",
-          "order": 13
+          "order": 12
         },
         {
           "id": "sambang",
@@ -260,7 +248,7 @@
             "id": "Sambang wali"
           },
           "route": "/modules/boarding/visits",
-          "order": 14
+          "order": 13
         },
         {
           "id": "kesehatan",
@@ -268,7 +256,7 @@
             "id": "Poskestren"
           },
           "route": "/modules/boarding/health-visits",
-          "order": 15
+          "order": 14
         }
       ],
       "pages": [
@@ -337,12 +325,6 @@
           "type": "list",
           "route": "/modules/boarding/prayer-records",
           "entity": "pst_prayer_attendance"
-        },
-        {
-          "id": "pelanggaran",
-          "type": "list",
-          "route": "/modules/boarding/violations",
-          "entity": "pst_violations"
         },
         {
           "id": "izin",

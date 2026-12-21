@@ -631,6 +631,17 @@ pub async fn module_guard(
     next: Next,
 ) -> Result<Response, AppError> {
     authorize_module(&state, &auth, audience, module.as_str()).await?;
+    // Fitur yang dijadikan modul sendiri (faset) tetap dilayani crate induk; rute
+    // faset juga butuh fasetnya aktif. Jalur asli dipakai karena router bersarang
+    // sudah membuang prefix induk dari `uri()`.
+    let path = req
+        .extensions()
+        .get::<axum::extract::OriginalUri>()
+        .map(|original| original.0.path().to_string())
+        .unwrap_or_else(|| req.uri().path().to_string());
+    if let Some(facet) = edutren_shared::facets::facet_for_path(module, &path) {
+        authorize_module(&state, &auth, audience, facet.as_str()).await?;
+    }
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
     // Setiap endpoint tulis modul tercatat di `core_audit_logs`.

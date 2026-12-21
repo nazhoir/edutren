@@ -319,12 +319,38 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 				roleCode: "INSTITUTION_ADMIN",
 				scopeType: "INSTITUTION",
 				institutionCategory: "FORMAL",
-				enabledModules: ["academic"],
+				enabledModules: ["academic", "timetable"],
 			}),
 		);
-		for (const key of ["tahun-ajaran", "rombel", "jadwal", "nilai"]) {
+		for (const key of ["tahun-ajaran", "rombel", "nilai"]) {
 			expect(hrefs, key).toContain(viewHref("academic", key));
 		}
+		// 63 modul: jadwal pelajaran kini modul sendiri (faset Jadwal Pelajaran).
+		expect(hrefs, "jadwal").toContain(viewHref("timetable", "jadwal"));
+		expect(hrefs, "jadwal").not.toContain(viewHref("academic", "jadwal"));
+	});
+
+	test("63 modul: layar faset tampil di menu fasetnya, bukan di menu induk", () => {
+		const base = {
+			...admin,
+			roleCode: "INSTITUTION_ADMIN",
+			scopeType: "INSTITUTION" as const,
+			institutionCategory: "PESANTREN" as const,
+		};
+		const withFacet = allHrefs(
+			buildLiveNav({
+				...base,
+				enabledModules: ["students", "boarding", "tahfidz"],
+			}),
+		);
+		expect(withFacet).toContain(viewHref("tahfidz", "setoran"));
+		expect(withFacet).not.toContain(viewHref("boarding", "setoran"));
+		expect(withFacet).toContain(viewHref("boarding", "asrama"));
+		const withoutFacet = allHrefs(
+			buildLiveNav({ ...base, enabledModules: ["students", "boarding"] }),
+		);
+		expect(withoutFacet).not.toContain(viewHref("tahfidz", "setoran"));
+		expect(withoutFacet).not.toContain(viewHref("boarding", "setoran"));
 	});
 
 	test("K-61: data dasar akademik hanya baca di lembaga turunan yayasan", () => {
@@ -375,6 +401,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			"cbt",
 			"counseling",
 			"courses",
+			"discipline",
 			"elearning",
 			"employees",
 			"expenses",

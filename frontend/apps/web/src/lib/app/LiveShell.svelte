@@ -1,4 +1,6 @@
 <script lang="ts">
+import Logo from "../shared/ui/Logo.svelte";
+import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Kerangka staf (Admin & Ruang Guru) aplikasi nyata — identik secara visual dan struktur
 // (submenu modul dapat dibuka/ditutup, badge hitungan,
 // topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifikasi, tautan profil, dan keluar).
@@ -11,6 +13,7 @@ import { page } from "$app/state";
 import type { NavLink, NavSection } from "../shared/core/errors";
 import { roleByCode } from "../shared/core/index";
 import { Avatar, Icon } from "../shared/ui/index";
+import LicenseNotices from "./LicenseNotices.svelte";
 import LiveCommandPalette from "./LiveCommandPalette.svelte";
 import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
 import { homeFor, nextAllowedFor } from "./routes";
@@ -213,7 +216,7 @@ $effect(() => {
 {#snippet sidebar()}
 	<div class="flex h-full flex-col">
 		<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-			<a href={home} class="text-lg font-bold tracking-tight text-teal-800">Edutren</a>
+			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 		</div>
 		<nav class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">
@@ -232,8 +235,8 @@ $effect(() => {
 							<div class="flex items-center">
 								<a
 									href={link.href}
-									class="flex min-h-10 flex-1 items-center gap-2.5 rounded-md px-2 text-sm {active
-										? 'bg-teal-50 font-medium text-teal-900'
+									class="relative flex min-h-10 flex-1 items-center gap-2.5 rounded-lg px-2 text-sm {active
+										? 'bg-teal-50 font-semibold text-teal-900 before:absolute before:inset-y-2 before:-left-2 before:w-1 before:rounded-r before:bg-amber-500'
 										: 'text-slate-700 hover:bg-slate-100'}"
 									aria-current={active && (link.exact ? true : path === link.href) ? "page" : undefined}
 								>
@@ -370,6 +373,7 @@ $effect(() => {
 			>
 				<Icon name="search" />
 			</button>
+			<ThemeToggle />
 			<a
 				href={notificationsHref}
 				class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100"
@@ -388,6 +392,8 @@ $effect(() => {
 			</a>
 		</header>
 		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
+			<!-- Status lisensi untuk admin (dicabut, terkunci, mode pengembangan, pembaruan). -->
+			<LicenseNotices />
 			{@render children()}
 		</main>
 	</div>

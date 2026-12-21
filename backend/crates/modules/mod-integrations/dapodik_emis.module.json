@@ -1,0 +1,120 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "dapodik_emis",
+  "name": {
+    "id": "Konektor Dapodik & EMIS"
+  },
+  "summary": {
+    "id": "Penyamaan data siswa, GTK, dan rombel dengan Dapodik dan EMIS (tahap rencana)"
+  },
+  "version": "0.1.0",
+  "kind": "connector",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "integration",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "FORMAL",
+      "PESANTREN",
+      "DINIYAH"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "hidden",
+      "HIGHER_ED": "hidden"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "dapodik_emis",
+    "service": "mod-integrations",
+    "routes": [
+      {
+        "prefix": "dapodik_emis",
+        "guard": "dapodik_emis"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_dapodik_emis",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "dpd_settings",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "dpd_"
+  },
+  "contracts": {
+    "api": "api/dapodik_emis.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "dapodik_emis.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Konektor Dapodik & EMIS"
+          },
+          "route": "/modules/dapodik_emis",
+          "order": 0,
+          "icon": "refresh"
+        },
+        {
+          "id": "pengaturan",
+          "label": {
+            "id": "Pengaturan"
+          },
+          "route": "/modules/dapodik_emis/settings",
+          "order": 1
+        }
+      ],
+      "pages": [
+        {
+          "id": "pengaturan",
+          "type": "list",
+          "route": "/modules/dapodik_emis/settings",
+          "entity": "dpd_settings"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

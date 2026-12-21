@@ -67,20 +67,12 @@
     "migrations_dir": "../../migrations",
     "tables": [
       {
-        "name": "saf_discipline_points",
-        "pii": "personal"
-      },
-      {
         "name": "saf_extracurriculars",
         "pii": "personal"
       },
       {
         "name": "saf_student_orgs",
         "pii": "none"
-      },
-      {
-        "name": "saf_warning_letters",
-        "pii": "personal"
       }
     ],
     "public_tables": [
@@ -100,11 +92,6 @@
     "api": "api/student_affairs.openapi.json"
   },
   "permissions": [
-    {
-      "key": "student_affairs.portal",
-      "description": "Membaca data milik sendiri dari portal wali/siswa.",
-      "portal": true
-    },
     {
       "key": "student_affairs.read",
       "description": "Membaca data akademik modul."
@@ -127,28 +114,12 @@
           "icon": "flag"
         },
         {
-          "id": "poin",
-          "label": {
-            "id": "Poin disiplin"
-          },
-          "route": "/modules/student_affairs/points",
-          "order": 1
-        },
-        {
-          "id": "sp",
-          "label": {
-            "id": "Surat peringatan"
-          },
-          "route": "/modules/student_affairs/warning-letters",
-          "order": 2
-        },
-        {
           "id": "ekskul",
           "label": {
             "id": "Ekstrakurikuler"
           },
           "route": "/modules/student_affairs/extracurriculars",
-          "order": 3
+          "order": 1
         },
         {
           "id": "organisasi",
@@ -156,22 +127,10 @@
             "id": "Organisasi"
           },
           "route": "/modules/student_affairs/organizations",
-          "order": 4
+          "order": 2
         }
       ],
       "pages": [
-        {
-          "id": "poin",
-          "type": "list",
-          "route": "/modules/student_affairs/points",
-          "entity": "saf_discipline_points"
-        },
-        {
-          "id": "sp",
-          "type": "list",
-          "route": "/modules/student_affairs/warning-letters",
-          "entity": "saf_warning_letters"
-        },
         {
           "id": "ekskul",
           "type": "list",

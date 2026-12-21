@@ -19,6 +19,85 @@ pub struct TemplateRequest {
     pub back_json: Option<Value>,
 }
 
+/// Changes to a card design from the card designer. Omitted fields stay as they are.
+#[derive(Debug, Deserialize)]
+pub struct TemplateUpdateRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub size_code: Option<String>,
+    #[serde(default)]
+    pub front_json: Option<Value>,
+    #[serde(default)]
+    pub back_json: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PrintDataQuery {
+    /// Comma-separated card ids; at most [`MAX_PRINT_CARDS`].
+    pub ids: String,
+}
+
+#[derive(Debug, FromRow)]
+struct PrintCardRow {
+    id: Uuid,
+    person_id: Uuid,
+    template_id: Option<Uuid>,
+    holder_name: String,
+    card_uid: Option<String>,
+    qr_payload: String,
+    card_version: i32,
+    valid_until: Option<chrono::NaiveDate>,
+    status: String,
+}
+
+/// One card ready to be laid out by the web card designer. Holds what a printed card
+/// shows (name, number, role, QR); no NIK, address, or contact data.
+#[derive(Debug, Serialize)]
+pub struct PrintCard {
+    pub id: Uuid,
+    pub template_id: Option<Uuid>,
+    pub holder_name: String,
+    pub card_uid: Option<String>,
+    pub qr_payload: String,
+    pub card_version: i32,
+    pub valid_until: Option<chrono::NaiveDate>,
+    pub status: String,
+    pub role: String,
+    pub number: Option<String>,
+    pub unit: Option<String>,
+}
+
+pub const MAX_PRINT_CARDS: usize = 200;
+const SIZE_CODES: &[&str] = &["CR80", "A7", "CUSTOM"];
+const MAX_DESIGN_BYTES: usize = 512 * 1024;
+const MAX_DESIGN_ELEMENTS: usize = 80;
+
+/// A card side is a JSON object `{ background?, elements: [...] }` written by the web
+/// designer. Only the shape and size are checked here; the designer renders it.
+fn check_design(value: &Value) -> Result<(), AppError> {
+    let invalid = || {
+        AppError::bad_request(
+            "CARD_DESIGN_INVALID",
+            "Desain kartu tidak dikenali. Simpan ulang dari desainer kartu.",
+        )
+    };
+    let object = value.as_object().ok_or_else(invalid)?;
+    if let Some(elements) = object.get("elements") {
+        let list = elements.as_array().ok_or_else(invalid)?;
+        if list.len() > MAX_DESIGN_ELEMENTS || list.iter().any(|item| !item.is_object()) {
+            return Err(invalid());
+        }
+    }
+    if serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len()) > MAX_DESIGN_BYTES {
+        return Err(AppError::bad_request(
+            "CARD_DESIGN_TOO_LARGE",
+            "Desain kartu terlalu besar. Perkecil gambar latar atau logo.",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Deserialize)]
 pub struct IssueRequest {
     pub template_id: Option<Uuid>,
@@ -68,6 +147,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(issue))
         .route("/templates", get(list_templates).post(create_template))
+        .route("/templates/{id}", axum::routing::patch(update_template))
+        .route("/print-data", get(print_data))
         .route("/{id}/revoke", post(revoke))
 }
 
@@ -187,6 +268,9 @@ pub async fn create_template(
             "Nama template wajib diisi.",
         ));
     }
+    for side in [&req.front_json, &req.back_json].into_iter().flatten() {
+        check_design(side)?;
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let result = sqlx::query(
@@ -212,6 +296,132 @@ pub async fn create_template(
         ));
     }
     Ok(Json(ApiResponse::new(serde_json::json!({ "id": id }))))
+}
+
+/// Saves a design from the card designer.
+pub async fn update_template(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<TemplateUpdateRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::HrWrite)?;
+    let name = req.name.as_deref().map(str::trim);
+    if name.is_some_and(|value| value.is_empty() || value.chars().count() > 120) {
+        return Err(AppError::bad_request(
+            "NAME_REQUIRED",
+            "Nama template wajib diisi (maksimal 120 karakter).",
+        ));
+    }
+    if let Some(size) = req.size_code.as_deref()
+        && !SIZE_CODES.contains(&size)
+    {
+        return Err(AppError::bad_request(
+            "CARD_SIZE_INVALID",
+            "Ukuran kartu tidak dikenal.",
+        ));
+    }
+    for side in [&req.front_json, &req.back_json].into_iter().flatten() {
+        check_design(side)?;
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let row: Option<Value> = sqlx::query_scalar(
+        r#"
+        UPDATE m_id_cards.mod_id_card_templates t
+        SET name = COALESCE($1, t.name),
+            size_code = COALESCE($2, t.size_code),
+            front_json = COALESCE($3, t.front_json),
+            back_json = COALESCE($4, t.back_json)
+        WHERE t.id = $5 AND t.scope_type = $6 AND t.scope_id = $7
+        RETURNING to_jsonb(t)
+        "#,
+    )
+    .bind(name)
+    .bind(req.size_code.as_deref())
+    .bind(req.front_json.as_ref())
+    .bind(req.back_json.as_ref())
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::conflict(
+            "TEMPLATE_EXISTS",
+            None,
+            "Template dengan nama itu sudah ada.",
+        ),
+        _ => AppError::from(error),
+    })?;
+    let row = row.ok_or_else(|| {
+        AppError::not_found("TEMPLATE_NOT_FOUND", "Template kartu tidak ditemukan.")
+    })?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// Cards to print with the designer: holder name, number, role, and QR payload.
+pub async fn print_data(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(query): Query<PrintDataQuery>,
+) -> Result<Json<ApiResponse<Vec<PrintCard>>>, AppError> {
+    require_permission(&auth, Permission::HrRead)?;
+    let ids = query
+        .ids
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(Uuid::parse_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| AppError::bad_request("CARD_IDS_INVALID", "Daftar kartu tidak valid."))?;
+    if ids.is_empty() || ids.len() > MAX_PRINT_CARDS {
+        return Err(AppError::bad_request(
+            "CARD_IDS_INVALID",
+            format!("Pilih 1 sampai {MAX_PRINT_CARDS} kartu untuk dicetak."),
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let cards = sqlx::query_as::<_, PrintCardRow>(
+        r#"
+        SELECT id, person_id, template_id, holder_name, card_uid, qr_payload, card_version,
+               valid_until, status
+        FROM m_id_cards.mod_id_cards
+        WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)
+        ORDER BY holder_name, id
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?;
+    let persons: Vec<Uuid> = cards.iter().map(|card| card.person_id).collect();
+    let labels: std::collections::HashMap<Uuid, edutren_core::people::CardHolderLabel> =
+        edutren_core::people::card_holder_labels(&state.pool, scope_type, scope_id, &persons)
+            .await?
+            .into_iter()
+            .map(|label| (label.person_id, label))
+            .collect();
+    let rows: Vec<PrintCard> = cards
+        .into_iter()
+        .map(|card| {
+            let label = labels.get(&card.person_id);
+            PrintCard {
+                id: card.id,
+                template_id: card.template_id,
+                holder_name: card.holder_name,
+                card_uid: card.card_uid,
+                qr_payload: card.qr_payload,
+                card_version: card.card_version,
+                valid_until: card.valid_until,
+                status: card.status,
+                role: label.map_or_else(|| "OTHER".to_string(), |l| l.role.clone()),
+                number: label.and_then(|l| l.number.clone()),
+                unit: label.and_then(|l| l.unit.clone()),
+            }
+        })
+        .collect();
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 pub async fn issue(
@@ -350,5 +560,22 @@ mod tests {
     #[test]
     fn qr_payload_carries_uid() {
         assert_eq!(format!("POSTCARD:{}", "ABC123"), "POSTCARD:ABC123");
+    }
+}
+
+#[cfg(test)]
+mod design_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_designer_shape_and_rejects_others() {
+        assert!(check_design(&serde_json::json!({})).is_ok());
+        assert!(check_design(&serde_json::json!({ "elements": [{ "type": "text" }] })).is_ok());
+        assert!(check_design(&serde_json::json!([])).is_err());
+        assert!(check_design(&serde_json::json!({ "elements": [1] })).is_err());
+        let many: Vec<Value> = (0..=MAX_DESIGN_ELEMENTS)
+            .map(|_| serde_json::json!({}))
+            .collect();
+        assert!(check_design(&serde_json::json!({ "elements": many })).is_err());
     }
 }

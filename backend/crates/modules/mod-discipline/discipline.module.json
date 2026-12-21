@@ -1,0 +1,157 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "discipline",
+  "name": {
+    "id": "Poin Pelanggaran & Pengasuhan"
+  },
+  "summary": {
+    "id": "Poin pelanggaran dan prestasi, batas sanksi, dan surat peringatan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "students"
+      }
+    ],
+    "recommends": [
+      {
+        "module": "counseling"
+      }
+    ]
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "discipline",
+    "service": "mod-discipline",
+    "routes": [
+      {
+        "prefix": "discipline",
+        "guard": "discipline"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_discipline",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "saf_discipline_points",
+        "pii": "personal"
+      },
+      {
+        "name": "saf_warning_letters",
+        "pii": "personal"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "saf_"
+  },
+  "contracts": {
+    "api": "api/discipline.openapi.json",
+    "events_published": [
+      {
+        "name": "discipline.point.referred.v1",
+        "schema": "contracts/discipline-referral.v1.schema.json"
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "key": "discipline.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "discipline.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "discipline.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Poin Pelanggaran & Pengasuhan"
+          },
+          "route": "/modules/discipline",
+          "order": 0,
+          "icon": "flag"
+        },
+        {
+          "id": "poin",
+          "label": {
+            "id": "Catatan poin"
+          },
+          "route": "/modules/discipline/points",
+          "order": 1
+        },
+        {
+          "id": "sp",
+          "label": {
+            "id": "Surat peringatan"
+          },
+          "route": "/modules/discipline/warning-letters",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "poin",
+          "type": "list",
+          "route": "/modules/discipline/points",
+          "entity": "saf_discipline_points"
+        },
+        {
+          "id": "sp",
+          "type": "list",
+          "route": "/modules/discipline/warning-letters",
+          "entity": "saf_warning_letters"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

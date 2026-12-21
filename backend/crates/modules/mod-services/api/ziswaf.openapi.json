@@ -1,0 +1,268 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ZISWAF & Donasi API",
+    "version": "0.1.0",
+    "description": "Penerimaan dan penyaluran zakat, infak, sedekah, wakaf, dan donasi program"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "ziswaf",
+      "description": "Penerimaan dan penyaluran zakat, infak, sedekah, wakaf, dan donasi program"
+    }
+  ],
+  "paths": {
+    "/api/v1/ziswaf/distributions": {
+      "get": {
+        "operationId": "get_ziswaf_list_ziswaf_distributions",
+        "summary": "list ziswaf distributions",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_ziswaf_create_ziswaf_distribution",
+        "summary": "create ziswaf distribution",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ziswaf/programs": {
+      "get": {
+        "operationId": "get_ziswaf_list_ziswaf_programs",
+        "summary": "list ziswaf programs",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_ziswaf_create_ziswaf_program",
+        "summary": "create ziswaf program",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ziswaf/programs/{id}/status": {
+      "post": {
+        "operationId": "post_ziswaf_set_ziswaf_program_status",
+        "summary": "set ziswaf program status",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ziswaf/receipts": {
+      "get": {
+        "operationId": "get_ziswaf_list_ziswaf_receipts",
+        "summary": "list ziswaf receipts",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_ziswaf_create_ziswaf_receipt",
+        "summary": "create ziswaf receipt",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ziswaf/report": {
+      "get": {
+        "operationId": "get_ziswaf_ziswaf_report",
+        "summary": "ziswaf report",
+        "tags": [
+          "ziswaf"
+        ],
+        "x-edutren-module": "ziswaf",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "ziswaf.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "x-edutren-manifest": {
+    "id": "ziswaf",
+    "version": "0.1.0"
+  }
+}

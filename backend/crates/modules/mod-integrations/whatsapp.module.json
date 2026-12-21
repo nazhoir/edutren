@@ -1,0 +1,141 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "whatsapp",
+  "name": {
+    "id": "Notifikasi WhatsApp"
+  },
+  "summary": {
+    "id": "Kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp (tahap rencana)"
+  },
+  "version": "0.1.0",
+  "kind": "connector",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "integration",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [],
+    "capabilities": {
+      "requires": [
+        {
+          "capability": "notifications.send",
+          "optional": true
+        }
+      ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "whatsapp",
+    "service": "mod-integrations",
+    "routes": [
+      {
+        "prefix": "whatsapp",
+        "guard": "whatsapp"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_whatsapp",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "wa_settings",
+        "pii": "none"
+      },
+      {
+        "name": "wa_templates",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "wa_"
+  },
+  "contracts": {
+    "api": "api/whatsapp.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "whatsapp.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Notifikasi WhatsApp"
+          },
+          "route": "/modules/whatsapp",
+          "order": 0,
+          "icon": "message"
+        },
+        {
+          "id": "templat",
+          "label": {
+            "id": "Templat pesan"
+          },
+          "route": "/modules/whatsapp/templates",
+          "order": 1
+        },
+        {
+          "id": "pengaturan",
+          "label": {
+            "id": "Pengaturan"
+          },
+          "route": "/modules/whatsapp/settings",
+          "order": 2
+        }
+      ],
+      "pages": [
+        {
+          "id": "templat",
+          "type": "list",
+          "route": "/modules/whatsapp/templates",
+          "entity": "wa_templates"
+        },
+        {
+          "id": "pengaturan",
+          "type": "list",
+          "route": "/modules/whatsapp/settings",
+          "entity": "wa_settings"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

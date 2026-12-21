@@ -119,6 +119,14 @@
       "description": "Membaca data SDM modul."
     },
     {
+      "key": "letters.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
+      "key": "letters.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
       "key": "letters.write",
       "description": "Menulis data SDM modul."
     }

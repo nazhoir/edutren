@@ -116,6 +116,18 @@ Kondisi kode: form generik satu item (item_id, jumlah, harga, metode, nonce, dom
 | A-04 | Cetak struk | `FinanceWrite` | — | target, belum ada di kode: `GET /pos/{id}/receipt` | Belum |
 | A-05 | Buka/tutup shift | `FinanceWrite` | ya | target `POST /pos/shifts`, `.../close` | Belum |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas.
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list outlets | `StoreManage` atau `StoreSell` | `GET /pos/outlets` | — | Ada (API) |
+| create outlet | `StoreManage` | `POST /pos/outlets` | — | Ada (API) |
+| list products | `StoreManage` atau `StoreSell` | `GET /pos/products` | — | Ada (API) |
+| create product | `StoreManage` | `POST /pos/products` | — | Ada (API) |
+| list shifts | `FinanceRead` atau `StoreManage` atau `StoreSell` | `GET /pos/shifts` | — | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -185,7 +197,7 @@ target butuh supervisor.
 | Peran terkait | `CASHIER` (Kasir Toko), `STORE_MANAGER` (Pengelola Toko) |
 | UI web generik `/modules/pos` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 3 / 11 |
+| Jumlah endpoint / tabel | 9 / 11 |
 
 ### A.2 Endpoint
 
@@ -194,6 +206,12 @@ target butuh supervisor.
 | GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | KeysetQuery | halaman `SaleRow` | — | — |
 | POST | `/pos` | `create_sale` | staff | FinanceWrite + StoreManage | SaleRequest | `SaleRow` | gateway | wajib |
 | POST | `/pos/{id}/void` | `request_void` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
+| GET | `/pos/outlets` | `list_outlets` | staff | StoreManage atau StoreSell | — | daftar `OutletRow` | — | — |
+| POST | `/pos/outlets` | `create_outlet` | staff | StoreManage | CreateOutletRequest | `OutletRow` | gateway | — |
+| GET | `/pos/products` | `list_products` | staff | StoreManage atau StoreSell | KeysetQuery | halaman `ProductRow` | — | — |
+| POST | `/pos/products` | `create_product` | staff | StoreManage | CreateProductRequest | `ProductRow` | gateway | — |
+| GET | `/pos/shifts` | `list_shifts` | staff | FinanceRead atau StoreManage atau StoreSell | KeysetQuery | halaman `ShiftRow` | — | — |
+| POST | `/pos/shifts` | `open_shift` | staff | StoreSell | OpenShiftRequest | `ShiftRow` | gateway | — |
 
 ### A.3 DTO request
 
@@ -222,9 +240,38 @@ target butuh supervisor.
 |---|---|---|---|
 | `reason` | `String` | ya | — |
 
+**`CreateOutletRequest`** — dipakai `POST /pos/outlets`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `kind` | `String` | ya | — |
+| `location` | `Option<String>` | tidak | — |
+
+**`CreateProductRequest`** — dipakai `POST /pos/products`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `outlet_id` | `Uuid` | ya | — |
+| `sku` | `String` | ya | — |
+| `name` | `String` | ya | — |
+| `cost_minor` | `Option<i64>` | tidak | — |
+| `price_minor` | `i64` | ya | — |
+| `stock_qty` | `Option<i32>` | tidak | — |
+
+**`OpenShiftRequest`** — dipakai `POST /pos/shifts`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `outlet_id` | `Uuid` | ya | — |
+| `opening_cash_minor` | `Option<i64>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`SaleRow`**: `id`, `sale_number`, `payment_method`, `total_minor`, `client_nonce`, `status`, `created_at`
+- **`OutletRow`**: `id`, `name`, `kind`, `location`?, `status`
+- **`ProductRow`**: `id`, `outlet_id`, `sku`, `name`, `cost_minor`, `price_minor`, `stock_qty`, `status`
+- **`ShiftRow`**: `id`, `outlet_id`, `cashier_user_id`, `opening_cash_minor`, `sales_total_minor`, `status`
 
 ### A.5 Tabel dan kolom
 

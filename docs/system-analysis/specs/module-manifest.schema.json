@@ -199,6 +199,7 @@
       "properties": {
         "schema": { "type": "string", "pattern": "^m_[a-z][a-z0-9_]{1,38}$", "description": "Skema PostgreSQL milik modul." },
         "legacy_prefix": { "type": "string", "description": "Prefiks tabel lama (mis. mod_invoice) untuk migrasi bertahap." },
+        "host_module": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$", "description": "Faset: modul induk pemilik skema dan tabel data. Faset tidak punya tabel sendiri (edutren-shared/src/facets.rs)." },
         "tenant_column": { "enum": ["scope", "none"], "description": "scope = kolom scope_type + scope_id dan kebijakan RLS standar." },
         "migrations_dir": { "type": "string" },
         "tables": {

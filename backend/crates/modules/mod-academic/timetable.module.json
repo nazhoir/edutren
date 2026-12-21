@@ -1,0 +1,156 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "timetable",
+  "name": {
+    "id": "Jadwal Pelajaran"
+  },
+  "summary": {
+    "id": "Penyusunan jadwal pelajaran tanpa bentrok, lengkap dengan usulan guru pengganti"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "education",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [
+      {
+        "module": "academic"
+      }
+    ],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "academic",
+    "service": "mod-academic",
+    "routes": [],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_academic",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "deactivate",
+      "allow_purge": false,
+      "protected_tables": []
+    },
+    "host_module": "academic"
+  },
+  "contracts": {
+    "api": "api/timetable.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "timetable.portal",
+      "description": "Membaca data milik sendiri dari portal wali/siswa.",
+      "portal": true
+    },
+    {
+      "key": "timetable.read",
+      "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "timetable.write",
+      "description": "Menulis data akademik modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Jadwal Pelajaran"
+          },
+          "route": "/modules/timetable",
+          "order": 0,
+          "icon": "calendar"
+        },
+        {
+          "id": "jadwal-pekanan",
+          "label": {
+            "id": "jadwal-pekanan"
+          },
+          "route": "/modules/timetable/weekly-schedules",
+          "order": 1
+        },
+        {
+          "id": "jadwal",
+          "label": {
+            "id": "jadwal"
+          },
+          "route": "/modules/timetable/schedules",
+          "order": 2
+        },
+        {
+          "id": "jam-pelajaran",
+          "label": {
+            "id": "jam-pelajaran"
+          },
+          "route": "/modules/timetable/time-slots",
+          "order": 3
+        },
+        {
+          "id": "pengganti",
+          "label": {
+            "id": "pengganti"
+          },
+          "route": "/modules/timetable/substitutions",
+          "order": 4
+        }
+      ],
+      "pages": [
+        {
+          "id": "jadwal-pekanan",
+          "type": "list",
+          "route": "/modules/timetable/weekly-schedules"
+        },
+        {
+          "id": "jadwal",
+          "type": "list",
+          "route": "/modules/timetable/schedules"
+        },
+        {
+          "id": "jam-pelajaran",
+          "type": "list",
+          "route": "/modules/timetable/time-slots"
+        },
+        {
+          "id": "pengganti",
+          "type": "list",
+          "route": "/modules/timetable/substitutions"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

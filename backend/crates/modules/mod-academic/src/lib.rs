@@ -224,6 +224,7 @@ pub fn router() -> Router<AppState> {
             get(list_report_cards).post(create_report_card),
         )
         .route("/report-cards/{id}/dispensations", post(grant_dispensation))
+        .route("/report-cards/{id}/print", get(report_card_print))
         .route(
             "/report-periods",
             get(list_report_periods).post(create_report_period),
@@ -386,6 +387,7 @@ pub async fn portal_report_cards(
             SELECT to_jsonb(c) AS row
             FROM m_academic.rpt_cards c
             WHERE c.scope_type = $1 AND c.scope_id = $2
+              AND c.status = 'PUBLISHED'
               AND {}
             ORDER BY c.created_at DESC LIMIT 50
             "#,
@@ -3745,6 +3747,194 @@ pub async fn list_report_cards(
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))
+}
+
+/// One subject line on a printed report card: the weighted average of the scored
+/// components of that subject in the student's study groups for the card's period.
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportCardSubjectLine {
+    pub subject: String,
+    pub score: Option<f64>,
+    pub kktp: Option<f64>,
+    pub narrative: Option<String>,
+}
+
+#[derive(Debug, FromRow)]
+struct ReportCardPrintHead {
+    id: Uuid,
+    student_id: Uuid,
+    payload: Value,
+    status: String,
+    published_at: Option<DateTime<Utc>>,
+    period_name: String,
+    template_name: String,
+    template_format: String,
+}
+
+/// Data for printing one report card in the browser with the workspace print profile
+/// (letterhead, paper, font). Holds only what a printed report card shows: no NIK,
+/// address, or contact data of the student.
+pub async fn report_card_print(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let scope = scope_type.as_str();
+
+    let card = sqlx::query_as::<_, ReportCardPrintHead>(
+        r#"
+        SELECT c.id, c.student_id, c.payload, c.status, c.published_at,
+               p.name AS period_name, t.name AS template_name, t.format AS template_format
+        FROM m_academic.rpt_cards c
+        JOIN m_academic.edu_academic_periods p
+          ON p.id = c.period_id AND p.scope_type = c.scope_type AND p.scope_id = c.scope_id
+        JOIN m_academic.rpt_templates t
+          ON t.id = c.template_id AND t.scope_type = c.scope_type AND t.scope_id = c.scope_id
+        WHERE c.id = $1 AND c.scope_type = $2 AND c.scope_id = $3
+        "#,
+    )
+    .bind(id)
+    .bind(scope)
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "ACADEMIC_CARD_NOT_FOUND",
+            "Rapor tidak ditemukan pada ruang kerja ini.",
+        )
+    })?;
+    let card_id = card.id;
+    let student_id = card.student_id;
+    let (full_name, nis, nisn) = edutren_core::people::student_report_identity(
+        &state.pool,
+        scope_type,
+        scope_id,
+        student_id,
+    )
+    .await?
+    .unwrap_or_default();
+
+    let homeroom: Option<(String, Option<Uuid>)> = sqlx::query_as(
+        r#"
+        SELECT g.name, g.homeroom_employee_id
+        FROM m_academic.edu_study_group_memberships m
+        JOIN m_academic.edu_study_groups g
+          ON g.id = m.study_group_id AND g.scope_type = m.scope_type AND g.scope_id = m.scope_id
+        JOIN m_academic.rpt_cards c ON c.period_id = g.period_id AND c.id = $4
+        WHERE m.student_id = $1 AND m.scope_type = $2 AND m.scope_id = $3
+          AND g.group_type = 'PRIMARY_HOMEROOM'
+        LIMIT 1
+        "#,
+    )
+    .bind(student_id)
+    .bind(scope)
+    .bind(scope_id)
+    .bind(card_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let homeroom_teacher = match homeroom.as_ref().and_then(|(_, teacher)| *teacher) {
+        Some(employee_id) => {
+            edutren_core::people::employee_name(&state.pool, scope_type, scope_id, employee_id)
+                .await?
+        }
+        None => None,
+    };
+
+    let subjects = sqlx::query_as::<_, ReportCardSubjectLine>(
+        r#"
+        SELECT gc.subject,
+               ROUND(SUM(sc.score * gc.weight_pct) / NULLIF(SUM(gc.weight_pct), 0), 2)::float8 AS score,
+               ROUND(AVG(gc.kktp), 0)::float8 AS kktp,
+               string_agg(NULLIF(sc.narrative, ''), ' ' ORDER BY gc.created_at) AS narrative
+        FROM m_academic.grd_components gc
+        JOIN m_academic.edu_study_groups g
+          ON g.id = gc.study_group_id AND g.scope_type = gc.scope_type AND g.scope_id = gc.scope_id
+        JOIN m_academic.rpt_cards c ON c.period_id = g.period_id AND c.id = $4
+        JOIN m_academic.grd_scores sc
+          ON sc.component_id = gc.id AND sc.student_id = $1
+         AND sc.scope_type = gc.scope_type AND sc.scope_id = gc.scope_id
+        WHERE gc.scope_type = $2 AND gc.scope_id = $3
+        GROUP BY gc.subject
+        ORDER BY gc.subject
+        "#,
+    )
+    .bind(student_id)
+    .bind(scope)
+    .bind(scope_id)
+    .bind(card_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let grades: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        r#"
+        SELECT eg.extracurricular_id, eg.predicate, eg.note
+        FROM m_academic.rpt_extracurricular_grades eg
+        JOIN m_academic.rpt_cards c ON c.period_id = eg.period_id AND c.id = $4
+        WHERE eg.student_id = $1 AND eg.scope_type = $2 AND eg.scope_id = $3
+        "#,
+    )
+    .bind(student_id)
+    .bind(scope)
+    .bind(scope_id)
+    .bind(card_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let ids: Vec<Uuid> = grades.iter().map(|(id, _, _)| *id).collect();
+    let names: std::collections::HashMap<Uuid, String> =
+        edutren_core::people::extracurricular_names(&state.pool, scope_type, scope_id, &ids)
+            .await?
+            .into_iter()
+            .collect();
+    let mut extracurriculars: Vec<Value> = grades
+        .into_iter()
+        .map(|(id, predicate, note)| {
+            json!({
+                "name": names.get(&id).cloned().unwrap_or_else(|| "-".to_string()),
+                "predicate": predicate,
+                "note": note,
+            })
+        })
+        .collect();
+    extracurriculars.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+
+    let cocurricular: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        r#"
+        SELECT k.theme, k.dimension, k.level, k.note
+        FROM m_academic.rpt_cocurricular k
+        JOIN m_academic.rpt_cards c ON c.period_id = k.period_id AND c.id = $4
+        WHERE k.student_id = $1 AND k.scope_type = $2 AND k.scope_id = $3
+        ORDER BY k.theme, k.dimension
+        "#,
+    )
+    .bind(student_id)
+    .bind(scope)
+    .bind(scope_id)
+    .bind(card_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(ApiResponse::new(json!({
+        "id": card.id,
+        "status": card.status,
+        "published_at": card.published_at,
+        "payload": card.payload,
+        "period_name": card.period_name,
+        "template": { "name": card.template_name, "format": card.template_format },
+        "student": { "full_name": full_name, "nis": nis, "nisn": nisn },
+        "study_group": homeroom.as_ref().map(|(name, _)| name),
+        "homeroom_teacher": homeroom_teacher,
+        "subjects": subjects,
+        "extracurriculars": extracurriculars,
+        "cocurricular": cocurricular
+            .into_iter()
+            .map(|(theme, dimension, level, note)| json!({
+                "theme": theme, "dimension": dimension, "level": level, "note": note
+            }))
+            .collect::<Vec<_>>(),
+    }))))
 }
 
 pub async fn create_report_card(

@@ -11,7 +11,9 @@ describe("header keamanan web", () => {
 		expect(headers.get("referrer-policy")).toBe("no-referrer");
 		expect(headers.get("x-frame-options")).toBe("DENY");
 		expect(headers.get("strict-transport-security")).toBe("max-age=31536000");
-		expect(headers.get("permissions-policy")).toBe("camera=(), microphone=(), payment=()");
+		expect(headers.get("permissions-policy")).toBe(
+			"camera=(), microphone=(), payment=()",
+		);
 		expect(headers.get("cross-origin-opener-policy")).toBe("same-origin");
 		expect(headers.get("cross-origin-resource-policy")).toBe("same-origin");
 		expect(headers.get("cross-origin-embedder-policy")).toBeNull();

@@ -31,6 +31,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /elearning/submissions/{id}/grade": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /employees/{id}": {
     "role": "ROLE",
     "audit": true
@@ -43,11 +47,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /id_cards/templates/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /inventory/items/{id}/price": {
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /letters/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /payroll/payslips/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /students/ppdb-applications/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -56,6 +72,10 @@
     "audit": true
   },
   "PATCH /wallet/{id}/limit": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/calendar-events": {
     "role": "ROLE",
     "audit": true
   },
@@ -83,6 +103,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/promotions": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/report-cards": {
     "role": "ROLE",
     "audit": true
@@ -96,6 +120,10 @@
     "audit": true
   },
   "POST /academic/report-templates": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/rooms": {
     "role": "ROLE",
     "audit": true
   },
@@ -119,11 +147,19 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/subjects": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/teaching-assignments": {
     "role": "ROLE",
     "audit": true
   },
-  "POST /accounting/": {
+  "POST /academic/years": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/years/{id}/activate": {
     "role": "ROLE",
     "audit": true
   },
@@ -147,11 +183,27 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /api/v1/rows/{module}/{table}": {
+  "POST /ai_assistant/ask": {
     "role": "ROLE",
     "audit": true
   },
-  "POST /appraisals/": {
+  "POST /ai_assistant/settings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /alumni/": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /alumni/posts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /alumni/posts/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /api/v1/rows/{module}/{table}": {
     "role": "ROLE",
     "audit": true
   },
@@ -223,7 +275,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /boarding/halaqahs": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /boarding/health-visits": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /boarding/kitabs": {
     "role": "ROLE",
     "audit": true
   },
@@ -244,6 +304,10 @@
     "audit": true
   },
   "POST /boarding/tahfidz": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /boarding/visits": {
     "role": "ROLE",
     "audit": true
   },
@@ -271,6 +335,22 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /cooperative/loans": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /cooperative/loans/{id}/pay": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /cooperative/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /cooperative/savings": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /counseling/cases": {
     "role": "ROLE",
     "audit": true
@@ -284,6 +364,14 @@
     "audit": true
   },
   "POST /counseling/interests": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/programs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/requests": {
     "role": "ROLE",
     "audit": true
   },
@@ -319,6 +407,34 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /dapodik_emis/settings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /dapodik_emis/sync": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points/{id}/refer": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/points/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /discipline/warning-letters": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /elearning/assignments/{id}/submit": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /elearning/courses": {
     "role": "ROLE",
     "audit": true
@@ -343,11 +459,31 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /elearning/submissions": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /employees/": {
     "role": "ROLE",
     "audit": true
   },
   "POST /employees/import": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/position-assignments": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/positions": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/transfers": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /employees/transfers/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -395,11 +531,43 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /front_office/visitors": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /front_office/visitors/{id}/checkout": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /guest_house/bookings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /guest_house/bookings/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /guest_house/rooms": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /higher_ed/bap": {
     "role": "ROLE",
     "audit": true
   },
+  "POST /higher_ed/ceremonies": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/class-offerings": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /higher_ed/concentrations": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/courses": {
     "role": "ROLE",
     "audit": true
   },
@@ -483,7 +651,15 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /inventory/": {
+  "POST /installments/": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /installments/schedules/{id}/pay": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /installments/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -551,7 +727,39 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /kiosk/devices": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /kiosk/devices/{id}/code": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /kiosk/devices/{id}/heartbeat": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /kiosk/devices/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/dispositions": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/incoming": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/requests": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/templates": {
     "role": "ROLE",
     "audit": true
   },
@@ -604,6 +812,42 @@
     "audit": true
   },
   "POST /lppm/outputs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /obe/attainments": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /obe/course-maps": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /obe/outcomes": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /open_api/webhooks": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /open_api/webhooks/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /open_api/webhooks/{id}/test": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /parent_shop/orders": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /parent_shop/orders/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /parent_shop/products": {
     "role": "ROLE",
     "audit": true
   },
@@ -671,7 +915,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/parent_shop/orders": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /pos/": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/outlets": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/products": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/shifts": {
     "role": "ROLE",
     "audit": true
   },
@@ -759,10 +1019,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /student_affairs/discipline-points": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /student_affairs/extracurriculars": {
     "role": "ROLE",
     "audit": true
@@ -771,15 +1027,27 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /student_affairs/warning-letters": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /students/": {
     "role": "ROLE",
     "audit": true
   },
   "POST /students/import": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/ppdb-applications": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/ppdb-waves": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/transfers": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/transfers/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -820,6 +1088,22 @@
     "audit": true
   },
   "POST /time_off/requests/{id}/decide": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /transport/boardings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /transport/passengers": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /transport/routes": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /transport/vehicles": {
     "role": "ROLE",
     "audit": true
   },
@@ -888,6 +1172,34 @@
     "audit": true
   },
   "POST /website/websites/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /whatsapp/send-test": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /whatsapp/settings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /whatsapp/templates": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /ziswaf/distributions": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /ziswaf/programs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /ziswaf/programs/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /ziswaf/receipts": {
     "role": "ROLE",
     "audit": true
   },

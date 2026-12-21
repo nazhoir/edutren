@@ -1,0 +1,143 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "open_api",
+  "name": {
+    "id": "API & Webhook"
+  },
+  "summary": {
+    "id": "Langganan webhook untuk menyambungkan aplikasi lain yang dipakai lembaga"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "integration",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": [],
+    "capabilities": {
+      "requires": [
+        {
+          "capability": "integration.webhooks",
+          "optional": true
+        }
+      ]
+    }
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "open_api",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "open_api",
+        "guard": "open_api"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_open_api",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "oapi_deliveries",
+        "pii": "none"
+      },
+      {
+        "name": "oapi_webhooks",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "oapi_"
+  },
+  "contracts": {
+    "api": "api/open_api.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "open_api.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "API & Webhook"
+          },
+          "route": "/modules/open_api",
+          "order": 0,
+          "icon": "link"
+        },
+        {
+          "id": "webhook",
+          "label": {
+            "id": "Webhook"
+          },
+          "route": "/modules/open_api/webhooks",
+          "order": 1
+        },
+        {
+          "id": "kiriman",
+          "label": {
+            "id": "Kiriman"
+          },
+          "route": "/modules/open_api/deliveries",
+          "order": 2,
+          "permission": "open_api.manage"
+        }
+      ],
+      "pages": [
+        {
+          "id": "webhook",
+          "type": "list",
+          "route": "/modules/open_api/webhooks",
+          "entity": "oapi_webhooks"
+        },
+        {
+          "id": "kiriman",
+          "type": "list",
+          "route": "/modules/open_api/deliveries",
+          "entity": "oapi_deliveries",
+          "permission": "open_api.manage"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

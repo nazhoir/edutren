@@ -41,6 +41,9 @@ mod-teaching-modules = { path = "../modules/mod-teaching-modules" }
 mod-time-off = { path = "../modules/mod-time-off" }
 mod-wallet = { path = "../modules/mod-wallet" }
 mod-evote = { path = "../modules/mod-evote" }
+mod-discipline = { path = "../modules/mod-discipline" }
+mod-services = { path = "../modules/mod-services" }
+mod-integrations = { path = "../modules/mod-integrations" }
 mod-website = { path = "../modules/mod-website" }
 edutren-core.workspace = true
 edutren-shared.workspace = true

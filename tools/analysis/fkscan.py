@@ -21,13 +21,18 @@ def owner(t):
         "cur_teaching": "teaching_modules", "cur_curricula": "academic",
         "edu_dorm": "boarding", "edu_tahfidz": "boarding", "edu_leave_permits": "boarding", "edu_health": "boarding",
         "edu_": "academic", "grd_": "academic", "rpt_": "academic",
-        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_evote_": "evote", "saf_": "student_affairs",
+        "lms_": "elearning", "cbt_": "cbt", "bk_": "counseling", "saf_evote_": "evote", "saf_discipline_": "discipline", "saf_warning_": "discipline", "saf_": "student_affairs",
         "ind_": "industry", "lib_": "library", "pt_": "higher_ed", "pddikti_": "pddikti",
         "repo_": "repository", "jrn_": "journal", "qa_": "quality_assurance", "lppm_": "lppm",
         "cms_blog": "blog", "cms_": "website",
         "ppdb_": "students", "stu_": "students",
         "hr_": "employees", "ltr_": "letters", "crs_": "courses",
         "pos_": "pos", "pst_": "boarding", "fed_": "federation",
+        # 63 modul (migrasi 000100-000114).
+        "alm_": "alumni", "ins_": "installments", "zis_": "ziswaf",
+        "kop_": "cooperative", "shp_": "parent_shop", "gst_": "guest_house", "ksk_": "kiosk",
+        "trn_": "transport", "fo_": "front_office", "obe_": "obe", "oapi_": "open_api",
+        "dpd_": "dapodik_emis", "wa_": "whatsapp", "ai_": "ai_assistant",
     }
     for k in sorted(m, key=len, reverse=True):
         if t.startswith(k):

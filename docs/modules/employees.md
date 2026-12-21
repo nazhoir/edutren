@@ -244,6 +244,20 @@ Status baru, tanggal efektif, alasan, berkas pendukung. Status: Ada (API dan UI)
 | A-15 | Ringkasan & laporan | H-01 | `HrRead` | — | `GET /employees/summary`, `GET /employees/reports/expiring-sk`, `GET /employees/reports/unverified` | angka dan daftar tindak lanjut | Ada |
 | A-16 | Swalayan pegawai | portal | `PortalSelf` atau `SelfService` | — | `GET /portal/employees/me`, `PATCH /portal/employees/me` | kontak sendiri → `NEEDS_REVIEW`; audit `EMPLOYEE_SELF_UPDATED` | Ada |
 
+### 7.1 Endpoint dari router gabungan
+
+Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata setelah inventaris mengikuti router gabungan (PR 63 modul). Ketentuannya sama dengan aksi di atas.
+
+| Aksi | Izin | Endpoint | Galat utama | Status |
+|---|---|---|---|---|
+| list positions | `HrRead` | `GET /employees/positions` | — | Ada (API) |
+| create position | `HrWrite` | `POST /employees/positions` | — | Ada (API) |
+| list assignments | `HrRead` | `GET /employees/position-assignments` | `EMPLOYEE_NOT_FOUND` | Ada (API) |
+| create assignment | `HrWrite` | `POST /employees/position-assignments` | `ASSIGNMENT_DATE_ORDER`, `ASSIGNMENT_END_DATE_REQUIRED`, `POSITION_NOT_FOUND`, `ASSIGNMENT_OVERLAP`, `EMPLOYEE_NOT_FOUND`, `INVALID_DATE` | Ada (API) |
+| list transfers | `HrRead` | `GET /employees/transfers` | — | Ada (API) |
+| create transfer | `HrWrite` | `POST /employees/transfers` | — | Ada (API) |
+| update transfer status | `Approve` | `POST /employees/transfers/{id}/status` | `NOT_FOUND` | Ada (API) |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -356,7 +370,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | Peran terkait | `HR` (SDM), `STAFF` (Staf Tata Usaha) |
 | UI web generik `/modules/employees` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/employees/[id]/+page.svelte`, `frontend/apps/web/src/routes/employees/new/+page.svelte` |
-| Jumlah endpoint / tabel | 22 / 9 |
+| Jumlah endpoint / tabel | 29 / 9 |
 
 ### A.2 Endpoint
 
@@ -384,6 +398,13 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | PATCH | `/employees/{id}/assignments/{assignment_id}` | `update_assignment` | staff | HrWrite | AssignmentUpdateRequest | `AssignmentRow` | domain + gateway | — |
 | GET | `/employees/{id}/history` | `history` | staff | HrRead | KeysetQuery | `HistoryResponse` | — | — |
 | POST | `/employees/{id}/status` | `change_status` | staff | HrWrite | StatusRequest | `EmployeeDetail` | domain + gateway | — |
+| GET | `/employees/positions` | `list_positions` | staff | HrRead | — | daftar `PositionRow` | — | — |
+| POST | `/employees/positions` | `create_position` | staff | HrWrite | CreatePositionRequest | `PositionRow` | gateway | — |
+| GET | `/employees/position-assignments` | `list_assignments` | staff | HrRead | path:Uuid | daftar `AssignmentRow` | — | — |
+| POST | `/employees/position-assignments` | `create_assignment` | staff | HrWrite | AssignmentCreateRequest | `AssignmentRow` | domain + gateway | — |
+| GET | `/employees/transfers` | `list_transfers` | staff | HrRead | KeysetQuery | halaman `HrTransferRow` | — | — |
+| POST | `/employees/transfers` | `create_transfer` | staff | HrWrite | CreateHrTransferRequest | `HrTransferRow` | gateway | — |
+| POST | `/employees/transfers/{id}/status` | `update_transfer_status` | staff | Approve | StatusRequest | `HrTransferRow` | gateway | — |
 
 ### A.3 DTO request
 
@@ -586,6 +607,28 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `effective_on` | `Option<String>` | tidak | Tanggal efektif perubahan status (YYYY-MM-DD); bawaan hari ini. |
 | `sk_id` | `Option<Uuid>` | tidak | SK yang mendasari perubahan status (opsional). |
 
+**`CreatePositionRequest`** — dipakai `POST /employees/positions`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `kind` | `String` | ya | — |
+| `level` | `Option<String>` | tidak | — |
+| `equivalent_hours` | `Option<i32>` | tidak | — |
+| `description` | `Option<String>` | tidak | — |
+
+**`CreateHrTransferRequest`** — dipakai `POST /employees/transfers`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `employee_id` | `Uuid` | ya | — |
+| `kind` | `String` | ya | — |
+| `from_unit_id` | `Option<Uuid>` | tidak | — |
+| `to_unit_id` | `Option<Uuid>` | tidak | — |
+| `position_label` | `String` | ya | — |
+| `effective_on` | `NaiveDate` | ya | — |
+| `reason` | `Option<String>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`EmployeeRow`**: `id`, `nik`, `full_name`, `birth_date`, `education`?, `position`?, `employment_type`?, `member_number`?, `gender`?, `gtk_type`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `data_verification_status`, `status`, `created_at`
@@ -599,6 +642,8 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 - **`SkFileResponse`**: `file_name`?, `mime_type`?, `data_url`?, `download_url`?, `expires_at`?
 - **`AssignmentRow`**: `id`, `employee_id`, `position_id`, `position_name`, `sk_number`?, `sk_id`?, `assignment_kind`?, `unit_type`?, `unit_id`?, `unit_label`?, `workforce_category`?, `employment_status`?, `starts_on`, `ends_on`?, `tmt`?, `decided_on`?, `status`, `notes`?, `created_at`, `updated_at`
 - **`HistoryResponse`**: `employee_id`, `status_history`, `sk_documents`, `assignments`, `audit`, `audit_next_cursor`?
+- **`PositionRow`**: `id`, `name`, `kind`, `level`, `equivalent_hours`, `description`?, `status`
+- **`HrTransferRow`**: `id`, `employee_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `position_label`, `effective_on`, `reason`?, `status`
 
 ### A.5 Tabel dan kolom
 
@@ -857,34 +902,34 @@ Unik: `UNIQUE (scope_id, nik)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `ASSIGNMENT_ALREADY_ENDED` | — | Penugasan yang sudah berakhir tidak dapat diaktifkan kembali. | PATCH /employees/{id}/assignments/{assignment_id} |
-| `ASSIGNMENT_DATE_ORDER` | — | Tanggal selesai tidak boleh sebelum tanggal mulai. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
-| `ASSIGNMENT_END_DATE_REQUIRED` | — | Penugasan yang diakhiri wajib memiliki tanggal selesai. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
+| `ASSIGNMENT_DATE_ORDER` | — | Tanggal selesai tidak boleh sebelum tanggal mulai. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `ASSIGNMENT_END_DATE_REQUIRED` | — | Penugasan yang diakhiri wajib memiliki tanggal selesai. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `ASSIGNMENT_NOT_FOUND` | — | Penugasan tidak ditemukan. | PATCH /employees/{id}/assignments/{assignment_id} |
-| `ASSIGNMENT_OVERLAP` | — | Pegawai sudah memegang jabatan ini secara aktif pada rentang tersebut. | POST /employees/{id}/assignments |
+| `ASSIGNMENT_OVERLAP` | — | Pegawai sudah memegang jabatan ini secara aktif pada rentang tersebut. | POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `DECREE_DATE_ORDER` | — | Tanggal berakhir tidak boleh sebelum tanggal berlaku. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_FILE_NOT_FOUND` | — | SK ini tidak memiliki berkas unggahan. | GET /employees/{id}/sk/{sk_id}/file |
 | `DECREE_ISSUED_ON_REQUIRED` | — | SK terbit wajib memiliki tanggal penetapan. | POST /employees/{id}/sk/{sk_id}/issue |
 | `DECREE_ISSUER_NAME_REQUIRED` | — | SK dari instansi eksternal wajib menyebut nama penerbit. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_NOT_EDITABLE` | — | SK yang sudah terbit tidak dapat diubah; buat SK baru atau cabut. | PATCH /employees/{id}/sk/{sk_id} |
-| `DECREE_NOT_FOUND` | — | SK tidak ditemukan. | GET /employees/{id}/sk/{sk_id}/file; PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/assignments; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/revoke; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
+| `DECREE_NOT_FOUND` | — | SK tidak ditemukan. | GET /employees/{id}/sk/{sk_id}/file; PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/sk/{sk_id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/revoke; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
 | `DECREE_NOT_ISSUABLE` | — | SK pada status ini tidak dapat diterbitkan. | POST /employees/{id}/sk/{sk_id}/issue |
-| `DECREE_NOT_ISSUED` | — | Penugasan hanya dapat merujuk SK yang sudah terbit. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
+| `DECREE_NOT_ISSUED` | — | Penugasan hanya dapat merujuk SK yang sudah terbit. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `DECREE_NOT_REVOCABLE` | — | Hanya SK terbit yang dapat dicabut. | POST /employees/{id}/sk/{sk_id}/revoke |
 | `DECREE_NOT_SUPERSEDABLE` | — | Hanya SK terbit yang dapat digantikan. | POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_NUMBER_REQUIRED` | — | SK terbit wajib memiliki nomor. | POST /employees/{id}/sk/{sk_id}/issue |
 | `DECREE_REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi. | POST /employees/{id}/sk/{sk_id}/revoke |
 | `DECREE_SUPERSEDES_NOT_FOUND` | — | SK yang digantikan tidak ditemukan pada pegawai ini. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_TITLE_REQUIRED` | — | Judul SK wajib 1–200 karakter. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
+| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/position-assignments; GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
 | `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /employees/{id} |
 | `FILE_METADATA_REQUIRED` | — | Nama dan tipe berkas wajib diisi. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `FILE_TOO_LARGE` | — | Ukuran berkas maksimum 2 MB. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `HR_PROFILE_INCOMPLETE` | BR-HR-01 | Lengkapi biodata dan riwayat pendidikan GTK. | PATCH /employees/{id} |
 | `IMPORT_EMPTY` | — | CSV wajib memiliki baris judul dan minimal satu baris data. | POST /employees/import |
 | `IMPORT_HEADER_MISSING` | — | Kolom wajib `{required}` tidak ditemukan pada CSV. | POST /employees/import |
-| `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
+| `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /employees/{id}; POST /employees; POST /employees/import |
-| `INVALID_DATE` | — | {field} harus berformat YYYY-MM-DD. | POST /employees/{id}/assignments |
+| `INVALID_DATE` | — | {field} harus berformat YYYY-MM-DD. | POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `INVALID_FILE_PAYLOAD` | — | Berkas harus dikirim sebagai data URL. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `INVALID_NIK` | BR-EMP-01 | NIK harus 16 digit angka. | POST /employees |
 | `INVALID_SATMINKAL_TYPE` | — | Jenis Satminkal tidak dikenali. | PATCH /employees/{id}; POST /employees |
@@ -894,10 +939,11 @@ Unik: `UNIQUE (scope_id, nik)`
 | `NAME_REQUIRED` | BR-EMP-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | POST /employees |
 | `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /employees |
 | `NIK_IMMUTABLE` | BR-EMP-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /employees/{id} |
-| `ORG_UNIT_NOT_FOUND` | — | Unit kerja tidak ditemukan pada yayasan ini. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
-| `POSITION_NOT_FOUND` | — | Jabatan tidak ditemukan pada ruang kerja ini. | POST /employees/{id}/assignments |
-| `UNIT_OUT_OF_SCOPE` | — | Lembaga tujuan berada di luar yayasan Anda. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
-| `UNIT_REQUIRED` | — | Unit internal wajib dipilih. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/{id}/assignments |
+| `NOT_FOUND` | — | Mutasi pegawai tidak ditemukan. | POST /employees/transfers/{id}/status |
+| `ORG_UNIT_NOT_FOUND` | — | Unit kerja tidak ditemukan pada yayasan ini. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `POSITION_NOT_FOUND` | — | Jabatan tidak ditemukan pada ruang kerja ini. | POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `UNIT_OUT_OF_SCOPE` | — | Lembaga tujuan berada di luar yayasan Anda. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `UNIT_REQUIRED` | — | Unit internal wajib dipilih. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 
 ### A.8 Konfigurasi UI web generik
 

@@ -30,9 +30,9 @@ const arcs = $derived.by(() => {
 <figure class="flex flex-wrap items-center gap-4">
 	<div class="relative" style="width: {size}px; height: {size}px">
 		<svg viewBox="0 0 42 42" class="size-full -rotate-0" role="img" aria-label="{title}: {data.map((d) => `${d.label} ${d.value}`).join(', ')}">
-			<circle cx="21" cy="21" r={radius} fill="none" stroke="#f1f5f9" stroke-width="5" />
+			<circle cx="21" cy="21" r={radius} fill="none" style="stroke: var(--color-slate-100)" stroke-width="5" />
 			{#each arcs as a}
-				{#if a.pct > 0}<circle cx="21" cy="21" r={radius} fill="none" stroke={a.color} stroke-width="5" stroke-dasharray={a.dash} stroke-dashoffset={a.offset} />{/if}
+				{#if a.pct > 0}<circle cx="21" cy="21" r={radius} fill="none" style="stroke: {a.color}" stroke-width="5" stroke-dasharray={a.dash} stroke-dashoffset={a.offset} />{/if}
 			{/each}
 		</svg>
 		{#if center}

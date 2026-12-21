@@ -2,7 +2,9 @@ pub mod applicability;
 pub mod approval;
 pub mod audit;
 pub mod bundles;
+pub mod discipline_referral;
 pub mod error;
+pub mod facets;
 pub mod http_helpers;
 pub mod journal;
 pub mod module_resolver;
@@ -21,6 +23,9 @@ pub use applicability::{Applicability, AppliesTo, WorkspaceFacts, evaluate};
 pub use approval::{ApprovalBridge, ApprovalEnvelope};
 pub use audit::{AuditEntry, AuditRecorder};
 pub use bundles::{BUNDLES, Bundle, bundle_for};
+pub use discipline_referral::{
+    DISCIPLINE_REFERRAL_EVENT, DISCIPLINE_REFERRAL_TARGET, DisciplineReferral,
+};
 pub use error::{AppError, FieldError};
 pub use module_resolver::{
     CapabilityNeed, Dependency, DisablePlan, InstallPlan, InstalledModule, ModuleSpec,

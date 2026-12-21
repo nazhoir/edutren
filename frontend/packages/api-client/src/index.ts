@@ -152,6 +152,32 @@ export interface WorkspaceOptions {
 	license_console_url?: string | null;
 }
 
+/** Status satu token lisensi ruang kerja (`GET /license-status`, khusus admin). */
+export interface LicenseStatusItem {
+	org_name: string | null;
+	org_type: string | null;
+	/** `PENDING`, `VALID`, `EXPIRED`, `REVOKED`, atau `UNVERIFIED`. */
+	status: string;
+	/** Lisensi pengembangan dari dashboard Edutren. */
+	development: boolean;
+	checked_at: string | null;
+	lock_after: string | null;
+	locked: boolean;
+	report_overdue: boolean;
+	last_report_failed: boolean;
+	latest_version: string | null;
+	update_outdated: boolean;
+	update_required: boolean;
+	warning_code: string | null;
+	warning_total: number | null;
+	warning_quota: number | null;
+}
+
+export interface LicenseStatus {
+	enforced: boolean;
+	licenses: LicenseStatusItem[];
+}
+
 /** Menu web satu modul aktif dari manifest (`GET /apps/ui`, audit 1797561512 Fase 3). */
 export interface ModuleUiMenuItem {
 	id: string;
@@ -1086,6 +1112,19 @@ export class EdutrenClient {
 		return this.request<WorkspaceOptions>("/workspace-options");
 	}
 
+	/** Status lisensi tiap token ruang kerja (admin): mode pengembangan, laporan, pembaruan. */
+	licenseStatus() {
+		return this.request<LicenseStatus>("/license-status");
+	}
+
+	/** Ganti token lisensi ruang kerja (admin), mis. setelah token dicabut atau diperpanjang. */
+	replaceLicenseToken(token: string) {
+		return this.request<LicenseStatus>("/license-status/token", {
+			method: "POST",
+			body: JSON.stringify({ token }),
+		});
+	}
+
 	inviteUser(payload: {
 		full_name: string;
 		nik: string;
@@ -1434,7 +1473,8 @@ export interface ModuleRecord {
 export type SettingKey =
 	| "notification_digest"
 	| "session_timeout_minutes"
-	| "maintenance_banner";
+	| "maintenance_banner"
+	| "print_profile";
 
 export interface SettingRow {
 	setting_key: string;

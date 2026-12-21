@@ -1,0 +1,114 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "kiosk",
+  "name": {
+    "id": "Anjungan Mandiri"
+  },
+  "summary": {
+    "id": "Perangkat layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "operations",
+  "applies_to": {
+    "scopes": [
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "kiosk",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "kiosk",
+        "guard": "kiosk"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_kiosk",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "ksk_devices",
+        "pii": "none"
+      }
+    ],
+    "public_tables": [],
+    "core_references": [],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": []
+    },
+    "legacy_prefix": "ksk_"
+  },
+  "contracts": {
+    "api": "api/kiosk.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "kiosk.manage",
+      "description": "Mengelola konfigurasi, pengguna, dan modul."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Anjungan Mandiri"
+          },
+          "route": "/modules/kiosk",
+          "order": 0,
+          "icon": "monitor"
+        },
+        {
+          "id": "perangkat",
+          "label": {
+            "id": "Perangkat"
+          },
+          "route": "/modules/kiosk/devices",
+          "order": 1
+        }
+      ],
+      "pages": [
+        {
+          "id": "perangkat",
+          "type": "list",
+          "route": "/modules/kiosk/devices",
+          "entity": "ksk_devices"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

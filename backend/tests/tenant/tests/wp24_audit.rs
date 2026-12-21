@@ -145,7 +145,8 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
         .execute(&pool)
         .await
         .expect("pengguna uji");
-        for code in ["wallet", "id_cards"] {
+        // `cashless_card`: facet dompet pemilik rute `/wallet/{id}/pin`.
+        for code in ["wallet", "cashless_card", "id_cards"] {
             sqlx::query(
                 "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code)
                  VALUES ($1, 'INSTITUTION', $2, $3)",

@@ -134,6 +134,10 @@
   },
   "permissions": [
     {
+      "key": "employees.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
       "key": "employees.read",
       "description": "Membaca data SDM modul."
     },

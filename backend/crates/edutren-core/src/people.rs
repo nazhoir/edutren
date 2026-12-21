@@ -282,6 +282,118 @@ where
     .await?)
 }
 
+/// Identity printed on a report card: name, NIS, and NISN of one student.
+pub async fn student_report_identity<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_id: Uuid,
+) -> Result<Option<(String, Option<String>, Option<String>)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT full_name, nis, nisn FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND id = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Name of one employee in the workspace (e.g. the homeroom teacher on a report card).
+pub async fn employee_name<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    employee_id: Uuid,
+) -> Result<Option<String>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT full_name FROM m_employees.mod_employees
+         WHERE scope_type = $1 AND scope_id = $2 AND id = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(employee_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// What an ID card shows about its holder: role, number (NIS/NISN or NIP/member
+/// number), and unit (grade or position). No NIK, address, or contact data.
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct CardHolderLabel {
+    pub person_id: Uuid,
+    pub role: String,
+    pub number: Option<String>,
+    pub unit: Option<String>,
+}
+
+/// Card labels for a list of persons in the workspace; a student record wins over an
+/// employee record for the same person.
+pub async fn card_holder_labels<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_ids: &[Uuid],
+) -> Result<Vec<CardHolderLabel>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        r#"
+        SELECT p.person_id,
+               CASE WHEN s.person_id IS NOT NULL THEN 'STUDENT'
+                    WHEN e.person_id IS NOT NULL THEN 'EMPLOYEE'
+                    ELSE 'OTHER' END AS role,
+               COALESCE(s.nis, s.nisn, e.nip, e.member_number) AS number,
+               COALESCE(s.grade, e.position) AS unit
+        FROM unnest($3::uuid[]) AS p(person_id)
+        LEFT JOIN LATERAL (
+            SELECT st.person_id, st.nis, st.nisn, st.grade FROM m_students.mod_students st
+            WHERE st.person_id = p.person_id AND st.scope_type = $1 AND st.scope_id = $2
+            ORDER BY st.created_at DESC LIMIT 1
+        ) s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT em.person_id, em.nip, em.member_number, em.position FROM m_employees.mod_employees em
+            WHERE em.person_id = p.person_id AND em.scope_type = $1 AND em.scope_id = $2
+            ORDER BY em.created_at DESC LIMIT 1
+        ) e ON TRUE
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Names of extracurricular activities (student affairs) for report cards.
+pub async fn extracurricular_names<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, name FROM m_student_affairs.saf_extracurriculars
+         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(ids)
+    .fetch_all(executor)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::PersonRole;

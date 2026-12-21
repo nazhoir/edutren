@@ -1,0 +1,160 @@
+{
+  "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+  "manifest_version": 1,
+  "id": "cooperative",
+  "name": {
+    "id": "Koperasi & Unit Usaha"
+  },
+  "summary": {
+    "id": "Anggota koperasi, simpanan pokok/wajib/sukarela, dan pinjaman anggota"
+  },
+  "version": "0.1.0",
+  "kind": "domain",
+  "publisher": "edutren",
+  "trust_tier": 0,
+  "category": "finance",
+  "applies_to": {
+    "scopes": [
+      "foundation",
+      "institution"
+    ],
+    "categories": [
+      "*"
+    ],
+    "fit": {
+      "FORMAL": "optional",
+      "PESANTREN": "optional",
+      "DINIYAH": "optional",
+      "NON_FORMAL": "optional",
+      "HIGHER_ED": "optional"
+    },
+    "platforms": [
+      "web"
+    ]
+  },
+  "dependencies": {
+    "requires": [],
+    "recommends": []
+  },
+  "runtime": {
+    "model": "embedded",
+    "min_core": ">=0.1.0",
+    "api_prefix": "cooperative",
+    "service": "mod-services",
+    "routes": [
+      {
+        "prefix": "cooperative",
+        "guard": "cooperative"
+      }
+    ],
+    "isolation": "none",
+    "idempotent_paths": []
+  },
+  "data": {
+    "schema": "m_cooperative",
+    "tenant_column": "scope",
+    "migrations_dir": "../../migrations",
+    "tables": [
+      {
+        "name": "kop_loans",
+        "pii": "none"
+      },
+      {
+        "name": "kop_members",
+        "pii": "personal"
+      },
+      {
+        "name": "kop_savings",
+        "pii": "none",
+        "ledger": true
+      }
+    ],
+    "public_tables": [],
+    "core_references": [
+      "person"
+    ],
+    "uninstall": {
+      "default_policy": "archive",
+      "allow_purge": true,
+      "protected_tables": [
+        "kop_savings"
+      ]
+    },
+    "legacy_prefix": "kop_"
+  },
+  "contracts": {
+    "api": "api/cooperative.openapi.json"
+  },
+  "permissions": [
+    {
+      "key": "cooperative.read",
+      "description": "Membaca data keuangan modul."
+    },
+    {
+      "key": "cooperative.store_manage",
+      "description": "Mengelola produk dan stok toko."
+    }
+  ],
+  "ui": {
+    "web": {
+      "menu": [
+        {
+          "id": "home",
+          "label": {
+            "id": "Koperasi & Unit Usaha"
+          },
+          "route": "/modules/cooperative",
+          "order": 0,
+          "icon": "store"
+        },
+        {
+          "id": "anggota",
+          "label": {
+            "id": "Anggota"
+          },
+          "route": "/modules/cooperative/members",
+          "order": 1
+        },
+        {
+          "id": "simpanan",
+          "label": {
+            "id": "Simpanan"
+          },
+          "route": "/modules/cooperative/savings",
+          "order": 2
+        },
+        {
+          "id": "pinjaman",
+          "label": {
+            "id": "Pinjaman"
+          },
+          "route": "/modules/cooperative/loans",
+          "order": 3
+        }
+      ],
+      "pages": [
+        {
+          "id": "anggota",
+          "type": "list",
+          "route": "/modules/cooperative/members",
+          "entity": "kop_members"
+        },
+        {
+          "id": "simpanan",
+          "type": "list",
+          "route": "/modules/cooperative/savings",
+          "entity": "kop_savings"
+        },
+        {
+          "id": "pinjaman",
+          "type": "list",
+          "route": "/modules/cooperative/loans",
+          "entity": "kop_loans"
+        }
+      ]
+    }
+  },
+  "license": {
+    "plan": "free"
+  }
+}

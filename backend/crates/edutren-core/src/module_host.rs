@@ -728,6 +728,16 @@ pub async fn staff_fallback(
     {
         return err.into_response();
     }
+    // Rute faset (fitur induk yang dijadikan modul sendiri) juga butuh fasetnya
+    // aktif, sama seperti `module_guard` pada mode embedded.
+    if let Some(facet) = edutren_shared::ModuleCode::parse(&guard)
+        .and_then(|host| edutren_shared::facets::facet_for_path(host, path))
+        && let Err(err) =
+            crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, facet.as_str())
+                .await
+    {
+        return err.into_response();
+    }
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
     let service = route.service.clone();
@@ -972,6 +982,7 @@ mod tests {
             public_app_url: None,
             license_server_ip: None,
             license_grace_days: 30,
+            license_dashboard_url: None,
         }
     }
 

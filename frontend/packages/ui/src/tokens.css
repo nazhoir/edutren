@@ -1,35 +1,129 @@
 /*
- * Token sistem desain Edutren v1.
+ * Edutren design tokens v2.
  *
- * Satu sumber warna, tipografi, spasi, dan fokus. Aplikasi web memakai token lewat
- * `@import "@edutren/ui/tokens.css"` di `app.css`; uji konformansi UI membaca berkas ini
- * langsung untuk memeriksa kontras, jadi jangan memindahkan nilai ke tempat lain.
+ * One source for color, type, radius, focus, and touch size. The web app imports this
+ * file in `app.css`; the UI conformance test reads it directly to check contrast for
+ * both themes, so keep the light values in `:root` and the dark values in
+ * `--dark-*` tokens.
  *
- * Arah desain: DESIGN.md — netral slate, aksen tunggal teal, status selalu disertai teks.
+ * Direction: DESIGN.md, the same identity as edutren-website (Gerbang Ilmu logo):
+ * green #0B6B4E, gold #E9A23B, night #08241B, green-tinted neutrals.
  */
 
 :root {
-	--color-text: #0f172a;
-	--color-text-muted: #475569;
-	--color-bg: #f8fafc;
-	--color-surface: #ffffff;
-	--color-border: #e2e8f0;
-	--color-accent: #0f766e;
-	--color-accent-hover: #115e59;
-	--color-accent-soft: #f0fdfa;
-	--color-danger: #be123c;
-	--color-danger-soft: #fff1f2;
-	--color-warning: #b45309;
+	color-scheme: light dark;
 
-	--font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+	--color-text: #13241d;
+	--color-text-muted: #4b5d54;
+	--color-bg: #f6f5ef;
+	--color-surface: #ffffff;
+	--color-surface-2: #f1f2ea;
+	--color-border: #e4e5dc;
+	--color-accent: #0b6b4e;
+	--color-accent-hover: #07523b;
+	--color-accent-soft: #e3f0e8;
+	--color-gold: #e9a23b;
+	--color-gold-soft: #fcf1dc;
+	--color-danger: #a3241f;
+	--color-danger-soft: #fcebea;
+	--color-warning: #8a5300;
+	--color-night: #08241b;
+
+	--dark-color-text: #e7efe9;
+	--dark-color-text-muted: #a7bdb1;
+	--dark-color-bg: #0a1913;
+	--dark-color-surface: #0f231c;
+	--dark-color-surface-2: #132e25;
+	--dark-color-border: #1f3f34;
+	--dark-color-accent: #4cc99b;
+	--dark-color-accent-hover: #7fdcb4;
+	--dark-color-accent-soft: #12382b;
+	--dark-color-gold: #f2b451;
+	--dark-color-gold-soft: #382b10;
+	--dark-color-danger: #f4a8a3;
+	--dark-color-danger-soft: #431b1a;
+	--dark-color-warning: #f3c46e;
+	--dark-color-night: #050f0b;
+
+	/* Logo parts (see Logo.svelte), same names as edutren-website. */
+	--logo-g: #0b6b4e;
+	--logo-a: #e9a23b;
+	--logo-t: #0b3d2e;
+	--dark-logo-g: #ffffff;
+	--dark-logo-a: #f2b451;
+	--dark-logo-t: #ffffff;
+	/* Gold accent inside module icons. */
+	--icon-accent: #d18a1f;
+	--dark-icon-accent: #f2b451;
+
+	--font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-title: "Sora Variable", "Sora", "Plus Jakarta Sans Variable", system-ui, sans-serif;
 	--text-body: 0.875rem;
 	--text-title: 1.25rem;
 	--text-display: 1.875rem;
 
-	--radius-control: 0.375rem;
-	--radius-card: 0.75rem;
+	--radius-control: 0.625rem;
+	--radius-card: 0.875rem;
 
 	--focus-ring-width: 2px;
 	--focus-ring-offset: 2px;
 	--size-touch-target: 44px;
+}
+
+:root[data-theme="light"] {
+	color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--color-text: var(--dark-color-text);
+	--color-text-muted: var(--dark-color-text-muted);
+	--color-bg: var(--dark-color-bg);
+	--color-surface: var(--dark-color-surface);
+	--color-surface-2: var(--dark-color-surface-2);
+	--color-border: var(--dark-color-border);
+	--color-accent: var(--dark-color-accent);
+	--color-accent-hover: var(--dark-color-accent-hover);
+	--color-accent-soft: var(--dark-color-accent-soft);
+	--color-gold: var(--dark-color-gold);
+	--color-gold-soft: var(--dark-color-gold-soft);
+	--color-danger: var(--dark-color-danger);
+	--color-danger-soft: var(--dark-color-danger-soft);
+	--color-warning: var(--dark-color-warning);
+	--color-night: var(--dark-color-night);
+	--logo-g: var(--dark-logo-g);
+	--logo-a: var(--dark-logo-a);
+	--logo-t: var(--dark-logo-t);
+	--icon-accent: var(--dark-icon-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--color-text: var(--dark-color-text);
+		--color-text-muted: var(--dark-color-text-muted);
+		--color-bg: var(--dark-color-bg);
+		--color-surface: var(--dark-color-surface);
+		--color-surface-2: var(--dark-color-surface-2);
+		--color-border: var(--dark-color-border);
+		--color-accent: var(--dark-color-accent);
+		--color-accent-hover: var(--dark-color-accent-hover);
+		--color-accent-soft: var(--dark-color-accent-soft);
+		--color-gold: var(--dark-color-gold);
+		--color-gold-soft: var(--dark-color-gold-soft);
+		--color-danger: var(--dark-color-danger);
+		--color-danger-soft: var(--dark-color-danger-soft);
+		--color-warning: var(--dark-color-warning);
+		--color-night: var(--dark-color-night);
+		--logo-g: var(--dark-logo-g);
+		--logo-a: var(--dark-logo-a);
+		--logo-t: var(--dark-logo-t);
+		--icon-accent: var(--dark-icon-accent);
+	}
+}
+
+@media print {
+	:root,
+	:root[data-theme="dark"] {
+		color-scheme: light;
+	}
 }

@@ -47,12 +47,11 @@ async fn peran_modul_tidak_bisa_membaca_skema_modul_lain() {
     assert!(own >= 0);
 
     // Skema modul lain ditolak.
-    let err = sqlx::query_scalar::<_, i64>(
-        "SELECT count(*) FROM m_student_affairs.saf_discipline_points",
-    )
-    .fetch_one(&mut conn)
-    .await
-    .expect_err("skema modul lain harus ditolak");
+    let err =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM m_discipline.saf_discipline_points")
+            .fetch_one(&mut conn)
+            .await
+            .expect_err("skema modul lain harus ditolak");
     assert_eq!(
         sqlstate(&err).as_deref(),
         Some(SQLSTATE_INSUFFICIENT_PRIVILEGE),

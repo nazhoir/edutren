@@ -7,6 +7,7 @@ import { moduleByCode } from "../shared/modules/index";
 import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows, tableModule } from "./capabilities";
+import { isSummaryScreen } from "./customScreens";
 import { liveViewLabel, viewAllowedInContext } from "./liveNav";
 import ServerModuleView from "./ServerModuleView.svelte";
 import { viewHref } from "./viewSlugs";
@@ -97,7 +98,7 @@ const groups = $derived.by(() => {
 								<span class="block text-xs text-slate-500">
 									{#if !available(view)}
 										Belum tersambung ke data
-									{:else if view.custom || view.readonly}
+									{:else if isSummaryScreen(view)}
 										Ringkasan data (hanya baca)
 									{:else}
 										Kelola {view.singular.toLowerCase()}

@@ -18,6 +18,15 @@ pub fn run() -> anyhow::Result<()> {
     anyhow::bail!("Pemasang ini hanya untuk Linux (Ubuntu/Debian).")
 }
 
+/// Lets the service user read `/etc/edutren/edutren.toml`: the folder becomes
+/// `root:edutren 0750` and a missing file is created with the release defaults. Used by
+/// `install` and by `upgrade`, because servers installed before the configuration file
+/// existed have `/etc/edutren` owned by `root:root`.
+#[cfg(unix)]
+pub fn ensure_config_access() -> anyhow::Result<()> {
+    unix_install::ensure_config_access()
+}
+
 #[cfg(unix)]
 mod unix_install {
     use std::fs;
@@ -26,6 +35,7 @@ mod unix_install {
     use std::process::Command;
 
     const ENV_FILE: &str = "/etc/edutren/edutren.env";
+    const CONFIG_FILE: &str = edutren_core::config_file::DEFAULT_PATH;
     const BIN_PATH: &str = "/usr/local/bin/edutren-server";
     const MODULES_DIR: &str = "/var/lib/edutren/modules";
     const WEB_DIR: &str = "/opt/edutren/web";
@@ -248,6 +258,7 @@ mod unix_install {
         // runs on both paths so a repeated `install` restores a deleted role/database
         // instead of finishing "successfully" with a gateway that cannot
         // connect.
+        write_config_file(&keys, &args)?;
         let (app_password, migration_password) = if fresh {
             let app = random_hex(24);
             let migrator = random_hex(24);
@@ -262,10 +273,10 @@ mod unix_install {
             upsert_env_key(ENV_FILE, "PUBLIC_APP_URL=", &origin)?;
             // Keys are only overwritten when given explicitly; build defaults do not
             // overwrite keys the admin has already configured.
+            // The license URLs now live in the configuration file; values given here go
+            // there (see `write_config_file`).
             for (key, value) in [
                 ("EDUTREN_LICENSE_PUBLIC_KEY=", &args.license_public_key),
-                ("EDUTREN_LICENSE_VERIFY_URL=", &args.license_verify_url),
-                ("EDUTREN_LICENSE_ACTIVATE_URL=", &args.license_activate_url),
                 (
                     "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=",
                     &args.module_public_key,
@@ -274,6 +285,11 @@ mod unix_install {
                 if let Some(value) = value {
                     upsert_env_key(ENV_FILE, key, value)?;
                 }
+            }
+            // Older env files lack the module database secret, which production requires.
+            if env_value(ENV_FILE, "EDUTREN_MODULE_DB_SECRET")?.is_empty() {
+                upsert_env_key(ENV_FILE, "EDUTREN_MODULE_DB_SECRET=", &random_hex(32))?;
+                println!("EDUTREN_MODULE_DB_SECRET ditambahkan ke {ENV_FILE}.");
             }
             (
                 env_password(ENV_FILE, "DATABASE_URL")?,
@@ -289,6 +305,9 @@ mod unix_install {
         systemctl(&["daemon-reload"])?;
         // `restart` (not just `enable --now`) so freshly written env is read
         // on a reinstall.
+        // A unit that kept failing before this run (e.g. a broken configuration that this
+        // run fixes) is held by systemd's start limit; clear it so the restart is attempted.
+        let _ = systemctl(&["reset-failed", "edutren", "edutren-web"]);
         systemctl(&["enable", "--now", "edutren"])?;
         systemctl(&["restart", "edutren"])?;
         if web_ready {
@@ -306,6 +325,7 @@ mod unix_install {
             );
         }
         println!("- Env      : {ENV_FILE}");
+        println!("- Config   : {CONFIG_FILE} (URL layanan lisensi dan ID instalasi)");
         println!("- Modul    : {MODULES_DIR}");
         println!("- Origin   : {origin} (dari {origin_source})");
         println!(
@@ -372,6 +392,26 @@ mod unix_install {
         Ok(())
     }
 
+    pub fn ensure_config_access() -> anyhow::Result<()> {
+        fs::create_dir_all("/etc/edutren")?;
+        fs::set_permissions("/etc/edutren", fs::Permissions::from_mode(0o750))?;
+        // The folder also holds the env file (read by systemd as root) and keys that
+        // stay 0600 root; group access only lets the service reach the config file.
+        let _ = Command::new("chown")
+            .args(["root:edutren", "/etc/edutren"])
+            .status();
+        let path = Path::new(CONFIG_FILE);
+        if !path.exists() {
+            fs::write(path, edutren_core::config_file::DEFAULT_CONTENT)?;
+            println!("Konfigurasi {CONFIG_FILE} dibuat.");
+        }
+        fs::set_permissions(path, fs::Permissions::from_mode(0o640))?;
+        let _ = Command::new("chown")
+            .args(["root:edutren", CONFIG_FILE])
+            .status();
+        Ok(())
+    }
+
     fn ensure_postgres() -> anyhow::Result<()> {
         if Command::new("psql").arg("--version").output().is_err() {
             println!("Memasang PostgreSQL...");
@@ -404,6 +444,7 @@ mod unix_install {
             keys,
             &random_hex(32),
             &random_hex(32),
+            &random_hex(32),
         );
         fs::write(ENV_FILE, content)?;
         fs::set_permissions(ENV_FILE, fs::Permissions::from_mode(0o640))?;
@@ -420,6 +461,7 @@ mod unix_install {
         keys: &KeySettings,
         access: &str,
         refresh: &str,
+        module_db_secret: &str,
     ) -> String {
         // The embedded binary already contains every module; only the
         // --no-default-features build needs sidecar mode.
@@ -437,6 +479,8 @@ MIGRATION_DATABASE_URL=postgres://edutren_migrator:{migration_password}@127.0.0.
 DATABASE_MAX_CONNECTIONS=20
 JWT_ACCESS_SECRET={access}
 JWT_REFRESH_SECRET={refresh}
+# Rahasia induk sandi peran database per modul (wajib di produksi, minimal 32 karakter).
+EDUTREN_MODULE_DB_SECRET={module_db_secret}
 CORS_ALLOWED_ORIGINS={origin}
 # Dasar URL publik: QR verifikasi dokumen (`/verify/{{id}}`), tautan email, SSO.
 PUBLIC_APP_URL={origin}
@@ -461,17 +505,13 @@ EDUTREN_MODULE_PACKAGE_VERSION=
 EDUTREN_AGENT_SOCKET=
 # Cadangan bootstrap penempatan modul; utamakan halaman Server di dashboard.
 EDUTREN_MODULE_NODES=
-# Lisensi: kunci publik Ed25519 penerbit token EDT1, URL verifikasi
-# dan aktivasi console (satu token terikat ke satu IP server). APP_ENV=production
-# menolak pembuatan ruang kerja bila kunci kosong (K-C).
+# Lisensi: kunci publik Ed25519 penerbit token. APP_ENV=production menolak
+# pembuatan ruang kerja bila kunci kosong (K-C). URL layanan lisensi dan ID
+# instalasi ada di /etc/edutren/edutren.toml.
 EDUTREN_LICENSE_PUBLIC_KEY={license_key}
-EDUTREN_LICENSE_VERIFY_URL={verify_url}
-EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
 ",
             module_key = keys.module_public_key,
             license_key = keys.license_public_key,
-            verify_url = keys.license_verify_url,
-            activate_url = keys.license_activate_url,
         )
     }
 
@@ -496,6 +536,73 @@ EDUTREN_LICENSE_ACTIVATE_URL={activate_url}
     /// Used when `install --domain …` is run again after the domain/subdomain is
     /// pointed: credentials are not touched, only the origin moves. Other lines
     /// (including comments) are kept as they are.
+    /// Writes `/etc/edutren/edutren.toml` when it is missing, then applies license URLs
+    /// given on the command line (or embedded as release defaults on a fresh file).
+    fn write_config_file(keys: &KeySettings, args: &InstallArgs) -> anyhow::Result<()> {
+        let path = Path::new(CONFIG_FILE);
+        let fresh = !path.exists();
+        let mut content = if fresh {
+            edutren_core::config_file::DEFAULT_CONTENT.to_string()
+        } else {
+            fs::read_to_string(path)
+                .map_err(|err| anyhow::anyhow!("tidak dapat membaca {CONFIG_FILE}: {err}"))?
+        };
+        let updates = config_updates(keys, args, fresh);
+        for (key, value) in &updates {
+            content = edutren_core::config_file::set_license_value(&content, key, value)
+                .map_err(|err| anyhow::anyhow!("{CONFIG_FILE}: {err}"))?;
+        }
+        if fresh || !updates.is_empty() {
+            fs::write(path, content)?;
+            println!(
+                "Konfigurasi {CONFIG_FILE} {}.",
+                if fresh { "dibuat" } else { "diperbarui" }
+            );
+        }
+        ensure_config_access()
+    }
+
+    /// License URLs to write into the configuration file: explicit options always,
+    /// release defaults only when the file is created.
+    fn config_updates(
+        keys: &KeySettings,
+        args: &InstallArgs,
+        fresh: bool,
+    ) -> Vec<(&'static str, String)> {
+        let mut updates = Vec::new();
+        for (key, explicit, default) in [
+            (
+                "verify_url",
+                &args.license_verify_url,
+                &keys.license_verify_url,
+            ),
+            (
+                "activate_url",
+                &args.license_activate_url,
+                &keys.license_activate_url,
+            ),
+        ] {
+            match explicit {
+                Some(value) => updates.push((key, value.clone())),
+                None if fresh && !default.is_empty() => updates.push((key, default.clone())),
+                None => {}
+            }
+        }
+        updates
+    }
+
+    /// Value of `KEY=value` in an env file; empty when the line is missing.
+    fn env_value(path: &str, key: &str) -> anyhow::Result<String> {
+        let content = fs::read_to_string(path)
+            .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
+        let prefix = format!("{key}=");
+        Ok(content
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(&prefix))
+            .map(|value| value.trim().to_string())
+            .unwrap_or_default())
+    }
+
     fn upsert_env_origin(path: &str, origin: &str) -> anyhow::Result<()> {
         upsert_env_key(path, "CORS_ALLOWED_ORIGINS=", origin)
     }
@@ -652,14 +759,31 @@ WantedBy=multi-user.target
         Ok(())
     }
 
+    /// Absolute path of `node` from `PATH`: systemd does not search `PATH` the way a
+    /// shell does, and Node.js may live in /usr/bin (distribution, NodeSource) or
+    /// /usr/local/bin (official tarball).
+    fn node_path() -> Option<std::path::PathBuf> {
+        let path = std::env::var_os("PATH")?;
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("node"))
+            .find(|candidate| {
+                candidate.is_file()
+                    && Command::new(candidate)
+                        .arg("--version")
+                        .output()
+                        .is_ok_and(|out| out.status.success())
+            })
+    }
+
     fn write_web_unit(origin: &str) -> anyhow::Result<bool> {
         if !Path::new(WEB_DIR).join("build/index.js").exists() {
             return Ok(false);
         }
-        if Command::new("node").arg("--version").output().is_err() {
+        let Some(node) = node_path() else {
             println!("Node belum terpasang; layanan web dilewati.");
             return Ok(false);
-        }
+        };
+        let node = node.display();
         // SvelteKit uses ORIGIN as the base URL of requests, so this value
         // must match the browser origin exactly (including scheme and port).
         let unit = format!(
@@ -681,7 +805,7 @@ Environment=ADDRESS_HEADER=X-Forwarded-For
 Environment=XFF_DEPTH=1
 # Unggahan berkas privat sampai 5 MB (sekitar 7 MB sebagai JSON); bawaan adapter 512 KB.
 Environment=BODY_SIZE_LIMIT=8M
-ExecStart=/usr/bin/node build
+ExecStart={node} build
 Restart=on-failure
 RestartSec=3
 
@@ -744,8 +868,8 @@ WantedBy=multi-user.target
     #[cfg(test)]
     mod tests {
         use super::{
-            InstallArgs, KeySettings, env_file_content, env_origin, env_password, normalize_domain,
-            parse_args_from, upsert_env_key, upsert_env_origin,
+            InstallArgs, KeySettings, config_updates, env_file_content, env_origin, env_password,
+            normalize_domain, parse_args_from, upsert_env_key, upsert_env_origin,
         };
 
         fn args(list: &[&str]) -> anyhow::Result<InstallArgs> {
@@ -800,18 +924,27 @@ WantedBy=multi-user.target
                 license_activate_url: "https://console.contoh.id/api/v1/licenses/activate".into(),
                 module_public_key: "KUNCI_PAKET".into(),
             };
-            let content =
-                env_file_content("app", "mig", "https://sekolah.contoh.id", &keys, "a", "r");
+            let content = env_file_content(
+                "app",
+                "mig",
+                "https://sekolah.contoh.id",
+                &keys,
+                "a",
+                "r",
+                "modsecret",
+            );
             for line in [
                 "PUBLIC_APP_URL=https://sekolah.contoh.id",
                 "CORS_ALLOWED_ORIGINS=https://sekolah.contoh.id",
                 "EDUTREN_LICENSE_PUBLIC_KEY=KUNCI_LISENSI",
-                "EDUTREN_LICENSE_VERIFY_URL=https://console.contoh.id/api/v1/licenses/verify",
-                "EDUTREN_LICENSE_ACTIVATE_URL=https://console.contoh.id/api/v1/licenses/activate",
                 "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=KUNCI_PAKET",
+                "EDUTREN_MODULE_DB_SECRET=modsecret",
             ] {
                 assert!(content.lines().any(|l| l == line), "baris hilang: {line}");
             }
+            // License service URLs live in the configuration file, not in the env file.
+            assert!(!content.contains("EDUTREN_LICENSE_VERIFY_URL"));
+            assert!(!content.contains("EDUTREN_LICENSE_ACTIVATE_URL"));
             let empty = env_file_content(
                 "a",
                 "m",
@@ -819,13 +952,47 @@ WantedBy=multi-user.target
                 &KeySettings::default(),
                 "a",
                 "r",
+                "s",
             );
             assert!(empty.lines().any(|l| l == "EDUTREN_LICENSE_PUBLIC_KEY="));
-            assert!(empty.lines().any(|l| l == "EDUTREN_LICENSE_ACTIVATE_URL="));
             assert!(
                 empty
                     .lines()
                     .any(|l| l == "PUBLIC_APP_URL=http://10.0.0.2:3000")
+            );
+        }
+
+        #[test]
+        fn license_urls_go_to_the_config_file() {
+            let keys = KeySettings {
+                license_verify_url: "https://c.example/v1/licenses/verify".into(),
+                license_activate_url: "https://c.example/v1/licenses/activate".into(),
+                ..KeySettings::default()
+            };
+            // Release defaults are written only when the file is created.
+            let fresh = config_updates(&keys, &InstallArgs::default(), true);
+            assert_eq!(
+                fresh,
+                vec![
+                    (
+                        "verify_url",
+                        "https://c.example/v1/licenses/verify".to_string()
+                    ),
+                    (
+                        "activate_url",
+                        "https://c.example/v1/licenses/activate".to_string()
+                    ),
+                ]
+            );
+            assert!(config_updates(&keys, &InstallArgs::default(), false).is_empty());
+            // Explicit options are always applied.
+            let args = InstallArgs {
+                license_activate_url: Some("https://d.example/activate".into()),
+                ..InstallArgs::default()
+            };
+            assert_eq!(
+                config_updates(&KeySettings::default(), &args, false),
+                vec![("activate_url", "https://d.example/activate".to_string())]
             );
         }
 

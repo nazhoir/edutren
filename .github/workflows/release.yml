@@ -2,11 +2,13 @@ name: Release
 
 # Container images on GitHub Container Registry (ghcr.io) and binary release packages.
 #
-# - pull_request: images are built but not pushed, so a broken Dockerfile shows up
-#   before merge.
-# - push to main: images are pushed with tags `main` and `sha-<commit>`.
+# - pull_request: images and binary packages are built but not published, so a broken
+#   Dockerfile or packaging script shows up before merge.
+# - push to main: images are pushed with tags `main` and `sha-<commit>`; the binary
+#   packages (version `main-<commit>`) are kept as workflow artifacts.
 # - tag v*: images are pushed with the version tags and `latest`, then the binary
-#   packages (tools/release/package-binaries.sh) are uploaded to a GitHub Release.
+#   packages (tools/release/package-binaries.sh) and the install.sh / update.sh
+#   scripts (infra/install/) are uploaded to a GitHub Release.
 #
 # Images are not signed here: the release key stays offline
 # (tools/release/sign_image.sh takes the digest this workflow prints).
@@ -20,6 +22,7 @@ on:
       - "infra/Dockerfile.*"
       - ".github/workflows/release.yml"
       - "tools/release/**"
+      - "infra/install/**"
 
 permissions:
   contents: read
@@ -82,7 +85,6 @@ jobs:
         run: echo "${{ steps.image.outputs.repo }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
 
   binaries:
-    if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +101,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check install scripts
+        run: bash -n infra/install/install.sh infra/install/update.sh tools/release/package-binaries.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -108,8 +120,16 @@ jobs:
         with:
           bun-version: 1.4.5
       - name: Package
-        run: tools/release/package-binaries.sh "${GITHUB_REF_NAME}"
+        run: tools/release/package-binaries.sh "${{ steps.version.outputs.value }}"
+      - name: Keep as workflow artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: edutren-${{ steps.version.outputs.value }}-${{ matrix.arch }}
+          path: dist/release/${{ steps.version.outputs.value }}
+          retention-days: 14
       - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ARCH: ${{ matrix.arch }}
@@ -119,7 +139,9 @@ jobs:
           # Checksums per architecture so the two jobs never overwrite each other.
           mv SHA256SUMS "SHA256SUMS-${ARCH}"
           files=(./edutren-*-"${ARCH}"-linux.tar.gz "SHA256SUMS-${ARCH}" modules/*)
-          if [ "${UPLOAD_WEB}" = "true" ]; then files+=(./edutren-web-*.tar.gz); fi
+          # The web package and the install/update scripts are the same for every
+          # architecture, so only one job uploads them.
+          if [ "${UPLOAD_WEB}" = "true" ]; then files+=(./edutren-web-*.tar.gz install.sh update.sh); fi
           # Both jobs may create the release at the same time; a lost race is fine.
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
             || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "Edutren ${GITHUB_REF_NAME}" \

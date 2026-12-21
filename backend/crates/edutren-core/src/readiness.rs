@@ -68,10 +68,10 @@ pub fn evaluate(input: &ReadinessInput) -> Vec<ReadinessCheck> {
         },
         ReadinessCheck {
             key: "license_verify_url",
-            label: "URL verifikasi lisensi di console",
+            label: "URL layanan lisensi",
             ok: input.license_verify_url,
             required: true,
-            hint: "Isi EDUTREN_LICENSE_VERIFY_URL (edutren-server install --license-verify-url).",
+            hint: "Isi activate_url atau verify_url di bagian [license] berkas /etc/edutren/edutren.toml.",
         },
         ReadinessCheck {
             key: "public_app_url",
@@ -127,7 +127,10 @@ pub async fn readiness(
     let config = &state.config;
     let input = ReadinessInput {
         license_public_key: config.license_public_key.is_some(),
-        license_verify_url: config.license_verify_url.is_some(),
+        // Dashboard tokens are checked through the activation URL; EDT1 tokens through the
+        // verify URL. Either one means the online license check is configured.
+        license_verify_url: config.license_verify_url.is_some()
+            || config.license_activate_url.is_some(),
         module_artifact_public_key: config.module_artifact_public_key.is_some(),
         public_app_url: std::env::var("PUBLIC_APP_URL").ok(),
         smtp_host: config.smtp_host.is_some(),

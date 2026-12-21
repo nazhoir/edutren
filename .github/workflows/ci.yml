@@ -154,6 +154,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (core without module code, sidecar build)
+        run: cargo clippy -p edutren-server --no-default-features -- -D warnings
       - name: Unit tests
         run: cargo test --workspace
       - name: Apply migrations

@@ -151,6 +151,7 @@ mod unix {
         }
         replace_binary(&exe, target)?;
         println!("Biner baru terpasang di {BIN_PATH}.");
+        crate::installer::ensure_config_access()?;
         update_web_unit()?;
         restart_stack()?;
 
@@ -255,6 +256,8 @@ mod unix {
         loop {
             let healthy = Command::new("curl")
                 .args(["-fsS", "--max-time", "3", "-o", "/dev/null", HEALTH_URL])
+                // Connection errors are expected while the service starts.
+                .stderr(std::process::Stdio::null())
                 .status()
                 .map(|status| status.success())
                 .unwrap_or(false);

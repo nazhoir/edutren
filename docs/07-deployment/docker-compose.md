@@ -104,9 +104,9 @@ Sandi database hanya dipakai saat volume `postgres_data` pertama kali dibuat. Me
 
 ```dotenv
 EDUTREN_LICENSE_PUBLIC_KEY=<kunci publik>
-EDUTREN_LICENSE_ACTIVATE_URL=https://api.edutren.com/v1/licenses/activate
-EDUTREN_LICENSE_DASHBOARD_URL=https://dash.edutren.com
 ```
+
+Alamat layanan lisensi (`activate_url`, `dashboard_url`) tidak perlu diisi di `.env`: nilainya sudah ada di berkas konfigurasi `/etc/edutren/edutren.toml` di dalam image API. Untuk mengubahnya, lihat §10.
 
 Ambil kunci publik dari `https://api.edutren.com/v1/licenses/public-key` (buka di peramban atau `curl`). Formatnya boleh PASERK `k4.public.…`, base64url, atau hex 32 byte. Rincian lisensi ada di [deployment-guide.md §1.2](./deployment-guide.md#token-dari-dashboard-edutren-apiedutrencom).
 
@@ -149,8 +149,6 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 | `POSTGRES_USER`, `POSTGRES_DB` | `edutren` | Nama superuser dan database. |
 | `DATABASE_MAX_CONNECTIONS` | `20` | Ukuran pool koneksi API. |
 | `EDUTREN_IMAGE_REGISTRY` | `ghcr.io/nazhoir` | Ganti bila memakai mirror image sendiri. |
-| `EDUTREN_INSTALLATION_ID` | dibuat otomatis | ID instalasi untuk lisensi. |
-| `EDUTREN_LICENSE_VERIFY_URL` | kosong | URL cek status lisensi harian. |
 | `EDUTREN_SUBNET` | `172.30.57.0/24` | Jaringan internal compose. Ganti bersama `EDUTREN_WEB_IP` bila rentang ini sudah dipakai di host. |
 | `EDUTREN_WEB_IP` | `172.30.57.10` | Alamat tetap layanan `web`. API hanya mempercayai `X-Forwarded-For` dari alamat ini. |
 | `WEB_ADDRESS_HEADER` | `x-forwarded-for` | Header tempat `web` membaca IP pengguna dari reverse proxy. Kosongkan (`WEB_ADDRESS_HEADER=`) bila pengguna bisa menjangkau port web tanpa melewati proxy, agar mereka tidak bisa memalsukan IP. |
@@ -343,6 +341,29 @@ docker compose -f docker-compose.selfhosted.yml -f docker-compose.override.yml -
 ```
 
 Daftar lengkap variabel: [deployment-guide.md §6](./deployment-guide.md#6-referensi-variabel-lingkungan).
+
+### Berkas konfigurasi lisensi
+
+Alamat layanan lisensi dan ID instalasi dibaca dari `/etc/edutren/edutren.toml` di dalam image API, bukan dari `.env`:
+
+```toml
+[license]
+activate_url = "https://api.edutren.com/v1/licenses/activate"
+dashboard_url = "https://dash.edutren.com"
+verify_url = ""
+installation_id = ""
+```
+
+`installation_id` kosong berarti ID instalasi dibuat sekali dan disimpan di database. Untuk memakai nilai lain, salin berkas itu ke `infra/edutren.toml`, ubah, lalu pasang lewat `docker-compose.override.yml`:
+
+```yaml
+services:
+  api:
+    volumes:
+      - ./edutren.toml:/etc/edutren/edutren.toml:ro
+```
+
+Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci lain membuat API menolak start agar salah ketik tidak terlewat. Variabel lingkungan dengan nama lama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_INSTALLATION_ID`) masih diterima dan menang atas berkas, jadi server lama yang sudah mengisinya tetap jalan.
 
 ## 11. Pemecahan masalah
 

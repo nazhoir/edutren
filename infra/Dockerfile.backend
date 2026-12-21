@@ -32,6 +32,9 @@ RUN mkdir -p /opt/edutren/modules
 # Private file storage (EDUTREN_PRIVATE_STORAGE_DIR default). Owned by the app user so a named
 # volume mounted here starts out writable.
 RUN mkdir -p /var/lib/edutren/private && chown edutren:edutren /var/lib/edutren/private
+# License service URLs and the installation id (EDUTREN_CONFIG_FILE default). Mount another
+# file at this path to change them.
+COPY --from=build /src/crates/edutren-core/config/edutren.toml /etc/edutren/edutren.toml
 COPY --from=build /src/target/release/edutren-mod-* /opt/edutren/modules/
 COPY --from=build /src/target/release/edutren-module-unit /opt/edutren/modules/
 

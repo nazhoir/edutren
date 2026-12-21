@@ -430,6 +430,9 @@ async fn main() -> anyhow::Result<()> {
     }
     let state = AppState::new(pool, config.clone());
     // Cross-module port (F3.02): the wallet is used by `mod-invoicing` credit notes.
+    // In sidecar mode the module code is not linked here; the module host registers
+    // the port in the invoicing process instead.
+    #[cfg(feature = "embedded")]
     mod_wallet::register_ports();
     // Module catalog/versions/instances are derived from the manifest on every start.
     if let Err(err) = state.modules.sync_catalog().await {

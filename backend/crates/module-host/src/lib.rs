@@ -34,6 +34,10 @@ pub fn run_services(services: &[&'static str]) {
         )
         .init();
 
+    // Cross-module port (F3.02): `mod-invoicing` credit notes write to the wallet
+    // ledger, so the port must exist in whichever process runs invoicing.
+    mod_wallet::register_ports();
+
     let label = services.join(",");
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()

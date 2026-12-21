@@ -538,22 +538,27 @@ describe("aplikasi mobile", () => {
 		expect(page).toContain("deleteMobileOtaChannel");
 	});
 
-	test("aplikasi memakai bootstrap bertanda tangan dan melaporkan kapabilitas", () => {
-		const mobileRoot = existsSync(join(SRC, "../../../apps/mobile/lib/bootstrap.ts"))
-			? "../../../apps/mobile"
-			: "../../../../../edutren-mobile";
-		const bootstrap = read(`${mobileRoot}/lib/bootstrap.ts`);
-		const config = read(`${mobileRoot}/app.config.ts`);
-		const portal = read(`${mobileRoot}/app/index.tsx`);
-		expect(bootstrap).toContain("/mobile/bootstrap");
-		expect(bootstrap).toContain("manifest.kid");
-		expect(bootstrap).toContain("capabilities");
-		expect(bootstrap).toContain("install_id");
-		expect(config).toContain("mobileCapabilities");
-		expect(config).toContain("codeSigningCertificate");
-		expect(portal).toContain("loadBootstrap");
-		expect(portal).toContain("bootstrap?.features");
-	});
+	const mobileRoot = existsSync(join(SRC, "../../../apps/mobile/lib/bootstrap.ts"))
+		? "../../../apps/mobile"
+		: "../../../../../edutren-mobile";
+	const hasMobileRepo = existsSync(join(SRC, mobileRoot, "lib/bootstrap.ts"));
+
+	test.skipIf(!hasMobileRepo)(
+		"aplikasi memakai bootstrap bertanda tangan dan melaporkan kapabilitas",
+		() => {
+			const bootstrap = read(`${mobileRoot}/lib/bootstrap.ts`);
+			const config = read(`${mobileRoot}/app.config.ts`);
+			const portal = read(`${mobileRoot}/app/index.tsx`);
+			expect(bootstrap).toContain("/mobile/bootstrap");
+			expect(bootstrap).toContain("manifest.kid");
+			expect(bootstrap).toContain("capabilities");
+			expect(bootstrap).toContain("install_id");
+			expect(config).toContain("mobileCapabilities");
+			expect(config).toContain("codeSigningCertificate");
+			expect(portal).toContain("loadBootstrap");
+			expect(portal).toContain("bootstrap?.features");
+		},
+	);
 });
 
 /**

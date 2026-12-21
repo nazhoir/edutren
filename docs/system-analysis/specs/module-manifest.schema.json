@@ -120,7 +120,7 @@
             "additionalProperties": false,
             "required": ["prefix"],
             "properties": {
-              "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$" },
+              "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,39}$" },
               "guard": { "$ref": "#/$defs/module_id" },
               "public": { "type": "boolean", "default": false },
               "service": {

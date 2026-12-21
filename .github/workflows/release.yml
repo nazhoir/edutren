@@ -83,7 +83,18 @@ jobs:
 
   binaries:
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            # The web package is architecture independent; only one job uploads it.
+            upload_web: true
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            upload_web: false
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: write
     steps:
@@ -92,6 +103,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+          key: ${{ matrix.arch }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -100,9 +112,16 @@ jobs:
       - name: Upload to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+          UPLOAD_WEB: ${{ matrix.upload_web }}
         run: |
           cd "dist/release/${GITHUB_REF_NAME}"
+          # Checksums per architecture so the two jobs never overwrite each other.
+          mv SHA256SUMS "SHA256SUMS-${ARCH}"
+          files=(./edutren-*-"${ARCH}"-linux.tar.gz "SHA256SUMS-${ARCH}" modules/*)
+          if [ "${UPLOAD_WEB}" = "true" ]; then files+=(./edutren-web-*.tar.gz); fi
+          # Both jobs may create the release at the same time; a lost race is fine.
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
-            || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "Edutren ${GITHUB_REF_NAME}"
-          gh release upload "${GITHUB_REF_NAME}" --clobber \
-            ./*.tar.gz SHA256SUMS modules/*
+            || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "Edutren ${GITHUB_REF_NAME}" \
+            || gh release view "${GITHUB_REF_NAME}" >/dev/null
+          gh release upload "${GITHUB_REF_NAME}" --clobber "${files[@]}"

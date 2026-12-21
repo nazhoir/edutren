@@ -24,12 +24,18 @@ function toggle() {
 	dark = !dark;
 	const value = dark ? "dark" : "light";
 	document.documentElement.dataset.theme = value;
+	// Cookie and storage are written separately: a full or blocked localStorage must
+	// not stop the cookie, which the head script reads first on the next load.
 	try {
-		localStorage.setItem(KEY, value);
 		// biome-ignore lint/suspicious/noDocumentCookie: shared with edutren-website; not sensitive
 		document.cookie = `${KEY}=${value}; path=/; max-age=31536000; SameSite=Lax`;
 	} catch {
-		// Private mode can block storage; the theme still changes for this page.
+		// Cookies can be disabled; the theme still changes for this page.
+	}
+	try {
+		localStorage.setItem(KEY, value);
+	} catch {
+		// Private mode or a full quota can block storage.
 	}
 }
 </script>

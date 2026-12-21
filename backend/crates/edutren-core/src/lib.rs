@@ -5,6 +5,7 @@ pub mod artifact_trust;
 pub mod auth;
 pub mod binding;
 pub mod config;
+pub mod config_file;
 pub mod db;
 pub mod documents;
 pub mod domains;

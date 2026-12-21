@@ -323,12 +323,19 @@ impl AppConfig {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| crate::license::DEFAULT_ISSUER.to_string());
-        let license_verify_url = optional_env("EDUTREN_LICENSE_VERIFY_URL");
-        let license_activate_url = optional_env("EDUTREN_LICENSE_ACTIVATE_URL");
-        let license_installation_id = optional_env("EDUTREN_INSTALLATION_ID");
+        // License service settings live in the configuration file
+        // (`/etc/edutren/edutren.toml`); a non-empty environment variable still wins.
+        let file = crate::config_file::load()?;
+        let license_verify_url =
+            optional_env("EDUTREN_LICENSE_VERIFY_URL").or(file.license_verify_url);
+        let license_activate_url =
+            optional_env("EDUTREN_LICENSE_ACTIVATE_URL").or(file.license_activate_url);
+        let license_installation_id =
+            optional_env("EDUTREN_INSTALLATION_ID").or(file.installation_id);
         let public_app_url = optional_env("PUBLIC_APP_URL");
         let license_server_ip = optional_env("EDUTREN_LICENSE_SERVER_IP");
-        let license_dashboard_url = optional_env("EDUTREN_LICENSE_DASHBOARD_URL");
+        let license_dashboard_url =
+            optional_env("EDUTREN_LICENSE_DASHBOARD_URL").or(file.license_dashboard_url);
         let license_grace_days = env::var("EDUTREN_LICENSE_GRACE_DAYS")
             .ok()
             .and_then(|value| value.parse::<i64>().ok())

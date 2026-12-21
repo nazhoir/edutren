@@ -3,11 +3,14 @@
 #
 # Usage: tools/release/package-binaries.sh <version>
 # Output in dist/release/<version>/:
-#   edutren-<version>-<arch>-linux.tar.gz   core (sidecar mode), agent, license tool
+#   edutren-<version>-<arch>-linux.tar.gz   core with every module built in (default),
+#                                           core for sidecar mode (sidecar/), agent,
+#                                           license tool, install.sh and update.sh
 #   edutren-web-<version>.tar.gz            SvelteKit web (adapter-node), contents of
 #                                           /opt/edutren/web
 #   modules/edutren-mod-*-<arch>-linux      module binaries + .sha256 (see
 #                                           infra/scripts/build-module-artifacts.sh)
+#   install.sh, update.sh                   the server scripts, also as separate files
 #   SHA256SUMS                              checksums of every file above
 #
 # The module index.json is not signed here: the publisher key stays offline
@@ -29,30 +32,44 @@ case "$arch" in
         ;;
 esac
 
-# Core without module code (sidecar mode), the root agent, and the license tool.
-cd "$root/backend"
-cargo build --release -p edutren-server --no-default-features
-cargo build --release -p edutren-agent -p edutren-license
-
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 core="$stage/edutren-$version"
-mkdir -p "$core/systemd"
-cp target/release/edutren-server target/release/edutren-agent target/release/edutren-license "$core/"
+mkdir -p "$core/systemd" "$core/sidecar"
+
+# The default core runs every module in its own process (embedded), like the API image,
+# so install.sh gives a working server without separate module binaries. The sidecar
+# build (no module code) stays available for running modules as separate processes.
+cd "$root/backend"
+cargo build --release -p edutren-server
+cp target/release/edutren-server "$core/edutren-server"
+cargo build --release -p edutren-server --no-default-features
+cp target/release/edutren-server "$core/sidecar/edutren-server"
+cargo build --release -p edutren-agent -p edutren-license
+cp target/release/edutren-agent target/release/edutren-license "$core/"
 cp "$root"/infra/systemd/*.service "$root"/infra/systemd/install-systemd.sh "$core/systemd/"
+cp "$root/infra/install/install.sh" "$root/infra/install/update.sh" "$core/"
+chmod +x "$core/install.sh" "$core/update.sh"
+echo "$version" > "$core/VERSION"
 cat > "$core/README.txt" <<TXT
 Edutren $version ($arch, Linux)
 
-Pasang di server (root):
-  sudo ./edutren-server install
-  sudo ./edutren-server install --domain https://erp.contoh.id
+Pasang di server baru (root), dari folder ini atau dengan mengunduh install.sh dari rilis:
+  sudo bash install.sh
+  sudo bash install.sh --domain https://erp.contoh.id
+
+Perbarui server yang sudah terpasang:
+  sudo bash update.sh
+
+Periksa kesiapan server saja:
+  sudo bash install.sh --check-only
 
 Panduan lengkap: docs/07-deployment/deployment-guide.md, bagian 1.2.
 TXT
 tar -C "$stage" -czf "$out/edutren-$version-$arch-linux.tar.gz" "edutren-$version"
 
 # Sidecar module binaries.
-"$root/infra/scripts/build-module-artifacts.sh" "$version"
+bash "$root/infra/scripts/build-module-artifacts.sh" "$version"
 rm -rf "$out/modules"
 cp -r "$root/dist/modules/$version" "$out/modules"
 
@@ -85,6 +102,8 @@ cp -r "$web_stage/apps/web/build" "$web/apps/web/build"
 cp "$web_stage/apps/web/.env.schema" "$web/.env.schema"
 ln -s apps/web/build "$web/build"
 tar -C "$stage" -czf "$out/edutren-web-$version.tar.gz" "edutren-web-$version"
+
+cp "$root/infra/install/install.sh" "$root/infra/install/update.sh" "$out/"
 
 cd "$out"
 find . -type f ! -name SHA256SUMS ! -name '*.sha256' -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS

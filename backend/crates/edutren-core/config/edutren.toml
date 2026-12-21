@@ -1,0 +1,27 @@
+# Edutren configuration file.
+#
+# The installer writes this file to /etc/edutren/edutren.toml and the API image ships it at
+# the same path. Another path can be given with EDUTREN_CONFIG_FILE. A value set here is used
+# when the matching environment variable is empty; a non-empty environment variable still
+# wins, so older installations keep working.
+#
+# Only the keys below are accepted; an unknown key stops the server with an error so a typo
+# is not silently ignored.
+
+[license]
+# Where license tokens are activated and bound to this server
+# (environment variable: EDUTREN_LICENSE_ACTIVATE_URL).
+activate_url = "https://api.edutren.com/v1/licenses/activate"
+
+# Dashboard where token owners create and manage tokens
+# (environment variable: EDUTREN_LICENSE_DASHBOARD_URL).
+dashboard_url = "https://dash.edutren.com"
+
+# Status check URL for older EDT1 tokens issued by edutren-console. Leave empty for tokens
+# from the Edutren dashboard, which report through the activation URL above
+# (environment variable: EDUTREN_LICENSE_VERIFY_URL).
+verify_url = ""
+
+# Fixed installation id. Leave empty to let the server create one on first activation and
+# keep it in the database (environment variable: EDUTREN_INSTALLATION_ID).
+installation_id = ""

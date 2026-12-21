@@ -21,7 +21,41 @@ Windows (`infra/install.ps1`, bundel zip, skrip PowerShell) **bukan** jalur yang
 
 Binary inti sekaligus menjadi pemasang:
 
-**Paket rilis.** Setiap tag `v*` menjalankan `.github/workflows/release.yml`, yang membangun paket lewat `tools/release/package-binaries.sh` dan mengunggahnya ke GitHub Release: `edutren-<versi>-<arsitektur>-linux.tar.gz` (inti mode sidecar, `edutren-agent`, `edutren-license`, unit systemd), `edutren-web-<versi>.tar.gz` (isi folder `/opt/edutren/web`), biner modul `modules/edutren-mod-*`, dan `SHA256SUMS-<arsitektur>`. Paket dibangun untuk x86_64 dan aarch64 (runner `ubuntu-24.04-arm`); paket web tidak bergantung arsitektur dan checksum-nya ada di `SHA256SUMS-x86_64`. Paket yang sama bisa dibangun sendiri dengan `tools/release/package-binaries.sh <versi>` (butuh Rust stabil dan Bun).
+**Paket rilis.** Setiap tag `v*` menjalankan `.github/workflows/release.yml`, yang membangun paket lewat `tools/release/package-binaries.sh` dan mengunggahnya ke GitHub Release: `edutren-<versi>-<arsitektur>-linux.tar.gz` (inti dengan semua modul di dalamnya, inti mode sidecar di folder `sidecar/`, `edutren-agent`, `edutren-license`, unit systemd, `install.sh`, `update.sh`), `edutren-web-<versi>.tar.gz` (isi folder `/opt/edutren/web`), biner modul `modules/edutren-mod-*`, `install.sh`, `update.sh`, dan `SHA256SUMS-<arsitektur>`. Setiap merge ke `main` juga membangun paket yang sama dengan versi `main-<commit>` dan menyimpannya sebagai artifact workflow selama 14 hari (tidak masuk GitHub Release). Paket dibangun untuk x86_64 dan aarch64 (runner `ubuntu-24.04-arm`); paket web tidak bergantung arsitektur dan checksum-nya ada di `SHA256SUMS-x86_64`. Paket yang sama bisa dibangun sendiri dengan `tools/release/package-binaries.sh <versi>` (butuh Rust stabil dan Bun).
+
+**Cara termudah: `install.sh` dan `update.sh`.**
+
+```bash
+# Server baru (root). Mengunduh rilis terbaru, memeriksa checksum, lalu memasang.
+curl -fsSL https://github.com/nazhoir/edutren/releases/latest/download/install.sh -o install.sh
+sudo bash install.sh --install-node
+# Hanya memeriksa kesiapan server, tanpa memasang apa pun:
+sudo bash install.sh --check-only
+# Dari paket yang sudah diunduh (mis. artifact workflow main-<commit>):
+sudo bash install.sh --package-dir ./paket
+
+# Server yang sudah terpasang: cadangkan database, unduh versi baru, lalu jalankan upgrade.
+sudo bash /opt/edutren/releases/<versi>/update.sh
+sudo bash update.sh --version v0.3.0 --check-only
+```
+
+`install.sh` lebih dulu memeriksa kesiapan server: dijalankan sebagai root, Linux dengan systemd, Ubuntu 24.04/26.04 atau Debian 13 (OS lain butuh `--force`), arsitektur x86_64/aarch64, memori dan ruang disk, perintah yang dibutuhkan, port 8080 dan 3000 masih kosong, Node.js 20+ (`--install-node` memasangnya; di Ubuntu 24.04 versi distribusi terlalu lama sehingga diambil dari repositori NodeSource), dan jaringan ke GitHub serta layanan lisensi. Bila semua lolos, ia mengunduh paket, mencocokkan `SHA256SUMS`, mengekstrak inti ke `/opt/edutren/releases/<versi>` dan web ke `/opt/edutren/web`, mengambil kunci publik lisensi dari layanan lisensi, membuat pasangan kunci penerbit modul di `/etc/edutren/module-publisher.pem` (bisa diganti `--license-public-key` dan `--module-public-key`), lalu menjalankan `edutren-server install` di bawah.
+
+`update.sh` memeriksa server, membandingkan versi terpasang (`/opt/edutren/VERSION`) dengan versi tujuan, mencadangkan database dengan `pg_dump` dan folder web ke `/var/backups/edutren` (lewati dengan `--skip-backup`), mengunduh dan mencocokkan paket, lalu menjalankan `edutren-server upgrade`. Bila upgrade gagal, folder web lama dipulihkan dan skrip keluar dengan galat.
+
+**Berkas konfigurasi.** Alamat layanan lisensi dan ID instalasi ada di `/etc/edutren/edutren.toml`, bukan di `/etc/edutren/edutren.env`:
+
+```toml
+[license]
+activate_url = "https://api.edutren.com/v1/licenses/activate"
+dashboard_url = "https://dash.edutren.com"
+verify_url = ""
+installation_id = ""
+```
+
+Berkas dibuat pemasang bila belum ada (`0640`, `root:edutren`) dan tidak ditimpa saat pemasangan ulang, kecuali `--license-verify-url` atau `--license-activate-url` disebut. Lokasi lain bisa dipakai lewat `EDUTREN_CONFIG_FILE`. Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci atau bagian lain membuat server menolak start. Variabel lingkungan bernama sama (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_INSTALLATION_ID`) tetap diterima dan menang atas berkas.
+
+**Cara manual.**
 
 ```bash
 # Dari paket rilis (di server, root):
@@ -94,17 +128,23 @@ Rincian kontrak token: `docs/1797422000_KONSOL_LISENSI_DAN_VERIFIKASI_TOKEN.md` 
 Token yang dibuat pendaftar di dashboard Edutren berbentuk PASETO `v4.public.…` (kontrak: `edutren-website/docs/LICENSE-API.md`) dan diterima di samping `EDT1`. Konfigurasi:
 
 ```dotenv
+# /etc/edutren/edutren.env
 EDUTREN_LICENSE_PUBLIC_KEY=k4.public.<kunci dari GET https://api.edutren.com/v1/licenses/public-key>
-EDUTREN_LICENSE_ACTIVATE_URL=https://api.edutren.com/v1/licenses/activate
-EDUTREN_LICENSE_DASHBOARD_URL=https://dash.edutren.com
 PUBLIC_APP_URL=https://sis.sekolah.sch.id
+```
+
+```toml
+# /etc/edutren/edutren.toml (bawaan sudah berisi nilai ini)
+[license]
+activate_url = "https://api.edutren.com/v1/licenses/activate"
+dashboard_url = "https://dash.edutren.com"
 # opsional; bila kosong platform membuat ID instalasi sekali dan menyimpannya
-EDUTREN_INSTALLATION_ID=
+installation_id = ""
 ```
 
 - Kunci publik boleh PASERK `k4.public.…`, base64url, atau hex 32 byte. `EDUTREN_LICENSE_ISSUER` hanya dibandingkan dengan `iss` token bila diubah dari bawaan `edutren-console` (mis. `https://api.edutren.com`).
 - Saat membuat Yayasan atau lembaga mandiri, platform memanggil aktivasi dengan `token`, `installation_id`, `domain` (host `PUBLIC_APP_URL`), dan `app_version`. Nama dan jenis organisasi diambil dari `entity` jawaban aktivasi; token lembaga ditolak saat membuat Yayasan dan sebaliknya (`LICENSE_ORG_TYPE_MISMATCH`).
-- `installation_id`: `EDUTREN_INSTALLATION_ID` bila diisi, selain itu `inst-<16 hex>` acak yang dibuat sekali di tabel `core_license_installation`.
+- `installation_id`: `installation_id` di berkas konfigurasi (atau `EDUTREN_INSTALLATION_ID`) bila diisi, selain itu `inst-<16 hex>` acak yang dibuat sekali di tabel `core_license_installation`.
 - Job harian `core.license_status` mengirim heartbeat ke `…/v1/licenses/heartbeat` (diturunkan dari URL aktivasi) beserta statistik pengguna. Jawaban disimpan di `core_license_status` (status, `lock_after`, mode pengembangan, hak paket, pemberitahuan pembaruan); `new_token` yang lolos verifikasi menggantikan token lama.
 - Admin melihat status di kerangka staf: lisensi dicabut/kedaluwarsa, laporan tertunda, mode pengembangan, pembaruan, dan kuota (`GET /api/v1/license-status`).
 - Lisensi pengembangan hanya diterima console bila `PUBLIC_APP_URL` menunjuk localhost atau jaringan lokal.
@@ -145,8 +185,9 @@ PUBLIC_ORIGIN=https://<domain publik web>
 CORS_ALLOWED_ORIGINS=https://<domain publik web>
 EDUTREN_LICENSE_PUBLIC_KEY=<kunci publik lisensi, seperti §1.2>
 EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=<kunci publik paket modul, seperti §1.2>
-# opsional: EDUTREN_LICENSE_VERIFY_URL, EDUTREN_LICENSE_ACTIVATE_URL
 ```
+
+Alamat layanan lisensi ada di `/etc/edutren/edutren.toml` di dalam image API (lihat §1.2 dan [docker-compose.md §10](./docker-compose.md#berkas-konfigurasi-lisensi)).
 
 Sejak F1.01, layanan `api` (`APP_ENV=production`) juga menolak start bila `DATABASE_URL` memakai peran superuser atau
 ber-`BYPASSRLS`, origin CORS berupa localhost, atau rahasia JWT < 32 byte.
@@ -341,12 +382,13 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_OUTBOUND_ALLOW_HOSTS` | Host internal (dipisah koma, cocok persis) yang boleh dihubungi URL isian admin lembaga, mis. Neo Feeder di LAN kampus. Tanpa ini URL isian tenant hanya boleh HTTPS ke alamat publik (F1.10, `edutren-core/src/outbound.rs`) | kosong |
 | `EDUTREN_LICENSE_PUBLIC_KEY` | Kunci publik Ed25519 untuk token lisensi `EDT1`; wajib di `APP_ENV=production` (publik) | — |
 | `EDUTREN_LICENSE_ISSUER` | Penerbit token lisensi yang diterima | edutren-console |
-| `EDUTREN_LICENSE_VERIFY_URL` | URL verifikasi status lisensi harian | — |
-| `EDUTREN_LICENSE_ACTIVATE_URL` | URL aktivasi lisensi ke satu IP | — |
+| `EDUTREN_CONFIG_FILE` | Lokasi berkas konfigurasi TOML (§1.2) | /etc/edutren/edutren.toml |
+| `EDUTREN_LICENSE_VERIFY_URL` | URL verifikasi status lisensi harian; sebaiknya diisi lewat `verify_url` di berkas konfigurasi | — |
+| `EDUTREN_LICENSE_ACTIVATE_URL` | URL aktivasi lisensi ke satu IP; sebaiknya lewat `activate_url` di berkas konfigurasi | berkas konfigurasi |
 | `EDUTREN_LICENSE_SERVER_IP` | IP server yang diaktifkan untuk lisensi | — |
 | `EDUTREN_LICENSE_GRACE_DAYS` | Masa tenggang bila verifikasi daring gagal (hari) | 30 |
-| `EDUTREN_LICENSE_DASHBOARD_URL` | Dashboard Edutren untuk tautan "Dapatkan token" (mis. `https://dash.edutren.com`) | origin `EDUTREN_LICENSE_VERIFY_URL` |
-| `EDUTREN_INSTALLATION_ID` | ID instalasi untuk aktivasi lisensi console (8–128 karakter) | dibuat sekali, disimpan di basis data |
+| `EDUTREN_LICENSE_DASHBOARD_URL` | Dashboard Edutren untuk tautan "Dapatkan token"; sebaiknya lewat `dashboard_url` di berkas konfigurasi | berkas konfigurasi |
+| `EDUTREN_INSTALLATION_ID` | ID instalasi untuk aktivasi lisensi console (8–128 karakter); sebaiknya lewat `installation_id` di berkas konfigurasi | dibuat sekali, disimpan di basis data |
 | `EDUTREN_SSO_ISSUER` | Penerbit OIDC instalasi; bila kosong memakai `PUBLIC_APP_URL` | PUBLIC_APP_URL |
 | `EDUTREN_SSO_SIGNING_KEY` | Kunci penandatangan token OIDC; rahasia | — |
 | `EDUTREN_SSO_KEY_ID` | Penanda kunci (`kid`) untuk JWKS | — |

@@ -42,6 +42,9 @@ services:
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi}
+      # Production also refuses to start without this secret (>= 32 characters), even with
+      # embedded modules. Module processes derive their per-module DB role passwords from it.
+      EDUTREN_MODULE_DB_SECRET: ${EDUTREN_MODULE_DB_SECRET:?EDUTREN_MODULE_DB_SECRET wajib diisi}
       # F1.01: APP_ENV=production refuses to start when the variables below are empty,
       # use localhost, or the JWT secrets are < 32 bytes. See .env.example.
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS wajib diisi (origin publik web, bukan localhost)}
@@ -52,11 +55,16 @@ services:
       EDUTREN_LICENSE_ACTIVATE_URL: ${EDUTREN_LICENSE_ACTIVATE_URL:-}
       EDUTREN_LICENSE_DASHBOARD_URL: ${EDUTREN_LICENSE_DASHBOARD_URL:-}
       EDUTREN_INSTALLATION_ID: ${EDUTREN_INSTALLATION_ID:-}
+    volumes:
+      # Uploaded private files (person documents, receipts, etc.) must survive container updates.
+      - private_files:/var/lib/edutren/private
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "${APP_PORT:-8080}:8080"
+      # The browser reaches the API through the web service (/api/v1), so the API port is only
+      # published on loopback by default. Set API_BIND=0.0.0.0 to expose it on the network.
+      - "${API_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
     restart: unless-stopped
 
   web:
@@ -92,3 +100,4 @@ services:
 
 volumes:
   postgres_data:
+  private_files:

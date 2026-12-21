@@ -178,7 +178,8 @@ impl ConsoleEntity {
 /// Parsed activation or heartbeat answer (HTTP 200).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsoleReport {
-    /// `active`, `revoked`, `expired`, or `not_yet_valid`.
+    /// `active`, `revoked`, `expired`, `not_yet_valid`, or `user_limit_exceeded`
+    /// (development license on a test server with more users than allowed).
     pub status: String,
     pub token_id: Option<String>,
     /// `development` for development licenses.
@@ -238,6 +239,20 @@ pub fn parse_report(body: &Value) -> Option<ConsoleReport> {
     let time = |pointer: &str| text(pointer).as_deref().and_then(parse_time);
     let number = |pointer: &str| body.pointer(pointer).and_then(Value::as_i64);
     let object = |key: &str| body.get(key).filter(|value| value.is_object()).cloned();
+    // A development license over its user limit answers `user_limit_exceeded` with
+    // `params` {total, limit} and no `warning`. Store it as a warning so the admin
+    // notice can name the cause instead of a failed report.
+    let warning = object("warning").or_else(|| {
+        (status == "user_limit_exceeded").then(|| {
+            serde_json::json!({
+                "code": "development_user_limit_exceeded",
+                "params": {
+                    "total": number("/params/total"),
+                    "quota": number("/params/limit"),
+                },
+            })
+        })
+    });
     let entity = match (
         text("/entity/id"),
         text("/entity/kind"),
@@ -263,7 +278,7 @@ pub fn parse_report(body: &Value) -> Option<ConsoleReport> {
         new_token: text("/new_token"),
         message: text("/message"),
         entitlements: object("entitlements"),
-        warning: object("warning"),
+        warning,
         update: object("update"),
         sso: object("sso"),
     })
@@ -315,9 +330,21 @@ pub fn console_error(status: reqwest::StatusCode, code: &str) -> AppError {
             "EDUTREN_TOKEN_REQUIRED",
             "Token lisensi dari Edutren wajib diisi.",
         ),
-        "development_domain_required" | "development_domain_not_allowed" => (
+        "development_domain_required" => (
+            "LICENSE_DEVELOPMENT_DOMAIN_REQUIRED",
+            "Lisensi pengembangan perlu alamat aplikasi server ini. Minta pengelola server mengisi alamat publik aplikasi.",
+        ),
+        "development_domain_not_allowed" => (
             "LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED",
-            "Lisensi pengembangan hanya berlaku di localhost atau jaringan lokal.",
+            "Domain ini tidak diizinkan untuk lisensi pengembangan. Lisensi uji lokal hanya untuk localhost atau jaringan lokal; untuk server uji, minta admin Edutren mendaftarkan domain ini.",
+        ),
+        "development_ip_not_allowed" => (
+            "LICENSE_DEVELOPMENT_IP_NOT_ALLOWED",
+            "IP server ini tidak diizinkan untuk lisensi pengembangan. Minta admin Edutren menambahkan IP server ini.",
+        ),
+        "development_user_limit_exceeded" => (
+            "LICENSE_DEVELOPMENT_USER_LIMIT",
+            "Jumlah pengguna melebihi batas lisensi pengembangan. Kurangi pengguna uji atau minta admin Edutren menaikkan batasnya.",
         ),
         "not_activated_or_different_installation" => (
             "LICENSE_NOT_ACTIVATED",
@@ -617,6 +644,60 @@ mod tests {
         assert!(format!("{err:?}").contains("LICENSE_REVOKED"));
         let err = console_error(reqwest::StatusCode::BAD_GATEWAY, "tak_dikenal");
         assert!(format!("{err:?}").contains("LICENSE_ACTIVATION_REJECTED"));
+        for (code, platform) in [
+            (
+                "development_domain_required",
+                "LICENSE_DEVELOPMENT_DOMAIN_REQUIRED",
+            ),
+            (
+                "development_domain_not_allowed",
+                "LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED",
+            ),
+            (
+                "development_ip_not_allowed",
+                "LICENSE_DEVELOPMENT_IP_NOT_ALLOWED",
+            ),
+            (
+                "development_user_limit_exceeded",
+                "LICENSE_DEVELOPMENT_USER_LIMIT",
+            ),
+        ] {
+            let err = console_error(reqwest::StatusCode::FORBIDDEN, code);
+            let text = format!("{err:?}");
+            assert!(text.contains(platform), "{code}");
+            assert!(!text.contains("hanya berlaku di localhost"), "{code}");
+        }
+    }
+
+    #[test]
+    fn batas_pengguna_server_uji_menjadi_peringatan() {
+        let report = parse_report(&serde_json::json!({
+            "status": "user_limit_exceeded",
+            "environment": "development",
+            "message": "The development license allows at most 100 users.",
+            "params": { "total": 120, "limit": 100 },
+            "lock_after": "2026-12-21T00:00:00Z"
+        }))
+        .expect("jawaban terbaca");
+        assert!(!report.is_active());
+        assert_eq!(report.platform_status(), "PENDING");
+        let warning = report.warning.expect("peringatan dibuat");
+        assert_eq!(warning["code"], "development_user_limit_exceeded");
+        assert_eq!(warning["params"]["total"], 120);
+        assert_eq!(warning["params"]["quota"], 100);
+
+        let quota = parse_report(&serde_json::json!({
+            "status": "active",
+            "warning": { "code": "managed_quota_exceeded", "params": { "total": 450, "quota": 400 } }
+        }))
+        .unwrap();
+        assert_eq!(quota.warning.unwrap()["code"], "managed_quota_exceeded");
+        assert!(
+            parse_report(&serde_json::json!({ "status": "active" }))
+                .unwrap()
+                .warning
+                .is_none()
+        );
     }
 
     #[test]

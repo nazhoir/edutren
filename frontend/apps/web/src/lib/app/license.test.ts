@@ -75,4 +75,27 @@ describe("pemberitahuan lisensi", () => {
 		]);
 		expect(notices[1]?.body).toContain("450 dari kuota 400");
 	});
+
+	test("batas pengguna lisensi uji menyebut sebabnya, bukan koneksi", () => {
+		const notices = licenseNotices({
+			enforced: true,
+			licenses: [
+				item({
+					status: "PENDING",
+					locked: true,
+					development: true,
+					warning_code: "development_user_limit_exceeded",
+					warning_total: 120,
+					warning_quota: 100,
+				}),
+			],
+		});
+		expect(notices.map((n) => n.title)).toEqual([
+			"Batas pengguna lisensi uji terlampaui",
+			"Mode pengembangan",
+		]);
+		expect(notices[0]?.tone).toBe("danger");
+		expect(notices[0]?.body).toContain("120 dari batas 100");
+		expect(notices[0]?.body).not.toContain("koneksi internet");
+	});
 });

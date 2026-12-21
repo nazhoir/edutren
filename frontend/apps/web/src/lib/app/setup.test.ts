@@ -81,4 +81,22 @@ describe("pesan galat lisensi", () => {
 		).toContain("tidak dapat dihubungi");
 		expect(licenseErrorText("KODE_LAIN", "pesan server")).toBe("pesan server");
 	});
+
+	test("lisensi pengembangan di server uji menyebut domain dan IP", () => {
+		const domain = licenseErrorText(
+			"LICENSE_DEVELOPMENT_DOMAIN_NOT_ALLOWED",
+			"x",
+		);
+		expect(domain).toContain("server uji");
+		expect(domain).toContain("mendaftarkan domain");
+		expect(
+			licenseErrorText("LICENSE_DEVELOPMENT_IP_NOT_ALLOWED", "x"),
+		).toContain("IP server ini");
+		expect(licenseErrorText("LICENSE_DEVELOPMENT_USER_LIMIT", "x")).toContain(
+			"batas lisensi pengembangan",
+		);
+		expect(
+			licenseErrorText("LICENSE_DEVELOPMENT_DOMAIN_REQUIRED", "x"),
+		).toContain("alamat aplikasi");
+	});
 });

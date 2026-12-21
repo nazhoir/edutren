@@ -4,24 +4,30 @@
 #   curl -fsSL https://github.com/nazhoir/edutren/releases/latest/download/install.sh -o install.sh
 #   sudo bash install.sh [options]
 #
-# Steps: check that the server is ready, download the release packages and verify their
-# checksums, unpack the web app to /opt/edutren/web, then run `edutren-server install`
-# (PostgreSQL, system user, env file, /etc/edutren/edutren.toml, systemd units).
+# When run interactively, asks for the installation mode (fresh / safe reinstall /
+# full repair), Node.js setup, and public domain or IP automatically. Database
+# credentials, secrets, and the Edutren license service URL are configured
+# automatically — users only need to paste their license token at /setup.
 #
 # Options:
 #   --version vX.Y.Z      release to install (default: the latest release)
 #   --package-dir DIR     use release files already in DIR instead of downloading them
 #                         (for example the artifacts of a CI run)
-#   --domain URL          public address, e.g. https://erp.example.sch.id (default: server IP)
-#   --license-public-key K  license public key (default: read from the Edutren license service)
+#   --domain URL          public address, e.g. https://erp.example.sch.id (default: public IP)
+#   --license-public-key K  license public key (default: fetched automatically from Edutren)
 #   --module-public-key K   module package publisher key (default: a new key pair is created)
 #   --install-node        install Node.js when it is missing or too old: from the
 #                         distribution when its version is new enough, otherwise from
 #                         the NodeSource apt repository (Node.js 22)
+#   --reinstall           safe reinstall on an existing server (keep credentials & DB,
+#                         fill any missing env keys)
+#   --repair, --fresh     repair/reinstall from scratch (overwrite env, config, keys,
+#                         binaries, web app, and systemd units)
+#   --reset-db            also drop and recreate PostgreSQL database 'edutren'
+#                         (must be combined with --repair / --fresh)
 #   --check-only          only run the readiness checks
 #   --force               continue on an unsupported OS version
-#   --reinstall           run again on a server where Edutren is already installed
-#   -y, --yes             do not ask for confirmation
+#   -y, --yes             do not ask interactive questions
 #
 # Environment: EDUTREN_REPO (default nazhoir/edutren), EDUTREN_LICENSE_SERVICE
 # (default https://api.edutren.com).
@@ -33,6 +39,7 @@ ENV_FILE=/etc/edutren/edutren.env
 WEB_DIR=/opt/edutren/web
 VERSION_FILE=/opt/edutren/VERSION
 RELEASES_DIR=/opt/edutren/releases
+MODULE_KEY_PEM=/etc/edutren/module-publisher.pem
 NODE_MIN=20
 
 version=""
@@ -44,15 +51,21 @@ install_node=0
 check_only=0
 force=0
 reinstall=0
+repair=0
+reset_db=0
 assume_yes=0
 
 usage() {
-    sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {
     echo "GAGAL: $*" >&2
     exit 1
+}
+
+is_interactive() {
+    [ "$assume_yes" -eq 0 ] && [ -t 0 ]
 }
 
 while [ $# -gt 0 ]; do
@@ -66,13 +79,19 @@ while [ $# -gt 0 ]; do
         --check-only) check_only=1; shift ;;
         --force) force=1; shift ;;
         --reinstall) reinstall=1; shift ;;
+        --repair | --fresh) repair=1; shift ;;
+        --reset-db) reset_db=1; shift ;;
         -y | --yes) assume_yes=1; shift ;;
         -h | --help) usage; exit 0 ;;
         *) die "opsi tidak dikenal: $1 (lihat --help)" ;;
     esac
 done
 
-# --------------------------------------------------------------------------- checks
+if [ "$reset_db" -eq 1 ] && [ "$repair" -eq 0 ]; then
+    die "--reset-db hanya boleh dipakai bersama --repair atau --fresh"
+fi
+
+# --------------------------------------------------------------------------- helpers
 
 failures=0
 warnings=0
@@ -97,6 +116,122 @@ node_major() {
 
 port_busy() {
     ss -ltnH "sport = :$1" 2>/dev/null | grep -q .
+}
+
+# True when $1 is a globally routable public IPv4 address.
+is_public_ipv4() {
+    local ip="$1" o1 o2 o3 o4
+    [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+    o1="${BASH_REMATCH[1]}" o2="${BASH_REMATCH[2]}" o3="${BASH_REMATCH[3]}" o4="${BASH_REMATCH[4]}"
+    [ "$o1" -le 255 ] && [ "$o2" -le 255 ] && [ "$o3" -le 255 ] && [ "$o4" -le 255 ] || return 1
+    [ "$o1" -eq 0 ] || [ "$o1" -eq 10 ] || [ "$o1" -eq 127 ] && return 1
+    [ "$o1" -eq 100 ] && [ "$o2" -ge 64 ] && [ "$o2" -le 127 ] && return 1
+    [ "$o1" -eq 169 ] && [ "$o2" -eq 254 ] && return 1
+    [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ] && return 1
+    [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ] && return 1
+    [ "$o1" -eq 192 ] && [ "$o2" -eq 0 ] && [ "$o3" -eq 2 ] && return 1
+    [ "$o1" -eq 198 ] && [ "$o2" -eq 51 ] && [ "$o3" -eq 100 ] && return 1
+    [ "$o1" -eq 203 ] && [ "$o2" -eq 0 ] && [ "$o3" -eq 113 ] && return 1
+    [ "$o1" -ge 224 ] && return 1
+    return 0
+}
+
+# Detects the server's public IPv4 address (prefers public interface IP, then IP echo
+# services for cloud VMs behind NAT such as AWS EC2, then local non-loopback IPv4).
+detect_public_ip() {
+    local ip url
+    if have hostname; then
+        for ip in $(hostname -I 2>/dev/null || true); do
+            if is_public_ipv4 "$ip"; then
+                echo "$ip"
+                return 0
+            fi
+        done
+    fi
+    if have curl; then
+        for url in https://api.ipify.org https://checkip.amazonaws.com https://ifconfig.me/ip; do
+            ip="$(curl -4 -fsS --max-time 4 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+            if is_public_ipv4 "$ip"; then
+                echo "$ip"
+                return 0
+            fi
+        done
+    fi
+    if have hostname; then
+        for ip in $(hostname -I 2>/dev/null || true); do
+            if [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$ip" != 127.* ]] && [[ "$ip" != 169.254.* ]]; then
+                echo "$ip"
+                return 0
+            fi
+        done
+    fi
+    echo "127.0.0.1"
+}
+
+existing_origin() {
+    [ -f "$ENV_FILE" ] || return 0
+    sed -n 's/^CORS_ALLOWED_ORIGINS=\([^,]*\).*$/\1/p' "$ENV_FILE" | head -n1 | tr -d '[:space:]'
+}
+
+normalize_domain_input() {
+    local raw="${1// /}"
+    raw="${raw%/}"
+    [ -n "$raw" ] || return 1
+    if [[ "$raw" == http://* || "$raw" == https://* ]]; then
+        echo "$raw"
+    elif [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "http://$raw:3000"
+    elif [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$ ]]; then
+        echo "http://$raw"
+    else
+        echo "https://$raw"
+    fi
+}
+
+# --------------------------------------------------------------------------- checks
+
+choose_existing_install_mode() {
+    echo
+    echo "Edutren sudah terpasang di server ini ($ENV_FILE)."
+    echo "Pilih tindakan:"
+    echo "  1) Repair / reinstall penuh (timpa env, konfigurasi, kunci, aplikasi, & reset database)"
+    echo "  2) Repair konfigurasi & aplikasi (timpa env, konfigurasi, kunci, aplikasi; pertahankan database)"
+    echo "  3) Pasang ulang aman (pertahankan kredensial & database, lengkapi env yang hilang)"
+    echo "  4) Batal"
+    local choice confirm
+    while true; do
+        read -r -p "Pilihan [1-4]: " choice
+        case "$choice" in
+            1)
+                echo
+                echo "PERINGATAN: Pilihan ini akan menghapus seluruh data di database PostgreSQL 'edutren'"
+                echo "dan menimpa semua konfigurasi, kredensial, serta kunci yang ada."
+                read -r -p "Ketik YA untuk melanjutkan reset penuh: " confirm
+                if [ "$confirm" = "YA" ]; then
+                    repair=1
+                    reset_db=1
+                    return 0
+                fi
+                echo "Reset penuh dibatalkan."
+                return 1
+                ;;
+            2)
+                repair=1
+                return 0
+                ;;
+            3)
+                reinstall=1
+                return 0
+                ;;
+            4)
+                echo "Dibatalkan."
+                exit 0
+                ;;
+            *)
+                echo "Masukkan angka 1, 2, 3, atau 4."
+                ;;
+        esac
+    done
 }
 
 preflight() {
@@ -151,10 +286,24 @@ preflight() {
 
     local existing=0
     [ -f "$ENV_FILE" ] && existing=1
-    if [ "$existing" -eq 1 ] && [ "$reinstall" -eq 0 ]; then
-        fail "Edutren sudah terpasang ($ENV_FILE); pakai update.sh untuk memperbarui, atau --reinstall"
-    elif [ "$existing" -eq 1 ]; then
-        ok "pemasangan ulang di atas instalasi yang ada (kredensial dipertahankan)"
+    if [ "$existing" -eq 1 ] && [ "$reinstall" -eq 0 ] && [ "$repair" -eq 0 ]; then
+        if [ "$check_only" -eq 0 ] && is_interactive; then
+            if ! choose_existing_install_mode; then
+                exit 1
+            fi
+        else
+            fail "Edutren sudah terpasang ($ENV_FILE); pakai update.sh untuk memperbarui, --reinstall (aman), atau --repair --reset-db (timpa semua)"
+        fi
+    fi
+
+    if [ "$existing" -eq 1 ] && [ "$repair" -eq 1 ]; then
+        if [ "$reset_db" -eq 1 ]; then
+            warn "mode repair / reinstall penuh: semua konfigurasi, env, kunci, dan database akan ditimpa dari awal"
+        else
+            warn "mode repair: semua konfigurasi, env, kunci, dan aplikasi akan ditimpa dari awal (database dipertahankan)"
+        fi
+    elif [ "$existing" -eq 1 ] && [ "$reinstall" -eq 1 ]; then
+        ok "pemasangan ulang aman di atas instalasi yang ada (kredensial dipertahankan, env hilang dilengkapi)"
     fi
 
     if have ss; then
@@ -174,6 +323,16 @@ preflight() {
         ok "Node.js $(node -v)"
     elif [ "$install_node" -eq 1 ]; then
         warn "Node.js ${NODE_MIN}+ belum ada; akan dipasang (--install-node)"
+    elif [ "$check_only" -eq 0 ] && is_interactive; then
+        local answer
+        read -r -p "  Node.js ${NODE_MIN}+ belum ada. Pasang Node.js 22 otomatis sekarang? [Y/n] " answer
+        case "$answer" in
+            n | N | t | T | tidak | Tidak)
+                fail "butuh Node.js ${NODE_MIN}+ untuk aplikasi web (terpasang: $( [ "$major" -gt 0 ] && node -v || echo tidak ada ))" ;;
+            *)
+                install_node=1
+                warn "Node.js ${NODE_MIN}+ akan dipasang otomatis" ;;
+        esac
     else
         fail "butuh Node.js ${NODE_MIN}+ untuk aplikasi web (terpasang: $( [ "$major" -gt 0 ] && node -v || echo tidak ada )); tambahkan --install-node atau pasang Node.js ${NODE_MIN}+ dulu"
     fi
@@ -186,7 +345,7 @@ preflight() {
         else fail "GitHub (api.github.com) tidak terjangkau; periksa koneksi atau pakai --package-dir"; fi
     fi
     if curl -fsS --max-time 10 -o /dev/null "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null; then
-        ok "layanan lisensi Edutren terjangkau"
+        ok "layanan lisensi Edutren terjangkau (otomatis, tanpa perlu isi URL)"
     else
         warn "layanan lisensi ($LICENSE_SERVICE) tidak terjangkau; aktivasi token butuh koneksi ke sana"
     fi
@@ -266,22 +425,45 @@ fetch_packages() {
 
 # ---------------------------------------------------------------------------- keys
 
+# Parses GET /v1/licenses/public-key JSON, preferring the key with status "active".
 fetch_license_key() {
     local body
     body="$(curl -fsS --max-time 20 "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null)" || return 1
-    # PASERK form first, then a "public_key"/"key" JSON field (base64url or hex).
+    if have python3; then
+        printf '%s' "$body" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+keys = data.get("keys") or []
+active = next((k for k in keys if k.get("status") == "active"), keys[0] if keys else None)
+if isinstance(active, dict):
+    for f in ("paserk", "public_key", "key"):
+        val = (active.get(f) or "").strip()
+        if val:
+            print(val)
+            raise SystemExit(0)
+for f in ("paserk", "public_key", "key"):
+    val = (data.get(f) or "").strip()
+    if val:
+        print(val)
+        raise SystemExit(0)
+raise SystemExit(1)
+' 2>/dev/null && return 0
+    fi
+    # Fallback without python3: prefer active entry, then first PASERK / public_key field.
     printf '%s' "$body" | grep -oE 'k4\.public\.[A-Za-z0-9_-]+' | head -n1 && return 0
     printf '%s' "$body" | sed -n 's/.*"\(public_key\|key\)" *: *"\([A-Za-z0-9_-]\{32,128\}\)".*/\2/p' | head -n1 | grep . && return 0
     return 1
 }
 
 create_module_key() {
-    local pem=/etc/edutren/module-publisher.pem
     mkdir -p /etc/edutren
-    if [ ! -f "$pem" ]; then
-        (umask 077 && openssl genpkey -algorithm ed25519 -out "$pem" 2>/dev/null) || return 1
+    if [ "$repair" -eq 1 ]; then
+        rm -f "$MODULE_KEY_PEM"
     fi
-    openssl pkey -in "$pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+    if [ ! -f "$MODULE_KEY_PEM" ]; then
+        (umask 077 && openssl genpkey -algorithm ed25519 -out "$MODULE_KEY_PEM" 2>/dev/null) || return 1
+    fi
+    openssl pkey -in "$MODULE_KEY_PEM" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
 }
 
 # ---------------------------------------------------------------------------- node
@@ -313,6 +495,101 @@ install_nodejs() {
     apt-get install -y -qq nodejs >/dev/null
 }
 
+# -------------------------------------------------------------------- interactive
+
+gather_configuration() {
+    echo
+    echo "Konfigurasi Edutren:"
+
+    # Ask about database reset when --repair was passed interactively without --reset-db.
+    if [ "$repair" -eq 1 ] && [ "$reset_db" -eq 0 ] && [ -f "$ENV_FILE" ] && is_interactive; then
+        local db_ans
+        read -r -p "Reset juga database PostgreSQL 'edutren' dari awal? (data lama akan hilang) [y/N] " db_ans
+        case "$db_ans" in
+            y | Y | ya | Ya) reset_db=1 ;;
+            *) reset_db=0 ;;
+        esac
+    fi
+
+    # Detect public IP once for default domain prompt.
+    local detected_ip default_domain input_domain
+    detected_ip="$(detect_public_ip)"
+    if [ "$repair" -eq 0 ] && [ -f "$ENV_FILE" ]; then
+        default_domain="$(existing_origin)"
+    else
+        default_domain=""
+    fi
+    [ -n "$default_domain" ] || default_domain="http://${detected_ip}:3000"
+
+    if [ -z "$domain" ]; then
+        if is_interactive; then
+            echo "IP publik terdeteksi: $detected_ip"
+            read -r -p "Alamat publik / domain Edutren [$default_domain]: " input_domain
+            if [ -z "${input_domain// /}" ]; then
+                domain="$default_domain"
+            else
+                domain="$(normalize_domain_input "$input_domain")" || die "alamat tidak valid: $input_domain"
+            fi
+        else
+            domain="$default_domain"
+        fi
+    fi
+
+    # License service URL is automatic (no user input needed). Fetch public key automatically
+    # on fresh install, repair, or safe reinstall when the existing env file lacks it.
+    local need_license_key=0
+    if [ ! -f "$ENV_FILE" ] || [ "$repair" -eq 1 ]; then
+        need_license_key=1
+    elif ! grep -qE '^EDUTREN_LICENSE_PUBLIC_KEY=.+$' "$ENV_FILE" 2>/dev/null; then
+        need_license_key=1
+    fi
+    if [ -z "$license_key" ] && [ "$need_license_key" -eq 1 ]; then
+        if license_key="$(fetch_license_key)"; then
+            echo "Kunci publik lisensi diambil otomatis dari layanan Edutren."
+        elif is_interactive; then
+            echo "PERINGATAN: Kunci publik lisensi gagal diambil otomatis dari $LICENSE_SERVICE."
+            echo "Kosongkan bila ingin diisi nanti (pembuatan ruang kerja di /setup butuh kunci ini)."
+            read -r -p "Kunci publik lisensi (opsional): " license_key
+            license_key="${license_key// /}"
+        else
+            die "kunci publik lisensi tidak bisa diambil dari $LICENSE_SERVICE; isi --license-public-key"
+        fi
+    fi
+
+    local mode_label="Pemasangan baru"
+    if [ "$repair" -eq 1 ] && [ "$reset_db" -eq 1 ]; then
+        mode_label="Repair / reinstall penuh (timpa semua & reset database)"
+    elif [ "$repair" -eq 1 ]; then
+        mode_label="Repair (timpa env, konfigurasi, kunci, aplikasi; pertahankan database)"
+    elif [ "$reinstall" -eq 1 ]; then
+        mode_label="Pasang ulang aman (pertahankan kredensial & database)"
+    fi
+
+    echo
+    echo "Ringkasan pemasangan:"
+    echo "- Versi        : $version"
+    echo "- Mode         : $mode_label"
+    echo "- Alamat / URL : $domain"
+    echo "- Database     : PostgreSQL lokal (env DATABASE_URL & kredensial diatur otomatis)"
+    echo "- Lisensi      : Otomatis (URL layanan diset otomatis; cukup tempel token di /setup)"
+    if [ -n "$license_key" ]; then
+        echo "- Kunci lisensi: terisi"
+    fi
+    if [ "$install_node" -eq 1 ]; then
+        echo "- Node.js      : akan dipasang otomatis"
+    fi
+    echo
+
+    if is_interactive; then
+        local answer
+        read -r -p "Lanjutkan pemasangan Edutren $version? [Y/n] " answer
+        case "$answer" in
+            n | N | t | T | tidak | Tidak) echo "Dibatalkan."; exit 1 ;;
+            *) ;;
+        esac
+    fi
+}
+
 # --------------------------------------------------------------------------- main
 
 arch="$(detect_arch)"
@@ -334,15 +611,16 @@ fi
 # recreated, so it may not hold a path separator or start with a dot.
 [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "versi tidak sah: $version"
 
-if [ "$assume_yes" -eq 0 ] && [ -t 0 ]; then
-    read -r -p "Pasang Edutren $version di server ini? [y/N] " answer
-    case "$answer" in y | Y | ya | Ya) ;; *) echo "Dibatalkan."; exit 1 ;; esac
-fi
+gather_configuration
 
 if [ "$(node_major)" -lt "$NODE_MIN" ] && [ "$install_node" -eq 1 ]; then
     install_nodejs
     [ "$(node_major)" -ge "$NODE_MIN" ] \
         || die "Node.js masih di bawah versi $NODE_MIN ($(node -v 2>/dev/null || echo tidak ada)); pasang Node.js ${NODE_MIN}+ secara manual lalu ulangi"
+fi
+
+if [ "$repair" -eq 1 ] && have systemctl; then
+    systemctl stop edutren-web edutren 2>/dev/null || true
 fi
 
 fetch_packages
@@ -365,18 +643,21 @@ if [ -d "$WEB_DIR" ]; then
     mv "$WEB_DIR" "$WEB_DIR.prev"
 fi
 mv "$WEB_DIR.new" "$WEB_DIR"
+[ "$repair" -eq 1 ] && rm -rf "$WEB_DIR.prev"
 
 install_args=(install)
+[ "$repair" -eq 1 ] && install_args+=(--repair)
+[ "$reset_db" -eq 1 ] && install_args+=(--reset-db)
 [ -n "$domain" ] && install_args+=(--domain "$domain")
-if [ ! -f "$ENV_FILE" ]; then
-    if [ -z "$license_key" ]; then
-        license_key="$(fetch_license_key)" \
-            || die "kunci publik lisensi tidak bisa diambil dari $LICENSE_SERVICE; isi --license-public-key"
-    fi
-    if [ -z "$module_key" ]; then
-        module_key="$(create_module_key)" || die "gagal membuat kunci publisher modul"
-        echo "Kunci publisher modul dibuat: /etc/edutren/module-publisher.pem"
-    fi
+local need_module_key=0
+if [ ! -f "$ENV_FILE" ] || [ "$repair" -eq 1 ]; then
+    need_module_key=1
+elif ! grep -qE '^EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=.+$' "$ENV_FILE" 2>/dev/null; then
+    need_module_key=1
+fi
+if [ "$need_module_key" -eq 1 ] && [ -z "$module_key" ]; then
+    module_key="$(create_module_key)" || die "gagal membuat kunci publisher modul"
+    echo "Kunci publisher modul dibuat: $MODULE_KEY_PEM"
 fi
 [ -n "$license_key" ] && install_args+=(--license-public-key "$license_key")
 [ -n "$module_key" ] && install_args+=(--module-public-key "$module_key")
@@ -388,5 +669,8 @@ echo
 echo "Edutren $version terpasang."
 echo "- Versi    : $VERSION_FILE"
 echo "- Config   : /etc/edutren/edutren.toml"
+echo "- Env      : $ENV_FILE"
 echo "- Paket    : $release_dir"
+echo "- Setup    : ${domain}/setup (cukup tempel token lisensi, URL layanan sudah otomatis)"
 echo "- Update   : sudo bash $release_dir/update.sh"
+echo "- Repair   : sudo bash $release_dir/install.sh --repair --reset-db"

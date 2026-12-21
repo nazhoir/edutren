@@ -15,8 +15,8 @@
 	},
 	"devDependencies": {
 		"@edutren/config": "workspace:*",
-		"svelte": "^5.60.2",
-		"svelte-check": "^4.7.9",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.1",
 		"typescript": "catalog:"
 	}
 }

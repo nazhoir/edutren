@@ -90,6 +90,10 @@ let nsm = $state("");
 let nspp = $state("");
 let nsmd = $state("");
 let edutrenToken = $state("");
+let licenseIsDev = $state(false);
+let workspaceIsDev = $state(false);
+let useDummyData = $state(false);
+let seedingDummy = $state(false);
 
 const hasWorkspace = $derived(Boolean(session.activeContext));
 const foundationId = $derived(session.activeContext?.foundation_id ?? null);
@@ -126,6 +130,13 @@ const consoleRegisterUrl = $derived(
 	options?.license_console_url
 		? `${options.license_console_url.replace(/\/$/, "")}/register`
 		: null,
+);
+const showDummyChoice = $derived(
+	licenseIsDev ||
+		(variant === "profile" &&
+			underFoundation &&
+			workspaceIsDev &&
+			mode === "INSTITUTION"),
 );
 const consoleInstitutionUrl = $derived(
 	options?.license_console_url
@@ -188,8 +199,16 @@ async function fetchFromLicense() {
 			onCategoryChange(mapLevelToCategory(entity.level));
 			applyRegistrationNumber(entity.number_kind, entity.registration_number);
 		}
-		inspectNotice = `Data "${entity.name}" berhasil diambil otomatis dari layanan lisensi Edutren.`;
+		licenseIsDev = Boolean(entity.development);
+		if (!licenseIsDev) {
+			useDummyData = false;
+		}
+		inspectNotice = licenseIsDev
+			? `Data "${entity.name}" berhasil diambil dari layanan lisensi Edutren (mode pengembangan). Pilih di bawah apakah ingin mengisi data dummy contoh.`
+			: `Data "${entity.name}" berhasil diambil otomatis dari layanan lisensi Edutren.`;
 	} catch (err) {
+		licenseIsDev = false;
+		useDummyData = false;
 		errorMessage =
 			err instanceof EdutrenApiError
 				? licenseErrorText(err.body.code, err.message)
@@ -255,6 +274,12 @@ async function load() {
 			units = [];
 			registeredUnits = [];
 		}
+		if (variant === "profile" && hasWorkspace && canManage) {
+			const status = await session.client.licenseStatus().catch(() => null);
+			workspaceIsDev = Boolean(status?.licenses.some((l) => l.development));
+		} else {
+			workspaceIsDev = false;
+		}
 	} catch {
 		// Still show from the session context when the unit list endpoint cannot be reached.
 	}
@@ -291,6 +316,33 @@ function resetForm() {
 	nspp = "";
 	nsmd = "";
 	edutrenToken = "";
+	licenseIsDev = false;
+	useDummyData = false;
+	inspectNotice = null;
+}
+
+function onLicenseTokenInput() {
+	licenseIsDev = false;
+	useDummyData = false;
+	inspectNotice = null;
+}
+
+async function handleSeedDummy() {
+	errorMessage = null;
+	notice = null;
+	seedingDummy = true;
+	try {
+		const summary = await session.client.seedDummyData();
+		await session.hydrate();
+		notice = `Data dummy diterapkan: ${summary.modules_enabled} modul aktif, ${summary.number_formats} format penomoran, ${summary.persons} profil, ${summary.employees} pegawai, ${summary.students} peserta didik, ${summary.academic_periods} periode akademik.`;
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? licenseErrorText(err.body.code, err.message)
+				: "Gagal mengisi data dummy.";
+	} finally {
+		seedingDummy = false;
+	}
 }
 
 async function switchUnit(institutionId: string) {
@@ -337,6 +389,7 @@ async function handleSubmit(event: SubmitEvent) {
 				code: code.trim().toUpperCase(),
 				name: name.trim(),
 				edutren_token: edutrenToken.trim(),
+				use_dummy_data: showDummyChoice ? useDummyData : undefined,
 			});
 			if (!parsed.success) {
 				errorMessage =
@@ -362,6 +415,7 @@ async function handleSubmit(event: SubmitEvent) {
 						: undefined,
 				calendar,
 				edutren_token: underFoundation ? undefined : edutrenToken.trim(),
+				use_dummy_data: showDummyChoice ? useDummyData : undefined,
 			});
 			if (!parsed.success) {
 				errorMessage =
@@ -536,6 +590,7 @@ async function handleSubmit(event: SubmitEvent) {
 					<input
 						type="text"
 						bind:value={edutrenToken}
+						oninput={onLicenseTokenInput}
 						required
 						autocomplete="off"
 						spellcheck="false"
@@ -575,6 +630,7 @@ async function handleSubmit(event: SubmitEvent) {
 					id="ws-license-token"
 					type="text"
 					bind:value={edutrenToken}
+					oninput={onLicenseTokenInput}
 					required
 					autocomplete="off"
 					spellcheck="false"
@@ -606,6 +662,41 @@ async function handleSubmit(event: SubmitEvent) {
 					<p class="text-xs font-medium text-teal-800">{inspectNotice}</p>
 				{/if}
 			</div>
+		{/if}
+		{#if showDummyChoice}
+			<fieldset class="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm sm:col-span-2">
+				<legend class="px-1 text-xs font-semibold text-amber-900">
+					Lisensi mode pengembangan terdeteksi: data awal
+				</legend>
+				<div class="grid gap-2 sm:grid-cols-2">
+					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
+						<input
+							type="radio"
+							name="dev-dummy-data"
+							checked={useDummyData}
+							onchange={() => (useDummyData = true)}
+							class="mt-0.5 size-4 accent-teal-700"
+						/>
+						<span>
+							<span class="block font-medium text-slate-900">Gunakan data dummy contoh</span>
+							<span class="block text-xs text-slate-600">Aktifkan modul awal, format penomoran, profil contoh, pegawai, dan peserta didik.</span>
+						</span>
+					</label>
+					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {!useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
+						<input
+							type="radio"
+							name="dev-dummy-data"
+							checked={!useDummyData}
+							onchange={() => (useDummyData = false)}
+							class="mt-0.5 size-4 accent-teal-700"
+						/>
+						<span>
+							<span class="block font-medium text-slate-900">Mulai kosong</span>
+							<span class="block text-xs text-slate-600">Buat ruang kerja bersih tanpa data contoh. Data dummy dapat diisi nanti dari halaman ini.</span>
+						</span>
+					</label>
+				</div>
+			</fieldset>
 		{/if}
 	</div>
 	<div class="mt-3">
@@ -644,6 +735,26 @@ async function handleSubmit(event: SubmitEvent) {
 	{/if}
 	{#if errorMessage && !adding}
 		<div class="mb-4"><Banner tone="danger">{errorMessage}</Banner></div>
+	{/if}
+	{#if workspaceIsDev && canManage}
+		<div class="mb-4">
+			<Banner tone="warning" title="Lisensi mode pengembangan aktif">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-xs text-amber-900">
+						Anda dapat mengisi ruang kerja ini dengan data dummy contoh (modul awal, format penomoran, profil, pegawai, peserta didik, dan periode akademik). Aman dijalankan ulang tanpa duplikasi.
+					</p>
+					<Button
+						size="sm"
+						variant="secondary"
+						icon="database"
+						loading={seedingDummy}
+						onclick={() => void handleSeedDummy()}
+					>
+						Isi data dummy contoh
+					</Button>
+				</div>
+			</Banner>
+		</div>
 	{/if}
 
 	<div class="mb-5 grid gap-4 lg:grid-cols-3">

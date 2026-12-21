@@ -37,6 +37,7 @@ export const createFoundationSchema = z.object({
 	name: z.string().min(3, "Nama Yayasan minimal 3 karakter."),
 	address: z.string().optional(),
 	edutren_token: z.string().min(8, "Token dari Edutren wajib diisi."),
+	use_dummy_data: z.boolean().optional(),
 });
 
 export const createInstitutionSchema = z.object({
@@ -57,6 +58,7 @@ export const createInstitutionSchema = z.object({
 	calendar: z.enum(["MASEHI", "HIJRI"]).optional(),
 	edutren_token: z.string().optional(),
 	capabilities: z.array(z.string()).optional(),
+	use_dummy_data: z.boolean().optional(),
 });
 
 export const updateDomainSchema = z.object({

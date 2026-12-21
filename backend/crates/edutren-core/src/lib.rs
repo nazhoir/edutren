@@ -3,10 +3,12 @@ pub mod apps;
 pub mod archive;
 pub mod artifact_trust;
 pub mod auth;
+pub mod backups;
 pub mod binding;
 pub mod config;
 pub mod config_file;
 pub mod db;
+pub mod dev_seed;
 pub mod documents;
 pub mod domains;
 pub mod email_bridge;
@@ -206,6 +208,8 @@ pub fn api_v1_router() -> Router<AppState> {
         .nest("/number-formats", numbering::router())
         .nest("/persons", documents::router())
         .nest("/files", files::router())
+        .nest("/backups", backups::router())
+        .nest("/dev-seed", dev_seed::router())
         .nest("/org-archive", org_archive::router())
         .nest("/notifications", notifications::notifications_router())
         .nest("/announcements", notifications::announcements_router())

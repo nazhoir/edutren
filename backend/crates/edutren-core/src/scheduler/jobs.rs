@@ -121,6 +121,16 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: crate::backups::JOB_CODE,
+            name: "Cadangan terjadwal per yayasan dan lembaga",
+            module_code: None,
+            cron: "* * * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move { crate::backups::run_due_backups(&state, Utc::now()).await })
+                    as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "core.idempotency_cleanup",
             name: "Pembersihan kunci idempotensi kedaluwarsa",
             module_code: None,

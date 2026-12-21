@@ -1,9 +1,9 @@
 //! Instance-level S3-compatible object storage configuration & bridge client.
 //!
 //! Supported modes (`storage_backend`):
-//! - `local`: filesystem `EDUTREN_PRIVATE_STORAGE_DIR` (legacy default)
+//! - `local`: filesystem `EDUTREN_PRIVATE_STORAGE_DIR` (default)
 //! - `s3`: customer's own S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Wasabi, etc.)
-//! - `edutren_bridge`: Edutren Cloud R2 bridge hosted on `edutren-website` (default free quota 1 GB)
+//! - `edutren_bridge`: Edutren managed Object Storage hosted on `edutren-website` (default free quota 1 GB)
 //!
 //! Secrets are encrypted at rest with AES-256-GCM derived from `JWT_ACCESS_SECRET` and are never
 //! returned in plaintext to clients.
@@ -635,7 +635,9 @@ pub async fn put_object(
                 }))
                 .send()
                 .await
-                .map_err(|e| AppError::Internal(format!("Bridge R2 gagal dihubungi: {e}")))?;
+                .map_err(|e| {
+                    AppError::Internal(format!("Layanan Object Storage gagal dihubungi: {e}"))
+                })?;
             let status = res.status();
             let body: Value = res.json().await.unwrap_or_else(|_| json!({}));
             if !status.is_success() {
@@ -643,12 +645,12 @@ pub async fn put_object(
                     body["error"]["message"]
                         .as_str()
                         .or_else(|| body["message"].as_str())
-                        .unwrap_or("Unggah ke layanan penyimpanan Edutren (R2) gagal.")
+                        .unwrap_or("Unggah ke Object Storage Edutren gagal.")
                         .to_string(),
                 ));
             }
             let obj_id = body["id"].as_str().ok_or_else(|| {
-                AppError::Internal("Respons bridge R2 tidak memuat ID objek.".into())
+                AppError::Internal("Respons Object Storage tidak memuat ID objek.".into())
             })?;
             Ok(("edutren_bridge".to_string(), Some(obj_id.to_string())))
         }
@@ -694,11 +696,13 @@ pub async fn delete_object(
                 .header("x-edutren-installation-id", inst_id)
                 .send()
                 .await
-                .map_err(|e| AppError::Internal(format!("Gagal menghapus berkas R2: {e}")))?;
+                .map_err(|e| {
+                    AppError::Internal(format!("Gagal menghapus berkas Object Storage: {e}"))
+                })?;
             if !res.status().is_success() && res.status() != reqwest::StatusCode::NOT_FOUND {
                 tracing::warn!(
                     status = res.status().as_u16(),
-                    "R2 bridge delete cleanup failed"
+                    "Object Storage bridge delete cleanup failed"
                 );
             }
             Ok(())
@@ -748,17 +752,21 @@ pub async fn get_object(
                 .header("x-edutren-installation-id", inst_id)
                 .send()
                 .await
-                .map_err(|e| AppError::Internal(format!("Gagal mengambil berkas R2: {e}")))?;
+                .map_err(|e| {
+                    AppError::Internal(format!("Gagal mengambil berkas Object Storage: {e}"))
+                })?;
             if !res.status().is_success() {
                 return Err(AppError::not_found(
                     "FILE_NOT_FOUND",
-                    "Berkas di layanan R2 tidak ditemukan.",
+                    "Berkas di Object Storage tidak ditemukan.",
                 ));
             }
             Ok(res
                 .bytes()
                 .await
-                .map_err(|e| AppError::Internal(format!("Gagal membaca respons R2: {e}")))?
+                .map_err(|e| {
+                    AppError::Internal(format!("Gagal membaca respons Object Storage: {e}"))
+                })?
                 .to_vec())
         }
         _ => Err(AppError::not_found(
@@ -787,7 +795,7 @@ async fn get_usage(
             .map_err(|e| {
                 AppError::service_unavailable(
                     "BRIDGE_UNREACHABLE",
-                    format!("Bridge R2 tidak terjangkau: {e}"),
+                    format!("Layanan Object Storage tidak terjangkau: {e}"),
                 )
             })?;
         let status = res.status();
@@ -798,7 +806,7 @@ async fn get_usage(
                 body["error"]["message"]
                     .as_str()
                     .or_else(|| body["message"].as_str())
-                    .unwrap_or("Gagal membaca kuota penyimpanan R2."),
+                    .unwrap_or("Gagal membaca kuota Object Storage."),
             ));
         }
         return Ok(Json(ApiResponse::new(body)));
@@ -881,19 +889,22 @@ async fn test_storage(
                 .map_err(|e| {
                     AppError::service_unavailable(
                         "BRIDGE_UNREACHABLE",
-                        format!("Bridge R2 tidak terjangkau: {e}"),
+                        format!("Layanan Object Storage tidak terjangkau: {e}"),
                     )
                 })?;
             if !res.status().is_success() {
                 return Err(AppError::bad_request(
                     "BRIDGE_TEST_FAILED",
-                    format!("Bridge R2 membalas HTTP {}.", res.status().as_u16()),
+                    format!(
+                        "Layanan Object Storage membalas HTTP {}.",
+                        res.status().as_u16()
+                    ),
                 ));
             }
             Ok(Json(ApiResponse::new(json!({
                 "ok": true,
                 "mode": "edutren_bridge",
-                "message": "Bridge penyimpanan Cloudflare R2 Edutren terhubung.",
+                "message": "Object Storage Edutren terhubung.",
             }))))
         }
         _ => Ok(Json(ApiResponse::new(json!({ "ok": false })))),

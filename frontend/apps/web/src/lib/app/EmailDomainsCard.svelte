@@ -130,7 +130,7 @@ onMount(() => void load());
 	<div>
 		<h2 class="text-base font-semibold text-slate-900">Domain email kustom ({scopeLabel})</h2>
 		<p class="mt-1 text-xs text-slate-600">
-			Setiap {scopeLabel.toLowerCase()} dapat memakai alamat pengirim sendiri (mis. <code>noreply@sekolah.sch.id</code>) melalui verifikasi DKIM &amp; SPF AWS SES. Bila lembaga belum memiliki domain terverifikasi, pengiriman memakai domain yayasan atau pengirim bawaan Edutren.
+			Setiap {scopeLabel.toLowerCase()} dapat memakai alamat pengirim sendiri (mis. <code>noreply@sekolah.sch.id</code>) melalui verifikasi DKIM &amp; SPF Layanan Email. Bila lembaga belum memiliki domain terverifikasi, pengiriman memakai domain yayasan atau pengirim bawaan Edutren.
 		</p>
 	</div>
 

@@ -24,6 +24,9 @@ pub struct CreateFoundationRequest {
     pub address: Option<String>,
     /// License token from Edutren; required when creating a Foundation.
     pub edutren_token: Option<String>,
+    /// Populate sample data automatically when the license is in development mode.
+    #[serde(default)]
+    pub use_dummy_data: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -54,6 +57,9 @@ pub struct CreateInstitutionRequest {
     /// Kapabilitas operasional awal (`boarding`, `vocational`, ...).
     #[serde(default)]
     pub capabilities: Vec<String>,
+    /// Populate sample data automatically when the license is in development mode.
+    #[serde(default)]
+    pub use_dummy_data: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -500,12 +506,19 @@ async fn fetch_console_inspection(
     })
 }
 
+#[derive(Debug, Serialize)]
+pub struct InspectLicenseResponse {
+    #[serde(flatten)]
+    pub entity: crate::license_console::ConsoleEntity,
+    pub development: bool,
+}
+
 /// `POST /api/v1/license/inspect`: prefill workspace setup data from a license token.
 pub async fn inspect_license(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<InspectLicenseRequest>,
-) -> Result<Json<ApiResponse<crate::license_console::ConsoleEntity>>, AppError> {
+) -> Result<Json<ApiResponse<InspectLicenseResponse>>, AppError> {
     if !auth.is_superadmin && auth.ctx_type.is_some() {
         crate::permissions::require_permission(&auth, crate::permissions::Permission::Manage)?;
     }
@@ -518,13 +531,17 @@ pub async fn inspect_license(
     }
     let _ = crate::license::verify_for_creation(&state.config, token, chrono::Utc::now())?;
     let report = fetch_console_inspection(&state, token).await?;
+    let development = report.is_development();
     let entity = report.entity.ok_or_else(|| {
         AppError::service_unavailable(
             "LICENSE_ACTIVATION_BAD_RESPONSE",
             "Data yayasan/lembaga tidak ditemukan pada respons lisensi Edutren.",
         )
     })?;
-    Ok(Json(ApiResponse::new(entity)))
+    Ok(Json(ApiResponse::new(InspectLicenseResponse {
+        entity,
+        development,
+    })))
 }
 
 /// `GET /api/v1/foundation/license-institutions`: list institutions registered under
@@ -681,6 +698,10 @@ pub async fn create_foundation(
         crate::license::apply_activation(claims, &activation, "FOUNDATION", req.name.trim())?;
         console_report = activation.console;
     }
+    let is_dev = console_report.as_ref().is_some_and(|r| r.is_development());
+    if req.use_dummy_data == Some(true) && !is_dev {
+        return Err(crate::dev_seed::dev_license_required_error());
+    }
 
     let mut tx = begin_system_tx(&state.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
@@ -771,6 +792,17 @@ pub async fn create_foundation(
     .await?;
 
     tx.commit().await?;
+
+    if req.use_dummy_data == Some(true) && is_dev {
+        crate::dev_seed::seed_workspace(
+            &state,
+            crate::registry::ScopeType::Foundation,
+            foundation_id,
+            None,
+            auth.user_id,
+        )
+        .await?;
+    }
 
     Ok((
         axum::http::StatusCode::CREATED,
@@ -952,6 +984,21 @@ pub async fn create_institution(
     }
 
     let institution_id = Uuid::now_v7();
+    let is_dev = if standalone {
+        console_report.as_ref().is_some_and(|r| r.is_development())
+    } else if let Some(fid) = foundation_id {
+        crate::dev_seed::is_workspace_development(
+            &state,
+            crate::registry::ScopeType::Foundation,
+            fid,
+        )
+        .await?
+    } else {
+        false
+    };
+    if req.use_dummy_data == Some(true) && !is_dev {
+        return Err(crate::dev_seed::dev_license_required_error());
+    }
     let code = req.code.trim().to_uppercase();
     let timezone = req.timezone.unwrap_or_else(|| "Asia/Jakarta".to_string());
 
@@ -1108,6 +1155,17 @@ pub async fn create_institution(
     .await?;
 
     tx.commit().await?;
+
+    if req.use_dummy_data == Some(true) && is_dev {
+        crate::dev_seed::seed_workspace(
+            &state,
+            crate::registry::ScopeType::Institution,
+            institution_id,
+            Some(&category),
+            auth.user_id,
+        )
+        .await?;
+    }
 
     Ok((
         axum::http::StatusCode::CREATED,

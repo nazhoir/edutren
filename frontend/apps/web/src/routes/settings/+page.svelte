@@ -23,6 +23,7 @@ import {
 	type SettingDefaults,
 	settingDefaults,
 } from "../../lib/app/settings";
+import BackupScheduleCard from "../../lib/app/BackupScheduleCard.svelte";
 import EmailDomainsCard from "../../lib/app/EmailDomainsCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
@@ -309,6 +310,7 @@ onMount(() => {
 <Tabs
 	tabs={[
 		{ key: "setelan", label: "Setelan ruang kerja" },
+		{ key: "cadangan", label: "Cadangan & jadwal" },
 		{ key: "domain-email", label: "Domain email" },
 		{ key: "keamanan", label: "Keamanan akun" },
 	]}
@@ -395,6 +397,8 @@ onMount(() => {
 			</ul>
 		</section>
 	</div>
+{:else if tab === "cadangan"}
+	<BackupScheduleCard />
 {:else if tab === "domain-email"}
 	<EmailDomainsCard />
 {:else}

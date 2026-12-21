@@ -171,6 +171,17 @@ export interface LicenseEntityInfo {
 	email?: string | null;
 	site?: string | null;
 	institutions: LicenseChildInstitution[];
+	/** True when the inspected license runs in development mode. */
+	development?: boolean;
+}
+
+export interface DevSeedSummary {
+	modules_enabled: number;
+	number_formats: number;
+	persons: number;
+	employees: number;
+	students: number;
+	academic_periods: number;
 }
 
 export interface WorkspaceOptions {
@@ -702,6 +713,10 @@ export class EdutrenClient {
 
 	exportLettersCsv(): Promise<Blob> {
 		return this.apiBlob("/letters/export");
+	}
+
+	downloadBackupZip(id: string): Promise<Blob> {
+		return this.apiBlob(`/backups/${encodeURIComponent(id)}/download`);
 	}
 
 	downloadIdCardSheetPdf(payload: {
@@ -1296,6 +1311,13 @@ export class EdutrenClient {
 		});
 	}
 
+	/** Idempotently populate sample data in a development-licensed workspace. */
+	seedDummyData() {
+		return this.request<DevSeedSummary>("/dev-seed", {
+			method: "POST",
+		});
+	}
+
 	inviteUser(payload: {
 		full_name: string;
 		nik: string;
@@ -1383,6 +1405,7 @@ export class EdutrenClient {
 		name: string;
 		address?: string;
 		edutren_token: string;
+		use_dummy_data?: boolean;
 	}) {
 		return this.request<FoundationDto>("/foundations", {
 			method: "POST",
@@ -1406,6 +1429,7 @@ export class EdutrenClient {
 		edutren_token?: string;
 		/** Kapabilitas operasional awal. */
 		capabilities?: string[];
+		use_dummy_data?: boolean;
 	}) {
 		return this.request<InstitutionDto>("/institutions", {
 			method: "POST",

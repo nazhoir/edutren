@@ -1,5 +1,5 @@
 <script lang="ts">
-// Instance-level S3/R2 storage & email delivery bridge configuration (superadmin).
+// Instance-level Object Storage & Layanan Email configuration (superadmin).
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { fileSize } from "../shared/core/format";
@@ -19,8 +19,11 @@ interface StorageCfg {
 
 interface StorageUsage {
 	backend?: string;
+	bucket_name?: string;
+	bucket_status?: string;
 	used_bytes?: number;
 	quota_bytes?: number | null;
+	remaining_bytes?: number | null;
 	file_count?: number;
 }
 
@@ -190,9 +193,9 @@ onMount(() => void load());
 
 	<section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
 		<div>
-			<h2 class="text-sm font-semibold text-slate-900">Penyimpanan berkas (S3-Compatible &amp; Bridge R2)</h2>
+			<h2 class="text-sm font-semibold text-slate-900">Object Storage</h2>
 			<p class="mt-1 text-xs text-slate-600">
-				Pilih penyimpanan lokal, hubungkan bucket S3-compatible sendiri (AWS S3, Cloudflare R2, MinIO, Wasabi), atau gunakan bridge Cloudflare R2 bawaan Edutren (gratis default 1 GB).
+				Pilih penyimpanan lokal, hubungkan bucket S3-compatible mandiri, atau gunakan Object Storage bawaan Edutren (gratis default 1 GB).
 			</p>
 		</div>
 
@@ -201,7 +204,7 @@ onMount(() => void load());
 				<span class="mb-1 block font-medium text-slate-700">Mode penyimpanan</span>
 				<select class="{controlClass} max-w-md" bind:value={storage.mode}>
 					<option value="local">Lokal server</option>
-					<option value="edutren_bridge">Layanan Edutren (Cloudflare R2 Bridge, gratis 1 GB)</option>
+					<option value="edutren_bridge">Object Storage Edutren (gratis 1 GB)</option>
 					<option value="s3">S3-Compatible mandiri</option>
 				</select>
 			</label>
@@ -223,8 +226,8 @@ onMount(() => void load());
 					<label class="text-xs">
 						<span class="mb-1 block font-medium text-slate-700">Gaya URL</span>
 						<select class={controlClass} bind:value={storage.url_style}>
-							<option value="path">Path-style (R2 / MinIO)</option>
-							<option value="virtual">Virtual-hosted (AWS S3)</option>
+							<option value="path">Path-style (MinIO / kompatibel)</option>
+							<option value="virtual">Virtual-hosted</option>
 						</select>
 					</label>
 					<label class="text-xs">
@@ -251,6 +254,12 @@ onMount(() => void load());
 						{#if storageUsage.quota_bytes} / {fileSize(storageUsage.quota_bytes)}{/if}
 						({storageUsage.file_count ?? 0} berkas)
 					</p>
+					{#if storageUsage.bucket_name}
+						<p class="mt-0.5 text-slate-600">
+							Bucket khusus: <span class="font-mono">{storageUsage.bucket_name}</span>
+							{#if storageUsage.bucket_status} ({storageUsage.bucket_status}){/if}
+						</p>
+					{/if}
 					{#if storageUsage.quota_bytes}
 						<div class="mt-2">
 							<Progress value={storageUsage.used_bytes} max={storageUsage.quota_bytes} showValue />
@@ -268,9 +277,9 @@ onMount(() => void load());
 
 	<section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
 		<div>
-			<h2 class="text-sm font-semibold text-slate-900">Layanan email (AWS SES Bridge bawaan)</h2>
+			<h2 class="text-sm font-semibold text-slate-900">Layanan Email</h2>
 			<p class="mt-1 text-xs text-slate-600">
-				Secara bawaan email dikirim melalui layanan Edutren (AWS SES) dengan kuota gratis 20 email/hari dan 500 email/bulan. Domain pengirim kustom yayasan dan lembaga dapat diatur di menu Pengaturan.
+				Secara bawaan email dikirim melalui Layanan Email Edutren dengan kuota gratis 20 email/hari dan 500 email/bulan. Domain pengirim kustom yayasan dan lembaga dapat diatur di menu Pengaturan.
 			</p>
 		</div>
 
@@ -279,7 +288,7 @@ onMount(() => void load());
 				<label class="text-xs">
 					<span class="mb-1 block font-medium text-slate-700">Mode pengiriman</span>
 					<select class={controlClass} bind:value={email.mode}>
-						<option value="edutren_bridge">Layanan Edutren (AWS SES, bawaan)</option>
+						<option value="edutren_bridge">Layanan Email Edutren (bawaan)</option>
 						<option value="smtp">SMTP mandiri (env SMTP_HOST)</option>
 					</select>
 				</label>
@@ -296,13 +305,13 @@ onMount(() => void load());
 			{#if emailUsage && emailUsage.limit_today !== undefined}
 				<div class="grid gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-2">
 					<Progress
-						label={`Kuota harian (${emailUsage.used_today ?? 0}/${emailUsage.limit_today})`}
+						label={`Kuota harian (${emailUsage.used_today ?? 0}/${emailUsage.limit_today}, sisa ${Math.max(0, emailUsage.limit_today - (emailUsage.used_today ?? 0))})`}
 						value={emailUsage.used_today ?? 0}
 						max={Math.max(1, emailUsage.limit_today)}
 						showValue
 					/>
 					<Progress
-						label={`Kuota bulanan (${emailUsage.used_month ?? 0}/${emailUsage.limit_month ?? 500})`}
+						label={`Kuota bulanan (${emailUsage.used_month ?? 0}/${emailUsage.limit_month ?? 500}, sisa ${Math.max(0, (emailUsage.limit_month ?? 500) - (emailUsage.used_month ?? 0))})`}
 						value={emailUsage.used_month ?? 0}
 						max={Math.max(1, emailUsage.limit_month ?? 500)}
 						showValue

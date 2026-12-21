@@ -9,7 +9,7 @@
     "catalog": {
       "zod": "^4.6.7",
       "typescript": "^6.0.3",
-      "varlock": "1.25.0"
+      "varlock": "1.26.0"
     }
   },
   "type": "module",
@@ -27,10 +27,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.11",
     "@edutren/config": "workspace:*",
-    "@types/node": "^26.6.11",
-    "turbo": "^2.11.14",
+    "@types/node": "^26.6.12",
+    "turbo": "^2.11.17",
     "typescript": "catalog:",
     "varlock": "catalog:"
   },

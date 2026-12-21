@@ -26,9 +26,11 @@ import Banner from "../lib/shared/ui/Banner.svelte";
 import Button from "../lib/shared/ui/Button.svelte";
 import DonutChart from "../lib/shared/ui/DonutChart.svelte";
 import Icon from "../lib/shared/ui/Icon.svelte";
+import Logo from "../lib/shared/ui/Logo.svelte";
 import PageHeader from "../lib/shared/ui/PageHeader.svelte";
 import StatCard from "../lib/shared/ui/StatCard.svelte";
 import StatusBadge from "../lib/shared/ui/StatusBadge.svelte";
+import ThemeToggle from "../lib/shared/ui/ThemeToggle.svelte";
 
 interface WorkItem {
 	href: string;
@@ -546,7 +548,7 @@ $effect(() => {
 						data={invoiceBreakdown.map((x) => ({
 							label: enumLabel(x.s),
 							value: x.n,
-							color: x.s === "PAID" ? "#059669" : x.s === "PARTIAL" ? "#f59e0b" : "#e11d48",
+							color: x.s === "PAID" ? "var(--color-emerald-600)" : x.s === "PARTIAL" ? "var(--color-amber-500)" : "var(--color-rose-600)",
 						}))}
 					/>
 				</div>
@@ -634,8 +636,9 @@ $effect(() => {
 	<div class="min-h-svh bg-slate-50 text-slate-900">
 		<header class="border-b border-slate-200 bg-white">
 			<div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-				<a href="/" class="text-xl font-bold tracking-tight text-teal-800">Edutren</a>
+				<a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-8 w-auto" /></a>
 				<nav class="flex items-center gap-2 text-sm" aria-label="Akses cepat">
+					<ThemeToggle />
 					<a href="/verify" class="rounded-md px-3 py-2 text-slate-700 hover:bg-slate-100">Verifikasi dokumen</a>
 					<a href="/activate" class="hidden min-h-10 items-center rounded-md border border-slate-300 bg-white px-3 font-medium text-slate-800 hover:bg-slate-50 sm:inline-flex">Aktivasi</a>
 					<a href="/login" class="inline-flex min-h-10 items-center rounded-md bg-teal-700 px-4 font-semibold text-white hover:bg-teal-800">Masuk</a>

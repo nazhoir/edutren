@@ -34,8 +34,10 @@ function read(relative: string): string {
 function tokens(): Record<string, string> {
 	const css = read("../../../packages/ui/src/tokens.css");
 	const out: Record<string, string> = {};
-	for (const match of css.matchAll(/(--[a-z-]+):\s*([^;]+);/g))
-		out[match[1]] = match[2].trim();
+	// The first declaration is the light value; theme blocks below only point to the
+	// `--dark-*` tokens, which are checked on their own.
+	for (const match of css.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g))
+		if (!(match[1] in out)) out[match[1]] = match[2].trim();
 	return out;
 }
 
@@ -109,23 +111,39 @@ describe("token desain", () => {
 			["--color-accent", "--color-accent-soft"],
 			["--color-danger", "--color-surface"],
 		];
-		const failing = pairs
-			.map(([text, background]) => ({
-				pair: `${text} di ${background}`,
-				ratio: Number(contrast(token[text], token[background]).toFixed(2)),
-			}))
-			.filter((row) => row.ratio < 4.5);
+		const failing = ["", "--dark-"].flatMap((theme) =>
+			pairs
+				.map(([text, background]) => {
+					const fg = theme ? text.replace("--", theme) : text;
+					const bg = theme ? background.replace("--", theme) : background;
+					return {
+						pair: `${fg} di ${bg}`,
+						ratio: Number(contrast(token[fg], token[bg]).toFixed(2)),
+					};
+				})
+				.filter((row) => !(row.ratio >= 4.5)),
+		);
 		expect(failing).toEqual([]);
+	});
+
+	test("tema gelap mengganti setiap token warna", () => {
+		const token = tokens();
+		const missing = Object.keys(token)
+			.filter((name) => name.startsWith("--color-"))
+			.filter((name) => !token[name.replace("--", "--dark-")]);
+		expect(missing).toEqual([]);
 	});
 
 	test("fokus memenuhi kontras non-teks (3:1); garis tetap halus", () => {
 		const token = tokens();
-		expect(
-			contrast(token["--color-accent"], token["--color-surface"]),
-		).toBeGreaterThanOrEqual(3);
-		expect(
-			contrast(token["--color-border"], token["--color-surface"]),
-		).toBeLessThanOrEqual(3);
+		for (const theme of ["--", "--dark-"]) {
+			expect(
+				contrast(token[`${theme}color-accent`], token[`${theme}color-surface`]),
+			).toBeGreaterThanOrEqual(3);
+			expect(
+				contrast(token[`${theme}color-border`], token[`${theme}color-surface`]),
+			).toBeLessThanOrEqual(3);
+		}
 		expect(
 			Number.parseInt(token["--size-touch-target"], 10),
 		).toBeGreaterThanOrEqual(44);

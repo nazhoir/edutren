@@ -107,6 +107,8 @@ jobs:
           node-version: "22"
       - name: Module specifications (docs/modules)
         run: python tools/analysis/gen_module_specs.py --check
+      - name: Module icons are up to date
+        run: python tools/analysis/gen_module_icons.py --check
       - name: Generated UI artifacts are up to date
         run: |
           python tools/analysis/gen_ui_capabilities.py

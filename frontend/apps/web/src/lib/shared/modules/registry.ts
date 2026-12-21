@@ -3,6 +3,7 @@ import type { InstitutionCategory } from "@edutren/i18n-terms";
 import { CATEGORY_LABELS } from "../core/labels";
 import type { ModuleMeta } from "../core/types";
 import { childTables, MODULE_META, SCHEMA } from "../schema/schema";
+import { MODULE_ICONS } from "../ui/moduleIcons.generated";
 import { COURSE_MODULES } from "./courses";
 import { EDUCATION_MODULES } from "./education";
 import { EVOTE_MODULES } from "./evote";
@@ -40,6 +41,8 @@ export const MODULES: RegisteredModule[] = MODULE_META.map((meta) => {
 	if (!ui) throw new Error(`Modul ${meta.code} belum punya konfigurasi UI`);
 	return {
 		...ui,
+		// Edutren module icon set (green line + gold accent) when one exists.
+		icon: MODULE_ICONS[meta.code] ? `mod:${meta.code}` : ui.icon,
 		// Layar faset tetap memakai modul induk untuk data dan akses fitur.
 		views: ui.views.map((view) => ({
 			...view,

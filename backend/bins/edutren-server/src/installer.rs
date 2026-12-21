@@ -562,19 +562,16 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
         args: &InstallArgs,
         fresh: bool,
     ) -> Vec<(&'static str, String)> {
-        let mut updates = Vec::new();
-        for (key, explicit, default) in [(
-            "activate_url",
-            &args.license_activate_url,
-            &keys.license_activate_url,
-        )] {
-            match explicit {
-                Some(value) => updates.push((key, value.clone())),
-                None if fresh && !default.is_empty() => updates.push((key, default.clone())),
-                None => {}
+        let value = match &args.license_activate_url {
+            Some(value) => Some(value.clone()),
+            None if fresh && !keys.license_activate_url.is_empty() => {
+                Some(keys.license_activate_url.clone())
             }
-        }
-        updates
+            None => None,
+        };
+        value
+            .map(|value| vec![("activate_url", value)])
+            .unwrap_or_default()
     }
 
     /// Value of `KEY=value` in an env file; empty when the line is missing.

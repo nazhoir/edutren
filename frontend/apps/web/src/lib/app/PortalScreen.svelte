@@ -1,5 +1,5 @@
 <script lang="ts">
-// Isi halaman portal: notifikasi, profil, atau tampilan modul nyata sesuai peta `portalRoutes.ts`.
+// Portal page content: notifications, profile, or a real module view per the `portalRoutes.ts` map.
 
 import { session } from "#lib";
 import { goto } from "$app/navigation";
@@ -18,14 +18,14 @@ import {
 } from "./portalRoutes";
 
 interface Props {
-	/** Beranda area portal, dipakai untuk remah navigasi. */
+	/** Portal area home, used for breadcrumbs. */
 	home: string;
 }
 
 const { home }: Props = $props();
 
 const path = $derived(page.url.pathname);
-// Tautan lama berbahasa Indonesia dialihkan ke segmen baku tanpa menambah riwayat peramban.
+// Old Indonesian links are redirected to the standard segments without adding browser history.
 $effect(() => {
 	const canonical = canonicalPortalPath(path);
 	if (canonical)
@@ -33,7 +33,7 @@ $effect(() => {
 });
 const target = $derived(portalTarget(path));
 const moduleTarget = $derived(target?.kind === "module" ? target : null);
-// Layanan portal hanya terbuka bila modul pemiliknya aktif (menu juga disaring).
+// Portal services only open when their owning module is active (menus are filtered too).
 const needed = $derived(requiredModule(target));
 const mod = $derived(
 	moduleTarget ? moduleByCode(moduleTarget.code) : undefined,

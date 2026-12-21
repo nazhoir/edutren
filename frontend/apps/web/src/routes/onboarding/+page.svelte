@@ -1,5 +1,5 @@
 <script lang="ts">
-// Profil ruang kerja & unit lembaga (K-53 P2-3: wizard dipisah ke `/setup/workspace`).
+// Workspace & institution unit profile (K-53 P2-3: the wizard was split out to `/setup/workspace`).
 import WorkspaceSetup from "../../lib/app/WorkspaceSetup.svelte";
 </script>
 

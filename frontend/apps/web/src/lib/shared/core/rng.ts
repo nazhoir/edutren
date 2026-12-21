@@ -1,4 +1,4 @@
-// PRNG deterministik agar data contoh sama di server (SSR) dan peramban.
+// Deterministic PRNG so sample data is the same on the server (SSR) and in the browser.
 
 export class Rng {
 	private state: number;

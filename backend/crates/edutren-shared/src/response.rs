@@ -31,7 +31,7 @@ pub struct KeysetPageMeta {
     pub limit: i64,
     pub next_cursor: Option<Uuid>,
     pub has_more: bool,
-    /// Jumlah seluruh baris untuk filter yang sama (bila dihitung pemanggil).
+    /// Total row count for the same filter (when the caller computes it).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
 }
@@ -81,7 +81,7 @@ impl<T: Serialize> PaginatedResponse<T> {
     }
 }
 
-/// Standar query daftar lintas modul untuk UI berbasis skema (ACT-02).
+/// Standard list query across modules for schema-driven UI (ACT-02).
 #[derive(Debug, Clone, Default, Deserialize, IntoParams)]
 pub struct ListQuery {
     pub q: Option<String>,

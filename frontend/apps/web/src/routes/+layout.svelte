@@ -18,13 +18,13 @@ import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell";
 const { children, data } = $props();
 
 const path = $derived(page.url.pathname);
-// Sebelum hidrasi: cookie sesi ada/tidak (dari server) agar tamu tidak melihat
-// kerangka halaman terproteksi saat navigasi klien.
+// Before hydration: whether a session cookie exists (from the server) so guests do not see
+// the skeleton of protected pages during client navigation.
 const allowed = $derived(
 	shellAllowsView(path, session.hasSession(data?.sessionHint ?? true)),
 );
-// Sidebar admin dipakai bila ruang kerja sudah dipilih; tahap setup tampil penuh.
-// Lihat `shell.ts` untuk alasannya (menu katalog tetap perlu terjangkau).
+// The admin sidebar is used once a workspace is selected; the setup stage shows full-screen.
+// See `shell.ts` for the reasons (the catalog menu must stay reachable).
 const useAdminShell = $derived(
 	usesAdminShell({
 		path,
@@ -33,16 +33,16 @@ const useAdminShell = $derived(
 		enabledModules: session.enabledModules,
 	}),
 );
-// Halaman terautentikasi tanpa sidebar (mis. wizard `/onboarding` selama modul
-// kosong) tetap butuh bantalan konten seperti `<main>` LiveShell; tanpa ini
-// isinya menempel ke tepi jendela.
+// Authenticated pages without a sidebar (e.g. the `/onboarding` wizard while there are
+// no modules) still need content padding like LiveShell's `<main>`; without it
+// their content sticks to the window edge.
 const bareWithPadding = $derived(session.authenticated && !hasOwnShell(path));
 let hydrating = false;
 
-// Modul dapat diaktifkan/dinonaktifkan admin lain kapan saja. Segarkan sesi
-// saat tab kembali aktif (paling sering 1 menit sekali) dan segera bila server
-// menolak dengan `MODULE_NOT_ENABLED` (jeda 5 detik mencegah badai permintaan),
-// supaya menu dan gerbang modul mengikuti keadaan server.
+// Modules can be enabled/disabled by another admin at any time. Refresh the session
+// when the tab becomes active again (at most once a minute) and right away when the server
+// rejects with `MODULE_NOT_ENABLED` (a 5-second pause prevents a request storm),
+// so menus and module gates follow the server state.
 $effect(() => {
 	const onVisible = () => {
 		if (document.visibilityState === "visible") void session.refresh(60_000);
@@ -68,14 +68,14 @@ $effect(() => {
 	const access = routeAccess(current);
 	const active = session.activeContext;
 	if (access === "protected" && !session.authenticated) {
-		// Sertakan query agar alur SSO tidak kehilangan parameternya.
+		// Include the query so the SSO flow does not lose its parameters.
 		void goto(loginHref(current, page.url.search), { replaceState: true });
 		return;
 	}
 	if (!session.authenticated || session.authFlow) return;
 	let target: string | null = null;
 	if (access === "guest" && !bypassGuestRedirect(page.url)) {
-		// Halaman tamu (masuk/aktivasi/setup) tidak relevan bagi yang sudah masuk.
+		// Guest pages (sign in/activation/setup) are not relevant for signed-in users.
 		target = landingAfterAuth({
 			next: page.url.searchParams.get("next"),
 			active,
@@ -85,8 +85,8 @@ $effect(() => {
 		current === "/" ||
 		(access === "protected" && !nextAllowedFor(current, active))
 	) {
-		// Portal (siswa/wali/guru/pendaftar) punya beranda sendiri dan tidak
-		// memakai halaman admin; rute staf juga ditolak server untuk konteks ini.
+		// Portals (student/guardian/teacher/applicant) have their own home and do not
+		// use admin pages; staff routes are also rejected by the server for this context.
 		target = homeFor(active);
 	}
 	if (target && target !== current && target !== current + page.url.search) {

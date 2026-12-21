@@ -10,9 +10,9 @@ import {
 	createFoundationSchema,
 	createInstitutionSchema,
 } from "@edutren/schemas";
-// K-53 P2-3: komponen bersama dua rute terpisah —
-// `/setup/workspace` (wizard buat ruang kerja pertama, `variant="wizard"`) dan
-// `/onboarding` (profil ruang kerja & unit, `variant="profile"`).
+// K-53 P2-3: a component shared by two separate routes —
+// `/setup/workspace` (wizard for creating the first workspace, `variant="wizard"`) and
+// `/onboarding` (workspace & unit profile, `variant="profile"`).
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
@@ -97,8 +97,8 @@ const canManage = $derived(
 		permissions: session.permissions,
 	}),
 );
-// Nilai mentah (`FOUNDATION`, `FOUNDATION_ADMIN`) tidak dibaca pengguna; profil
-// ruang kerja menampilkan istilah dan label peran yang sama dengan sidebar.
+// Raw values (`FOUNDATION`, `FOUNDATION_ADMIN`) are not read by users; the workspace
+// profile shows the same terms and role labels as the sidebar.
 const scopeLabel = $derived(
 	session.activeContext?.scope_type === "FOUNDATION"
 		? "Yayasan"
@@ -150,7 +150,7 @@ function diniyahLabel(dt?: string | null): string {
 	return "";
 }
 
-// K-53 P2-3: rute yang salah konteks dialihkan ke pasangannya.
+// K-53 P2-3: a route in the wrong context is redirected to its counterpart.
 async function redirectIfWrongVariant() {
 	if (variant === "wizard" && hasWorkspace) {
 		await goto("/onboarding", { replaceState: true });
@@ -173,13 +173,13 @@ async function load() {
 			units = [];
 		}
 	} catch {
-		// Tetap tampilkan dari konteks sesi bila endpoint daftar unit tidak dapat diakses.
+		// Still show from the session context when the unit list endpoint cannot be reached.
 	}
 	try {
 		types = await session.client.listInstitutionTypes();
 		typeLoadFailed = false;
 	} catch {
-		// Kategori tetap dapat dipilih; hanya bentuk lembaga yang belum diketahui.
+		// The category can still be picked; only the institution form is not known yet.
 		types = [];
 		typeLoadFailed = true;
 	} finally {
@@ -232,8 +232,8 @@ async function handleSubmit(event: SubmitEvent) {
 		errorMessage = "PDF dan SPM wajib berada di bawah pondok pesantren induk.";
 		return;
 	}
-	// Token lisensi diperiksa bentuknya lebih dulu agar tidak mengirim sampah
-	// ke server; mode lama (tanpa kunci publik) cukup minimal 8 karakter.
+	// The license token's shape is checked first so we do not send garbage
+	// to the server; legacy mode (no public key) only needs at least 8 characters.
 	if (mode === "FOUNDATION" || !underFoundation) {
 		const problem = licenseTokenProblem(
 			edutrenToken,

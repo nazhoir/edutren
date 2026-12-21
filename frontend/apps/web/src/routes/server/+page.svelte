@@ -11,7 +11,7 @@ import { controlMonoClass } from "../../lib/shared/ui/form/control";
 import Icon from "../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
-// base_url dibiarkan string agar bisa langsung di-bind ke input.
+// base_url is left as a string so it can be bound straight to the input.
 type PlacementRow = { service: string; name: string; base_url: string };
 
 let placements = $state<PlacementRow[]>([]);
@@ -35,8 +35,8 @@ async function load() {
 	errorMessage = null;
 	readinessError = null;
 	readinessForbidden = false;
-	// Kesiapan server dimuat terpisah: kegagalannya tidak menghalangi
-	// pengaturan penempatan modul.
+	// Server readiness is loaded separately: its failure does not block
+	// the module placement settings.
 	const [settingsRes, readinessRes] = await Promise.allSettled([
 		session.client.getModulePlacements(),
 		session.client.systemReadiness(),

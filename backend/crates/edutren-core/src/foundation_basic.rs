@@ -1,18 +1,18 @@
-//! K-61: data dasar akademik ditetapkan Yayasan.
+//! K-61: basic academic data is set by the Foundation.
 //!
-//! Lembaga yang bernaung di bawah Yayasan hanya membaca tahun ajaran, semester,
-//! mata pelajaran, tingkat, peminatan, kurikulum, dan kalender akademik yang
-//! dibuat Yayasan. Lembaga mandiri tetap menulis data dasarnya sendiri.
+//! Institutions under a Foundation only read the academic years, semesters,
+//! subjects, grade levels, specializations, curricula, and academic calendar
+//! created by the Foundation. Standalone institutions still write their own basic data.
 //!
-//! Aturan ini dipasang di dua pintu: endpoint tulis `mod-academic` dan jalur
-//! generik `/rows` (tambahan penting, karena sebagian tabel data dasar memang
-//! bisa ditulis lewat jalur itu).
+//! This rule is applied at two doors: the `mod-academic` write endpoints and the generic
+//! `/rows` path (an important addition, because some basic data tables can indeed
+//! be written through that path).
 
 use edutren_shared::AppError;
 
 use crate::middleware::AuthContext;
 
-/// Tabel data dasar akademik yang menjadi wewenang Yayasan (`modul`, `tabel`).
+/// Basic academic data tables under the Foundation's authority (`module`, `table`).
 pub const FOUNDATION_BASIC_TABLES: &[(&str, &str)] = &[
     ("academic", "edu_academic_years"),
     ("academic", "edu_academic_periods"),
@@ -29,9 +29,9 @@ pub fn is_foundation_basic_table(module: &str, table: &str) -> bool {
         .any(|(code, name)| *code == module && *name == table)
 }
 
-/// Tolak penulisan data dasar akademik dari lembaga yang terhubung Yayasan.
+/// Reject writes to basic academic data from institutions linked to a Foundation.
 ///
-/// Yayasan, lembaga mandiri, dan tabel non-data-dasar tidak terpengaruh.
+/// Foundations, standalone institutions, and non-basic-data tables are not affected.
 pub fn ensure_foundation_basic_writable(
     auth: &AuthContext,
     module: &str,
@@ -82,7 +82,7 @@ mod tests {
             panic!("kode galat harus Forbidden");
         };
         assert_eq!(code, "ACADEMIC_BASIC_DATA_MANAGED_BY_FOUNDATION");
-        // Layar operasional (ruang) tetap boleh ditulis lembaga turunan yayasan.
+        // Operational screens (rooms) may still be written by the foundation's institutions.
         assert!(ensure_foundation_basic_writable(&auth, "academic", "edu_rooms").is_ok());
     }
 

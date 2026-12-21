@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Tanpa autentikasi: daftar jurnal dan naskah `PUBLISHED` per Host (Fase 4).
+/// No authentication: `PUBLISHED` journals and manuscripts per Host (Phase 4).
 pub fn public_router() -> Router<AppState> {
     Router::new().route("/journals", get(public_journals))
 }
@@ -54,8 +54,8 @@ pub struct PublicJournalDto {
     pub articles: Vec<PublicArticle>,
 }
 
-/// Jurnal ruang kerja Host beserta naskah terbit. Email penulis dan naskah yang
-/// belum terbit tidak pernah disajikan; 404 bila modul `journal` tidak aktif.
+/// Journals of the Host's workspace with published manuscripts. Author emails and
+/// unpublished manuscripts are never served; 404 when the `journal` module is not active.
 pub async fn public_journals(
     State(state): State<AppState>,
     Query(query): Query<PublicHostQuery>,
@@ -81,7 +81,7 @@ pub async fn public_journals(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    // Artikel hanya untuk jurnal pada halaman ini (halaman dibatasi `limit`).
+    // Articles only for the journals on this page (the page is limited by `limit`).
     let page_ids: Vec<Uuid> = journals
         .iter()
         .take(limit as usize)

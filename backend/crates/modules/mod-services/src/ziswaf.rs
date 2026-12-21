@@ -1,5 +1,5 @@
-//! ZISWAF & Donasi: program penghimpunan, penerimaan, penyaluran, dan saldo
-//! dana per program.
+//! ZISWAF & Donations: fundraising programs, receipts, distributions, and fund
+//! balance per program.
 
 use axum::{
     Json,
@@ -238,7 +238,7 @@ pub async fn list_ziswaf_distributions(
     ))
 }
 
-/// Penyaluran tidak boleh melebihi saldo program (diterima − disalurkan).
+/// A distribution may not exceed the program balance (received − distributed).
 pub async fn create_ziswaf_distribution(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -297,7 +297,7 @@ pub async fn create_ziswaf_distribution(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Laporan per program: total diterima, disalurkan, saldo, dan capaian target.
+/// Report per program: total received, distributed, balance, and target attainment.
 pub async fn ziswaf_report(
     State(state): State<AppState>,
     auth: AuthContext,

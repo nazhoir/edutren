@@ -11,7 +11,7 @@ Aturan semantik yang diperiksa:
 
 Pemakaian:
     python tools/analysis/gen_event_catalog.py           # tulis katalog
-    python tools/analysis/gen_event_catalog.py --check   # gagal bila basi
+    python tools/analysis/gen_event_catalog.py --check   # fails when stale
 """
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
-// Uji slot ekstensi lintas modul: entri slot hanya tampil bila modul pemiliknya
-// terpasang dan pengguna berizin, dan slot kosong tidak pernah tampil.
+// Tests cross-module extension slots: slot entries only show when their owning module
+// is installed and the user is permitted, and empty slots never show.
 import { describe, expect, test } from "bun:test";
 import { MODULES } from "../shared/modules/index";
 import { SCHEMA } from "../shared/schema/schema";

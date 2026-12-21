@@ -1,5 +1,5 @@
-// Repository institusi (FR-PT-02): metadata Dublin Core, embargo per bab,
-// auto-ingest tugas akhir, dan endpoint OAI-PMH publik.
+// Institutional repository (FR-PT-02): Dublin Core metadata, per-chapter embargo,
+// final project auto-ingest, and a public OAI-PMH endpoint.
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -51,8 +51,8 @@ pub struct PublicItem {
     pub created_at: DateTime<Utc>,
 }
 
-/// Katalog repositori untuk halaman publik `/repository` (Fase 4): hanya item
-/// `PUBLISHED` milik ruang kerja Host yang mengaktifkan modul `repository`.
+/// Repository catalog for the public `/repository` page (Phase 4): only
+/// `PUBLISHED` items of the Host's workspace that has the `repository` module enabled.
 pub async fn public_items(
     State(state): State<AppState>,
     Query(query): Query<PublicItemsQuery>,
@@ -604,7 +604,7 @@ pub struct OaiQuery {
     pub resumption_token: Option<String>,
 }
 
-/// Ukuran halaman ListRecords (OAI-PMH memakai resumptionToken untuk halaman berikutnya).
+/// ListRecords page size (OAI-PMH uses a resumptionToken for the next page).
 const OAI_PAGE_SIZE: i64 = 100;
 
 fn xml_escape(value: &str) -> String {

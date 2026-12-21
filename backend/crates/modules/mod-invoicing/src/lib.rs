@@ -44,7 +44,7 @@ pub struct VoidRequest {
 pub struct CreditNoteRequest {
     pub amount_minor: i64,
     pub reason: String,
-    /// Dompet tujuan pengembalian dana; bila kosong dana tidak kembali otomatis.
+    /// Refund target wallet; when empty, the money is not returned automatically.
     pub refund_wallet_id: Option<Uuid>,
 }
 
@@ -90,7 +90,7 @@ async fn create_gateway_charge(
     req: Json<gateway::ChargeRequest>,
 ) -> Result<Json<ApiResponse<gateway::ChargeRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    // The scope is taken from the token (not the body) before the tenant transaction opens (F1.02).
     auth.active_module_scope()?;
     gateway::create_gateway_charge(state, auth, id, req).await
 }
@@ -101,7 +101,7 @@ async fn create_parent_invoice(
     req: Json<parent::ParentInvoiceRequest>,
 ) -> Result<Json<ApiResponse<parent::ParentInvoiceDto>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    // The scope is taken from the token (not the body) before the tenant transaction opens (F1.02).
     auth.active_module_scope()?;
     parent::create_parent_invoice(state, auth, req).await
 }
@@ -114,7 +114,7 @@ async fn pay_parent_invoice(
     req: Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    // Scope diambil dari token (bukan body) sebelum transaksi tenant dibuka (F1.02).
+    // The scope is taken from the token (not the body) before the tenant transaction opens (F1.02).
     auth.active_module_scope()?;
     parent::pay_parent_invoice(state, auth, id, headers, req).await
 }
@@ -122,7 +122,7 @@ async fn pay_parent_invoice(
 #[derive(Debug, Serialize)]
 pub struct PaymentChannelsDto {
     pub channels: Vec<&'static str>,
-    /// Kanal yang butuh penyedia `payments.gateway`; kosong di UI, bukan galat.
+    /// Channels that need a `payments.gateway` provider; empty in the UI, not an error.
     pub unavailable: Vec<&'static str>,
 }
 
@@ -152,13 +152,13 @@ pub async fn payment_channels_handler(
     Ok(Json(ApiResponse::new(payment_channels(has_gateway))))
 }
 
-/// Rute portal wali: hanya tagihan anak dari wali pemanggil.
+/// Guardian portal route: only bills of the calling guardian's children.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_list))
 }
 
-/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
-/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
+/// Keyset pagination `?cursor=<id>&limit=` (UUIDv7 id, newest first),
+/// without OFFSET. Default 200 so old views stay intact; maximum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -190,8 +190,8 @@ pub async fn list(
     )))
 }
 
-/// Tagihan milik anak dari wali pada token. Wali tidak pernah melihat
-/// tagihan siswa lain karena identitas anak diambil dari `core_guardianships`.
+/// Bills of the token guardian's children. A guardian never sees
+/// other students' bills because the children's identities are taken from `core_guardianships`.
 pub async fn portal_list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -259,7 +259,7 @@ pub async fn ledger(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Ekspor daftar tagihan sebagai CSV (nominal rupiah utuh, bukan pecahan).
+/// Export the bill list as CSV (whole rupiah amounts, not fractions).
 pub async fn export_invoices(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -312,7 +312,7 @@ pub async fn create(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Person identity through the kernel port, not by reading `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?
@@ -430,9 +430,9 @@ pub async fn record_payment(
     Ok(row)
 }
 
-/// Mengunci baris tagihan, memeriksa ulang sisa, lalu menambah
-/// `paid_minor` secara relatif. `idempotency_key` yang sama mengembalikan hasil
-/// awal tanpa menagih dua kali.
+/// Locks the bill row, rechecks the remaining amount, then increases
+/// `paid_minor` relatively. The same `idempotency_key` returns the original
+/// result without charging twice.
 pub async fn record_payment_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
@@ -605,7 +605,7 @@ pub async fn record_payment_in_tx(
     })
 }
 
-/// Pembatalan tagihan belum dibayar. Berlaku setelah approval.
+/// Cancels an unpaid bill. Takes effect after approval.
 pub async fn void_invoice(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -642,7 +642,7 @@ pub async fn void_invoice(
     }))))
 }
 
-/// Credit note untuk tagihan yang sudah dibayar. Berlaku setelah approval.
+/// Credit note for a bill that has been paid. Takes effect after approval.
 pub async fn credit_note(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -768,8 +768,8 @@ struct AdjustmentRow {
     status: String,
 }
 
-/// Menerapkan keputusan approval ke penyesuaian tagihan. Idempoten —
-/// hanya baris `PENDING` yang berubah. Mengembalikan `true` bila ada efek.
+/// Applies an approval decision to a bill adjustment. Idempotent —
+/// only `PENDING` rows change. Returns `true` when there was an effect.
 pub async fn apply_adjustment_decision(
     state: &AppState,
     auth: &AuthContext,
@@ -900,7 +900,7 @@ pub async fn apply_adjustment_decision(
                 )
                 .await?;
             }
-            // Credit note membalik pendapatan ke kas atau dompet.
+            // A credit note reverses revenue to cash or the wallet.
             edutren_shared::journal::post_journal_in_tx(
                 &mut tx,
                 scope_type.as_str(),

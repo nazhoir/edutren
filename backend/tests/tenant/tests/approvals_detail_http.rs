@@ -1,6 +1,6 @@
-//! Detail permintaan persetujuan lewat HTTP (`GET /api/v1/approvals/{id}`):
-//! kolom rinci, peran penyetuju langkah aktif, dan `404` untuk id asing.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! Approval request detail over HTTP (`GET /api/v1/approvals/{id}`):
+//! detail columns, approver roles of the active step, and `404` for foreign ids.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;

@@ -4,7 +4,7 @@ declare global {
   namespace App {
     // interface Error {}
     interface Locals {
-      /** Ada cookie sesi (access/refresh); belum tentu sah. Diisi `hooks.server.ts`. */
+      /** There is a session cookie (access/refresh); not necessarily valid. Set by `hooks.server.ts`. */
       sessionHint: boolean;
     }
     interface PageData {

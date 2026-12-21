@@ -1,6 +1,6 @@
 <script lang="ts">
-// Kartu Berkas Pribadi per orang (NIK): Foto, KTP, Kartu Keluarga, Akta Kelahiran, Ijazah.
-// Terhubung langsung ke `/api/v1/persons/{personId}/documents`.
+// Personal Files card per person (NIK): Photo, KTP, Family Card, Birth Certificate, Diploma.
+// Connected directly to `/api/v1/persons/{personId}/documents`.
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { dateId } from "../shared/core/format";
@@ -134,8 +134,8 @@ async function handleFileSelect(kind: string, event: Event) {
 	try {
 		const dataUrl = await readDataUrl(file);
 		const mimeType = file.type || "application/octet-stream";
-		// F1.06: dokumen identitas disimpan sebagai berkas privat; hanya foto
-		// profil yang tetap tersimpan sebagai data URL.
+		// F1.06: identity documents are stored as private files; only profile
+		// photos are still stored as data URLs.
 		let fileKey = dataUrl;
 		if (kind !== "PHOTO") {
 			const stored = await session.client.uploadPrivateFile({

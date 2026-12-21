@@ -1,15 +1,15 @@
-//! F2.03: arsip lembaga bertanda tangan dari instalasi Yayasan (K-67).
+//! F2.03: signed institution archive from a Foundation installation (K-67).
 //!
-//! Satu berkas NDJSON per lembaga: baris pertama manifest (format, lembaga, waktu,
-//! jumlah dan SHA-256 tiap bagian), lalu satu baris per bagian, dan baris terakhir
-//! tanda tangan Ed25519 atas seluruh baris sebelumnya. Bagian berisi:
-//! - `module:<kode>`: data modul ber-scope lembaga (lewat `archive::export`);
-//! - `core:<tabel>`: identitas lembaga, pengaturan, penomoran, orang yang ditautkan,
-//!   dokumen, metadata berkas (daftar tetap di `CORE_SECTIONS`);
-//! - `private_file_blobs`: isi berkas unggahan privat yang dirujuk lembaga.
+//! One NDJSON file per institution: the first line is the manifest (format, institution, time,
+//! count and SHA-256 of each section), then one line per section, and the last line is the
+//! Ed25519 signature over all previous lines. Sections hold:
+//! - `module:<code>`: institution-scoped module data (through `archive::export`);
+//! - `core:<table>`: institution identity, settings, numbering, linked people,
+//!   documents, file metadata (fixed list in `CORE_SECTIONS`);
+//! - `private_file_blobs`: content of private uploads referenced by the institution.
 //!
-//! Tanpa data lembaga lain dan tanpa rahasia: kolom token lisensi dibuang dan
-//! pengaturan dengan kunci rahasia dilewati.
+//! No other institutions' data and no secrets: license token columns are dropped and
+//! settings with secret keys are skipped.
 
 use base64::Engine;
 use chrono::Utc;
@@ -29,7 +29,7 @@ use crate::tenant::{self, TenantContext};
 
 pub const FORMAT: &str = "edutren-org-archive/1";
 
-/// Tabel inti yang ikut diarsipkan, dengan predikat `x` dan parameter `$1` = lembaga.
+/// Core tables included in the archive, with predicate `x` and parameter `$1` = institution.
 pub(crate) const CORE_SECTIONS: &[(&str, &str)] = &[
     ("core_institutions", "x.id = $1"),
     (
@@ -46,7 +46,7 @@ pub(crate) const CORE_SECTIONS: &[(&str, &str)] = &[
         "x.scope_type = 'INSTITUTION' AND x.scope_id = $1",
     ),
     ("core_sequences", "x.scope_id = $1"),
-    // Kunci pengaturan yang mengandung rahasia tidak pernah keluar dari instalasi.
+    // Setting keys that hold secrets never leave the installation.
     (
         "core_settings",
         "x.scope_type = 'INSTITUTION' AND x.scope_id = $1 \
@@ -82,7 +82,7 @@ pub(crate) const CORE_SECTIONS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Kolom yang tidak pernah ikut diarsipkan, per tabel.
+/// Columns that are never archived, per table.
 fn redacted_columns(table: &str) -> &'static [&'static str] {
     match table {
         "core_institutions" => &["edutren_license_token"],
@@ -128,15 +128,15 @@ fn rows_digest(rows: &[Value]) -> Result<String, AppError> {
     Ok(sha256_hex(body.as_bytes()))
 }
 
-/// Ambil satu tabel inti untuk lembaga, dengan kolom rahasia dibuang.
+/// Take one core table for the institution, with secret columns dropped.
 async fn core_rows(
     state: &AppState,
     table: &str,
     predicate: &str,
     institution: Uuid,
 ) -> Result<Vec<Value>, AppError> {
-    // Transaksi sistem dengan predikat eksplisit per lembaga: orang yang punya peran di
-    // lembaga ini ikut walau pemiliknya yayasan (RLS `core_persons` hanya melihat pemilik).
+    // System transaction with an explicit per-institution predicate: people who have a role in
+    // this institution are included even when the foundation owns them (`core_persons` RLS only sees the owner).
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
     let rows: Vec<Value> = sqlx::query_scalar(&format!(
         "SELECT to_jsonb(x) FROM {table} x WHERE {predicate} ORDER BY to_jsonb(x)::text"
@@ -159,7 +159,7 @@ async fn core_rows(
         .collect())
 }
 
-/// Isi berkas privat: baca dari penyimpanan dan cocokkan SHA-256 metadatanya.
+/// Private file content: read from storage and match the SHA-256 in its metadata.
 fn blob_rows(state: &AppState, files: &[Value]) -> Result<Vec<Value>, AppError> {
     let mut blobs = Vec::with_capacity(files.len());
     for file in files {
@@ -190,8 +190,8 @@ fn blob_rows(state: &AppState, files: &[Value]) -> Result<Vec<Value>, AppError> 
     Ok(blobs)
 }
 
-/// Kumpulkan seluruh bagian arsip untuk satu lembaga. Dipanggil dalam konteks
-/// tenant lembaga itu, sehingga RLS modul ikut membatasi baris.
+/// Collect all archive sections for one institution. Called in that institution's tenant
+/// context, so module RLS also limits the rows.
 pub async fn collect_sections(
     state: &AppState,
     institution: Uuid,
@@ -239,7 +239,7 @@ pub async fn collect_sections(
     Ok(sections)
 }
 
-/// Bentuk teks arsip dari bagian-bagian, lalu tanda tangan atas seluruh isinya.
+/// Build the archive text from its sections, then sign its whole content.
 pub fn build_archive(
     institution: Uuid,
     sections: &[Section],
@@ -291,8 +291,8 @@ pub fn build_archive(
     })
 }
 
-/// Verifikasi arsip: tanda tangan, format, dan SHA-256 tiap bagian. Mengembalikan
-/// bagian-bagian bila lulus.
+/// Verify an archive: signature, format, and SHA-256 of each section. Returns
+/// the sections when it passes.
 pub fn verify_archive(
     ndjson: &str,
     public_key: &[u8],
@@ -354,7 +354,7 @@ pub fn verify_archive(
     Ok((manifest, sections))
 }
 
-/// Ekspor lengkap satu lembaga, ditandatangani dengan `signer`.
+/// Full export of one institution, signed with `signer`.
 pub async fn export_institution(
     state: &AppState,
     institution: Uuid,
@@ -371,7 +371,7 @@ pub async fn export_institution(
     build_archive(institution, &sections, signer)
 }
 
-/// Kunci penandatangan dari konfigurasi. Tanpa kunci, ekspor ditolak.
+/// Signing key from configuration. Without a key, export is rejected.
 pub fn signer_from_config(state: &AppState) -> Result<Ed25519KeyPair, AppError> {
     let hex_key = state.config.archive_signing_key.as_deref().ok_or_else(|| {
         AppError::conflict(
@@ -386,7 +386,7 @@ pub fn signer_from_config(state: &AppState) -> Result<Ed25519KeyPair, AppError> 
         .map_err(|_| AppError::Internal("kunci penandatangan arsip tidak valid".into()))
 }
 
-/// Pencatatan ekspor di audit: hanya ringkasan (checksum, jumlah bagian), tanpa isi.
+/// Export audit record: summary only (checksum, section count), without content.
 pub async fn record_export(
     state: &AppState,
     actor: Option<Uuid>,
@@ -418,7 +418,7 @@ pub async fn record_export(
     Ok(())
 }
 
-/// Lembaga milik yayasan ini, bukan milik yayasan lain (tanpa membocorkan keberadaannya).
+/// The institution belongs to this foundation, not another one (without leaking whether it exists).
 pub async fn institution_of_foundation(
     state: &AppState,
     institution: Uuid,
@@ -440,13 +440,13 @@ pub async fn institution_of_foundation(
     Ok(())
 }
 
-/// Rute `/api/v1/org-archive/...`. Hanya admin yayasan pada konteks yayasannya.
+/// `/api/v1/org-archive/...` routes. Only foundation admins in their foundation context.
 pub fn router() -> axum::Router<AppState> {
     use axum::routing::post;
     axum::Router::new()
         .route("/institutions/{id}/export", post(export_handler))
         .route("/import", post(import_handler))
-        // F2.11: lembaga mandiri bergabung ke yayasan (lihat `org_join`).
+        // F2.11: a standalone institution joins a foundation (see `org_join`).
         .route("/join/preview", post(crate::org_join::join_preview_handler))
         .route("/join", post(crate::org_join::join_handler))
 }
@@ -456,8 +456,8 @@ pub struct ImportBody {
     pub ndjson: String,
 }
 
-/// Impor arsip lembaga ke instalasi ini. Hanya superadmin instalasi, dan hanya bila
-/// instalasi belum berupa yayasan.
+/// Import an institution archive into this installation. Only the installation superadmin, and only when
+/// the installation is not a foundation yet.
 async fn import_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     auth: crate::middleware::AuthContext,
@@ -580,8 +580,8 @@ mod tests {
     }
 }
 
-/// Menulis berkas privat dari arsip setelah basis data di-commit. Kunci penyimpanan
-/// sama dengan arsip; isi diverifikasi SHA-256 sebelum ditulis.
+/// Writes private files from the archive after the database is committed. The storage key
+/// is the same as in the archive; content is verified with SHA-256 before writing.
 pub(crate) fn write_private_blobs(
     state: &AppState,
     sections: &[Section],
@@ -618,16 +618,16 @@ pub(crate) fn write_private_blobs(
     Ok(written)
 }
 
-/// Kolom yang menunjuk yayasan asal. Instalasi mandiri tidak punya yayasan itu,
-/// jadi kolom ini dikosongkan saat impor (lembaga menjadi `STANDALONE`).
+/// Columns that point to the original foundation. A standalone installation does not have that foundation,
+/// so these columns are cleared on import (the institution becomes `STANDALONE`).
 const FOUNDATION_REF_COLUMNS: &[&str] = &[
     "foundation_id",
     "owner_foundation_id",
     "parent_institution_id",
 ];
 
-/// Kolom yang menunjuk akun pengguna asal. Akun tidak ikut diarsipkan (lihat sisa
-/// F2.03), jadi kolomnya dikosongkan agar tidak melanggar kunci asing.
+/// Columns that point to the original user account. Accounts are not archived (see the rest of
+/// F2.03), so these columns are cleared to avoid violating foreign keys.
 const USER_REF_COLUMNS: &[&str] = &[
     "installed_by_user_id",
     "created_by",
@@ -639,7 +639,7 @@ const USER_REF_COLUMNS: &[&str] = &[
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct ImportReport {
     pub institution_id: Uuid,
-    /// (bagian, baris yang benar-benar disisipkan)
+    /// (section, rows actually inserted)
     pub sections: Vec<(String, u64)>,
     pub private_files_written: usize,
 }
@@ -660,9 +660,9 @@ fn detach_refs(rows: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// Impor arsip lembaga ke instalasi mandiri. Verifikasi dulu, lalu seluruh tabel
-/// inti dan modul ditulis dalam satu transaksi; berkas privat ditulis setelah commit.
-/// `ON CONFLICT DO NOTHING`, sehingga impor ulang tidak menggandakan data.
+/// Import an institution archive into a standalone installation. Verified first, then all core
+/// and module tables are written in one transaction; private files are written after commit.
+/// `ON CONFLICT DO NOTHING`, so re-importing does not duplicate data.
 pub async fn import_archive(
     state: &AppState,
     ndjson: &str,
@@ -693,7 +693,7 @@ pub async fn import_archive(
     for section in ordered {
         let mut inserted: u64 = 0;
         if let Some(table) = section.name.strip_prefix("core:") {
-            // Nama tabel dari arsip hanya dipercaya bila ada di daftar tetap.
+            // Table names from the archive are only trusted when they are on the fixed list.
             if !CORE_SECTIONS.iter().any(|(known, _)| *known == table) {
                 return Err(AppError::bad_request(
                     "ARCHIVE_FORMAT_INVALID",

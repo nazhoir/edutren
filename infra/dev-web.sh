@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Web SvelteKit (adapter-node) rootless untuk demo/tunnel di host tanpa Bun/Node.
+# Rootless SvelteKit web (adapter-node) for demos/tunnels on a host without Bun/Node.
 #
-#   infra/dev-web.sh build     # salin sumber ke ext4, bun install + build di container
-#   infra/dev-web.sh check     # salin sumber, lalu bun run check-types + bun run test
-#   infra/dev-web.sh audit     # salin sumber, lalu bun audit (gagal bila ada advisori tinggi/kritis)
-#   infra/dev-web.sh up        # jalankan build/ dengan node:22-alpine (host network)
-#   infra/dev-web.sh down      # hentikan container
-#   infra/dev-web.sh status    # status + cek HTTP
+#   infra/dev-web.sh build     # copy the source to ext4, bun install + build in a container
+#   infra/dev-web.sh check     # copy the source, then bun run check-types + bun run test
+#   infra/dev-web.sh audit     # copy the source, then bun audit (fails on high/critical advisories)
+#   infra/dev-web.sh up        # run build/ with node:22-alpine (host network)
+#   infra/dev-web.sh down      # stop the container
+#   infra/dev-web.sh status    # status + HTTP check
 #
-# Sumber dibangun di $EDUTREN_WEB_DIR (default ~/.local/share/edutren/web) karena
-# `node_modules` di mount NTFS lambat dan symlink workspace bermasalah. Repo tidak
-# diisi artefak build.
+# The source is built in $EDUTREN_WEB_DIR (default ~/.local/share/edutren/web) because
+# `node_modules` on an NTFS mount is slow and workspace symlinks are problematic. The repo is not
+# filled with build artifacts.
 #
-# Env yang dipakai saat `up`:
+# Env used by `up`:
 #   EDUTREN_WEB_PORT   default 3096
-#   EDUTREN_WEB_ORIGIN default http://127.0.0.1:3096 (isi https://<host> di balik tunnel)
-#   EDUTREN_API_PORT   default 8080; web memproksi /api/* ke 127.0.0.1:$EDUTREN_API_PORT
+#   EDUTREN_WEB_ORIGIN default http://127.0.0.1:3096 (set https://<host> behind a tunnel)
+#   EDUTREN_API_PORT   default 8080; the web proxies /api/* to 127.0.0.1:$EDUTREN_API_PORT
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 src="$repo/frontend"
-# `ORIGIN` ikut ditanam ke unit saat `up`, jadi salah nilai membuat login gagal
-# dengan `CSRF_ORIGIN_MISMATCH` di balik tunnel. Nilai publik disimpan di sini
-# supaya `up` tanpa variabel tidak diam-diam kembali ke 127.0.0.1.
+# `ORIGIN` is baked into the unit on `up`, so a wrong value makes login fail
+# with `CSRF_ORIGIN_MISMATCH` behind a tunnel. The public value is stored here
+# so `up` without variables does not silently fall back to 127.0.0.1.
 web_env="${EDUTREN_WEB_ENV:-$HOME/.config/edutren/web.env}"
 if [ -f "$web_env" ]; then
     set -a
@@ -47,8 +47,8 @@ sync_source() {
     command -v podman >/dev/null || { echo "podman tidak ada" >&2; exit 1; }
     command -v rsync >/dev/null || { echo "rsync tidak ada" >&2; exit 1; }
     mkdir -p "$dir"
-    # Salinan dicerminkan (--delete) agar berkas yang sudah dihapus di repo tidak ikut
-    # ter-build; node_modules dan artefak build dibiarkan supaya install berikutnya murah.
+    # The copy is mirrored (--delete) so files already deleted in the repo are not
+    # built; node_modules and build artifacts are kept so the next install is cheap.
     rsync -a --delete \
         --exclude=node_modules --exclude=.svelte-kit --exclude=build --exclude=.turbo \
         "$src/" "$dir/"
@@ -69,9 +69,9 @@ build() {
 check() {
     sync_source
     podman_bun bun run check-types
-    # Sebagian uji web membaca berkas repo di luar frontend/ (ROLE_GRANTS Rust,
-    # manifest modul, generator) lewat path relatif `../backend` dan `../tools`;
-    # keduanya dipasang hanya-baca di lokasi yang sama relatif terhadap salinan.
+    # Some web tests read repo files outside frontend/ (Rust ROLE_GRANTS,
+    # module manifests, generators) through the relative paths `../backend` and `../tools`;
+    # both are mounted read-only at the same location relative to the copy.
     local parent
     parent="$(dirname "$dir")"
     podman run --rm --userns=keep-id -u "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -85,9 +85,9 @@ audit() {
     podman_bun bun audit --audit-level=high
 }
 
-# `--replace`: bila container lama tertinggal (mis. `--rm` gagal dibersihkan
-# karena podman dihentikan systemd di tengah jalan), nama tidak lagi bentrok dan
-# unit tidak terjebak restart-loop "name is already in use".
+# `--replace`: when an old container is left behind (e.g. `--rm` failed to clean up
+# because podman was stopped by systemd midway), the name no longer clashes and
+# the unit does not get stuck in a "name is already in use" restart loop.
 run_args=(
     run --rm --replace --name "$name" --network=host
     -e PORT="$port" -e HOST=127.0.0.1
@@ -98,9 +98,9 @@ run_args=(
     "$node_image" node build/index.js
 )
 
-# Container ad-hoc pernah berhenti sendiri (`Exited (0)`) sehingga tunnel
-# memberi 502. Unit systemd pengguna dengan `Restart=always` membuatnya hidup
-# kembali tanpa root.
+# Ad-hoc containers once stopped on their own (`Exited (0)`), so the tunnel
+# gave a 502. A user systemd unit with `Restart=always` brings it back
+# up without root.
 up() {
     [ -f "$dir/apps/web/build/index.js" ] || { echo "belum dibangun: jalankan '$0 build'" >&2; exit 1; }
     podman rm -f "$name" >/dev/null 2>&1 || true

@@ -1,5 +1,5 @@
-//! Bantuan bersama modul-modul kecil di crate ini: transaksi tenant, halaman
-//! keyset berbentuk JSON, dan validasi isian.
+//! Shared helpers for the small modules in this crate: tenant transactions, JSON
+//! keyset pages, and input validation.
 
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
@@ -33,7 +33,7 @@ pub struct StatusRequest {
     pub status: String,
 }
 
-/// Tabel yang dibaca [`page`]: nama berskema + kolom pencarian/status/induk.
+/// Tables read by [`page`]: schema-qualified name + search/status/parent columns.
 pub struct Listing {
     pub table: &'static str,
     pub search: Option<&'static str>,
@@ -59,7 +59,7 @@ fn id_of(row: &Value) -> Uuid {
         .unwrap_or_default()
 }
 
-/// Satu halaman baris ruang kerja aktif, terbaru dulu.
+/// One page of rows of the active workspace, newest first.
 pub async fn page(
     state: &AppState,
     auth: &AuthContext,
@@ -116,7 +116,7 @@ pub async fn page(
     Ok(PaginatedResponse::from_keyset(rows, limit, id_of))
 }
 
-/// Satu baris ruang kerja aktif sebagai JSON.
+/// One row of the active workspace as JSON.
 pub async fn one(
     tx: &mut Transaction<'_, Postgres>,
     table: &'static str,
@@ -136,7 +136,7 @@ pub async fn one(
         .ok_or_else(|| AppError::not_found("ROW_NOT_FOUND", "Data tidak ditemukan."))
 }
 
-/// Ganti status satu baris bila status baru ada di daftar yang diizinkan.
+/// Change the status of one row when the new status is in the allowed list.
 pub async fn set_status(
     tx: &mut Transaction<'_, Postgres>,
     table: &'static str,
@@ -172,7 +172,7 @@ pub async fn set_status(
     one(tx, table, id, scope_type, scope_id).await
 }
 
-/// Teks wajib: dipangkas, tidak boleh kosong.
+/// Required text: trimmed, must not be empty.
 pub fn required<'a>(
     value: &'a str,
     code: &'static str,

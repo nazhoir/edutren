@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Menandatangani paket modul (.pmod) dan index.json dengan kunci Ed25519 penandatanganan rilis.
+# Signs module packages (.pmod) and index.json with the release signing Ed25519 key.
 #
-# Skrip ini TIDAK membuat, menyimpan, atau mencetak kunci privat. Kunci dibuat dan disimpan
-# offline oleh pemegang kunci.
+# This script does NOT create, store, or print private keys. Keys are created and stored
+# offline by the key holder.
 #
-# Format yang harus cocok dengan verifikasi server (backend/crates/edutren-core):
-#   - paket .pmod : Ed25519 atas digest SHA-256 mentah (32 byte) isi berkas paket
-#   - index.json  : Ed25519 atas seluruh isi berkas index.json
-#   - tanda tangan ditulis sebagai hex 128 karakter ke berkas <berkas>.sig
+# Formats that must match the server verification (backend/crates/edutren-core):
+#   - .pmod package : Ed25519 over the raw SHA-256 digest (32 bytes) of the package file content
+#   - index.json    : Ed25519 over the whole content of the index.json file
+#   - the signature is written as 128-character hex to the file <file>.sig
 #
-# Pemakaian:
-#   sign_release.sh package --key KUNCI.pem --key-id ID  PAKET.pmod
-#   sign_release.sh index   --key KUNCI.pem --key-id ID  index.json
-#   sign_release.sh pubkey  --key KUNCI.pem --key-id ID  (cetak entri EDUTREN_MODULE_ARTIFACT_KEYS)
+# Usage:
+#   sign_release.sh package --key KEY.pem --key-id ID  PACKAGE.pmod
+#   sign_release.sh index   --key KEY.pem --key-id ID  index.json
+#   sign_release.sh pubkey  --key KEY.pem --key-id ID  (print the EDUTREN_MODULE_ARTIFACT_KEYS entry)
 set -euo pipefail
 
 die() {
@@ -60,14 +60,14 @@ fi
 command -v openssl >/dev/null || die "openssl tidak ditemukan"
 [[ -f "$KEY" ]] || die "berkas kunci tidak ditemukan"
 
-# Kunci privat tidak boleh berada di dalam repo.
+# The private key must not be inside the repo.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KEY_REAL="$(realpath "$KEY")"
 case "$KEY_REAL" in
   "$ROOT"/*) die "kunci privat berada di dalam repo; pindahkan ke media offline" ;;
 esac
 
-# Izin berkas kunci: tidak boleh dapat dibaca atau ditulis grup/orang lain.
+# Key file permissions: must not be readable or writable by the group/others.
 MODE_BITS="$(stat -c %a "$KEY_REAL")"
 if (( 0$MODE_BITS & 077 )); then
   die "izin berkas kunci terlalu longgar ($MODE_BITS); gunakan chmod 600"
@@ -76,7 +76,7 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# Kunci publik diturunkan dari kunci privat; passphrase diminta oleh openssl bila kunci terenkripsi.
+# The public key is derived from the private key; openssl asks for the passphrase when the key is encrypted.
 openssl pkey -in "$KEY_REAL" -pubout -out "$WORK/pub.pem" 2>/dev/null \
   || die "gagal membaca kunci (bukan Ed25519 PEM atau passphrase salah)"
 openssl pkey -pubin -in "$WORK/pub.pem" -noout -text 2>/dev/null | grep -q "ED25519" \
@@ -109,7 +109,7 @@ openssl pkeyutl -sign -inkey "$KEY_REAL" -rawin -in "$WORK/msg.bin" -out "$WORK/
 SIG_LEN="$(stat -c %s "$WORK/sig.bin")"
 [[ "$SIG_LEN" -eq 64 ]] || die "panjang tanda tangan tidak 64 byte ($SIG_LEN)"
 
-# Verifikasi ulang dengan kunci publik sebelum menulis berkas.
+# Verify again with the public key before writing the file.
 openssl pkeyutl -verify -pubin -inkey "$WORK/pub.pem" -rawin -in "$WORK/msg.bin" -sigfile "$WORK/sig.bin" >/dev/null 2>&1 \
   || die "verifikasi ulang gagal; tanda tangan tidak ditulis"
 

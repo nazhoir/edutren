@@ -1,5 +1,5 @@
-//! Jalur tetap agen. Semua jalur diturunkan dari nama modul yang sudah
-//! divalidasi (`protocol::validate_module`), tidak pernah dari permintaan.
+//! Fixed agent paths. Every path is derived from a module name that has already
+//! been validated (`protocol::validate_module`), never from the request.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,7 @@ pub struct AgentPaths {
     pub modules: PathBuf,
     /// Akar drop-in unit, mis. `/etc/systemd/system`.
     pub systemd: PathBuf,
-    /// Berkas environment berisi kredensial DB modul.
+    /// Environment file holding the module's DB credentials.
     pub credentials: PathBuf,
 }
 
@@ -42,7 +42,7 @@ impl AgentPaths {
     }
 }
 
-/// Direktori paket satu versi di repositori terkonfigurasi.
+/// Package directory of one version in the configured repository.
 pub fn repository_version(repository: &Path, version: &str) -> Result<PathBuf, AgentError> {
     protocol::validate_version(version)?;
     Ok(repository.join(version))

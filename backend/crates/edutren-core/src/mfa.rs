@@ -1,15 +1,15 @@
-//! MFA opsional — TOTP (RFC 6238, SHA-1, 6 digit, langkah 30 dtk) plus
-//! kode pemulihan sekali pakai, dengan kebijakan wajib per peran.
+//! Optional MFA — TOTP (RFC 6238, SHA-1, 6 digits, 30 s step) plus
+//! one-time recovery codes, with a per-role mandatory policy.
 //!
-//! Alur login: kata sandi benar → bila pengguna sudah mengaktifkan MFA atau
-//! perannya diwajibkan, server mengembalikan `mfa_challenge` (JWT 5 menit,
-//! khusus MFA) alih-alih sesi. Klien menukarnya lewat `/auth/mfa/verify` dengan
-//! kode TOTP atau kode pemulihan. Tantangan ini juga menjadi bukti untuk
-//! pendaftaran pertama, sehingga pengguna yang diwajibkan tetap bisa mendaftar
-//! tanpa jalan buntu.
+//! Login flow: correct password → when the user has enabled MFA or
+//! their role requires it, the server returns an `mfa_challenge` (a 5-minute
+//! MFA-only JWT) instead of a session. The client exchanges it through `/auth/mfa/verify` with
+//! a TOTP code or a recovery code. This challenge is also the proof for
+//! first enrollment, so users who are required to enroll can still do so
+//! without a dead end.
 //!
-//! shortcut: kebijakan hanya diperiksa saat login (sesi aktif tidak diputus),
-//! perketat saat ada kebutuhan mencabut sesi lama.
+//! shortcut: the policy is only checked at login (active sessions are not cut off);
+//! tighten it when there is a need to revoke old sessions.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,7 +32,7 @@ use crate::auth::{AuthTokenResponse, issue_session};
 use crate::middleware::{ADMIN_ROLES, AuthContext, require_roles};
 use crate::state::AppState;
 
-/// Tantangan MFA berumur pendek: cukup untuk memasukkan satu kode.
+/// Short-lived MFA challenge: long enough to enter one code.
 const CHALLENGE_TTL_SECS: i64 = 300;
 const TOTP_STEP_SECS: u64 = 30;
 const TOTP_DIGITS: u32 = 6;
@@ -97,8 +97,8 @@ fn base32_decode(value: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// HOTP (RFC 4226) dengan jumlah digit yang bisa diatur agar vektor uji resmi
-/// RFC 6238 (8 digit) bisa dipakai apa adanya.
+/// HOTP (RFC 4226) with a configurable number of digits so the official
+/// RFC 6238 test vectors (8 digits) can be used as is.
 fn hotp(secret: &[u8], counter: u64, digits: u32) -> String {
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, secret);
     let tag = ring::hmac::sign(&key, &counter.to_be_bytes());
@@ -116,7 +116,7 @@ fn totp_at(secret: &[u8], unix_secs: u64, digits: u32) -> String {
     hotp(secret, unix_secs / TOTP_STEP_SECS, digits)
 }
 
-/// Cocokkan kode 6 digit dengan toleransi satu langkah ke belakang/depan.
+/// Match a 6-digit code with a tolerance of one step back/forward.
 fn totp_matches(secret: &[u8], code: &str) -> bool {
     let code = code.trim();
     if code.len() != TOTP_DIGITS as usize || !code.bytes().all(|b| b.is_ascii_digit()) {
@@ -134,7 +134,7 @@ fn totp_matches(secret: &[u8], code: &str) -> bool {
     })
 }
 
-/// Perbandingan waktu tetap sederhana: panjang sama dan tidak ada byte berbeda.
+/// Simple constant-time comparison: same length and no differing bytes.
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
@@ -226,9 +226,9 @@ fn decode_challenge(state: &AppState, token: &str) -> Result<Uuid, AppError> {
 
 // --------------------------------------------------------------- kebijakan
 
-/// Apakah pengguna wajib MFA karena salah satu peran aktifnya mewajibkannya.
+/// Whether the user must use MFA because one of their active roles requires it.
 async fn required_by_policy(pool: &PgPool, user_id: Uuid) -> Result<bool, AppError> {
-    // Keanggotaan milik pengguna lintas ruang kerja: transaksi sistem (F1.04).
+    // The user's own memberships across workspaces: system transaction (F1.04).
     let mut tx = crate::db::begin_system_tx(pool).await?;
     let row: Option<i32> = sqlx::query_scalar(
         "SELECT 1
@@ -257,7 +257,7 @@ async fn confirmed_secret(pool: &PgPool, user_id: Uuid) -> Result<Option<String>
     Ok(row)
 }
 
-/// Dipanggil `login` setelah kata sandi terbukti benar.
+/// Called by `login` after the password is proven correct.
 pub async fn challenge_if_required(
     state: &AppState,
     user_id: Uuid,
@@ -274,8 +274,8 @@ pub async fn challenge_if_required(
     sign_challenge(state, user_id).map(Some)
 }
 
-/// Apakah pengguna berperan diwajibkan MFA tetapi belum mengaktifkannya;
-/// dipakai login untuk memberi tahu klien bahwa pendaftaran harus dilakukan.
+/// Whether a user's role requires MFA but they have not enabled it yet;
+/// used by login to tell the client that enrollment is needed.
 pub async fn enrollment_pending(state: &AppState, user_id: Uuid) -> Result<bool, AppError> {
     if confirmed_secret(&state.pool, user_id).await?.is_some() {
         return Ok(false);
@@ -320,23 +320,23 @@ pub async fn status(
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MfaEnrollResponse {
-    /// Rahasia base32 untuk dimasukkan manual atau lewat URI di bawah.
+    /// Base32 secret to enter manually or through the URI below.
     pub secret: String,
     pub otpauth_url: String,
-    /// Kode pemulihan mentah; hanya muncul sekali.
+    /// Raw recovery codes; only shown once.
     pub recovery_codes: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MfaChallengeRequest {
-    /// Tantangan dari login. Boleh kosong bila permintaan memakai sesi aktif
-    /// (pendaftaran sukarela dari halaman pengaturan).
+    /// Challenge from login. May be empty when the request uses an active session
+    /// (voluntary enrollment from the settings page).
     #[serde(default)]
     pub challenge: Option<String>,
 }
 
-/// Daftarkan (atau daftar ulang) TOTP. Wajib membawa tantangan MFA dari login
-/// atau sesi aktif, sehingga hanya pemegang kata sandi yang benar yang bisa memulai.
+/// Enroll (or re-enroll) TOTP. Must carry an MFA challenge from login
+/// or an active session, so only someone with the correct password can start it.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/mfa/enroll",
@@ -419,7 +419,7 @@ pub async fn enroll(
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MfaVerifyRequest {
-    /// Tantangan dari login; boleh kosong bila memakai sesi aktif.
+    /// Challenge from login; may be empty when using an active session.
     #[serde(default)]
     pub challenge: String,
     /// Kode TOTP 6 digit atau kode pemulihan (`xxxxx-xxxxx`).
@@ -444,9 +444,9 @@ pub async fn verify(
         Some(auth) => auth.user_id,
         None => decode_challenge(&state, &payload.challenge)?,
     };
-    // F1.07: kode 6 digit hanya aman bila tebakan dibatasi. Kegagalan dihitung
-    // per akun (kunci `mfa:<user_id>`, terpisah dari identifier login) dan per IP
-    // memakai ambang `core_security_settings` yang sama dengan login.
+    // F1.07: a 6-digit code is only safe when guesses are limited. Failures are counted
+    // per account (key `mfa:<user_id>`, separate from the login identifier) and per IP
+    // using the same `core_security_settings` thresholds as login.
     let attempt_key = format!("mfa:{user_id}");
     let ip =
         crate::middleware::client_ip(&state.config, &headers, peer.map(|Extension(info)| info.0));
@@ -530,12 +530,12 @@ pub async fn verify(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MfaDisableRequest {
     pub password: String,
-    /// Kode TOTP atau kode pemulihan yang masih berlaku.
+    /// A TOTP code or a still valid recovery code.
     pub code: String,
 }
 
-/// Menonaktifkan MFA butuh kata sandi dan kode yang sah, supaya sesi curian
-/// tidak bisa mematikannya begitu saja.
+/// Disabling MFA needs the password and a valid code, so a stolen session
+/// cannot simply turn it off.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/mfa/disable",
@@ -742,7 +742,7 @@ pub async fn update_policy(
 mod tests {
     use super::*;
 
-    /// Vektor RFC 4648 §10 untuk base32.
+    /// RFC 4648 §10 vectors for base32.
     #[test]
     fn base32_bolak_balik_sesuai_rfc4648() {
         let text = b"12345678901234567890";

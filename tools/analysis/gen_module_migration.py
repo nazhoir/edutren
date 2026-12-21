@@ -64,7 +64,7 @@ def self_test():
     assert enabled == expected, enabled
     assert forced == expected, forced
     assert policy == expected, policy
-    # Tabel ber-tenant tanpa kebijakan harus terdeteksi lint.
+    # Tenant tables without a policy must be detected by the lint.
     tanpa_kebijakan = render(probe, "contoh").split("CREATE POLICY")[0]
     scoped, enabled, forced, policy = tenancy_facts([tanpa_kebijakan])
     assert scoped == expected and enabled == expected and forced == expected

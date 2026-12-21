@@ -1,22 +1,22 @@
-//! Kredensial database per modul (F3.05).
+//! Per-module database credentials (F3.05).
 //!
-//! Proses sidecar modul tidak lagi menerima `DATABASE_URL` peran aplikasi (yang bisa membaca semua skema).
-//! Setiap modul memakai peran `edutren_mod_<modul>` dengan hak hanya pada skema `m_<modul>` dan tabel inti.
-//! Passwordnya diturunkan deterministik dari satu rahasia operator `EDUTREN_MODULE_DB_SECRET` dengan
-//! HMAC-SHA256 (hasil hex), sehingga gateway dan skrip `infra/module-db-roles.sh` menghasilkan nilai yang sama
-//! tanpa menyimpan password per modul.
+//! Module sidecar processes no longer receive the application role's `DATABASE_URL` (which can read all schemas).
+//! Each module uses an `edutren_mod_<module>` role with privileges only on the `m_<module>` schema and core tables.
+//! Its password is derived deterministically from one operator secret `EDUTREN_MODULE_DB_SECRET` with
+//! HMAC-SHA256 (hex output), so the gateway and the `infra/module-db-roles.sh` script produce the same value
+//! without storing a password per module.
 
 use sha2::{Digest, Sha256};
 
-/// Panjang minimum rahasia; lebih pendek ditolak agar tidak mudah ditebak.
+/// Minimum secret length; shorter ones are rejected so it is not easy to guess.
 pub const MIN_SECRET_LEN: usize = 32;
 
-/// Nama peran database untuk modul `module` (kode modul tanpa awalan `m_`).
+/// Database role name for module `module` (module code without the `m_` prefix).
 pub fn role_for(module: &str) -> String {
     format!("edutren_mod_{module}")
 }
 
-/// Password peran modul: HMAC-SHA256(rahasia, kode modul) dalam hex.
+/// Module role password: HMAC-SHA256(secret, module code) in hex.
 pub fn password_for(secret: &str, module: &str) -> Result<String, String> {
     if secret.len() < MIN_SECRET_LEN {
         return Err(format!(
@@ -26,9 +26,9 @@ pub fn password_for(secret: &str, module: &str) -> Result<String, String> {
     Ok(hex(&hmac_sha256(secret.as_bytes(), module.as_bytes())))
 }
 
-/// Menulis ulang `postgres://user:pass@host/db` menjadi URL dengan peran modul. Host, port, nama basis data, dan
-/// parameter kueri tetap dari `base`. `base` tidak boleh memuat `@` pada password (password dasar tidak dipakai
-/// di sini).
+/// Rewrites `postgres://user:pass@host/db` into a URL with the module role. Host, port, database name, and
+/// query parameters stay from `base`. `base` must not contain `@` in the password (the base password is not used
+/// here).
 pub fn module_database_url(base: &str, module: &str, secret: &str) -> Result<String, String> {
     let (scheme, rest) = base
         .split_once("://")

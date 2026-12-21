@@ -34,7 +34,7 @@ describe("menu situs publik", () => {
 			expect(hasOwnShell(path)).toBe(true);
 			expect(routeAccess(path)).toBe("public");
 		}
-		// Status PPDB memakai shell situs tetapi wajib login.
+		// PPDB status uses the site shell but requires login.
 		expect(hasOwnShell("/admission/status")).toBe(true);
 		expect(routeAccess("/admission/status")).toBe("protected");
 		expect(routeAccess("/admission/register")).toBe("guest");

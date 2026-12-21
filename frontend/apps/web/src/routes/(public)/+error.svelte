@@ -1,6 +1,6 @@
 <script lang="ts">
-// Galat halaman publik tetap di dalam kerangka situs; pengunjung tamu tidak
-// diberi tautan ke panel admin.
+// Public page errors stay inside the site frame; guest visitors are not
+// given a link to the admin panel.
 import { page } from "$app/state";
 
 const status = $derived(page.status ?? 500);

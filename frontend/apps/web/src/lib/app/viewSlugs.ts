@@ -1,15 +1,15 @@
-// Segmen URL layar modul dalam bahasa Inggris (`/modules/academic/academic-years`).
+// English URL segments for module screens (`/modules/academic/academic-years`).
 //
-// `ViewConfig.key` tetap dipakai sebagai pengenal internal (registri, uji, tautan portal);
-// URL yang tampil di peramban memakai slug Inggris. Slug lama (key Indonesia) tetap diterima
-// supaya tautan tersimpan dan penanda halaman lama tidak mati.
+// `ViewConfig.key` is still used as the internal identifier (registry, tests, portal links);
+// URLs shown in the browser use English slugs. Old slugs (Indonesian keys) are still accepted
+// so saved links and old page bookmarks keep working.
 
 import type { ViewConfig } from "../shared/modules/index";
 import { moduleByCode } from "../shared/modules/index";
 
-/** `modul/key` → slug. Dipakai lebih dulu daripada `KEY_SLUG` untuk istilah yang bermakna beda per modul. */
+/** `module/key` → slug. Used before `KEY_SLUG` for terms whose meaning differs per module. */
 const MODULE_SLUG: Record<string, string> = {
-	// 63 modul: layar modul baru.
+	// 63 modules: new module screens.
 	"installments/rencana": "plans",
 	"installments/angsuran": "schedules",
 	"cooperative/anggota": "members",
@@ -78,7 +78,7 @@ const MODULE_SLUG: Record<string, string> = {
 	"counseling/beranda": "overview",
 };
 
-/** key Indonesia → slug Inggris (berlaku di semua modul kecuali ada `MODULE_SLUG`). */
+/** Indonesian key → English slug (applies to all modules unless there is a `MODULE_SLUG`). */
 const KEY_SLUG: Record<string, string> = {
 	agenda: "agenda",
 	ajuan: "requests",
@@ -296,12 +296,12 @@ const KEY_SLUG: Record<string, string> = {
 	status: "status",
 };
 
-/** Slug URL sebuah layar: padanan Inggris dari `key`, atau `key` bila belum dipetakan. */
+/** A screen's URL slug: the English counterpart of `key`, or `key` when not mapped yet. */
 export function viewSlug(moduleCode: string | undefined, key: string): string {
 	return MODULE_SLUG[`${moduleCode}/${key}`] ?? KEY_SLUG[key] ?? key;
 }
 
-/** Cocokkan segmen URL (slug Inggris atau key lama) ke satu layar modul. */
+/** Match a URL segment (English slug or old key) to one module screen. */
 export function matchView<T extends Pick<ViewConfig, "key">>(
 	moduleCode: string | undefined,
 	views: readonly T[],
@@ -319,8 +319,8 @@ export function viewHref(moduleCode: string, key: string): string {
 }
 
 /**
- * Segmen URL → `ViewConfig.key` (slug Inggris atau key lama). Modul tanpa registri
- * (paket pihak ketiga) atau segmen tak dikenal dikembalikan apa adanya.
+ * URL segment → `ViewConfig.key` (English slug or old key). Modules without a registry
+ * (third-party packages) or unknown segments are returned as is.
  */
 export function resolveViewKey(moduleCode: string, segment: string): string {
 	const views = moduleByCode(moduleCode)?.views;

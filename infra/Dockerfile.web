@@ -5,7 +5,7 @@ WORKDIR /app
 COPY frontend/ ./
 RUN bun install --frozen-lockfile && cd apps/web && bun run build
 
-# Buang dev-dependency; sisa paket inilah yang dipakai SSR (mis. varlock).
+# Drop dev dependencies; the remaining packages are what SSR uses (e.g. varlock).
 RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
     && bun install --production --frozen-lockfile --ignore-scripts \
     && mkdir -p apps/web/node_modules

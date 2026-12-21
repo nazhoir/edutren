@@ -201,7 +201,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `period` | `String` | ya | — |
-| `cutoff_date` | `Option<String>` | tidak | Tanggal batas klaim biaya yang ikut digaji pada periode ini. |
+| `cutoff_date` | `Option<String>` | tidak | Cutoff date for expense claims included in this period's payroll. |
 
 **`KeysetQuery`** — dipakai `GET /payroll/payslips`
 

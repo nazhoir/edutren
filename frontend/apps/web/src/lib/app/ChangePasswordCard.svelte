@@ -6,9 +6,9 @@ import Banner from "../shared/ui/Banner.svelte";
 import Button from "../shared/ui/Button.svelte";
 import { controlClass } from "../shared/ui/form/control";
 
-// F1.07: ganti sandi akun sendiri. Server menegakkan panjang minimum,
-// daftar sandi umum, dan larangan sandi sama dengan email/NIK, lalu
-// mencabut semua sesi sehingga perangkat lain wajib masuk ulang.
+// F1.07: change your own account password. The server enforces the minimum length,
+// the common password list, and the ban on a password equal to the email/NIK, then
+// revokes all sessions so other devices must sign in again.
 let currentPassword = $state("");
 let newPassword = $state("");
 let confirmPassword = $state("");
@@ -38,7 +38,7 @@ async function submit(event: SubmitEvent) {
 		newPassword = "";
 		confirmPassword = "";
 		done = true;
-		// Token akses dan refresh sesi ini juga dicabut server: masuk ulang.
+		// This session's access and refresh tokens are also revoked by the server: sign in again.
 		await session.logout();
 		await goto("/login");
 	} catch (err) {

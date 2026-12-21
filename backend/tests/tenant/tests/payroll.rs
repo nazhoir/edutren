@@ -1,8 +1,8 @@
-//! Posting payroll mengunci periode, dan perhitungan jam/tarif
-//! mengambil jadwal, guru pengganti, presensi (LEAVE bukan alpa), serta tarif
-//! berlaku-tanggal.
+//! Posting payroll locks the period, and the hours/rate calculation
+//! takes schedules, substitute teachers, attendance (LEAVE is not absence), and
+//! date-effective rates.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -213,7 +213,7 @@ async fn payroll_hitung_jam_presensi_lalu_posting_mengunci() {
     })
     .await;
 
-    // H-04: tarif berlaku-tanggal diatur admin lewat endpoint.
+    // H-04: date-effective rates are set by the admin through the endpoint.
     let rate = tenant::scope(
         tenant_for(scope),
         mod_payroll::create_rate(
@@ -296,7 +296,7 @@ async fn payroll_hitung_jam_presensi_lalu_posting_mengunci() {
     assert_eq!(substitute.employer_bpjs_minor, 417_280);
     assert_eq!(substitute.net_minor, 3_912_000);
 
-    // Posting mengunci periode dan menolak posting kedua.
+    // Posting locks the period and rejects a second posting.
     let posted = tenant::scope(
         tenant_for(scope),
         mod_payroll::post_run(State(state.clone()), auth.clone(), Path(run)),

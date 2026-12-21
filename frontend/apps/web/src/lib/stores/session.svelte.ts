@@ -16,8 +16,8 @@ import {
 	featureAllows,
 } from "../shared/core/permissions";
 
-// Token disimpan di cookie HttpOnly oleh proksi SvelteKit; JavaScript tidak
-// pernah membaca atau menulisnya. Semua panggilan API cukup mengandalkan cookie.
+// Tokens are stored in an HttpOnly cookie by the SvelteKit proxy; JavaScript never
+// reads or writes them. All API calls just rely on the cookie.
 class SessionStore {
 	authenticated = $state(false);
 	userId = $state<string | null>(null);
@@ -27,22 +27,22 @@ class SessionStore {
 	activeContext = $state<ContextMembership | null>(null);
 	availableContexts = $state<ContextMembership[]>([]);
 	enabledModules = $state<string[]>([]);
-	// Izin efektif peran aktif dari `/auth/me`; kosong berarti belum dimuat (UI optimistis).
+	// Effective permissions of the active role from `/auth/me`; empty means not loaded yet (optimistic UI).
 	permissions = $state<string[]>([]);
-	// Override akses fitur per layar (`module/table`) untuk peran aktif.
+	// Per-screen feature access overrides (`module/table`) for the active role.
 	featureGrants = $state<FeatureGrant[]>([]);
 	isSuperadmin = $state(false);
-	// Menu web modul aktif dari manifest server (`/apps/ui`). Dipakai untuk modul
-	// yang tidak punya konfigurasi layar lokal (paket `.pmod`); kosong = belum dimuat.
+	// Web menus of active modules from the server manifest (`/apps/ui`). Used for modules
+	// that have no local screen configuration (`.pmod` packages); empty = not loaded yet.
 	moduleUi = $state<ModuleUi[]>([]);
-	// Istilah dari `/auth/me`: preset per jenis lembaga sudah ditimpa `terminology_overrides`
-	// lembaga di server, jadi UI tidak perlu menyusun ulang.
+	// Terms from `/auth/me`: the per-institution-type preset is already overridden by the institution's
+	// `terminology_overrides` on the server, so the UI does not need to rebuild it.
 	terminology = $state<Partial<TerminologyDictionary> | null>(null);
 	isLoading = $state(false);
-	// true setelah percobaan pemulihan sesi pertama selesai (berhasil atau tidak).
+	// true after the first session restore attempt finishes (successful or not).
 	hydrated = $state(false);
-	// Halaman tamu (masuk/aktivasi/setup) sedang menjalankan alurnya sendiri — mis.
-	// pemilih ruang kerja setelah login. Guard klien tidak mengalihkan selama aktif.
+	// A guest page (sign in/activation/setup) is running its own flow — e.g. the
+	// workspace picker after login. The client guard does not redirect while it is active.
 	authFlow = $state(false);
 
 	readonly client: EdutrenClient;
@@ -55,7 +55,7 @@ class SessionStore {
 	);
 
 	constructor() {
-		// Default relatif: browser memanggil /api/v1 di origin yang sama (diproksikan server).
+		// Relative default: the browser calls /api/v1 on the same origin (proxied by the server).
 		const apiBase = (import.meta.env?.PUBLIC_API_BASE_URL || "/api/v1").replace(
 			/\/$/,
 			"",
@@ -69,9 +69,9 @@ class SessionStore {
 		});
 	}
 
-	// Tukar refresh token (30 hari, dari cookie) dengan access token baru (15 menit).
-	// Satu permintaan saja agar rotasi token tidak saling membatalkan saat beberapa
-	// request kena 401 bersamaan.
+	// Exchange the refresh token (30 days, from the cookie) for a new access token (15 minutes).
+	// Only one request so token rotations do not cancel each other when several
+	// requests hit 401 at the same time.
 	private renewing: Promise<boolean> | null = null;
 
 	private renew(): Promise<boolean> {
@@ -113,8 +113,8 @@ class SessionStore {
 
 	private moduleUiKey = "";
 
-	// Dimuat ulang hanya bila daftar modul/konteks berubah; gagal = tetap pakai
-	// registri lokal (menu modul bawaan tidak bergantung pada endpoint ini).
+	// Only reloaded when the module/context list changes; on failure keep using the
+	// local registry (built-in module menus do not depend on this endpoint).
 	private async loadModuleUi(me: MeResponse) {
 		const key = `${me.active_context?.id ?? ""}|${[...me.enabled_modules].sort().join(",")}`;
 		if (key === this.moduleUiKey) return;
@@ -148,10 +148,10 @@ class SessionStore {
 	private refreshing: Promise<void> | null = null;
 
 	/**
-	 * Segarkan modul aktif, izin, dan konteks dari `/auth/me` tanpa status memuat
-	 * (dipakai saat jendela kembali fokus atau server menjawab `MODULE_NOT_ENABLED`).
-	 * Paling sering sekali per `minIntervalMs`. Berbeda dengan `hydrate`, galat
-	 * jaringan tidak mengeluarkan pengguna; hanya 401 (sesi benar-benar habis).
+	 * Refresh the active modules, permissions, and context from `/auth/me` without a loading state
+	 * (used when the window regains focus or the server answers `MODULE_NOT_ENABLED`).
+	 * At most once per `minIntervalMs`. Unlike `hydrate`, network errors
+	 * do not sign the user out; only a 401 does (the session really ended).
 	 */
 	refresh(minIntervalMs = 60_000): Promise<void> {
 		if (!this.authenticated || this.isLoading) return Promise.resolve();
@@ -169,17 +169,17 @@ class SessionStore {
 		return this.refreshing;
 	}
 
-	// Sesi masih bisa dipulihkan selama cookie belum terbukti tidak ada. Sebelum
-	// hidrasi selesai dipakai `hint` (cookie ada/tidak, dari server lewat
-	// `page.data.sessionHint`); tanpa petunjuk bersikap optimistis agar halaman
-	// terproteksi tidak terlempar ke /login saat cookie masih sah.
+	// The session can still be restored as long as the cookie is not proven absent. Before
+	// hydration finishes, `hint` is used (cookie present or not, from the server through
+	// `page.data.sessionHint`); without a hint, be optimistic so protected pages
+	// are not thrown to /login while the cookie is still valid.
 	hasSession(hint = true): boolean {
 		return this.hydrated ? this.authenticated : hint;
 	}
 
 	/**
-	 * Apakah peran aktif punya akses `action` pada layar `module/table`?
-	 * `undefined` = belum ada override, jadi izin peran yang menentukan.
+	 * Does the active role have `action` access on the `module/table` screen?
+	 * `undefined` = no override yet, so the role permission decides.
 	 */
 	featureAccess(
 		module: string | undefined,
@@ -191,16 +191,16 @@ class SessionStore {
 	}
 
 	async switchContext(membershipId: string) {
-		// Proksi menerbitkan cookie baru dari respons switch-context.
+		// The proxy issues new cookies from the switch-context response.
 		await this.client.switchContext(membershipId);
 		await this.hydrate();
 	}
 
 	logout(): Promise<void> {
-		// Cabut refresh token di server dan hapus cookie lewat proksi. Hanya bila
-		// memang ada sesi; mencegah panggilan berulang saat sesi sudah mati.
-		// Tunggu promise ini sebelum pindah ke `/login`: guard server mengalihkan
-		// pengguna yang cookie-nya masih sah.
+		// Revoke the refresh token on the server and delete the cookie through the proxy. Only when
+		// there really is a session; prevents repeated calls when the session is already dead.
+		// Wait for this promise before moving to `/login`: the server guard redirects
+		// users whose cookie is still valid.
 		const hadSession = this.authenticated;
 		this.authenticated = false;
 		this.userId = null;

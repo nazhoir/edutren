@@ -1,7 +1,7 @@
 <script lang="ts">
 import { searchClass } from "../shared/ui/form/control";
-// Pemilih entitas untuk UI nyata: mencari lewat API (bukan indeks memori demo).
-// Nilai yang disimpan adalah id baris; label dibaca dari endpoint tabel tujuan.
+// Entity picker for the real UI: searches through the API (not the demo memory index).
+// The stored value is the row id; the label is read from the target table's endpoint.
 
 import { session } from "#lib";
 import type { Row } from "../shared/core/index";
@@ -42,8 +42,8 @@ const isPerson = $derived(
 		table,
 	),
 );
-// Tabel tujuan milik modul yang belum dipasang: jangan mencari (pasti 403), beri
-// keterangan agar pengguna tahu modul mana yang harus dipasang lebih dulu.
+// The target table belongs to a module that is not installed: do not search (it would be a 403), give
+// a note so the user knows which module must be installed first.
 const ownerModule = $derived(tableModule(table));
 const ownerMissing = $derived(
 	Boolean(
@@ -63,7 +63,7 @@ let selected = $state<Row | null>(null);
 let highlighted = $state(0);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Judul baris dari kolom identitas yang ada. */
+/** Row title from the available identity columns. */
 export function rowTitle(row: Row): string {
 	for (const key of [
 		"full_name",
@@ -92,7 +92,7 @@ function sub(row: Row): string {
 	if (row.nisn) parts.push(`NISN ${String(row.nisn)}`);
 	if (row.nik) parts.push(`NIK ${maskNik(row.nik)}`);
 	if (row.code && !row.nik) parts.push(String(row.code));
-	// Status disimpan sebagai kode enum (`PLANNED`); tampilkan label Indonesianya.
+	// The status is stored as an enum code (`PLANNED`); show its Indonesian label.
 	if (row.status) parts.push(enumLabel(row.status));
 	return parts.join(" · ");
 }
@@ -106,8 +106,8 @@ async function load(term: string) {
 			error = `Modul ${ownerLabel} belum aktif, jadi pilihan ini belum bisa dimuat.`;
 			return;
 		}
-		// Tabel (`mod_students`) bukan jalur API; petakan ke daftar rujukan ringan
-		// (id + label, semua peran) atau daftar penuh bila tabel itu tidak dirujuk.
+		// A table (`mod_students`) is not an API path; map it to the lightweight reference list
+		// (id + label, all roles) or the full list when that table is not referenced.
 		const base =
 			referenceEndpointForTable(table) ?? readEndpointForTable(table);
 		if (!base) {
@@ -151,7 +151,7 @@ $effect(() => {
 	return () => clearTimeout(timer);
 });
 
-// Ambil label baris terpilih meski tidak ada di hasil pencarian.
+// Fetch the label of the selected row even when it is not in the search results.
 $effect(() => {
 	const current = value ? String(value) : "";
 	if (!current) {
@@ -168,7 +168,7 @@ $effect(() => {
 			const body = await session.client.apiGet<{ data?: Row }>(base, current);
 			selected = body.data ?? null;
 		} catch {
-			// label opsional; nilai tetap tersimpan
+			// label optional; the value is still stored
 		}
 	})();
 });

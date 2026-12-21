@@ -1,26 +1,26 @@
-// Aturan kerangka halaman: kapan memakai `LiveShell` (sidebar admin) dan kapan
-// halaman tampil penuh. Dipisah dari `+layout.svelte` agar dapat diuji tanpa DOM.
+// Page frame rules: when to use `LiveShell` (the admin sidebar) and when
+// a page shows full-screen. Separate from `+layout.svelte` so it can be tested without a DOM.
 //
-// Dua kesalahan yang dijaga di sini:
-// - Sidebar muncul pada tahap setup (belum ada ruang kerja) — dulu semua halaman
-//   terautentikasi memakai sidebar.
-// - Sidebar hilang setelah ruang kerja dibuat tetapi belum ada modul aktif —
-//   akibatnya tidak ada satu pun menu (katalog, pengguna, pengaturan) yang bisa
-//   dituju tanpa mengetik URL. Ruang kerja yang sudah dipilih selalu berkerangka;
-//   hanya wizard `/setup/workspace` yang tampil penuh selama modul masih kosong.
+// Two mistakes guarded here:
+// - The sidebar showing during setup (no workspace yet) — previously every
+//   authenticated page used the sidebar.
+// - The sidebar disappearing after the workspace is created but before any module is active —
+//   as a result no menu at all (catalog, users, settings) could be
+//   reached without typing a URL. A chosen workspace always has the frame;
+//   only the `/setup/workspace` wizard shows full-screen while there are still no modules.
 
 import { isPublicPage } from "./publicNav";
 import { routeAccess } from "./routes";
 
 /**
- * Halaman yang wajib punya sesi. Deny-by-default: semua path selain daftar publik
- * dan khusus-tamu di `routes.ts` (`ROUTE_RULES`) dianggap terproteksi.
+ * Pages that require a session. Deny-by-default: every path other than the public
+ * and guest-only lists in `routes.ts` (`ROUTE_RULES`) is treated as protected.
  */
 export function isProtectedPath(path: string): boolean {
 	return routeAccess(path) === "protected";
 }
 
-/** Area yang memakai layout khusus sendiri (tanpa LiveShell admin). */
+/** Areas that use their own layout (without the admin LiveShell). */
 export function hasOwnShell(path: string): boolean {
 	return (
 		path === "/login" ||
@@ -40,16 +40,16 @@ export function hasOwnShell(path: string): boolean {
 export interface ShellState {
 	path: string;
 	authenticated: boolean;
-	/** Ruang kerja (Yayasan/Lembaga) sudah dipilih; `false` pada tahap setup awal. */
+	/** A workspace (Foundation/Institution) is selected; `false` during initial setup. */
 	hasActiveContext: boolean;
-	/** Modul aktif pada ruang kerja ini (`session.enabledModules`). */
+	/** Active modules in this workspace (`session.enabledModules`). */
 	enabledModules: readonly string[];
 }
 
 /**
- * Sidebar admin dipakai bila sudah masuk **dan** sudah punya ruang kerja aktif.
- * Wizard `/onboarding` tetap tampil penuh selama belum ada modul aktif, supaya
- * tahap setup tidak berkerangka setengah jadi.
+ * The admin sidebar is used when signed in **and** there is an active workspace.
+ * The `/onboarding` wizard still shows full-screen while there are no active modules, so
+ * the setup stage does not get a half-done frame.
  */
 export function usesAdminShell({
 	path,
@@ -60,13 +60,13 @@ export function usesAdminShell({
 	if (!authenticated) return false;
 	if (hasOwnShell(path)) return false;
 	if (!hasActiveContext) return false;
-	// K-53 P2-3: wizard buat ruang kerja pertama dipisah ke `/setup/workspace`;
-	// `/onboarding` kini murni halaman profil & unit yang selalu berkerangka.
+	// K-53 P2-3: the create-first-workspace wizard was split out to `/setup/workspace`;
+	// `/onboarding` is now purely the profile & unit page, which always has the frame.
 	if (path === "/setup/workspace" && enabledModules.length === 0) return false;
 	return true;
 }
 
-/** Halaman boleh dirender: publik, sudah masuk, atau hidrasi sesi belum selesai. */
+/** The page may render: public, signed in, or session hydration not finished yet. */
 export function shellAllowsView(path: string, hasSession: boolean): boolean {
 	return !isProtectedPath(path) || hasSession;
 }

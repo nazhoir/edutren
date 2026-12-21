@@ -66,7 +66,7 @@ pub fn router() -> Router<AppState> {
         .route("/requests/{id}/decide", post(decide))
 }
 
-/// Rute portal pegawai: permohonan cuti milik pemanggil (identitas dari token).
+/// Employee portal route: the caller's own leave requests (identity from the token).
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/requests", get(portal_requests))
 }
@@ -295,8 +295,8 @@ pub async fn create_request(
     .execute(&state.pool)
     .await?;
 
-    // Cuti masuk alur approval kategori LEAVE agar approver/urutan peran
-    // konsisten dengan modul lain.
+    // Leave goes into the LEAVE category approval flow so approvers/role order
+    // are consistent with other modules.
     let approval_id = mod_approvals::issue_request_with_category(
         &state, &auth, "time_off", id, "LEAVE", None, None,
     )
@@ -332,7 +332,7 @@ pub async fn decide(
     Path(id): Path<Uuid>,
     Json(req): Json<DecisionRequest>,
 ) -> Result<Json<ApiResponse<LeaveRow>>, AppError> {
-    // SDM (HrWrite) dan atasan (Approve) sama-sama berwenang.
+    // HR (HrWrite) and supervisors (Approve) are both authorized.
     require_any_permission(&auth, &[Permission::Approve, Permission::HrWrite])?;
     let decision = mod_approvals::validate_decision(&req.decision)?;
     if decision == "REVISE" {
@@ -362,7 +362,7 @@ pub async fn decide(
             "Permohonan sudah diputuskan.",
         ));
     }
-    // BR-GOV-01: pegawai tidak boleh memutuskan cutinya sendiri.
+    // BR-GOV-01: an employee may not decide their own leave.
     if auth.owns_employee(&state.pool, employee_id).await? {
         return Err(AppError::forbidden(
             "SELF_APPROVAL_FORBIDDEN",
@@ -375,12 +375,12 @@ pub async fn decide(
         Some(approval_id) => {
             let approval =
                 mod_approvals::decide_request(&state, &auth, approval_id, &decision, None).await?;
-            // Langkah antara: cuti belum berubah sampai keputusan final.
+            // Intermediate step: the leave does not change until the final decision.
             if approval.status == "APPROVED" || approval.status == "REJECTED" {
                 apply_decision(&state, &auth, id, &decision).await?;
             }
         }
-        // Data lama tanpa approval: terapkan langsung.
+        // Old data without approval: apply directly.
         None => {
             apply_decision(&state, &auth, id, &decision).await?;
         }
@@ -400,9 +400,9 @@ pub async fn decide(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Satu-satunya tempat saldo cuti, presensi LEAVE, dan pemicu pengganti
-/// diterapkan. Aman diulang: baris dikunci dan status diubah bersyarat
-/// `PENDING`, jadi dua keputusan serentak hanya satu yang berlaku.
+/// The only place leave balances, LEAVE attendance, and substitute triggers
+/// are applied. Safe to repeat: the row is locked and the status is changed conditionally on
+/// `PENDING`, so of two concurrent decisions only one takes effect.
 pub async fn apply_decision(
     state: &AppState,
     auth: &AuthContext,
@@ -434,8 +434,8 @@ pub async fn apply_decision(
     if decision == "APPROVED" {
         let days = requested_days(leave.start_date, leave.end_date);
         let period = format!("{:04}", leave.start_date.year());
-        // BR-HR-03: hanya jenis berkuota yang divalidasi; jenis tanpa saldo
-        // (izin/potong gaji) tidak memotong saldo.
+        // BR-HR-03: only quota-based types are validated; types without a balance
+        // (permission/salary deduction) do not reduce the balance.
         let balance: Option<i32> = sqlx::query_scalar(
             r#"
             SELECT used_days FROM m_time_off.mod_time_off_balances
@@ -489,9 +489,9 @@ pub async fn apply_decision(
         .bind(leave.end_date)
         .execute(&mut *tx)
         .await?;
-        // BR-HR-04: cuti disetujui menjadi presensi LEAVE agar rekap tidak alpa.
-        // Identitas orang lewat port kernel; tanpa tautan kernel, presensi tidak
-        // dibuat (sama seperti perilaku join sebelumnya).
+        // BR-HR-04: approved leave becomes LEAVE attendance so the summary does not count absences.
+        // Person identity through the kernel port; without a kernel link, no attendance
+        // is created (the same as the previous join behavior).
         if let Some(person) =
             edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, leave.employee_id)
                 .await?

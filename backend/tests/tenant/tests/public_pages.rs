@@ -1,7 +1,7 @@
-//! Fase 4 audit navigasi (F-16…F-19): halaman publik tanpa login dibaca dari
-//! ruang kerja pemilik Host, hanya saat modulnya aktif, dan verifikasi dokumen
-//! QR `/public/verify/{id}` terpasang di gateway.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! Navigation audit Phase 4 (F-16…F-19): public pages without login are read from
+//! the workspace that owns the Host, only when the module is active, and QR document
+//! verification `/public/verify/{id}` is mounted in the gateway.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -232,10 +232,10 @@ async fn enable(pool: &PgPool, scope: Uuid, modules: &[&str]) {
 }
 
 async fn cleanup(_app_pool: &PgPool, fx: &Fixture) {
-    // Dokumen tersegel dijaga trigger BR-GOV-02; hanya fixture uji yang dihapus,
-    // dengan trigger itu dimatikan sebatas transaksi ini (DDL transaksional; sesi lain
-    // tidak pernah melihatnya mati). `ALTER TABLE ... DISABLE TRIGGER` cukup hak pemilik
-    // tabel (bukan superuser), jadi bersih-bersih memakai URL migrasi.
+    // Sealed documents are guarded by the BR-GOV-02 trigger; only test fixtures are deleted,
+    // with that trigger turned off just for this transaction (transactional DDL; other sessions
+    // never see it off). `ALTER TABLE ... DISABLE TRIGGER` only needs the table owner's
+    // privilege (not superuser), so the cleanup uses the migration URL.
     let owner_url = std::env::var("EDUTREN_TEST_MIGRATE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .expect("URL basis data uji");
@@ -288,7 +288,7 @@ async fn halaman_publik_mengikuti_host_dan_modul_aktif() {
     let app = app(&state);
     let host = fx.host.clone();
 
-    // Modul belum aktif: semua halaman publik 404 seragam, host-context kosong.
+    // Module not active yet: all public pages return a uniform 404, host-context empty.
     for uri in [
         format!("/api/v1/public/websites?host={host}"),
         format!("/api/v1/public/repository/items?host={host}"),
@@ -316,7 +316,7 @@ async fn halaman_publik_mengikuti_host_dan_modul_aktif() {
         &["website", "students", "repository", "journal"],
     )
     .await;
-    // Cache registri modul ber-TTL 5 dtk; state baru memastikan bacaan segar.
+    // The module registry cache has a 5 s TTL; a new state ensures a fresh read.
     let app = self::app(&AppState::new(pool.clone(), state.config.clone()));
 
     let (status, body) = call(
@@ -380,7 +380,7 @@ async fn halaman_publik_mengikuti_host_dan_modul_aktif() {
         "email penulis tidak boleh tampil"
     );
 
-    // Host lain tidak membaca ruang kerja ini.
+    // Another Host does not read this workspace.
     let (status, _) = call(
         &app,
         Method::GET,
@@ -390,7 +390,7 @@ async fn halaman_publik_mengikuti_host_dan_modul_aktif() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // Verifikasi QR: dokumen tersegel, berkas utuh cocok, satu byte beda menolak.
+    // QR verification: the sealed document, the intact file matches, one byte off is rejected.
     let (status, body) = call(
         &app,
         Method::GET,

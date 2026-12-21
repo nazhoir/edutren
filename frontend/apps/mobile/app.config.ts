@@ -2,7 +2,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 import base from "./app.json";
 
-// Hanya slug huruf kecil, angka, dan tanda hubung; juga dipakai sebagai kunci branding.
+// Lowercase letters, digits, and hyphens only; also used as the branding key.
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const DEFAULT_PRIMARY_COLOR = "#0f766e";
 const DEFAULT_SPLASH = "./assets/splash.png";
@@ -12,18 +12,18 @@ function packageId(slug: string, override: string | undefined): string {
   return `id.edutren.${slug.replace(/[^a-z0-9]/g, "")}.mobile`;
 }
 
-// Project ID EAS dipakai untuk URL OTA; tanpa itu expo-updates memakai bundel di perangkat.
+// The EAS project ID is used for the OTA URL; without it expo-updates uses the on-device bundle.
 const projectId =
   process.env.EAS_PROJECT_ID?.trim() ||
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
 
-// Sertifikat kode penanda tangan pembaruan (PEM) diberikan operator lewat
-// berkas; tanpa itu pembaruan OTA tidak wajib bertanda tangan.
+// The update signing code certificate (PEM) is provided by the operator through a
+// file; without it OTA updates do not have to be signed.
 const updatesCertificate = process.env.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE?.trim();
 const updatesKeyId = process.env.EXPO_UPDATES_CODE_SIGNING_KEY_ID?.trim() || "main";
 
-// Gabungan kapabilitas native yang dibangun untuk merek ini. Nilai ini
-// dilaporkan klien ke `/mobile/bootstrap` saat negosiasi fitur.
+// The combined native capabilities built for this brand. This value is
+// reported by the client to `/mobile/bootstrap` during feature negotiation.
 function mobileCapabilities(): string[] {
   const raw = process.env.EXPO_PUBLIC_MOBILE_CAPABILITIES?.trim() || "camera,location";
   const values: string[] = [];

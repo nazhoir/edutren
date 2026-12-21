@@ -1,6 +1,6 @@
-//! Peran kustom: izin masuk ke token (`resolve_role_permissions`) dan kode-nya boleh
-//! ditugaskan di `/users` (`ensure_role_available`). Butuh database sungguhan; dilewati
-//! bila `DATABASE_URL` tidak di-set.
+//! Custom roles: permissions go into the token (`resolve_role_permissions`) and their code may
+//! be assigned in `/users` (`ensure_role_available`). Needs a real database; skipped
+//! when `DATABASE_URL` is not set.
 mod common;
 
 use edutren_core::auth::{ContextMembershipDto, ensure_role_available, resolve_role_permissions};
@@ -67,7 +67,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((state, pool))
 }
 
-/// Lembaga + peran kustom `AUDITOR_INTERNAL` dengan izin baca akademik.
+/// An institution + the custom role `AUDITOR_INTERNAL` with academic read permission.
 async fn seed(pool: &PgPool) -> (Uuid, String) {
     let scope = Uuid::now_v7();
     let code = format!("AUDITOR{}", &scope.simple().to_string()[24..]);
@@ -120,7 +120,7 @@ async fn izin_peran_kustom_dibaca_dari_database() {
         .expect("resolusi izin");
     assert_eq!(permissions, vec!["ACADEMIC_READ".to_string()]);
 
-    // Peran bawaan tetap memakai katalog statis.
+    // Built-in roles still use the static catalog.
     let teacher = resolve_role_permissions(&state, &context(scope, "TEACHER"))
         .await
         .expect("resolusi izin bawaan");
@@ -148,7 +148,7 @@ async fn peran_kustom_boleh_ditugaskan_di_ruang_kerja() {
         })
     ));
 
-    // Peran bawaan tetap tunduk pada modul aktif (`academic` belum dipasang).
+    // Built-in roles are still subject to active modules (`academic` is not installed yet).
     assert!(matches!(
         ensure_role_available(&state, &auth, "TEACHER").await,
         Err(edutren_shared::AppError::BadRequest {

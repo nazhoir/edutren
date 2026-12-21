@@ -1,5 +1,5 @@
-// Fase 5 audit navigasi: wizard penyiapan (langkah aktif) dan validasi token
-// lisensi di klien sebelum dikirim ke server.
+// Navigation audit Phase 5: the setup wizard (active step) and client-side license token
+// validation before it is sent to the server.
 import { describe, expect, test } from "bun:test";
 
 import {

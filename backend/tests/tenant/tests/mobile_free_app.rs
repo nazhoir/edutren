@@ -1,9 +1,9 @@
-//! F2.10: aplikasi mobile resmi gratis, diverifikasi lewat login HTTP sungguhan.
+//! F2.10: the official mobile app is free, verified through a real HTTP login.
 //!
-//! Aplikasi resmi (tanpa header merek) masuk ke ruang kerja mana pun, termasuk yang tanpa merek.
-//! Aplikasi white-label hanya membuka ruang kerja pemilik mereknya (`BRAND_TENANT_MISMATCH` bila salah).
-//! Lembaga MANAGED mewarisi merek Yayasan induknya.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The official app (without a brand header) signs in to any workspace, including unbranded ones.
+//! A white-label app only opens the workspace that owns its brand (`BRAND_TENANT_MISMATCH` when wrong).
+//! A MANAGED institution inherits its parent Foundation's brand.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -80,11 +80,11 @@ async fn login_mobile(app: &Router, identifier: &str, brand: Option<&str>) -> (S
 }
 
 struct Fixture {
-    /// Akun dengan keanggotaan di lembaga mandiri tanpa merek.
+    /// An account with a membership in an unbranded standalone institution.
     polos: String,
-    /// Akun dengan keanggotaan di lembaga mandiri ber-merek `merek_lembaga`.
+    /// An account with a membership in a standalone institution branded `merek_lembaga`.
     lembaga_bermerek: String,
-    /// Akun dengan keanggotaan di lembaga MANAGED di bawah Yayasan ber-merek `merek_yayasan`.
+    /// An account with a membership in a MANAGED institution under a Foundation branded `merek_yayasan`.
     di_yayasan: String,
     merek_lembaga: String,
     merek_yayasan: String,
@@ -138,7 +138,7 @@ async fn seed(pool: &PgPool) -> Fixture {
             .expect("lembaga uji");
         }
 
-        // Merek hanya untuk lembaga kedua dan Yayasan.
+        // A brand only for the second institution and the Foundation.
         let brand_rows = [
             ("INSTITUTION", lembaga_bermerek_id, merek_lembaga.clone()),
             ("FOUNDATION", foundation, merek_yayasan.clone()),
@@ -244,7 +244,7 @@ async fn aplikasi_resmi_tanpa_merek_masuk_ke_ruang_kerja_tanpa_merek() {
         json!(fx.lembaga_polos)
     );
 
-    // Aplikasi resmi tidak dibatasi merek meskipun ruang kerja lain ber-merek.
+    // The official app is not restricted by brand even when other workspaces are branded.
     let (status, body) = login_mobile(&app, &fx.lembaga_bermerek, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
@@ -270,7 +270,7 @@ async fn aplikasi_bermerek_hanya_membuka_ruang_kerja_pemiliknya() {
         json!(fx.lembaga_bermerek_id)
     );
 
-    // Merek lembaga lain atau merek yang tidak ada: ditolak.
+    // Another institution's brand or a nonexistent brand: rejected.
     let (status, body) = login_mobile(&app, &fx.lembaga_bermerek, Some(&fx.merek_yayasan)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "BRAND_TENANT_MISMATCH");
@@ -290,14 +290,14 @@ async fn lembaga_managed_mewarisi_merek_yayasan() {
     let fx = seed(&pool).await;
     let app = app(&state);
 
-    // Lembaga MANAGED tidak punya merek sendiri; mereknya diwarisi dari Yayasan.
+    // A MANAGED institution has no brand of its own; its brand is inherited from the Foundation.
     let (status, body) = login_mobile(&app, &fx.di_yayasan, Some(&fx.merek_yayasan)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["data"]["active_context"]["institution_id"],
         json!(fx.lembaga_managed)
     );
-    // Konteks lembaga membawa induk Yayasan untuk pewarisan merek.
+    // The institution context carries the parent Foundation for brand inheritance.
     assert_eq!(body["data"]["active_context"]["governance_mode"], "MANAGED");
 
     let (status, body) = login_mobile(&app, &fx.di_yayasan, Some(&fx.merek_lembaga)).await;

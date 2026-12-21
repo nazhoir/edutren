@@ -1,8 +1,8 @@
-//! Pengikatan user ↔ orang.
+//! User ↔ person binding.
 //!
-//! Identitas pelaku pada endpoint swalayan selalu berasal dari token
-//! (`AuthContext::user_id` → `core_users.person_id`), bukan dari body. Helper di sini
-//! memeriksa apakah orang yang disebut body benar-benar milik pemanggil.
+//! The actor identity on self-service endpoints always comes from the token
+//! (`AuthContext::user_id` → `core_users.person_id`), never from the body. The helpers here
+//! check whether the person named in the body really belongs to the caller.
 
 use edutren_shared::AppError;
 use sqlx::PgPool;
@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::middleware::AuthContext;
 
-/// Dua id orang dianggap sama hanya bila keduanya terisi.
+/// Two person ids are only considered the same when both are set.
 pub fn same_person(actor: Option<Uuid>, target: Option<Uuid>) -> bool {
     actor.is_some() && actor == target
 }
@@ -26,7 +26,7 @@ impl AuthContext {
         )
     }
 
-    /// `core_users.person_id` milik pemanggil; `PERSON_NOT_LINKED` bila belum diikat.
+    /// The caller's `core_users.person_id`; `PERSON_NOT_LINKED` when not bound yet.
     pub async fn current_person(&self, pool: &PgPool) -> Result<Uuid, AppError> {
         self.linked_person(pool).await?.ok_or_else(|| {
             AppError::forbidden(
@@ -37,7 +37,7 @@ impl AuthContext {
         })
     }
 
-    /// Apakah `employee_id` (pada ruang kerja aktif) adalah pegawai milik pemanggil.
+    /// Whether `employee_id` (in the active workspace) is the caller's own employee record.
     pub async fn owns_employee(&self, pool: &PgPool, employee_id: Uuid) -> Result<bool, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let target: Option<Option<Uuid>> = sqlx::query_scalar(
@@ -55,7 +55,7 @@ impl AuthContext {
         ))
     }
 
-    /// Apakah siswa `student_id` adalah anak dari wali pemanggil.
+    /// Whether student `student_id` is a child of the calling guardian.
     pub async fn guardian_of(&self, pool: &PgPool, student_id: Uuid) -> Result<bool, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let target: Option<Option<Uuid>> = sqlx::query_scalar(
@@ -82,8 +82,8 @@ impl AuthContext {
         Ok(linked.is_some())
     }
 
-    /// `mod_students.id` milik pemanggil pada ruang kerja aktif, hanya dari token.
-    /// `STUDENT_NOT_LINKED` bila akun tidak terhubung ke data siswa mana pun.
+    /// The caller's `mod_students.id` in the active workspace, from the token only.
+    /// `STUDENT_NOT_LINKED` when the account is not linked to any student record.
     pub async fn current_student(&self, pool: &PgPool) -> Result<Uuid, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let person = self.current_person(pool).await?;
@@ -106,7 +106,7 @@ impl AuthContext {
         })
     }
 
-    /// `mod_employees.id` milik pemanggil pada ruang kerja aktif, bila ada.
+    /// The caller's `mod_employees.id` in the active workspace, if any.
     pub async fn current_employee(&self, pool: &PgPool) -> Result<Option<Uuid>, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;
         let Some(person) = self.linked_person(pool).await? else {
@@ -124,7 +124,7 @@ impl AuthContext {
         .await?)
     }
 
-    /// Aksi swalayan siswa: `student_id` pada body wajib milik pemanggil.
+    /// Student self-service action: `student_id` in the body must belong to the caller.
     pub async fn require_self_student(
         &self,
         pool: &PgPool,

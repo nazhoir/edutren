@@ -5,7 +5,7 @@
 		activeContext?: ContextMembership | null;
 		contexts: ContextMembership[];
 		onSwitch: (membershipId: string) => void;
-		/** Label peran yang enak dibaca; kode mentah dipakai bila tidak ada padanannya. */
+		/** A readable role label; the raw code is used when there is no counterpart. */
 		roleLabels?: Record<string, string>;
 	}
 

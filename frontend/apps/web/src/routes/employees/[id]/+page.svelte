@@ -1,9 +1,9 @@
 <script lang="ts">
-// K-66 Tahap 4: halaman detail pegawai bertab (biodata, penugasan, SK, riwayat).
+// K-66 Stage 4: the tabbed employee detail page (biodata, assignments, SKs, history).
 //
-// Semua data diambil dari API modul kepegawaian; klasifikasi ditampilkan sebagai
-// lima atribut terpisah, SK tidak pernah diubah setelah terbit (ganti/cabut),
-// dan aksi tulis hanya tampil bagi pemegang HR_WRITE.
+// All data is fetched from the staffing module API; classification is shown as
+// five separate attributes, SKs are never changed after issuance (replace/revoke),
+// and write actions only show for HR_WRITE holders.
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
@@ -212,7 +212,7 @@ function messageOf(err: unknown): string {
 }
 
 async function apiData<T>(path: string): Promise<T> {
-	// `api()` sudah membuka amplop `{ data }`; jangan membungkusnya lagi.
+	// `api()` already unwraps the `{ data }` envelope; do not wrap it again.
 	return session.client.api<T>(`/api/v1${path}`);
 }
 
@@ -259,7 +259,7 @@ async function loadReferences() {
 		positions = positionRows;
 		orgUnits = unitRows;
 	} catch {
-		// Referensi opsional; formulir tetap bisa diisi manual.
+		// Optional reference; the form can still be filled in manually.
 	}
 }
 
@@ -415,7 +415,7 @@ async function saveProfile() {
 		if (
 			current.data_verification_status !== original.data_verification_status
 		) {
-			// Verifikasi hanya dapat dinaikkan staf SDM lewat ubah data; kirim eksplisit.
+			// Verification can only be raised by HR staff through a data edit; send it explicitly.
 			payload.data_verification_status = current.data_verification_status;
 		}
 		if (Object.keys(payload).length === 0) {
@@ -735,8 +735,8 @@ async function revokeSk() {
 
 async function downloadSk(row: SkDocument) {
 	try {
-		// F1.06: berkas privat datang sebagai tautan unduh berumur 10 menit;
-		// `data_url` hanya untuk SK lama yang isinya masih di basis data.
+		// F1.06: private files arrive as 10-minute download links;
+		// `data_url` is only for old SKs whose content is still in the database.
 		const file = await apiData<{
 			file_name: string | null;
 			data_url: string | null;

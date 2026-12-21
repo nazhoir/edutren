@@ -1,6 +1,6 @@
-//! F2.03: arsip lembaga dari instalasi Yayasan. Uji memastikan arsip hanya memuat
-//! data satu lembaga, tanpa rahasia, dan tanda tangan serta checksum diverifikasi.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! F2.03: institution archive from a Foundation installation. The test ensures the archive only holds
+//! one institution's data, without secrets, and that the signature and checksums are verified.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -41,7 +41,7 @@ fn nik() -> String {
     format!("9{:015}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Yayasan dengan dua lembaga di bawahnya; masing-masing punya siswa dan pengaturan.
+/// A Foundation with two institutions under it; each has students and settings.
 async fn foundation_with_two(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
     let foundation = Uuid::now_v7();
     let a = Uuid::now_v7();
@@ -123,7 +123,7 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
         .await
         .expect("ekspor lembaga A");
 
-    // Tanda tangan dan checksum lulus untuk arsip asli.
+    // The signature and checksums pass for the original archive.
     let public = key.public_key().as_ref();
     let (manifest, sections) =
         org_archive::verify_archive(&archive.ndjson, public).expect("arsip asli terverifikasi");
@@ -131,7 +131,7 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
     assert_eq!(manifest.format, org_archive::FORMAT);
     assert_eq!(archive.checksum.len(), 64);
 
-    // Bagian modul dan inti hadir; bagian modul berisi siswa A saja.
+    // Module and core sections are present; the module section holds only A's students.
     let students = sections
         .iter()
         .find(|s| s.name == "module:students")
@@ -142,7 +142,7 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
     assert!(sections.iter().any(|s| s.name == "core:core_institutions"));
     assert!(sections.iter().any(|s| s.name == "private_file_blobs"));
 
-    // Tanpa data lembaga lain dan tanpa rahasia.
+    // No other institutions' data and no secrets.
     assert!(
         !archive.ndjson.contains(&b.to_string()),
         "ID lembaga B bocor"
@@ -163,18 +163,18 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
     );
     assert!(!archive.ndjson.contains("WIB-B"));
 
-    // Arsip yang diubah sedikit pun ditolak.
+    // An archive changed even slightly is rejected.
     let tampered = archive.ndjson.replace("Siswa A", "Siswa X");
     let err = org_archive::verify_archive(&tampered, public).unwrap_err();
     assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
 
-    // Kunci lain tidak dapat memverifikasi arsip ini.
+    // Another key cannot verify this archive.
     let other = signer();
     let err =
         org_archive::verify_archive(&archive.ndjson, other.public_key().as_ref()).unwrap_err();
     assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
 
-    // Hanya lembaga milik yayasan yang sama yang boleh diekspor.
+    // Only institutions of the same foundation may be exported.
     let other_foundation = Uuid::now_v7();
     let err = org_archive::institution_of_foundation(&state, a, other_foundation)
         .await
@@ -185,7 +185,7 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
         .expect("yayasan pemilik boleh");
 }
 
-/// Database target: `edutren_test_target` di server yang sama dengan `DATABASE_URL`.
+/// Target database: `edutren_test_target` on the same server as `DATABASE_URL`.
 fn target_url(source: &str) -> Option<String> {
     let (base, query) = match source.split_once('?') {
         Some((base, query)) => (base, Some(query)),
@@ -199,8 +199,8 @@ fn target_url(source: &str) -> Option<String> {
     })
 }
 
-/// F2.03 + F2.04: ekspor dari instalasi Yayasan, impor ke instalasi mandiri baru
-/// (database terpisah), lalu jumlah baris per bagian dan digest modul harus sama.
+/// F2.03 + F2.04: export from a Foundation installation, import into a new standalone installation
+/// (separate database), then the row count per section and the module digest must match.
 #[tokio::test]
 async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
     let Some((state, pool)) = setup().await else {
@@ -219,8 +219,8 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
             return;
         }
     };
-    // Migrasi memakai peran pemilik bila tersedia (`EDUTREN_TEST_MIGRATE_URL`), dengan nama
-    // database target.
+    // Migrations use the owner role when available (`EDUTREN_TEST_MIGRATE_URL`), with the target
+    // database name.
     let migrate_url = std::env::var("EDUTREN_TEST_MIGRATE_URL")
         .ok()
         .and_then(|raw| target_url(&raw))
@@ -251,7 +251,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
         .expect("impor ke instalasi mandiri");
     assert_eq!(report.institution_id, a);
 
-    // Lembaga kini mandiri dan tidak merujuk yayasan asal.
+    // The institution is now standalone and does not reference the original foundation.
     let (governance, foundation_ref): (String, Option<Uuid>) = tenant::scope(bypass(), async {
         sqlx::query_as("SELECT governance_mode, foundation_id FROM core_institutions WHERE id = $1")
             .bind(a)
@@ -264,7 +264,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
     assert_eq!(foundation_ref, None);
     let _ = foundation;
 
-    // Jumlah baris per bagian di target sama dengan manifest arsip.
+    // The row count per section in the target matches the archive manifest.
     let re_exported = tenant::scope(
         TenantContext {
             institution_id: Some(a),
@@ -282,7 +282,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
             .unwrap_or(usize::MAX);
         assert_eq!(target_rows, digest.rows, "baris bagian {}", digest.name);
     }
-    // Digest data modul identik: tidak ada kolom yang diubah impor.
+    // The module data digest is identical: import changed no columns.
     let students_digest = |sections: &[org_archive::Section]| {
         let rows = &sections
             .iter()
@@ -305,7 +305,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
         students_digest(&re_exported)
     );
 
-    // Data lembaga lain tidak ikut.
+    // Other institutions' data is not included.
     let stray: i64 = tenant::scope(bypass(), async {
         sqlx::query_scalar("SELECT count(*) FROM core_institutions WHERE id = $1")
             .bind(b)
@@ -326,7 +326,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
         again.sections
     );
 
-    // Target yang sudah berisi yayasan tidak menerima arsip lembaga.
+    // A target that already holds a foundation does not accept an institution archive.
     let foundation_target = Uuid::now_v7();
     tenant::scope(bypass(), async {
         sqlx::query(
@@ -343,7 +343,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
     })
     .await;
     let refused = org_archive::import_archive(&target_state, &archive.ndjson, &public).await;
-    // Bersihkan baris yayasan uji agar pengulangan uji tetap memulai dari target mandiri.
+    // Clean up the test foundation row so repeated runs still start from a standalone target.
     tenant::scope(bypass(), async {
         sqlx::query("DELETE FROM core_foundations WHERE id = $1")
             .bind(foundation_target)

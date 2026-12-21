@@ -1,5 +1,5 @@
-// Mode SIAKAD Perguruan Tinggi (FR-EDU-01 PT): fakultas/prodi/peminatan, KRS,
-// BAP, konversi MBKM/RPL, tugas akhir, yudisium, dan KKN.
+// Higher Education SIAKAD mode (FR-EDU-01 PT): faculties/study programs/specializations, KRS,
+// BAP, MBKM/RPL conversion, final projects, yudisium, and KKN.
 pub mod siakad;
 
 use axum::{
@@ -18,8 +18,8 @@ use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca: baris semester mahasiswa/orang pada ruang kerja itu, agar
-/// `mod-academic` tidak membaca `pt_student_semesters` langsung.
+/// Read port: semester rows of a student/person in that workspace, so
+/// `mod-academic` does not read `pt_student_semesters` directly.
 pub async fn portal_semester_rows<'e, E>(
     executor: E,
     scope_type: &str,
@@ -52,8 +52,8 @@ where
     .await?)
 }
 
-/// Port baca: baris KRS milik daftar siswa pada ruang kerja itu, agar
-/// `mod-academic` tidak membaca `pt_krs_entries` langsung.
+/// Read port: KRS rows of a list of students in that workspace, so
+/// `mod-academic` does not read `pt_krs_entries` directly.
 pub async fn portal_krs_rows<'e, E>(
     executor: E,
     scope_type: &str,
@@ -83,8 +83,8 @@ where
     .await?)
 }
 
-/// Port baca: judul dan pemilik (student_id) tugas akhir pada ruang
-/// kerja itu; `None` bila tidak ada. Modul lain tidak membaca `pt_theses`.
+/// Read port: the title and owner (student_id) of a final project in that
+/// workspace; `None` when it does not exist. Other modules do not read `pt_theses`.
 pub async fn thesis_source<'e, E>(
     executor: E,
     scope_type: &str,
@@ -574,7 +574,7 @@ pub struct StudentSemesterRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// KHS & status semester mahasiswa pada ruang kerja aktif.
+/// Student KHS & semester status in the active workspace.
 pub async fn list_student_semesters(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -617,7 +617,7 @@ pub struct GradeRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Nilai mata kuliah pada ruang kerja aktif.
+/// Course grades in the active workspace.
 pub async fn list_grades(
     State(state): State<AppState>,
     auth: AuthContext,

@@ -1,10 +1,10 @@
-//! Manajer siklus hidup modul.
+//! Module lifecycle manager.
 //!
-//! Setiap perubahan status modul dicatat sebagai **operasi** (`core_module_operations`):
-//! pratinjau (dry-run) yang menampilkan rencana, langkah yang dijalankan, modul yang
-//! dilewati, pelaku, dan galatnya. Pemasangan grup modul bersifat all-or-nothing
-//! (satu transaksi, rollback bersama bila gagal); pencopotan grup melewati anggota
-//! yang masih dibutuhkan dan melaporkannya.
+//! Every module status change is recorded as an **operation** (`core_module_operations`):
+//! a preview (dry-run) showing the plan, the steps run, the modules
+//! skipped, the actor, and its errors. Installing a module group is all-or-nothing
+//! (one transaction, rolled back together on failure); uninstalling a group skips members
+//! that are still needed and reports them.
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -54,17 +54,17 @@ pub struct GroupMemberDto {
 pub struct ModuleGroupDto {
     pub code: String,
     pub label: String,
-    /// `BUNDLE` (pasang/copot bersama) atau `SUITE` (kelompok runtime satu menu).
+    /// `BUNDLE` (install/uninstall together) or `SUITE` (runtime group under one menu).
     pub kind: String,
     pub category: String,
     pub members: Vec<GroupMemberDto>,
-    /// Grup sudah pernah dipasang di ruang kerja ini.
+    /// The group has already been installed in this workspace.
     pub installed: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PreviewRequest {
-    /// `INSTALL` atau `DISABLE`.
+    /// `INSTALL` or `DISABLE`.
     pub action: String,
     #[serde(default)]
     pub targets: Vec<String>,
@@ -76,17 +76,17 @@ pub struct PreviewRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PreviewDto {
     pub action: String,
-    /// Modul yang akan dipasang/dinonaktifkan, dalam urutan eksekusi.
+    /// Modules to be installed/disabled, in execution order.
     pub steps: Vec<String>,
-    /// Modul saran (tidak menghalangi).
+    /// Suggested modules (not blocking).
     pub recommended: Vec<String>,
-    /// Kapabilitas opsional tanpa penyedia; fitur terkait tetap tersembunyi.
+    /// Optional capabilities without a provider; related features stay hidden.
     pub unavailable_optional: Vec<String>,
-    /// Modul/grup yang tidak dapat dieksekusi beserta alasannya.
+    /// Modules/groups that cannot be executed, with their reasons.
     pub blocked: Vec<String>,
-    /// Kapabilitas yang disediakan modul pada rencana (dampak ke fitur lain).
+    /// Capabilities provided by modules in the plan (impact on other features).
     pub provides_capabilities: Vec<String>,
-    /// Skema data yang akan tersentuh (dampak migrasi/backup).
+    /// Data schemas that will be touched (migration/backup impact).
     pub data_schemas: Vec<String>,
 }
 
@@ -96,7 +96,7 @@ pub struct GroupOperationDto {
     pub group: String,
     pub installed_modules: Vec<String>,
     pub disabled_modules: Vec<String>,
-    /// Modul yang dilewati karena masih dibutuhkan modul aktif lain.
+    /// Modules skipped because other active modules still need them.
     pub skipped: Vec<String>,
 }
 
@@ -117,7 +117,7 @@ fn normalize_action(value: &str) -> Option<&'static str> {
     }
 }
 
-/// GUC RLS yang harus diisi untuk ruang kerja aktif (`edutren_scope_allowed`).
+/// RLS GUCs that must be set for the active workspace (`edutren_scope_allowed`).
 fn tenant_ids(scope_type: ScopeType, scope_id: Uuid) -> (Option<Uuid>, Option<Uuid>) {
     match scope_type {
         ScopeType::Foundation => (Some(scope_id), None),
@@ -125,7 +125,7 @@ fn tenant_ids(scope_type: ScopeType, scope_id: Uuid) -> (Option<Uuid>, Option<Uu
     }
 }
 
-/// Anggota grup yang ikut dipasang: yang wajib saja, urut sesuai `sort`.
+/// Group members installed along: required ones only, ordered by `sort`.
 fn required_members(members: &[(String, bool)]) -> Vec<String> {
     let mut out: Vec<String> = members
         .iter()
@@ -195,7 +195,7 @@ async fn installed_groups(
     Ok(rows)
 }
 
-/// Kunci per ruang kerja: dua operasi modul tidak boleh berjalan bersamaan.
+/// Per-workspace lock: two module operations must not run at the same time.
 async fn lock_workspace(conn: &mut PgConnection, scope_id: Uuid) -> Result<bool, AppError> {
     Ok(
         sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock(hashtext($1))")
@@ -273,7 +273,7 @@ fn step_list(steps: &[String]) -> Value {
     )
 }
 
-/// Riwayat operasi modul ruang kerja aktif (ADMIN).
+/// Module operation history of the active workspace (ADMIN).
 #[utoipa::path(
     get,
     path = "/api/v1/apps/operations",
@@ -308,7 +308,7 @@ pub async fn list_operations(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Pratinjau (dry-run) pasang/copot — tidak menulis apa pun.
+/// Install/uninstall preview (dry-run) — writes nothing.
 #[utoipa::path(
     post,
     path = "/api/v1/apps/operations/preview",
@@ -416,7 +416,7 @@ pub async fn preview_operation(
     Ok(Json(ApiResponse::new(preview)))
 }
 
-/// Daftar grup modul beserta anggotanya dan status pemasangan.
+/// Module groups with their members and installation status.
 #[utoipa::path(
     get,
     path = "/api/v1/apps/groups",
@@ -459,8 +459,8 @@ async fn group_members(
     Ok((group, members))
 }
 
-/// Pasang anggota wajib grup dalam satu operasi. Gagal satu langkah =
-/// tidak ada yang ditulis (kompensasi seluruh transaksi).
+/// Install the group's required members in one operation. One failed step =
+/// nothing is written (the whole transaction is compensated).
 #[utoipa::path(
     post,
     path = "/api/v1/apps/groups/{code}/install",
@@ -567,8 +567,8 @@ pub async fn install_group(
     })))
 }
 
-/// Copot anggota grup. Anggota yang masih dibutuhkan dilewati dan
-/// dilaporkan, bukan menggagalkan seluruh operasi.
+/// Uninstall group members. Members still needed are skipped and
+/// reported, instead of failing the whole operation.
 #[utoipa::path(
     post,
     path = "/api/v1/apps/groups/{code}/disable",

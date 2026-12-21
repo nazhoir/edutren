@@ -1,7 +1,7 @@
-//! Satu akun boleh memegang beberapa peran pada ruang kerja yang sama:
-//! menambah peran tidak mengganti peran lain, mengganti satu penugasan tidak
-//! menghapus penugasan lain, dan melepas peran hanya mengakhiri satu penugasan.
-//! Butuh database sungguhan; dilewati bila `DATABASE_URL` tidak di-set.
+//! One account may hold several roles in the same workspace:
+//! adding a role does not replace other roles, changing one assignment does not
+//! delete other assignments, and removing a role only ends one assignment.
+//! Needs a real database; skipped when `DATABASE_URL` is not set.
 mod common;
 
 use axum::Json;
@@ -20,8 +20,8 @@ use uuid::Uuid;
 
 /// NIK wajib 16 digit angka (`chk_core_users_nik_format`).
 fn nik16(prefix: u8, id: Uuid) -> String {
-    // Digit akhir berasal dari bit acak UUIDv7; digit awal hanya timestamp milidetik
-    // sehingga dua UUID yang dibuat berdekatan bisa menghasilkan NIK sama.
+    // The last digits come from UUIDv7 random bits; the first digits are only a millisecond timestamp,
+    // so two UUIDs created close together could produce the same NIK.
     let digits = id.as_u128().to_string();
     format!("{prefix}{}", &digits[digits.len() - 15..])
 }
@@ -102,7 +102,7 @@ async fn seed(pool: &PgPool) -> Fixture {
         .execute(pool)
         .await
         .expect("lembaga uji");
-        // Peran bawaan hanya bisa dipakai bila modulnya aktif di ruang kerja.
+        // Built-in roles can only be used when their module is active in the workspace.
         for module in [
             edutren_shared::ModuleCode::Academic.as_str(),
             edutren_shared::ModuleCode::Employees.as_str(),
@@ -201,8 +201,8 @@ async fn membership_of(pool: &PgPool, user_id: Uuid, role: &str) -> Uuid {
 
 async fn cleanup(pool: &PgPool, fixture: &Fixture) {
     tenant::scope(bypass(), async {
-        // `core_audit_logs` append-only (NFR-INT-04): baris audit sengaja dibiarkan,
-        // tanpa FK ke lembaga sehingga pembersihan di bawah tetap berjalan.
+        // `core_audit_logs` is append-only (NFR-INT-04): audit rows are intentionally left,
+        // without an FK to the institution so the cleanup below still runs.
         let _ = sqlx::query("DELETE FROM core_audit_logs WHERE institution_id = $1")
             .bind(fixture.scope)
             .execute(pool)
@@ -268,7 +268,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
             vec!["INSTITUTION_ADMIN".to_string(), "STAFF".to_string()]
         );
 
-        // Peran yang sudah dimiliki ditolak, bukan digandakan.
+        // A role already held is rejected, not duplicated.
         let duplicate = add_membership_role(
             State(state.clone()),
             auth.clone(),
@@ -286,7 +286,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
             })
         ));
 
-        // Mengubah satu penugasan (STAFF → TEACHER) tidak menyentuh peran lain.
+        // Changing one assignment (STAFF → TEACHER) does not touch other roles.
         let staff_membership = membership_of(&pool, fixture.member, "STAFF").await;
         let Json(updated) = update_membership_role(
             State(state.clone()),
@@ -299,7 +299,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
         .await
         .expect("ubah peran staf");
         assert_eq!(updated.data.role_code, "TEACHER");
-        // Setiap perubahan peran tercatat di audit append-only.
+        // Every role change is recorded in the append-only audit.
         let audited: bool = tenant::scope(bypass(), async {
             sqlx::query_scalar(
                 "SELECT EXISTS(
@@ -319,7 +319,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
             vec!["INSTITUTION_ADMIN".to_string(), "TEACHER".to_string()]
         );
 
-        // Mengganti menjadi peran yang sudah dipegang juga ditolak.
+        // Changing to a role already held is also rejected.
         let teacher_membership = membership_of(&pool, fixture.member, "TEACHER").await;
         let duplicate = update_membership_role(
             State(state.clone()),
@@ -338,7 +338,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
             })
         ));
 
-        // Melepas satu peran hanya mengakhiri penugasan itu.
+        // Removing one role only ends that assignment.
         sqlx::query("UPDATE core_context_memberships SET role_code = 'STAFF' WHERE id = $1")
             .bind(teacher_membership)
             .execute(&pool)
@@ -354,7 +354,7 @@ async fn menambah_peran_tidak_mengganti_peran_lain() {
             vec!["INSTITUTION_ADMIN".to_string()]
         );
 
-        // Admin tidak bisa melepas perannya sendiri.
+        // An admin cannot remove their own role.
         let self_remove = remove_membership(
             State(state.clone()),
             auth.clone(),
@@ -442,7 +442,7 @@ async fn token_version(pool: &PgPool, user_id: Uuid) -> i64 {
     .await
 }
 
-/// Token akses anggota (peran ada di dalam token) yang dipakai ke rute ber-`AuthContext`.
+/// Member access token (the role is in the token) used on `AuthContext` routes.
 async fn probe_status(state: &AppState, fixture: &Fixture, version: i64) -> (u16, String) {
     use axum::{Router, body::Body, http::Request, routing::get};
     use edutren_core::middleware::JwtClaims;
@@ -491,8 +491,8 @@ async fn probe_status(state: &AppState, fixture: &Fixture, version: i64) -> (u16
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// F1.08: peran ada di token akses 15 menit. Mengubah atau mencabut peran anggota
-/// menaikkan `token_version` sehingga token lama langsung ditolak, tanpa menunggu kedaluwarsa.
+/// F1.08: the role is in the 15-minute access token. Changing or revoking a member's role
+/// bumps `token_version` so old tokens are rejected immediately, without waiting for expiry.
 #[tokio::test]
 async fn ubah_dan_cabut_peran_mencabut_token_akses_lama() {
     let Some((state, pool)) = setup().await else {
@@ -524,7 +524,7 @@ async fn ubah_dan_cabut_peran_mencabut_token_akses_lama() {
         let (status, body) = probe_status(&state, &fixture, before).await;
         assert_eq!(status, 204, "token berlaku sebelum perubahan: {body}");
 
-        // Ubah peran → token versi lama ditolak.
+        // Change the role → the old-version token is rejected.
         let staff_membership = membership_of(&pool, fixture.member, "STAFF").await;
         let _ = update_membership_role(
             State(state.clone()),
@@ -544,7 +544,7 @@ async fn ubah_dan_cabut_peran_mencabut_token_akses_lama() {
         let (status, body) = probe_status(&state, &fixture, after_change).await;
         assert_eq!(status, 204, "token baru berlaku: {body}");
 
-        // Cabut peran → token versi sebelumnya juga ditolak.
+        // Revoke the role → the previous-version token is rejected too.
         let teacher_membership = membership_of(&pool, fixture.member, "TEACHER").await;
         let _ = remove_membership(State(state.clone()), auth.clone(), Path(teacher_membership))
             .await

@@ -1,6 +1,6 @@
-// Pemberitahuan lisensi untuk admin (`GET /license-status`). Murni agar dapat diuji
-// `bun test` tanpa merender komponen. Teks tidak memuat token, kunci, atau rincian
-// teknis verifikasi; hanya apa yang perlu dilakukan admin.
+// License notices for admins (`GET /license-status`). Pure so it can be tested with
+// `bun test` without rendering components. The text holds no token, key, or technical
+// verification details; only what the admin needs to do.
 
 import type { LicenseStatus } from "@edutren/api-client";
 import { dateTimeId } from "../shared/core/format";
@@ -19,7 +19,7 @@ function formatDate(raw: string | null): string | null {
 	return text === "—" ? null : `${text} WIB`;
 }
 
-/** Pemberitahuan berurutan dari yang paling mendesak; kosong bila semua baik. */
+/** Notices ordered from the most urgent; empty when everything is fine. */
 export function licenseNotices(
 	status: LicenseStatus | null | undefined,
 ): LicenseNotice[] {

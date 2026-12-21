@@ -6,10 +6,10 @@ dan **Lampiran A** di antara penanda `<!-- AUTO:BEGIN -->` dan `<!-- AUTO:END --
 yang dibangkitkan dari `tools/analysis/out/module_facts.json` (lihat module_facts.py).
 
 Pemakaian (dari akar repo):
-  python tools/analysis/module_facts.py              # perbarui fakta dari kode
+  python tools/analysis/module_facts.py              # refresh the facts from code
   python tools/analysis/gen_module_specs.py          # segarkan Lampiran A + indeks README
   python tools/analysis/gen_module_specs.py --check  # gerbang CI: dokumen lengkap & sinkron
-  python tools/analysis/gen_module_specs.py --brief invoicing   # ringkasan fakta untuk penulis
+  python tools/analysis/gen_module_specs.py --brief invoicing   # fact summary for writers
 
 Pemeriksaan `--check`:
   1. Setiap kode modul punya `docs/modules/<kode>.md`.
@@ -162,7 +162,7 @@ def render_auto(m: dict) -> str:
         out.append(f"- **`{t}`**: {field_list(r['response_fields'])}")
     if not seen:
         out.append("_Tidak ada DTO response terstruktur._")
-    # A.5 Tabel
+    # A.5 Tables
     out += ["", "### A.5 Tabel dan kolom", ""]
     for t in m["tables"]:
         out.append(f"**`{t['name']}`** — migrasi `{t['migration']}`; RLS: {'ya' if t['rls'] else 'tidak'}"
@@ -191,7 +191,7 @@ def render_auto(m: dict) -> str:
             out.append(f"| `{rel['from']}` (modul `{rel['from_module']}`) | `{rel['to']}` | `{m['code']}` | masuk |")
     else:
         out.append("_Tidak ada FK._")
-    # A.7 Kode galat
+    # A.7 Error codes
     out += ["", "### A.7 Kode galat", ""]
     errs = {}
     for r in m["routes"]:

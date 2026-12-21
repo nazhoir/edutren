@@ -1,4 +1,4 @@
-// Turunkan definisi field form/daftar dari skema + override konfigurasi modul.
+// Derive form/list field definitions from the schema + module configuration overrides.
 import {
 	columnLabel,
 	enumLabel,
@@ -14,14 +14,14 @@ function relevant(_table: string, _column: string): boolean {
 	return true;
 }
 
-/** Label kolom yang bergantung pada jenis lembaga (NIS/NIM/nomor santri, rombel/kelas). */
+/** Column labels that depend on the institution type (NIS/NIM/santri number, class/grade). */
 function dynamicLabel(table: string, column: string): string | undefined {
 	if (column === "member_number" && table === "mod_employees")
 		return "Nomor induk pegawai lembaga";
 	return undefined;
 }
 
-/** Kolom yang diisi sistem/aksi, bukan diketik pengguna di form tambah/ubah. */
+/** Columns filled by the system/actions, not typed by the user in the add/edit form. */
 export const AUTO_COLUMNS = new Set([
 	"invoice_number",
 	"journal_number",
@@ -110,7 +110,7 @@ export const AUTO_COLUMNS = new Set([
 	"is_superadmin",
 ]);
 
-/** Rujukan tanpa FK di database tetapi bermakna sama. */
+/** References without an FK in the database that have the same meaning. */
 const IMPLICIT_REFS: Record<string, string> = {
 	employee_id: "mod_employees",
 	student_id: "mod_students",
@@ -226,7 +226,7 @@ export function fieldFor(view: ViewConfig, column: SchemaColumn): FieldDef {
 	};
 }
 
-/** Field untuk form tambah/ubah, sesuai urutan bagian form (bila ada). */
+/** Fields for the add/edit form, in form section order (when present). */
 export function formFields(
 	view: ViewConfig,
 	mode: "create" | "edit",
@@ -263,7 +263,7 @@ export function formFields(
 				.filter((col): col is SchemaColumn => !!col && usable(col))
 				.map((col) => {
 					const field = fieldFor(view, col);
-					// NIK adalah kunci data orang; koreksi lewat data orang, bukan form modul.
+					// The NIK is the person data key; corrections go through person data, not the module form.
 					return mode === "edit" && field.name === "nik"
 						? {
 								...field,
@@ -276,7 +276,7 @@ export function formFields(
 		.filter((section) => section.fields.length > 0);
 }
 
-/** Semua field untuk tampilan detail (termasuk kolom otomatis, tanpa rahasia). */
+/** All fields for the detail view (including automatic columns, without secrets). */
 export function detailFields(view: ViewConfig): FieldDef[] {
 	const table = SCHEMA[view.table];
 	if (!table) return [];

@@ -1,4 +1,4 @@
-// Tipe galat & hasil tulis bersama untuk adapter UI nyata (tanpa seed/demo).
+// Shared error & write result types for the real UI adapters (no seed/demo).
 import type { Row } from "./types";
 
 export class ApiError extends Error {
@@ -24,15 +24,15 @@ export class ApiError extends Error {
 export interface ListResult {
 	items: Row[];
 	total: number;
-	/** Jumlah per nilai status (untuk tab status). */
+	/** Count per status value (for status tabs). */
 	counts: Record<string, number>;
-	/** Cursor halaman berikutnya (`meta.next_cursor`); `null` bila tidak ada halaman lagi. */
+	/** Next page cursor (`meta.next_cursor`); `null` when there are no more pages. */
 	nextCursor?: string | null;
-	/** Ada baris lagi setelah halaman ini (`meta.has_more`). */
+	/** There are more rows after this page (`meta.has_more`). */
 	hasMore?: boolean;
 }
 
-/** Hasil tulis yang ditahan mesin persetujuan, belum menyentuh data. */
+/** A write result held by the approval engine, not yet touching the data. */
 export interface PendingChange {
 	pending: true;
 	request: Row;

@@ -1,8 +1,8 @@
-//! K-51 (P0-3): deklarasi skala per modul di manifest `applies_to.scopes`.
-//! Modul operasional lembaga (`academic`, `pos`, `cbt`, ...) tidak dapat diaktifkan
-//! di ruang kerja yayasan (`MODULE_NOT_APPLICABLE`), tidak dikembalikan sebagai
-//! aktif di yayasan walau ada baris lama, dan tetap dapat diaktifkan di lembaga.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! K-51 (P0-3): per-module scale declaration in the manifest's `applies_to.scopes`.
+//! Institution operational modules (`academic`, `pos`, `cbt`, ...) cannot be enabled
+//! in a foundation workspace (`MODULE_NOT_APPLICABLE`), are not returned as
+//! active in the foundation even with old rows, and can still be enabled in an institution.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -160,8 +160,8 @@ async fn fixture(pool: &PgPool) -> Fx {
     }
 }
 
-/// Katalog modul adalah keadaan bersama; uji yang mengubahnya berjalan satu per satu
-/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+/// The module catalog is shared state; tests that change it run one at a time
+/// in this file so they do not interfere with each other in parallel.
 static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
@@ -196,7 +196,7 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
         );
     }
 
-    // Modul data dasar & keuangan ringkas tetap boleh dipasang di yayasan.
+    // Basic data & summary finance modules may still be installed in a foundation.
     for module in ["invoicing", "approvals", "employees", "academic"] {
         let (status, body) = call(
             &router,
@@ -207,8 +207,8 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
         .await;
         assert_eq!(status, StatusCode::OK, "{module}: {body}");
     }
-    // Katalog yayasan tidak menampilkan modul khusus lembaga.
-    // Katalog memakai manifest tertanam (yang sama dengan sinkronisasi start server).
+    // The foundation catalog does not show institution-only modules.
+    // The catalog uses the embedded manifests (the same as the server start sync).
     let (status, body) = call(&router, Method::GET, "/api/v1/apps", &tok).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let codes: Vec<&str> = body["data"]
@@ -217,14 +217,14 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
         .iter()
         .filter_map(|row| row["code"].as_str())
         .collect();
-    // K-60: akademik kini modul data dasar yang juga berlaku di yayasan.
+    // K-60: academics is now a basic data module that also applies to foundations.
     assert!(codes.contains(&"academic"), "{codes:?}");
     assert!(codes.contains(&"invoicing"), "{codes:?}");
-    // Pemasangan modul khusus lembaga tetap ditolak.
+    // Installing institution-only modules is still rejected.
     let (status, body) = call(&router, Method::POST, "/api/v1/apps/pos/install", &tok).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "MODULE_NOT_APPLICABLE", "{body}");
-    // Pulihkan katalog DB dev untuk uji lain.
+    // Restore the dev DB catalog for other tests.
     state.modules.sync_catalog().await.expect("sinkron katalog");
 }
 
@@ -235,7 +235,7 @@ async fn yayasan_tidak_mengembalikan_modul_lembaga_sebagai_aktif_walau_ada_baris
         return;
     };
     let fx = fixture(&pool).await;
-    // Baris lama (sebelum batas scope) yang masih menandai modul khusus lembaga aktif.
+    // Old rows (from before the scope limit) that still mark institution-only modules as active.
     tenant::scope(bypass(), async {
         sqlx::query(
             "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code, is_enabled)
@@ -259,7 +259,7 @@ async fn yayasan_tidak_mengembalikan_modul_lembaga_sebagai_aktif_walau_ada_baris
     assert!(!active.contains("pos"), "{active:?}");
     assert!(active.contains("invoicing"), "{active:?}");
 
-    // Lembaga tetap dapat mengaktifkan modul akademik.
+    // An institution can still enable the academic module.
     let router = app(&state);
     let tok = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
     let (status, body) = call(&router, Method::POST, "/api/v1/apps/academic/install", &tok).await;
@@ -323,8 +323,8 @@ async fn manifest_setiap_modul_mendeklarasikan_skala_sah() {
     let _ = json!(null);
 }
 
-/// Rute uji yang dijaga pemeriksaan modul sungguhan (`authorize_module`), memakai cache
-/// modul aktif di `AppState` yang sama dengan endpoint pemasang/penonaktif.
+/// A test route guarded by the real module check (`authorize_module`), using the same
+/// active module cache in `AppState` as the install/disable endpoints.
 async fn academic_probe(
     axum::extract::State(state): axum::extract::State<AppState>,
     auth: edutren_core::middleware::AuthContext,
@@ -339,8 +339,8 @@ async fn academic_probe(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// F1.08: pasang dan nonaktifkan modul langsung terlihat oleh guard modul tanpa
-/// menunggu TTL cache, walau cache sudah terisi sebelum perubahan.
+/// F1.08: installing and disabling a module is immediately visible to the module guard without
+/// waiting for the cache TTL, even when the cache was filled before the change.
 #[tokio::test]
 async fn pasang_dan_nonaktifkan_modul_berlaku_seketika() {
     let _catalog = CATALOG_LOCK.lock().await;
@@ -355,7 +355,7 @@ async fn pasang_dan_nonaktifkan_modul_berlaku_seketika() {
         .with_state(state.clone());
     let tok = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
 
-    // Cache terisi dengan keadaan "belum aktif".
+    // The cache is filled with the "not active yet" state.
     let (status, body) = call(&router, Method::GET, "/api/v1/probe", &tok).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "MODULE_NOT_ENABLED", "{body}");

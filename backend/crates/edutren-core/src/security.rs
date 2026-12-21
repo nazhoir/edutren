@@ -1,8 +1,8 @@
-//! Kebijakan autentikasi tingkat instalasi (F1.07): panjang minimal kata sandi,
-//! daftar sandi umum, dan ambang lockout login. Disimpan di `core_security_settings`
-//! (satu baris, migrasi 096) dan diubah admin global lewat
-//! `GET/PUT /api/v1/system/security-settings` (teraudit). Sejak F1.06 juga memuat
-//! setelan retensi data (migrasi 097).
+//! Installation-level authentication policy (F1.07): minimum password length,
+//! common password list, and login lockout thresholds. Stored in `core_security_settings`
+//! (one row, migration 096) and changed by the global admin through
+//! `GET/PUT /api/v1/system/security-settings` (audited). Since F1.06 it also holds
+//! data retention settings (migration 097).
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{middleware::AuthContext, state::AppState};
 
-/// Batas atas panjang sandi agar hashing Argon2 tidak dipakai untuk DoS.
+/// Upper bound on password length so Argon2 hashing cannot be used for DoS.
 pub const PASSWORD_MAX_LENGTH: usize = 128;
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq, Eq)]
@@ -43,8 +43,8 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/security-settings", get(get_settings).put(update_settings))
 }
 
-/// Setelan aktif. Tabel global tanpa RLS; dibaca di transaksi sistem karena juga
-/// dipakai jalur tanpa token (login, aktivasi, pendaftaran).
+/// Active settings. A global table without RLS; read in a system transaction because it is also
+/// used by tokenless paths (login, activation, registration).
 pub async fn load(pool: &PgPool) -> Result<SecuritySettings, AppError> {
     let mut tx = crate::db::begin_system_tx(pool).await?;
     let row = sqlx::query_as::<_, SecuritySettings>(
@@ -58,8 +58,8 @@ pub async fn load(pool: &PgPool) -> Result<SecuritySettings, AppError> {
     Ok(row.unwrap_or_default())
 }
 
-/// Sandi yang paling sering dipakai/diretas (global dan lokal Indonesia). Pembanding
-/// memakai huruf kecil; daftar ini sengaja ringkas dan tertanam di biner.
+/// The most commonly used/breached passwords (global and Indonesian). Comparison
+/// uses lowercase; this list is intentionally short and embedded in the binary.
 const COMMON_PASSWORDS: &[&str] = &[
     "password",
     "password1",
@@ -160,8 +160,8 @@ fn field_error(field: &str, issue: &str) -> Vec<FieldError> {
     }]
 }
 
-/// Validasi kata sandi baru terhadap kebijakan. `identities` berisi nilai yang tidak
-/// boleh dipakai ulang sebagai sandi (email, bagian lokal email, NIK).
+/// Validate a new password against the policy. `identities` holds values that may not
+/// be reused as a password (email, email local part, NIK).
 pub fn validate_password(
     settings: &SecuritySettings,
     password: &str,
@@ -204,8 +204,8 @@ pub fn validate_password(
     Ok(())
 }
 
-/// Nilai identitas yang dilarang dipakai sebagai sandi: email utuh, bagian lokal
-/// email, dan NIK.
+/// Identity values forbidden as a password: the full email, the email local
+/// part, and NIK.
 pub fn identities<'a>(email: Option<&'a str>, nik: Option<&'a str>) -> Vec<&'a str> {
     let mut out = Vec::new();
     if let Some(email) = email {
@@ -226,7 +226,7 @@ pub struct UpdateSecuritySettings {
     pub login_max_failures_account: i32,
     pub login_max_failures_ip: i32,
     pub lockout_minutes: i32,
-    /// Opsional agar klien lama (F1.07) tetap valid; kosong = nilai saat ini.
+    /// Optional so old clients (F1.07) stay valid; empty = current value.
     #[serde(default)]
     pub audit_retention_days: Option<i32>,
     #[serde(default)]
@@ -355,7 +355,7 @@ mod tests {
             code(validate_password(&settings, "Kuda-Laut-7", &[])),
             Some("PASSWORD_TOO_SHORT")
         );
-        // 8 karakter multibyte tetap 8 karakter.
+        // 8 multibyte characters are still 8 characters.
         settings.password_min_length = 8;
         assert_eq!(code(validate_password(&settings, "ééééééé1", &[])), None);
         let long = "a1".repeat(65);

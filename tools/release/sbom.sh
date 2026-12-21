@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# SBOM CycloneDX (JSON, spesifikasi 1.5) untuk artefak rilis (F1.09).
+# CycloneDX SBOM (JSON, specification 1.5) for release artifacts (F1.09).
 #
-#   tools/release/sbom.sh                 # biner Rust + frontend -> dist/sbom/
-#   tools/release/sbom.sh IMAGE [IMAGE…]  # tambah SBOM image Docker
+#   tools/release/sbom.sh                 # Rust binaries + frontend -> dist/sbom/
+#   tools/release/sbom.sh IMAGE [IMAGE…]  # add Docker image SBOMs
 #
-# Biner: cargo-cyclonedx (`--describe binaries`, semua biner workspace, target Linux produksi D-11, tanpa
-# dependensi build). Frontend dan image: syft. Di host tanpa toolchain Rust,
-# cargo dijalankan lewat infra/dev-rust.sh; tanpa syft di host, image
-# docker.io/anchore/syft dipakai lewat podman/docker.
+# Binaries: cargo-cyclonedx (`--describe binaries`, all workspace binaries, Linux production target D-11, without
+# build dependencies). Frontend and images: syft. On a host without a Rust toolchain,
+# cargo is run through infra/dev-rust.sh; without syft on the host, the
+# docker.io/anchore/syft image is used through podman/docker.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -39,9 +39,9 @@ run_syft() {
         "${SYFT_IMAGE:-docker.io/anchore/syft:v1.58.0}" "$@"
 }
 
-# cargo-cyclonedx menulis satu `<bin>_bin.cdx.json` per biner workspace (gateway,
-# agen, lisensi, dan node modul module-host) di samping Cargo.toml-nya; semuanya
-# artefak rilis, jadi dikumpulkan ke $out.
+# cargo-cyclonedx writes one `<bin>_bin.cdx.json` per workspace binary (gateway,
+# agent, license, and the module-host module node) next to its Cargo.toml; all of them are
+# release artifacts, so they are collected into $out.
 run_cargo cyclonedx --manifest-path Cargo.toml \
     --format json --spec-version 1.5 --describe binaries \
     --target "$target" --no-build-deps

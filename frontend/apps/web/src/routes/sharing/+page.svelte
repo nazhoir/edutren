@@ -58,7 +58,7 @@ const currentScopeId = $derived(
 );
 const selected = $derived(datasets.find((item) => item.id === datasetId));
 
-// Semua panggilan lewat klien API tipe-aman (`session.client`).
+// All calls go through the type-safe API client (`session.client`).
 async function load() {
 	loading = true;
 	errorMessage = null;

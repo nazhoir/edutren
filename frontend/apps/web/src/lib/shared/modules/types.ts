@@ -1,7 +1,7 @@
 import type { InstitutionCategory } from "@edutren/i18n-terms";
 import type { FieldOverride, Permission, Row } from "../core/types";
 
-/** Skala ruang kerja tempat sebuah layar berlaku (K-60). */
+/** The workspace scale where a screen applies (K-60). */
 export type ViewScope = "FOUNDATION" | "INSTITUTION";
 
 export interface FormSection {
@@ -9,8 +9,8 @@ export interface FormSection {
 	description?: string;
 	fields: string[];
 	/**
-	 * Larik baris anak yang diisi bersamaan dengan formulir induk (mis. riwayat
-	 * pendidikan pegawai). Hanya dirender saat menambah; ubah tidak menyentuh larik.
+	 * An array of child rows filled together with the parent form (e.g. an employee's education
+	 * history). Only rendered when adding; editing does not touch the array.
 	 */
 	repeater?: RepeaterConfig;
 }
@@ -18,15 +18,15 @@ export interface FormSection {
 export interface RepeaterConfig {
 	/** Kunci payload larik (mis. `educations`). */
 	field: string;
-	/** Tabel anak yang menjadi sumber definisi kolom. */
+	/** The child table that is the source of the column definitions. */
 	table: string;
-	/** Kolom anak yang ditampilkan sebagai input. */
+	/** Child columns shown as inputs. */
 	fields: string[];
-	/** Jumlah baris minimum yang harus diisi. */
+	/** The minimum number of rows that must be filled. */
 	min?: number;
-	/** Label tombol tambah baris. */
+	/** The add row button label. */
 	addLabel?: string;
-	/** Keterangan di bawah judul bagian. */
+	/** The note under the section title. */
 	hint?: string;
 }
 
@@ -35,19 +35,19 @@ export interface ChildConfig {
 	fk: string;
 	label: string;
 	columns?: string[];
-	/** Izinkan tambah baris anak dari tab detail. */
+	/** Allow adding child rows from the detail tab. */
 	create?: boolean;
 }
 
 export interface ViewConfig {
 	/** Segmen URL: /modules/<modul>/<key>. */
 	key: string;
-	/** Kode modul pemilik, diisi registri untuk matriks akses fitur. */
+	/** The owning module code, filled by the registry for the feature access matrix. */
 	module?: string;
 	/**
-	 * Modul induk pemilik data untuk layar modul faset (fitur induk yang dijadikan
-	 * modul sendiri, `facets.ts`). Endpoint, jalur generik, dan akses fitur memakai
-	 * modul ini; menu dan pemasangan memakai kode faset.
+	 * The parent module that owns the data for a facet module screen (a parent feature split into
+	 * its own module, `facets.ts`). Endpoints, the generic path, and feature access use
+	 * this module; menus and installation use the facet code.
 	 */
 	dataModule?: string;
 	table: string;
@@ -55,10 +55,10 @@ export interface ViewConfig {
 	singular: string;
 	description?: string;
 	icon?: string;
-	/** Kelompok menu di dalam modul. */
+	/** The menu group within the module. */
 	group?: string;
 	columns?: string[];
-	/** Kolom daftar per jenis lembaga (mis. mahasiswa menampilkan prodi & angkatan). */
+	/** List columns per institution type (e.g. university students show study program & cohort). */
 	columnsBy?: Partial<Record<InstitutionCategory, string[]>>;
 	search?: string[];
 	filters?: string[];
@@ -68,13 +68,13 @@ export interface ViewConfig {
 	/** Tanpa tambah/ubah (log, ledger, hasil hitung). */
 	readonly?: boolean;
 	create?: boolean;
-	/** Ubah diizinkan? Kembalikan alasan bila tidak. */
+	/** Is editing allowed? Return the reason when not. */
 	editBlocked?: (row: Row) => string | null;
-	/** Hapus hanya untuk draf; kembalikan alasan bila tidak boleh. */
+	/** Delete only for drafts; return the reason when not allowed. */
 	deleteBlocked?: (row: Row) => string | null;
 	/** Arsip menggantikan hapus untuk data induk. */
 	archivable?: boolean;
-	/** Izin baca (salah satu cukup bila berupa larik). */
+	/** Read permission (any one is enough when it is an array). */
 	read?: Permission | Permission[];
 	write?: Permission;
 	importable?: boolean;
@@ -82,34 +82,34 @@ export interface ViewConfig {
 	children?: ChildConfig[] | false;
 	/** Komponen kustom pengganti daftar generik. */
 	custom?: string;
-	/** Komponen kustom tambahan di halaman detail. */
+	/** Extra custom component on the detail page. */
 	detailPanel?: string;
-	/** Halaman detail khusus, pola dengan `{id}` (mis. `/employees/{id}`). */
+	/** A dedicated detail page, a pattern with `{id}` (e.g. `/employees/{id}`). */
 	detailPath?: string;
-	/** Tidak tampil di menu (hanya sebagai tab anak / tujuan tautan). */
+	/** Not shown in the menu (only as a child tab / link target). */
 	hidden?: boolean;
-	/** Saring baris bawaan (mis. hanya siswa). */
+	/** Default row filter (e.g. students only). */
 	scope?: (row: Row) => boolean;
 	/** Data sensitif: tampilkan peringatan akses. */
 	sensitive?: string;
-	/** Label tombol tambah. */
+	/** The add button label. */
 	createLabel?: string;
-	/** Halaman tambah khusus; bila ada, tombol tambah membuka rute ini. */
+	/** A dedicated add page; when present, the add button opens this route. */
 	createPath?: string;
-	/** Jenis lembaga tempat layar ini berlaku (kosong = semua). */
+	/** Institution types where this screen applies (empty = all). */
 	units?: InstitutionCategory[];
 	/**
-	 * Skala ruang kerja tempat layar ini tampil (kosong = kedua skala). Layar
-	 * operasional akademik hanya untuk lembaga; data dasar akademik tampil juga
-	 * di yayasan dan diturunkan ke lembaga (K-60).
+	 * Workspace scales where this screen shows (empty = both scales). Operational
+	 * academic screens are only for institutions; basic academic data also shows
+	 * in foundations and is passed down to institutions (K-60).
 	 */
 	scopes?: ViewScope[];
 	/**
-	 * K-61: data dasar yang ditetapkan Yayasan. Lembaga yang terhubung Yayasan
-	 * hanya membaca; lembaga mandiri dan yayasan tetap menulis.
+	 * K-61: basic data set by the Foundation. Institutions linked to a Foundation
+	 * only read; standalone institutions and foundations still write.
 	 */
 	foundationManaged?: boolean;
-	/** Label per jenis lembaga (mis. "Rombel" vs "Kelas diniyah"). */
+	/** Labels per institution type (e.g. "Rombel" vs "Kelas diniyah"). */
 	labels?: Partial<Record<InstitutionCategory, string>>;
 }
 
@@ -121,6 +121,6 @@ export interface ModuleUi {
 	views: ViewConfig[];
 	/** Komponen beranda modul kustom (opsional). */
 	home?: string;
-	/** Jenis lembaga tempat modul ini berlaku (kosong = semua). */
+	/** Institution types where this module applies (empty = all). */
 	units?: InstitutionCategory[];
 }

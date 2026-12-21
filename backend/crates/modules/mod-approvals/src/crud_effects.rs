@@ -1,20 +1,20 @@
-//! Efek keputusan approval untuk jalur CRUD generik.
+//! Approval decision effects for the generic CRUD path.
 //!
-//! Perubahan data master lewat `/api/v1/rows` dapat ditahan menjadi permintaan
-//! persetujuan (`mod_approval_policies`, balasan `202`). Saat permintaan itu disetujui,
-//! payload asli diterapkan lewat [`edutren_core::generic_crud::apply_staged_change`] —
-//! logika allowlist dan audit tetap satu tempat di inti. Modul ini hanya menjadi
-//! penghubung supaya inti tidak bergantung pada `mod-approvals` (GUIDELINE §5.4).
+//! Master data changes through `/api/v1/rows` can be held as approval
+//! requests (`mod_approval_policies`, a `202` reply). When such a request is approved,
+//! the original payload is applied through [`edutren_core::generic_crud::apply_staged_change`] —
+//! the allowlist and audit logic stays in one place in the core. This module only acts as
+//! the bridge so the core does not depend on `mod-approvals` (GUIDELINE §5.4).
 use edutren_core::{
     generic_crud::apply_staged_change as apply_change, middleware::AuthContext, state::AppState,
 };
 use edutren_shared::AppError;
 use uuid::Uuid;
 
-/// Terapkan perubahan yang ditahan: `action` = `create`/`edit`/`delete`.
+/// Apply a held change: `action` = `create`/`edit`/`delete`.
 ///
-/// Mengembalikan `true` bila baris berubah; `false` bila data sudah tidak ada atau
-/// sudah berubah sehingga perubahan dilewati (mis. baris dihapus lebih dulu).
+/// Returns `true` when a row changed; `false` when the data no longer exists or
+/// has already changed so the change is skipped (e.g. the row was deleted first).
 pub async fn apply_staged_change(
     state: &AppState,
     auth: &AuthContext,

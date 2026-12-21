@@ -1,5 +1,5 @@
-// Kontrak adapter data tunggal untuk UI Edutren.
-// - Rute nyata memakai HttpApiAdapter (memanggil `/api/v1/*` lewat cookie HttpOnly).
+// The single data adapter contract for the Edutren UI.
+// - Real routes use the HttpApiAdapter (calling `/api/v1/*` through the HttpOnly cookie).
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { session } from "#lib";
@@ -68,7 +68,7 @@ export interface DataAdapter {
 		queued: number;
 		errors: { row: number; message: string }[];
 	}>;
-	/** Jalankan aksi alur kerja `POST /{id}/{action}` pada satu baris. */
+	/** Run a workflow action `POST /{id}/{action}` on one row. */
 	runAction(
 		view: ViewConfig,
 		id: string,
@@ -77,7 +77,7 @@ export interface DataAdapter {
 	): ActionResult | Promise<ActionResult>;
 }
 
-/** Peta tabel/view -> prefix API backend `/api/v1/...` (hanya rute yang benar-benar ada). */
+/** Map of table/view -> backend API prefix `/api/v1/...` (only routes that really exist). */
 const TABLE_ENDPOINT: Record<string, string> = {
 	// inti
 	core_number_formats: "/api/v1/number-formats",
@@ -89,7 +89,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_approval_policies: "/api/v1/approval-policies",
 	mod_approval_requests: "/api/v1/approvals",
 	mod_approval_categories: "/api/v1/approvals/categories",
-	// siswa & pegawai
+	// students & employees
 	mod_students: "/api/v1/students",
 	core_guardianships: "/api/v1/students/{id}/guardians",
 	ppdb_waves: "/api/v1/students/ppdb-waves",
@@ -193,7 +193,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_id_card_templates: "/api/v1/id_cards/templates",
 	mod_invoices: "/api/v1/invoicing",
 	mod_wallets: "/api/v1/wallet",
-	// Tabel anak/transaksi: hanya punya rute bersarang; daftar & detail lewat jalur generik.
+	// Child/transaction tables: only have nested routes; list & detail go through the generic path.
 	cms_pages: "/api/v1/website/websites/{id}/pages",
 	cbt_questions: "/api/v1/cbt/banks/{id}/questions",
 	mod_employee_educations: "/api/v1/employees/{id}/educations",
@@ -244,7 +244,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	lppm_outputs_hki: "/api/v1/lppm/outputs",
 	lppm_campus_activities: "/api/v1/lppm/activities",
 	lppm_bkd_summaries: "/api/v1/lppm/bkd",
-	// 63 modul: modul baru (crate mod-services & mod-integrations)
+	// 63 modules: new modules (crates mod-services & mod-integrations)
 	alm_alumni: "/api/v1/alumni",
 	alm_posts: "/api/v1/alumni/posts",
 	ins_plans: "/api/v1/installments",
@@ -277,17 +277,17 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	ai_settings: "/api/v1/ai_assistant/settings",
 };
 
-/** Endpoint daftar/tulis untuk tabel, atau `null` bila belum terdaftar di backend. */
+/** The list/write endpoint for a table, or `null` when it is not registered in the backend yet. */
 export function endpointForTable(table: string): string | null {
 	return TABLE_ENDPOINT[table] ?? null;
 }
 
 /**
- * Endpoint rujukan ringan (id + label saja) untuk pemilih relasi.
+ * Lightweight reference endpoint (id + label only) for relation pickers.
  *
- * Daftar penuh sebuah tabel dijaga izin baca domain; picker dipakai semua peran
- * (guru memilih siswa, bendahara memilih pegawai), jadi ia memakai `/api/v1/refs`
- * yang hanya mengembalikan id, label, dan petunjuk pada ruang kerja pemanggil.
+ * A table's full list is guarded by the domain read permission; the picker is used by all roles
+ * (teachers picking students, treasurers picking employees), so it uses `/api/v1/refs`
+ * which only returns the id, label, and hint in the caller's workspace.
  */
 const REFERENCE_SLUG: Record<string, string> = {
 	mod_students: "students",
@@ -309,12 +309,12 @@ export function referenceEndpointForTable(table: string): string | null {
 }
 
 /**
- * Rute baca **per tabel** untuk peran staf yang punya izin baca domain tetapi bukan
- * `Manage` (mis. guru di `/teacher/*`).
+ * **Per-table** read routes for staff roles that have the domain read permission but not
+ * `Manage` (e.g. teachers in `/teacher/*`).
  *
- * Tabel-tabel ini tidak punya endpoint langsung, sehingga `readEndpointForTable` jatuh
- * ke jalur generik `/rows` yang ber-guard `Manage`. Padahal modulnya punya endpoint
- * daftar ber-`*Read` yang mengembalikan data yang sama; peta ini menutup celah itu.
+ * These tables have no direct endpoint, so `readEndpointForTable` falls back
+ * to the generic `/rows` path guarded by `Manage`. But the module has a list endpoint
+ * with `*Read` that returns the same data; this map closes that gap.
  */
 const READ_ENDPOINT_OVERRIDE: Record<string, string> = {
 	edu_schedules: "/api/v1/academic/schedules",
@@ -332,7 +332,7 @@ const READ_ENDPOINT_OVERRIDE: Record<string, string> = {
 	edu_study_groups: "/api/v1/academic/study-groups",
 };
 
-/** Endpoint baca untuk sebuah tabel: rute modul ber-`*Read` lebih dulu, lalu rute langsung. */
+/** The read endpoint for a table: the module's `*Read` route first, then the direct route. */
 export function staffReadEndpointForTable(
 	table: string,
 	moduleCode?: string,
@@ -343,11 +343,11 @@ export function staffReadEndpointForTable(
 }
 
 /**
- * Endpoint tulis untuk sebuah baris: jalur langsung modul **bila rute itu benar-benar
- * mendukung metode yang diminta**, selain itu jalur generik `/api/v1/rows/{modul}/{tabel}`.
+ * The write endpoint for a row: the module's direct path **when that route really
+ * supports the requested method**, otherwise the generic path `/api/v1/rows/{module}/{table}`.
  *
- * Tanpa pemeriksaan metode, tombol Ubah/Hapus menyala pada tabel yang rute langsungnya
- * hanya GET/POST, lalu berakhir `405 Method Not Allowed`.
+ * Without the method check, Edit/Delete buttons would light up on tables whose direct route
+ * is only GET/POST, and then end in `405 Method Not Allowed`.
  */
 export function writeEndpointForTable(
 	table: string,
@@ -356,8 +356,8 @@ export function writeEndpointForTable(
 ): string | null {
 	const direct = endpointForTable(table);
 	if (direct) {
-		// Rute bersarang (`students/{id}/guardians`) sudah memuat kunci induknya; jangan
-		// ditambah `/{id}` lagi karena URL itu tidak ada.
+		// Nested routes (`students/{id}/guardians`) already hold their parent key; do not
+		// append `/{id}` again because that URL does not exist.
 		const needed =
 			method === "post" || direct.includes("{id}") ? direct : `${direct}/{id}`;
 		if (routeAllows(needed, method)) return direct;
@@ -370,7 +370,7 @@ export function writeEndpointForTable(
 		: null;
 }
 
-/** Deskripsi tabel yang belum punya endpoint, untuk pesan layar. */
+/** Description of a table that has no endpoint yet, for the screen message. */
 export class UnmappedTableError extends Error {
 	readonly table: string;
 	constructor(table: string) {
@@ -382,7 +382,7 @@ export class UnmappedTableError extends Error {
 	}
 }
 
-/** Tabel yang hanya punya endpoint baca; tulis lewat layar induknya. */
+/** Tables that only have a read endpoint; writes go through their parent screen. */
 const READ_ONLY_TABLES = new Set([
 	"grd_scores",
 	"pst_prayer_attendance",
@@ -396,7 +396,7 @@ export function isReadOnlyTable(table: string): boolean {
 	return READ_ONLY_TABLES.has(table);
 }
 
-/** Terjemahkan galat klien API ke bentuk adapter (plus sinyal modul nonaktif). */
+/** Translate API client errors into the adapter shape (plus a disabled module signal). */
 function rethrowApi<T>(run: () => Promise<T>): Promise<T> {
 	return run().catch((err: unknown) => {
 		if (err instanceof EdutrenApiError) {
@@ -421,7 +421,7 @@ function httpJson<T>(
 	return rethrowApi(() => session.client.apiWrite<T>(url, init));
 }
 
-/** Adapter HTTP nyata untuk seluruh rute aplikasi. */
+/** The real HTTP adapter for all app routes. */
 function requireEndpoint(table: string): string {
 	const base = endpointForTable(table);
 	if (!base) throw new UnmappedTableError(table);
@@ -429,8 +429,8 @@ function requireEndpoint(table: string): string {
 }
 
 /**
- * Endpoint baca: jalur langsung modul, selain itu jalur generik `/api/v1/rows`.
- * Dipakai daftar & detail agar tabel data master tanpa rute khusus tetap terbaca.
+ * Read endpoint: the module's direct path, otherwise the generic path `/api/v1/rows`.
+ * Used by lists & details so master data tables without a dedicated route can still be read.
  */
 export function readEndpointForTable(
 	table: string,
@@ -469,15 +469,15 @@ export const httpApiAdapter: DataAdapter = {
 				if (v !== "" && v !== undefined) qs.set(k, String(v));
 			}
 		}
-		// Rute modul ber-`*Read` didahulukan: guru di `/teacher/*` (dan portal) tidak
-		// memegang `Manage` yang dibutuhkan jalur generik `/rows`.
+		// Module routes with `*Read` come first: teachers in `/teacher/*` (and the portal) do not
+		// hold the `Manage` permission the generic `/rows` path needs.
 		const base = staffReadEndpointForTable(view.table, view.module);
 		if (!base) throw new UnmappedTableError(view.table);
 		const body = await rethrowApi(() =>
 			session.client.apiList<{ data?: unknown }>(base, qs.toString()),
 		);
 		const data = body.data;
-		// Halaman keyset membawa `meta` di samping `data` (lihat `PaginatedResponse`).
+		// Keyset pages carry `meta` next to `data` (see `PaginatedResponse`).
 		const meta = (
 			body as { meta?: { next_cursor?: string | null; has_more?: boolean } }
 		).meta;

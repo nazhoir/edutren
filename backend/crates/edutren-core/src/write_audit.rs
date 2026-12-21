@@ -1,11 +1,11 @@
-//! Audit gateway untuk setiap endpoint tulis modul.
+//! Gateway audit for every module write endpoint.
 //!
-//! `module_guard` memanggil [`audit_write`] untuk setiap rute modul (embedded maupun
-//! proxy sidecar), sehingga endpoint tulis baru tidak bisa lupa dicatat. Handler
-//! yang sudah mencatat audit domain (mis. `INVOICE_CREATED`) tetap melakukannya;
-//! baris gateway (`API_POST` dst.) melengkapi dengan pelaku, IP, rute, payload
-//! (disensor), status, dan data respons sebagai `after_state`. `before_state`
-//! diisi handler domain yang memang membaca baris lama.
+//! `module_guard` calls [`audit_write`] for every module route (embedded or
+//! sidecar proxy), so new write endpoints cannot forget to be recorded. Handlers
+//! that already record a domain audit (e.g. `INVOICE_CREATED`) still do so;
+//! the gateway row (`API_POST` etc.) adds the actor, IP, route, payload
+//! (redacted), status, and response data as `after_state`. `before_state`
+//! is filled by domain handlers that actually read the old row.
 
 use axum::{
     body::{Body, to_bytes},
@@ -20,12 +20,12 @@ use uuid::Uuid;
 
 use crate::{middleware::AuthContext, state::AppState};
 
-/// Payload lebih besar dari ini tidak disalin ke audit (hanya ukurannya).
+/// Payloads larger than this are not copied to the audit log (only their size).
 const MAX_CAPTURE: usize = 64 * 1024;
-/// Batas buffer respons JSON yang dibaca ulang untuk `after_state`.
+/// Buffer limit for the JSON response read back for `after_state`.
 const MAX_RESPONSE: usize = 4 * 1024 * 1024;
 
-/// Kunci yang nilainya tidak boleh masuk log audit (rahasia, kunci jawaban CBT).
+/// Keys whose values must not go into the audit log (secrets, CBT answer keys).
 const REDACTED_KEYS: &[&str] = &[
     "password",
     "pin",
@@ -38,8 +38,8 @@ const REDACTED_KEYS: &[&str] = &[
     "private_key",
 ];
 
-/// Modul yang payload-nya tidak disalin sama sekali (ringkasan kasus BK, K-19);
-/// hanya pelaku, rute, status, dan id entitas yang dicatat.
+/// Modules whose payloads are not copied at all (BK case summaries, K-19);
+/// only the actor, route, status, and entity id are recorded.
 const BODYLESS_MODULES: &[&str] = &["counseling"];
 
 pub fn is_write(method: &Method) -> bool {
@@ -49,8 +49,8 @@ pub fn is_write(method: &Method) -> bool {
     )
 }
 
-/// Dicocokkan per kata (`new_pin`, `pin_hash`, `access_token`), bukan substring,
-/// agar kunci seperti `mapping` atau `shipping` tidak ikut tersensor.
+/// Matched per word (`new_pin`, `pin_hash`, `access_token`), not by substring,
+/// so keys like `mapping` or `shipping` are not redacted.
 fn sensitive(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     REDACTED_KEYS.iter().any(|needle| {
@@ -62,7 +62,7 @@ fn sensitive(key: &str) -> bool {
     })
 }
 
-/// Ganti nilai kunci sensitif (di kedalaman berapa pun) dengan `"[REDACTED]"`.
+/// Replace the values of sensitive keys (at any depth) with `"[REDACTED]"`.
 pub fn redact(value: Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
@@ -92,7 +92,7 @@ fn is_json(headers: &axum::http::HeaderMap) -> bool {
         .is_some_and(|v| v.starts_with("application/json"))
 }
 
-/// Entitas audit: `data.id` respons bila ada, lalu UUID pertama di path.
+/// Audit entity: the response's `data.id` when present, then the first UUID in the path.
 fn entity_id(response: &Value, path: &str) -> Uuid {
     response
         .get("id")
@@ -112,8 +112,8 @@ pub async fn audit_write(
     audit_write_with(state, auth, module, req, |req| next.run(req)).await
 }
 
-/// Seperti [`audit_write`], tetapi penerusnya fungsi biasa agar bisa dipakai
-/// dispatcher rute dinamis (tanpa middleware `Next`).
+/// Like [`audit_write`], but the continuation is a plain function so it can be used by the
+/// dynamic route dispatcher (without the `Next` middleware).
 pub async fn audit_write_with<F, Fut>(
     state: &AppState,
     auth: &AuthContext,
@@ -129,14 +129,14 @@ where
     if !is_write(&method) {
         return next(req).await;
     }
-    // Di dalam router `nest`, `uri()` sudah tanpa prefiks modul; pakai URI asli.
+    // Inside a `nest` router, `uri()` no longer has the module prefix; use the original URI.
     let path = req
         .extensions()
         .get::<axum::extract::OriginalUri>()
         .map(|uri| uri.0.path().to_string())
         .unwrap_or_else(|| req.uri().path().to_string());
-    // Batas atas ukuran body (header `content-length` atau hint body); body
-    // streaming tanpa batas diketahui tidak disalin agar tidak membaca tanpa ujung.
+    // Upper bound on body size (the `content-length` header or body hint); streaming
+    // bodies with no known bound are not copied so we never read without end.
     let small = {
         use axum::body::HttpBody;
         let declared = req
@@ -259,9 +259,9 @@ pub fn router() -> axum::Router<AppState> {
     axum::Router::new().route("/", axum::routing::get(list_audit_logs))
 }
 
-/// Jejak audit ruang kerja aktif untuk ADMIN (`Manage`), terbaru dulu,
-/// paginasi keyset `cursor=<id>`. Tabel audit tidak ber-RLS, jadi tenant
-/// difilter eksplisit dari token.
+/// Audit trail of the active workspace for ADMIN (`Manage`), newest first,
+/// keyset pagination `cursor=<id>`. The audit table has no RLS, so the tenant
+/// is filtered explicitly from the token.
 pub async fn list_audit_logs(
     axum::extract::State(state): axum::extract::State<AppState>,
     auth: AuthContext,
@@ -317,8 +317,8 @@ pub async fn list_audit_logs(
     )))
 }
 
-/// DB-07: pastikan partisi bulanan `core_audit_logs` (bulan ini + 3 ke depan)
-/// tersedia; dijalankan saat start lalu tiap 24 jam.
+/// DB-07: ensure the monthly `core_audit_logs` partitions (this month + the next 3)
+/// exist; run at start and then every 24 hours.
 pub fn spawn_partition_maintenance(pool: sqlx::PgPool) {
     tokio::spawn(async move {
         loop {

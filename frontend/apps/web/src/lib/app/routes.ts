@@ -1,31 +1,31 @@
-// Kelas akses halaman web dan tujuan pendaratan setelah masuk. Dipakai bersama
-// oleh guard server (`hooks.server.ts`) dan guard klien (`+layout.svelte`) supaya
-// keduanya tidak pernah berbeda pendapat.
+// Web page access classes and the landing target after signing in. Shared
+// by the server guard (`hooks.server.ts`) and the client guard (`+layout.svelte`) so
+// the two never disagree.
 //
-// - `public`    : dapat dibuka tanpa login (beranda tamu, situs lembaga, verifikasi
-//                 dokumen, PPDB, berita, repositori, jurnal, karier).
-// - `guest`     : khusus tamu (masuk, aktivasi, penyiapan awal, daftar PPDB). Pengguna
-//                 yang sudah masuk dialihkan ke area kerjanya.
-// - `protected` : sisanya. Deny-by-default: halaman baru otomatis butuh sesi.
+// - `public`    : can be opened without login (guest home, institution site, document
+//                 verification, PPDB, news, repository, journals, careers).
+// - `guest`     : guests only (sign in, activation, initial setup, PPDB registration). Users
+//                 who are already signed in are redirected to their work area.
+// - `protected` : everything else. Deny-by-default: new pages automatically need a session.
 
 export type RouteAccess = "public" | "guest" | "protected";
 
-/** Minimal field konteks yang dibutuhkan untuk menentukan area kerja. */
+/** The minimal context fields needed to decide the work area. */
 export interface ContextLike {
 	scope_type: string;
 	role_code: string;
 }
 
 /**
- * Aturan akses per prefiks; prefiks terpanjang menang. `/` hanya cocok persis.
- * `/public` adalah alias lama: `hooks.server.ts` mengalihkannya (308) ke `/`.
+ * Access rules per prefix; the longest prefix wins. `/` only matches exactly.
+ * `/public` is an old alias: `hooks.server.ts` redirects it (308) to `/`.
  */
 export const ROUTE_RULES: readonly (readonly [string, RouteAccess])[] = [
 	["/login", "guest"],
 	["/activate", "guest"],
 	["/setup", "guest"],
-	// K-53 P2-3: langkah 2 wizard (buat ruang kerja pertama) hanya untuk pengguna
-	// yang sudah masuk — setelah `/setup` membuat akun admin instans.
+	// K-53 P2-3: wizard step 2 (create the first workspace) is only for users
+	// who are already signed in — after `/setup` creates the instance admin account.
 	["/setup/workspace", "protected"],
 	["/admission/register", "guest"],
 	["/admission/status", "protected"],
@@ -64,7 +64,7 @@ export function routeAccess(path: string): RouteAccess {
 export const isGuestOnlyPath = (path: string) => routeAccess(path) === "guest";
 export const isPublicPath = (path: string) => routeAccess(path) === "public";
 
-/** Area kerja: menentukan halaman beranda dan batas `next` yang boleh dituju. */
+/** Work area: decides the home page and the `next` boundary that may be targeted. */
 export type Area = "admin" | "teacher" | "student" | "guardian" | "applicant";
 
 const AREA_PREFIXES: readonly (readonly [string, Area])[] = [
@@ -74,7 +74,7 @@ const AREA_PREFIXES: readonly (readonly [string, Area])[] = [
 	["/admission/status", "applicant"],
 ];
 
-/** Halaman milik akun (bukan ruang kerja) yang boleh dibuka dari area mana pun. */
+/** Account pages (not workspace pages) that may be opened from any area. */
 const ACCOUNT_PREFIXES = ["/profile", "/notifications", "/sso"];
 
 export function areaOfPath(path: string): Area {
@@ -91,7 +91,7 @@ export function areaFor(ctx: ContextLike | null | undefined): Area {
 	const role = ctx.role_code.toUpperCase();
 	if (role === "PPDB_APPLICANT") return "applicant";
 	if (role === "TEACHER" || role === "GURU") return "teacher";
-	// Alias lama peran portal pada konteks lembaga.
+	// Old aliases of portal roles in an institution context.
 	if (role === "STUDENT" || role === "SISWA") return "student";
 	if (role === "GUARDIAN" || role === "WALI") return "guardian";
 	return "admin";
@@ -105,15 +105,15 @@ const AREA_HOME: Record<Area, string> = {
 	applicant: "/admission/status",
 };
 
-/** Beranda area kerja konteks aktif. Tanpa konteks: `/` (pilih/buat ruang kerja). */
+/** Home of the active context's work area. Without a context: `/` (pick/create a workspace). */
 export function homeFor(ctx: ContextLike | null | undefined): string {
 	return AREA_HOME[areaFor(ctx)];
 }
 
 /**
- * Normalisasi `?next=`: hanya path relatif di origin yang sama. Menolak `//host`,
- * `/\host`, skema (`javascript:`), karakter kontrol, dan halaman khusus tamu
- * (mencegah putaran `/login?next=/login`).
+ * Normalize `?next=`: only relative paths on the same origin. Rejects `//host`,
+ * `/\host`, schemes (`javascript:`), control characters, and guest-only pages
+ * (prevents the `/login?next=/login` loop).
  */
 export function safeNext(raw: string | null | undefined): string | null {
 	if (!raw) return null;
@@ -132,7 +132,7 @@ export function safeNext(raw: string | null | undefined): string | null {
 	return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
 
-/** `next` hanya dipakai bila berada di area konteks aktif (atau halaman akun/publik). */
+/** `next` is only used when it is in the active context's area (or an account/public page). */
 export function nextAllowedFor(
 	next: string,
 	ctx: ContextLike | null | undefined,
@@ -144,7 +144,7 @@ export function nextAllowedFor(
 	const target = areaOfPath(path);
 	const own = areaFor(ctx);
 	if (target === own) return true;
-	// Staf (admin/guru) boleh berpindah antar-area staf; portal tetap di areanya.
+	// Staff (admin/teacher) may move between staff areas; portals stay in their area.
 	return (
 		(own === "admin" || own === "teacher") &&
 		(target === "admin" || target === "teacher")
@@ -164,7 +164,7 @@ export function landingAfterAuth(input: {
 	return homeFor(active);
 }
 
-/** URL `/login` yang membawa kembali ke halaman saat ini. */
+/** A `/login` URL that brings the user back to the current page. */
 export function loginHref(path: string, search = ""): string {
 	const next = safeNext(`${path}${search}`);
 	return next && next !== "/"
@@ -173,9 +173,9 @@ export function loginHref(path: string, search = ""): string {
 }
 
 /**
- * Halaman tamu yang tetap dibuka walau ada sesi: penukaran tiket SSO
- * (`/login?ticket=`) dan tautan aktivasi (`/activate?token=`) — akun undangan bisa
- * berbeda dengan akun yang sedang masuk; halaman menawarkan keluar lebih dulu.
+ * Guest pages that still open with a session: SSO ticket exchange
+ * (`/login?ticket=`) and activation links (`/activate?token=`) — the invited account can
+ * differ from the signed-in account; the page offers to sign out first.
  */
 export function bypassGuestRedirect(url: {
 	pathname: string;

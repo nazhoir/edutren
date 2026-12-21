@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Kosongkan basis data dev lalu jalankan ulang seluruh migrasi.
+# Empty the dev database and then rerun all migrations.
 #
-#   infra/dev-db-reset.sh          # tanya konfirmasi
-#   infra/dev-db-reset.sh --ya     # tanpa konfirmasi
+#   infra/dev-db-reset.sh          # asks for confirmation
+#   infra/dev-db-reset.sh --ya     # without confirmation
 #
-# Kenapa perlu: `cargo test --workspace` menulis fixture tenant (pengguna
-# `uji-…@example.test`, yayasan "Yayasan Berbagi") ke basis data dev lewat
-# `DATABASE_URL`. Fixture itu punya keanggotaan `INSTITUTION_ADMIN`, sehingga
-# `GET /api/v1/setup` membalas `needs_setup: false` dan wizard setup terkunci
-# walau tidak ada satu pun akun yang sandinya diketahui.
+# Why it is needed: `cargo test --workspace` writes tenant fixtures (users
+# `uji-…@example.test`, the foundation "Yayasan Berbagi") to the dev database through
+# `DATABASE_URL`. Those fixtures have an `INSTITUTION_ADMIN` membership, so
+# `GET /api/v1/setup` replies `needs_setup: false` and the setup wizard is locked
+# even though no account has a known password.
 #
-# Skema yang dihapus: `public` + seluruh `m_<modul>`. Basis data tidak di-drop
-# supaya `ALTER DEFAULT PRIVILEGES` dari `infra/postgres/init-rls-roles.sh`
-# (per-basis-data) tetap berlaku.
+# Schemas dropped: `public` + all `m_<module>`. The database is not dropped
+# so the `ALTER DEFAULT PRIVILEGES` from `infra/postgres/init-rls-roles.sh`
+# (per database) stay in effect.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,8 +31,8 @@ fi
 
 psql_db() { podman exec "$container" psql -U "$user" -d "$db" -v ON_ERROR_STOP=1 -q "$@"; }
 
-# Container kini diawasi unit systemd (`--supervise`): hidupkan lewat unit agar
-# tidak bentrok dengan `Restart=always` milik unit itu.
+# The container is now supervised by a systemd unit (`--supervise`): start it through the unit so it
+# does not clash with that unit's `Restart=always`.
 if systemctl --user cat edutren-db.service >/dev/null 2>&1; then
     systemctl --user start edutren-db.service
 else
@@ -49,7 +49,7 @@ if ! podman container exists "$container"; then
     exit 1
 fi
 
-# Gateway memegang koneksi; hentikan dulu agar DROP SCHEMA tidak menunggu lock.
+# The gateway holds connections; stop it first so DROP SCHEMA does not wait on a lock.
 if command -v systemctl >/dev/null && systemctl --user is-active edutren.service >/dev/null 2>&1; then
     systemctl --user stop edutren.service
     echo "gateway dihentikan sementara"

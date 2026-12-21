@@ -1,16 +1,16 @@
-//! Verifikasi token lisensi yang diterbitkan `edutren-console`.
+//! Verification of license tokens issued by `edutren-console`.
 //!
-//! Dua lapis, sesuai kontrak `edutren-console/docs/LICENSE-TOKEN.md`:
+//! Two layers, per the `edutren-console/docs/LICENSE-TOKEN.md` contract:
 //!
-//! 1. **Luring** — tanda tangan Ed25519 atas `EDT1.<payload>` diperiksa dengan
-//!    `EDUTREN_LICENSE_PUBLIC_KEY`; tidak ada I/O jaringan. Ini yang menjaga
-//!    platform tetap bisa start tanpa console hidup.
-//! 2. **Daring** — job harian menanyakan status (VALID/EXPIRED/REVOKED) ke
-//!    `EDUTREN_LICENSE_VERIFY_URL`; hasilnya disimpan di `core_license_status`.
+//! 1. **Offline** — the Ed25519 signature over `EDT1.<payload>` is checked with
+//!    `EDUTREN_LICENSE_PUBLIC_KEY`; no network I/O. This keeps the
+//!    platform able to start without the console running.
+//! 2. **Online** — a daily job asks for the status (VALID/EXPIRED/REVOKED) from
+//!    `EDUTREN_LICENSE_VERIFY_URL`; the result is stored in `core_license_status`.
 //!
-//! Bila `EDUTREN_LICENSE_PUBLIC_KEY` kosong, mode lama dipertahankan: token
-//! hanya dicek panjangnya (>= 8) supaya instalasi lama dan uji tidak putus.
-//! Mode longgar ini dicatat sebagai peringatan saat start.
+//! When `EDUTREN_LICENSE_PUBLIC_KEY` is empty, the legacy mode is kept: the token
+//! is only checked for length (>= 8) so old installations and tests do not break.
+//! This lenient mode is logged as a warning at start.
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
@@ -26,7 +26,7 @@ use crate::state::AppState;
 pub const TOKEN_PREFIX: &str = "EDT1";
 pub const TOKEN_VERSION: u8 = 1;
 pub const DEFAULT_ISSUER: &str = "edutren-console";
-/// Toleransi jam antara console dan platform (detik).
+/// Clock tolerance between the console and the platform (seconds).
 const CLOCK_SKEW_SECS: i64 = 120;
 /// Batas panjang token; token sah ±300–500 karakter.
 const MAX_TOKEN_LEN: usize = 4096;
@@ -97,9 +97,9 @@ impl std::fmt::Display for LicenseError {
     }
 }
 
-/// Verifikasi luring penuh: bentuk, tanda tangan, versi, penerbit, kedaluwarsa.
+/// Full offline verification: shape, signature, version, issuer, expiry.
 ///
-/// `public_key` menerima base64url tanpa padding atau hex 32 byte.
+/// `public_key` accepts unpadded base64url or 32-byte hex.
 pub fn verify_offline(
     token: &str,
     public_key: &str,
@@ -159,7 +159,7 @@ pub fn enforced(config: &crate::config::AppConfig) -> bool {
 /// Hasil aktivasi lisensi di console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Activation {
-    /// `BOUND` (pertama kali) atau `ALREADY_BOUND` (IP sama).
+    /// `BOUND` (first time) or `ALREADY_BOUND` (same IP).
     pub status: String,
     pub bound_ip: Option<String>,
     /// Full answer of the Edutren console (`api.edutren.com`) for `v4.public` tokens:
@@ -167,7 +167,7 @@ pub struct Activation {
     pub console: Option<crate::license_console::ConsoleReport>,
 }
 
-/// URL aktivasi: `EDUTREN_LICENSE_ACTIVATE_URL`, atau turunan dari URL verify.
+/// Activation URL: `EDUTREN_LICENSE_ACTIVATE_URL`, or derived from the verify URL.
 pub fn activation_url(config: &crate::config::AppConfig) -> Option<String> {
     if let Some(url) = config.license_activate_url.as_deref() {
         let url = url.trim();
@@ -189,11 +189,11 @@ fn derive_activate_url(verify_url: &str) -> Option<String> {
         .map(|base| format!("{base}/activate"))
 }
 
-/// IP server yang dikirim saat aktivasi/cek status.
+/// Server IP sent on activation/status checks.
 ///
-/// Urutan: `EDUTREN_LICENSE_SERVER_IP` (eksplisit, untuk server di balik NAT),
-/// lalu alamat keluar antarmuka utama. Bila keduanya gagal, console memakai IP
-/// yang terlihat dari sisi console pada aktivasi pertama.
+/// Order: `EDUTREN_LICENSE_SERVER_IP` (explicit, for servers behind NAT),
+/// then the main interface's outbound address. When both fail, the console uses the IP
+/// it sees on its side at the first activation.
 pub fn server_ip(config: &crate::config::AppConfig) -> Option<IpAddr> {
     if let Some(raw) = config.license_server_ip.as_deref() {
         if let Some(ip) = parse_declared_ip(raw) {
@@ -211,7 +211,7 @@ fn parse_declared_ip(raw: &str) -> Option<IpAddr> {
     raw.trim().parse::<IpAddr>().ok()
 }
 
-/// Alamat keluar tanpa mengirim paket: `connect` UDP hanya memilih rute.
+/// Outbound address without sending packets: a UDP `connect` only picks a route.
 fn detect_outbound_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(1, 1, 1, 1), 80)).ok()?;
@@ -221,7 +221,7 @@ fn detect_outbound_ip() -> Option<IpAddr> {
     }
 }
 
-/// Nama host untuk jejak admin; bukan dasar keamanan.
+/// Host name for the admin trail; not a security basis.
 pub fn hostname() -> Option<String> {
     std::env::var("HOSTNAME")
         .ok()
@@ -245,14 +245,14 @@ pub fn activation_client() -> Result<reqwest::Client, AppError> {
         .map_err(|err| AppError::Internal(format!("HTTP client lisensi: {err}")))
 }
 
-/// Ikat token ke IP server ini sebelum ruang kerja dibuat.
+/// Bind the token to this server's IP before the workspace is created.
 ///
-/// Tanpa kunci publik atau tanpa URL aktivasi, pemeriksaan dilewati (mode
-/// luring). Bila console tidak dapat dihubungi, pembuatan ruang kerja ditolak
-/// dengan 503 agar token tidak sempat dipakai tanpa ikatan IP.
-/// Body `POST /v1/licenses/activate` sesuai kontrak console: `token`, `installation_id`,
-/// `domain` (host dari `PUBLIC_APP_URL`), dan `app_version`. `installation_id` wajib;
-/// tanpa itu aktivasi ditolak (fail closed).
+/// Without a public key or an activation URL, the check is skipped (offline
+/// mode). When the console cannot be reached, workspace creation is rejected
+/// with 503 so the token cannot be used without an IP binding.
+/// The `POST /v1/licenses/activate` body follows the console contract: `token`, `installation_id`,
+/// `domain` (host from `PUBLIC_APP_URL`), and `app_version`. `installation_id` is required;
+/// without it activation is rejected (fail closed).
 pub fn activation_payload(
     token: &str,
     installation_id: Option<&str>,
@@ -462,7 +462,7 @@ fn map_activation_response(
     ))
 }
 
-/// Kode galat console yang dikenal; `AppError` membutuhkan `&'static str`.
+/// Known console error codes; `AppError` needs a `&'static str`.
 fn static_license_code(code: &str) -> &'static str {
     match code {
         "LICENSE_REVOKED" => "LICENSE_REVOKED",
@@ -478,10 +478,10 @@ fn static_license_code(code: &str) -> &'static str {
     }
 }
 
-/// Periksa token saat ruang kerja dibuat.
+/// Check the token when a workspace is created.
 ///
-/// Tanpa kunci publik (mode lama) hanya panjang token yang diperiksa dan
-/// `Ok(None)` dikembalikan: tidak ada klaim yang bisa dicatat.
+/// Without a public key (legacy mode) only the token length is checked and
+/// `Ok(None)` is returned: there are no claims to record.
 pub fn verify_for_creation(
     config: &crate::config::AppConfig,
     token: &str,
@@ -591,9 +591,9 @@ pub fn apply_activation(
     Ok(())
 }
 
-/// K-C: tanpa `EDUTREN_LICENSE_PUBLIC_KEY` token tidak dapat diverifikasi.
-/// Dev/uji tetap menerima token ≥ 8 karakter (perilaku lama); produksi menolak
-/// pembuatan ruang kerja sampai kunci diisi pengelola server.
+/// K-C: without `EDUTREN_LICENSE_PUBLIC_KEY` the token cannot be verified.
+/// Dev/test still accepts tokens of ≥ 8 characters (legacy behavior); production rejects
+/// workspace creation until the server operator sets the key.
 pub fn missing_key_policy(is_production: bool) -> Result<(), AppError> {
     if is_production {
         return Err(AppError::service_unavailable(
@@ -604,7 +604,7 @@ pub fn missing_key_policy(is_production: bool) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Catat token yang dipakai ruang kerja; idempoten per hash token.
+/// Record the token used by a workspace; idempotent per token hash.
 pub async fn record_token(
     tx: &mut PgConnection,
     token: &str,
@@ -640,7 +640,7 @@ pub fn token_hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.trim().as_bytes()))
 }
 
-/// Status efektif: `UNVERIFIED` bila cek sukses terakhir lebih tua dari masa tenggang.
+/// Effective status: `UNVERIFIED` when the last successful check is older than the grace period.
 pub fn effective_status(
     status: &str,
     checked_at: Option<DateTime<Utc>>,
@@ -668,8 +668,8 @@ pub struct RemoteStatus {
     pub revoked_reason: Option<String>,
 }
 
-/// Tanya status lisensi ke console. Galat dikembalikan sebagai teks pendek
-/// (tanpa token) agar aman dicatat di `last_error`.
+/// Ask the console for the license status. Errors are returned as short text
+/// (without the token) so they are safe to store in `last_error`.
 pub async fn fetch_remote_status(
     client: &reqwest::Client,
     verify_url: &str,
@@ -713,7 +713,7 @@ pub async fn fetch_remote_status(
     if !matches!(status.as_str(), "VALID" | "EXPIRED" | "REVOKED") {
         return Err(format!("status tidak dikenal: {status}"));
     }
-    // `expires_at` dikirim console sebagai detik UNIX; terima juga RFC 3339.
+    // The console sends `expires_at` as UNIX seconds; RFC 3339 is accepted too.
     let expires_at = data.get("expires_at").and_then(|value| {
         if let Some(seconds) = value.as_i64() {
             DateTime::<Utc>::from_timestamp(seconds, 0)
@@ -736,7 +736,7 @@ pub async fn fetch_remote_status(
     })
 }
 
-/// Token unik yang dipakai ruang kerja aktif (yayasan + lembaga).
+/// Unique tokens used by active workspaces (foundations + institutions).
 pub async fn active_tokens(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
     let rows: Vec<(String,)> = sqlx::query_as(
         r#"
@@ -754,10 +754,10 @@ pub async fn active_tokens(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
     Ok(rows.into_iter().map(|(token,)| token).collect())
 }
 
-/// Job harian: perbarui `core_license_status` dari console.
+/// Daily job: refresh `core_license_status` from the console.
 ///
-/// Tanpa `EDUTREN_LICENSE_VERIFY_URL` job tidak melakukan apa pun (`Ok(0)`) —
-/// instalasi tanpa jaringan tetap jalan dengan verifikasi luring.
+/// Without `EDUTREN_LICENSE_VERIFY_URL` the job does nothing (`Ok(0)`) —
+/// installations without a network keep running with offline verification.
 pub async fn license_status_check(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     // `v4.public` tokens report to the Edutren console (`/v1/licenses/heartbeat`);
     // only `EDT1` tokens use the older verify URL below.
@@ -820,7 +820,7 @@ pub async fn license_status_check(state: &AppState, now: DateTime<Utc>) -> Resul
                 updated += 1;
             }
             Err(error) => {
-                // Status terakhir dipertahankan; hanya jejak galat yang dicatat.
+                // The last status is kept; only the error trail is recorded.
                 sqlx::query(
                     r#"
                     UPDATE core_license_status
@@ -1099,8 +1099,8 @@ async fn replace_renewed_token(
 
 fn decode_public_key(raw: &str) -> Result<Vec<u8>, LicenseError> {
     let raw = raw.trim();
-    // Hex 64 karakter juga sah sebagai base64url, jadi panjang hasil yang
-    // menentukan: hanya 32 byte yang diterima.
+    // 64-character hex is also valid base64url, so the decoded length
+    // decides: only 32 bytes are accepted.
     decode_base64(raw)
         .filter(|bytes| bytes.len() == 32)
         .or_else(|| decode_hex(raw).filter(|bytes| bytes.len() == 32))

@@ -1,5 +1,5 @@
-//! Akun layanan + API key — hash tersimpan, izin mengikuti peran non-admin,
-//! rotasi dan pencabutan langsung berlaku. Dilewati tanpa `DATABASE_URL`.
+//! Service accounts + API keys — the hash is stored, permissions follow a non-admin role,
+//! rotation and revocation take effect immediately. Skipped without `DATABASE_URL`.
 mod common;
 
 use axum::{
@@ -141,8 +141,8 @@ async fn fixture() -> Option<Fixture> {
     })
 }
 
-/// `whoami` membuktikan API key menjadi `AuthContext` yang sah; `admin-only`
-/// membuktikan kunci tidak mendapat izin `manage`.
+/// `whoami` proves the API key becomes a valid `AuthContext`; `admin-only`
+/// proves the key does not get the `manage` permission.
 async fn whoami(auth: AuthContext) -> axum::Json<ApiResponse<Value>> {
     axum::Json(ApiResponse::new(json!({
         "user_id": auth.user_id,
@@ -193,8 +193,8 @@ async fn call(
     )
 }
 
-/// Tabel kunci/tugas/antrean adalah keadaan bersama; uji yang menulisnya berjalan satu per satu
-/// dalam berkas ini agar tidak saling mengganggu saat paralel.
+/// The lock/job/queue tables are shared state; tests that write them run one at a time
+/// in this file so they do not interfere with each other in parallel.
 static CATALOG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -227,7 +227,7 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
     assert_eq!(created["data"]["account"]["role_code"], "FINANCE");
     assert!(created["data"]["account"]["key_prefix"].as_str().is_some());
 
-    // Hanya hash yang tersimpan — kunci mentah tidak ada di database.
+    // Only the hash is stored — the raw key is not in the database.
     let stored: Vec<String> = tenant::scope(
         bypass(),
         sqlx::query_scalar("SELECT key_hash FROM core_api_keys WHERE service_account_id = $1")
@@ -252,7 +252,7 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0]["key_prefix"].as_str().is_some());
 
-    // Peran ber-izin admin ditolak (tanpa hak admin).
+    // Roles with admin permission are rejected (no admin rights).
     let (status, denied) = call(
         &app,
         Some(&fx.admin_token),
@@ -275,7 +275,7 @@ async fn akun_layanan_dibuat_didaftar_dan_peran_admin_ditolak() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "peran asing: {unknown}");
     assert_eq!(unknown["error"]["code"], "SERVICE_ACCOUNT_ROLE_UNKNOWN");
 
-    // Pengguna non-admin tidak boleh mengelola akun layanan.
+    // Non-admin users may not manage service accounts.
     let (status, denied) = call(
         &app,
         Some(&fx.teacher_token),
@@ -325,7 +325,7 @@ async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
         .expect("id")
         .to_string();
 
-    // Kunci API diautentikasi middleware dan memakai peran akunnya.
+    // The API key is authenticated by the middleware and uses its account's role.
     let (status, whoami_body) = call(&app, Some(&first_key), "GET", "/whoami", None).await;
     assert_eq!(status, StatusCode::OK, "whoami: {whoami_body}");
     assert_eq!(whoami_body["data"]["role_code"], "CASHIER");
@@ -334,12 +334,12 @@ async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
         json!(fx.institution.to_string())
     );
     assert_eq!(whoami_body["data"]["is_superadmin"], false);
-    // Peran CASHIER tidak punya izin `manage`.
+    // The CASHIER role has no `manage` permission.
     let (status, denied) = call(&app, Some(&first_key), "GET", "/admin-only", None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "izin admin: {denied}");
     assert_eq!(denied["error"]["code"], "PERMISSION_DENIED");
 
-    // Rotasi: kunci lama mati seketika, kunci baru hidup.
+    // Rotation: the old key dies instantly, the new key works.
     let (status, rotated) = call(
         &app,
         Some(&fx.admin_token),
@@ -383,7 +383,7 @@ async fn kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "setelah cabut: {denied}");
     assert_eq!(denied["error"]["code"], "API_KEY_INVALID");
 
-    // Akun yang sudah dicabut tidak bisa dirotasi lagi.
+    // A revoked account cannot be rotated again.
     let (status, _) = call(
         &app,
         Some(&fx.admin_token),

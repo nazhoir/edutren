@@ -1,13 +1,13 @@
-// Uji konformansi UI otomatis: aturan yang berlaku untuk setiap modul
-// diperiksa tanpa browser, sehingga modul yang tidak lulus tidak dapat diterbitkan.
+// Automatic UI conformance tests: rules that apply to every module
+// are checked without a browser, so modules that fail cannot be published.
 //
-// Yang diperiksa:
-//  1. Token desain ada dan kontras teks/latar memenuhi WCAG AA (4,5:1) —.
-//  2. Setiap modul dan tampilan lengkap (kode, label, ikon, tabel nyata di skema).
-//  3. Setiap tampilan menyatakan izin baca; tampilan yang menulis menyatakan izin tulis.
-//  4. Tidak ada input UUID manual: kolom UUID wajib memakai pemilih entitas.
-//  5. Tampilan data menyediakan state kosong, memuat, dan gagal.
-//  6. Setiap tombol punya nama yang dapat diakses (teks atau `aria-label`).
+// What is checked:
+//  1. Design tokens exist and text/background contrast meets WCAG AA (4.5:1) —.
+//  2. Every module and view is complete (code, label, icon, real tables in the schema).
+//  3. Every view declares a read permission; views that write declare a write permission.
+//  4. No manual UUID inputs: UUID columns must use the entity picker.
+//  5. Data views provide empty, loading, and failed states.
+//  6. Every button has an accessible name (text or `aria-label`).
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ import {
 	typedField,
 	writableColumns,
 } from "./form";
-/** `import.meta.dir` = `src/lib/app`; semua path di bawah ini relatif terhadap `src`. */
+/** `import.meta.dir` = `src/lib/app`; all paths below are relative to `src`. */
 const SRC = join(import.meta.dir, "..", "..");
 
 function read(relative: string): string {
@@ -41,7 +41,7 @@ function tokens(): Record<string, string> {
 	return out;
 }
 
-/** Rasio kontras WCAG 2.2 untuk dua warna `#rrggbb`. */
+/** WCAG 2.2 contrast ratio for two `#rrggbb` colors. */
 function contrast(foreground: string, background: string): number {
 	const channel = (value: number) => {
 		const ratio = value / 255;
@@ -65,9 +65,9 @@ const VIEWS: { code: string; view: ViewConfig }[] = MODULES.flatMap((module) =>
 );
 
 /**
- * Komponen baku dan berkas kanoniknya. Layar nyata sudah memakai kit
- * `lib/shared/ui`; menyalinnya ke `@edutren/ui` hanya akan menggandakan kode, jadi
- * yang dijaga di sini adalah satu nama satu berkas (K-40).
+ * Standard components and their canonical files. Real screens already use the
+ * `lib/shared/ui` kit; copying it to `@edutren/ui` would only duplicate code, so
+ * what is guarded here is one name, one file (K-40).
  */
 const KIT: Record<string, string> = {
 	FilterBar: "lib/app/DynamicModuleView.svelte",
@@ -261,9 +261,9 @@ describe("input UUID manual", () => {
 });
 
 describe("formulir data orang (regresi jenis kelamin)", () => {
-	// Regresi: `mod_employees.gender` adalah `CHAR(1)` tanpa CHECK di migrasi sehingga
-	// `schema.generated.ts` membacanya sebagai `text`; `gender: { kind: "radio" }` tanpa
-	// opsi merender fieldset radio kosong (input jenis kelamin tak bisa diisi).
+	// Regression: `mod_employees.gender` is `CHAR(1)` without a CHECK in the migration, so
+	// `schema.generated.ts` reads it as `text`; `gender: { kind: "radio" }` without
+	// options renders an empty radio fieldset (the gender input cannot be filled).
 	const TARGETS: [module: string, view: string, table: string][] = [
 		["employees", "pegawai", "mod_employees"],
 		["students", "siswa", "mod_students"],
@@ -290,7 +290,7 @@ describe("formulir data orang (regresi jenis kelamin)", () => {
 				"Laki-laki",
 				"Perempuan",
 			]);
-			// Nilai pilihan harus ikut terkirim di payload POST/PATCH.
+			// Choice values must be included in the POST/PATCH payload.
 			const payload = toPayload([field], { gender: "P" });
 			expect(payload).toEqual({ gender: "P" });
 		},
@@ -333,8 +333,8 @@ describe("formulir data orang (regresi jenis kelamin)", () => {
 });
 
 describe("formulir ubah tidak merusak kolom di luar daftar", () => {
-	// Regresi: baris daftar pegawai tidak memuat NIP/kontak, sehingga nilai `null`
-	// terkirim balik sebagai teks "null" (member_number) atau mengosongkan kolom.
+	// Regression: employee list rows do not hold NIP/contact, so a `null` value
+	// was sent back as the text "null" (member_number) or cleared the column.
 	test('nilai null tidak menjadi teks "null" saat dikirim balik', () => {
 		const view = MODULES.find((m) => m.code === "employees")?.views.find(
 			(v) => v.key === "pegawai",
@@ -413,7 +413,7 @@ describe("nama yang dapat diakses", () => {
 	});
 });
 
-/** Modul prioritas wajib punya daftar, form tulis, dan jalan mengubah status. */
+/** Priority modules must have a list, a write form, and a way to change status. */
 describe("modul prioritas", () => {
 	const PRIORITY = [
 		"academic",
@@ -428,9 +428,9 @@ describe("modul prioritas", () => {
 	];
 	// Kertas suara e-vote sengaja tidak punya tampilan data (rahasia pemilih).
 	const NO_UI = new Set(["saf_evote_ballots"]);
-	// Status yang ditetapkan alur server khusus, bukan form/aksi daftar:
-	// rapor terbit dari proses periode rapor, CBT dinilai/timeout di server,
-	// pengumpulan LMS dinilai lewat `PATCH /submissions/{id}/grade`.
+	// Statuses set by special server flows, not list forms/actions:
+	// report cards are issued by the report period process, CBT is graded/timed out on the server,
+	// LMS submissions are graded through `PATCH /submissions/{id}/grade`.
 	const SERVER_STATUS = new Set([
 		"rpt_cards",
 		"cbt_student_attempts",
@@ -505,7 +505,7 @@ describe("modul prioritas", () => {
 	});
 });
 
-/** Portal wali & peserta didik, dan pusat notifikasi. */
+/** Guardian & student portals, and the notification center. */
 describe("portal dan notifikasi", () => {
 	test("setiap tautan portal punya rute isi", () => {
 		const nav = read("lib/app/liveNav.ts");
@@ -554,10 +554,10 @@ describe("aplikasi mobile", () => {
 });
 
 /**
- * K-53 P1-2: tidak ada panggilan `fetch("/api/v1…")` mentah di kode klien nyata.
- * Semua akses API lewat `session.client` (klien bertipe, refresh 401 terpusat).
- * Pengecualian: proksi server `routes/api/[...path]` dan `lib/server/*` (server-side
- * yang memakai alamat internal).
+ * K-53 P1-2: no raw `fetch("/api/v1…")` calls in the real client code.
+ * All API access goes through `session.client` (typed client, centralized 401 refresh).
+ * Exceptions: the server proxy `routes/api/[...path]` and `lib/server/*` (server-side
+ * code that uses the internal address).
  */
 describe("akses API lewat klien tipe-aman (K-53 P1-2)", () => {
 	test("tidak ada fetch(/api/v1) mentah di routes dan lib/app", () => {
@@ -593,9 +593,9 @@ describe("akses API lewat klien tipe-aman (K-53 P1-2)", () => {
 });
 
 /**
- * K-53 P1-3: kontrol form memakai kelas bersama `lib/shared/ui/form/control.ts`,
- * bukan kelas panjang `min-h-11 w-full rounded-md border border-slate-300 …` yang
- * dulu disalin di puluhan tempat.
+ * K-53 P1-3: form controls use the shared classes in `lib/shared/ui/form/control.ts`,
+ * not the long `min-h-11 w-full rounded-md border border-slate-300 …` class string that
+ * used to be copied in dozens of places.
  */
 describe("kelas kontrol form bersama (K-53 P1-3)", () => {
 	test("tidak ada kelas kontrol panjang yang disalin di rute/lib nyata", () => {
@@ -658,8 +658,8 @@ describe("kelas kontrol form bersama (K-53 P1-3)", () => {
 		walk("routes");
 		walk("lib/app");
 		walk("lib/shared");
-		// Format rupiah di dalam MoneyInput memakai Intl untuk input uang (bukan tanggal);
-		// berkas itu dikecualikan di atas.
+		// The rupiah format inside MoneyInput uses Intl for money input (not dates);
+		// that file is excluded above.
 		expect(offenders).toEqual([]);
 	});
 });

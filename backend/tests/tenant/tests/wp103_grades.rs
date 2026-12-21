@@ -1,7 +1,7 @@
-//! (BR-GRD-01): kebijakan remedial (HIGHEST/CAPPED_KKM/AVERAGE),
-//! jejak nilai asli di `grd_remedial_logs`, dan sinkron nilai CBT/LMS ke buku nilai.
+//! (BR-GRD-01): remedial policies (HIGHEST/CAPPED_KKM/AVERAGE),
+//! the original score trail in `grd_remedial_logs`, and CBT/LMS score sync to the gradebook.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -286,8 +286,8 @@ async fn stored_score(pool: &PgPool, score_id: Uuid) -> f64 {
     .expect("nilai tersimpan")
 }
 
-/// Tiga kebijakan remedial menghasilkan nilai akhir yang benar dan nilai asli
-/// seluruh percobaan tetap tersimpan di `grd_remedial_logs`.
+/// The three remedial policies produce the correct final score and the original scores
+/// of all attempts stay stored in `grd_remedial_logs`.
 #[tokio::test]
 async fn kebijakan_remedial_dan_jejak_nilai_asli() {
     let Some((state, pool)) = setup().await else {
@@ -299,7 +299,7 @@ async fn kebijakan_remedial_dan_jejak_nilai_asli() {
     assert_eq!(upsert_score(&state, &w, highest, 60.0).await, 60.0);
     assert_eq!(upsert_score(&state, &w, highest, 80.0).await, 80.0);
     assert_eq!(upsert_score(&state, &w, highest, 70.0).await, 80.0);
-    // Kirim ulang nilai yang sama bukan percobaan baru.
+    // Resending the same score is not a new attempt.
     assert_eq!(upsert_score(&state, &w, highest, 70.0).await, 80.0);
     let stored_policy = component_policy(&pool, highest).await;
     assert_eq!(stored_policy, "HIGHEST");
@@ -328,8 +328,8 @@ async fn kebijakan_remedial_dan_jejak_nilai_asli() {
     assert_eq!(raw, vec![60.0, 80.0, 70.0]);
 }
 
-/// Hasil CBT yang sudah dinilai otomatis mengalir ke buku nilai mapel+rombel;
-/// remedial manual berikutnya tetap dihitung dengan kebijakan komponen.
+/// CBT results already graded automatically flow into the subject+class gradebook;
+/// later manual remedials are still computed with the component policy.
 #[tokio::test]
 async fn nilai_cbt_mengalir_ke_buku_nilai() {
     let Some((state, pool)) = setup().await else {
@@ -423,7 +423,7 @@ async fn nilai_cbt_mengalir_ke_buku_nilai() {
     assert_eq!(logs[0].3, "CBT");
     assert_eq!(logs[0].4, Some(attempt));
 
-    // Remedial manual 90 dengan kebijakan CAPPED_AT_KKM berakhir di 75.
+    // A manual remedial of 90 with the CAPPED_AT_KKM policy ends at 75.
     assert_eq!(upsert_score(&state, &w, component, 90.0).await, 75.0);
     let logs = score_logs(&pool, score_id).await;
     let raw: Vec<f64> = logs.iter().map(|row| row.0).collect();
@@ -431,8 +431,8 @@ async fn nilai_cbt_mengalir_ke_buku_nilai() {
     assert_eq!(logs[1].3, "MANUAL");
 }
 
-/// Nilai tugas LMS dinormalkan ke 0-100 dan mengalir ke komponen nilai;
-/// penilaian ulang sumber yang sama tidak menggandakan percobaan.
+/// LMS assignment scores are normalized to 0-100 and flow into the score component;
+/// regrading the same source does not duplicate attempts.
 #[tokio::test]
 async fn nilai_lms_mengalir_ke_buku_nilai() {
     let Some((state, pool)) = setup().await else {
@@ -503,7 +503,7 @@ async fn nilai_lms_mengalir_ke_buku_nilai() {
     assert_eq!(logs[0].3, "LMS");
     assert_eq!(logs[0].4, Some(submission));
 
-    // Penilaian ulang dengan nilai sama idempoten.
+    // Regrading with the same score is idempotent.
     let _ = tenant::scope(
         tenant_for(w.scope),
         grade_submission(

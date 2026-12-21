@@ -1,12 +1,12 @@
 <script lang="ts">
-// Ruang pengajar memakai kerangka sidebar yang sama (LiveShell + menu peran).
+// The teaching room uses the same sidebar frame (LiveShell + role menu).
 import type { Snippet } from "svelte";
 import { session } from "#lib";
 import LiveShell from "../../lib/app/LiveShell.svelte";
 import { buildTeacherNav } from "../../lib/app/liveNav";
 
 const { children }: { children: Snippet } = $props();
-// Menu disaring modul aktif ruang kerja; layanan modul nonaktif tidak ditawarkan.
+// The menu is filtered by the workspace's active modules; services of disabled modules are not offered.
 const nav = $derived(
 	buildTeacherNav(
 		session.activeContext?.institution_category,

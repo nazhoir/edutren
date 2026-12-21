@@ -2,9 +2,9 @@
 import { controlClass } from "../../lib/shared/ui/form/control";
 import Logo from "../../lib/shared/ui/Logo.svelte";
 import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
-// Halaman Masuk aplikasi nyata:
-// tata letak terpusat, tombol tampil/sembunyi sandi, deteksi 429 terkunci, sesi berakhir,
-// dan pemilih ruang kerja/penugasan bila akun memiliki >1 keanggotaan.
+// The real app's Sign In page:
+// a centered layout, show/hide password button, 429 lockout detection, session ended,
+// and the workspace/assignment picker when the account has >1 memberships.
 
 import { type ContextMembership, EdutrenApiError } from "@edutren/api-client";
 import { loginSchema } from "@edutren/schemas";
@@ -28,9 +28,9 @@ let error = $state<{
 	text: string;
 } | null>(null);
 let contexts = $state<ContextMembership[] | null>(null);
-// Tombol IdP eksternal (Google/Microsoft) yang aktif untuk Host ini.
+// External IdP buttons (Google/Microsoft) enabled for this Host.
 let providers = $state<{ provider: string; label: string }[]>([]);
-// Merek ruang kerja pemilik domain ini (nama tampilan + warna aksen).
+// Brand of the workspace that owns this domain (display name + accent color).
 let brand = $state<{ display_name: string; primary_color: string } | null>(
 	null,
 );
@@ -47,9 +47,9 @@ const expired = $derived(
 );
 const next = $derived(page.url.searchParams.get("next"));
 
-// Tujuan setelah masuk: `next` yang aman dan sesuai area konteks, atau beranda
-// area (admin `/`, `/teacher`, `/student`, `/guardian`, status PPDB). Aturan
-// yang sama dipakai guard server/klien (`lib/app/routes.ts`).
+// Where to go after signing in: a safe `next` that fits the context area, or the area
+// home (admin `/`, `/teacher`, `/student`, `/guardian`, PPDB status). The same rules
+// are used by the server/client guards (`lib/app/routes.ts`).
 function landing(
 	active: ContextMembership | null | undefined,
 	availableCount: number,
@@ -57,8 +57,8 @@ function landing(
 	return landingAfterAuth({ next, active: active ?? null, availableCount });
 }
 
-// Selama alur halaman ini berjalan (pemilih ruang kerja, MFA), guard klien
-// tidak mengalihkan; halaman sendiri yang menentukan tujuan.
+// While this page's flow is running (workspace picker, MFA), the client guard
+// does not redirect; the page decides where to go itself.
 async function finish(target: string) {
 	try {
 		await goto(target, { replaceState: true });
@@ -75,7 +75,7 @@ onMount(async () => {
 	if (expired) {
 		session.logout();
 	}
-	// Callback IdP mengalihkan ke sini dengan tiket sekali pakai.
+	// The IdP callback redirects here with a one-time ticket.
 	const ticket = page.url.searchParams.get("ticket");
 	if (ticket) {
 		submitting = true;
@@ -105,15 +105,15 @@ onMount(async () => {
 			await goto("/setup");
 		}
 	} catch {
-		// Server belum siap: tetap tampilkan form masuk.
+		// The server is not ready yet: still show the sign-in form.
 	}
-	// Provider hanya muncul bila admin mengaktifkannya untuk ruang kerja Host ini.
+	// Providers only appear when the admin enables them for this Host's workspace.
 	try {
 		providers = await session.client.publicSsoUpstreams(page.url.hostname);
 	} catch {
 		providers = [];
 	}
-	// Merek hanya bila Host terikat domain ruang kerja; dibersihkan bila tidak valid.
+	// The brand only when the Host is bound to a workspace domain; cleared when invalid.
 	try {
 		const data = (await session.client.publicHostContext(
 			page.url.hostname,
@@ -250,7 +250,7 @@ async function handleSubmit(event: SubmitEvent) {
 	session.authFlow = true;
 	try {
 		const res = await session.client.login(parsed.data);
-		// Kata sandi benar tetapi MFA belum selesai.
+		// The password is correct but MFA is not done yet.
 		if (res.mfa_challenge) {
 			mfaChallenge = res.mfa_challenge;
 			mfaEnrollmentRequired = res.mfa_enrollment_required ?? false;

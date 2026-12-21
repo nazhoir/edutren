@@ -43,7 +43,7 @@ export const MODULES: RegisteredModule[] = MODULE_META.map((meta) => {
 		...ui,
 		// Edutren module icon set (green line + gold accent) when one exists.
 		icon: MODULE_ICONS[meta.code] ? `mod:${meta.code}` : ui.icon,
-		// Layar faset tetap memakai modul induk untuk data dan akses fitur.
+		// Facet screens still use the parent module for data and feature access.
 		views: ui.views.map((view) => ({
 			...view,
 			module: view.dataModule ?? meta.code,
@@ -71,7 +71,7 @@ export function viewOf(code: string, key: string): ViewConfig | undefined {
 	return BY_CODE.get(code)?.views.find((v) => v.key === key);
 }
 
-/** Tampilan generik utama untuk sebuah tabel (tujuan tautan rujukan). */
+/** The main generic view for a table (the target of reference links). */
 export function viewForTable(
 	table: string,
 ): { module: RegisteredModule; view: ViewConfig } | undefined {
@@ -98,7 +98,7 @@ export function viewHref(code: string, key: string): string {
 	return `/modules/${code}/${key}`;
 }
 
-/** Tab anak di detail: eksplisit dari konfigurasi atau turunan FK. */
+/** Child tabs in the detail: explicit from the configuration or derived from FKs. */
 export function childrenOf(view: ViewConfig): ChildConfig[] {
 	if (view.children === false) return [];
 	if (view.children) return view.children;
@@ -111,7 +111,7 @@ export function childrenOf(view: ViewConfig): ChildConfig[] {
 		}));
 }
 
-/** Kelompok menu per kategori untuk sidebar admin. */
+/** Menu groups per category for the admin sidebar. */
 export function modulesByCategory(
 	active: ReadonlySet<string>,
 ): { tier: string; category: string; modules: RegisteredModule[] }[] {
@@ -137,7 +137,7 @@ export function modulesByCategory(
 
 export const ALL_MODULE_CODES = MODULES.map((m) => m.code);
 
-/** Prasyarat transitif (informasi) — semua modul boleh dipasang (keputusan pemilik 2026-12-11). */
+/** Transitive prerequisites (informational) — all modules may be installed (owner decision 2026-12-11). */
 export function prerequisites(code: string): string[] {
 	const seen = new Set<string>();
 	const walk = (c: string) => {

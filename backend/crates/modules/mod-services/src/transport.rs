@@ -1,4 +1,4 @@
-//! Antar Jemput: armada, rute, penumpang tetap, dan kehadiran di kendaraan.
+//! School Transport: fleet, routes, regular passengers, and attendance in the vehicle.
 
 use axum::{
     Json,
@@ -177,7 +177,7 @@ pub async fn list_transport_passengers(
     ))
 }
 
-/// Tambah penumpang tetap; jumlah penumpang rute tidak boleh melebihi kapasitas kendaraannya.
+/// Add a regular passenger; a route's passenger count may not exceed its vehicle's capacity.
 pub async fn create_transport_passenger(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -304,7 +304,7 @@ pub async fn record_transport_boarding(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Manifes hari ini: penumpang rute beserta status jemput/antar terakhirnya.
+/// Today's manifest: route passengers with their latest pick-up/drop-off status.
 pub async fn transport_route_manifest(
     State(state): State<AppState>,
     auth: AuthContext,

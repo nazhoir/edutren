@@ -29,13 +29,13 @@ pub struct JwtClaims {
     pub foundation_id: Option<Uuid>,
     pub institution_id: Option<Uuid>,
     pub role_code: Option<String>,
-    /// Izin efektif hasil resolusi saat token diterbitkan: peran bawaan dari
-    /// `ROLE_GRANTS`, peran kustom dari `core_custom_role_permissions`.
+    /// Effective permissions resolved when the token was issued: built-in roles from
+    /// `ROLE_GRANTS`, custom roles from `core_custom_role_permissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Vec<String>>,
     #[serde(default)]
     pub is_superadmin: bool,
-    /// Versi token akun; token dengan versi lama ditolak.
+    /// Account token version; tokens with an old version are rejected.
     #[serde(default)]
     pub token_version: i64,
     pub exp: usize,
@@ -50,12 +50,12 @@ pub struct AuthContext {
     pub foundation_id: Option<Uuid>,
     pub institution_id: Option<Uuid>,
     pub role_code: Option<String>,
-    /// Izin efektif yang dibawa token (peran bawaan maupun kustom). `None` membuat
-    /// pemeriksaan jatuh ke katalog statis `ROLE_GRANTS` (token lama).
+    /// Effective permissions carried by the token (built-in or custom roles). `None` makes
+    /// the check fall back to the static `ROLE_GRANTS` catalog (old tokens).
     pub permissions: Option<Vec<String>>,
     /// Admin global instalasi (pemilik instance open-source).
     pub is_superadmin: bool,
-    /// Versi token akun saat token diterbitkan; naik saat logout/pemaksaan cabut.
+    /// Account token version when the token was issued; bumped on logout/forced revocation.
     pub token_version: i64,
     pub client_platform: ClientPlatform,
     pub brand_app_id: Option<String>,
@@ -64,8 +64,8 @@ pub struct AuthContext {
 }
 
 impl AuthContext {
-    /// Hanya admin global instalasi (pemilik instance) yang boleh mengubah
-    /// penempatan modul, binary server, atau me-restart layanan.
+    /// Only the installation's global admin (instance owner) may change
+    /// module placement, the server binary, or restart the service.
     pub fn require_superadmin(&self) -> Result<(), AppError> {
         if self.is_superadmin {
             return Ok(());
@@ -77,8 +77,8 @@ impl AuthContext {
         ))
     }
 
-    /// Identitas sistem untuk worker outbox: bukan sesi pengguna, tetapi
-    /// memakai ruang kerja sumber event agar RLS dan audit tetap terikat.
+    /// System identity for the outbox worker: not a user session, but
+    /// uses the event's source workspace so RLS and audit stay bound.
     pub fn system(
         user_id: Uuid,
         foundation_id: Option<Uuid>,
@@ -103,8 +103,8 @@ impl AuthContext {
         }
     }
 
-    /// Lembaga yang bernaung di bawah Yayasan. Data dasar akademik dikelola
-    /// Yayasan, jadi konteks ini hanya membaca (K-61).
+    /// An institution under a Foundation. Basic academic data is managed by the
+    /// Foundation, so this context is read-only (K-61).
     pub fn is_foundation_managed_institution(&self) -> bool {
         self.institution_id.is_some() && self.foundation_id.is_some()
     }
@@ -149,9 +149,9 @@ impl ClientPlatform {
     }
 }
 
-/// Menyiapkan konteks tenant (RLS) untuk seluruh request dari klaim JWT.
-/// Rute publik tanpa token berjalan tanpa konteks; query yang memang publik
-/// memakai `begin_system_tx` agar melewati RLS secara sadar.
+/// Sets up the tenant context (RLS) for the whole request from the JWT claims.
+/// Public routes without a token run without context; queries that are really public
+/// use `begin_system_tx` to bypass RLS deliberately.
 pub async fn tenant_scope(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let tenant = req
         .headers()
@@ -168,9 +168,9 @@ pub async fn tenant_scope(State(state): State<AppState>, req: Request, next: Nex
     crate::tenant::scope(tenant, next.run(req)).await
 }
 
-/// Rute publik tanpa login (verifikasi dokumen, website, OAI) membaca data lintas
-/// tenant dengan bypass RLS yang disengaja — sama seperti `begin_system_tx`.
-/// Hanya dipasang pada router publik, tidak pernah pada rute ber-guard.
+/// Public routes without login (document verification, website, OAI) read cross-tenant
+/// data with an intentional RLS bypass — same as `begin_system_tx`.
+/// Only mounted on the public router, never on guarded routes.
 pub async fn public_scope(req: Request, next: Next) -> Response {
     crate::tenant::scope(
         crate::tenant::TenantContext {
@@ -182,8 +182,8 @@ pub async fn public_scope(req: Request, next: Next) -> Response {
     .await
 }
 
-/// IP klien untuk audit/tanda tangan. Header `X-Forwarded-For` hanya
-/// dipercaya bila koneksi berasal dari proxy terdaftar; selain itu alamat soket.
+/// Client IP for audit/signatures. The `X-Forwarded-For` header is only
+/// trusted when the connection comes from a registered proxy; otherwise the socket address.
 pub fn client_ip(
     config: &crate::config::AppConfig,
     headers: &HeaderMap,
@@ -208,8 +208,8 @@ pub fn client_ip(
         .or_else(|| peer.map(|addr| addr.ip().to_string()))
 }
 
-/// Verifikasi token akses. Gateway memakai `JWT_ACCESS_SECRET`; proses modul
-/// (sidecar) hanya memegang kunci publik gateway, sehingga tidak perlu rahasia JWT.
+/// Access token verification. The gateway uses `JWT_ACCESS_SECRET`; module processes
+/// (sidecars) only hold the gateway's public key, so they do not need the JWT secret.
 fn decode_access_claims(config: &crate::config::AppConfig, token: &str) -> Option<JwtClaims> {
     if let Some(public_hex) = config.module_identity_public_key.as_deref() {
         let der = hex::decode(public_hex).ok()?;
@@ -247,8 +247,8 @@ impl FromRequestParts<AppState> for AuthContext {
             AppError::unauthorized("INVALID_AUTH_SCHEME", "Format Authorization harus Bearer.")
         })?;
 
-        // Kunci API akun layanan (`pk_...`) diautentikasi lewat hash di
-        // database, bukan JWT. Izin mengikuti peran akun (tanpa hak admin).
+        // Service account API keys (`pk_...`) are authenticated through a hash in the
+        // database, not a JWT. Permissions follow the account's role (without admin rights).
         if token.starts_with("pk_") {
             let identity = crate::service_accounts::authenticate(&state.pool, token)
                 .await
@@ -294,8 +294,8 @@ impl FromRequestParts<AppState> for AuthContext {
             )
         })?;
 
-        // Revokasi: akun nonaktif dan token versi lama langsung mati tanpa
-        // menunggu TTL access. `core_users` tidak ber-RLS sehingga aman tanpa konteks.
+        // Revocation: inactive accounts and old-version tokens die immediately without
+        // waiting for the access TTL. `core_users` has no RLS, so it is safe without context.
         if state.config.revalidate_sessions {
             let account =
                 sqlx::query("SELECT is_active, token_version FROM core_users WHERE id = $1")
@@ -331,8 +331,8 @@ impl FromRequestParts<AppState> for AuthContext {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
 
-        // IP klien untuk audit (BR-GOV-02, NFR-INT-04). Header proxy hanya dipercaya
-        // bila soket berasal dari proxy terdaftar; selain itu alamat soket.
+        // Client IP for audit (BR-GOV-02, NFR-INT-04). Proxy headers are only trusted
+        // when the socket comes from a registered proxy; otherwise the socket address.
         let peer = parts
             .extensions
             .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
@@ -360,8 +360,8 @@ impl FromRequestParts<AppState> for AuthContext {
             user_agent,
         };
 
-        // Aplikasi mobile resmi bebas dipakai; aplikasi white-label hanya untuk
-        // ruang kerja pemilik mereknya (BR-MOD-05).
+        // The official mobile app may be used freely; white-label apps only for the
+        // workspace that owns their brand (BR-MOD-05).
         if ctx.client_platform.is_mobile()
             && let Some(ref req_brand) = ctx.brand_app_id
             && let Ok((scope_type, scope_id)) = ctx.active_module_scope()
@@ -376,8 +376,8 @@ impl FromRequestParts<AppState> for AuthContext {
             }
         }
 
-        // Token hanya sah pada domain milik ruang kerjanya. Host tak
-        // dikenal (IP, localhost, domain API) tidak mengikat konteks.
+        // A token is only valid on domains owned by its workspace. Unknown
+        // hosts (IP, localhost, API domain) do not bind the context.
         if let Some(host) = parts
             .headers
             .get(axum::http::header::HOST)
@@ -396,8 +396,8 @@ impl FromRequestParts<AppState> for AuthContext {
     }
 }
 
-/// Sebagian handler MFA menerima sesi aktif *atau* tantangan login, jadi
-/// autentikasi opsional diperlukan tanpa menggandakan pemeriksaan token.
+/// Some MFA handlers accept an active session *or* a login challenge, so
+/// optional authentication is needed without duplicating the token check.
 impl OptionalFromRequestParts<AppState> for AuthContext {
     type Rejection = std::convert::Infallible;
 
@@ -415,15 +415,15 @@ impl OptionalFromRequestParts<AppState> for AuthContext {
 
 /// Role tokens for sensitive actions (FR-CORE-01). A role code matches when it contains
 /// any listed token, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` both satisfy `ADMIN`.
-/// Apakah daftar `allowed` adalah salah satu grup peran kanonik (dibandingkan utuh,
-/// bukan substring, karena tiap grup juga memuat token `ADMIN`).
+/// Whether the `allowed` list is one of the canonical role groups (compared whole,
+/// not as a substring, because every group also contains the `ADMIN` token).
 fn same_roles(allowed: &[&str], group: &[&str]) -> bool {
     allowed.len() == group.len() && allowed.iter().all(|token| group.contains(token))
 }
 
-/// Peran kustom tidak punya token nama; grup peran kanonik diterjemahkan ke izin
-/// setara agar peran kustom ber-`MANAGE`/keuangan/SDM tetap bisa memakai endpoint yang
-/// masih memakai `require_roles` alih-alih `require_permission`.
+/// Custom roles have no name tokens; canonical role groups are translated to equivalent
+/// permissions so custom roles with `MANAGE`/finance/HR can still use endpoints that
+/// still use `require_roles` instead of `require_permission`.
 fn custom_role_matches(auth: &AuthContext, allowed: &[&str]) -> bool {
     let Some(permissions) = auth.permissions.as_deref() else {
         return false;
@@ -460,8 +460,8 @@ pub const FINANCE_ROLES: &[&str] = &[
 pub const HR_ROLES: &[&str] = &["ADMIN", "HR", "SDM", "HEAD", "KEPALA"];
 pub const ACADEMIC_ROLES: &[&str] = &["ADMIN", "TEACHER", "GURU", "HEAD", "KEPALA", "STAFF"];
 
-/// Peran yang hanya boleh memakai kanal PPDB/PSB (pendaftar), bukan modul ERP.
-/// Admin dapat menaikkan perannya lewat menu Pengguna.
+/// Roles that may only use the PPDB/PSB (applicant) channel, not ERP modules.
+/// An admin can promote them through the Users menu.
 pub const RESTRICTED_ROLES: &[&str] = &["PPDB_APPLICANT"];
 
 pub fn has_restricted_role(auth: &AuthContext) -> bool {
@@ -471,8 +471,8 @@ pub fn has_restricted_role(auth: &AuthContext) -> bool {
         .is_some_and(|role| RESTRICTED_ROLES.iter().any(|token| role.contains(token)))
 }
 
-/// Siapa yang boleh memakai satu rute modul. Rute staf menolak konteks wali/siswa
-/// (FR-CORE-01), rute portal hanya melayani data milik sendiri.
+/// Who may use a module route. Staff routes reject guardian/student contexts
+/// (FR-CORE-01); portal routes only serve the caller's own data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteAudience {
     Staff,
@@ -494,7 +494,7 @@ impl RouteAudience {
 /// Portal contexts (guardian and student) never reach staff-only actions, whatever
 /// their role code says.
 pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppError> {
-    // Admin global mengelola instance dan tidak selalu punya peran di ruang kerja.
+    // The global admin manages the instance and does not always have a role in the workspace.
     if auth.is_superadmin {
         return Ok(());
     }
@@ -517,11 +517,11 @@ pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppErro
         .iter()
         .any(|spec| spec.code == role)
         || crate::permissions::role_is_static_token(&role);
-    // Peran bawaan: token pada kode peran (mis. `INSTITUTION_ADMIN` memenuhi `ADMIN`).
+    // Built-in roles: a token in the role code (e.g. `INSTITUTION_ADMIN` satisfies `ADMIN`).
     if is_builtin && allowed.iter().any(|token| role.contains(token)) {
         return Ok(());
     }
-    // Peran kustom: kode tidak membawa arti, jadi izin tokenlah yang menentukan.
+    // Custom roles: the code carries no meaning, so the token's permissions decide.
     if !is_builtin && custom_role_matches(auth, allowed) {
         return Ok(());
     }
@@ -537,7 +537,7 @@ async fn fetch_brand_slug(
     scope_type: ScopeType,
     scope_id: Uuid,
 ) -> Result<Option<String>, AppError> {
-    // Pembacaan lintas ruang kerja (penentuan merek sebelum scope diketahui): transaksi sistem.
+    // Cross-workspace read (brand lookup before the scope is known): system transaction.
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let slug = sqlx::query_scalar(
         "SELECT brand_slug FROM core_mobile_brand_configs WHERE scope_type = $1 AND scope_id = $2",
@@ -551,9 +551,9 @@ async fn fetch_brand_slug(
     Ok(slug)
 }
 
-/// Merek white-label yang berlaku untuk ruang kerja. Lembaga MANAGED mewarisi merek
-/// Yayasan bila tidak punya merek sendiri, sehingga aplikasi Yayasan dapat membuka
-/// lembaganya (BR-MOD-05).
+/// White-label brand that applies to the workspace. A MANAGED institution inherits the
+/// Foundation's brand when it has none of its own, so the Foundation's app can open
+/// its institutions (BR-MOD-05).
 pub async fn load_brand_slug(
     state: &AppState,
     scope_type: ScopeType,
@@ -582,9 +582,9 @@ pub async fn load_brand_slug(
     Ok(slug)
 }
 
-/// Pemeriksaan akses modul berdasarkan kode mentah (modul dinamis dari
-/// paket tidak punya varian `ModuleCode`). Dipakai guard statis dan dispatcher
-/// rute dinamis.
+/// Module access check by raw code (dynamic modules from
+/// packages have no `ModuleCode` variant). Used by static guards and the dynamic
+/// route dispatcher.
 pub async fn authorize_module(
     state: &AppState,
     auth: &AuthContext,
@@ -631,9 +631,9 @@ pub async fn module_guard(
     next: Next,
 ) -> Result<Response, AppError> {
     authorize_module(&state, &auth, audience, module.as_str()).await?;
-    // Fitur yang dijadikan modul sendiri (faset) tetap dilayani crate induk; rute
-    // faset juga butuh fasetnya aktif. Jalur asli dipakai karena router bersarang
-    // sudah membuang prefix induk dari `uri()`.
+    // Features split into their own modules (facets) are still served by the parent crate; facet
+    // routes also need the facet to be active. The original path is used because the nested router
+    // has already stripped the parent prefix from `uri()`.
     let path = req
         .extensions()
         .get::<axum::extract::OriginalUri>()
@@ -644,7 +644,7 @@ pub async fn module_guard(
     }
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
-    // Setiap endpoint tulis modul tercatat di `core_audit_logs`.
+    // Every module write endpoint is recorded in `core_audit_logs`.
     Ok(crate::write_audit::audit_write(&state, &auth, module.as_str(), req, next).await)
 }
 
@@ -704,7 +704,7 @@ mod tests {
         assert!(require_roles(&auditor, ADMIN_ROLES).is_ok());
         assert!(require_roles(&auditor, FINANCE_ROLES).is_err());
 
-        // Nama yang mengandung ADMIN/FINANCE tidak otomatis lolos: izin yang menilai.
+        // Names containing ADMIN/FINANCE do not pass automatically: permissions decide.
         let mut fake_admin = auth(Some(ContextScopeType::Institution));
         fake_admin.role_code = Some("FINANCE_ADMIN".to_string());
         fake_admin.permissions = Some(vec!["FINANCE_READ".to_string()]);

@@ -38,8 +38,8 @@ mod seed;
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-/// Batas body request; endpoint yang butuh lebih besar harus memasang
-/// `DefaultBodyLimit` sendiri secara eksplisit.
+/// Request body limit; endpoints that need more must set their own
+/// `DefaultBodyLimit` explicitly.
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -50,8 +50,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     response
 }
 
-/// Header keamanan respons (F1.05). `/swagger-ui` hanya ada di luar produksi dan
-/// memerlukan skrip inline, sehingga dikecualikan dari CSP ketat.
+/// Response security headers (F1.05). `/swagger-ui` only exists outside production and
+/// needs inline scripts, so it is excluded from the strict CSP.
 fn apply_security_headers(path: &str, headers: &mut axum::http::HeaderMap) {
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -62,7 +62,7 @@ fn apply_security_headers(path: &str, headers: &mut axum::http::HeaderMap) {
         HeaderValue::from_static("no-referrer"),
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    // Browser mengabaikan HSTS yang diterima lewat HTTP, jadi aman dipasang tanpa cek produksi.
+    // Browsers ignore HSTS received over HTTP, so it is safe to set without a production check.
     headers.insert(
         header::STRICT_TRANSPORT_SECURITY,
         HeaderValue::from_static("max-age=31536000"),
@@ -114,7 +114,7 @@ mod security_header_tests {
     }
 }
 
-/// CORS hanya untuk origin terdaftar (`CORS_ALLOWED_ORIGINS`).
+/// CORS only for registered origins (`CORS_ALLOWED_ORIGINS`).
 fn cors_layer(config: &AppConfig) -> CorsLayer {
     let origins: Vec<HeaderValue> = config
         .cors_allowed_origins
@@ -142,8 +142,8 @@ fn cors_layer(config: &AppConfig) -> CorsLayer {
         ])
 }
 
-/// Router akhir: rute kesehatan, `/api/v1`, Swagger UI (bila `docs` diisi), lalu lapisan
-/// tepi. Swagger digabung sebelum lapisan agar ikut mendapat header keamanan (F1.05).
+/// Final router: health routes, `/api/v1`, Swagger UI (when `docs` is set), then the edge
+/// layers. Swagger is merged before the layers so it also gets the security headers (F1.05).
 fn assemble_app(
     state: AppState,
     api: Router<AppState>,
@@ -163,15 +163,15 @@ fn assemble_app(
         state.clone(),
         edutren_core::middleware::tenant_scope,
     ))
-    // Lisensi console: tulis ditolak `LICENSE_LOCKED` setelah `lock_after` atau bila
-    // token dicabut/kedaluwarsa; baca, masuk, dan halaman lisensi tetap terbuka.
+    // Console license: writes are rejected with `LICENSE_LOCKED` after `lock_after` or when
+    // the token is revoked/expired; reads, login, and the license page stay open.
     .layer(from_fn_with_state(
         state.clone(),
         edutren_core::license_lock::lock_guard,
     ))
     .layer(cors)
-    // F1.06: span hanya memuat metode + path. Query string bisa membawa data pribadi
-    // (mis. `/persons/lookup?nik=`), jadi tidak pernah ditulis ke log.
+    // F1.06: the span only holds method + path. The query string can carry personal data
+    // (e.g. `/persons/lookup?nik=`), so it is never written to the log.
     .layer(
         TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
             tracing::debug_span!(
@@ -190,9 +190,9 @@ fn assemble_app(
     .with_state(state)
 }
 
-/// Uji integrasi F1.05: respons router penuh (rangkaian layer yang sama dengan produksi)
-/// membawa header keamanan, dan CORS hanya mengizinkan origin terdaftar. Pool basis data
-/// dibuat malas (tidak pernah tersambung); dilewati bila konfigurasi env tidak tersedia.
+/// F1.05 integration test: the full router response (the same layer stack as production)
+/// carries the security headers, and CORS only allows registered origins. The database pool
+/// is created lazily (never connects); skipped when the env configuration is unavailable.
 #[cfg(test)]
 mod router_security_tests {
     use super::{assemble_app, cors_layer};
@@ -345,8 +345,8 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let mut config = AppConfig::from_env().map_err(|e| anyhow::anyhow!(e))?;
-    // Sidecar: kunci identitas internal dibuat sekali per start bila belum ada.
-    // Modul hanya menerima public key, jadi tidak memegang `JWT_*` gateway.
+    // Sidecar: the internal identity key is created once per start when it does not exist yet.
+    // Modules only receive the public key, so they never hold the gateway's `JWT_*`.
     if config.modules_mode == ModulesMode::Sidecar && config.module_identity_private_key.is_none() {
         let (private_key, public_key) = edutren_core::module_host::generate_identity()
             .map_err(|message| anyhow::anyhow!(message))?;
@@ -364,8 +364,8 @@ async fn main() -> anyhow::Result<()> {
         .as_deref()
         .unwrap_or(&config.database_url);
     let migration_pool = create_pg_pool(migration_url, 1).await?;
-    // Migrasi berjalan sebagai pemilik skema yang tetap tunduk FORCE RLS, jadi
-    // migrasi data butuh bypass eksplisit (sama seperti `begin_system_tx`).
+    // Migrations run as the schema owner, which is still subject to FORCE RLS, so
+    // data migrations need an explicit bypass (same as `begin_system_tx`).
     let core_migrations = sqlx::migrate!("../../migrations");
     edutren_core::tenant::scope(
         edutren_core::tenant::TenantContext {
@@ -375,8 +375,8 @@ async fn main() -> anyhow::Result<()> {
         core_migrations.run(&migration_pool),
     )
     .await?;
-    // Migrasi lama dicatat `legacy` pada modul pemilik tabelnya, lalu
-    // migrasi modul yang ikut terpasang diterapkan dari
+    // Old migrations are recorded as `legacy` on the module that owns their tables, then
+    // migrations of the installed modules are applied from
     // `<modules_dir>/migrations/<module_id>/`.
     let legacy = edutren_core::migrate::backfill_legacy(&migration_pool, &core_migrations).await?;
     let installed = edutren_core::migrate::apply_installed(
@@ -410,7 +410,7 @@ async fn main() -> anyhow::Result<()> {
     let pool = create_pg_pool(&config.database_url, config.database_max_connections).await?;
     if config.is_production() {
         let mut issues = edutren_core::db::app_role_privilege_issues(&pool).await?;
-        // F3.05: proses modul wajib memakai peran database per modul, bukan DATABASE_URL bersama.
+        // F3.05: module processes must use a per-module database role, not the shared DATABASE_URL.
         if config
             .module_db_secret
             .as_deref()
@@ -429,21 +429,21 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     let state = AppState::new(pool, config.clone());
-    // Port lintas modul (F3.02): dompet dipakai credit note `mod-invoicing`.
+    // Cross-module port (F3.02): the wallet is used by `mod-invoicing` credit notes.
     mod_wallet::register_ports();
-    // Katalog/versi/instance modul diturunkan dari manifest tiap start.
+    // Module catalog/versions/instances are derived from the manifest on every start.
     if let Err(err) = state.modules.sync_catalog().await {
         tracing::warn!(error = %err, "sinkronisasi katalog modul gagal; memakai manifest tertanam");
     }
-    // Perubahan registri di instance lain membuang cache lokal ≤ 5 detik.
+    // Registry changes in another instance drop the local cache within ≤ 5 seconds.
     state.modules.spawn_invalidation_listener().await;
     edutren_core::write_audit::spawn_partition_maintenance(state.pool.clone());
 
-    // Runner job terjadwal; klaim ber-kunci DB sehingga aman di banyak
-    // instance (profil SaaS).
+    // Scheduled job runner; claims take a DB lock, so it is safe across many
+    // instances (SaaS profile).
     edutren_core::scheduler::spawn(state.clone());
 
-    // Konsumen outbox berjalan di gateway (bukan di proses modul).
+    // The outbox consumer runs in the gateway (not in module processes).
     #[cfg(feature = "embedded")]
     outbox::spawn(state.clone());
 
@@ -454,12 +454,12 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    // Tabel rute/layanan/port runtime dari manifest di registri.
-    // Perubahan katalog/penempatan berlaku tanpa restart gerbang.
+    // Runtime route/service/port table from the manifests in the registry.
+    // Catalog/placement changes apply without restarting the gateway.
     let runtime = state.runtime().await?;
 
-    // Sidecar lama tetap hidup sampai proses inti berhenti; restart layanan
-    // memuat binary modul yang baru diunduh.
+    // Old sidecars stay alive until the core process stops; restarting the service
+    // loads newly downloaded module binaries.
     let sidecars = edutren_core::module_host::start_sidecars(&state, &runtime).await;
     if !sidecars.is_empty() {
         tracing::info!(count = sidecars.len(), "Modul sidecar aktif");
@@ -468,13 +468,13 @@ async fn main() -> anyhow::Result<()> {
 
     let cors = cors_layer(&config);
 
-    // Dokumen gabungan hanya memuat modul yang dilayani build ini.
+    // The merged document only includes modules served by this build.
     let openapi = openapi_document();
 
     #[allow(unused_mut)]
     let mut public =
         edutren_core::domains::public_router().nest("/sso", edutren_core::sso::public_router());
-    // Penempatan modul hanya ditentukan di `targets` (lihat di atas).
+    // Module placement is only decided in `targets` (see above).
     #[cfg(feature = "embedded")]
     if config.modules_mode == ModulesMode::Embedded {
         public = public
@@ -488,7 +488,7 @@ async fn main() -> anyhow::Result<()> {
     if config.modules_mode == ModulesMode::Sidecar {
         public = public.fallback(edutren_core::module_host::public_fallback);
     }
-    // Rute publik membaca data lintas tenant dengan bypass RLS yang disengaja.
+    // Public routes read cross-tenant data with an intentional RLS bypass.
     let public = public.layer(from_fn(edutren_core::middleware::public_scope));
 
     #[allow(unused_mut)]
@@ -505,7 +505,7 @@ async fn main() -> anyhow::Result<()> {
         api = api.fallback(edutren_core::module_host::staff_fallback);
     }
 
-    // Dokumentasi API hanya untuk pengembangan/demo; produksi tidak memasangnya.
+    // API documentation is only for development/demo; production does not mount it.
     let docs = (!config.is_production()).then_some(openapi);
     let app = assemble_app(state, api, cors, docs);
 
@@ -521,7 +521,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Modul yang dikompilasi masuk ke binary inti (mode `embedded`, default).
+/// Modules compiled into the core binary (`embedded` mode, the default).
 #[cfg(feature = "embedded")]
 fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<AppState> {
     api.nest(
@@ -1484,12 +1484,12 @@ async fn health_live() -> (StatusCode, Json<serde_json::Value>) {
     )
 }
 
-/// Dokumen OpenAPI untuk `/api/docs/openapi.json`.
+/// OpenAPI document for `/api/docs/openapi.json`.
 ///
-/// Sengaja `serde_json::Value`: dokumennya memang sudah JSON, dan `utoipa` 6
-/// tidak dapat mem-parse balik skema bebas (`{}` dari `serde_json::Value`,
-/// mis. `terminology`/`value`) menjadi `RefOr<Schema>`. Konversi ke tipe
-/// `utoipa::openapi::OpenApi` dahulu membuat server panic saat start.
+/// Intentionally `serde_json::Value`: the document is already JSON, and `utoipa` 6
+/// cannot parse free-form schemas (`{}` from `serde_json::Value`,
+/// e.g. `terminology`/`value`) back into `RefOr<Schema>`. Converting to the
+/// `utoipa::openapi::OpenApi` type first made the server panic on start.
 fn openapi_document() -> serde_json::Value {
     #[cfg(feature = "embedded")]
     {
@@ -1522,9 +1522,9 @@ async fn health_ready(State(state): State<AppState>) -> (StatusCode, Json<serde_
 mod docs_tests {
     use super::openapi_document;
 
-    /// Regresi: dokumen OpenAPI harus tersaji sebagai JSON tanpa
-    /// konversi ke tipe `utoipa::openapi::OpenApi`, yang selalu panic di
-    /// utoipa 6 karena skema bebas `{}` tidak bisa diparse balik.
+    /// Regression: the OpenAPI document must be served as JSON without
+    /// converting to the `utoipa::openapi::OpenApi` type, which always panics in
+    /// utoipa 6 because free-form `{}` schemas cannot be parsed back.
     #[test]
     fn dokumen_openapi_berisi_rute() {
         let doc = openapi_document();

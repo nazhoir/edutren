@@ -1,11 +1,11 @@
 <script lang="ts">
 import { controlClass } from "../../lib/shared/ui/form/control";
-// Pengaturan ruang kerja (K-51): hanya setelan yang punya pembaca di backend.
-// Tab "Setelan ruang kerja" memakai daftar putih `/api/v1/settings`
+// Workspace settings (K-51): only settings that have a reader in the backend.
+// The "Setelan ruang kerja" tab uses the `/api/v1/settings` allowlist
 // (notification_digest, session_timeout_minutes, maintenance_banner);
-// tab "Keamanan akun" memakai `/api/v1/auth/mfa/*` (status, daftar, verifikasi,
-// nonaktifkan, kebijakan per peran). Setelan identitas/penomoran/merek/pembayaran
-// berada di halaman masing-masing dan diarahkan lewat tautan di bawah.
+// the "Keamanan akun" tab uses `/api/v1/auth/mfa/*` (status, enroll, verify,
+// disable, per-role policy). Identity/numbering/branding/payment settings
+// live on their own pages and are reached through the links below.
 
 import type {
 	MfaEnrollResult,
@@ -34,7 +34,7 @@ let saving = $state(false);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
 
-// ----- Setelan ruang kerja -----
+// ----- Workspace settings -----
 let original = $state<SettingDefaults>({
 	notification_digest: false,
 	session_timeout_minutes: null,
@@ -45,7 +45,7 @@ let current = $state<SettingDefaults>({
 	session_timeout_minutes: null,
 	maintenance_banner: "",
 });
-// Input angka disimpan sebagai teks agar kekosongan (= pakai bawaan) bisa dibedakan dari 0.
+// Number inputs are stored as text so emptiness (= use the default) can be told apart from 0.
 let timeoutText = $state("");
 const dirtySettings = $derived(
 	current.notification_digest !== original.notification_digest ||
@@ -53,7 +53,7 @@ const dirtySettings = $derived(
 		current.maintenance_banner.trim() !== original.maintenance_banner.trim(),
 );
 
-// ----- MFA akun & kebijakan per peran -----
+// ----- Account MFA & per-role policy -----
 let mfaEnabled = $state(false);
 let mfaRequired = $state(false);
 let recoveryLeft = $state(0);
@@ -68,7 +68,7 @@ let mfaError = $state<string | null>(null);
 let mfaNotice = $state<string | null>(null);
 
 function applyRows(rows: SettingRow[]) {
-	// Hanya kunci yang masih dikenali yang dibaca; kunci lama diabaikan.
+	// Only keys still recognized are read; old keys are ignored.
 	const known = rows.filter((row) =>
 		SETTING_SPECS.some((spec) => spec.key === row.setting_key),
 	);
@@ -105,7 +105,7 @@ async function load() {
 			policy = policyRows.value;
 			policyDirty = false;
 		} else {
-			// Bukan admin yayasan/lembaga: kebijakan peran memang tidak boleh diubah.
+			// Not a foundation/institution admin: the role policy really may not be changed.
 			policy = [];
 		}
 	} catch (e) {
@@ -118,7 +118,7 @@ async function load() {
 async function saveSettings() {
 	error = null;
 	notice = null;
-	// Sinkronkan teks batas sesi ke state numerik: kosong = null (hapus baris).
+	// Sync the session limit text to the numeric state: empty = null (delete the row).
 	const trimmed = timeoutText.trim();
 	current.session_timeout_minutes = trimmed === "" ? null : Number(trimmed);
 	const problem = formProblem(current);

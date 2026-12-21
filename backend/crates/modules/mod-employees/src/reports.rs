@@ -1,9 +1,9 @@
-//! K-66 Tahap 7: ringkasan, SK hampir berakhir, data belum terverifikasi, dan
-//! impor massal (uji kering dahulu).
+//! K-66 Stage 7: summaries, SKs about to end, unverified data, and
+//! bulk import (dry run first).
 //!
-//! Semua laporan dibatasi scope dari token dan memakai `HrRead`/`HrWrite`.
-//! Impor bersifat atomik: bila satu baris tidak sah, tidak ada yang disimpan,
-//! sehingga data setengah jadi tidak pernah masuk.
+//! All reports are limited to the token's scope and use `HrRead`/`HrWrite`.
+//! Import is atomic: when one row is invalid, nothing is saved,
+//! so half-done data never gets in.
 use std::collections::HashSet;
 
 use axum::{
@@ -39,15 +39,15 @@ pub struct SummaryResponse {
     pub by_employment_status: Vec<CountRow>,
     pub by_verification: Vec<CountRow>,
     pub by_gender: Vec<CountRow>,
-    /// Sebaran pegawai per unit penugasan aktif (`unit_label`/`unit_type`).
+    /// Employee distribution per active assignment unit (`unit_label`/`unit_type`).
     pub by_unit: Vec<CountRow>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ExpiringQuery {
-    /// Jendela hari ke depan; bawaan 90, maksimum 3650.
+    /// Window of days ahead; default 90, maximum 3650.
     pub days: Option<i64>,
-    /// Sertakan SK yang tanggal berakhirnya sudah lewat (bawaan `true`).
+    /// Include SKs whose end date has already passed (default `true`).
     #[serde(default = "default_true")]
     pub include_expired: bool,
 }
@@ -82,7 +82,7 @@ pub struct UnverifiedRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// `GET /employees/summary`: agregat jumlah pegawai per atribut klasifikasi.
+/// `GET /employees/summary`: aggregate employee counts per classification attribute.
 pub async fn summary(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -97,7 +97,7 @@ pub async fn summary(
         scope_type: &str,
         scope_id: Uuid,
     ) -> Result<Vec<CountRow>, AppError> {
-        // `column` hanya berasal dari daftar tetap di bawah, bukan input klien.
+        // `column` only comes from the fixed list below, not client input.
         let sql = format!(
             "SELECT {column}::text AS key, COUNT(*) AS total
              FROM m_employees.mod_employees
@@ -202,7 +202,7 @@ pub async fn expiring_sk(
     )))
 }
 
-/// `GET /employees/reports/unverified`: data yang belum diverifikasi staf SDM.
+/// `GET /employees/reports/unverified`: data not yet verified by HR staff.
 pub async fn unverified(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -240,14 +240,14 @@ pub async fn unverified(
 
 #[derive(Debug, Deserialize)]
 pub struct ImportQuery {
-    /// Bawaan `true`: hanya memvalidasi tanpa menyimpan.
+    /// Default `true`: only validate without saving.
     #[serde(default = "default_true")]
     pub dry_run: bool,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ImportRequest {
-    /// Teks CSV dengan baris pertama berisi nama kolom.
+    /// CSV text whose first line holds the column names.
     pub csv: String,
 }
 
@@ -305,8 +305,8 @@ pub struct ImportResponse {
     pub preview: Vec<ImportPreviewRow>,
 }
 
-/// Pemecah CSV sederhana (RFC 4180): tanda kutip ganda, koma dalam kutip, dan
-/// baris baru di dalam kutip. Tidak memakai dependensi tambahan.
+/// Simple CSV parser (RFC 4180): double quotes, commas inside quotes, and
+/// newlines inside quotes. Uses no extra dependencies.
 fn parse_csv(input: &str) -> Vec<Vec<String>> {
     let mut records = Vec::new();
     let mut record: Vec<String> = Vec::new();
@@ -452,8 +452,8 @@ pub async fn import(
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     for row in &mut rows {
-        // Makro (bukan closure) agar `issues` tidak dipinjam selama seluruh badan
-        // perulangan saat `row` juga diubah.
+        // A macro (not a closure) so `issues` is not borrowed for the whole loop
+        // body while `row` is also changed.
         macro_rules! issue {
             ($field:expr, $message:expr) => {
                 issues.push(ImportIssue {

@@ -1,10 +1,10 @@
-//! Konsumen `core_integration_outbox`.
+//! `core_integration_outbox` consumer.
 //!
-//! Klaim memakai `FOR UPDATE SKIP LOCKED` sehingga dua worker tidak memproses
-//! event yang sama. Kegagalan dicoba ulang dengan backoff eksponensial; setelah
-//! `MAX_ATTEMPTS` event menjadi dead-letter (`FAILED`) dan tetap tersimpan untuk
-//! diperiksa. Handler per modul ada di crate modul masing-masing; gateway hanya
-//! merutekan event (lihat `bins/edutren-server/src/outbox.rs`).
+//! Claims use `FOR UPDATE SKIP LOCKED` so two workers do not process
+//! the same event. Failures are retried with exponential backoff; after
+//! `MAX_ATTEMPTS` an event becomes dead-letter (`FAILED`) and stays stored for
+//! inspection. Per-module handlers live in each module's crate; the gateway only
+//! routes events (see `bins/edutren-server/src/outbox.rs`).
 
 use serde_json::Value;
 use sqlx::{PgPool, Row};
@@ -31,8 +31,8 @@ pub fn retry_delay_secs(attempts: i32) -> i64 {
     (15i64 << shift).min(3600)
 }
 
-/// Mengambil satu event siap proses. `attempts` sudah dinaikkan saat klaim agar
-/// worker yang mati di tengah jalan tetap dihitung.
+/// Takes one event ready to process. `attempts` is already incremented on claim so
+/// workers that die midway are still counted.
 pub async fn claim(pool: &PgPool) -> Result<Option<OutboxJob>, AppError> {
     let row = sqlx::query(
         r#"
@@ -76,8 +76,8 @@ pub async fn complete(pool: &PgPool, id: Uuid) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Mencatat kegagalan: status kembali `PENDING` dengan `next_attempt_at` baru,
-/// atau `FAILED` (dead-letter) setelah batas percobaan.
+/// Records a failure: the status goes back to `PENDING` with a new `next_attempt_at`,
+/// or `FAILED` (dead-letter) after the attempt limit.
 pub async fn fail(pool: &PgPool, id: Uuid, attempts: i32, error: &str) -> Result<(), AppError> {
     let dead = attempts >= MAX_ATTEMPTS;
     let delay = retry_delay_secs(attempts);
@@ -99,7 +99,7 @@ pub async fn fail(pool: &PgPool, id: Uuid, attempts: i32, error: &str) -> Result
     Ok(())
 }
 
-/// Jumlah event yang belum selesai, untuk log metrik antrean.
+/// Number of unfinished events, for the queue metrics log.
 pub async fn queue_depth(pool: &PgPool) -> Result<i64, AppError> {
     let depth =
         sqlx::query_scalar("SELECT count(*) FROM core_integration_outbox WHERE status = 'PENDING'")
@@ -108,8 +108,8 @@ pub async fn queue_depth(pool: &PgPool) -> Result<i64, AppError> {
     Ok(depth)
 }
 
-/// Menjalankan satu siklus: klaim lalu serahkan ke dispatcher. `Ok(None)` bila
-/// antrean kosong.
+/// Runs one cycle: claim and hand off to the dispatcher. `Ok(None)` when
+/// the queue is empty.
 pub async fn process_one<F, Fut>(pool: &PgPool, dispatch: F) -> Result<Option<Uuid>, AppError>
 where
     F: FnOnce(OutboxJob) -> Fut,

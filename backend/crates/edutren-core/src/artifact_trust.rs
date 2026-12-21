@@ -1,29 +1,29 @@
-//! F3.08: kunci tepercaya untuk tanda tangan paket `.pmod` dan `index.json`.
+//! F3.08: trusted keys for signatures of `.pmod` packages and `index.json`.
 //!
-//! Beberapa kunci publik Ed25519 dapat dipercaya sekaligus, masing-masing dengan `key_id`, sehingga
-//! rotasi tidak memutus pemasangan: kunci baru ditambahkan lebih dulu, paket ditandatangani dengan
-//! kunci baru, lalu kunci lama dicabut. Kunci yang dicabut ditolak walaupun tanda tangannya cocok.
+//! Several Ed25519 public keys can be trusted at once, each with a `key_id`, so
+//! rotation does not break installs: the new key is added first, packages are signed with
+//! the new key, then the old key is revoked. A revoked key is rejected even when its signature matches.
 //!
-//! Konfigurasi (env, rahasia tidak ada di sini; hanya kunci PUBLIK):
-//! - `EDUTREN_MODULE_ARTIFACT_KEYS`: daftar `key_id:hex_publik` dipisah koma.
-//! - `EDUTREN_MODULE_ARTIFACT_REVOKED_KEYS`: daftar `key_id` yang dicabut, dipisah koma.
-//! - `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` (lama): bila `EDUTREN_MODULE_ARTIFACT_KEYS` kosong, kunci ini
-//!   dipakai dengan `key_id` `default`.
+//! Configuration (env; no secrets here, only PUBLIC keys):
+//! - `EDUTREN_MODULE_ARTIFACT_KEYS`: comma-separated list of `key_id:public_hex`.
+//! - `EDUTREN_MODULE_ARTIFACT_REVOKED_KEYS`: comma-separated list of revoked `key_id`s.
+//! - `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` (legacy): when `EDUTREN_MODULE_ARTIFACT_KEYS` is empty, this key
+//!   is used with `key_id` `default`.
 //!
-//! Kunci privat penandatangan tidak pernah berada di server; penandatanganan dilakukan offline.
+//! The signer's private key is never on the server; signing is done offline.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use edutren_shared::AppError;
 
-/// Hasil verifikasi yang membedakan "tidak cocok" dari "cocok dengan kunci yang sudah dicabut".
+/// Verification result that distinguishes "no match" from "matches an already revoked key".
 #[derive(Debug, PartialEq, Eq)]
 pub enum TrustOutcome {
-    /// Cocok dengan kunci tepercaya; berisi `key_id`.
+    /// Matches a trusted key; holds the `key_id`.
     Trusted(String),
-    /// Cocok dengan kunci yang dicabut.
+    /// Matches a revoked key.
     Revoked(String),
-    /// Tidak cocok dengan kunci mana pun.
+    /// Matches no key.
     Invalid,
 }
 
@@ -36,7 +36,7 @@ pub struct ArtifactTrust {
 
 fn decode_hex(value: &str) -> Option<Vec<u8>> {
     let value = value.trim();
-    // `from_str_radix` menerima tanda `+`; hanya digit hex yang diterima di sini.
+    // `from_str_radix` accepts a `+` sign; only hex digits are accepted here.
     if value.is_empty()
         || !value.len().is_multiple_of(2)
         || !value.chars().all(|c| c.is_ascii_hexdigit())
@@ -50,7 +50,7 @@ fn decode_hex(value: &str) -> Option<Vec<u8>> {
 }
 
 impl ArtifactTrust {
-    /// Membangun dari teks konfigurasi. Kunci harus hex Ed25519 (32 byte) dan `key_id` unik.
+    /// Builds from configuration text. Keys must be Ed25519 hex (32 bytes) and `key_id`s unique.
     pub fn parse(keys_spec: &str, revoked_spec: &str) -> Result<Self, String> {
         let mut keys = BTreeMap::new();
         for entry in keys_spec
@@ -81,7 +81,7 @@ impl ArtifactTrust {
         Ok(Self { keys, revoked })
     }
 
-    /// Satu kunci tanpa pencabutan, untuk jalur lama `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`.
+    /// One key without revocation, for the legacy `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` path.
     pub fn single(public_key_hex: &str) -> Result<Self, String> {
         Self::parse(&format!("default:{public_key_hex}"), "")
     }
@@ -90,7 +90,7 @@ impl ArtifactTrust {
         self.keys.is_empty()
     }
 
-    /// Memeriksa tanda tangan hex atas `message`. Kunci yang dicabut tidak pernah dianggap tepercaya.
+    /// Checks a hex signature over `message`. A revoked key is never considered trusted.
     pub fn check(&self, message: &[u8], signature_hex: &str) -> TrustOutcome {
         let Some(signature) = decode_hex(signature_hex) else {
             return TrustOutcome::Invalid;
@@ -119,7 +119,7 @@ impl ArtifactTrust {
     }
 }
 
-/// Membangun kepercayaan dari konfigurasi. `Ok(None)` bila tidak ada kunci sama sekali.
+/// Builds trust from configuration. `Ok(None)` when there are no keys at all.
 pub fn from_config(
     keys: Option<&str>,
     revoked: Option<&str>,
@@ -181,14 +181,14 @@ mod tests {
         let (new, new_hex) = keypair();
         let msg = b"paket-uji";
 
-        // Fase 1: hanya kunci lama.
+        // Phase 1: only the old key.
         let trust = ArtifactTrust::parse(&format!("lama:{old_hex}"), "").unwrap();
         assert_eq!(
             trust.check(msg, &sign_hex(&old, msg)),
             TrustOutcome::Trusted("lama".into())
         );
 
-        // Fase 2: kunci baru ditambahkan; kedua kunci sah (tanpa jeda layanan).
+        // Phase 2: the new key is added; both keys are valid (no service downtime).
         let trust = ArtifactTrust::parse(&format!("lama:{old_hex},baru:{new_hex}"), "").unwrap();
         assert_eq!(
             trust.check(msg, &sign_hex(&old, msg)),
@@ -199,7 +199,7 @@ mod tests {
             TrustOutcome::Trusted("baru".into())
         );
 
-        // Fase 3: kunci lama dicabut; paket lama ditolak, paket baru tetap sah.
+        // Phase 3: the old key is revoked; old packages are rejected, new packages stay valid.
         let trust =
             ArtifactTrust::parse(&format!("lama:{old_hex},baru:{new_hex}"), "lama").unwrap();
         assert_eq!(

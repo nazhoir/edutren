@@ -1,9 +1,9 @@
 <script lang="ts">
-// Beranda Edutren:
-// - Bila sudah masuk: Beranda eksekutif di halaman beranda
-//   memuat kartu Peran Anda, Antrean Kerja langsung dari API, Ringkasan per Lembaga (untuk Yayasan),
-//   StatCard metrik nyata, DonutChart status tagihan, daftar Persetujuan menunggu, dan Aktivitas terbaru.
-// - Bila belum masuk: Gerbang utama Edutren bersih mandiri.
+// Edutren home:
+// - When signed in: the executive home on the home page
+//   holds the Your Role card, the Work Queue straight from the API, the Summary per Institution (for Foundations),
+//   StatCards with real metrics, the bill status DonutChart, the pending Approvals list, and Recent activity.
+// - When not signed in: the clean standalone Edutren main gate.
 import { type InstitutionDto } from "@edutren/api-client";
 import { session } from "#lib";
 import { page } from "$app/state";
@@ -53,9 +53,9 @@ let approvalPendingCount = $state(0);
 let auditLogs = $state<Record<string, unknown>[]>([]);
 let workItems = $state<WorkItem[]>([]);
 let foundationUnits = $state<InstitutionDto[]>([]);
-// Jumlah modul pada katalog server; `MODULES.length` hanya registri layar UI
-// (beberapa modul infrastruktur tidak punya layar), jadi angka beranda bisa
-// berbeda dengan `/apps` bila memakai registri.
+// The number of modules in the server catalog; `MODULES.length` is only the UI screen registry
+// (some infrastructure modules have no screens), so the home page number could
+// differ from `/apps` if it used the registry.
 let catalogTotal = $state(0);
 
 const viewCount = MODULES.reduce((n, m) => n + m.views.length, 0);
@@ -69,18 +69,18 @@ const firstName = $derived(
 );
 const todayLabel = $derived(dayDateId(new Date()));
 const hasMod = (code: string) => session.enabledModules.includes(code);
-// Konteks portal (siswa/wali/guru/pendaftar) dialihkan guard ke berandanya
-// sendiri; jangan render atau memuat dasbor admin untuk mereka.
+// Portal contexts (student/guardian/teacher/applicant) are redirected by the guard to their own
+// home; do not render or load the admin dashboard for them.
 const adminHome = $derived(homeFor(session.activeContext) === "/");
-// Cookie sesi ada tetapi hidrasi belum selesai: tampilkan status memeriksa,
-// bukan beranda tamu (mencegah kedip bagi pengguna yang sudah masuk).
+// A session cookie exists but hydration has not finished: show the checking status,
+// not the guest home (prevents a flicker for signed-in users).
 const checking = $derived(
 	!session.authenticated &&
 		!session.hydrated &&
 		(page.data.sessionHint ?? false),
 );
-// Kartu "Aktivitas terbaru" melebar mengisi baris bila tidak ada kartu lain
-// (donut tagihan/persetujuan) di baris itu, supaya tidak tersisa kolom kosong.
+// The "Aktivitas terbaru" card widens to fill the row when there are no other cards
+// (bills donut/approvals) in that row, so no empty column is left.
 const sideCardCount = $derived(
 	[
 		hasMod("invoicing") && invoiceBreakdown.some((x) => x.n > 0),
@@ -114,8 +114,8 @@ async function loadDashboard() {
 		const tasks: WorkItem[] = [];
 		const promises: Promise<void>[] = [];
 
-		// Satu permintaan agregasi menggantikan 8 daftar penuh (masing-masing 200 baris).
-		// Bila modulnya tidak aktif, server mengembalikan `null` untuk bagian itu.
+		// One aggregation request replaces 8 full lists (200 rows each).
+		// When a module is not active, the server returns `null` for that part.
 		type Summary = {
 			students?: {
 				total: number;
@@ -224,11 +224,11 @@ async function loadDashboard() {
 					applySummary(summary as unknown as Summary, tasks);
 				})
 				.catch(() => {
-					// Ringkasan opsional: beranda tetap tampil tanpa angka.
+					// The summary is optional: the home page still shows without numbers.
 				}),
 		);
 
-		// Daftar ringkas (maks 5) memakai parameter `limit` agar tidak menarik 200 baris.
+		// Short lists (max 5) use the `limit` parameter so they do not pull 200 rows.
 		if (hasMod("approvals")) {
 			promises.push(
 				fetchList(() => session.client.listApprovals()).then((rows) => {
@@ -249,8 +249,8 @@ async function loadDashboard() {
 			auditLogs = [];
 		}
 
-		// Kartu "Modul aktif" memakai katalog server (sama dengan `/apps`), bukan
-		// registri layar UI yang tidak memuat modul infrastruktur.
+		// The "Modul aktif" card uses the server catalog (the same as `/apps`), not
+		// the UI screen registry, which does not hold infrastructure modules.
 		promises.push(
 			session.client
 				.listApps()

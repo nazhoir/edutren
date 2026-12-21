@@ -13,7 +13,7 @@ pub struct ApprovalEnvelope {
     pub stage: String,
     pub decision: Option<String>,
     pub note: Option<String>,
-    /// Ruang kerja sumber event; worker memakainya sebagai konteks tenant.
+    /// Event source workspace; the worker uses it as the tenant context.
     #[serde(default)]
     pub foundation_id: Option<Uuid>,
     #[serde(default)]
@@ -97,8 +97,8 @@ mod tests {
         assert_eq!(value["stage"], "REVIEW");
     }
 
-    /// Kontrak event: contoh payload di paket modul harus dapat dibaca
-    /// struct ini, dan field baru pada versi berikutnya tidak boleh ditolak.
+    /// Event contract: the sample payload in the module package must be readable by
+    /// this struct, and new fields in the next version must not be rejected.
     #[test]
     fn contract_example_matches_struct_and_tolerates_new_fields() {
         let example =

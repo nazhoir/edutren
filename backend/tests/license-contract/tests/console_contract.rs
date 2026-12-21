@@ -1,12 +1,12 @@
-//! Kontrak API lisensi antara `edutren-platform` dan `edutren-console`.
+//! License API contract between `edutren-platform` and `edutren-console`.
 //!
-//! Uji ini membaca `edutren-console/backend/docs/openapi.yaml` (lewat
-//! `EDUTREN_CONSOLE_OPENAPI` atau path repo bersebelahan) lalu memastikan
-//! endpoint, status, batas lisensi, dan kode galat yang dibaca platform memang
-//! tercantum di spesifikasi console.
+//! This test reads `edutren-console/backend/docs/openapi.yaml` (through
+//! `EDUTREN_CONSOLE_OPENAPI` or the sibling repo path) and then ensures the
+//! endpoints, statuses, license limits, and error codes the platform reads are really
+//! listed in the console specification.
 //!
-//! Bila spesifikasi tidak tersedia, uji dilewati agar build platform mandiri
-//! tidak gagal. Jalankan `infra/license-contract-test.sh` untuk mode wajib.
+//! When the specification is unavailable, the test is skipped so a standalone platform build
+//! does not fail. Run `infra/license-contract-test.sh` for the mandatory mode.
 
 use std::path::PathBuf;
 
@@ -38,7 +38,7 @@ fn read_spec() -> Option<String> {
     }
 }
 
-/// Baris isi blok YAML dengan indentasi tertentu.
+/// Content lines of a YAML block with a given indentation.
 fn block<'a>(spec: &'a str, header: &str, indent: usize) -> Vec<&'a str> {
     let target = format!("{}{}", " ".repeat(indent), header);
     let mut inside = false;
@@ -64,7 +64,7 @@ fn block<'a>(spec: &'a str, header: &str, indent: usize) -> Vec<&'a str> {
     lines
 }
 
-/// Daftar `required:` pada blok skema, mendukung bentuk inline dan daftar.
+/// The `required:` list of a schema block, supporting inline and list forms.
 fn required(spec: &str, schema: &str) -> Vec<String> {
     let lines = block(spec, &format!("{schema}:"), 4);
     let Some(start) = lines

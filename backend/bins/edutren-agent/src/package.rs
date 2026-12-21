@@ -34,8 +34,8 @@ pub fn decode_hex(value: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Verifikasi tanda tangan publisher atas `index.json` apa adanya, lalu baca
-/// katalognya. Tanda tangan kosong dianggap paket tak bertanda tangan.
+/// Verifies the publisher signature over `index.json` as is, then reads its
+/// catalog. An empty signature means an unsigned package.
 pub fn verify_index(
     index_bytes: &[u8],
     signature_hex: &str,
@@ -82,7 +82,7 @@ pub fn verify_index(
     Ok(index)
 }
 
-/// Checksum tercatat untuk satu artefak; nama wajib `edutren-mod-*`.
+/// Recorded checksum for one artifact; the name must be `edutren-mod-*`.
 pub fn artifact_checksum(index: &Index, name: &str) -> Result<String, AgentError> {
     if !name.starts_with("edutren-mod-") {
         return Err(AgentError::new(

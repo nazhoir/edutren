@@ -1,4 +1,4 @@
-/** Kapabilitas operasional lembaga yang dapat dipilih admin. */
+/** Institution operational capabilities the admin can pick. */
 export const CAPABILITY_OPTIONS: { value: string; label: string }[] = [
 	{ value: "boarding", label: "Asrama / boarding" },
 	{ value: "vocational", label: "Kejuruan / PKL (DU-DI)" },

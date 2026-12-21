@@ -73,8 +73,8 @@ def current_writes() -> dict[str, dict]:
         for row in rows
         if row["writes"]
     }
-    # `inventory.py` menyisir rute modul; jalur generik `/rows` berada di inti. Baris ini
-    # diperiksa di sini agar penghapusan guard/audit-nya tetap menggagalkan gate.
+    # `inventory.py` sweeps module routes; the generic `/rows` path lives in the core. This row
+    # is checked here so removing its guard/audit still fails the gate.
     writes["POST /api/v1/rows/{module}/{table}"] = GENERIC_ROWS
     writes["PATCH /api/v1/rows/{module}/{table}/{id}"] = GENERIC_ROWS
     writes["DELETE /api/v1/rows/{module}/{table}/{id}"] = GENERIC_ROWS
@@ -102,7 +102,7 @@ def check_reads(current: list[dict]) -> list[str]:
         for row in current
         if row["role"] == "-"
     ]
-    # Rujukan picker di inti (`/refs`) tidak ikut inventaris modul.
+    # The core picker reference (`/refs`) is not part of the module inventory.
     if not REFS_SOURCE.exists():
         problems.append("jalur rujukan /api/v1/refs hilang dari inti")
     return problems
@@ -138,7 +138,7 @@ def main() -> int:
             problems.append(
                 f"guard hilang: {key} (baseline {expected[key]['role']}, sekarang -)"
             )
-    # Setiap endpoint tulis wajib teraudit (handler atau gateway `module_guard`).
+    # Every write endpoint must be audited (handler or the gateway `module_guard`).
     for key, value in current.items():
         if not value["audit"]:
             problems.append(f"endpoint tulis tanpa audit: {key}")

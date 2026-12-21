@@ -1,4 +1,4 @@
-// Ikon garis 24×24 (stroke). Dibuat sendiri agar tanpa dependensi dan lolos CSP.
+// 24×24 line (stroke) icons. Made in-house so there are no dependencies and they pass the CSP.
 export const ICONS: Record<string, string> = {
 	home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
 	users:

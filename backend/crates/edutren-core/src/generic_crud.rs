@@ -1,18 +1,18 @@
-//! PATCH/DELETE generik untuk data master lintas modul.
+//! Generic PATCH/DELETE for master data across modules.
 //!
-//! Sebelumnya hanya dua entitas yang punya endpoint ubah; UI lalu menampilkan tombol
-//! Ubah/Hapus untuk 138 tampilan lain yang berakhir 404. Modul ini menyediakan satu
-//! jalur aman:
-//! - guard `Manage` (staf/admin saja; konteks wali/siswa ditolak lebih dulu),
-//! - `PATCH` hanya mengubah kolom pada allowlist yang dibangkitkan dari migrasi
-//!   (`writable_columns.rs`), sehingga status alur, uang, dan rahasia tidak bisa ditimpa,
-//! - baris wajib berada pada scope token (`scope_type`, `scope_id` dari JWT, bukan body),
-//! - tarif kaya menolak kunci asing kolom yang bukan objek (anti mass-assignment),
-//! - `DELETE` menolak baris yang masih dirujuk tabel lain (409, sarankan arsip),
-//! - setiap tulis berjalan di transaksi tenant dan meninggalkan audit domain,
-//! - bila `mod_approval_policies` menuntut persetujuan untuk aksi itu, perubahan
-//!   **ditahan** menjadi permintaan approval dan balasan `202` (`stage_change`),
-//!   lalu diterapkan setelah disetujui (`apply_staged_change`).
+//! Previously only two entities had an update endpoint; the UI then showed
+//! Edit/Delete buttons for 138 other views that ended in 404. This module provides one
+//! safe path:
+//! - `Manage` guard (staff/admin only; guardian/student contexts are rejected first),
+//! - `PATCH` only changes columns on the allowlist generated from the migrations
+//!   (`writable_columns.rs`), so workflow status, money, and secrets cannot be overwritten,
+//! - the row must be in the token's scope (`scope_type`, `scope_id` from the JWT, not the body),
+//! - rich values reject unknown keys for columns that are not objects (anti mass-assignment),
+//! - `DELETE` rejects rows still referenced by other tables (409, suggest archiving),
+//! - every write runs in a tenant transaction and leaves a domain audit entry,
+//! - when `mod_approval_policies` requires approval for that action, the change
+//!   is **held** as an approval request with a `202` reply (`stage_change`),
+//!   then applied once approved (`apply_staged_change`).
 use std::collections::BTreeMap;
 
 use axum::{
@@ -39,7 +39,7 @@ use crate::{
     writable_columns::writable_columns,
 };
 
-/// Tabel yang boleh ditulis lewat jalur generik ini (data master, bukan transaksi final).
+/// Tables that may be written through this generic path (master data, not final transactions).
 const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("academic", "edu_subjects"),
     ("academic", "edu_rooms"),
@@ -152,7 +152,7 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("id_cards", "mod_id_card_templates"),
     ("website", "cms_pages"),
     ("employees", "mod_employee_educations"),
-    // 63 modul: data master modul baru (ubah/hapus lewat jalur generik admin).
+    // 63 modules: master data of the new modules (edit/delete through the admin generic path).
     ("alumni", "alm_alumni"),
     ("alumni", "alm_posts"),
     ("ziswaf", "zis_programs"),
@@ -170,7 +170,7 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("whatsapp", "wa_templates"),
 ];
 
-/// Baris ini punya `archived_at`? (tabel lama belum tentu)
+/// Does this row have `archived_at`? (old tables may not)
 async fn has_archive_column(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> bool {
     sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM information_schema.columns
@@ -181,7 +181,7 @@ async fn has_archive_column(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> b
     .unwrap_or(false)
 }
 
-/// Apakah tabel memakai kolom scope tenant (`scope_type`/`scope_id`)?
+/// Does the table use tenant scope columns (`scope_type`/`scope_id`)?
 async fn has_scope_column(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     table: &str,
@@ -197,9 +197,9 @@ async fn has_scope_column(
     .map_err(AppError::from)
 }
 
-/// Tabel anak tanpa kolom `scope_type`/`scope_id`: (tabel, kolom FK, tabel induk pada modul
-/// yang sama). Barisnya hanya milik satu ruang kerja lewat induknya, jadi pembatasan scope
-/// dilakukan dengan `EXISTS` ke induk (RLS tetap membatasi tenant).
+/// Child tables without `scope_type`/`scope_id` columns: (table, FK column, parent table in the same
+/// module). Their rows belong to one workspace only through the parent, so scope limiting
+/// is done with `EXISTS` on the parent (RLS still limits the tenant).
 const CHILD_TABLES: &[(&str, &str, &str)] = &[
     ("mod_journal_lines", "journal_id", "mod_journals"),
     ("mod_appraisals", "cycle_id", "mod_appraisal_cycles"),
@@ -229,8 +229,8 @@ fn child_of(table: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, fk, parent)| (*fk, *parent))
 }
 
-/// Predikat scope satu baris tabel `t`: kolom scope sendiri, atau `EXISTS` ke induknya untuk
-/// tabel anak. `type_ph`/`id_ph` adalah placeholder (`$1`, `$2`, ...) scope_type/scope_id.
+/// Scope predicate for one row of table `t`: its own scope columns, or `EXISTS` on its parent for
+/// child tables. `type_ph`/`id_ph` are the scope_type/scope_id placeholders (`$1`, `$2`, ...).
 async fn scope_condition(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     module: &str,
@@ -250,7 +250,7 @@ async fn scope_condition(
     not_scoped_error(table)
 }
 
-/// Pastikan induk yang dirujuk isian anak berada pada scope token (anti lintas ruang kerja).
+/// Ensure the parent referenced by a child's input is in the token's scope (no cross-workspace access).
 async fn assert_parent_in_scope(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     module: &str,
@@ -307,7 +307,7 @@ async fn assert_parent_in_scope(
     }
 }
 
-/// Nama kolom dari kunci JSON: hanya identifier sederhana.
+/// Column name from a JSON key: simple identifiers only.
 fn safe_identifier(key: &str, allowed: &[&str]) -> Result<(), AppError> {
     if allowed.contains(&key) {
         Ok(())
@@ -324,7 +324,7 @@ fn safe_identifier(key: &str, allowed: &[&str]) -> Result<(), AppError> {
     }
 }
 
-/// Bangun klausa SET berurutan dan nilai yang sesuai untuk `sqlx::query`.
+/// Build the ordered SET clause and the matching values for `sqlx::query`.
 fn build_assignments(
     payload: &Value,
     allowed: &[&str],
@@ -342,12 +342,12 @@ fn build_assignments(
     Ok((assignments.join(", "), values))
 }
 
-/// Tabel anak/transaksi yang boleh **dibaca** lewat jalur generik tetapi tidak boleh diubah
-/// atau dihapus di sana.
+/// Child/transaction tables that may be **read** through the generic path but may not be changed
+/// or deleted there.
 ///
-/// Baris-baris ini adalah catatan turunan dari aksi modulnya sendiri: pembayaran tagihan,
-/// baris jurnal, transaksi dompet, jawaban ujian, presensi sesi. Mengubahnya lewat PATCH
-/// generik akan merusak saldo dan jejak audit, jadi ubah/hapus tetap lewat aksi modul.
+/// These rows are records derived from their module's own actions: bill payments,
+/// journal lines, wallet transactions, exam answers, session attendance. Changing them through a generic
+/// PATCH would break balances and the audit trail, so edits/deletes stay with module actions.
 const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("counseling", "bk_anecdotal_notes"),
     ("counseling", "bk_behavior_contracts"),
@@ -394,21 +394,21 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("academic", "rpt_dispensations"),
     ("academic", "rpt_extracurricular_grades"),
     ("evote", "saf_evote_voter_roll"),
-    // K-64: identitas GTK/peserta didik punya endpoint modul ber-validasi
-    // (`PATCH /employees/{id}`, `/students/{id}`, `POST .../status`). Jalur
-    // generik dulu melewati BR-HR-01/BR-STU-01 dan mengizinkan NIK, person_id,
-    // serta status ditimpa langsung, jadi ubah/hapus tidak lagi lewat `/rows`.
+    // K-64: GTK/student identities have validated module endpoints
+    // (`PATCH /employees/{id}`, `/students/{id}`, `POST .../status`). The generic
+    // path used to bypass BR-HR-01/BR-STU-01 and allowed NIK, person_id,
+    // and status to be overwritten directly, so edits/deletes no longer go through `/rows`.
     ("employees", "mod_employees"),
-    // K-66: registri SK, histori status, dan master klasifikasi kepegawaian
-    // dijaga validasi modul (penerbit, transisi, pencabutan). Jalur generik
-    // hanya boleh membaca; ubah/hapus lewat aksi `mod-employees`.
+    // K-66: the appointment letter registry, status history, and staffing classification masters
+    // are guarded by module validation (issuer, transitions, revocation). The generic path
+    // may only read; edits/deletes go through `mod-employees` actions.
     ("employees", "hr_employment_status_history"),
     ("employees", "hr_employment_statuses"),
     ("employees", "hr_functional_roles"),
     ("employees", "hr_sk_documents"),
     ("students", "mod_students"),
-    // K-53 P2-2: tabel yang handler modulnya menjaga invarian uang/status/nomor.
-    // Hanya baca lewat `/rows`; ubah/hapus lewat aksi modul agar validasi tidak terlewati.
+    // K-53 P2-2: tables whose module handlers guard money/status/number invariants.
+    // Read-only through `/rows`; edits/deletes go through module actions so validation is not skipped.
     ("academic", "edu_academic_periods"),
     ("academic", "edu_academic_years"),
     ("invoicing", "mod_invoices"),
@@ -422,9 +422,9 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("library", "lib_circulations"),
     ("time_off", "mod_time_off_balances"),
     ("wallet", "mod_savings"),
-    // 63 modul: buku uang, pesanan, dan pengaturan integrasi hanya diubah lewat
-    // aksi modul yang menjaga saldo, stok, dan invariannya. `oapi_webhooks` sengaja
-    // tidak ada di sini karena memuat hash rahasia penanda tangan.
+    // 63 modules: money books, orders, and integration settings are only changed through
+    // module actions that guard their balances, stock, and invariants. `oapi_webhooks` is intentionally
+    // not here because it holds the signing secret hash.
     ("installments", "ins_plans"),
     ("installments", "ins_schedules"),
     ("ziswaf", "zis_receipts"),
@@ -441,7 +441,7 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("ai_assistant", "ai_settings"),
 ];
 
-/// Peta `module/table` -> nama tabel. Daftar baca = tulis + tabel anak.
+/// Map `module/table` -> table name. The read list = write list + child tables.
 fn table_of(module: &str, view_table: &str) -> Result<&'static str, AppError> {
     UPDATABLE_TABLES
         .iter()
@@ -456,7 +456,7 @@ fn table_of(module: &str, view_table: &str) -> Result<&'static str, AppError> {
         })
 }
 
-/// Hanya tabel pada [`UPDATABLE_TABLES`] yang boleh diubah/dihapus.
+/// Only tables in [`UPDATABLE_TABLES`] may be changed/deleted.
 fn writable_table_of(module: &str, view_table: &str) -> Result<&'static str, AppError> {
     UPDATABLE_TABLES
         .iter()
@@ -470,7 +470,7 @@ fn writable_table_of(module: &str, view_table: &str) -> Result<&'static str, App
         })
 }
 
-/// Nama tabel berkualifikasi skema modul (`m_<modul>.<tabel>`).
+/// Table name qualified with the module schema (`m_<module>.<table>`).
 fn qualified_table(module: &str, table: &str) -> String {
     format!("m_{module}.{table}")
 }
@@ -493,10 +493,10 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// Tolak aksi bila peran punya override `core_role_feature_grants` bernilai `false`.
+/// Reject the action when the role has a `core_role_feature_grants` override set to `false`.
 ///
-/// Tanpa baris override, keputusan jatuh ke izin peran (`require_permission`), sehingga
-/// peran yang belum diatur tetap berperilaku seperti sebelumnya.
+/// Without an override row, the decision falls back to the role permission (`require_permission`), so
+/// roles that have not been configured behave as before.
 async fn enforce_feature_override(
     state: &AppState,
     auth: &AuthContext,
@@ -541,8 +541,8 @@ async fn enforce_feature_override(
     Ok(())
 }
 
-/// Modul pemilik jalur harus aktif, dan bila tabelnya milik modul faset (fitur
-/// induk yang dijadikan modul sendiri, `edutren_shared::facets`), faset itu juga.
+/// The module that owns the path must be active, and when its table belongs to a facet module (a parent
+/// feature split into its own module, `edutren_shared::facets`), that facet too.
 async fn authorize_table_module(
     state: &AppState,
     auth: &AuthContext,
@@ -556,10 +556,10 @@ async fn authorize_table_module(
     Ok(())
 }
 
-/// `POST /api/v1/rows/{module}/{table}`: tambah baris pada scope token.
+/// `POST /api/v1/rows/{module}/{table}`: add a row in the token's scope.
 ///
-/// Hanya kolom pada allowlist yang diterima — sama seperti PATCH. Scope, status, uang, dan
-/// rahasia tidak bisa diisi klien; `id` dibuat server agar UUIDv7 tetap berurutan waktu.
+/// Only allowlisted columns are accepted — same as PATCH. Scope, status, money, and
+/// secrets cannot be set by the client; `id` is generated by the server so UUIDv7 stays time-ordered.
 async fn create_row_generic(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -567,8 +567,8 @@ async fn create_row_generic(
     Json(payload): Json<Value>,
 ) -> Result<Response, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
-    // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
+    // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
+    // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Create).await?;
     let table_name = writable_table_of(&module, &table)?;
@@ -579,8 +579,8 @@ async fn create_row_generic(
             "Tabel ini tidak punya daftar kolom tambah.",
         )
     })?;
-    // `build_assignments` sekaligus memvalidasi setiap kunci terhadap allowlist dan
-    // mengembalikan nilai dalam urutan yang sama dengan kolom INSERT.
+    // `build_assignments` also validates every key against the allowlist and
+    // returns the values in the same order as the INSERT columns.
     let (_, values) = build_assignments(&payload, allowed)?;
     let id = Uuid::now_v7();
     if let Some(staged) =
@@ -592,7 +592,7 @@ async fn create_row_generic(
     Ok(Json(ApiResponse::new(after)).into_response())
 }
 
-/// Inti INSERT: id + scope dari token, nilai dari allowlist.
+/// INSERT core: id + scope from the token, values from the allowlist.
 async fn create_impl(
     state: &AppState,
     auth: &AuthContext,
@@ -610,7 +610,7 @@ async fn create_impl(
         not_scoped_error(table_name)?;
     }
     if !scoped {
-        // Tabel anak: tidak punya kolom scope; induknya wajib ada pada scope token.
+        // Child table: no scope columns; its parent must exist in the token's scope.
         assert_parent_in_scope(
             &mut tx,
             module,
@@ -642,8 +642,8 @@ async fn create_impl(
         columns.join(", "),
         placeholders.join(", ")
     );
-    // `$1` id, `$2` scope_type, `$3` scope_id; nilai isian mulai `$4` (sama dengan PATCH,
-    // sehingga urutan `values` dari `build_assignments` berlaku langsung).
+    // `$1` id, `$2` scope_type, `$3` scope_id; input values start at `$4` (same as PATCH,
+    // so the order of `values` from `build_assignments` applies directly).
     let mut statement = sqlx::query(&sql).bind(id);
     if scoped {
         statement = statement.bind(scope_type.as_str()).bind(scope_id);
@@ -686,10 +686,10 @@ async fn create_impl(
     Ok(after.unwrap_or(Value::Null))
 }
 
-/// Kolom yang boleh dipakai untuk pencarian teks & pengurutan.
+/// Columns that may be used for text search & sorting.
 ///
-/// `q`, `sort`, dan filter hanya menerima nama kolom dari skema tabel itu sendiri
-/// (bukan identifier bebas), sehingga tidak ada jalan menyisipkan SQL lewat parameter.
+/// `q`, `sort`, and filters only accept column names from the table's own schema
+/// (not free identifiers), so there is no way to inject SQL through parameters.
 async fn text_columns(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     table: &str,
@@ -721,10 +721,10 @@ async fn sortable_column(
     .await?)
 }
 
-/// Tipe kolom (`data_type` information_schema) untuk setiap kunci isian.
+/// Column type (`data_type` from information_schema) for each input key.
 ///
-/// Dipakai saat membangun `$n::text::<tipe>`: nama tipe berasal dari katalog, bukan
-/// dari klien, sehingga tidak ada jalan menyisipkan SQL lewat nama kolom.
+/// Used when building `$n::text::<type>`: the type name comes from the catalog, not
+/// from the client, so there is no way to inject SQL through column names.
 async fn column_types(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     table: &str,
@@ -742,11 +742,11 @@ async fn column_types(
     Ok(rows.into_iter().collect())
 }
 
-/// Bind satu nilai isian sebagai teks agar `::<tipe>` di SQL yang mengubahnya.
+/// Bind one input value as text so the `::<type>` in SQL converts it.
 ///
-/// Nilai JSON dikirim apa adanya hanya untuk kolom `json`/`jsonb`; kolom lain memakai
-/// representasi teks (objek/array di-serialisasi), sehingga kolom teks tidak menyimpan
-/// tanda kutip JSON.
+/// JSON values are sent as is only for `json`/`jsonb` columns; other columns use the
+/// text representation (objects/arrays are serialized), so text columns do not store
+/// JSON quotes.
 fn bind_as_text<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     value: &'q Value,
@@ -764,8 +764,8 @@ fn bind_as_text<'q>(
     }
 }
 
-/// `GET /api/v1/rows/{module}/{table}`: daftar baris satu scope dengan `q`, `sort`,
-/// `dir`, `limit`, `cursor`, dan filter kolom apa pun (nilai dibandingkan sebagai teks).
+/// `GET /api/v1/rows/{module}/{table}`: list rows of one scope with `q`, `sort`,
+/// `dir`, `limit`, `cursor`, and any column filter (values compared as text).
 async fn list_rows_generic(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -773,19 +773,19 @@ async fn list_rows_generic(
     Query(query): Query<edutren_shared::ListQuery>,
 ) -> Result<Json<PaginatedResponse<Value>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
-    // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
+    // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
+    // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = match table_of(&module, &table) {
         Ok(name) => name,
         Err(err) => {
-            // Paket `.pmod`: baca-saja tabel yang dideklarasikan manifestnya.
+            // `.pmod` package: read-only access to the tables its manifest declares.
             if !package_table_declared(&state, &module, &table).await? {
                 return Err(err);
             }
             let rows = list_package_rows(&state, &auth, &module, &table, &query).await?;
-            // Tabel paket: satu halaman, tanpa cursor (lihat batas di dokumen F4.01).
+            // Package table: one page, no cursor (see the limits in the F4.01 document).
             return Ok(Json(PaginatedResponse {
                 data: rows,
                 meta: KeysetPageMeta {
@@ -801,7 +801,7 @@ async fn list_rows_generic(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = query.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // Predikat dasar: satu ruang kerja (lewat kolom scope atau induknya), belum diarsipkan.
+    // Base predicate: one workspace (through the scope columns or the parent), not archived.
     let mut conditions = vec![scope_condition(&mut tx, &module, table_name, "$1", "$2").await?];
     let mut binds: Vec<String> = Vec::new();
     if has_archive_column(&mut tx).await {
@@ -826,7 +826,7 @@ async fn list_rows_generic(
         .as_deref()
         .filter(|column| !column.is_empty())
         .unwrap_or("id");
-    // Tabel kunci komposit (mis. `bk_case_access`) tak punya kolom `id`: urut menurut posisi fisik baris.
+    // Composite key tables (e.g. `bk_case_access`) have no `id` column: order by the row's physical position.
     let has_id = sortable_column(&mut tx, table_name, "id").await?;
     let sort = if sort == "id" && !has_id {
         "ctid"
@@ -840,8 +840,8 @@ async fn list_rows_generic(
         ));
     }
     let direction = if query.is_desc() { "DESC" } else { "ASC" };
-    // Keyset `(sort, id)`: cursor = id baris terakhir halaman sebelumnya. Tabel tanpa
-    // kolom `id` (urut `ctid`) tidak punya cursor dan dikembalikan sebagai satu halaman.
+    // Keyset `(sort, id)`: cursor = id of the last row of the previous page. Tables without
+    // an `id` column (ordered by `ctid`) have no cursor and are returned as one page.
     let keyset = has_id && sort != "ctid";
     let order = if !keyset {
         format!("t.{sort} {direction}")
@@ -864,7 +864,7 @@ async fn list_rows_generic(
         cursor_bind = Some(cursor);
     }
     let limit_placeholder = binds.len() + 3 + usize::from(cursor_bind.is_some());
-    // Ambil satu baris ekstra untuk menentukan `has_more` pada halaman keyset.
+    // Fetch one extra row to decide `has_more` on the keyset page.
     let fetch = if keyset { limit + 1 } else { limit };
 
     let sql = format!(
@@ -875,7 +875,7 @@ async fn list_rows_generic(
     );
     let mut statement = sqlx::query(&sql).bind(scope_type.as_str()).bind(scope_id);
     for value in &binds {
-        // Teks biasa: `Value` di-bind sebagai jsonb dan `text ILIKE jsonb` ditolak PostgreSQL.
+        // Plain text: `Value` is bound as jsonb and PostgreSQL rejects `text ILIKE jsonb`.
         statement = statement.bind(value.as_str());
     }
     if let Some(cursor) = cursor_bind {
@@ -920,7 +920,7 @@ async fn list_rows_generic(
     }))
 }
 
-/// Identifier SQL sederhana (huruf kecil, angka, garis bawah) untuk nama dari manifest.
+/// Simple SQL identifier (lowercase letters, digits, underscores) for names from the manifest.
 fn plain_identifier(value: &str) -> bool {
     let mut chars = value.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
@@ -928,8 +928,8 @@ fn plain_identifier(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// Tabel paket `.pmod` (bukan modul bawaan) yang dideklarasikan `data.tables`
-/// manifest katalog. Audit 1797561512 Fase 3: halaman generik modul paket.
+/// `.pmod` package tables (not built-in modules) declared in the catalog manifest's
+/// `data.tables`. Audit 1797561512 Phase 3: generic pages for package modules.
 async fn package_table_declared(
     state: &AppState,
     module: &str,
@@ -946,8 +946,8 @@ async fn package_table_declared(
     }))
 }
 
-/// Daftar baris tabel paket satu scope. Kolom diperiksa pada skema `m_<modul>`
-/// (skema paket tidak selalu ada di `search_path`); tabel tanpa kolom scope ditolak.
+/// List package table rows of one scope. Columns are checked in the `m_<module>` schema
+/// (the package schema is not always on the `search_path`); tables without scope columns are rejected.
 async fn list_package_rows(
     state: &AppState,
     auth: &AuthContext,
@@ -1028,15 +1028,15 @@ async fn list_package_rows(
     Ok(rows)
 }
 
-/// `GET /api/v1/rows/{module}/{table}/{id}`: satu baris pada scope token.
+/// `GET /api/v1/rows/{module}/{table}/{id}`: one row in the token's scope.
 async fn get_row_generic(
     State(state): State<AppState>,
     auth: AuthContext,
     Path((module, table, id)): Path<(String, String, Uuid)>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
-    // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
+    // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
+    // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = table_of(&module, &table)?;
@@ -1063,7 +1063,7 @@ async fn get_row_generic(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `PATCH /api/v1/{module}/{table}/{id}`: ubah kolom allowlist pada baris satu scope.
+/// `PATCH /api/v1/{module}/{table}/{id}`: change allowlisted columns on a row of one scope.
 async fn update_row_generic(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1071,8 +1071,8 @@ async fn update_row_generic(
     Json(payload): Json<Value>,
 ) -> Result<Response, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
-    // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
+    // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
+    // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
@@ -1114,7 +1114,7 @@ async fn update_impl(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let types = column_types(&mut tx, table_name, &values).await?;
     let condition = scope_condition(&mut tx, module, table_name, "$2", "$3").await?;
-    // Tabel anak: memindah baris ke induk lain hanya boleh ke induk pada scope yang sama.
+    // Child table: moving a row to another parent is only allowed to a parent in the same scope.
     assert_parent_in_scope(
         &mut tx,
         module,
@@ -1142,7 +1142,7 @@ async fn update_impl(
     };
 
     let mut sql = {
-        // Setiap nilai dikirim sebagai teks lalu di-cast ke tipe kolomnya.
+        // Every value is sent as text and then cast to its column type.
         let positioned = assignments
             .split(", ")
             .enumerate()
@@ -1200,15 +1200,15 @@ async fn update_impl(
     Ok(ApiResponse::new(after.unwrap_or(Value::Null)))
 }
 
-/// `DELETE /api/v1/{module}/{table}/{id}`: hapus baris satu scope bila tidak dirujuk.
+/// `DELETE /api/v1/{module}/{table}/{id}`: delete a row of one scope when it is not referenced.
 async fn delete_row_generic(
     State(state): State<AppState>,
     auth: AuthContext,
     Path((module, table, id)): Path<(String, String, Uuid)>,
 ) -> Result<Response, AppError> {
     require_permission(&auth, Permission::Manage)?;
-    // Modul harus aktif pada ruang kerja ini (NFR-SEC-02). Tanpa ini jalur generik
-    // menjadi pintu belakang ke tabel modul yang belum diaktifkan.
+    // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
+    // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Delete).await?;
     let table_name = writable_table_of(&module, &table)?;
@@ -1222,7 +1222,7 @@ async fn delete_row_generic(
     Ok(Json(ApiResponse::new(json!({ "deleted": true }))).into_response())
 }
 
-/// Inti DELETE: tolak baris yang masih dirujuk (409), audit `DELETED`.
+/// DELETE core: reject rows that are still referenced (409), audit `DELETED`.
 async fn delete_impl(
     state: &AppState,
     auth: &AuthContext,
@@ -1250,7 +1250,7 @@ async fn delete_impl(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     };
-    // Penghapusan baris induk yang masih dirujuk anak akan melanggar FK; tangkap sebagai 409.
+    // Deleting a parent row still referenced by children would violate an FK; catch it as 409.
     let deleted = sqlx::query(&format!(
         "DELETE FROM {qualified} t WHERE t.id = $1 AND {condition}"
     ))
@@ -1303,7 +1303,7 @@ async fn fetch_row(
     scope_id: Uuid,
     condition: &str,
 ) -> Result<Option<Value>, AppError> {
-    // `condition` memakai `$2` (scope_type) dan `$3` (scope_id) pada alias `t`.
+    // `condition` uses `$2` (scope_type) and `$3` (scope_id) on alias `t`.
     let sql = format!("SELECT to_jsonb(t) AS row FROM {table} t WHERE t.id = $1 AND {condition}");
     let row = sqlx::query(&sql)
         .bind(id)
@@ -1314,7 +1314,7 @@ async fn fetch_row(
     Ok(row.map(|r| r.get::<Value, _>("row")))
 }
 
-/// Tabel yang tidak memakai kolom scope: tolak dengan pesan jelas (bukan SQL rusak).
+/// Tables that do not use scope columns: reject with a clear message (not broken SQL).
 fn not_scoped_error(table: &str) -> Result<String, AppError> {
     Err(AppError::conflict(
         "TABLE_SCOPE_UNSUPPORTED",
@@ -1325,7 +1325,7 @@ fn not_scoped_error(table: &str) -> Result<String, AppError> {
     ))
 }
 
-/// Ubah galat DB menjadi pesan lapangan yang bisa ditampilkan UI.
+/// Turn a DB error into a field message the UI can show.
 fn map_db_error(error: &sqlx::Error, values: &Map<String, Value>) -> AppError {
     if let sqlx::Error::Database(db) = error {
         match db.code().as_deref() {
@@ -1368,12 +1368,12 @@ fn map_db_error(error: &sqlx::Error, values: &Map<String, Value>) -> AppError {
     AppError::Database(sqlx::Error::Protocol(error.to_string()))
 }
 
-/// Tabel yang didukung jalur generik (dipakai uji dan dokumentasi).
+/// Tables supported by the generic path (used by tests and documentation).
 pub fn supported_tables() -> Vec<(&'static str, &'static str)> {
     UPDATABLE_TABLES.to_vec()
 }
 
-/// Peta modul -> tabel, untuk memeriksa duplikasi saat startup.
+/// Module -> table map, for checking duplicates at startup.
 pub fn by_module() -> BTreeMap<&'static str, Vec<&'static str>> {
     let mut out: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
     for (module, table) in UPDATABLE_TABLES {
@@ -1382,19 +1382,19 @@ pub fn by_module() -> BTreeMap<&'static str, Vec<&'static str>> {
     out
 }
 
-/// Kunci kebijakan approval untuk satu tabel generik (`modul/tabel`), sama dengan
-/// `feature_key` yang dipakai seed (`students/mod_students`).
+/// Approval policy key for one generic table (`module/table`), the same as the
+/// `feature_key` used by the seed (`students/mod_students`).
 pub fn feature_key(module: &str, table: &str) -> String {
     format!("{module}/{table}")
 }
 
-/// Tahan perubahan sebagai permintaan approval bila kebijakan menuntutnya.
+/// Hold a change as an approval request when the policy requires it.
 ///
-/// Mengembalikan `Some(202)` saat perubahan ditahan; `None` berarti pemanggil harus
-/// menjalankannya langsung. Permintaan ditulis di `mod_approval_requests` (tabel
-/// `approvals`) dan event pembuatannya diantrekan ke outbox agar modul approval tahu
-/// ada permintaan baru. Payload asli disimpan di kolom `payload` untuk diterapkan
-/// setelah keputusan final.
+/// Returns `Some(202)` when the change is held; `None` means the caller must
+/// run it directly. The request is written to `mod_approval_requests` (the `approvals`
+/// table) and its creation event is queued to the outbox so the approval module knows
+/// there is a new request. The original payload is stored in the `payload` column to be applied
+/// after the final decision.
 async fn stage_change(
     state: &AppState,
     auth: &AuthContext,
@@ -1421,8 +1421,8 @@ async fn stage_change(
 
     let request_id = Uuid::now_v7();
     let stage = action.to_string();
-    // Kategori default modul dibutuhkan agar alur langkah berjalan seperti jalur
-    // `POST /approvals`; tanpa kategori, satu langkah dengan peran kebijakan.
+    // The module's default category is needed so the step flow runs like the
+    // `POST /approvals` path; without a category, one step with the policy role.
     let category_id = crate::rbac::ensure_approval_category(
         &mut tx,
         scope_type.as_str(),
@@ -1453,7 +1453,7 @@ async fn stage_change(
     .execute(&mut *tx)
     .await
     .map_err(|error| match &error {
-        // Perubahan yang sama masih menunggu keputusan: jangan buat antrean ganda.
+        // The same change is still awaiting a decision: do not create a duplicate queue entry.
         sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => AppError::conflict(
             "APPROVAL_ALREADY_PENDING",
             None,
@@ -1461,9 +1461,9 @@ async fn stage_change(
         ),
         _ => AppError::from(error),
     })?;
-    // Penyetuju tahap pertama menerima notifikasi, sama seperti jalur
-    // `POST /approvals`. Tanpa ini perubahan CRUD yang ditahan tidak pernah
-    // memberi tahu siapa pun bahwa ada permintaan menunggu.
+    // First-stage approvers receive a notification, the same as the
+    // `POST /approvals` path. Without this, held CRUD changes never
+    // tell anyone that a request is waiting.
     let approver_role: Option<String> = sqlx::query_scalar(
         "SELECT approver_role FROM m_approvals.mod_approval_steps
          WHERE category_id = $1 ORDER BY step_order LIMIT 1",
@@ -1497,8 +1497,8 @@ async fn stage_change(
         },
     )
     .await?;
-    // Tidak ada event outbox: payload tersimpan di baris permintaan dan diterapkan
-    // langsung oleh `mod_approvals` saat keputusan final (bukan oleh worker modul).
+    // No outbox event: the payload is stored in the request row and applied
+    // directly by `mod_approvals` on the final decision (not by a module worker).
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -1532,10 +1532,10 @@ async fn stage_change(
     Ok(Some((StatusCode::ACCEPTED, Json(body)).into_response()))
 }
 
-/// Terapkan perubahan yang sebelumnya ditahan (`202`) setelah permintaan disetujui.
+/// Apply a previously held change (`202`) after the request is approved.
 ///
-/// Dipanggil modul `approvals` dengan konteks tenant pelaku aslinya. Hanya
-/// `create`/`edit`/`delete` yang diterima; allowlist kolom tetap berlaku.
+/// Called by the `approvals` module with the original actor's tenant context. Only
+/// `create`/`edit`/`delete` are accepted; the column allowlist still applies.
 pub async fn apply_staged_change(
     state: &AppState,
     auth: &AuthContext,
@@ -1601,8 +1601,8 @@ mod tests {
 
     #[test]
     fn create_binds_scope_before_payload_values() {
-        // POST: `$1` id, `$2` scope_type, `$3` scope_id, lalu nilai isian dari `$4`.
-        // Urutan ini harus sama dengan `values` agar kolom tidak tertukar.
+        // POST: `$1` id, `$2` scope_type, `$3` scope_id, then input values from `$4`.
+        // This order must match `values` so columns are not swapped.
         let payload = json!({ "full_name": "Ahmad", "nis": "123" });
         let allowed = writable_columns("mod_students").unwrap();
         let (sql, values) = build_assignments(&payload, allowed).unwrap();
@@ -1626,8 +1626,8 @@ mod tests {
 
     #[test]
     fn invariant_tables_are_not_writable_generically() {
-        // K-53 P2-2: tabel uang/status/nomor yang juga di-UPDATE handler modul tidak
-        // boleh punya jalur tulis generik kedua (saldo, tagihan, stok, nomor dokumen).
+        // K-53 P2-2: money/status/number tables that module handlers also UPDATE must not
+        // have a second generic write path (balances, bills, stock, document numbers).
         for (module, table) in [
             ("academic", "edu_academic_periods"),
             ("academic", "edu_academic_years"),
@@ -1656,7 +1656,7 @@ mod tests {
 
     #[test]
     fn money_and_quota_columns_are_removed_from_allowlist() {
-        // K-53 P2-2: kolom uang/kuota/saldo tanpa akhiran `_minor` ikut ditolak.
+        // K-53 P2-2: money/quota/balance columns without the `_minor` suffix are rejected too.
         let removed = [
             ("lib_circulations", "fine_amount"),
             ("lppm_grants", "budget"),
@@ -1679,8 +1679,8 @@ mod tests {
 
     #[test]
     fn read_only_tables_are_not_writable() {
-        // Baris anak/transaksi (ledger, pembayaran, jawaban ujian) hanya boleh dibaca lewat
-        // jalur generik; menulis di sana harus ditolak sebelum menyentuh database.
+        // Child/transaction rows (ledger, payments, exam answers) may only be read through the
+        // generic path; writing there must be rejected before touching the database.
         for (module, table) in READ_ONLY_TABLES {
             assert!(
                 writable_table_of(module, table).is_err(),

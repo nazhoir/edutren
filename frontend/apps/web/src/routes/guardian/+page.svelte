@@ -48,7 +48,7 @@ async function load() {
 onMount(() => {
 	void load();
 });
-// Aksi cepat hanya untuk layanan yang modulnya aktif (sama dengan menu).
+// Quick actions only for services whose module is active (same as the menu).
 const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 </script>
 

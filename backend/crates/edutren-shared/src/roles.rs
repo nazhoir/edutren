@@ -1,7 +1,7 @@
-//! Katalog peran yang dapat diberikan kepada pengguna ruang kerja.
+//! Catalog of roles that can be given to workspace users.
 //!
-//! Setiap peran terikat pada satu modul. Peran hanya ditawarkan (dan boleh diberikan)
-//! bila modulnya aktif di ruang kerja tersebut; peran tanpa modul selalu tersedia.
+//! Every role is tied to one module. A role is only offered (and may be given)
+//! when its module is active in that workspace; roles without a module are always available.
 
 use std::collections::HashSet;
 
@@ -14,7 +14,7 @@ use crate::modules::ModuleCode;
 pub struct RoleSpec {
     pub code: &'static str,
     pub label: &'static str,
-    /// `None` = peran inti yang selalu tersedia.
+    /// `None` = a core role that is always available.
     pub module: Option<ModuleCode>,
 }
 
@@ -121,7 +121,7 @@ pub const ROLE_SPECS: &[RoleSpec] = &[
     },
 ];
 
-/// Peran yang tersedia untuk himpunan modul aktif.
+/// Roles available for the set of active modules.
 pub fn available_roles(active: &HashSet<ModuleCode>) -> Vec<RoleSpec> {
     ROLE_SPECS
         .iter()
@@ -130,7 +130,7 @@ pub fn available_roles(active: &HashSet<ModuleCode>) -> Vec<RoleSpec> {
         .collect()
 }
 
-/// Peran boleh diberikan bila terdaftar di katalog dan modulnya aktif.
+/// A role may be given when it is in the catalog and its module is active.
 pub fn role_is_available(code: &str, active: &HashSet<ModuleCode>) -> bool {
     ROLE_SPECS
         .iter()
@@ -138,11 +138,11 @@ pub fn role_is_available(code: &str, active: &HashSet<ModuleCode>) -> bool {
         .is_some_and(|spec| spec.module.is_none_or(|module| active.contains(&module)))
 }
 
-/// Peran inti (tanpa modul) yang boleh ditugaskan pada jenis ruang kerja tertentu.
+/// Core roles (without a module) that may be assigned in a given workspace type.
 ///
-/// `/users` hanya menawarkan peran inti + peran kustom: peran milik modul
-/// (mis. Guru, Staf Tata Usaha, Keuangan) ditugaskan dari layar modulnya agar
-/// katalog pengguna tidak membingungkan dan tidak menimpa aturan modul.
+/// `/users` only offers core roles + custom roles: module roles
+/// (e.g. Teacher, Administration Staff, Finance) are assigned from their module's screen so
+/// the user catalog is not confusing and does not override module rules.
 pub fn core_roles_for_scope(scope_type: &str) -> Vec<RoleSpec> {
     ROLE_SPECS
         .iter()
@@ -151,8 +151,8 @@ pub fn core_roles_for_scope(scope_type: &str) -> Vec<RoleSpec> {
         .collect()
 }
 
-/// Peran inti dibatasi ke ruang kerja yang sama jenisnya: peran Yayasan tidak
-/// boleh ditugaskan pada ruang kerja lembaga, dan sebaliknya.
+/// Core roles are limited to workspaces of the same type: Foundation roles may not
+/// be assigned in an institution workspace, and vice versa.
 fn core_role_scope_matches(code: &str, scope_type: &str) -> bool {
     match code {
         "FOUNDATION_ADMIN" => scope_type.eq_ignore_ascii_case("FOUNDATION"),

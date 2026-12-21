@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca: klaim disetujui milik pegawai pada bulan itu, terkunci
-/// (`FOR UPDATE`) agar slip gaji paralel tidak memakai klaim yang sama.
+/// Read port: the employee's approved claims for that month, locked
+/// (`FOR UPDATE`) so parallel payslips do not use the same claims.
 pub async fn claims_for_payroll(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -40,7 +40,7 @@ pub async fn claims_for_payroll(
     .await?)
 }
 
-/// Port tulis: klaim yang sudah masuk slip gaji ditandai terbayar.
+/// Write port: claims already included in a payslip are marked paid.
 pub async fn mark_claims_reimbursed(
     conn: &mut sqlx::PgConnection,
     claim_ids: &[Uuid],
@@ -63,9 +63,9 @@ pub struct CreateRequest {
     pub amount_minor: i64,
     pub receipt_key: String,
     pub note: Option<String>,
-    /// Nomor nota tercetak (opsional), dibandingkan dengan klaim lain (BR-FIN-04).
+    /// Printed receipt number (optional), compared with other claims (BR-FIN-04).
     pub receipt_number: Option<String>,
-    /// Isi berkas nota (base64); SHA-256 dihitung di server, tidak dipercaya dari klien.
+    /// Receipt file content (base64); the SHA-256 is computed on the server, not trusted from the client.
     pub receipt_base64: Option<String>,
 }
 
@@ -80,8 +80,8 @@ pub struct ClaimRow {
     pub approval_id: Option<Uuid>,
     pub receipt_sha256: Option<String>,
     pub receipt_number: Option<String>,
-    /// Klaim lain di bulan yang sama dengan hash atau nomor nota sama.
-    /// Peringatan untuk pemeriksa, bukan penolakan (BR-FIN-04).
+    /// Other claims in the same month with the same hash or receipt number.
+    /// A warning for the reviewer, not a rejection (BR-FIN-04).
     pub duplicate_of_claim_id: Option<Uuid>,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
@@ -115,7 +115,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/pay", post(pay))
 }
 
-/// Rute portal pegawai: klaim pengeluaran milik pemanggil.
+/// Employee portal route: the caller's own expense claims.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_claims))
 }
@@ -201,7 +201,7 @@ pub async fn create_claim(
     }
 
     let receipt_key = req.receipt_key.trim();
-    // F1.06: nota disimpan sebagai berkas privat, bukan isi mentah di basis data.
+    // F1.06: receipts are stored as private files, not raw content in the database.
     edutren_core::files::ensure_private_ref(
         &state.pool,
         scope_type.as_str(),
@@ -244,8 +244,8 @@ pub async fn create_claim(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(80).collect::<String>());
-    // (BR-FIN-04): nota yang sama (hash atau nomor) pada bulan berjalan
-    // ditandai duplikat untuk pemeriksa, tidak ditolak.
+    // (BR-FIN-04): the same receipt (hash or number) in the current month
+    // is flagged as a duplicate for the reviewer, not rejected.
     let duplicate_of: Option<Uuid> = if receipt_sha256.is_some() || receipt_number.is_some() {
         sqlx::query_scalar(
             r#"
@@ -352,7 +352,7 @@ pub async fn pay(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    // Pembayaran klaim biaya dibebankan ke akun beban dan mengurangi kas.
+    // Expense claim payments are charged to an expense account and reduce cash.
     edutren_shared::journal::post_journal_in_tx(
         &mut tx,
         scope_type.as_str(),
@@ -395,8 +395,8 @@ pub async fn pay(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-/// Menerapkan keputusan approval ke klaim biaya. Idempoten — hanya klaim
-/// berstatus `PENDING` yang berubah, jadi worker boleh mengulang event.
+/// Applies an approval decision to an expense claim. Idempotent — only claims
+/// with status `PENDING` change, so the worker may repeat the event.
 pub async fn apply_approval_decision(
     state: &AppState,
     auth: &AuthContext,

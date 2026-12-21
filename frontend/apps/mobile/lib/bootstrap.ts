@@ -28,7 +28,7 @@ function publishTheme(theme: Theme) {
   for (const listener of themeListeners) listener(theme);
 }
 
-/** Tema terakhir yang diketahui; `_layout` memakainya sebelum bootstrap baru tiba. */
+/** The last known theme; `_layout` uses it before a new bootstrap arrives. */
 export function subscribeTheme(listener: (theme: Theme) => void): () => void {
   themeListeners.add(listener);
   if (themeCache) listener(themeCache);
@@ -108,8 +108,8 @@ function channel(): string {
   return CHANNELS.includes(running) ? running : "production";
 }
 
-// Kapabilitas native build saat ini; pabrik white-label menambahkannya lewat
-// `EXPO_PUBLIC_MOBILE_CAPABILITIES` sesuai modul native yang dipasang.
+// Native capabilities of the current build; the white-label factory adds them through
+// `EXPO_PUBLIC_MOBILE_CAPABILITIES` according to the native modules installed.
 export function reportedCapabilities(): string[] {
   const raw = Constants.expoConfig?.extra?.mobileCapabilities as string | string[] | undefined;
   if (Array.isArray(raw)) return raw;
@@ -158,7 +158,7 @@ async function writeCache(entry: BootstrapCacheEnvelope<MobileBootstrap>): Promi
   try {
     await SecureStore.setItemAsync(BOOTSTRAP_CACHE_KEY, JSON.stringify(entry));
   } catch {
-    // Penyimpanan aman penuh/tidak tersedia: sesi tetap berjalan tanpa cache.
+    // Secure storage full/unavailable: the session keeps running without a cache.
   }
 }
 
@@ -172,7 +172,7 @@ async function cached(): Promise<LoadedBootstrap | null> {
   return entry ? fromCache(entry) : null;
 }
 
-/** Bootstrap terbaru dari server; bila jaringan gagal, pakai salinan terakhir. */
+/** The latest bootstrap from the server; when the network fails, use the last copy. */
 export async function loadBootstrap(): Promise<LoadedBootstrap | null> {
   const entry = await readCache();
   const now = Date.now();
@@ -211,8 +211,8 @@ export async function loadBootstrap(): Promise<LoadedBootstrap | null> {
   if (!meta.data) throw new Error("Bootstrap kosong.");
 
   const fresh = meta.data;
-  // Tanda tangan salah/payload palsu/versi renderer tak dikenal ditolak dan
-  // tidak pernah menggantikan cache layar terverifikasi.
+  // A wrong signature/fake payload/unknown renderer version is rejected and
+  // never replaces the verified screen cache.
   const jwks = fresh.manifest.signature || fresh.manifest.kid ? await fetchJwks() : null;
   const manifest = verifyManifest(fresh.manifest, jwks);
   const expires = nextExpiry(now, manifest.ttl_seconds ?? fresh.manifest.ttl_seconds);

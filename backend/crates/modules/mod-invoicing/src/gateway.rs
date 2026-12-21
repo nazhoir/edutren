@@ -1,9 +1,9 @@
-//! Port penyedia pembayaran netral + adapter HMAC sandbox.
+//! Neutral payment provider port + sandbox HMAC adapter.
 //!
-//! Modul memanggil [`PaymentGateway`] untuk membuat tagihan VA/QRIS dan
-//! memverifikasi callback. Tagihan disimpan di `mod_invoice_payment_charges`;
-//! callback publik diverifikasi tanda tangannya lalu dicatat lewat
-//! `record_payment_in_tx` dengan idempotensi per transaksi penyedia.
+//! The module calls [`PaymentGateway`] to create VA/QRIS charges and
+//! verify callbacks. Charges are stored in `mod_invoice_payment_charges`;
+//! public callbacks have their signature verified and are then recorded through
+//! `record_payment_in_tx` with idempotency per provider transaction.
 
 use axum::{Json, Router, body::Bytes, extract::State, http::HeaderMap, routing::post};
 use edutren_core::{
@@ -26,8 +26,8 @@ pub struct GatewayCharge {
     pub instructions: String,
 }
 
-/// Port penyedia pembayaran (K-10). Implementasi nyata (Midtrans/Xendit/DOKU)
-/// menggantikan adapter sandbox tanpa mengubah modul invoicing.
+/// Payment provider port (K-10). A real implementation (Midtrans/Xendit/DOKU)
+/// replaces the sandbox adapter without changing the invoicing module.
 pub trait PaymentGateway: Send + Sync {
     fn provider(&self) -> &str;
     fn create_charge(
@@ -39,8 +39,8 @@ pub trait PaymentGateway: Send + Sync {
     fn verify_callback(&self, signature: &str, body: &[u8]) -> bool;
 }
 
-/// Adapter sandbox: nomor referensi lokal, callback ditandatangani
-/// HMAC-SHA256 atas body mentah dengan `EDUTREN_PAYMENT_GATEWAY_SECRET`.
+/// Sandbox adapter: local reference numbers, callbacks signed with
+/// HMAC-SHA256 over the raw body using `EDUTREN_PAYMENT_GATEWAY_SECRET`.
 pub struct HmacSandboxGateway {
     provider: String,
     secret: Vec<u8>,
@@ -123,7 +123,7 @@ pub struct ChargeRow {
     pub paid_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-/// Rute publik webhook (dipasang di `/api/v1/public`).
+/// Public webhook routes (mounted at `/api/v1/public`).
 pub fn public_router() -> Router<AppState> {
     Router::new().route("/payments/webhook", post(payment_webhook))
 }
@@ -230,8 +230,8 @@ pub struct WebhookPayload {
     pub amount_minor: Option<i64>,
 }
 
-/// Callback publik penyedia: tanda tangan diverifikasi atas body mentah,
-/// pembayaran dicatat idempoten per transaksi penyedia.
+/// Provider public callback: the signature is verified over the raw body,
+/// the payment is recorded idempotently per provider transaction.
 pub async fn payment_webhook(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -325,7 +325,7 @@ pub async fn payment_webhook(
             let institution_id = (scope_type == "INSTITUTION").then_some(scope_id);
             let auth = AuthContext::system(created_by_user_id, foundation_id, institution_id);
             let mut tx = begin_tenant_tx(&state.pool, foundation_id, institution_id).await?;
-            // Lookup tagihan memakai bypass; transaksi tulis tetap tunduk RLS tenant.
+            // The charge lookup uses a bypass; the write transaction is still subject to tenant RLS.
             sqlx::query("SELECT set_config('app.bypass_rls', 'off', true)")
                 .execute(&mut *tx)
                 .await?;

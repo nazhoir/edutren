@@ -22,7 +22,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateRequest {
     pub nik: String,
-    /// Boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun.
+    /// May be empty when the NIK is already registered as a user; the name is taken from the account.
     #[serde(default)]
     pub full_name: String,
     pub birth_date: String,
@@ -32,11 +32,11 @@ pub struct CreateRequest {
     pub gender: String,
     pub marital_status: String,
     pub spouse_name: Option<String>,
-    /// K-62: `GURU` atau `TENDIK` (tenaga kependidikan).
+    /// K-62: `GURU` or `TENDIK` (education personnel).
     #[serde(default)]
     pub gtk_type: Option<String>,
-    /// Penempatan & kontak yang diisi pada formulir pegawai; sebelumnya diterima
-    /// tetapi tidak disimpan sehingga daftar/detail menampilkan "—".
+    /// Placement & contact filled in on the employee form; previously accepted
+    /// but not saved, so the list/detail showed "—".
     #[serde(default)]
     pub employment_type: Option<String>,
     #[serde(default)]
@@ -74,17 +74,17 @@ pub struct CreateRequest {
     pub phone: Option<String>,
     #[serde(default)]
     pub email: Option<String>,
-    /// Riwayat pendidikan diisi terpisah lewat `POST /employees/{id}/educations`;
-    /// form pegawai tidak mengirimkannya sehingga harus opsional.
+    /// Education history is filled in separately through `POST /employees/{id}/educations`;
+    /// the employee form does not send it, so it must be optional.
     #[serde(default)]
     pub educations: Vec<EducationInput>,
 }
 
-/// `PATCH /api/v1/employees/{id}`: biodata yang boleh diubah.
+/// `PATCH /api/v1/employees/{id}`: biodata that may be changed.
 ///
-/// NIK tidak dapat diubah (koreksi identitas lewat data orang). Kolom opsional
-/// memakai `Option<Option<T>>` agar tiga keadaan tetap berbeda: tidak dikirim
-/// (jangan sentuh), dikirim `null` (kosongkan), dan dikirim nilai (ubah).
+/// The NIK cannot be changed (identity corrections go through person data). Optional columns
+/// use `Option<Option<T>>` so three states stay distinct: not sent
+/// (do not touch), sent as `null` (clear), and sent with a value (change).
 #[derive(Debug, Default, Deserialize)]
 pub struct UpdateRequest {
     #[serde(default)]
@@ -148,18 +148,18 @@ pub struct UpdateRequest {
     pub phone: Option<Option<String>>,
     #[serde(default, deserialize_with = "some_or_null")]
     pub email: Option<Option<String>>,
-    /// Bila dikirim, seluruh riwayat pendidikan diganti dan divalidasi BR-HR-01.
+    /// When sent, the whole education history is replaced and validated with BR-HR-01.
     #[serde(default)]
     pub educations: Option<Vec<EducationInput>>,
 }
 
-/// `POST /api/v1/employees/{id}/status`: nonaktif, pensiun, berhenti, atau aktif kembali.
+/// `POST /api/v1/employees/{id}/status`: inactive, retired, terminated, or active again.
 #[derive(Debug, Deserialize)]
 pub struct StatusRequest {
     pub status: String,
     #[serde(default)]
     pub reason: Option<String>,
-    /// Tanggal efektif perubahan status (YYYY-MM-DD); bawaan hari ini.
+    /// Effective date of the status change (YYYY-MM-DD); defaults to today.
     #[serde(default)]
     pub effective_on: Option<String>,
     /// SK yang mendasari perubahan status (opsional).
@@ -179,8 +179,8 @@ where
 pub struct EducationInput {
     pub level: String,
     pub year_in: Option<i32>,
-    /// Opsional saat deserialisasi agar baris kosong menghasilkan galat validasi
-    /// per kolom, bukan penolakan body `422` yang tidak terbaca pengguna.
+    /// Optional on deserialization so empty rows produce per-column validation
+    /// errors, not a `422` body rejection that users cannot read.
     #[serde(default)]
     pub year_out: Option<i32>,
     pub diploma_number: Option<String>,
@@ -208,7 +208,7 @@ pub struct EmployeeRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Rincian satu pegawai untuk halaman detail (`GET /api/v1/employees/{id}`).
+/// Details of one employee for the detail page (`GET /api/v1/employees/{id}`).
 #[derive(Debug, Serialize, FromRow)]
 pub struct EmployeeDetail {
     pub id: Uuid,
@@ -265,8 +265,8 @@ pub struct EducationRow {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Port baca: kategori TER PPh 21 pegawai pada ruang kerja itu.
-/// `None` bila pegawai tidak ada; `Some(None)` bila kolomnya kosong.
+/// Read port: the employee's PPh 21 TER category in that workspace.
+/// `None` when the employee does not exist; `Some(None)` when the column is empty.
 pub async fn ter_category<'e, E>(
     executor: E,
     scope_type: &str,
@@ -287,8 +287,8 @@ where
     .await?)
 }
 
-/// Port baca: dasar hitung gaji seluruh pegawai aktif satu ruang kerja
-/// untuk periode gaji: `(employee_id, person_id, base_salary_minor, ter_category)`.
+/// Read port: salary calculation basis of all active employees in one workspace
+/// for a pay period: `(employee_id, person_id, base_salary_minor, ter_category)`.
 pub async fn active_payroll_baselines<'e, E>(
     executor: E,
     scope_type: &str,
@@ -347,12 +347,12 @@ pub fn router() -> Router<AppState> {
         .merge(positions::router())
 }
 
-/// Rute portal pegawai, dipasang server di `/portal/employees`.
+/// Employee portal routes, mounted by the server at `/portal/employees`.
 pub fn portal_router() -> Router<AppState> {
     portal::portal_router()
 }
 
-/// K-62: jenis GTK hanya `GURU` atau `TENDIK`; kosong diperbolehkan untuk data lama.
+/// K-62: the GTK type is only `GURU` or `TENDIK`; empty is allowed for old data.
 pub fn valid_gtk_type(value: Option<&str>) -> bool {
     match value.map(str::trim).filter(|value| !value.is_empty()) {
         None => true,
@@ -413,9 +413,9 @@ pub fn validate_hr_profile(req: &CreateRequest) -> Result<(), AppError> {
     validation_result(errors)
 }
 
-/// BR-HR-01 pada jalur ubah: biodata selalu diperiksa; riwayat pendidikan hanya
-/// diperiksa bila pemanggil mengirim penggantinya. Data lama yang belum punya dua
-/// baris pendidikan tidak boleh menghalangi koreksi biodata.
+/// BR-HR-01 on the update path: biodata is always checked; the education history is only
+/// checked when the caller sends its replacement. Old data that does not have two
+/// education rows yet must not block biodata corrections.
 fn validate_hr_update(
     req: &CreateRequest,
     educations: Option<&[EducationInput]>,
@@ -570,7 +570,7 @@ async fn active_governance_mode(
     .await?)
 }
 
-/// Filter daftar pegawai (K-66 Tahap 7). Semua field opsional dan dapat digabung.
+/// Employee list filters (K-66 Stage 7). All fields are optional and can be combined.
 #[derive(Debug, Default, Deserialize)]
 pub struct EmployeeListQuery {
     pub cursor: Option<Uuid>,
@@ -581,14 +581,14 @@ pub struct EmployeeListQuery {
     pub employee_class: Option<String>,
     pub workforce_category: Option<String>,
     pub employment_status: Option<String>,
-    /// Id unit (`core_org_units`) pada penugasan aktif/terencana.
+    /// Unit id (`core_org_units`) on an active/planned assignment.
     pub unit_id: Option<Uuid>,
 }
 
-/// K-66: paginasi keyset + pencarian/filter server-side.
+/// K-66: keyset pagination + server-side search/filters.
 ///
-/// NIK dimasker pada daftar kecuali pemanggil memegang `HrWrite` (K-K). Detail
-/// penuh tetap tersedia di `GET /employees/{id}` untuk pemegang izin tulis.
+/// The NIK is masked in the list unless the caller holds `HrWrite` (K-K). Full
+/// details are still available at `GET /employees/{id}` for write permission holders.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -692,7 +692,7 @@ pub async fn list(
     ))
 }
 
-/// Ekspor daftar pegawai sebagai CSV; NIK dimasker, kolom lain mengikuti daftar baca.
+/// Export the employee list as CSV; NIK is masked, other columns follow the read list.
 pub async fn export_employees(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -740,7 +740,7 @@ pub async fn export_employees(
     .await
 }
 
-/// `GET /api/v1/employees/{id}`: rincian satu pegawai pada ruang kerja aktif.
+/// `GET /api/v1/employees/{id}`: details of one employee in the active workspace.
 pub async fn get_one(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -768,14 +768,14 @@ pub async fn get_one(
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
-    // K-K: daftar/detail dibaca semua `HrRead`, tetapi NIK/kontak penuh hanya
-    // untuk pemegang `HrWrite` agar data pribadi tidak bocor ke peran lain.
+    // K-K: the list/detail is readable by all `HrRead` holders, but the full NIK/contact is only
+    // for `HrWrite` holders so personal data does not leak to other roles.
     if !auth_grants(&auth, Permission::HrWrite) {
         row.nik = mask_nik(&row.nik);
         row.phone = row.phone.as_deref().map(mask_contact);
         row.email = row.email.as_deref().map(mask_email);
     } else {
-        // F1.06: tampilan penuh data pribadi satu rekaman tercatat di audit.
+        // F1.06: a full view of one record's personal data is recorded in the audit log.
         let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
         AuditRecorder::record(
             &mut tx,
@@ -797,7 +797,7 @@ pub async fn get_one(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// NIK penuh hanya untuk pemegang izin tulis; bentuk masker tetap menyimpan 4 digit.
+/// The full NIK is only for write permission holders; the masked form keeps 4 digits.
 pub fn mask_nik(nik: &str) -> String {
     let digits: Vec<char> = nik.chars().collect();
     if digits.len() <= 4 {
@@ -875,7 +875,7 @@ pub async fn issue_employee(
             }],
         ));
     }
-    // NIK adalah kunci orang: nama tidak perlu diketik ulang bila akunnya sudah ada.
+    // The NIK is the person key: the name need not be retyped when the account already exists.
     let mut req = req.clone();
     if req.full_name.trim().is_empty() {
         req.full_name = sqlx::query_scalar::<_, Option<String>>("SELECT edutren_person_name($1)")
@@ -903,8 +903,8 @@ pub async fn issue_employee(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
-    // BR-HR-02: pada mode MANAGED pegawai baru berstatus PENDING_SK sampai SK
-    // disetujui dan terbit (handler outbox).
+    // BR-HR-02: in MANAGED mode new employees have status PENDING_SK until the SK
+    // is approved and issued (outbox handler).
     let governance_mode = active_governance_mode(state, auth).await?;
     let status = if requires_sk_approval(governance_mode.as_deref()) {
         "PENDING_SK"
@@ -1028,7 +1028,7 @@ pub async fn issue_employee(
         ));
     }
 
-    // BR-IDN-01: pegawai dan siswa dengan NIK sama berbagi satu core_persons.
+    // BR-IDN-01: employees and students with the same NIK share one core_persons row.
     let person_id: Option<Uuid> =
         sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(Uuid::now_v7())
@@ -1071,8 +1071,8 @@ pub async fn issue_employee(
         .await?;
     }
 
-    // K-66: riwayat status dimulai sejak baris pegawai dibuat. Tanggal mulai kerja
-    // (bila diisi) dipakai sebagai tanggal efektif; selain itu tanggal pencatatan.
+    // K-66: the status history starts when the employee row is created. The start date
+    // (when set) is used as the effective date; otherwise the recording date.
     sqlx::query(
         r#"
         INSERT INTO m_employees.hr_employment_status_history
@@ -1119,11 +1119,11 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `PATCH /api/v1/employees/{id}`: ubah biodata dengan validasi modul.
+/// `PATCH /api/v1/employees/{id}`: change biodata with module validation.
 ///
-/// Jalur generik `/rows` dulu melewati BR-HR-01 dan bahkan mengizinkan NIK serta
-/// `person_id` ditimpa. Handler ini menolak NIK berubah dan memakai validasi yang
-/// sama dengan pembuatan; riwayat pendidikan hanya divalidasi bila dikirim ulang.
+/// The generic `/rows` path used to bypass BR-HR-01 and even allowed the NIK and
+/// `person_id` to be overwritten. This handler rejects NIK changes and uses the same
+/// validation as creation; the education history is only validated when sent again.
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1494,8 +1494,8 @@ pub async fn update(
         || req.satminkal_id.is_some()
         || req.satminkal_name.is_some();
     if classification_touched && req.data_verification_status.is_none() {
-        // Data klasifikasi yang diubah staf SDM dianggap sudah diverifikasi,
-        // kecuali pemanggil menyatakan status verifikasi lain secara eksplisit.
+        // Classification data changed by HR staff is considered verified,
+        // unless the caller explicitly states another verification status.
         sets.push("data_verification_status = 'VERIFIED'".to_string());
     }
 
@@ -1592,8 +1592,8 @@ pub async fn update(
     Ok(Json(ApiResponse::new(after)))
 }
 
-/// Transisi status kepegawaian: pegawai tidak dihapus fisik, cukup dinonaktifkan,
-/// dipensiunkan, atau diberhentikan. `PENDING_SK` tetap menunggu keputusan SK.
+/// Employment status transitions: employees are not physically deleted, just deactivated,
+/// retired, or terminated. `PENDING_SK` still waits for the SK decision.
 pub fn employee_transition_allowed(current: &str, target: &str) -> bool {
     let current = current.trim().to_uppercase();
     let target = target.trim().to_uppercase();
@@ -1773,8 +1773,8 @@ pub async fn create_sk(
         let approval_id =
             mod_approvals::issue_request(&state, &auth, "employees", employee.id, "SK_REVIEW")
                 .await?;
-        // Samakan bentuk balasan dengan jalur generik `202`: klien memakai
-        // `request.approver_roles` untuk menyebut tujuan persetujuan.
+        // Match the reply shape of the generic `202` path: the client uses
+        // `request.approver_roles` to name the approval target.
         let approver_roles = mod_approvals::approver_roles(&state, &auth, approval_id).await?;
         let body = ApiResponse::new(serde_json::json!({
             "pending": true,
@@ -1808,17 +1808,17 @@ pub async fn create_sk(
     .into_response())
 }
 
-/// BR-HR-02: keputusan SK_REVIEW yang final menerbitkan SK lalu
-/// mengaktifkan pegawai. Idempoten: hanya pegawai `PENDING_SK` yang diproses.
+/// BR-HR-02: a final SK_REVIEW decision issues the SK and then
+/// activates the employee. Idempotent: only `PENDING_SK` employees are processed.
 pub async fn apply_sk_decision(
     state: &AppState,
     auth: &AuthContext,
     entity_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    // K-66: `entity_id` dapat berupa id SK (registri SK baru) atau id pegawai
-    // (jalur lama `PENDING_SK`). Keduanya tidak pernah bertabrakan karena SK
-    // selalu merujuk pegawai yang sudah ada.
+    // K-66: `entity_id` can be an SK id (new SK registry) or an employee id
+    // (legacy `PENDING_SK` path). They never collide because an SK
+    // always refers to an existing employee.
     if hr_admin::apply_sk_decision(state, auth, entity_id, decision).await? {
         return Ok(true);
     }

@@ -5,8 +5,8 @@ import SetupSteps from "../../../lib/app/SetupSteps.svelte";
 import Icon from "../../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
 
-// Langkah terakhir wizard penyiapan (Fase 5): mengarahkan pengguna ke
-// beranda area kerjanya. Modul dan domain tetap dapat diubah kapan saja.
+// The last step of the setup wizard (Phase 5): sends the user to their
+// work area's home. Modules and domains can still be changed at any time.
 const target = $derived(homeFor(session.activeContext));
 const workspaceName = $derived(
 	session.activeContext?.workspace_name ?? "ruang kerja Anda",

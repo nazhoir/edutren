@@ -1,29 +1,29 @@
-//! Modul "faset": fitur yang sejak awal ada di dalam modul induk lalu dijadikan
-//! modul sendiri (mis. Tahfidz di dalam Boarding).
+//! "Facet" modules: features that were originally inside a parent module and then became
+//! modules of their own (e.g. Tahfidz inside Boarding).
 //!
-//! Faset punya kode modul, manifest, dan menu sendiri, tetapi tabelnya tetap di
-//! skema induk dan rutenya tetap dilayani crate induk. Supaya modul ini benar-benar
-//! bisa dipasang/dicopot terpisah, gateway memeriksa dua hal:
+//! A facet has its own module code, manifest, and menu, but its tables stay in the
+//! parent schema and its routes are still served by the parent crate. So that these modules can really
+//! be installed/uninstalled separately, the gateway checks two things:
 //!
-//! - rute: permintaan ke `/{prefix induk}/.../{segmen}` butuh faset aktif
-//!   (`module_guard`, lihat [`facet_for_path`]);
-//! - jalur generik `/rows/{induk}/{tabel}`: tabel milik faset butuh faset aktif
+//! - routes: a request to `/{parent prefix}/.../{segment}` needs the facet to be active
+//!   (`module_guard`, see [`facet_for_path`]);
+//! - the generic path `/rows/{parent}/{table}`: tables owned by the facet need the facet to be active
 //!   ([`facet_for_table`]).
 //!
-//! Saat modul induk dipasang, fasetnya ikut terpasang (registri modul), dan
-//! migrasi `20261210000099_module_facets.sql` mengaktifkan faset di ruang kerja
-//! yang induknya sudah aktif, sehingga perilaku lama tidak berubah.
+//! When the parent module is installed, its facets are installed along with it (module registry), and
+//! migration `20261210000099_module_facets.sql` enables facets in workspaces
+//! whose parent is already active, so old behavior does not change.
 
 use crate::modules::ModuleCode;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Facet {
     pub code: ModuleCode,
-    /// Modul induk yang crate-nya melayani rute faset.
+    /// The parent module whose crate serves the facet's routes.
     pub host: ModuleCode,
-    /// Pasangan (prefix rute induk di bawah `/api/v1`, segmen jalur).
+    /// Pairs of (parent route prefix under `/api/v1`, path segment).
     pub routes: &'static [(&'static str, &'static str)],
-    /// Tabel induk yang datanya milik faset.
+    /// Parent tables whose data belongs to the facet.
     pub tables: &'static [&'static str],
 }
 
@@ -130,8 +130,8 @@ pub const FACETS: &[Facet] = &[
         routes: &[("lppm", "bkd")],
         tables: &["lppm_bkd_summaries"],
     },
-    // Kartu, PIN, dan batas belanja harian sudah ada di dompet (`mod_wallets`);
-    // facet ini hanya memisahkan izinnya, tanpa tabel sendiri.
+    // Cards, PINs, and daily spending limits already exist in the wallet (`mod_wallets`);
+    // this facet only separates their permission, without tables of its own.
     Facet {
         code: ModuleCode::CashlessCard,
         host: ModuleCode::Wallet,
@@ -140,23 +140,23 @@ pub const FACETS: &[Facet] = &[
     },
 ];
 
-/// Faset dari sebuah kode modul.
+/// The facet for a module code.
 pub fn facet(code: ModuleCode) -> Option<&'static Facet> {
     FACETS.iter().find(|facet| facet.code == code)
 }
 
-/// Faset milik modul induk.
+/// Facets of a parent module.
 pub fn facets_of(host: ModuleCode) -> impl Iterator<Item = &'static Facet> {
     FACETS.iter().filter(move |facet| facet.host == host)
 }
 
-/// Faset yang wajib aktif untuk jalur ini, bila ada.
+/// The facet that must be active for this path, if any.
 ///
-/// `path` boleh jalur lengkap (`/api/v1/boarding/tahfidz`), jalur portal
-/// (`/api/v1/portal/boarding/visits`), atau jalur tanpa `/api/v1`. Segmen
-/// dicocokkan sesudah prefix induk dan di posisi mana pun, karena sebagian rute
-/// faset berada di bawah id (`/invoicing/{id}/gateway-charge`). Id berbentuk
-/// UUID, jadi tidak bisa bertabrakan dengan nama segmen.
+/// `path` may be a full path (`/api/v1/boarding/tahfidz`), a portal path
+/// (`/api/v1/portal/boarding/visits`), or a path without `/api/v1`. Segments
+/// are matched after the parent prefix and at any position, because some facet
+/// routes sit under an id (`/invoicing/{id}/gateway-charge`). Ids are
+/// UUIDs, so they cannot collide with segment names.
 pub fn facet_for_path(host: ModuleCode, path: &str) -> Option<ModuleCode> {
     let rest = path.trim_start_matches('/');
     let rest = rest.strip_prefix("api/v1/").unwrap_or(rest);
@@ -174,7 +174,7 @@ pub fn facet_for_path(host: ModuleCode, path: &str) -> Option<ModuleCode> {
         .map(|facet| facet.code)
 }
 
-/// Faset pemilik tabel induk, bila ada.
+/// The facet that owns a parent table, if any.
 pub fn facet_for_table(host: &str, table: &str) -> Option<ModuleCode> {
     FACETS
         .iter()
@@ -272,7 +272,7 @@ mod tests {
             ),
             None
         );
-        // `/academic/grades` (nilai sekolah) bukan KHS perguruan tinggi.
+        // `/academic/grades` (school grades) is not a higher education KHS.
         assert_eq!(facet_for_path(Academic, "/api/v1/academic/grades"), None);
         assert_eq!(
             facet_for_path(Academic, "/api/v1/higher_ed/grades"),

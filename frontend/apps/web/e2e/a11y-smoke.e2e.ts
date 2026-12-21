@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-// Uji ujung-ke-ujung awal (F5.02): halaman publik dan alur masuk, dengan pemindaian axe.
-// Hanya pembacaan; tidak mengubah data di basis data.
+// Initial end-to-end tests (F5.02): public pages and the login flow, with axe scans.
+// Reads only; does not change data in the database.
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -35,7 +35,7 @@ test("masuk dengan akun uji lalu keluar dari halaman login", async ({ page }) =>
   await page.getByLabel("Kata sandi", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
 
-  // Akun multi-konteks (K-58) melihat pemilih ruang kerja; pilih yang pertama.
+  // Multi-context accounts (K-58) see the workspace picker; pick the first one.
   const picker = page.getByRole("heading", { name: "Pilih ruang kerja", exact: true });
   const pickerOrLeft = await Promise.race([
     picker.waitFor({ state: "visible", timeout: 20_000 }).then(() => "picker" as const),

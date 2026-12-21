@@ -1,10 +1,10 @@
-//! Port `people.*` (K-23): modul lain membaca identitas minimal dan
-//! memeriksa peran orang lewat fungsi di sini, bukan dengan membaca tabel modul
-//! lain. `lookup` sengaja tidak mengembalikan NIK, KK, telepon, atau alamat
+//! `people.*` ports (K-23): other modules read minimal identity and
+//! check a person's roles through the functions here, not by reading other modules'
+//! tables. `lookup` intentionally does not return NIK, KK, phone, or address
 //! (BR-CARD-02).
 //!
-//! Fungsi menerima executor sqlx agar berjalan di dalam transaksi tenant yang
-//! sudah memasang konteks RLS (`begin_tenant_tx`).
+//! Functions take an sqlx executor so they run inside a tenant transaction that
+//! has already set up the RLS context (`begin_tenant_tx`).
 
 use edutren_shared::AppError;
 use sqlx::PgExecutor;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::registry::ScopeType;
 
-/// Identitas minimal orang untuk tampilan lintas modul.
+/// Minimal person identity for display across modules.
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
 pub struct PersonSummary {
     pub person_id: Uuid,
@@ -40,8 +40,8 @@ impl PersonRole {
     }
 }
 
-/// Pegawai ada pada ruang kerja itu. Pengganti pembacaan `mod_employees` oleh
-/// modul lain; kolom identitas tetap lewat `lookup`.
+/// The employee exists in that workspace. Replaces other modules reading
+/// `mod_employees`; identity columns still go through `lookup`.
 pub async fn employee_in_scope<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -64,7 +64,7 @@ where
     .await?)
 }
 
-/// Siswa ada pada ruang kerja itu (pengganti `scoped_exists("mod_students", …)`).
+/// The student exists in that workspace (replaces `scoped_exists("mod_students", …)`).
 pub async fn student_in_scope<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -87,7 +87,7 @@ where
     .await?)
 }
 
-/// `person_id` pegawai (tautan kernel) pada ruang kerja itu.
+/// The employee's `person_id` (kernel link) in that workspace.
 pub async fn employee_person<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -108,7 +108,7 @@ where
     .await?)
 }
 
-/// Nama siswa pada ruang kerja itu, untuk label rujukan (bukan daftar penuh).
+/// Student name in that workspace, for reference labels (not a full list).
 pub async fn student_name<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -129,9 +129,9 @@ where
     .await?)
 }
 
-/// `person_id` pemilik baris siswa pada ruang kerja aktif. Modul lain memakai
-/// port ini (bukan membaca `mod_students`) karena kernel oranglah yang menjadi
-/// pemilik identitas (K-23). `None` = siswa tidak ada pada ruang kerja itu.
+/// `person_id` of the student row's owner in the active workspace. Other modules use
+/// this port (not reading `mod_students`) because the person kernel is the
+/// owner of identity (K-23). `None` = the student does not exist in that workspace.
 pub async fn student_person<'e, E>(
     executor: E,
     scope_type: ScopeType,
@@ -153,8 +153,8 @@ where
     .flatten())
 }
 
-/// Siswa milik salah satu lembaga di bawah yayasan (untuk tagihan induk
-/// lintas unit). Mengembalikan `(person_id, institution_id)` bila cocok.
+/// The student belongs to one of the institutions under the foundation (for parent billing
+/// across units). Returns `(person_id, institution_id)` when it matches.
 pub async fn student_person_in_foundation<'e, E>(
     executor: E,
     foundation_id: Uuid,
@@ -194,8 +194,8 @@ where
     .await?)
 }
 
-/// `people.assert_role`: penulisan yang mengatasnamakan orang wajib memeriksa
-/// peran aktifnya pada ruang kerja yang sama.
+/// `people.assert_role`: writes made on behalf of a person must check
+/// their active role in the same workspace.
 pub async fn assert_role<'e, E>(
     executor: E,
     person_id: Uuid,
@@ -235,8 +235,8 @@ where
     ))
 }
 
-/// Port baca: siswa tercatat pada rombel induknya (`mod_students.study_group_id`,
-/// data lama sebelum tabel keanggotaan dipakai).
+/// Read port: students recorded in their home class (`mod_students.study_group_id`,
+/// legacy data from before the membership table was used).
 pub async fn student_homeroom_is<'e, E>(
     executor: E,
     scope_type: &str,
@@ -260,8 +260,8 @@ where
     Ok(found.is_some())
 }
 
-/// Port baca: label siswa (`full_name`, `nis`) untuk daftar id pada ruang
-/// kerja itu, agar modul lain tidak perlu join ke `mod_students` untuk nama.
+/// Read port: student labels (`full_name`, `nis`) for a list of ids in that
+/// workspace, so other modules do not need to join `mod_students` for names.
 pub async fn student_labels<'e, E>(
     executor: E,
     scope_type: ScopeType,

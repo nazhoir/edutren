@@ -1,9 +1,9 @@
-//! Uji otorisasi berbasis matriks.
+//! Matrix-based authorization tests.
 //!
-//! Token nyata ditandatangani dengan secret uji, didekode oleh ekstraktor
-//! `AuthContext` yang asli, lalu melewati `require_permission`. Harapan per peran
-//! ada di satu tabel `CASES`; setiap peran wajib punya minimal satu izin yang
-//! diizinkan dan satu yang ditolak.
+//! Real tokens are signed with a test secret, decoded by the real
+//! `AuthContext` extractor, then passed through `require_permission`. Expectations per role
+//! are in one `CASES` table; every role must have at least one allowed permission
+//! and one rejected permission.
 
 use axum::{
     Router,

@@ -39,9 +39,9 @@ const score = $derived(
 );
 
 /**
- * Server tak terjangkau bukan alasan menampilkan formulir: isian apa pun akan
- * ditolak juga. Tampilkan jalan keluar (coba lagi) dan sembunyikan formulir
- * sampai status instalasi terbaca.
+ * An unreachable server is no reason to show the form: any input would be
+ * rejected too. Show a way out (try again) and hide the form
+ * until the installation status can be read.
  */
 async function checkStatus() {
 	checking = true;
@@ -79,7 +79,7 @@ async function handleSubmit(event: SubmitEvent) {
 	}
 
 	submitting = true;
-	// Halaman ini yang menentukan langkah berikutnya, bukan guard klien.
+	// This page decides the next step, not the client guard.
 	session.authFlow = true;
 	try {
 		await session.client.setup(parsed.data);

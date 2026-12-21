@@ -1,13 +1,13 @@
-//! Pemeriksa token lisensi Edutren (tanpa basis data, tanpa jaringan).
+//! Edutren license token checker (no database, no network).
 //!
 //! ```text
-//! edutren-license verify <token>   # token di argumen (tercatat di riwayat shell)
-//! edutren-license verify -         # token dibaca dari stdin (disarankan)
+//! edutren-license verify <token>   # token as an argument (recorded in shell history)
+//! edutren-license verify -         # token read from stdin (recommended)
 //! ```
 //!
-//! Kunci publik dan penerbit diambil dari `EDUTREN_LICENSE_PUBLIC_KEY` dan
-//! `EDUTREN_LICENSE_ISSUER` (bawaan `edutren-console`). Kode keluar: 0 sah,
-//! 1 token ditolak, 2 konfigurasi tidak lengkap.
+//! The public key and issuer come from `EDUTREN_LICENSE_PUBLIC_KEY` and
+//! `EDUTREN_LICENSE_ISSUER` (default `edutren-console`). Exit codes: 0 valid,
+//! 1 token rejected, 2 incomplete configuration.
 
 use std::io::Read;
 

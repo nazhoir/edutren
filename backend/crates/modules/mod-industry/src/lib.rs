@@ -25,7 +25,7 @@ pub fn router() -> Router<AppState> {
         .route("/bkk-jobs", get(list_jobs).post(create_job))
 }
 
-/// Rute portal siswa: penempatan PKL milik sendiri (identitas dari token).
+/// Student portal route: own internship (PKL) placement (identity from the token).
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/placements", get(portal_placements))
 }
@@ -285,7 +285,7 @@ pub async fn create_placement(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     }
-    // Identitas orang lewat port kernel, bukan membaca `mod_students`.
+    // Person identity through the kernel port, not by reading `mod_students`.
     let person_id =
         edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
             .await?

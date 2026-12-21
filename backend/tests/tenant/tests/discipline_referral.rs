@@ -1,8 +1,8 @@
-//! Poin Pelanggaran (`discipline`) terhubung ke BK (`counseling`) lewat outbox:
-//! rujukan hanya bila BK aktif, satu catatan dirujuk sekali, dan worker yang
-//! menerima event dua kali tetap membuat satu sesi BK.
+//! Violation Points (`discipline`) are linked to BK (`counseling`) through the outbox:
+//! referral only when BK is active, one record is referred once, and a worker that
+//! receives the event twice still creates one BK session.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -60,8 +60,8 @@ fn err_text<T>(result: &Result<T, AppError>) -> String {
     }
 }
 
-/// `AppState` baru: cache registri modul kosong, jadi perubahan modul aktif
-/// langsung terbaca.
+/// A new `AppState`: the module registry cache is empty, so changes to active modules
+/// are read immediately.
 fn fresh_state(pool: &PgPool) -> AppState {
     AppState::new(
         pool.clone(),
@@ -95,7 +95,7 @@ async fn enable(pool: &PgPool, scope: Uuid, module: &str) {
     .expect("modul aktif");
 }
 
-/// Lembaga uji dengan satu siswa dan satu pengguna admin.
+/// Test institution with one student and one admin user.
 async fn world(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
     tenant::scope(bypass(), async {
         let scope = Uuid::now_v7();
@@ -172,7 +172,7 @@ async fn poin_dirujuk_ke_bk_sekali_dan_menjadi_satu_sesi() {
     assert_eq!(created.status, "OPEN");
     assert!(created.referred_at.is_none());
 
-    // BK belum aktif: rujukan ditolak dan catatan tidak berubah.
+    // BK not active yet: the referral is rejected and the record does not change.
     let refused = tenant::scope(
         t,
         mod_discipline::refer_point(State(state.clone()), admin.clone(), Path(created.id)),
@@ -209,7 +209,7 @@ async fn poin_dirujuk_ke_bk_sekali_dan_menjadi_satu_sesi() {
         err_text(&again)
     );
 
-    // Lembaga lain tidak bisa merujuk catatan ini.
+    // Another institution cannot refer this record.
     let other = auth(Uuid::now_v7(), user);
     let foreign = tenant::scope(
         tenant_for(other.institution_id.unwrap()),
@@ -218,7 +218,7 @@ async fn poin_dirujuk_ke_bk_sekali_dan_menjadi_satu_sesi() {
     .await;
     assert!(foreign.is_err(), "catatan lembaga lain tidak boleh dirujuk");
 
-    // Event menunggu di outbox untuk BK; worker menerimanya dua kali.
+    // The event waits in the outbox for BK; the worker receives it twice.
     let payload: serde_json::Value = tenant::scope(bypass(), async {
         sqlx::query_scalar(
             "SELECT payload FROM core_integration_outbox
@@ -263,8 +263,8 @@ async fn poin_dirujuk_ke_bk_sekali_dan_menjadi_satu_sesi() {
     assert_eq!(sessions[0].1, Some(created.id));
     assert!(sessions[0].2.as_deref().unwrap_or("").contains("Terlambat"));
 
-    // BK dinonaktifkan setelah rujukan diantrekan: worker menolak agar outbox
-    // mencoba ulang, bukan menandai event selesai tanpa sesi.
+    // BK is disabled after the referral is queued: the worker rejects it so the outbox
+    // retries, instead of marking the event done without a session.
     tenant::scope(bypass(), async {
         sqlx::query(
             "UPDATE core_workspace_modules SET is_enabled = FALSE

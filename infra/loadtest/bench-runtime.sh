@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-#: benchmark runtime Edutren.
-# Mengukur RSS, koneksi DB, waktu mulai, dan latensi untuk satu varian runtime.
-# Jalankan di host Linux target (Ubuntu 24.04 / Debian 13) sebagai root:
+#: Edutren runtime benchmark.
+# Measures RSS, DB connections, start time, and latency for one runtime variant.
+# Run on the target Linux host (Ubuntu 24.04 / Debian 13) as root:
 #   infra/loadtest/bench-runtime.sh embedded
 #   infra/loadtest/bench-runtime.sh units
 #   infra/loadtest/bench-runtime.sh unit-group UNIT=edutren-module@keuangan.service,edutren-module@akademik.service
 #   infra/loadtest/bench-runtime.sh container CONTAINER=edutren
-# Hasil: infra/loadtest/bench-<varian>.json (+ .k6.json bila k6 terpasang).
+# Output: infra/loadtest/bench-<variant>.json (+ .k6.json when k6 is installed).
 set -euo pipefail
 
 VARIANT=${1:-embedded}
@@ -17,9 +17,9 @@ CONTAINER=${CONTAINER:-edutren}
 READY_TIMEOUT_S=${READY_TIMEOUT_S:-120}
 OUT=${OUT:-infra/loadtest/bench-${VARIANT}.json}
 GATEWAY_UNIT=${GATEWAY_UNIT:-edutren.service}
-# Perintah systemd dan psql bisa ditukar: pengukuran tanpa root memakai
-# `SYSTEMCTL="systemctl --user"` dan `PSQL="podman exec -i edutren-db psql -U edutren"`
-# (host tanpa paket postgresql-client). Default: unit/psql sistem.
+# The systemd and psql commands can be swapped: rootless measurement uses
+# `SYSTEMCTL="systemctl --user"` and `PSQL="podman exec -i edutren-db psql -U edutren"`
+# (a host without the postgresql-client package). Default: system units/psql.
 SC=(${SYSTEMCTL:-systemctl})
 PSQL_ARGS=(${PSQL:-psql})
 
@@ -59,8 +59,8 @@ case "$VARIANT" in
     TARGETS=("unit:$GATEWAY_UNIT" "${module_units[@]/#/unit:}")
     ;;
   unit-group)
-    # UNIT boleh berisi beberapa unit gabungan dipisah koma; semuanya harus
-    # ikut dijumlahkan agar RSS tidak undercount.
+    # UNIT may hold several combined units separated by commas; all of them must
+    # be summed so RSS is not undercounted.
     IFS=',' read -r -a GROUP_UNITS <<< "$UNIT"
     TARGETS=("unit:$GATEWAY_UNIT")
     for group_unit in "${GROUP_UNITS[@]}"; do

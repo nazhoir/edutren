@@ -179,13 +179,13 @@ def self_test() -> int:
         # checksum ikut berubah karena isi berubah
         expect_failure(lambda: verify(tampered, public_hex(key)), "checksum")
 
-        # checksum diperbaiki, tanda tangan tetap milik isi lama -> ditolak
+        # checksum fixed, but the signature still belongs to the old content -> rejected
         tampered.with_name(tampered.name + ".sha256").write_text(
             sha256_hex(tampered.read_bytes()) + "\n"
         )
         expect_failure(lambda: verify(tampered, public_hex(key)), "tanda tangan")
 
-        # ditandatangani kunci lain -> ditolak kunci publisher
+        # signed with another key -> rejected by the publisher key
         expect_failure(lambda: verify(archive, public_hex(other)), "tanda tangan")
 
         index = build_index(dist, key)

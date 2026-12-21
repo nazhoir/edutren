@@ -1,6 +1,6 @@
-// Registri modul tidak boleh memuat kode ganda: `/apps` merender daftar dengan
-// kunci `m.code`, sehingga duplikat memicu `each_key_duplicate` (halaman 500)
-// ketika katalog server kosong dan seluruh registri ditampilkan.
+// The module registry must not hold duplicate codes: `/apps` renders the list with
+// the key `m.code`, so duplicates trigger `each_key_duplicate` (a 500 page)
+// when the server catalog is empty and the whole registry is shown.
 import { describe, expect, test } from "bun:test";
 
 import { MODULES } from "./registry";

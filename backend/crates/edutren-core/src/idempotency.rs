@@ -53,7 +53,7 @@ pub async fn idempotency_guard(
     idempotency_with(&state, &auth, req, |req| next.run(req)).await
 }
 
-/// Logika idempotensi yang sama untuk dispatcher rute dinamis.
+/// The same idempotency logic for the dynamic route dispatcher.
 pub async fn idempotency_with<F, Fut>(
     state: &AppState,
     auth: &AuthContext,

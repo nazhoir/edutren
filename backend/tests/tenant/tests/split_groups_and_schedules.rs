@@ -1,7 +1,7 @@
-//! Uji Kasus 1 (1 mapel 2 guru dengan pembagian siswa dalam 1 kelas) &
-//! Kasus 2 (jadwal bergantian / siklus fleksibel).
+//! Tests Case 1 (1 subject, 2 teachers with the students split within 1 class) &
+//! Case 2 (alternating schedules / flexible cycles).
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -234,7 +234,7 @@ async fn split_subject_groups_allow_parallel_schedules_and_block_overlap() {
         .0
         .data;
 
-        // Siswa yang sudah masuk Kelompok A tidak boleh dimasukkan ke Kelompok B.
+        // A student already in Group A may not be put into Group B.
         let overlap_member = mod_academic::set_teaching_group_members(
             State(state.clone()),
             caller.clone(),
@@ -249,7 +249,7 @@ async fn split_subject_groups_allow_parallel_schedules_and_block_overlap() {
             "seharusnya menolak irisan anggota: {overlap_member:?}"
         );
 
-        // Kedua kelompok boleh dijadwalkan pada kelas, hari, dan jam yang sama.
+        // Both groups may be scheduled in the same class, day, and hour.
         let sc1 = mod_academic::create_schedule(
             State(state.clone()),
             caller.clone(),
@@ -308,7 +308,7 @@ async fn split_subject_groups_allow_parallel_schedules_and_block_overlap() {
         .data;
         assert_eq!(sc2.group_label.as_deref(), Some("Kelompok B"));
 
-        // Jadwal satu kelas penuh pada jam yang sama tetap ditolak karena beririsan dengan semua siswa.
+        // A full-class schedule at the same hour is still rejected because it overlaps all students.
         let clash_full = mod_academic::create_schedule(
             State(state.clone()),
             caller.clone(),
@@ -384,7 +384,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
         .await
         .map_err(|e| format!("{e:?}"))?;
 
-        // Pekan 2 (genap siklus 2): Tarjamah di kelas, hari, dan jam yang sama -> diizinkan!
+        // Week 2 (even in cycle 2): Tarjamah in the same class, day, and hour -> allowed!
         let _ = mod_academic::create_schedule(
             State(state.clone()),
             caller.clone(),
@@ -411,7 +411,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
         .await
         .map_err(|e| format!("{e:?}"))?;
 
-        // Pekan 1 tabrakan dengan Translation -> ditolak!
+        // Week 1 clashes with Translation -> rejected!
         let clash = mod_academic::create_schedule(
             State(state.clone()),
             caller.clone(),
@@ -457,7 +457,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
         assert_eq!(week1.len(), 1);
         assert_eq!(week1[0].subject, "Translation");
 
-        // Jumat 2026-07-24 = pekan 2 -> hanya Tarjamah.
+        // Friday 2026-07-24 = week 2 -> only Tarjamah.
         let week2 = mod_academic::list_schedules(
             State(state.clone()),
             caller.clone(),
@@ -476,7 +476,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
         assert_eq!(week2.len(), 1);
         assert_eq!(week2[0].subject, "Tarjamah");
 
-        // Pola tanggal khusus (CUSTOM_DATES) yang tidak beririsan diizinkan pada slot terpisah.
+        // Non-overlapping custom date patterns (CUSTOM_DATES) are allowed in separate slots.
         let d1 = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
         let d2 = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
         let _ = mod_academic::create_schedule(

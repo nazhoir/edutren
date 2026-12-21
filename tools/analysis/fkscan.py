@@ -28,7 +28,7 @@ def owner(t):
         "ppdb_": "students", "stu_": "students",
         "hr_": "employees", "ltr_": "letters", "crs_": "courses",
         "pos_": "pos", "pst_": "boarding", "fed_": "federation",
-        # 63 modul (migrasi 000100-000114).
+        # 63 modules (migrations 000100-000114).
         "alm_": "alumni", "ins_": "installments", "zis_": "ziswaf",
         "kop_": "cooperative", "shp_": "parent_shop", "gst_": "guest_house", "ksk_": "kiosk",
         "trn_": "transport", "fo_": "front_office", "obe_": "obe", "oapi_": "open_api",

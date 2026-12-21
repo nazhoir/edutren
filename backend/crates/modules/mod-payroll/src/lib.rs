@@ -23,7 +23,7 @@ const BP_DENOMINATOR: i64 = 10_000;
 #[derive(Debug, Deserialize)]
 pub struct RunRequest {
     pub period: String,
-    /// Tanggal batas klaim biaya yang ikut digaji pada periode ini.
+    /// Cutoff date for expense claims included in this period's payroll.
     pub cutoff_date: Option<String>,
 }
 
@@ -143,7 +143,7 @@ pub struct TerBracketRate {
     pub rate_bp: i32,
 }
 
-/// Tarif berlaku-tanggal yang dipakai untuk menghitung satu slip (K-21).
+/// Date-effective rates used to compute one payslip (K-21).
 #[derive(Debug, Clone)]
 pub struct RateSet {
     pub config_id: Uuid,
@@ -226,13 +226,13 @@ pub fn router() -> Router<AppState> {
         .route("/runs/{id}/calculate", post(calculate_run))
 }
 
-/// Rute portal pegawai: slip gaji milik pemanggil sendiri.
+/// Employee portal route: the caller's own payslips.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/payslips", get(portal_payslips))
 }
 
-/// Bruto = pokok + honor mengajar + honor pengganti + penggantian klaim.
-/// Neto = bruto − BPJS pegawai − PPh 21; BPJS pemberi kerja tidak memotong neto.
+/// Gross = base + teaching fees + substitute fees + claim reimbursements.
+/// Net = gross − employee BPJS − PPh 21; employer BPJS does not reduce net.
 pub fn calculate_pay(
     base_minor: i64,
     teaching_hours: i32,
@@ -396,8 +396,8 @@ async fn lock_claims(
     period: &str,
     cutoff_date: Option<NaiveDate>,
 ) -> Result<(Vec<Uuid>, i64), AppError> {
-    // Klaim yang masuk slip ditandai agar tidak dibayar dua kali. Baris
-    // dikunci sebelum dijumlah supaya slip paralel tidak memakai klaim yang sama.
+    // Claims included in a payslip are marked so they are not paid twice. Rows
+    // are locked before summing so parallel payslips do not use the same claims.
     let claims = mod_expenses::claims_for_payroll(
         conn,
         scope_type,
@@ -691,7 +691,7 @@ pub async fn list_payslips(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// Semua slip gaji pada ruang kerja aktif (layar "Slip gaji" guru).
+/// All payslips in the active workspace (teachers' "Payslips" screen).
 pub async fn list_all_payslips(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -733,7 +733,7 @@ pub async fn list_all_payslips(
     )))
 }
 
-/// Slip gaji milik pegawai pada token.
+/// Payslips of the employee in the token.
 pub async fn portal_payslips(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -862,7 +862,7 @@ pub async fn create_payslip(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// A-06: ubah slip pada periode DRAFT; ditolak setelah periode POSTED.
+/// A-06: change a payslip in a DRAFT period; rejected after the period is POSTED.
 pub async fn update_payslip(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -949,8 +949,8 @@ pub async fn update_payslip(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// B-01: hitung slip semua pegawai aktif pada periode DRAFT dari jadwal, presensi,
-/// klaim sampai cutoff, serta tarif berlaku-tanggal.
+/// B-01: compute payslips for all active employees in a DRAFT period from schedules, attendance,
+/// claims up to the cutoff, and date-effective rates.
 pub async fn calculate_run(
     State(state): State<AppState>,
     auth: AuthContext,

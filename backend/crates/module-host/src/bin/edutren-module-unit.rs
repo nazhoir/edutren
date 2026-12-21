@@ -1,6 +1,6 @@
-//! Unit runtime gabungan: satu proses untuk beberapa modul dengan
-//! tingkat kepercayaan sama. Daftar layanan dibaca dari `EDUTREN_MODULE_SERVICES`
-//! (dipisah koma), mis. `mod-accounting,mod-invoicing,mod-expenses`.
+//! Combined runtime unit: one process for several modules with the
+//! same trust tier. The service list is read from `EDUTREN_MODULE_SERVICES`
+//! (comma-separated), e.g. `mod-accounting,mod-invoicing,mod-expenses`.
 
 fn main() {
     edutren_module_host::run_from_env();

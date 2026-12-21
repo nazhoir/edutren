@@ -6,7 +6,7 @@ import Icon from "../../../../lib/shared/ui/Icon.svelte";
 
 const { data } = $props();
 
-// Batas unggah sama dengan batas body bawaan gateway (2 MiB).
+// The upload limit matches the gateway's default body limit (2 MiB).
 const MAX_BYTES = 2 * 1024 * 1024;
 let check = $state<VerifyResult | null>(null);
 let checking = $state(false);

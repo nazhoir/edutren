@@ -1,4 +1,4 @@
-//! MFA TOTP + kode pemulihan + kebijakan per peran. Dilewati tanpa
+//! MFA TOTP + recovery codes + per-role policy. Skipped without
 //! `DATABASE_URL`.
 mod common;
 
@@ -53,7 +53,7 @@ struct Fixture {
     finance_email: String,
 }
 
-/// Pengguna uji: satu admin lembaga dan satu staf keuangan.
+/// Test users: one institution admin and one finance staff member.
 async fn fixture() -> Option<Fixture> {
     let pool = setup().await?;
     let institution = Uuid::now_v7();
@@ -125,7 +125,7 @@ async fn fixture() -> Option<Fixture> {
 }
 
 fn api(state: &AppState) -> Router {
-    // Seperti produksi: rute /api/v1 berjalan di bawah `tenant_scope` (konteks dari token).
+    // Like production: /api/v1 routes run under `tenant_scope` (context from the token).
     auth_router()
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -194,7 +194,7 @@ fn base32_decode(value: &str) -> Vec<u8> {
     out
 }
 
-/// Kode TOTP saat ini untuk rahasia base32 (SHA-1, 6 digit, langkah 30 dtk).
+/// The current TOTP code for a base32 secret (SHA-1, 6 digits, 30 s step).
 fn totp(secret_b32: &str) -> String {
     let key = ring::hmac::Key::new(
         ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
@@ -229,7 +229,7 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
     };
     let app = api(&fx.state);
 
-    // Admin masuk biasa lalu mewajibkan MFA untuk peran FINANCE.
+    // The admin signs in normally and then requires MFA for the FINANCE role.
     let (status, admin) = login(&app, &fx.admin_email).await;
     assert_eq!(status, StatusCode::OK, "login admin: {admin}");
     assert!(
@@ -276,14 +276,14 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "peran asing: {unknown}");
     assert_eq!(unknown["error"]["code"], "ROLE_CODE_UNKNOWN");
 
-    // Login staf keuangan: kata sandi benar, tetapi sesi ditahan sampai MFA.
+    // Finance staff login: the password is correct, but the session is held until MFA.
     let (status, held) = login(&app, &fx.finance_email).await;
     assert_eq!(status, StatusCode::OK, "login ditahan: {held}");
     assert_eq!(held["data"]["access_token"], "");
     assert_eq!(held["data"]["mfa_enrollment_required"], true);
     let challenge = challenge_of(&held);
 
-    // Tantangan itu dipakai mendaftarkan TOTP.
+    // That challenge is used to enroll TOTP.
     let (status, enrolled) = call(
         &app,
         None,
@@ -332,8 +332,8 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
     assert_eq!(status_body["data"]["required_by_policy"], true);
     assert_eq!(status_body["data"]["recovery_codes_left"], 8);
 
-    // Login berikutnya: tantangan tanpa kewajiban mendaftar; kode pemulihan
-    // berlaku sekali.
+    // Next login: a challenge without the enrollment requirement; recovery codes
+    // work once.
     let (status, held) = login(&app, &fx.finance_email).await;
     assert_eq!(status, StatusCode::OK, "login kedua: {held}");
     assert!(
@@ -378,7 +378,7 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "kode salah: {wrong}");
     assert_eq!(wrong["error"]["code"], "MFA_CODE_INVALID");
 
-    // Menonaktifkan MFA butuh kata sandi dan kode yang sah.
+    // Disabling MFA needs the password and a valid code.
     let (status, session) = call(
         &app,
         None,
@@ -413,7 +413,7 @@ async fn kebijakan_peran_memaksa_pendaftaran_dan_totp_menjadi_sesi() {
     .await;
     assert_eq!(status, StatusCode::OK, "nonaktifkan: {disabled}");
 
-    // Kebijakan tetap berlaku: login kembali ditahan dan diminta mendaftar.
+    // The policy still applies: login is held again and enrollment is requested.
     let (_status, held) = login(&app, &fx.finance_email).await;
     assert_eq!(held["data"]["mfa_enrollment_required"], true);
 
@@ -466,7 +466,7 @@ async fn pendaftaran_sukarela_lewat_sesi_aktif() {
         .expect("token baru")
         .to_string();
 
-    // Sesudah aktif, login selalu butuh MFA walau tidak ada kebijakan peran.
+    // Once enabled, login always needs MFA even without a role policy.
     let (status, held) = login(&app, &fx.finance_email).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
@@ -475,7 +475,7 @@ async fn pendaftaran_sukarela_lewat_sesi_aktif() {
     );
     let challenge = challenge_of(&held);
 
-    // Mendaftar ulang saat sudah aktif ditolak.
+    // Re-enrolling while already enabled is rejected.
     let (status, conflict) = call(
         &app,
         None,
@@ -565,7 +565,7 @@ async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
     .await
     .expect("ambang gagal");
 
-    // Tebakan salah sampai ambang: setiap percobaan ditolak sebagai kode salah.
+    // Wrong guesses up to the threshold: every attempt is rejected as a wrong code.
     let challenge = challenge_of(&login(&app, &fx.finance_email).await.1);
     for attempt in 1..=max {
         let (status, wrong) = call(
@@ -583,7 +583,7 @@ async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
         );
     }
 
-    // Setelah ambang, kode yang benar pun ditolak sampai masa kunci habis.
+    // After the threshold, even the correct code is rejected until the lock period ends.
     let (status, locked) = call(
         &app,
         None,
@@ -595,8 +595,8 @@ async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "terkunci: {locked}");
     assert_eq!(locked["error"]["code"], "LOGIN_LOCKED");
 
-    // Kunci dilepas (mensimulasikan masa kunci habis): kode benar diterima
-    // dan hitungan kegagalan dibersihkan.
+    // The lock is released (simulating the end of the lock period): the correct code is accepted
+    // and the failure count is cleared.
     let key = format!("mfa:{user_id}");
     tenant::scope(
         bypass(),

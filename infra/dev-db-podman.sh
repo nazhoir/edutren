@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PostgreSQL 17 rootless untuk uji di host Debian 13 tanpa paket sistem.
-# Meniru infra/docker-compose.selfhosted.yml: role edutren_app/edutren_migrator
-# dari infra/postgres/init-rls-roles.sh, port host 5434 (kebiasaan dev), data di
-# volume podman `edutren_pgdata`.
+# Rootless PostgreSQL 17 for tests on a Debian 13 host without system packages.
+# Mimics infra/docker-compose.selfhosted.yml: the edutren_app/edutren_migrator roles
+# from infra/postgres/init-rls-roles.sh, host port 5434 (dev habit), data in
+# the podman volume `edutren_pgdata`.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,9 +21,9 @@ if [ ! -f "$envf" ]; then
     printf 'kredensial DB ditulis ke %s (tidak dicetak)\n' "$envf"
 fi
 
-# `--supervise` menjalankan container di depan (tanpa `-d`) supaya systemd yang
-# mengawasi. Container detached yang tidak diawasi pernah berhenti sendiri
-# (`Exited (0)`) dan membuat API 500 tanpa ada yang menghidupkannya kembali.
+# `--supervise` runs the container in the foreground (without `-d`) so systemd
+# supervises it. An unsupervised detached container once stopped on its own
+# (`Exited (0)`) and made the API return 500 with nothing to restart it.
 run_args=(
     run --rm --name edutren-db
     --env-file "$envf"
@@ -64,16 +64,16 @@ printf 'ekstensi: '
 podman exec edutren-db psql -U edutren -d edutren_dev -tAq \
     -c "select string_agg(extname, ', ' order by extname) from pg_extension"
 
-# Khusus pengembangan/uji: `cross_tenant.rs` menghubung sebagai pemilik skema
-# lalu `SET ROLE edutren_app` untuk membuktikan isolasi tenant. Produksi tidak
-# butuh ini (gateway langsung memakai edutren_app), jadi grant tidak ditaruh di
+# Development/test only: `cross_tenant.rs` connects as the schema owner
+# and then runs `SET ROLE edutren_app` to prove tenant isolation. Production does not
+# need this (the gateway uses edutren_app directly), so the grant is not put in
 # infra/postgres/init-rls-roles.sh.
 podman exec edutren-db psql -U edutren -d edutren_dev -v ON_ERROR_STOP=1 -q \
     -c "GRANT edutren_app TO edutren_migrator"
 printf 'grant uji: edutren_migrator boleh SET ROLE edutren_app\n'
 
-# Unit systemd pengguna supaya PostgreSQL ikut hidup setelah reboot (tanpa root).
-# Container dibuat ulang setiap boot oleh skrip ini sendiri.
+# User systemd unit so PostgreSQL comes back after a reboot (without root).
+# The container is recreated on every boot by this script itself.
 if [ "${1:-}" = "--install-unit" ]; then
     unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
     mkdir -p "$unit_dir"

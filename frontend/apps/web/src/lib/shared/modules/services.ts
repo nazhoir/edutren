@@ -1,6 +1,6 @@
-// Modul baru dari daftar 63 modul (crate `mod-services` dan `mod-integrations`).
-// Tambah lewat endpoint modul (validasi saldo, stok, tanggal, dan transisi ada di
-// server); ubah/hapus data master lewat jalur generik admin.
+// New modules from the list of 63 modules (crates `mod-services` and `mod-integrations`).
+// Add through the module endpoints (balance, stock, date, and transition validation lives on the
+// server); edit/delete master data through the admin generic path.
 import type { Permission } from "../core/types";
 import type { ModuleUi } from "./types";
 
@@ -112,7 +112,7 @@ export const SERVICE_MODULES: ModuleUi[] = [
 				search: ["title"],
 				filters: ["status"],
 				...FINANCE,
-				// Rujukan tagihan diisi dari layar tagihan (rujukan lunak lintas modul).
+				// Bill references are filled from the bills screen (a soft cross-module reference).
 				fields: { invoice_ref: { hidden: true } },
 				form: [
 					{

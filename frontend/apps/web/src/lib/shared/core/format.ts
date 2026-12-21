@@ -1,4 +1,4 @@
-// Format tampilan: uang dari kolom *_minor (sen), tanggal Indonesia, angka.
+// Display formatting: money from *_minor columns (cents), Indonesian dates, numbers.
 import { DAY_NAMES, enumLabel } from "./labels";
 
 const MONTHS_SHORT = [
@@ -74,7 +74,7 @@ export function toDate(value: unknown): Date | null {
 }
 
 function wib(date: Date): Date {
-	// Tampilkan dalam WIB (UTC+7) terlepas dari zona peramban.
+	// Show in WIB (UTC+7) regardless of the browser's zone.
 	return new Date(date.getTime() + 7 * 3600_000);
 }
 
@@ -153,8 +153,8 @@ export function dateTimeShortId(value: unknown): string {
 }
 
 /**
- * Tampilan waktu ISO untuk tabel generik: tanggal panjang bila tengah malam,
- * selain itu tanggal + jam:menit. Pengganti `new Date(v).toLocaleString`.
+ * ISO time display for generic tables: a long date when at midnight,
+ * otherwise date + hour:minute. Replaces `new Date(v).toLocaleString`.
  */
 export function autoDateId(value: unknown): string {
 	const date = toDate(value);
@@ -206,7 +206,7 @@ export function addDays(date: Date, days: number): Date {
 	return new Date(date.getTime() + days * 86_400_000);
 }
 
-/** NIK dimasker untuk pengguna tanpa izin lihat penuh: 3201••••••••0004. */
+/** NIK masked for users without full view permission: 3201••••••••0004. */
 export function maskNik(value: unknown): string {
 	const text = String(value ?? "");
 	if (text.length < 8) return text || "—";

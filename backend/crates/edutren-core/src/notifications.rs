@@ -1,4 +1,4 @@
-//! ACT-08: notifikasi per peran/pengguna, pengumuman per lembaga, dan setelan operasional.
+//! ACT-08: notifications per role/user, announcements per institution, and operational settings.
 
 use axum::{
     Json, Router,
@@ -247,7 +247,7 @@ async fn delete_announcement(
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
-/// Ringkasan harian notifikasi untuk ruang kerja (pembaca kunci `notification_digest`).
+/// Daily notification digest for the workspace (reader of the `notification_digest` key).
 pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) -> bool {
     crate::settings::digest_enabled(state, scope_type, scope_id).await
 }
@@ -256,8 +256,8 @@ pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) 
 // Layanan notifikasi (kanal, preferensi, template, token push).
 // ---------------------------------------------------------------------------
 
-/// Kanal pengiriman. `IN_APP` selalu tersedia; `EMAIL`/`PUSH` hanya bila
-/// penerima punya alamat/token dan preferensinya aktif.
+/// Delivery channel. `IN_APP` is always available; `EMAIL`/`PUSH` only when
+/// the recipient has an address/token and their preference is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     InApp,
@@ -284,8 +284,8 @@ impl Channel {
     }
 }
 
-/// Satu notifikasi yang akan diterbitkan. Judul/isi berasal dari template
-/// `event_code`; `vars` mengisi placeholder `{{kunci}}`.
+/// One notification to be published. The title/body come from the
+/// `event_code` template; `vars` fills the `{{key}}` placeholders.
 pub struct NotifyEvent<'a> {
     pub scope_type: ScopeType,
     pub scope_id: Uuid,
@@ -299,8 +299,8 @@ pub struct NotifyEvent<'a> {
     pub vars: serde_json::Map<String, Value>,
 }
 
-/// Label Indonesia untuk kode tahap approval pada notifikasi, agar pengguna
-/// tidak membaca kode mentah seperti `SK_REVIEW` atau `edit`.
+/// Indonesian labels for approval stage codes in notifications, so users
+/// do not read raw codes such as `SK_REVIEW` or `edit`.
 pub fn stage_label(stage: &str) -> String {
     match stage.trim().to_uppercase().as_str() {
         "SK_REVIEW" => "SK pegawai".to_string(),
@@ -315,7 +315,7 @@ pub fn stage_label(stage: &str) -> String {
     }
 }
 
-/// Label modul untuk pesan notifikasi approval.
+/// Module labels for approval notification messages.
 pub fn module_label(module: &str) -> &'static str {
     match module.trim().to_lowercase().as_str() {
         "academic" => "Akademik",
@@ -336,8 +336,8 @@ pub fn module_label(module: &str) -> &'static str {
     }
 }
 
-/// Mengisi `{{kunci}}` dari `vars`; placeholder tanpa nilai dibiarkan agar
-/// template yang salah ketik terlihat saat ditinjau.
+/// Fills `{{key}}` from `vars`; placeholders without a value are left as is so
+/// mistyped templates are visible during review.
 pub fn render_template(template: &str, vars: &serde_json::Map<String, Value>) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
@@ -364,7 +364,7 @@ async fn enabled_channels(
     scope_id: Uuid,
 ) -> Result<Vec<Channel>, AppError> {
     let Some(user_id) = user_id else {
-        // Notifikasi peran tidak punya penerima tunggal; hanya in-app.
+        // Role notifications have no single recipient; in-app only.
         return Ok(vec![Channel::InApp]);
     };
     let rows: Vec<(String, bool)> = sqlx::query_as(
@@ -385,9 +385,9 @@ async fn enabled_channels(
         .collect())
 }
 
-/// Menerbitkan notifikasi: satu baris in-app (dengan `dedupe_key`), lalu antrean
-/// outbox untuk email/push sehingga kegagalan kirim dicoba ulang worker.
-/// `Ok(None)` berarti duplikat (dedupe) atau semua kanal dimatikan.
+/// Publishes a notification: one in-app row (with `dedupe_key`), then an outbox
+/// queue entry for email/push so delivery failures are retried by the worker.
+/// `Ok(None)` means a duplicate (dedupe) or all channels are turned off.
 pub async fn publish(
     state: &AppState,
     conn: &mut PgConnection,
@@ -400,8 +400,8 @@ pub async fn publish(
     .fetch_optional(&mut *conn)
     .await?;
     let Some((title_template, body_template)) = template else {
-        // Notifikasi tidak boleh menggagalkan alur bisnis (mis. approval); template
-        // hilang dicatat agar terlihat dan diperbaiki.
+        // A notification must not fail a business flow (e.g. approval); a missing
+        // template is logged so it is visible and gets fixed.
         tracing::warn!(
             event_code = event.event_code,
             "notifications: template tidak ditemukan, notifikasi dilewati"
@@ -444,8 +444,8 @@ pub async fn publish(
     }
 
     if let Some(user_id) = event.user_id {
-        // `notification_digest` (K-51): bila ringkasan harian aktif untuk ruang kerja,
-        // notifikasi peristiwa tetap in-app tetapi email ditahan (dikirim dalam ringkasan).
+        // `notification_digest` (K-51): when the daily digest is on for the workspace,
+        // event notifications stay in-app but email is held (sent in the digest).
         let digest = if channels.contains(&Channel::Email) {
             digest_enabled(state, event.scope_type.as_str(), event.scope_id).await
         } else {

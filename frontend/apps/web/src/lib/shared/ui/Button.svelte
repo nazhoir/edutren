@@ -10,7 +10,7 @@ interface Props {
 	href?: string;
 	type?: "button" | "submit";
 	disabled?: boolean;
-	/** Alasan tombol nonaktif; tampil sebagai tooltip + teks pembaca layar. */
+	/** Why the button is disabled; shown as a tooltip + screen reader text. */
 	reason?: string | null;
 	loading?: boolean;
 	full?: boolean;

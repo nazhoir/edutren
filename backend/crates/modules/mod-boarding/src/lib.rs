@@ -31,8 +31,8 @@ pub fn router() -> Router<AppState> {
         .route("/health-visits", get(list_health).post(create_health))
 }
 
-/// Rute portal peserta didik & wali: absensi ibadah, setoran tahfidz, penempatan asrama,
-/// izin pulang, dan sambang — hanya untuk dirinya/anaknya.
+/// Student & guardian portal routes: worship attendance, tahfidz recitations, dormitory placement,
+/// home leave, and family visits — only for themselves/their children.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/prayer", get(portal_prayer))
@@ -42,7 +42,7 @@ pub fn portal_router() -> Router<AppState> {
         .route("/visits", get(portal_visits))
 }
 
-/// Setoran hafalan siswa/anak.
+/// Memorization recitations of the student/child.
 pub async fn portal_tahfidz(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -67,7 +67,7 @@ pub async fn portal_tahfidz(
     .await
 }
 
-/// Penempatan asrama siswa/anak yang masih berjalan.
+/// Ongoing dormitory placement of the student/child.
 pub async fn portal_placements(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -89,7 +89,7 @@ pub async fn portal_placements(
     .await
 }
 
-/// Izin pulang siswa/anak.
+/// Home leave of the student/child.
 pub async fn portal_permits(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -114,7 +114,7 @@ pub async fn portal_permits(
     .await
 }
 
-/// Jadwal kunjungan (sambang) untuk siswa/anak.
+/// Family visit schedule for the student/child.
 pub async fn portal_visits(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -516,7 +516,7 @@ pub struct PrayerRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Absensi ibadah (subuh–isya) pada ruang kerja aktif.
+/// Worship attendance (subuh–isya) in the active workspace.
 pub async fn list_prayer(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -545,7 +545,7 @@ pub async fn list_prayer(
     })))
 }
 
-/// Absensi ibadah milik sendiri (siswa) atau anak (wali) pada token.
+/// Own worship attendance (student) or a child's (guardian) per the token.
 pub async fn portal_prayer(
     State(state): State<AppState>,
     auth: AuthContext,

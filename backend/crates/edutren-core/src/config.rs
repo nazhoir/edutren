@@ -10,8 +10,8 @@ pub enum AppMode {
     Seed,
 }
 
-/// Modul dijalankan di dalam proses inti (`embedded`) atau sebagai sidecar
-/// terpisah yang binary-nya diunduh per modul (`sidecar`).
+/// Modules run inside the core process (`embedded`) or as a separate
+/// sidecar whose binary is downloaded per module (`sidecar`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModulesMode {
     Embedded,
@@ -46,81 +46,81 @@ pub struct AppConfig {
     pub env: String,
     pub mode: AppMode,
     pub database_url: String,
-    /// Koneksi pemilik skema untuk migrasi. Bila kosong, memakai `database_url`
-    /// (mode pengembangan satu role).
+    /// Schema owner connection for migrations. When empty, `database_url` is used
+    /// (single-role development mode).
     pub migration_database_url: Option<String>,
     pub database_max_connections: u32,
-    /// Cek `is_active`/`token_version` per request. Dimatikan hanya oleh
-    /// harness uji yang tidak memakai database.
+    /// Per-request `is_active`/`token_version` check. Only turned off by
+    /// test harnesses that do not use a database.
     pub revalidate_sessions: bool,
     pub jwt_access_secret: String,
     pub jwt_refresh_secret: String,
-    /// Ed25519 (hex DER) untuk pernyataan identitas gateway→modul. Gateway memakai
-    /// private key; modul hanya memegang public key sehingga tidak perlu `JWT_*`.
+    /// Ed25519 (hex DER) for gateway→module identity assertions. The gateway uses the
+    /// private key; modules only hold the public key so they do not need `JWT_*`.
     pub module_identity_private_key: Option<String>,
     pub module_identity_public_key: Option<String>,
     pub jwt_access_ttl_secs: i64,
     pub jwt_refresh_ttl_days: i64,
     pub cors_allowed_origins: Vec<String>,
-    /// Alamat proxy yang berhak mengisi `X-Forwarded-For`. Di luar daftar
-    /// ini, IP klien diambil dari alamat soket.
+    /// Proxy addresses allowed to set `X-Forwarded-For`. Outside this
+    /// list, the client IP is taken from the socket address.
     pub trusted_proxies: Vec<std::net::IpAddr>,
     pub modules_mode: ModulesMode,
     pub modules_dir: PathBuf,
-    /// F1.06: direktori berkas privat (KTP, KK, ijazah, nota). Wajib di luar aset web
-    /// publik dan hanya dapat dibaca proses gateway. `EDUTREN_PRIVATE_STORAGE_DIR`.
+    /// F1.06: private file directory (KTP, KK, diplomas, receipts). Must be outside the public
+    /// web assets and readable only by the gateway process. `EDUTREN_PRIVATE_STORAGE_DIR`.
     pub private_storage_dir: PathBuf,
-    /// Kunci privat PKCS#8 Ed25519 (hex) untuk menandatangani arsip lembaga (F2.03).
-    /// Rahasia: hanya dari env. Kosong = ekspor arsip ditolak.
+    /// Ed25519 PKCS#8 private key (hex) for signing institution archives (F2.03).
+    /// Secret: from env only. Empty = archive export is rejected.
     pub archive_signing_key: Option<String>,
-    /// Kunci publik Ed25519 (hex) untuk memverifikasi arsip lembaga (F2.03/F2.04).
+    /// Ed25519 public key (hex) for verifying institution archives (F2.03/F2.04).
     pub archive_public_key: Option<String>,
     pub module_port_base: u16,
-    /// Direktori soket Unix untuk sidecar (produksi). Kosong = TCP loopback.
+    /// Unix socket directory for sidecars (production). Empty = loopback TCP.
     pub module_socket_dir: Option<PathBuf>,
     pub module_artifact_base: Option<String>,
-    /// Kunci publik Ed25519 publisher modul (hex) untuk memverifikasi
-    /// `index.json` bertanda tangan. Kosong = jalur lama `.sha256`.
+    /// Module publisher Ed25519 public key (hex) for verifying the
+    /// signed `index.json`. Empty = legacy `.sha256` path.
     pub module_artifact_public_key: Option<String>,
-    /// Daftar kunci publik tepercaya `key_id:hex` dipisah koma (F3.08, rotasi kunci).
-    /// Diutamakan di atas `module_artifact_public_key`.
+    /// Comma-separated list of trusted public keys `key_id:hex` (F3.08, key rotation).
+    /// Takes precedence over `module_artifact_public_key`.
     pub module_artifact_keys: Option<String>,
-    /// `key_id` yang dicabut, dipisah koma (F3.08). Paket yang ditandatangani kunci ini ditolak.
+    /// Comma-separated revoked `key_id`s (F3.08). Packages signed with these keys are rejected.
     pub module_artifact_revoked_keys: Option<String>,
-    /// Rahasia induk kredensial DB per modul (F3.05). Bila kosong, proses modul memakai `DATABASE_URL` bersama.
+    /// Master secret for per-module DB credentials (F3.05). When empty, module processes use the shared `DATABASE_URL`.
     pub module_db_secret: Option<String>,
-    /// Penempatan modul di server lain: `layanan=base_url`, dipisah koma.
-    /// Nanti diisi dari registry node oleh modul bridge; hari ini lewat env.
+    /// Module placement on other servers: `service=base_url`, comma-separated.
+    /// Later filled from the node registry by the bridge module; today through env.
     pub module_nodes: std::collections::HashMap<String, String>,
-    /// Soket agen root. Kosong = operasi modul dilakukan proses gateway
-    /// sendiri (unduh binary + `ProcessRunner`), bukan lewat `edutren-agent`.
+    /// Root agent socket. Empty = module operations are done by the gateway process
+    /// itself (binary download + `ProcessRunner`), not through `edutren-agent`.
     pub agent_socket: Option<PathBuf>,
-    /// Versi paket di repositori offline agen
-    /// (`/var/lib/edutren/packages/<versi>`). Kosong = ambil segmen terakhir
+    /// Package version in the agent's offline repository
+    /// (`/var/lib/edutren/packages/<version>`). Empty = take the last segment of
     /// `EDUTREN_MODULE_ARTIFACT_BASE`.
     pub module_package_version: Option<String>,
-    /// SMTP kanal email. Bila `smtp_host` kosong, kanal email dilewati
-    /// (bukan galat) sehingga instalasi tanpa email tetap berjalan.
+    /// Email channel SMTP. When `smtp_host` is empty, the email channel is skipped
+    /// (not an error) so installations without email keep running.
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_username: Option<String>,
     pub smtp_password: Option<String>,
     pub smtp_from: String,
-    /// Kunci server FCM (HTTP legacy) untuk kanal push. Kosong = dilewati.
+    /// FCM server key (HTTP legacy) for the push channel. Empty = skipped.
     pub fcm_server_key: Option<String>,
-    /// Jeda polling scheduler dan masa berlaku kunci job.
+    /// Scheduler polling interval and job lock lifetime.
     pub scheduler_interval_secs: u64,
     pub scheduler_lease_secs: i32,
-    /// Kunci bersama reverse proxy untuk melaporkan status penerbitan
-    /// sertifikat (`POST /api/v1/internal/domain-tls`). Kosong = callback mati.
+    /// Shared reverse proxy key for reporting certificate issuance
+    /// status (`POST /api/v1/internal/domain-tls`). Empty = callback disabled.
     pub proxy_secret: Option<String>,
-    /// `iss` OIDC dan dasar URL discovery SSO. Kosong = `PUBLIC_APP_URL`.
+    /// OIDC `iss` and the SSO discovery base URL. Empty = `PUBLIC_APP_URL`.
     pub sso_issuer: String,
     /// Kunci penanda tangan Ed25519 (PKCS#8 hex). Kosong = SSO mati (500).
     pub sso_signing_key: Option<String>,
     /// `kid` JWKS. Kosong = 16 karakter pertama SHA-256 kunci publik.
     pub sso_key_id: Option<String>,
-    /// Klien OAuth Google Workspace (rahasia hanya di env).
+    /// Google Workspace OAuth client (secrets only in env).
     pub sso_google_client_id: Option<String>,
     pub sso_google_client_secret: Option<String>,
     /// Klien OAuth Microsoft Entra.
@@ -128,38 +128,38 @@ pub struct AppConfig {
     pub sso_microsoft_client_secret: Option<String>,
     /// Tenant Entra (`common`, `organizations`, atau ID tenant).
     pub sso_microsoft_tenant: String,
-    /// Alihkan seluruh endpoint penyedia ke server uji (CI tanpa internet).
+    /// Redirect all provider endpoints to a test server (CI without internet).
     pub sso_upstream_base_url: Option<String>,
-    /// Kunci publik Ed25519 console (base64url/hex 32 byte). Kosong =
-    /// verifikasi kriptografis lisensi dimatikan (mode lama, lihat `license.rs`).
+    /// Console Ed25519 public key (base64url/hex, 32 bytes). Empty =
+    /// cryptographic license verification disabled (legacy mode, see `license.rs`).
     pub license_public_key: Option<String>,
-    /// `iss` token lisensi yang diterima.
+    /// Accepted license token `iss`.
     pub license_issuer: String,
-    /// URL `POST /api/v1/licenses/verify` milik console. Kosong = tanpa
-    /// cek status daring (verifikasi luring tetap berjalan).
+    /// Console `POST /api/v1/licenses/verify` URL. Empty = no
+    /// online status check (offline verification still runs).
     pub license_verify_url: Option<String>,
-    /// URL `POST /api/v1/licenses/activate`. Kosong = diturunkan dari
-    /// `license_verify_url` dengan mengganti akhiran `/verify` menjadi
-    /// `/activate`; bila keduanya kosong, ikatan IP tidak ditegakkan.
+    /// `POST /api/v1/licenses/activate` URL. Empty = derived from
+    /// `license_verify_url` by replacing the `/verify` suffix with
+    /// `/activate`; when both are empty, the IP binding is not enforced.
     pub license_activate_url: Option<String>,
-    /// Identitas instalasi yang stabil untuk aktivasi lisensi (`installation_id` console).
-    /// Wajib saat aktivasi diaktifkan; tanpa ini aktivasi ditolak (fail closed).
+    /// Stable installation identity for license activation (console `installation_id`).
+    /// Required when activation is enabled; without it activation is rejected (fail closed).
     pub license_installation_id: Option<String>,
     /// `PUBLIC_APP_URL` untuk `domain` aktivasi (host saja).
     pub public_app_url: Option<String>,
-    /// IP server yang dikirim saat aktivasi. Kosong = deteksi alamat
-    /// keluar otomatis, atau IP yang terlihat oleh console.
+    /// Server IP sent on activation. Empty = detect the outbound address
+    /// automatically, or the IP the console sees.
     pub license_server_ip: Option<String>,
     /// Masa tenggang tanpa cek status sukses sebelum `UNVERIFIED`.
     pub license_grace_days: i64,
-    /// Dashboard Edutren tempat pendaftar membuat token (`EDUTREN_LICENSE_DASHBOARD_URL`,
-    /// mis. `https://dash.edutren.com`). Kosong = origin `EDUTREN_LICENSE_VERIFY_URL`.
+    /// Edutren dashboard where applicants create tokens (`EDUTREN_LICENSE_DASHBOARD_URL`,
+    /// e.g. `https://dash.edutren.com`). Empty = origin of `EDUTREN_LICENSE_VERIFY_URL`.
     pub license_dashboard_url: Option<String>,
 }
 
 impl AppConfig {
-    /// `APP_ENV=production` mematikan dokumentasi API dan mengaktifkan perilaku
-    /// produksi lain (mis. Swagger tidak dipasang).
+    /// `APP_ENV=production` turns off API documentation and enables other production
+    /// behavior (e.g. Swagger is not mounted).
     pub fn is_production(&self) -> bool {
         self.env.eq_ignore_ascii_case("production")
     }
@@ -229,7 +229,7 @@ impl AppConfig {
             .filter(|s| !s.is_empty())
             .collect();
 
-        // Hanya proxy ini yang boleh menentukan IP klien lewat X-Forwarded-For.
+        // Only these proxies may set the client IP through X-Forwarded-For.
         let trusted_proxies = env::var("TRUSTED_PROXIES")
             .unwrap_or_else(|_| "127.0.0.1,::1".to_string())
             .split(',')
@@ -404,9 +404,9 @@ impl AppConfig {
     }
 }
 
-/// Memeriksa konfigurasi yang wajib benar saat `APP_ENV=production` (F1.01).
-/// `get` mengembalikan nilai variabel (sudah di-trim, kosong dianggap tidak ada).
-/// Galat hanya menyebut nama variabel, tidak pernah nilainya.
+/// Checks configuration that must be correct when `APP_ENV=production` (F1.01).
+/// `get` returns the variable's value (already trimmed; empty counts as missing).
+/// Errors only name the variable, never its value.
 pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
     const DEV_PREFIX: &str = "dev_only_";
     let mut issues = Vec::new();

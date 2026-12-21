@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hasilkan artefak binary modul untuk server Linux.
-# Pakai: infra/scripts/build-module-artifacts.sh [versi]
-# Hasil: dist/modules/edutren-mod-<layanan>-<arsitektur>-linux + .sha256
+# Produce module binary artifacts for Linux servers.
+# Usage: infra/scripts/build-module-artifacts.sh [version]
+# Output: dist/modules/edutren-mod-<service>-<arch>-linux + .sha256
 set -euo pipefail
 
 version="${1:-dev}"
@@ -31,7 +31,7 @@ for bin in target/release/edutren-mod-*; do
     (cd "$out" && sha256sum "$(basename "$artifact")" > "$(basename "$artifact").sha256")
 done
 
-# Satu biner untuk unit runtime gabungan (beberapa layanan per proses).
+# One binary for the combined runtime unit (several services per process).
 if [ -x target/release/edutren-module-unit ]; then
     artifact="$out/edutren-module-unit-${arch}-linux"
     cp target/release/edutren-module-unit "$artifact"

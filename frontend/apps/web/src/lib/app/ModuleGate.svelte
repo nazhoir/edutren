@@ -1,18 +1,18 @@
 <script lang="ts">
-// Gerbang modul: isi hanya dirender bila (salah satu) modul aktif pada ruang
-// kerja ini. Rute API sudah menolak dengan `MODULE_NOT_ENABLED`; tanpa gerbang
-// ini halaman modul nonaktif tetap terbuka lewat URL langsung dan tampak bisa
-// dipakai. Dipakai `/modules/<kode>`, layar portal, dan halaman lintas modul.
+// Module gate: content is only rendered when (one of) the modules is active in this
+// workspace. API routes already reject with `MODULE_NOT_ENABLED`; without this gate
+// a disabled module's page would still open through a direct URL and look
+// usable. Used by `/modules/<code>`, portal screens, and cross-module pages.
 import type { Snippet } from "svelte";
 import { session } from "#lib";
 import { moduleByCode } from "../shared/modules/index";
 import { Button, EmptyState } from "../shared/ui/index";
 
 interface Props {
-	/** Kode modul; daftar berarti cukup salah satu aktif. */
+	/** Module code; a list means any one active is enough. */
 	code: string | readonly string[];
 	children: Snippet;
-	/** Portal siswa/wali/guru: tanpa tautan katalog (bukan wewenang mereka). */
+	/** Student/guardian/teacher portal: no catalog link (not their authority). */
 	portal?: boolean;
 }
 
@@ -21,7 +21,7 @@ const codes = $derived(typeof code === "string" ? [code] : [...code]);
 const enabled = $derived(
 	codes.length === 0 || codes.some((c) => session.enabledModules.includes(c)),
 );
-// Nama dari registri ("Perpustakaan"), bukan kode mentah (`library`).
+// The name from the registry ("Perpustakaan"), not the raw code (`library`).
 const names = $derived(
 	codes.map((c) => moduleByCode(c)?.label ?? c).join(" / "),
 );

@@ -1,8 +1,8 @@
-//! Tagihan induk yayasan + alokasi per lembaga.
+//! Foundation parent bills + allocation per institution.
 //!
-//! Tagihan induk dimiliki yayasan; tagihan anak tetap milik masing-masing
-//! lembaga (`scope_type = INSTITUTION`). Satu pembayaran induk yang idempoten
-//! dipecah ke tagihan anak dan buku kas tiap unit dalam satu transaksi.
+//! Parent bills are owned by the foundation; child bills stay owned by their
+//! institutions (`scope_type = INSTITUTION`). One idempotent parent payment
+//! is split into the child bills and each unit's cash book in one transaction.
 
 use axum::{
     Json,
@@ -256,8 +256,8 @@ pub async fn create_parent_invoice(
     })))
 }
 
-/// Pembayaran tunggal pada tagihan induk, idempoten di tingkat induk,
-/// memecah penerimaan ke tagihan anak dan buku tiap unit dalam satu transaksi.
+/// A single payment on a parent bill, idempotent at the parent level,
+/// splitting the receipt into child bills and each unit's books in one transaction.
 pub async fn pay_parent_invoice(
     State(state): State<AppState>,
     auth: AuthContext,

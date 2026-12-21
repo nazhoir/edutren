@@ -1,5 +1,5 @@
-//! ACT-10 & ACT-11: peran kustom, akses fitur per layar (`view/create/edit/delete`),
-//! dan kebijakan persetujuan CRUD berjenjang (`mod_approval_policies`).
+//! ACT-10 & ACT-11: custom roles, per-screen feature access (`view/create/edit/delete`),
+//! and multi-level CRUD approval policies (`mod_approval_policies`).
 
 use axum::{
     Json, Router,
@@ -238,8 +238,8 @@ async fn delete_custom_role(
         ));
     }
 
-    // Override akses fitur ikut dibuang agar kode peran yang dipakai ulang tidak
-    // mewarisi izin layar lama.
+    // Feature access overrides are dropped too so a reused role code does not
+    // inherit old screen permissions.
     sqlx::query(
         "DELETE FROM core_role_feature_grants
          WHERE scope_type = $1 AND scope_id = $2 AND role_code = $3",
@@ -257,10 +257,10 @@ async fn delete_custom_role(
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
-/// Override akses fitur untuk satu peran pada ruang kerja aktif.
+/// Feature access overrides for one role in the active workspace.
 ///
-/// Dipakai endpoint `/roles/{code}/features` (admin) dan `/auth/me` (UI menyembunyikan
-/// tombol yang pasti ditolak server).
+/// Used by the `/roles/{code}/features` endpoint (admin) and `/auth/me` (the UI hides
+/// buttons the server would certainly reject).
 pub async fn load_feature_grants(
     state: &AppState,
     auth: &AuthContext,
@@ -446,8 +446,8 @@ pub enum FeatureAction {
     Delete,
 }
 
-/// Evaluasi override akses fitur per peran (`core_role_feature_grants`).
-/// Mengembalikan `Some(bool)` bila ada aturan eksplisit, atau `None` bila jatuh ke bawaan izin.
+/// Evaluate per-role feature access overrides (`core_role_feature_grants`).
+/// Returns `Some(bool)` when there is an explicit rule, or `None` when it falls back to the default permission.
 pub async fn check_feature_override(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -476,8 +476,8 @@ pub async fn check_feature_override(
     }))
 }
 
-/// Periksa apakah aksi CRUD pada `feature_key` wajib ditahan menjadi permintaan
-/// persetujuan berjenjang (`mod_approval_policies`).
+/// Check whether a CRUD action on `feature_key` must be held as a multi-level
+/// approval request (`mod_approval_policies`).
 pub async fn matching_approval_policy(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -511,11 +511,11 @@ pub async fn matching_approval_policy(
     Ok(None)
 }
 
-/// Kategori approval untuk kebijakan CRUD: dipakai ulang bila sudah ada, dibuat bila belum.
+/// Approval category for CRUD policies: reused when it exists, created when it does not.
 ///
-/// Satu kategori per (modul, aksi) dengan satu langkah per peran approver. Mengembalikan
-/// `category_id` yang siap dipakai `mod_approval_requests`, sehingga jalur generik tidak
-/// bergantung pada `mod-approvals` (batas modul GUIDELINE §5.4).
+/// One category per (module, action) with one step per approver role. Returns a
+/// `category_id` ready for `mod_approval_requests`, so the generic path does not
+/// depend on `mod-approvals` (module boundary GUIDELINE §5.4).
 pub async fn ensure_approval_category(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -550,7 +550,7 @@ pub async fn ensure_approval_category(
     .bind(format!("Persetujuan perubahan data {module_code}"))
     .execute(&mut **tx)
     .await?;
-    // Bila baris lain menang balapan, pakai id yang sudah ada.
+    // If another row wins the race, use the existing id.
     let category_id: Uuid = sqlx::query_scalar(
         "SELECT id FROM m_approvals.mod_approval_categories
          WHERE scope_type = $1 AND scope_id = $2 AND code = $3",

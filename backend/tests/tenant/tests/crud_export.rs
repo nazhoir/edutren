@@ -1,5 +1,5 @@
-//! Ekspor CSV data master lewat HTTP: header unduhan, masker NIK, dan baris ter-scope.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! CSV export of master data over HTTP: download headers, NIK masking, and scoped rows.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use std::net::SocketAddr;
@@ -176,7 +176,7 @@ async fn ekspor_pegawai_memvaskan_nik() {
         !body.contains("3273011003900004"),
         "NIK penuh tidak boleh bocor: {body}"
     );
-    // Koma pada nama di-escape sesuai RFC 4180.
+    // A comma in the name is escaped per RFC 4180.
     assert!(body.contains("\"Ahmad Fauzi, S.Pd.\""), "{body}");
 }
 

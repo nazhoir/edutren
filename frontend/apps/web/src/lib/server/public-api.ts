@@ -50,9 +50,9 @@ export function getPost(fetcher: typeof fetch, slug: string, post: string) {
 }
 
 /**
- * Hostname yang dibuka pengunjung. `ORIGIN` adapter-node membuat `url.host`
- * selalu domain utama, jadi baca header dari proxy/tunnel lebih dulu. Hanya
- * dipakai memilih konten publik; otorisasi tetap dari token di API.
+ * The hostname the visitor opened. The adapter-node `ORIGIN` makes `url.host`
+ * always the main domain, so read the proxy/tunnel header first. Only
+ * used to pick public content; authorization still comes from the token in the API.
  */
 export function requestHost(request: Request, url: URL): string {
 	const raw =
@@ -62,7 +62,7 @@ export function requestHost(request: Request, url: URL): string {
 	return raw.trim().toLowerCase().replace(/:\d+$/, "");
 }
 
-/** Ruang kerja dan modul publik milik Host; kosong bila Host tidak terikat. */
+/** The workspace and public modules owned by the Host; empty when the Host is not bound. */
 export async function getHostSite(
 	fetcher: typeof fetch,
 	host: string,
@@ -80,9 +80,9 @@ export async function getHostSite(
 }
 
 /**
- * Apakah instalasi masih membutuhkan admin pertama (F-24). Tautan penyiapan
- * awal di beranda tamu hanya tampil bila benar-benar dibutuhkan; bila status
- * tidak terbaca, dianggap tidak perlu agar tautan tidak mengganggu.
+ * Whether the installation still needs a first admin (F-24). The initial setup link
+ * on the guest home page only shows when it is really needed; when the status
+ * cannot be read, it is treated as not needed so the link does not get in the way.
  */
 export async function getNeedsSetup(fetcher: typeof fetch): Promise<boolean> {
 	try {

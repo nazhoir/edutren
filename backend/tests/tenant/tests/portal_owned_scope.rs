@@ -1,8 +1,8 @@
-//! F5.03: uji lintas akun portal. Setiap pelaku portal hanya melihat siswa miliknya:
-//! wali melihat anak yang terhubung lewat `core_guardianships`, siswa melihat dirinya
-//! sendiri, dan akun tanpa hubungan tidak melihat apa pun. Uji memakai helper
-//! `portal_self::owned_student_ids` (jalur yang sama dengan endpoint portal) di database
-//! sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! F5.03: cross-account portal tests. Every portal actor only sees their own students:
+//! a guardian sees children linked through `core_guardianships`, a student sees
+//! themselves, and an account without links sees nothing. The tests use the
+//! `portal_self::owned_student_ids` helper (the same path as the portal endpoints) on a real
+//! database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -95,7 +95,7 @@ async fn portal_hanya_menampilkan_siswa_milik_pelaku() {
     let scope = Uuid::now_v7();
 
     tenant::scope(bypass(), async {
-        // Wali A dan anaknya, wali B dan anaknya, siswa mandiri, dan akun tanpa hubungan.
+        // Guardian A and their child, guardian B and their child, a standalone student, and an unlinked account.
         let wali_a = insert_person(&pool, "Wali A").await;
         let anak_a_person = insert_person(&pool, "Anak A").await;
         let anak_a = insert_student(&pool, scope, anak_a_person).await;
@@ -134,7 +134,7 @@ async fn portal_hanya_menampilkan_siswa_milik_pelaku() {
             "akun tanpa hubungan tidak melihat siswa"
         );
 
-        // Anak wali A tidak boleh terlihat oleh wali B walau sama-sama di scope yang sama.
+        // Guardian A's child must not be visible to guardian B even in the same scope.
         assert!(
             !milik_b.contains(&anak_a),
             "wali B tidak melihat anak wali A"

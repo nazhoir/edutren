@@ -1,6 +1,6 @@
-//! Daftar periksa kesiapan server (Fase 5 audit navigasi, F-23): kunci lisensi,
-//! kunci paket modul, `PUBLIC_APP_URL`, SMTP, dan domain terverifikasi. Hanya
-//! nama/ada-tidaknya nilai yang dilaporkan; nilai rahasia tidak pernah dikirim.
+//! Server readiness checklist (navigation audit Phase 5, F-23): license key,
+//! module package key, `PUBLIC_APP_URL`, SMTP, and verified domains. Only
+//! names/whether a value is set are reported; secret values are never sent.
 
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_shared::{ApiResponse, AppError};
@@ -18,9 +18,9 @@ pub struct ReadinessCheck {
     pub key: &'static str,
     pub label: &'static str,
     pub ok: bool,
-    /// Wajib untuk produksi; selain itu disarankan.
+    /// Required for production; otherwise recommended.
     pub required: bool,
-    /// Langkah perbaikan saat belum siap (nama key env, bukan nilainya).
+    /// Fix steps when not ready (env key names, not their values).
     pub hint: &'static str,
 }
 
@@ -31,7 +31,7 @@ pub struct ReadinessDto {
     pub checks: Vec<ReadinessCheck>,
 }
 
-/// Fakta konfigurasi yang dinilai; dipisah agar penilaian bisa diuji tanpa env.
+/// Configuration facts being assessed; kept separate so the assessment can be tested without env.
 #[derive(Debug, Default, Clone)]
 pub struct ReadinessInput {
     pub license_public_key: bool,
@@ -42,7 +42,7 @@ pub struct ReadinessInput {
     pub verified_domain: bool,
 }
 
-/// URL publik yang dapat dibuka dari luar server (bukan localhost/loopback).
+/// A public URL that can be opened from outside the server (not localhost/loopback).
 fn public_url_ok(url: Option<&str>) -> bool {
     let Some(url) = url.map(str::trim).filter(|url| !url.is_empty()) else {
         return false;

@@ -1,10 +1,10 @@
-//! Bootstrap aplikasi mobile.
+//! Mobile app bootstrap.
 //!
-//! Satu endpoint baca memberi aplikasi daftar fitur/layar yang berlaku untuk
-//! merek, peran, versi aplikasi, kanal, dan kapabilitas native perangkatnya;
-//! manifest layar ditandatangani (JWS Ed25519) bila kunci penanda tangan SSO
-//! dikonfigurasi. Kebijakan fitur dan kanal OTA diatur superadmin dan berlaku
-//! pada sinkron berikutnya tanpa rilis toko.
+//! One read endpoint gives the app the list of features/screens that apply to its
+//! brand, role, app version, channel, and the device's native capabilities;
+//! the screen manifest is signed (Ed25519 JWS) when the SSO signing key
+//! is configured. Feature and OTA channel policies are set by the superadmin and apply
+//! on the next sync without a store release.
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -35,15 +35,15 @@ use crate::{
     state::AppState,
 };
 
-/// Versi renderer SDUI yang dikenal server. Klien mengirim
-/// `renderer_version` dan menolak manifest dengan versi yang tidak dikenal.
+/// SDUI renderer versions known to the server. The client sends
+/// `renderer_version` and rejects manifests with an unknown version.
 pub const RENDERER_VERSION: u32 = 1;
 /// TTL cache manifest/ETag di klien (detik).
 pub const MANIFEST_TTL_SECONDS: u64 = 300;
 
-/// Manifest layar server-driven. Satu berkas JSON berisi seluruh
-/// layar yang dapat ditambah tanpa rilis toko; bootstrap memfilter berdasarkan
-/// fitur yang diizinkan lalu menandatanganinya sebagai JWS.
+/// Server-driven screen manifest. One JSON file holding all
+/// screens that can be added without a store release; bootstrap filters them by
+/// the allowed features and then signs them as a JWS.
 const SCREEN_MANIFEST: &str = include_str!("mobile_manifest.json");
 
 fn all_screens() -> &'static Vec<Value> {
@@ -148,7 +148,7 @@ pub fn router() -> Router<AppState> {
 }
 
 // ---------------------------------------------------------------------------
-// Keputusan fitur (fungsi murni, dipakai bootstrap dan uji)
+// Feature decisions (pure functions, used by bootstrap and tests)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -205,7 +205,7 @@ fn capability_present(required: &str, reported: &[String]) -> bool {
         .any(|capability| capability.eq_ignore_ascii_case(required))
 }
 
-/// Kebijakan paling spesifik menang: baris dengan lebih banyak kolom terisi.
+/// The most specific policy wins: the row with more filled columns.
 fn applicable<'a>(policies: &'a [PolicyRow], feature: &FeatureSpec) -> Option<&'a PolicyRow> {
     policies
         .iter()
@@ -285,7 +285,7 @@ pub fn decide_feature(
     decision
 }
 
-/// Kanal OTA yang berlaku untuk perangkat ini; `None` = tidak ada pembaruan.
+/// OTA channel that applies to this device; `None` = no update.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct OtaRow {
     pub brand_slug: String,
@@ -380,7 +380,7 @@ pub struct ManifestDto {
     pub payload: String,
     pub alg: String,
     pub kid: Option<String>,
-    /// JWS compact `header.payload.signature`; kosong bila kunci belum diatur.
+    /// Compact JWS `header.payload.signature`; empty when the key is not set yet.
     pub signature: Option<String>,
     pub renderer_version: u32,
     pub ttl_seconds: u64,
@@ -773,8 +773,8 @@ pub async fn bootstrap(
         },
         update,
     };
-    // ETag menutup seluruh isi kecuali server_time; 304 menghindari kirim ulang
-    // manifest/kebijakan yang tidak berubah.
+    // The ETag covers all content except server_time; 304 avoids resending an
+    // unchanged manifest/policy.
     let digest = Sha256::digest(
         serde_json::to_vec(&dto)
             .map_err(|_| AppError::Internal("gagal menyusun ETag bootstrap.".to_string()))?,
@@ -943,7 +943,7 @@ pub async fn put_policy(
         .transpose()?;
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // Satu kombinasi = satu baris; NULL setara '' pada indeks unik.
+    // One combination = one row; NULL equals '' in the unique index.
     sqlx::query(
         "DELETE FROM core_mobile_feature_policies
          WHERE scope_type = $1 AND scope_id = $2

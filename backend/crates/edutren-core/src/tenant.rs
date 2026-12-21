@@ -1,9 +1,9 @@
-//! Konteks tenant per request untuk RLS.
+//! Per-request tenant context for RLS.
 //!
-//! Middleware HTTP mengisi task-local ini dari klaim JWT; `create_pg_pool`
-//! menyalinnya ke GUC `app.current_*` pada setiap koneksi yang diambil dari
-//! pool, sehingga query yang memakai `&state.pool` tetap terfilter RLS tanpa
-//! harus membuka transaksi sendiri.
+//! The HTTP middleware fills this task-local from the JWT claims; `create_pg_pool`
+//! copies it into the `app.current_*` GUCs on every connection taken from the
+//! pool, so queries using `&state.pool` are still RLS-filtered without
+//! having to open their own transaction.
 
 use std::future::Future;
 
@@ -13,7 +13,7 @@ use uuid::Uuid;
 pub struct TenantContext {
     pub foundation_id: Option<Uuid>,
     pub institution_id: Option<Uuid>,
-    /// Hanya admin global instalasi; membuka seluruh baris lintas tenant.
+    /// Only the installation's global admin; opens all rows across tenants.
     pub bypass: bool,
 }
 
@@ -26,7 +26,7 @@ pub async fn scope<F: Future>(ctx: TenantContext, future: F) -> F::Output {
     CURRENT.scope(ctx, future).await
 }
 
-/// Konteks tenant pada task saat ini; `None` di luar request HTTP.
+/// Tenant context of the current task; `None` outside an HTTP request.
 pub fn current() -> Option<TenantContext> {
     CURRENT.try_with(|ctx| *ctx).ok()
 }

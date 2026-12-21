@@ -1,6 +1,6 @@
-//! Logika bridge Neo Feeder / EMIS Pendis: resolusi UUID lokal ke UUID PDDIKTI,
-//! pre-flight sebelum push, dan klasifikasi error respons feeder. Transport HTTP
-//! dan kredensial ada di deployment (lihat docs/07-deployment).
+//! Neo Feeder / EMIS Pendis bridge logic: resolving local UUIDs to PDDIKTI UUIDs,
+//! pre-flight before push, and classifying feeder response errors. The HTTP transport
+//! and credentials live in the deployment (see docs/07-deployment).
 
 use serde_json::Value;
 
@@ -29,7 +29,7 @@ pub fn resolve<'a>(mappings: &'a [Mapping<'a>], local_uuid: &str) -> Option<&'a 
         .map(|mapping| mapping.pddikti_uuid)
 }
 
-/// Baris wajib berupa objek dengan `local_uuid` yang sudah punya pemetaan.
+/// A row must be an object with a `local_uuid` that already has a mapping.
 pub fn preflight(mappings: &[Mapping<'_>], rows: &[Value]) -> Vec<RowError> {
     let mut errors = Vec::new();
     for (index, row) in rows.iter().enumerate() {
@@ -50,7 +50,7 @@ pub fn preflight(mappings: &[Mapping<'_>], rows: &[Value]) -> Vec<RowError> {
     errors
 }
 
-/// Feeder mengembalikan `ERROR|kode|pesan` per baris; baris lain diabaikan.
+/// The feeder returns `ERROR|code|message` per row; other rows are ignored.
 pub fn parse_errors(body: &str) -> Vec<FeederError> {
     body.lines()
         .filter_map(|line| {

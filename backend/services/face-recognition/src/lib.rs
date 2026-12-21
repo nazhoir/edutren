@@ -1,6 +1,6 @@
-//! Logika sidecar absensi wajah: penyimpanan embedding tanpa `pgvector`
-//! (f32 little-endian di kolom BYTEA), pencocokan cosine, dan voting foto grup
-//! per jam pelajaran. Inferensi ONNX dijalankan proses terpisah di deployment.
+//! Face attendance sidecar logic: embedding storage without `pgvector`
+//! (little-endian f32 in a BYTEA column), cosine matching, and group photo voting
+//! per lesson hour. ONNX inference runs in a separate process in the deployment.
 
 pub const EMBEDDING_DIM: usize = 512;
 
@@ -48,7 +48,7 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Option<f32> {
     Some((dot / (norm_a.sqrt() * norm_b.sqrt())) as f32)
 }
 
-/// Ambang default; di atas ambang = cocok, di bawah ambang simpan = manual review.
+/// Default thresholds; above the threshold = match, below the save threshold = manual review.
 pub const MATCH_THRESHOLD: f32 = 0.82;
 pub const REVIEW_THRESHOLD: f32 = 0.60;
 
@@ -75,7 +75,7 @@ pub fn best_match(probe: &[f32], gallery: &[(u32, Vec<f32>)]) -> MatchDecision {
     }
 }
 
-/// Foto grup: satu siswa dianggap hadir bila muncul pada minimal `min_frames` foto.
+/// Group photo: a student counts as present when they appear in at least `min_frames` photos.
 pub fn resolve_group_vote(votes: &[Option<u32>], min_frames: usize) -> Vec<u32> {
     let mut counts: Vec<(u32, usize)> = Vec::new();
     for student in votes.iter().flatten() {

@@ -1,7 +1,7 @@
-// Penomoran dokumen: subjek, token, dan replika render token di klien (K-51).
-// Replika harus tetap sama hasilnya dengan `render_pattern` backend untuk token
-// yang tidak membutuhkan konteks server (klasifikasi/prodi/program memakai nilai
-// bawaan yang sama).
+// Document numbering: subjects, tokens, and a client-side replica of the token render (K-51).
+// The replica must keep producing the same result as the backend `render_pattern` for tokens
+// that need no server context (classification/study program/program use the same
+// default values).
 export interface NumberFormat {
 	id: string;
 	subject: string;
@@ -122,7 +122,7 @@ export function renderNumberPattern(
 	);
 }
 
-/** Label format: "Surat keluar · UNDANGAN" untuk format per jenis. */
+/** Format label: "Surat keluar · UNDANGAN" for per-kind formats. */
 export function formatLabel(
 	item: Pick<NumberFormat, "subject" | "kind">,
 	labelOf: (code: string) => string,

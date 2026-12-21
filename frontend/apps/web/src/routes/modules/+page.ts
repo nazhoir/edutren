@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 
-// Tidak ada halaman indeks modul; katalog modul ada di `/apps`.
+// There is no module index page; the module catalog lives at `/apps`.
 export function load() {
 	redirect(308, "/apps");
 }

@@ -138,7 +138,7 @@ async function load() {
 	}
 }
 
-/** Langkah hanya boleh mundur; maju selalu lewat tombol yang memvalidasi. */
+/** Steps may only go back; going forward always goes through the validating button. */
 function goToStep(target: 1 | 2 | 3) {
 	errorMessage = null;
 	if (target >= step) return;

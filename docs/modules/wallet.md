@@ -313,7 +313,7 @@ bila nominal di atas ambang (approval).
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `guardian_person_id` | `Option<Uuid>` | tidak | Wali yang menyetujui; default: orang yang terikat pada akun pemanggil. |
+| `guardian_person_id` | `Option<Uuid>` | tidak | The approving guardian; default: the person bound to the caller's account. |
 | `period_limit_minor` | `i64` | ya | — |
 | `expires_at` | `Option<chrono::DateTime<chrono::Utc>>` | tidak | — |
 

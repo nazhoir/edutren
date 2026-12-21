@@ -1,8 +1,8 @@
-//! Penempatan modul di server lain, diatur admin global dari dashboard.
+//! Module placement on other servers, set by the global admin from the dashboard.
 //!
-//! Baris `core_module_placements` hanya berisi layanan yang tidak berjalan di
-//! mesin inti. Perubahan berlaku setelah restart layanan (sama seperti modul
-//! yang baru dipasang); inti membaca tabel ini sekali saat start.
+//! `core_module_placements` rows only hold services that do not run on the
+//! core machine. Changes apply after a service restart (same as newly
+//! installed modules); the core reads this table once at start.
 
 use std::collections::HashMap;
 
@@ -21,17 +21,17 @@ use crate::{
     state::AppState,
 };
 
-/// Satu baris `core_module_placements`: driver runtime satu layanan modul.
+/// One `core_module_placements` row: the runtime driver of one module service.
 #[derive(Debug, Clone)]
 pub struct Placement {
     pub runner: RunnerKind,
-    /// Hanya untuk `REMOTE`; `None` berarti proses/container di mesin ini.
+    /// Only for `REMOTE`; `None` means a process/container on this machine.
     pub base_url: Option<String>,
     pub unit: Option<String>,
     pub status: RunnerStatus,
 }
 
-/// Tanpa baris: `PROCESS` di mode sidecar, `EMBEDDED` di mode embedded.
+/// Without a row: `PROCESS` in sidecar mode, `EMBEDDED` in embedded mode.
 pub fn default_runner(config: &AppConfig) -> RunnerKind {
     match config.modules_mode {
         ModulesMode::Sidecar => RunnerKind::Process,
@@ -46,13 +46,13 @@ pub fn router() -> Router<AppState> {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PlacementDto {
     pub service: String,
-    /// Nama modul yang dilayani, bukan nama binary.
+    /// Names of the modules served, not the binary name.
     pub name: String,
-    /// `null` berarti layanan berjalan di mesin ini (proses/container).
+    /// `null` means the service runs on this machine (process/container).
     pub base_url: Option<String>,
     /// Driver runtime: `EMBEDDED`, `PROCESS`, `CONTAINER`, atau `REMOTE`.
     pub runner: String,
-    /// Unit systemd/container yang menjalankan layanan, bila sudah diketahui.
+    /// The systemd unit/container running the service, when already known.
     pub unit: Option<String>,
     /// Status terakhir driver (`RUNNING`, `FAILED`, …).
     pub status: String,
@@ -69,7 +69,7 @@ pub struct PlacementEntry {
     pub service: String,
     #[serde(default)]
     pub base_url: Option<String>,
-    /// Kosong: `REMOTE` bila `base_url` diisi, `PROCESS` bila tidak.
+    /// Empty: `REMOTE` when `base_url` is set, `PROCESS` otherwise.
     #[serde(default)]
     pub runner: Option<String>,
 }
@@ -94,8 +94,8 @@ pub async fn list_placements(
     let placements = load_placements(&state.pool).await;
     let runtime = state.runtime().await?;
     let catalog = state.modules.catalog().await.unwrap_or_default();
-    // Hanya layanan modul yang aktif di ruang kerja. Tanpa ruang kerja aktif
-    // (admin global baru), semua layanan ditampilkan agar bisa diatur.
+    // Only module services active in the workspace. Without an active workspace
+    // (a new global admin), all services are shown so they can be configured.
     let active = match auth.active_module_scope() {
         Ok((scope_type, scope_id)) => Some(state.modules.enabled_ids(scope_type, scope_id).await?),
         Err(_) => None,
@@ -172,8 +172,8 @@ pub async fn update_placements(
         let service = validate_service(&runtime, &entry.service)?;
         let base = normalize_base(entry.base_url.as_deref())?;
         let runner = resolve_runner(entry.runner.as_deref(), base.is_some())?;
-        // Runner harus cocok dengan tingkat kepercayaan modul layanan;
-        // modul tingkat 2 tidak boleh dijalankan sebagai proses lokal.
+        // The runner must match the trust tier of the service's modules;
+        // tier 2 modules must not run as local processes.
         for module_id in runtime.modules_for_service(service) {
             if let Some(manifest) = catalog.iter().find(|manifest| manifest.id == module_id) {
                 crate::module_trust::runner_allowed(manifest, runner.as_str()).map_err(
@@ -235,7 +235,7 @@ fn validate_service<'a>(runtime: &'a ModuleRuntime, service: &str) -> Result<&'a
         })
 }
 
-/// Runner yang diminta, divalidasi silang dengan `base_url`.
+/// The requested runner, cross-validated with `base_url`.
 fn resolve_runner(requested: Option<&str>, has_base: bool) -> Result<RunnerKind, AppError> {
     let runner = match requested.map(str::trim).filter(|value| !value.is_empty()) {
         Some(raw) => RunnerKind::parse(raw).ok_or_else(|| {
@@ -264,8 +264,8 @@ fn resolve_runner(requested: Option<&str>, has_base: bool) -> Result<RunnerKind,
     }
 }
 
-/// Kosong = kembali ke mesin inti. Basis URL wajib `http(s)://host[:port]`,
-/// tanpa path, karena proxy menambahkan `/api/v1/...` sendiri.
+/// Empty = back to the core machine. The base URL must be `http(s)://host[:port]`,
+/// without a path, because the proxy appends `/api/v1/...` itself.
 fn normalize_base(value: Option<&str>) -> Result<Option<String>, AppError> {
     let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
@@ -277,8 +277,8 @@ fn normalize_base(value: Option<&str>) -> Result<Option<String>, AppError> {
             "Alamat node harus diawali https:// (atau http:// hanya untuk loopback), tanpa path.",
         ));
     }
-    // shortcut: token JWT modul melintas jaringan, jadi HTTP polos hanya untuk
-    // loopback. Perketat/dukung mTLS saat bridge menyiapkan node.
+    // shortcut: module JWT tokens cross the network, so plain HTTP is only for
+    // loopback. Tighten/support mTLS when the bridge sets up nodes.
     if base.starts_with("http://") && !is_loopback(base) {
         return Err(AppError::bad_request(
             "MODULE_PLACEMENT_INSECURE",
@@ -304,9 +304,9 @@ fn is_loopback(base: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "[::1]")
 }
 
-/// Basis URL efektif untuk layanan, dipakai saat start dan saat memutuskan
-/// apakah binary perlu diunduh. Urutan: baris penempatan (hanya `REMOTE` yang
-/// punya URL), lalu env `EDUTREN_MODULE_NODES`, lalu proses lokal.
+/// Effective base URL for a service, used at start and when deciding
+/// whether a binary needs to be downloaded. Order: placement row (only `REMOTE`
+/// has a URL), then the `EDUTREN_MODULE_NODES` env, then the local process.
 pub fn effective_base(
     config: &AppConfig,
     placements: &HashMap<String, Placement>,

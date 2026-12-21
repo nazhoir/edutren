@@ -1,7 +1,7 @@
-//! Pasang/lepas binary modul dari artefak rilis.
+//! Install/remove module binaries from release artifacts.
 //!
-//! Binary ditulis ke `EDUTREN_MODULES_DIR` dan baru dipakai setelah layanan
-//! di-restart; proses berjalan tidak diubah di tengah jalan.
+//! Binaries are written to `EDUTREN_MODULES_DIR` and only used after the service
+//! is restarted; running processes are not changed midway.
 
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
@@ -58,7 +58,7 @@ pub struct ModuleBinaryDto {
     pub installed: bool,
     pub running: bool,
     pub port: u16,
-    /// Basis URL bila modul ditempatkan di node lain; `null` berarti lokal.
+    /// Base URL when the module is placed on another node; `null` means local.
     pub remote: Option<String>,
     /// Driver runtime hasil penempatan.
     pub runner: String,
@@ -86,7 +86,7 @@ pub struct ModulePackageDto {
     pub module_id: String,
     pub version: Option<String>,
     pub services: Vec<String>,
-    /// Prefiks rute lengkap yang dilayani, mis. `/api/v1/contoh`.
+    /// Full route prefix served, e.g. `/api/v1/contoh`.
     pub routes: Vec<String>,
     pub restart_required: bool,
 }
@@ -192,8 +192,8 @@ pub async fn install_module_binary(
     let runtime = state.runtime().await?;
     let service = validate_service(&runtime, &service)?;
     require_sidecar(&state.config)?;
-    // Dengan agen paket diambil dari repositori offline dan unit
-    // dijalankan systemd, jadi gateway tidak perlu restart.
+    // With the agent, packages are taken from the offline repository and units
+    // are run by systemd, so the gateway does not need a restart.
     let restart_required = match crate::agent::AgentClient::from_config(&state.config) {
         Some(agent) => {
             agent
@@ -217,7 +217,7 @@ pub async fn install_module_binary(
     })))
 }
 
-/// Versi paket untuk agen: eksplisit, atau segmen terakhir basis artefak
+/// Package version for the agent: explicit, or the last segment of the artifact base
 /// (`https://host/edutren/0.1.0`).
 fn package_version(config: &AppConfig) -> Result<&str, edutren_shared::AppError> {
     config
@@ -279,7 +279,7 @@ pub async fn remove_module_binary(
     })))
 }
 
-/// Validasi bentuk manifest paket tanpa bergantung kode modul.
+/// Validate the package manifest shape without depending on module code.
 fn validate_package_manifest(manifest: &CatalogManifest) -> Result<(), AppError> {
     let invalid = |field: &str, message: &str| {
         AppError::bad_request(
@@ -410,7 +410,7 @@ fn package_route_paths(manifest: &CatalogManifest) -> Vec<String> {
         .collect()
 }
 
-/// Ambil `module.json` dari akar arsip `.pmod` dengan batas ukuran dekompresi.
+/// Take `module.json` from the root of a `.pmod` archive with a decompression size limit.
 fn read_package_manifest(bytes: &[u8]) -> Result<CatalogManifest, AppError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|err| {
         AppError::bad_request(
@@ -454,8 +454,8 @@ fn read_package_manifest(bytes: &[u8]) -> Result<CatalogManifest, AppError> {
     })
 }
 
-/// Tanda tangan `.pmod`: Ed25519 atas digest SHA-256 mentah (32 byte) paket. Kunci dicari di daftar
-/// tepercaya (F3.08); kunci yang dicabut ditolak dengan kode tersendiri.
+/// `.pmod` signature: Ed25519 over the raw SHA-256 digest (32 bytes) of the package. The key is looked up in the
+/// trusted list (F3.08); revoked keys are rejected with their own code.
 fn verify_package_trust(
     trust: &crate::artifact_trust::ArtifactTrust,
     digest: &[u8],
@@ -475,7 +475,7 @@ fn verify_package_trust(
     }
 }
 
-/// Uji: verifikasi dengan satu kunci publik hex (jalur lama).
+/// Test: verify with one hex public key (legacy path).
 #[cfg(test)]
 fn verify_package_signature(
     public_key_hex: &str,
@@ -518,8 +518,8 @@ pub async fn install_module_package(
             format!("Paket .pmod wajib 1-{MAX_PACKAGE_BYTES} byte."),
         ));
     }
-    // Kunci publisher yang sama dengan index artefak; checksum tanpa
-    // tanda tangan tidak pernah dipercaya.
+    // The same publisher key as the artifact index; a checksum without
+    // a signature is never trusted.
     let trust = artifact_trust_of(&state.config)?;
     let signature = headers
         .get("x-module-signature")
@@ -808,10 +808,10 @@ pub async fn uninstall_module_package(
     })))
 }
 
-/// Unduh binary bila belum ada. Dipakai panel modul dan saat modul dipasang.
+/// Download the binary when it is not present yet. Used by the module panel and when a module is installed.
 ///
-/// Layanan yang ditempatkan di node lain dilewati: binary-nya milik node itu,
-/// disiapkan oleh modul bridge (SSH), bukan diunduh ke mesin ini.
+/// Services placed on other nodes are skipped: their binary belongs to that node,
+/// prepared by the bridge module (SSH), not downloaded to this machine.
 pub async fn ensure_binary(
     state: &AppState,
     service: &str,
@@ -863,8 +863,8 @@ pub async fn ensure_binary(
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|err| edutren_shared::AppError::Internal(format!("HTTP client: {err}")))?;
-    // Hanya `index.json` bertanda tangan yang dipercaya. Checksum dari
-    // origin yang sama tidak membuktikan apa pun bila origin itu disusupi.
+    // Only a signed `index.json` is trusted. A checksum from the
+    // same origin proves nothing if that origin is compromised.
     let trust = artifact_trust_of(config)?;
     let checksum = fetch_index_checksum(&client, base, &artifact, &trust).await?;
     let response = client.get(&url).send().await.map_err(|err| {
@@ -928,7 +928,7 @@ struct ModuleIndexEntry {
     sha256: String,
 }
 
-/// Verifikasi tanda tangan publisher atas isi `index.json` apa adanya, dengan daftar kunci tepercaya.
+/// Verify the publisher signature over the `index.json` content as is, with the trusted key list.
 fn verify_index_trust(
     trust: &crate::artifact_trust::ArtifactTrust,
     message: &[u8],
@@ -948,7 +948,7 @@ fn verify_index_trust(
     }
 }
 
-/// Uji: verifikasi index dengan satu kunci publik hex (jalur lama).
+/// Test: verify the index with one hex public key (legacy path).
 #[cfg(test)]
 fn verify_index_signature(
     public_key_hex: &str,
@@ -961,7 +961,7 @@ fn verify_index_signature(
     verify_index_trust(&trust, message, signature_hex)
 }
 
-/// Daftar kunci tepercaya dari konfigurasi; tanpa kunci, pemasangan ditolak.
+/// Trusted key list from configuration; without keys, installation is rejected.
 pub(crate) fn artifact_trust_of(
     config: &crate::config::AppConfig,
 ) -> Result<crate::artifact_trust::ArtifactTrust, edutren_shared::AppError> {
@@ -1069,10 +1069,10 @@ async fn fetch_index_checksum(
 mod tests {
     use super::*;
 
-    /// Vektor Ed25519 tetap atas `BODY` di bawah (pola dokumen 09 §5).
-    /// Dibangkitkan ulang 2026-12-16: vektor lama tidak memverifikasi badannya
-    /// sendiri (signature tidak cocok, terbukti independen lewat `openssl
-    /// pkeyutl -verify`), sehingga uji ini selalu gagal sejak rename merek.
+    /// Fixed Ed25519 vector over `BODY` below (document 09 §5 pattern).
+    /// Regenerated 2026-12-16: the old vector did not verify its own body
+    /// (signature mismatch, proven independently with `openssl
+    /// pkeyutl -verify`), so this test always failed since the brand rename.
     const PUBLIC_KEY: &str = "6327ee78cf223d75450effd70a8c0e5c0566de3650f7043a0eacccda19eea39a";
     const SIGNATURE: &str = "48b95dac16ad7f5203796b1203999755b0680cdfb25e244e546103034387c0f19e4c9a7a9e0c8669c837752bc7bb4582e251bc15078a436d0558785d800c7b09";
     const BODY: &str = r#"{"format":1,"publisher":"edutren","artifacts":[{"name":"edutren-mod-academic-x86_64-linux","module":"academic","version":"0.1.0","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#;
@@ -1105,8 +1105,8 @@ mod tests {
         assert!(parse_index(b"bukan json").is_err());
     }
 
-    /// Artefak dengan checksum benar tetapi tanpa `index.json.sig`
-    /// ditolak. Server uji hanya menyajikan katalog, bukan tanda tangannya.
+    /// An artifact with a correct checksum but without `index.json.sig`
+    /// is rejected. The test server only serves the catalog, not its signature.
     fn package_manifest(id: &str, prefix: &str) -> String {
         format!(
             r#"{{
@@ -1225,7 +1225,7 @@ mod tests {
         bad_route.runtime.routes[0].prefix = "Huruf-Besar".into();
         assert!(validate_package_manifest(&bad_route).is_err());
 
-        // Paket tingkat 2 tanpa isolasi container/digest ditolak preflight.
+        // Tier 2 packages without container/digest isolation are rejected by preflight.
         let tier2 = package_manifest("contoh_paket", "contoh").replace(
             "\"trust_tier\": 0",
             "\"trust_tier\": 2,\n                \"sharing\": {\"datasets\": []}",
@@ -1293,8 +1293,8 @@ pub async fn restart_server(
             "Restart layanan hanya tersedia pada pemasangan systemd.",
         ));
     }
-    // Dijalankan di latar belakang supaya respons sempat terkirim sebelum
-    // proses inti (dan semua sidecar) berhenti.
+    // Run in the background so the response can be sent before the
+    // core process (and all sidecars) stop.
     tokio::process::Command::new("sh")
         .arg("-c")
         .arg("sleep 1; sudo -n systemctl restart edutren")
@@ -1305,8 +1305,8 @@ pub async fn restart_server(
     Ok(Json(ApiResponse::new(RestartResponse { restarting: true })))
 }
 
-/// Layanan yang harus tersedia untuk sebuah modul (satu modul bisa berbagi
-/// binary dengan modul lain, mis. website/blog).
+/// Services that must be available for a module (one module can share a
+/// binary with other modules, e.g. website/blog).
 pub fn services_for_module(module: ModuleCode) -> Vec<&'static str> {
     let mut services: Vec<&'static str> = edutren_shared::MODULE_ROUTES
         .iter()

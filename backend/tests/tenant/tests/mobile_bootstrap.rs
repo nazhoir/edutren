@@ -1,5 +1,5 @@
-//! Bootstrap mobile, kebijakan fitur per merek, dan kanal
-//! OTA. Uji memakai database sungguhan; dilewati tanpa `DATABASE_URL`.
+//! Mobile bootstrap, per-brand feature policies, and OTA
+//! channels. The tests use a real database; skipped without `DATABASE_URL`.
 mod common;
 
 use axum::{
@@ -244,8 +244,8 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     let app = api(&fixture.state);
     let other_brand = format!("lain-{}", suffix());
 
-    // Dasar: modul terpasang → layar tampil; kapabilitas dan modul yang tidak
-    // ada dilaporkan dengan alasan yang dapat ditampilkan ke pengguna.
+    // Baseline: installed module → screen shown; missing capabilities and modules
+    // are reported with a reason that can be shown to the user.
     let (status, body) = call(
         &app,
         &fixture.admin_token,
@@ -279,7 +279,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     assert_eq!(body["data"]["brand"]["primary_color"], "#123456");
     assert!(body["data"]["manifest"]["payload"].is_string());
 
-    // Superadmin/admin mematikan fitur untuk satu merek saja.
+    // The superadmin/admin turns off a feature for just one brand.
     let (status, policy) = call(
         &app,
         &fixture.admin_token,
@@ -306,7 +306,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     assert_eq!(feature(&disabled, "wallet")["reason"], "FEATURE_DISABLED");
     assert!(hidden(&disabled, "wallet").is_some());
 
-    // Merek lain pada lembaga yang sama tidak terpengaruh.
+    // Other brands in the same institution are not affected.
     let (_, other) = call(
         &app,
         &fixture.admin_token,
@@ -317,7 +317,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     .await;
     assert!(feature(&other, "wallet")["enabled"].as_bool().unwrap());
 
-    // Rollout 0% menyembunyikan fitur untuk semua perangkat, lalu ditarik.
+    // A 0% rollout hides the feature for all devices, then it is pulled back.
     let (status, replaced) = call(
         &app,
         &fixture.admin_token,
@@ -362,7 +362,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     .await;
     assert!(feature(&restored, "wallet")["enabled"].as_bool().unwrap());
 
-    // Guru tidak boleh mengubah kebijakan aplikasi.
+    // Teachers may not change the app policy.
     let (status, _) = call(
         &app,
         &fixture.teacher_token,
@@ -376,7 +376,7 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // Jejak audit tersimpan untuk setiap perubahan kebijakan.
+    // An audit trail is stored for every policy change.
     let audited: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM core_audit_logs
          WHERE institution_id = $1 AND entity_table = 'core_mobile_feature_policies'",
@@ -413,7 +413,7 @@ async fn kanal_ota_rollout_dan_versi_minimum() {
     .await;
     assert_eq!(status, StatusCode::OK, "kanal OTA: {channel}");
 
-    // Aplikasi lama wajib memperbarui.
+    // Old apps must update.
     let (_, old) = call(
         &app,
         &fixture.admin_token,
@@ -436,7 +436,7 @@ async fn kanal_ota_rollout_dan_versi_minimum() {
     .await;
     assert_eq!(fresh["data"]["update"]["required"], false);
 
-    // Rollout 10% dan tarik kembali.
+    // A 10% rollout and pulling it back.
     let (status, _) = call(
         &app,
         &fixture.admin_token,
@@ -524,8 +524,8 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
     assert_eq!(jws.split('.').nth(1), Some(expected.as_str()));
 
-    // Manifest memuat definisi layar SDUI, termasuk layar baru
-    // `my_invoices` yang hanya muncul karena ditambahkan di manifest server.
+    // The manifest holds SDUI screen definitions, including the new
+    // `my_invoices` screen that only appears because it was added to the server manifest.
     let parsed: Value = serde_json::from_str(payload).expect("payload manifest JSON");
     assert_eq!(parsed["renderer_version"], 1);
     assert_eq!(parsed["ttl_seconds"], 300);
@@ -547,7 +547,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
             .any(|screen| screen["key"] == "ecard" && screen["renderer"] == "native")
     );
 
-    // ETag + 304 untuk manifest yang tidak berubah.
+    // ETag + 304 for an unchanged manifest.
     let (status, headers, first) = call_with(
         &app,
         &fixture.admin_token,
@@ -604,8 +604,8 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     assert_eq!(body["error"]["code"], "RENDERER_UNSUPPORTED");
 }
 
-/// F1.08: merek yang diubah lewat endpoint langsung berlaku pada pembacaan
-/// berikutnya, tanpa menunggu TTL cache.
+/// F1.08: a brand changed through the endpoint takes effect on the next read
+/// immediately, without waiting for the cache TTL.
 #[tokio::test]
 async fn merek_baru_berlaku_tanpa_menunggu_ttl() {
     let Some(fixture) = fixture().await else {

@@ -2,8 +2,8 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-// Kebijakan fitur aplikasi mobile dan kanal OTA per merek.
-// Perubahan berlaku pada sinkron aplikasi berikutnya, tanpa rilis toko.
+// Mobile app feature policies and OTA channels per brand.
+// Changes apply on the app's next sync, without a store release.
 import { gotoLogin } from "../../lib/app/navigation";
 import { enumLabel } from "../../lib/shared/core/labels";
 import Banner from "../../lib/shared/ui/Banner.svelte";

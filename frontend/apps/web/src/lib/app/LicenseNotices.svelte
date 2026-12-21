@@ -1,9 +1,9 @@
 <script lang="ts">
-// Pemberitahuan lisensi untuk admin di kerangka staf: lisensi dicabut/kedaluwarsa,
-// aplikasi terkunci, laporan ke Edutren tertunda, pembaruan, kuota, dan mode
-// pengembangan. Data dari `GET /license-status`; galat jaringan tidak ditampilkan.
-// Saat lisensi dicabut, kedaluwarsa, atau terkunci, admin dapat menempelkan token
-// baru dari dashboard Edutren (`POST /license-status/token`).
+// License notices for admins in the staff frame: license revoked/expired,
+// app locked, report to Edutren pending, updates, quota, and development
+// mode. Data from `GET /license-status`; network errors are not shown.
+// When the license is revoked, expired, or locked, the admin can paste a new token
+// from the Edutren dashboard (`POST /license-status/token`).
 
 import { EdutrenApiError, type LicenseStatus } from "@edutren/api-client";
 import { session } from "#lib";
@@ -13,7 +13,7 @@ import { type LicenseNotice, licenseNotices } from "./license";
 import { licenseErrorText, licenseTokenProblem } from "./setup";
 
 let status = $state<LicenseStatus | null>(null);
-// Pemberitahuan info dapat ditutup untuk sesi ini; bahaya dan peringatan tetap tampil.
+// Info notices can be closed for this session; danger and warnings stay visible.
 let dismissed = $state<string[]>([]);
 let newToken = $state("");
 let saving = $state(false);
@@ -40,7 +40,7 @@ async function load() {
 	try {
 		status = await session.client.licenseStatus();
 	} catch {
-		// Luring atau tanpa akses: jangan menampilkan apa pun.
+		// Offline or no access: show nothing.
 		status = null;
 	}
 }

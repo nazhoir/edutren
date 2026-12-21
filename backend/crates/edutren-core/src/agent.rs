@@ -1,8 +1,8 @@
-//! Klien `edutren-agent`: satu permintaan JSON per baris di soket Unix.
+//! `edutren-agent` client: one JSON request per line on a Unix socket.
 //!
-//! Gateway hanya bisa meminta operasi tetap; nama modul divalidasi agen. Tanpa
-//! `EDUTREN_AGENT_SOCKET` (mode pengembangan), operasi modul tetap dikerjakan
-//! proses gateway seperti sebelumnya.
+//! The gateway can only request fixed operations; the agent validates the module name.
+//! Without `EDUTREN_AGENT_SOCKET` (development mode), module operations are still
+//! done by the gateway process as before.
 
 use std::path::PathBuf;
 
@@ -29,7 +29,7 @@ pub struct AgentClient {
     socket: PathBuf,
 }
 
-/// `mod-academic` → `academic`: agen memakai id manifest, bukan nama layanan.
+/// `mod-academic` → `academic`: the agent uses the manifest id, not the service name.
 pub fn module_of(service: &str) -> &str {
     service.strip_prefix("mod-").unwrap_or(service)
 }
@@ -125,8 +125,8 @@ mod tests {
         assert_eq!(module_of("academic"), "academic");
     }
 
-    /// Soket Unix sungguhan: klien mengirim satu baris JSON dan membaca
-    /// balasan; dijalankan hanya di Linux (jalur soket tidak ada di Windows).
+    /// A real Unix socket: the client sends one JSON line and reads the
+    /// reply; only runs on Linux (the socket path does not exist on Windows).
     #[cfg(unix)]
     #[tokio::test]
     async fn satu_baris_permintaan_dan_balasan_lewat_soket() {

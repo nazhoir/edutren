@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Membuat/memperbarui peran database per modul (F3.05): `edutren_mod_<modul>` untuk setiap skema `m_<modul>`.
+# Creates/updates per-module database roles (F3.05): `edutren_mod_<module>` for every `m_<module>` schema.
 #
-# Hak per peran:
-#   - skema `m_<modul>`: DML pada semua tabel dan sekuens (default privileges untuk pemilik skema)
-#   - skema `public`: DML pada tabel inti, KECUALI tabel kredensial/sesi (daftar DENY di bawah)
-#   - tidak ada USAGE pada skema modul lain, sehingga proses modul tidak bisa membaca skema lain
+# Privileges per role:
+#   - the `m_<module>` schema: DML on all tables and sequences (default privileges for the schema owner)
+#   - the `public` schema: DML on core tables, EXCEPT credential/session tables (the DENY list below)
+#   - no USAGE on other modules' schemas, so a module process cannot read other schemas
 #
-# Password diturunkan dari EDUTREN_MODULE_DB_SECRET (sama dengan backend/crates/edutren-core/src/module_db.rs):
-#   password = HMAC-SHA256(EDUTREN_MODULE_DB_SECRET, <modul>) dalam hex.
-# Rahasia dan password tidak pernah dicetak dan tidak masuk argumen proses (dibaca dari env / stdin).
+# The password is derived from EDUTREN_MODULE_DB_SECRET (the same as backend/crates/edutren-core/src/module_db.rs):
+#   password = HMAC-SHA256(EDUTREN_MODULE_DB_SECRET, <module>) in hex.
+# The secret and passwords are never printed and never put in process arguments (read from env / stdin).
 #
-# Pemakaian (dari akar repo):
-#   EDUTREN_MODULE_DB_SECRET=...  infra/module-db-roles.sh [--container NAMA] [--db NAMA]
+# Usage (from the repo root):
+#   EDUTREN_MODULE_DB_SECRET=...  infra/module-db-roles.sh [--container NAME] [--db NAME]
 #
-#   --container NAMA  jalankan psql di dalam container podman (mode dev), mis. edutren-db
-#   --db NAMA         basis data target (wajib, mis. edutren_dev atau basis data produksi)
-#   tanpa --container, psql lokal dipakai dengan variabel PG* (PGHOST, PGPORT, PGUSER, PGPASSWORD).
+#   --container NAME  run psql inside a podman container (dev mode), e.g. edutren-db
+#   --db NAME         the target database (required, e.g. edutren_dev or the production database)
+#   without --container, the local psql is used with the PG* variables (PGHOST, PGPORT, PGUSER, PGPASSWORD).
 #
-# Idempoten: dapat dijalankan ulang setelah migrasi baru. Tabel inti baru yang belum ada di DENY otomatis
-# mendapat hak DML; tambahkan ke DENY bila berisi kredensial.
+# Idempotent: can be rerun after new migrations. New core tables not yet in DENY automatically
+# get DML privileges; add them to DENY when they hold credentials.
 set -euo pipefail
 
 CONTAINER=""
@@ -37,7 +37,7 @@ SECRET="${EDUTREN_MODULE_DB_SECRET:-}"
 [ "${#SECRET}" -ge 32 ] || { echo "EDUTREN_MODULE_DB_SECRET wajib diisi (minimal 32 karakter)" >&2; exit 2; }
 command -v python3 >/dev/null || { echo "python3 diperlukan" >&2; exit 2; }
 
-# Tabel inti yang tidak boleh dapat diakses peran modul.
+# Core tables that module roles must not be able to access.
 DENY=(
     core_users core_refresh_tokens core_api_keys core_service_accounts core_user_mfa
     core_mfa_recovery_codes core_activation_tokens core_login_attempts core_push_tokens
@@ -56,7 +56,7 @@ psql_run() {
     fi
 }
 
-# Skema modul dan pemilik masing-masing (pemilik dipakai untuk default privileges).
+# Module schemas and their owners (the owner is used for default privileges).
 schemas=$(psql_run -At -F '|' -c "SELECT n.nspname, pg_get_userbyid(n.nspowner)
     FROM pg_namespace n WHERE n.nspname ~ '^m_[a-z0-9_]+$' ORDER BY 1;")
 
@@ -65,7 +65,7 @@ if [ -z "$schemas" ]; then
     exit 1
 fi
 
-# Tabel inti yang diizinkan = semua tabel public kecuali DENY dan _sqlx_migrations.
+# Allowed core tables = all public tables except DENY and _sqlx_migrations.
 core_tables=$(psql_run -At -c "SELECT tablename FROM pg_tables WHERE schemaname = 'public'
     AND tablename NOT IN ('_sqlx_migrations', ${deny_list}) ORDER BY 1;")
 

@@ -1,21 +1,21 @@
-// Slot ekstensi lintas modul: tab pada halaman detail yang diisi modul lain.
-// Entri hanya tampil bila modulnya terpasang dan pengguna berizin; slot kosong tidak tampil.
+// Cross-module extension slots: tabs on detail pages filled by other modules.
+// Entries only show when their module is installed and the user is permitted; empty slots do not show.
 import type { Permission } from "../shared/core/index";
 import type { ChildConfig } from "../shared/modules/index";
 
-/** Entri slot: daftar baris dari tabel modul lain yang menunjuk baris induk. */
+/** Slot entry: a list of rows from another module's table that point at the parent row. */
 export interface DetailSlot extends ChildConfig {
 	requires_module: string;
 	permission?: Permission;
 }
 
-/** Slot detail yang sudah dipakai renderer (`RecordDetail`). */
+/** Detail slots already used by the renderer (`RecordDetail`). */
 export const DETAIL_SLOT_NAMES = [
 	"student.detail.tabs",
 	"person.profile.sections",
 ] as const;
 
-/** Tabel induk → slot yang boleh mengisi tab detailnya. */
+/** Parent table → slots that may fill its detail tabs. */
 export const SUBJECT_SLOTS: Record<string, string[]> = {
 	mod_students: ["student.detail.tabs"],
 	core_persons: ["person.profile.sections"],
@@ -46,7 +46,7 @@ export const SLOTS: Record<string, DetailSlot[]> = {
 
 export interface SlotContext {
 	enabledModules: string[];
-	/** Izin efektif dari `/auth/me`; kosong berarti belum dimuat (UI optimistis). */
+	/** Effective permissions from `/auth/me`; empty means not loaded yet (optimistic UI). */
 	permissions: string[];
 }
 

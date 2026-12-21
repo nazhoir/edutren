@@ -94,8 +94,8 @@ def check_module(module: str, facts: dict, context: dict) -> dict[str, list[str]
         if route["path"].startswith("/portal/") and f"{module}.portal" not in permissions:
             problems["permission"].append(f"{route['method']} {route['path']} → portal")
         if route["method"] != "GET":
-            # Rute `/public/*` memang tanpa guard (verifikasi tanda tangan, situs)
-            # dan tercatat sebagai permukaan publik di GUIDELINE §5.
+            # `/public/*` routes really have no guard (signature verification, sites)
+            # and are recorded as public surface in GUIDELINE §5.
             if route["path"].startswith("/public/"):
                 continue
             if not (guard.get("permissions") or guard.get("roles") or guard.get("step_role")):

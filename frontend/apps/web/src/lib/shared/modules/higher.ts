@@ -178,8 +178,8 @@ export const HIGHER_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "journal",
-		// K-53 P2-4: "Jurnal Ilmiah" (publikasi kampus) tidak lagi disingkat "Jurnal" agar
-		// tidak tertukar dengan "Jurnal umum" akuntansi (mod_journals).
+		// K-53 P2-4: "Jurnal Ilmiah" (campus publications) is no longer shortened to "Jurnal" so it
+		// is not confused with the accounting "Jurnal umum" (mod_journals).
 		label: "Publikasi Ilmiah",
 		icon: "book",
 		description:

@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Menandatangani image container (Docker/Podman) dengan kunci Ed25519 penandatanganan rilis,
-# skema yang sama dengan paket .pmod (sign_release.sh). Memakai cosign.
+# Signs container images (Docker/Podman) with the release signing Ed25519 key,
+# the same scheme as .pmod packages (sign_release.sh). Uses cosign.
 #
-# Skrip ini TIDAK membuat, menyimpan, atau mencetak kunci privat. Kunci dibuat dan disimpan
-# offline oleh pemegang kunci (lihat docs/07-deployment/kunci-penandatanganan-offline.md).
+# This script does NOT create, store, or print private keys. Keys are created and stored
+# offline by the key holder (see docs/07-deployment/kunci-penandatanganan-offline.md).
 #
-# Aturan:
-#   - Image hanya boleh dirujuk lewat digest (REPO@sha256:...). Tanda tangan pada tag bisa
-#     dipindahkan oleh pihak yang bisa menulis registry, jadi tag ditolak.
-#   - Kunci privat harus format cosign terenkripsi (ECDSA P-256, dibuat 'cosign generate-key-pair'),
-#     di luar repo, dengan izin maksimal 600. Paket .pmod tetap memakai Ed25519 (sign_release.sh).
-#   - Passphrase kunci (bila ada) diambil cosign dari COSIGN_PASSWORD; skrip tidak mencetaknya.
-#   - Tanda tangan disimpan di registry sebagai referrer cosign. Tidak ada upload ke Rekor
-#     (--tlog-upload=false), karena instalasi produksi tidak selalu punya akses internet.
+# Rules:
+#   - Images may only be referenced by digest (REPO@sha256:...). A signature on a tag can
+#     be moved by anyone who can write to the registry, so tags are rejected.
+#   - The private key must be in encrypted cosign format (ECDSA P-256, made by 'cosign generate-key-pair'),
+#     outside the repo, with permissions of at most 600. .pmod packages still use Ed25519 (sign_release.sh).
+#   - The key passphrase (if any) is taken by cosign from COSIGN_PASSWORD; the script does not print it.
+#   - Signatures are stored in the registry as cosign referrers. There is no upload to Rekor
+#     (--tlog-upload=false), because production installations do not always have internet access.
 #
-# Pemakaian:
-#   sign_image.sh sign   --key KUNCI.pem  REPO@sha256:DIGEST
-#   sign_image.sh verify --pubkey KUNCI_PUB.pem  REPO@sha256:DIGEST
-#   sign_image.sh pubkey --key KUNCI.pem        (cetak kunci publik PEM ke stdout)
+# Usage:
+#   sign_image.sh sign   --key KEY.pem  REPO@sha256:DIGEST
+#   sign_image.sh verify --pubkey KEY_PUB.pem  REPO@sha256:DIGEST
+#   sign_image.sh pubkey --key KEY.pem        (print the PEM public key to stdout)
 set -euo pipefail
 
 die() {
@@ -66,8 +66,8 @@ check_private_key() {
   if (( 0$mode_bits & 077 )); then
     die "izin berkas kunci terlalu longgar ($mode_bits); gunakan chmod 600"
   fi
-  # cosign hanya membaca format kunciannya sendiri (ECDSA P-256, terenkripsi). PKCS#8 Ed25519
-  # ditolak cosign ("unsupported pem type"), jadi format dicek di sini agar pesannya jelas.
+  # cosign only reads its own key format (ECDSA P-256, encrypted). Ed25519 PKCS#8
+  # is rejected by cosign ("unsupported pem type"), so the format is checked here so the message is clear.
   if ! grep -q "BEGIN ENCRYPTED SIGSTORE PRIVATE KEY" "$real"; then
     die "bukan kunci cosign terenkripsi; buat dengan 'cosign generate-key-pair' di mesin offline"
   fi
@@ -94,7 +94,7 @@ esac
 [[ "$TARGET" =~ @sha256:[0-9a-f]{64}$ ]] \
   || die "image harus dirujuk lewat digest (REPO@sha256:<64 hex>), bukan tag"
 
-# Registry HTTP hanya untuk uji lokal. Produksi wajib TLS (flag default cosign).
+# An HTTP registry is only for local tests. Production requires TLS (cosign's default flag).
 EXTRA=()
 if [[ "${SIGN_IMAGE_INSECURE_REGISTRY:-0}" == "1" ]]; then
   EXTRA=(--allow-insecure-registry)

@@ -1,8 +1,8 @@
-//! Model izin (permission) dan pemetaan peran → izin.
+//! Permission model and role → permission mapping.
 //!
-//! Satu-satunya sumber pemetaan ada di [`ROLE_GRANTS`]. Tabel kanonik yang sama
-//! ditulis di `docs/system-analysis/04-roles-permissions-api.md` §4.0 dan uji
-//! `role_grants_match_document` memastikan keduanya tidak menyimpang.
+//! The only source of the mapping is [`ROLE_GRANTS`]. The same canonical table is
+//! written in `docs/system-analysis/04-roles-permissions-api.md` §4.0 and the
+//! `role_grants_match_document` test ensures the two do not diverge.
 
 use std::str::FromStr;
 
@@ -14,7 +14,7 @@ use crate::middleware::{AuthContext, ContextScopeType};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Permission {
-    /// Konfigurasi modul, pengguna, domain, dan binary (ADMIN).
+    /// Configuration of modules, users, domains, and binaries (ADMIN).
     Manage,
     /// Memutuskan approval, berita acara, atau penerbitan.
     Approve,
@@ -27,10 +27,10 @@ pub enum Permission {
     CounselingRead,
     CounselingWrite,
     ContentPublish,
-    /// Hanya data milik sendiri (portal wali/siswa).
+    /// Own data only (guardian/student portal).
     PortalSelf,
-    /// Aksi swalayan staf maupun portal: mengajukan cuti/klaim, mengikuti ujian,
-    /// memilih, mencatat bacaan. Identitas pelaku tetap dari token.
+    /// Self-service actions for staff and portal: request leave/claims, take exams,
+    /// vote, record reading. The actor identity still comes from the token.
     SelfService,
     /// Memproses persuratan (templat, ajuan, surat masuk/keluar, disposisi).
     LetterProcess,
@@ -103,8 +103,8 @@ impl FromStr for Permission {
     }
 }
 
-/// Token peran yang memenuhi setiap izin. Pencocokan memakai `contains` seperti
-/// `require_roles`, jadi `INSTITUTION_ADMIN` dan `FOUNDATION_ADMIN` memenuhi `ADMIN`.
+/// Role tokens that satisfy each permission. Matching uses `contains` like
+/// `require_roles`, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` satisfy `ADMIN`.
 pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
     (
         "ADMIN",
@@ -332,14 +332,14 @@ pub fn role_grants(role_code: Option<&str>, permission: Permission) -> bool {
         .any(|(_, grants)| grants.contains(&permission))
 }
 
-/// Kode peran yang punya baris `ROLE_GRANTS` persis (termasuk alias lama seperti
-/// `KEPALA`). Peran kustom yang kebetulan mengandung token itu tidak dianggap bawaan.
+/// Role codes that have an exact `ROLE_GRANTS` row (including old aliases such as
+/// `KEPALA`). Custom roles that happen to contain that token are not treated as built-in.
 pub fn role_is_static_token(role_code: &str) -> bool {
     let role = role_code.to_ascii_uppercase();
     ROLE_GRANTS.iter().any(|(token, _)| *token == role)
 }
 
-/// Izin yang dibawa katalog statis untuk sebuah peran bawaan.
+/// Permissions the static catalog carries for a built-in role.
 pub fn static_role_permissions(role_code: &str) -> Vec<String> {
     Permission::ALL
         .iter()
@@ -348,11 +348,11 @@ pub fn static_role_permissions(role_code: &str) -> Vec<String> {
         .collect()
 }
 
-/// Izin efektif permintaan: klaim token menang, katalog statis sebagai cadangan.
+/// Effective request permissions: token claims win, the static catalog is the fallback.
 ///
-/// Token membawa hasil resolusi saat login (peran bawaan *atau* kustom pada ruang
-/// kerja aktif). `None` hanya terjadi pada token lama/sebelum resolusi, dan saat itu
-/// pencocokan statis mempertahankan perilaku sebelumnya.
+/// The token carries the result resolved at login (built-in *or* custom roles in the active
+/// workspace). `None` only happens with old/pre-resolution tokens, and in that case
+/// static matching keeps the previous behavior.
 pub fn auth_grants(auth: &AuthContext, permission: Permission) -> bool {
     match auth.permissions.as_deref() {
         Some(permissions) => permissions
@@ -362,11 +362,11 @@ pub fn auth_grants(auth: &AuthContext, permission: Permission) -> bool {
     }
 }
 
-/// Gerbang baca daftar/detail: cukup salah satu izin pada `permissions`.
+/// List/detail read gate: any one permission in `permissions` is enough.
 ///
-/// Padanan `require_any_permission` untuk GET, dengan dua beda yang disengaja:
-/// konteks portal (wali/siswa) tetap ditolak karena data mereka dibaca lewat
-/// `/portal/*` dengan penyaringan identitas, dan pesan galatnya menyebut izin baca.
+/// The `require_any_permission` counterpart for GET, with two intentional differences:
+/// portal contexts (guardian/student) are still rejected because their data is read through
+/// `/portal/*` with identity filtering, and the error message names the read permission.
 pub fn require_read_permission(
     auth: &AuthContext,
     permissions: &[Permission],
@@ -401,7 +401,7 @@ pub fn require_read_permission(
     ))
 }
 
-/// Konteks wali/siswa hanya boleh `PortalSelf`/`SelfService`; izin staf ditolak lebih dulu.
+/// Guardian/student contexts may only use `PortalSelf`/`SelfService`; staff permissions are rejected first.
 pub fn require_permission(auth: &AuthContext, permission: Permission) -> Result<(), AppError> {
     if auth.is_superadmin {
         return Ok(());
@@ -425,8 +425,8 @@ pub fn require_permission(auth: &AuthContext, permission: Permission) -> Result<
     ))
 }
 
-/// Salah satu izin dalam daftar cukup untuk lolos (mis. keputusan cuti: `Approve`
-/// atau `HrWrite`).
+/// Any one permission in the list is enough to pass (e.g. a leave decision: `Approve`
+/// or `HrWrite`).
 pub fn require_any_permission(
     auth: &AuthContext,
     permissions: &[Permission],
@@ -563,12 +563,12 @@ mod tests {
             Some(uuid::Uuid::now_v7()),
         );
         auth.role_code = Some("AUDITOR_INTERNAL".to_string());
-        // Peran kustom: izin datang dari klaim token, bukan dari substring kode.
+        // Custom roles: permissions come from the token claims, not from code substrings.
         auth.permissions = Some(vec!["ACADEMIC_READ".to_string()]);
         assert!(auth_grants(&auth, Permission::AcademicRead));
         assert!(!auth_grants(&auth, Permission::Manage));
 
-        // Token lama tanpa klaim izin jatuh ke katalog statis.
+        // Old tokens without permission claims fall back to the static catalog.
         auth.role_code = Some("TEACHER".to_string());
         auth.permissions = None;
         assert!(auth_grants(&auth, Permission::AcademicRead));

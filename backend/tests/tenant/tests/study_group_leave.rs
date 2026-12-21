@@ -1,10 +1,10 @@
-//! Uji: mengeluarkan siswa dari rombel (`DELETE /academic/study-groups/{id}/members/{student_id}`)
-//! wajib izin tulis akademik dan berjalan di transaksi tenant.
+//! Test: removing a student from a class (`DELETE /academic/study-groups/{id}/members/{student_id}`)
+//! requires the academic write permission and runs in a tenant transaction.
 //!
-//! Sebelumnya handler `leave_group` tidak memeriksa izin, sehingga pengguna mana pun
-//! yang masuk ke ruang kerja dapat mengeluarkan siswa dari rombel.
+//! Previously the `leave_group` handler did not check permissions, so any user
+//! signed in to the workspace could remove students from classes.
 //!
-//! Uji memakai database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! The tests use a real database; skipped when `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -60,7 +60,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     Some((state, pool))
 }
 
-/// Periode, tingkat, rombel, satu siswa, dan keanggotaan siswa itu di rombel.
+/// Period, grade level, class, one student, and that student's class membership.
 async fn seed(pool: &PgPool, scope: Uuid) -> (Uuid, Uuid) {
     tenant::scope(bypass(), async {
         let period = Uuid::now_v7();
@@ -160,7 +160,7 @@ async fn keluar_rombel_butuh_izin_tulis_akademik() {
     let scope = Uuid::now_v7();
     let (group, student) = seed(&pool, scope).await;
 
-    // Hanya izin baca akademik: ditolak dan keanggotaan tetap ada.
+    // Only the academic read permission: rejected and the membership stays.
     let read_only = auth(
         scope,
         Some(vec![Permission::AcademicRead.as_str().to_string()]),
@@ -174,7 +174,7 @@ async fn keluar_rombel_butuh_izin_tulis_akademik() {
     );
     assert_eq!(membership_count(&pool, group).await, 1);
 
-    // Dengan izin tulis akademik: siswa keluar dari rombel.
+    // With the academic write permission: the student leaves the class.
     let writer = auth(
         scope,
         Some(vec![Permission::AcademicWrite.as_str().to_string()]),

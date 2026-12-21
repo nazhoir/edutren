@@ -20,7 +20,7 @@ use crate::{
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AppCatalogItemDto {
     pub code: String,
-    /// `domain`, `platform`, atau `connector` (dari manifest).
+    /// `domain`, `platform`, or `connector` (from the manifest).
     pub kind: String,
     pub name: String,
     pub summary: String,
@@ -31,25 +31,25 @@ pub struct AppCatalogItemDto {
     pub is_enabled: bool,
     /// `required`, `recommended`, `optional`, atau `hidden`.
     pub fit: String,
-    /// Kebutuhan kapabilitas lembaga yang belum dipenuhi (modul tidak dapat dipasang).
+    /// Institution capability requirements not met yet (the module cannot be installed).
     pub unavailable_reason: Option<String>,
-    /// Paket yang disarankan untuk kategori lembaga ini.
+    /// Package recommended for this institution category.
     #[serde(default)]
     pub in_bundle: bool,
 }
 
-/// Satu entri menu web modul (`ui.web.menu` manifest).
+/// One module web menu entry (`ui.web.menu` in the manifest).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModuleMenuItemDto {
     pub id: String,
     pub label: String,
     pub icon: Option<String>,
     pub route: String,
-    /// Kunci izin manifest (`<modul>.<aksi>`); kosong = terbuka bagi staf.
+    /// Manifest permission key (`<module>.<action>`); empty = open to staff.
     pub permission: Option<String>,
 }
 
-/// Satu halaman web modul (`ui.web.pages` manifest).
+/// One module web page (`ui.web.pages` in the manifest).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModulePageDto {
     pub id: String,
@@ -60,7 +60,7 @@ pub struct ModulePageDto {
     pub permission: Option<String>,
 }
 
-/// Menu dan halaman web satu modul aktif (audit 1797561512 Fase 3).
+/// Web menu and pages of one active module (audit 1797561512 Phase 3).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModuleUiDto {
     pub code: String,
@@ -73,13 +73,13 @@ pub struct ModuleUiDto {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct InstallModuleResponse {
     pub installed_modules: Vec<String>,
-    /// Mode sidecar: binary modul diunduh sekarang dan baru aktif setelah restart.
+    /// Sidecar mode: the module binary is downloaded now and only becomes active after a restart.
     pub restart_required: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub binary_errors: Vec<String>,
 }
 
-/// Urutan tampilan katalog: modul wajib dulu, lalu disarankan.
+/// Catalog display order: required modules first, then recommended ones.
 fn fit_rank(fit: &str) -> u8 {
     match fit {
         "required" => 0,
@@ -141,10 +141,10 @@ pub async fn list_apps(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let active = state.modules.enabled_ids(scope_type, scope_id).await?;
 
-    // Katalog dibaca dari tabel registri (diisi dari manifest) sehingga
-    // modul baru muncul tanpa kompilasi ulang; manifest tertanam jadi fallback.
-    // Modul yang tidak berlaku untuk kategori/jenis/kapabilitas
-    // lembaga tidak ditampilkan; sisanya diberi label `fit`.
+    // The catalog is read from the registry table (filled from the manifests) so
+    // new modules appear without recompiling; embedded manifests are the fallback.
+    // Modules that do not apply to the institution's category/type/capabilities
+    // are not shown; the rest get a `fit` label.
     let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
     let bundle = facts
         .category
@@ -194,9 +194,9 @@ pub async fn list_apps(
     Ok(Json(ApiResponse::new(items)))
 }
 
-/// Menu web modul yang **aktif** pada ruang kerja token, dari manifest katalog
-/// (bawaan maupun paket `.pmod`). Web menggabungkannya dengan registri layar
-/// lokal: modul tanpa konfigurasi lokal tetap mendapat menu dan halaman generik.
+/// Web menu of the modules that are **active** in the token's workspace, from the catalog manifests
+/// (built-in or `.pmod` packages). The web merges it with the local screen
+/// registry: modules without local configuration still get a generic menu and pages.
 #[utoipa::path(
     get,
     path = "/api/v1/apps/ui",
@@ -208,7 +208,7 @@ pub async fn list_module_ui(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<ModuleUiDto>>>, AppError> {
-    // Akun pendaftar PPDB tidak memakai modul ERP (lihat `authorize_module`).
+    // PPDB applicant accounts do not use ERP modules (see `authorize_module`).
     if crate::middleware::has_restricted_role(&auth) {
         return Ok(Json(ApiResponse::new(Vec::new())));
     }
@@ -281,8 +281,8 @@ pub async fn install_app(
     let active = state.modules.enabled_ids(scope_type, scope_id).await?;
     let already_enabled = active.contains(&code);
 
-    // BR-MOD-01: prasyarat keras dipasang otomatis oleh resolver. Lembaga dapat
-    // memakai prasyarat yang dipasang yayasan bila dependensinya `inheritable`.
+    // BR-MOD-01: hard prerequisites are installed automatically by the resolver. An institution can
+    // use prerequisites installed by the foundation when the dependency is `inheritable`.
     let foundation = (scope_type == ScopeType::Institution)
         .then_some(auth.foundation_id)
         .flatten()
@@ -292,9 +292,9 @@ pub async fn install_app(
         .install_module(scope_type, scope_id, &code, auth.user_id, foundation)
         .await?;
 
-    // Mode sidecar: unduh binary modul yang baru diaktifkan supaya restart
-    // layanan langsung menyalakan prosesnya. Kegagalan unduh tidak membatalkan
-    // aktivasi; admin melihat pesan dan bisa mencoba lagi.
+    // Sidecar mode: download the binary of the newly activated module so restarting
+    // the service starts its process right away. A download failure does not cancel
+    // activation; the admin sees a message and can try again.
     let sidecar = state.config.modules_mode == ModulesMode::Sidecar;
     let mut binary_errors = Vec::new();
     if sidecar && !already_enabled {
@@ -342,7 +342,7 @@ pub async fn disable_app(
         ));
     }
 
-    // BR-MOD-02: modul yang masih dibutuhkan dependen aktif tidak dapat dicopot.
+    // BR-MOD-02: a module still needed by active dependents cannot be uninstalled.
     state
         .modules
         .disable_module(scope_type, scope_id, &code)
@@ -360,8 +360,8 @@ pub async fn disable_app(
     security(("bearer_auth" = [])),
     responses((status = 200, body = ApiResponse<serde_json::Value>))
 )]
-/// Copot modul dari ruang kerja (F2.01). Hanya modul tanpa data; modul berdata
-/// wajib dinonaktifkan (`/disable`), atau diarsipkan lalu dihapus permanen.
+/// Uninstall a module from the workspace (F2.01). Only modules without data; modules with data
+/// must be disabled (`/disable`), or archived and then permanently deleted.
 pub async fn uninstall_app(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -408,7 +408,7 @@ pub async fn uninstall_app(
     }))))
 }
 
-/// Hanya Admin Yayasan/Lembaga yang boleh mengelola siklus hidup modul.
+/// Only Foundation/Institution Admins may manage the module lifecycle.
 fn require_module_admin(auth: &AuthContext, action: &str) -> Result<(), AppError> {
     if auth
         .role_code
@@ -424,7 +424,7 @@ fn require_module_admin(auth: &AuthContext, action: &str) -> Result<(), AppError
     ))
 }
 
-/// Catat aksi siklus hidup modul di `core_audit_logs` (AGENDA §5.2).
+/// Record module lifecycle actions in `core_audit_logs` (AGENDA §5.2).
 async fn record_lifecycle(
     state: &AppState,
     auth: &AuthContext,
@@ -479,9 +479,9 @@ pub struct ImportResponse {
     pub imported: Vec<(String, i64)>,
 }
 
-/// Arsipkan seluruh data modul pada ruang kerja aktif (NDJSON
-/// berversi + checksum). Data tidak dihapus; arsip dipakai sebelum purge dan
-/// untuk memasang ulang.
+/// Archive all module data in the active workspace (versioned NDJSON
+/// + checksum). Data is not deleted; the archive is used before a purge and
+/// for reinstalling.
 #[utoipa::path(
     post,
     path = "/api/v1/apps/{code}/archive",
@@ -535,8 +535,8 @@ pub async fn archive_app(
     })))
 }
 
-/// Hapus permanen data modul. Wajib ada arsip lebih dulu, dan hanya
-/// boleh dijalankan dari konteks yayasan/superadmin (persetujuan admin yayasan).
+/// Permanently delete module data. An archive must exist first, and it may only
+/// be run from the foundation/superadmin context (foundation admin approval).
 #[utoipa::path(
     post,
     path = "/api/v1/apps/{code}/purge",
@@ -591,7 +591,7 @@ pub async fn purge_app(
     })))
 }
 
-/// Pulihkan data modul dari arsip (aman diulang, `ON CONFLICT DO NOTHING`).
+/// Restore module data from an archive (safe to repeat, `ON CONFLICT DO NOTHING`).
 #[utoipa::path(
     post,
     path = "/api/v1/apps/{code}/import",
@@ -646,7 +646,7 @@ pub struct BundleDto {
     pub modules: Vec<String>,
 }
 
-/// Saran paket untuk kategori lembaga ruang kerja aktif.
+/// Package suggestions for the active workspace's institution category.
 #[utoipa::path(
     get,
     path = "/api/v1/apps/bundle",
@@ -672,8 +672,8 @@ pub async fn get_bundle(
     Ok(Json(ApiResponse::new(bundle)))
 }
 
-/// Pasang paket yang disetujui admin dalam satu operasi. Modul yang
-/// tidak berlaku untuk lembaga dilewati beserta alasannya.
+/// Install the packages the admin approved in one operation. Modules that
+/// do not apply to the institution are skipped with their reason.
 #[utoipa::path(
     post,
     path = "/api/v1/apps/bundle/install",
@@ -888,7 +888,7 @@ pub async fn update_mobile_branding(
     let latest_android_version = clean_brand_text(req.latest_android_version, 20)?;
     let latest_ios_version = clean_brand_text(req.latest_ios_version, 20)?;
 
-    // Cek slug lintas ruang kerja: sengaja memakai transaksi sistem (F1.04).
+    // Slug check across workspaces: intentionally uses a system transaction (F1.04).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
     let taken: Option<Uuid> = sqlx::query_scalar(
         r#"
@@ -954,8 +954,8 @@ pub async fn update_mobile_branding(
     .await?;
     tx.commit().await?;
 
-    // Merek berlaku seketika: buang cache slug merek (F1.08). Slug lembaga bisa
-    // berasal dari yayasan induk, sehingga seluruh cache dibersihkan.
+    // Branding applies immediately: drop the brand slug cache (F1.08). An institution slug can
+    // come from its parent foundation, so the whole cache is cleared.
     state.brand_slugs.invalidate_all();
 
     Ok(Json(ApiResponse::new(row)))

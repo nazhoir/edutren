@@ -1,10 +1,10 @@
-//! Mesin jurnal otomatis lintas modul.
+//! Automatic journal engine across modules.
 //!
-//! Modul sumber memanggil [`post_journal_in_tx`] di dalam transaksi tenant yang
-//! sama dengan transaksi bisnisnya. Akun ditentukan dari pemetaan per ruang kerja
-//! (`mod_journal_account_mappings`); bila pemetaan belum lengkap, jurnal dilewati
-//! agar pencatatan bisnis tidak gagal. Satu sumber hanya menghasilkan satu jurnal
-//! (`mod_journal_sources`), dan koreksi memakai jurnal balik (BR-FIN-01).
+//! Source modules call [`post_journal_in_tx`] inside the same tenant transaction
+//! as their business transaction. Accounts are decided from the per-workspace mapping
+//! (`mod_journal_account_mappings`); when the mapping is incomplete, the journal is skipped
+//! so business recording does not fail. One source only produces one journal
+//! (`mod_journal_sources`), and corrections use a reversing journal (BR-FIN-01).
 
 use std::collections::HashMap;
 
@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{AppError, SequenceNumberEngine};
 
-/// Satu baris jurnal yang merujuk kunci pemetaan akun ruang kerja.
+/// One journal line referencing a workspace account mapping key.
 #[derive(Debug, Clone, Copy)]
 pub struct JournalEntryLine<'a> {
     pub mapping_key: &'a str,
@@ -21,7 +21,7 @@ pub struct JournalEntryLine<'a> {
     pub credit_minor: i64,
 }
 
-/// Jumlah debit dan kredit harus sama, positif, dan minimal dua baris.
+/// Debits and credits must be equal, positive, and at least two lines.
 pub fn lines_balanced(lines: &[JournalEntryLine<'_>]) -> Option<i64> {
     if lines.len() < 2 {
         return None;
@@ -41,9 +41,9 @@ pub fn lines_balanced(lines: &[JournalEntryLine<'_>]) -> Option<i64> {
     }
 }
 
-/// Mencatat jurnal seimbang untuk satu sumber bisnis. Idempoten per
-/// `(scope, source_type, source_id)`; mengembalikan `None` bila total nol atau
-/// pemetaan akun belum lengkap.
+/// Records a balanced journal for one business source. Idempotent per
+/// `(scope, source_type, source_id)`; returns `None` when the total is zero or the
+/// account mapping is incomplete.
 #[allow(clippy::too_many_arguments)]
 pub async fn post_journal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -157,8 +157,8 @@ pub async fn post_journal_in_tx(
     Ok(Some(journal_id))
 }
 
-/// Membuat jurnal balik untuk jurnal terposting. Mengembalikan `None` bila
-/// jurnal sudah dibalik atau tidak ada di ruang kerja tersebut.
+/// Creates a reversing journal for a posted journal. Returns `None` when the
+/// journal is already reversed or does not exist in that workspace.
 pub async fn reverse_journal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     scope_type: &str,
@@ -216,7 +216,7 @@ pub async fn reverse_journal_in_tx(
     Ok(Some(reversal_id))
 }
 
-/// Membalik jurnal milik satu sumber bisnis (mis. saat penjualan di-void).
+/// Reverses the journal of one business source (e.g. when a sale is voided).
 pub async fn reverse_source_journal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     scope_type: &str,

@@ -1,6 +1,6 @@
-//! F1.06: perlindungan data pribadi. Masker per modul (siswa, pegawai, pelamar),
-//! tampilan penuh teraudit, berkas privat dengan tautan unduh ≤ 10 menit, dan
-//! retensi audit/anonimisasi. Database sungguhan; dilewati tanpa `DATABASE_URL`.
+//! F1.06: personal data protection. Per-module masking (students, employees, applicants),
+//! audited full views, private files with ≤ 10-minute download links, and
+//! audit retention/anonymization. Real database; skipped without `DATABASE_URL`.
 mod common;
 
 use axum::{
@@ -22,7 +22,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Setelan retensi berbagi baris global dengan uji lain di biner ini.
+/// Retention settings share a global row with other tests in this binary.
 static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn bypass() -> TenantContext {
@@ -57,7 +57,7 @@ async fn setup() -> Option<(AppState, PgPool, tempdir::Dir)> {
     Some((AppState::new(pool.clone(), config), pool, dir))
 }
 
-/// Direktori sementara yang dihapus saat uji selesai.
+/// A temporary directory deleted when the test finishes.
 mod tempdir {
     pub struct Dir {
         pub path: std::path::PathBuf,
@@ -160,7 +160,7 @@ async fn daftar_dimasker_untuk_peran_baca_dan_tampilan_penuh_teraudit() {
         &["ACADEMIC_READ", "ACADEMIC_WRITE", "HR_READ", "HR_WRITE"],
     );
 
-    // Siswa: daftar.
+    // Students: list.
     let rows = tenant::scope(
         tenant_for(scope),
         mod_students::list(
@@ -186,7 +186,7 @@ async fn daftar_dimasker_untuk_peran_baca_dan_tampilan_penuh_teraudit() {
     let row = rows.0.data.iter().find(|r| r.id == student).expect("baris");
     assert_eq!(row.nik, nik);
 
-    // Siswa: detail. Baca-saja dimasker tanpa audit; tulis penuh + PII_VIEWED.
+    // Students: detail. Read-only is masked without audit; write is full + PII_VIEWED.
     let detail = tenant::scope(
         tenant_for(scope),
         mod_students::get_one(State(state.clone()), reader.clone(), Path(student)),
@@ -226,7 +226,7 @@ async fn daftar_dimasker_untuk_peran_baca_dan_tampilan_penuh_teraudit() {
     assert_eq!(detail.0.data.nik, nik);
     assert_eq!(audit_count(&pool, employee, "PII_VIEWED").await, 1);
 
-    // Pelamar: kontak dimasker untuk HR_READ, penuh untuk HR_WRITE.
+    // Applicants: contact masked for HR_READ, full for HR_WRITE.
     let rows = tenant::scope(
         tenant_for(scope),
         mod_recruitment::list(
@@ -400,7 +400,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{}", json_of(&body));
     assert_eq!(json_of(&body)["error"]["code"], "FILE_TYPE_NOT_ALLOWED");
-    // HTML/SVG yang mengaku PNG ditolak dari tanda tangan isinya (F1.10).
+    // HTML/SVG claiming to be PNG is rejected based on its content signature (F1.10).
     let (status, _, body) = call(
         &app,
         Method::POST,
@@ -434,7 +434,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
         audit_count(&pool, file_id, "PRIVATE_FILE_UPLOADED").await,
         1
     );
-    // Tersimpan di direktori privat, bukan di basis data, tanpa nama asli.
+    // Stored in the private directory, not the database, without the original name.
     let stored: Vec<_> = walk(&dir.path);
     assert_eq!(stored.len(), 1);
     assert!(!stored[0].to_string_lossy().contains("Budi"));
@@ -448,7 +448,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
         }
     }
 
-    // Tautan: izin baca tujuan; ruang kerja lain tidak melihat berkas.
+    // Link: the purpose's read permission; other workspaces do not see the file.
     let (status, _, _) = call(
         &app,
         Method::POST,
@@ -489,7 +489,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
         1
     );
 
-    // Unduh tanpa sesi: token membuktikan izin.
+    // Download without a session: the token proves permission.
     let (status, headers, bytes) = call(&app, Method::GET, &url, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, content);
@@ -502,7 +502,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
             .starts_with("attachment")
     );
 
-    // Token dirusak, kedaluwarsa (>10 menit), atau terlalu lama berlaku: ditolak.
+    // A tampered, expired (>10 minutes), or too long-lived token: rejected.
     let mut tampered = url.clone();
     tampered.pop();
     tampered.push(if url.ends_with('A') { 'B' } else { 'A' });
@@ -583,7 +583,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
     .await;
 }
 
-/// (id, nik, nama, telepon, alamat) untuk uji anonimisasi.
+/// (id, nik, name, phone, address) for the anonymization test.
 type PersonRow = (Uuid, String, String, Option<String>, Option<String>);
 
 fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
@@ -672,7 +672,7 @@ async fn retensi_audit_dan_anonimisasi_data_terhapus() {
     })
     .await;
 
-    // Tanpa penanda purge, log audit tetap append-only walau sudah tua.
+    // Without the purge marker, audit logs stay append-only even when old.
     let direct = tenant::scope(bypass(), async {
         sqlx::query("DELETE FROM core_audit_logs WHERE id = $1")
             .bind(old_audit)
@@ -681,7 +681,7 @@ async fn retensi_audit_dan_anonimisasi_data_terhapus() {
     })
     .await;
     assert!(direct.is_err(), "hapus langsung harus ditolak trigger");
-    // Dengan penanda tetapi baris < 365 hari: tetap ditolak (batas bawah keras).
+    // With the marker but rows < 365 days old: still rejected (hard lower bound).
     let guarded = tenant::scope(bypass(), async {
         let mut tx = pool.begin().await.expect("tx");
         sqlx::query("SELECT set_config('edutren.audit_purge', 'on', true)")

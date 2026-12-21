@@ -1,5 +1,5 @@
-// Uji beban baca: health + kanal publik (tanpa tulis, aman untuk data nyata).
-// Jalankan: k6 run -e BASE_URL=http://127.0.0.1:8080 infra/loadtest/k6-smoke.js
+// Read load test: health + public channels (no writes, safe for real data).
+// Run: k6 run -e BASE_URL=http://127.0.0.1:8080 infra/loadtest/k6-smoke.js
 import http from "k6/http";
 import { check } from "k6";
 

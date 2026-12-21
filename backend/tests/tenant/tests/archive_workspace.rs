@@ -1,6 +1,6 @@
-//! Arsip NDJSON, hapus permanen, dan pemulihan data modul per
-//! ruang kerja. Uji memakai database sungguhan; dilewati bila `DATABASE_URL`
-//! tidak tersedia.
+//! NDJSON archive, permanent deletion, and restore of module data per
+//! workspace. The tests use a real database; skipped when `DATABASE_URL`
+//! is unavailable.
 
 mod common;
 
@@ -11,7 +11,7 @@ use edutren_core::tenant::{self, TenantContext};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Konteks lembaga pemilik data: handler arsip berjalan di bawah `tenant_scope` admin.
+/// Context of the data-owning institution: archive handlers run under the admin's `tenant_scope`.
 fn inst(scope: Uuid) -> TenantContext {
     TenantContext {
         foundation_id: None,
@@ -46,7 +46,7 @@ fn nik() -> String {
     format!("7{:015}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Lembaga baru + `jumlah` siswa.
+/// A new institution + `jumlah` students.
 async fn workspace(pool: &PgPool, jumlah: usize) -> Uuid {
     let scope = Uuid::now_v7();
     tenant::scope(bypass(), async {
@@ -148,7 +148,7 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
     );
     assert_eq!(student_count(&pool, scope).await, 2);
 
-    // Isi tabel identik dengan arsip: hash per tabel sama.
+    // Table content is identical to the archive: per-table hashes are equal.
     let restored = tenant::scope(
         inst(scope),
         archive::export(&pool, ScopeType::Institution, scope, "students"),
@@ -191,7 +191,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
     .await
     .expect("ekspor");
 
-    // Manifest diubah ke ruang kerja lain: baris tetap milik ruang kerja asal.
+    // The manifest is changed to another workspace: rows still belong to the original workspace.
     let mut lines = export.ndjson.lines();
     let manifest = lines
         .next()
@@ -207,7 +207,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         "galat ruang kerja: {error}"
     );
 
-    // Isi tabel diubah tanpa memperbarui manifest.
+    // Table content is changed without updating the manifest.
     let ndjson = export.ndjson.replacen(
         "\"full_name\":\"Siswa Arsip\"",
         "\"full_name\":\"Diubah\"",
@@ -222,7 +222,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         "galat checksum: {error}"
     );
 
-    // Format asing ditolak sebelum menulis.
+    // A foreign format is rejected before writing.
     let manifest = export
         .ndjson
         .lines()
@@ -241,7 +241,7 @@ async fn arsip_ruang_kerja_lain_dan_checksum_berubah_ditolak() {
         "galat format: {error}"
     );
 
-    // Modul tak dikenal tidak diekspor dan tidak menghapus apa pun.
+    // An unknown module is not exported and deletes nothing.
     let error = tenant::scope(
         inst(scope),
         archive::export(&pool, ScopeType::Institution, scope, "tidak_ada"),

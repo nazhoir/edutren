@@ -1,5 +1,5 @@
-// Peta halaman portal (guru/siswa/wali) ke tampilan modul nyata. Menu portal memakai label dan
-// struktur portal, sedangkan isinya memakai layar modul yang sudah ada.
+// Map of portal pages (teacher/student/guardian) to real module views. The portal menu uses the portal's labels and
+// structure, while its content uses existing module screens.
 
 export type PortalTarget =
 	| { kind: "module"; code: string; view: string }
@@ -13,7 +13,7 @@ const module = (code: string, view: string): PortalTarget => ({
 	view,
 });
 
-/** Data milik sendiri/anak: endpoint `/api/v1/portal/*` membaca identitas dari token. */
+/** Own/children's data: `/api/v1/portal/*` endpoints read the identity from the token. */
 const portal = (
 	endpoint: string,
 	title: string,
@@ -26,7 +26,7 @@ const portal = (
 });
 
 export const PORTAL_ROUTES: Record<string, PortalTarget> = {
-	// --- ruang pengajar
+	// --- teaching room
 	"/teacher/notifications": { kind: "notifications" },
 	"/teacher/profile": { kind: "profile" },
 	"/teacher/my-attendance": portal(
@@ -187,7 +187,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Penempatan praktik kerja lapangan Anda.",
 	),
 
-	// --- portal wali
+	// --- guardian portal
 	"/guardian/notifications": { kind: "notifications" },
 	"/guardian/profile": { kind: "profile" },
 	"/guardian/memorization": portal(
@@ -258,7 +258,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	),
 };
 
-/** Segmen portal lama (Indonesia) → segmen baku (Inggris); tautan tersimpan tetap hidup. */
+/** Old portal segment (Indonesian) → standard segment (English); saved links keep working. */
 const LEGACY_SEGMENTS: Record<string, string> = {
 	notifikasi: "notifications",
 	profil: "profile",
@@ -296,7 +296,7 @@ const LEGACY_SEGMENTS: Record<string, string> = {
 	ujian: "exams",
 };
 
-/** Path baku untuk path portal lama (`/teacher/cuti` → `/teacher/leave`), atau `null` bila sudah baku. */
+/** The standard path for an old portal path (`/teacher/cuti` → `/teacher/leave`), or `null` when already standard. */
 export function canonicalPortalPath(path: string): string | null {
 	const normalized = path.replace(/\/+$/, "") || "/";
 	const match = /^(\/(?:teacher|student|guardian))\/([a-z-]+)$/.exec(
@@ -309,7 +309,7 @@ export function canonicalPortalPath(path: string): string | null {
 		: null;
 }
 
-/** Target untuk sebuah path portal, atau `null` bila halaman belum punya padanan. */
+/** The target for a portal path, or `null` when the page has no counterpart yet. */
 export function portalTarget(path: string): PortalTarget | null {
 	const normalized = path.replace(/\/+$/, "") || "/";
 	return (
@@ -320,9 +320,9 @@ export function portalTarget(path: string): PortalTarget | null {
 }
 
 /**
- * Modul yang wajib aktif agar target portal dapat dibuka; `null` = selalu tersedia
- * (notifikasi, profil). Rute `/api/v1/portal/<modul>/…` dijaga server dengan modul
- * yang sama (`MODULE_NOT_ENABLED`), jadi segmen pertamanya adalah kode modul.
+ * The module that must be active for the portal target to open; `null` = always available
+ * (notifications, profile). `/api/v1/portal/<module>/…` routes are guarded by the server with the
+ * same module (`MODULE_NOT_ENABLED`), so the first segment is the module code.
  */
 export function requiredModule(target: PortalTarget | null): string | null {
 	if (!target) return null;
@@ -332,7 +332,7 @@ export function requiredModule(target: PortalTarget | null): string | null {
 	return null;
 }
 
-/** Tautan portal boleh tampil? Path tanpa padanan (mis. beranda area) selalu tampil. */
+/** May the portal link show? Paths without a counterpart (e.g. the area home) always show. */
 export function portalLinkAvailable(
 	href: string,
 	enabledModules: readonly string[],
@@ -342,10 +342,10 @@ export function portalLinkAvailable(
 }
 
 /**
- * K-53 P2-4: satu sumber path portal. Semua tautan menu portal (guru/siswa/wali)
- * melewati fungsi ini sehingga `PORTAL_ROUTES` menjadi daftar resmi halaman yang
- * punya isi; `bun test` (`moduleNav.test.ts`) memastikan daftar ini dan menu tidak
- * saling tertinggal. Path yang belum dipetakan gagal cepat saat pengembangan.
+ * K-53 P2-4: one source of portal paths. All portal menu links (teacher/student/guardian)
+ * go through this function so `PORTAL_ROUTES` becomes the official list of pages that
+ * have content; `bun test` (`moduleNav.test.ts`) ensures this list and the menu do not
+ * fall behind each other. Unmapped paths fail fast during development.
  */
 export function portalHref(href: string): string {
 	if (!PORTAL_ROUTES[href]) {

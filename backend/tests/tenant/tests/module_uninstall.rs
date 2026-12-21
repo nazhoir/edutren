@@ -1,6 +1,6 @@
-//! F2.01: copot modul hanya bila tidak ada data; nonaktif selalu boleh; setelah
-//! purge copot berhasil. Database sungguhan; dilewati bila `DATABASE_URL` tidak
-//! tersedia.
+//! F2.01: uninstall a module only when there is no data; disabling is always allowed; after a
+//! purge, uninstalling succeeds. Real database; skipped when `DATABASE_URL` is
+//! unavailable.
 
 mod common;
 
@@ -45,7 +45,7 @@ fn nik() -> String {
     format!("8{:015}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Lembaga baru dengan modul `students` terpasang (baris registri langsung).
+/// A new institution with the `students` module installed (a direct registry row).
 async fn workspace(pool: &PgPool, siswa: usize) -> Uuid {
     let scope = Uuid::now_v7();
     tenant::scope(bypass(), async {
@@ -108,7 +108,7 @@ async fn copot_ditolak_saat_modul_berdata_lalu_berhasil_setelah_purge() {
     let other = workspace(&pool, 1).await;
     let registry = ModuleRegistry::new(pool.clone());
 
-    // Modul berdata: handler menolak dengan MODULE_HAS_DATA berdasarkan hitungan ini.
+    // A module with data: the handler rejects with MODULE_HAS_DATA based on this count.
     let counts = tenant::scope(
         inst(scope),
         archive::data_counts(&pool, ScopeType::Institution, scope, "students"),
@@ -117,7 +117,7 @@ async fn copot_ditolak_saat_modul_berdata_lalu_berhasil_setelah_purge() {
     .expect("hitung data");
     assert_eq!(counts, vec![("mod_students".to_string(), 2)]);
 
-    // Nonaktif selalu boleh walau berdata; baris tetap ada.
+    // Disabling is always allowed even with data; the row stays.
     tenant::scope(
         inst(scope),
         registry.disable_module(ScopeType::Institution, scope, "students"),
@@ -163,7 +163,7 @@ async fn copot_ditolak_saat_modul_berdata_lalu_berhasil_setelah_purge() {
         "baris registri dihapus"
     );
 
-    // Copot ulang: modul sudah tidak terpasang.
+    // Uninstall again: the module is no longer installed.
     let again = tenant::scope(
         inst(scope),
         registry.uninstall_module(ScopeType::Institution, scope, "students"),
@@ -172,7 +172,7 @@ async fn copot_ditolak_saat_modul_berdata_lalu_berhasil_setelah_purge() {
     .expect_err("modul sudah dicopot");
     assert_eq!(again.status_and_code().1, "MODULE_NOT_INSTALLED");
 
-    // Ruang kerja lain tidak tersentuh.
+    // Other workspaces are not touched.
     assert_eq!(installed_row(&pool, other).await, 1);
 }
 
@@ -199,8 +199,8 @@ async fn copot_modul_tanpa_data_langsung_berhasil() {
     assert_eq!(installed_row(&pool, scope).await, 0);
 }
 
-/// Faset tidak punya tabel sendiri, tetapi tabel induk miliknya tetap dihitung:
-/// faset berdata (di sini `admissions` dengan gelombang SPMB) tidak boleh dicopot (K-67).
+/// Facets have no tables of their own, but the parent tables they own are still counted:
+/// a facet with data (here `admissions` with SPMB waves) may not be uninstalled (K-67).
 #[tokio::test]
 async fn faset_berdata_dihitung_dari_tabel_induk_miliknya() {
     let Some(pool) = setup().await else {
@@ -229,7 +229,7 @@ async fn faset_berdata_dihitung_dari_tabel_induk_miliknya() {
     .expect("hitung data faset");
     assert_eq!(counts, vec![("ppdb_waves".to_string(), 1)]);
 
-    // Faset lain yang tabelnya kosong tetap boleh dicopot.
+    // Other facets whose tables are empty can still be uninstalled.
     let empty = tenant::scope(
         inst(scope),
         archive::data_counts(&pool, ScopeType::Institution, scope, "timetable"),

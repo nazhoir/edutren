@@ -1,5 +1,5 @@
-// Galat sisi klien tetap dicatat ke konsol (untuk diagnosis) tetapi pengguna
-// hanya melihat pesan umum: pesan asli tidak boleh membocorkan detail internal.
+// Client-side errors are still logged to the console (for diagnosis) but users
+// only see a generic message: the original message must not leak internal details.
 export const handleError = ({
 	error,
 	status,

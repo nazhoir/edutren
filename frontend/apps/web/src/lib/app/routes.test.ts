@@ -114,7 +114,7 @@ describe("next yang aman", () => {
 		]) {
 			const value = safeNext(raw);
 			if (raw === "/%5Cevil") {
-				// Backslash ter-encode tetap path biasa di origin yang sama.
+				// An encoded backslash is still a regular path on the same origin.
 				expect(value).toBe("/%5Cevil");
 			} else {
 				expect(value).toBeNull();

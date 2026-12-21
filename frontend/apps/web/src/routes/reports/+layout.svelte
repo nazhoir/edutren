@@ -1,6 +1,6 @@
 <script lang="ts">
-// Periode rapor milik modul Akademik: halaman (dan pemanggilan API-nya) baru
-// dipasang setelah modul terbukti aktif.
+// Report periods belong to the Academic module: the page (and its API calls) is only
+// mounted after the module is proven active.
 import ModuleGate from "../../lib/app/ModuleGate.svelte";
 
 const { children } = $props();

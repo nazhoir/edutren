@@ -1,9 +1,9 @@
-//! Modul-modul kecil dari daftar 63 modul Edutren yang tidak butuh layanan luar.
+//! Small modules from the list of 63 Edutren modules that need no outside services.
 //!
-//! Satu crate melayani beberapa kode modul (seperti `mod-qa` untuk SPMI + LPPM):
-//! setiap modul punya router, prefix API, skema `m_<kode>`, tabel, dan gerbang
-//! `module_guard` sendiri. Router ditulis di berkas ini supaya inventaris rute
-//! (`tools/analysis/inventory.py`) membacanya; handler ada di berkas per modul.
+//! One crate serves several module codes (like `mod-qa` for SPMI + LPPM):
+//! each module has its own router, API prefix, `m_<code>` schema, tables, and
+//! `module_guard` gate. Routers are written in this file so the route inventory
+//! (`tools/analysis/inventory.py`) reads them; handlers live in per-module files.
 
 use axum::{
     Router,
@@ -114,7 +114,7 @@ pub fn parent_shop_router() -> Router<AppState> {
         .route("/order-items", get(parent_shop::list_shop_order_items))
 }
 
-/// `/api/v1/portal/parent_shop`: wali memesan atas nama dirinya sendiri.
+/// `/api/v1/portal/parent_shop`: guardians order on their own behalf.
 pub fn parent_shop_portal_router() -> Router<AppState> {
     Router::new()
         .route("/products", get(parent_shop::portal_shop_products))

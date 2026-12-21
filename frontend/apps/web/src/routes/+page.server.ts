@@ -8,9 +8,9 @@ import {
 	requestHost,
 } from "../lib/server/public-api";
 
-// `/` di domain lembaga (Host terikat ruang kerja) menjadi beranda situs lembaga
-// untuk tamu. Di domain utama platform dan bagi pengguna yang sudah masuk,
-// halaman tetap landing Edutren / beranda admin (dirender di klien).
+// `/` on an institution domain (Host bound to a workspace) becomes the institution site home
+// for guests. On the platform's main domain and for signed-in users,
+// the page stays the Edutren landing page / admin home (rendered on the client).
 export async function load({ request, url, fetch, locals }) {
 	if (locals.sessionHint) return { publicSite: null, needsSetup: false };
 	const host = requestHost(request, url);
@@ -29,7 +29,7 @@ export async function load({ request, url, fetch, locals }) {
 				getPosts(fetch, slug),
 			]);
 		} catch {
-			// Situs belum LIVE: beranda tetap tampil dengan menu layanan.
+			// The site is not LIVE yet: the home page still shows with the services menu.
 		}
 	}
 	return {

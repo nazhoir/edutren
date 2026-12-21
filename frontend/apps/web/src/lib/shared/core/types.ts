@@ -1,4 +1,4 @@
-// Tipe bersama UI demo. Nama kolom dan nilai status mengikuti database (lihat schema.generated.ts).
+// Shared demo UI types. Column names and status values follow the database (see schema.generated.ts).
 
 export type Permission =
 	| "MANAGE"
@@ -38,7 +38,7 @@ export interface ColumnDef {
 	name: string;
 	sql: string;
 	kind: ColumnKind;
-	/** Wajib diisi saat membuat (NOT NULL tanpa default). */
+	/** Required on create (NOT NULL without a default). */
 	required: boolean;
 	notNull?: boolean;
 	default?: string;
@@ -113,7 +113,7 @@ export interface FieldDef {
 	readonly?: boolean;
 	hidden?: boolean;
 	options?: { value: string; label: string }[];
-	/** Tabel tujuan untuk pemilih entitas. */
+	/** Target table for the entity picker. */
 	ref?: string;
 	placeholder?: string;
 	hint?: string;
@@ -126,7 +126,7 @@ export interface FieldDef {
 	rows?: number;
 	/** Lebar di grid form (1 = setengah, 2 = penuh). */
 	span?: 1 | 2;
-	/** Nilai awal untuk form baru. */
+	/** Initial value for a new form. */
 	initial?: unknown;
 }
 
@@ -160,7 +160,7 @@ export interface ListParams {
 	q?: string;
 	filters?: Record<string, string>;
 	sort?: { field: string; dir: "asc" | "desc" };
-	/** Cursor UUID halaman berikutnya (`meta.next_cursor` dari respons sebelumnya). */
+	/** UUID cursor of the next page (`meta.next_cursor` from the previous response). */
 	cursor?: string;
 	limit?: number;
 	where?: (row: Row) => boolean;

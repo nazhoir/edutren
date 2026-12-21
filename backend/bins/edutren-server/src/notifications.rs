@@ -1,9 +1,9 @@
-//! Adapter kanal email (SMTP) dan push (FCM HTTP) untuk notifikasi.
+//! Email (SMTP) and push (FCM HTTP) channel adapters for notifications.
 //!
-//! Worker outbox memanggil [`deliver`]; kegagalan transport dikembalikan sebagai
-//! `AppError` sehingga mekanisme retry/dead-letter berlaku. Bila kanal
-//! belum dikonfigurasi (SMTP/FCM kosong), pengiriman dilewati tanpa galat agar
-//! instalasi tanpa email/push tetap berjalan.
+//! The outbox worker calls [`deliver`]; transport failures are returned as
+//! `AppError` so the retry/dead-letter mechanism applies. When a channel
+//! is not configured yet (SMTP/FCM empty), delivery is skipped without an error so
+//! installations without email/push keep running.
 
 use edutren_core::state::AppState;
 use edutren_shared::AppError;

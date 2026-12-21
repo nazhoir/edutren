@@ -31,7 +31,7 @@ pub struct DeviceRequest {
     pub features: Option<Vec<String>>,
 }
 
-/// Kode pasangan 8 karakter tanpa huruf/angka yang mirip (0/O, 1/I).
+/// 8-character pairing code without look-alike letters/digits (0/O, 1/I).
 pub fn pairing_code() -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut rng = rand::thread_rng();
@@ -119,7 +119,7 @@ pub async fn set_kiosk_device_status(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Ganti kode pasangan (mis. perangkat hilang); kode lama langsung tidak berlaku.
+/// Replace the pairing code (e.g. a lost device); the old code stops working immediately.
 pub async fn rotate_kiosk_code(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -149,7 +149,7 @@ pub async fn rotate_kiosk_code(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Sinyal hidup perangkat (dipanggil aplikasi anjungan setiap beberapa menit).
+/// Device heartbeat (called by the kiosk app every few minutes).
 pub async fn kiosk_heartbeat(
     State(state): State<AppState>,
     auth: AuthContext,

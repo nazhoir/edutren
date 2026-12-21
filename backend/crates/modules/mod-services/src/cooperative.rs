@@ -1,5 +1,5 @@
-//! Koperasi & Unit Usaha: anggota, simpanan pokok/wajib/sukarela, dan pinjaman
-//! anggota beserta angsurannya.
+//! Cooperative & Business Units: members, principal/mandatory/voluntary savings, and member
+//! loans with their installments.
 
 use axum::{
     Json,
@@ -122,7 +122,7 @@ pub async fn create_cooperative_member(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Saldo simpanan per jenis dan sisa pinjaman aktif satu anggota.
+/// Savings balance per type and the remaining active loan of one member.
 pub async fn cooperative_member_balance(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -173,8 +173,8 @@ pub async fn list_cooperative_savings(
     Ok(Json(common::page(&state, &auth, &SAVINGS, &query).await?))
 }
 
-/// Setor atau tarik simpanan. Simpanan pokok dan wajib tidak bisa ditarik selama
-/// anggota aktif; penarikan sukarela tidak boleh melebihi saldonya.
+/// Deposit or withdraw savings. Principal and mandatory savings cannot be withdrawn while
+/// the member is active; voluntary withdrawals may not exceed their balance.
 pub async fn create_cooperative_saving(
     State(state): State<AppState>,
     auth: AuthContext,

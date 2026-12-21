@@ -1,8 +1,8 @@
 import type { LayoutServerLoad } from "./$types";
 
-// Petunjuk sesi per permintaan (cookie ada/tidak) supaya render pertama tidak
-// berkedip ke beranda tamu bagi pengguna yang sudah masuk. Tidak bergantung pada
-// `url`, jadi tidak dimuat ulang pada setiap navigasi klien.
+// Per-request session hint (cookie present or not) so the first render does not
+// flicker to the guest home for signed-in users. Does not depend on
+// `url`, so it is not reloaded on every client navigation.
 export const load: LayoutServerLoad = ({ locals }) => ({
 	sessionHint: locals.sessionHint,
 });

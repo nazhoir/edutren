@@ -1,9 +1,9 @@
-//! Penyedia OIDC `sso` dan klien per domain.
+//! `sso` OIDC provider and per-domain clients.
 //!
-//! Cakupan sengaja sempit: Authorization Code + PKCE (S256/plain), discovery,
-//! JWKS, token, userinfo, dan logout back-channel. Tanpa SAML/LDAP/refresh
-//! token. Kunci penanda tangan Ed25519 dari `EDUTREN_SSO_SIGNING_KEY` (PKCS#8
-//! hex) sehingga `id_token` dapat diverifikasi lewat JWKS.
+//! The scope is intentionally narrow: Authorization Code + PKCE (S256/plain), discovery,
+//! JWKS, token, userinfo, and back-channel logout. No SAML/LDAP/refresh
+//! tokens. The Ed25519 signing key comes from `EDUTREN_SSO_SIGNING_KEY` (PKCS#8
+//! hex) so `id_token` can be verified through JWKS.
 use axum::{
     Form, Json, Router,
     extract::{Query, State},
@@ -57,7 +57,7 @@ pub struct SsoClientDto {
     pub post_logout_redirect_uris: Vec<String>,
     pub audience: String,
     pub is_active: bool,
-    /// Klien publik tidak memakai `client_secret` (aplikasi mobile).
+    /// Public clients do not use `client_secret` (mobile apps).
     pub is_public: bool,
 }
 
@@ -82,20 +82,20 @@ impl From<ClientRow> for SsoClientDto {
 pub struct CreatedClientDto {
     #[serde(flatten)]
     pub client: SsoClientDto,
-    /// Hanya muncul sekali saat pendaftaran klien rahasia; simpan di sisi klien.
+    /// Only shown once when a confidential client is registered; store it on the client side.
     pub client_secret: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateClientRequest {
     pub name: String,
-    /// `WORKSPACE`, `GROUP`, atau `MODULE`.
+    /// `WORKSPACE`, `GROUP`, or `MODULE`.
     pub target_type: String,
     pub target_code: Option<String>,
     pub redirect_uris: Vec<String>,
     #[serde(default)]
     pub post_logout_redirect_uris: Vec<String>,
-    /// Klien publik (aplikasi mobile): tanpa `client_secret`, wajib PKCE S256.
+    /// Public client (mobile app): no `client_secret`, PKCE S256 required.
     #[serde(default)]
     pub public_client: Option<bool>,
 }
@@ -110,8 +110,8 @@ pub struct AuthorizeQuery {
     pub code_challenge: String,
     pub code_challenge_method: Option<String>,
     pub nonce: Option<String>,
-    /// `query` = balas 302 ke `redirect_uri` (klien OIDC/browser).
-    /// Kosong = balasan JSON untuk frontend yang memanggil dengan Bearer.
+    /// `query` = reply with a 302 to `redirect_uri` (OIDC/browser client).
+    /// Empty = a JSON reply for a frontend calling with a Bearer token.
     pub response_mode: Option<String>,
 }
 
@@ -165,7 +165,7 @@ pub struct LogoutDto {
     pub revoked: bool,
 }
 
-/// Rute ber-sesi: klien OIDC dan alur otorisasi.
+/// Session routes: OIDC clients and the authorization flow.
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/clients", get(list_clients).post(create_client))
@@ -178,7 +178,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// Rute publik OIDC (tanpa Bearer): discovery, JWKS, token, userinfo.
+/// Public OIDC routes (no Bearer): discovery, JWKS, token, userinfo.
 pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/.well-known/openid-configuration", get(discovery))
@@ -252,12 +252,12 @@ fn signing_material(config: &crate::config::AppConfig) -> Result<SigningMaterial
 }
 
 fn decoding_key(public_raw: &[u8; 32]) -> DecodingKey {
-    // jsonwebtoken memverifikasi EdDSA dengan kunci publik mentah 32 byte
-    // (`UnparsedPublicKey`), bukan SubjectPublicKeyInfo.
+    // jsonwebtoken verifies EdDSA with a raw 32-byte public key
+    // (`UnparsedPublicKey`), not SubjectPublicKeyInfo.
     DecodingKey::from_ed_der(public_raw)
 }
 
-/// Pasangan kunci baru (hex PKCS#8, `kid`) untuk dev/uji dan rotasi manual.
+/// New key pair (PKCS#8 hex, `kid`) for dev/testing and manual rotation.
 pub fn generate_signing_key() -> Result<(String, String), AppError> {
     let rng = ring::rand::SystemRandom::new();
     let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng)
@@ -269,8 +269,8 @@ pub fn generate_signing_key() -> Result<(String, String), AppError> {
     Ok((hex::encode(pkcs8.as_ref()), kid))
 }
 
-/// JWS compact untuk manifest layar mobile, kunci penanda tangan yang
-/// sama dengan IdP. `None` bila `EDUTREN_SSO_SIGNING_KEY` belum diatur.
+/// Compact JWS for the mobile screen manifest, with the same signing key
+/// as the IdP. `None` when `EDUTREN_SSO_SIGNING_KEY` is not set yet.
 pub fn sign_jws(
     config: &crate::config::AppConfig,
     payload: &str,
@@ -309,8 +309,8 @@ pub fn pkce_matches(verifier: &str, challenge: &str, method: &str) -> bool {
     }
 }
 
-/// Redirect URI harus terdaftar persis; `http` hanya untuk loopback pengembangan
-/// dan skema `edutren://`/`edutren-<slug>://` untuk aplikasi mobile white-label.
+/// Redirect URIs must be registered exactly; `http` only for development loopback
+/// and the `edutren://`/`edutren-<slug>://` schemes for white-label mobile apps.
 fn redirect_allowed(uri: &str, allowed: &[String]) -> bool {
     if !allowed.iter().any(|item| item == uri) {
         return false;
@@ -476,7 +476,7 @@ pub async fn create_client(
 
     let id = Uuid::new_v4();
     let client_id = client_id_for(&payload.target_type, id);
-    // Klien publik tidak menyimpan rahasia; PKCE S256 menjadi bukti tunggal.
+    // Public clients do not store a secret; PKCE S256 is the only proof.
     let secret = (!public_client).then(|| format!("psso_{}", Uuid::new_v4().simple()));
     let secret_hash = match secret.as_deref() {
         Some(secret) => Some(crate::auth::hash_password(secret)?),
@@ -555,9 +555,9 @@ pub async fn create_client(
     })))
 }
 
-/// Setiap binding domain terverifikasi otomatis menjadi klien OIDC.
-/// Dipanggil di dalam transaksi tenant milik `domains` sehingga domain baru
-/// langsung dapat memakai SSO tanpa pendaftaran manual.
+/// Every verified domain binding automatically becomes an OIDC client.
+/// Called inside the `domains` tenant transaction so a new domain
+/// can use SSO right away without manual registration.
 pub async fn ensure_client_for_binding(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -712,8 +712,8 @@ pub async fn authorize(
     let code = format!("psso_code_{}", Uuid::new_v4().simple());
     let mut tx =
         crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // Satu sesi aktif per (pengguna, ruang kerja) dipakai ulang lintas domain,
-    // sehingga logout di satu domain mematikan token domain lain.
+    // One active session per (user, workspace) is reused across domains,
+    // so logging out on one domain kills the other domains' tokens.
     let existing: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM core_sso_sessions
          WHERE user_id = $1 AND scope_type = $2 AND scope_id = $3
@@ -816,7 +816,7 @@ pub async fn authorize(
         expires_in: AUTH_CODE_TTL_SECS,
     };
     if redirect_response {
-        // Hanya boleh mengarah ke URI terdaftar (sudah diperiksa di atas).
+        // May only point to a registered URI (already checked above).
         let mut location = dto.redirect_uri.clone();
         location.push(if location.contains('?') { '&' } else { '?' });
         location.push_str("code=");
@@ -830,7 +830,7 @@ pub async fn authorize(
     Ok(Json(ApiResponse::new(dto)).into_response())
 }
 
-/// Persen-encoding minimal untuk nilai query di `Location` (RFC 3986 unreserved).
+/// Minimal percent-encoding for query values in `Location` (RFC 3986 unreserved).
 pub(crate) fn urlencode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -907,9 +907,9 @@ struct CodeRow {
     consumed_at: Option<DateTime<Utc>>,
 }
 
-/// Validasi kode otorisasi (klien, redirect, PKCE) lalu menandainya terpakai.
-/// Penanda konsumsi bersyarat `consumed_at IS NULL` membuat dua permintaan
-/// paralel tidak sama-sama berhasil.
+/// Validate the authorization code (client, redirect, PKCE) and then mark it used.
+/// The conditional consumption marker `consumed_at IS NULL` keeps two parallel
+/// requests from both succeeding.
 async fn consume_code(
     tx: &mut sqlx::PgTransaction<'_>,
     client: &ClientRow,
@@ -992,8 +992,8 @@ pub async fn token(
     Form(payload): Form<TokenRequest>,
 ) -> Result<Json<ApiResponse<TokenResponseDto>>, AppError> {
     if payload.grant_type != "authorization_code" {
-        // shortcut: hanya Authorization Code yang didukung; tambahkan refresh_token
-        // saat klien mobile butuh sesi panjang tanpa login ulang.
+        // shortcut: only Authorization Code is supported; add refresh_token
+        // when mobile clients need long sessions without logging in again.
         return Err(AppError::bad_request(
             "SSO_GRANT_UNSUPPORTED",
             "grant_type yang didukung: authorization_code.",
@@ -1101,9 +1101,9 @@ pub struct SessionExchangeRequest {
     pub code_verifier: String,
 }
 
-/// Aplikasi mobile menukar kode SSO (PKCE S256) menjadi sesi platform
-/// biasa — access token 15 menit + refresh token 30 hari — sehingga API modul
-/// tetap memakai token platform, bukan token `aud` modul.
+/// The mobile app exchanges an SSO code (PKCE S256) for a regular platform
+/// session — a 15-minute access token + a 30-day refresh token — so module APIs
+/// keep using platform tokens, not module `aud` tokens.
 #[utoipa::path(
     post,
     path = "/api/v1/public/sso/session",
@@ -1163,7 +1163,7 @@ pub async fn exchange_session(
     Ok(Json(ApiResponse::new(session)))
 }
 
-/// Klaim access token yang sudah diverifikasi.
+/// Verified access token claims.
 #[derive(Debug, Serialize)]
 pub struct AccessClaims {
     pub sub: Uuid,
@@ -1173,8 +1173,8 @@ pub struct AccessClaims {
     pub auth_time: i64,
 }
 
-/// Verifikasi tanda tangan + `aud`. Modul memanggil ini dengan `client_id`-nya
-/// sendiri sehingga token modul A tidak berlaku di modul B.
+/// Verify the signature + `aud`. A module calls this with its own `client_id`
+/// so module A's tokens are not valid in module B.
 pub fn verify_access_token(
     config: &crate::config::AppConfig,
     token: &str,
@@ -1185,7 +1185,7 @@ pub fn verify_access_token(
     validation.set_issuer(&[issuer(config)]);
     match expected_audience {
         Some(audience) => validation.set_audience(&[audience]),
-        // Userinfo tidak tahu klien pemanggil; `aud` tetap dikembalikan apa adanya.
+        // Userinfo does not know the calling client; `aud` is returned as is.
         None => validation.validate_aud = false,
     }
     let data =
@@ -1362,7 +1362,7 @@ pub async fn logout(
 
 // ------------------------------------------------ IdP eksternal
 
-/// Masa berlaku `state` OAuth upstream dan tiket login sekali pakai.
+/// Lifetime of the upstream OAuth `state` and the one-time login ticket.
 const UPSTREAM_STATE_TTL_SECS: i64 = 600;
 const LOGIN_TICKET_TTL_SECS: i64 = 120;
 
@@ -1398,8 +1398,8 @@ impl Upstream {
         }
     }
 
-    /// (authorize, token, jwks). `EDUTREN_SSO_UPSTREAM_BASE_URL` mengalihkan
-    /// ketiganya ke satu server uji sehingga CI bisa berjalan tanpa internet.
+    /// (authorize, token, jwks). `EDUTREN_SSO_UPSTREAM_BASE_URL` redirects
+    /// all three to one test server so CI can run without internet.
     fn endpoints(self, config: &crate::config::AppConfig) -> (String, String, String) {
         if let Some(base) = config.sso_upstream_base_url.as_deref() {
             let base = base.trim_end_matches('/');
@@ -1425,8 +1425,8 @@ impl Upstream {
         }
     }
 
-    /// `iss` yang diharapkan. Microsoft memakai ID tenant di dalam `iss`, jadi
-    /// hanya Google yang bisa dicocokkan persis saat tenant = `common`.
+    /// The expected `iss`. Microsoft puts the tenant ID inside `iss`, so
+    /// only Google can be matched exactly when tenant = `common`.
     fn expected_issuer(self, config: &crate::config::AppConfig) -> Option<String> {
         if let Some(base) = config.sso_upstream_base_url.as_deref() {
             return Some(format!(
@@ -1492,9 +1492,9 @@ fn upstream_credentials(
     }
 }
 
-/// `state` ditandatangani HS256 dengan rahasia JWT internal: cukup untuk
-/// membuktikan callback berasal dari permintaan `start` kita sendiri selama
-/// 10 menit, tanpa tabel tambahan.
+/// `state` is signed with HS256 using the internal JWT secret: enough to
+/// prove the callback comes from our own `start` request within
+/// 10 minutes, without an extra table.
 #[derive(Debug, Serialize, Deserialize)]
 struct UpstreamState {
     provider: String,
@@ -1596,7 +1596,7 @@ pub struct UpstreamHostQuery {
     pub host: Option<String>,
 }
 
-/// Ruang kerja pemilik Host dari binding domain terverifikasi.
+/// Workspace that owns the Host, from a verified domain binding.
 async fn scope_from_host(state: &AppState, host: Option<&str>) -> Result<(String, Uuid), AppError> {
     let host = host
         .map(str::trim)
@@ -1613,7 +1613,7 @@ async fn scope_from_host(state: &AppState, host: Option<&str>) -> Result<(String
     Ok((binding.scope_type, binding.scope_id))
 }
 
-/// Provider yang aktif untuk ruang kerja pemilik Host (untuk tombol login).
+/// Providers enabled for the workspace that owns the Host (for login buttons).
 #[utoipa::path(
     get,
     path = "/api/v1/public/sso/upstreams",
@@ -1626,7 +1626,7 @@ pub async fn upstream_providers(
     Query(query): Query<UpstreamHostQuery>,
 ) -> Result<Json<ApiResponse<Vec<UpstreamProviderDto>>>, AppError> {
     let Ok((scope_type, scope_id)) = scope_from_host(&state, query.host.as_deref()).await else {
-        // Host belum dikenal: tidak ada tombol, bukan galat untuk halaman login.
+        // Unknown Host: no buttons, not an error for the login page.
         return Ok(Json(ApiResponse::new(Vec::new())));
     };
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
@@ -1796,8 +1796,8 @@ async fn verify_upstream_id_token(
     Ok(claims)
 }
 
-/// Callback browser dari penyedia: tukar kode, verifikasi identitas, lalu
-/// alihkan ke halaman login dengan tiket sekali pakai.
+/// Browser callback from the provider: exchange the code, verify the identity, then
+/// redirect to the login page with a one-time ticket.
 #[utoipa::path(
     get,
     path = "/api/v1/public/sso/upstream/{provider}/callback",
@@ -2099,8 +2099,8 @@ pub async fn upsert_upstream_policy(
     })))
 }
 
-/// Tukar tiket login sekali pakai (dari callback upstream) menjadi sesi
-/// platform. Tiket hanya hidup 2 menit dan mati setelah dipakai.
+/// Exchange a one-time login ticket (from the upstream callback) for a platform
+/// session. The ticket only lives 2 minutes and dies after use.
 #[utoipa::path(
     post,
     path = "/api/v1/public/sso/upstreams/redeem",

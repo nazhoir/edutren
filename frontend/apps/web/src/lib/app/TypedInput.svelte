@@ -1,6 +1,6 @@
 <script lang="ts">
-// Input bertipe untuk form UI nyata. Nilai yang diteruskan sudah dalam tipe API
-// (uang = sen, tanggal = YYYY-MM-DD, datetime = ISO, relasi = id baris).
+// Typed input for real UI forms. Values passed on are already in API types
+// (money = cents, date = YYYY-MM-DD, datetime = ISO, relation = row id).
 
 import { controlClass } from "../shared/ui/form/control";
 import FileInput from "../shared/ui/form/FileInput.svelte";
@@ -29,7 +29,7 @@ const describedBy = $derived(
 );
 const cls = $derived(`${controlClass} ${error ? "!border-rose-400" : ""}`);
 
-/** datetime-local memakai zona waktu lembaga (WIB). */
+/** datetime-local uses the institution's time zone (WIB). */
 function toLocal(raw: unknown): string {
 	if (!raw) return "";
 	const date = new Date(String(raw));
@@ -37,7 +37,7 @@ function toLocal(raw: unknown): string {
 	return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
 }
 
-/** Kolom *_minute disimpan sebagai menit sejak tengah malam. */
+/** *_minute columns are stored as minutes since midnight. */
 function toClock(raw: unknown): string {
 	if (raw === null || raw === undefined || raw === "") return "";
 	if (typeof raw === "number") {

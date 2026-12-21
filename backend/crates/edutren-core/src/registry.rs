@@ -1,9 +1,9 @@
-//! Registri modul per ruang kerja.
+//! Per-workspace module registry.
 //!
-//! Katalog dibaca dari `core_module_catalog`/`core_module_versions` (diisi dari
-//! manifest saat start); konstanta manifest menjadi fallback bila tabel kosong.
-//! Rencana pasang/copot dihitung resolver dependensi. Perubahan
-//! disiarkan lewat `pg_notify` sehingga instance lain membuang cache ≤ 5 detik.
+//! The catalog is read from `core_module_catalog`/`core_module_versions` (filled from
+//! manifests at start); the manifest constants are the fallback when the tables are empty.
+//! Install/uninstall plans are computed by the dependency resolver. Changes are
+//! broadcast through `pg_notify` so other instances drop their cache within ≤ 5 seconds.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use edutren_shared::{
@@ -42,8 +42,8 @@ pub struct ModuleRegistry {
 
 impl ModuleRegistry {
     pub fn new(pool: PgPool) -> Self {
-        // TTL 5 detik = batas atas keterlambatan bila NOTIFY terlewat (instance
-        // baru hidup, koneksi listener putus); NOTIFY membuat perubahan instan.
+        // A 5-second TTL = the upper bound on delay when a NOTIFY is missed (a new
+        // instance just started, the listener connection dropped); NOTIFY makes changes instant.
         let cache = Cache::builder()
             .max_capacity(10_000)
             .time_to_live(Duration::from_secs(5))
@@ -51,8 +51,8 @@ impl ModuleRegistry {
         Self { pool, cache }
     }
 
-    /// Modul aktif sebagai kode mentah (termasuk modul platform tanpa rute).
-    /// Transaksi dengan konteks tenant untuk satu ruang kerja (F1.04).
+    /// Active modules as raw codes (including platform modules without routes).
+    /// Transaction with the tenant context for one workspace (F1.04).
     async fn scope_tx(
         &self,
         scope_type: ScopeType,
@@ -78,7 +78,7 @@ impl ModuleRegistry {
             return Ok(cached);
         }
 
-        // Dibaca dalam konteks tenant ruang kerja itu (F1.04), agar siap untuk RLS.
+        // Read in that workspace's tenant context (F1.04), so it is ready for RLS.
         let mut tx = self.scope_tx(scope_type, scope_id).await?;
         let rows = sqlx::query(
             r#"
@@ -94,9 +94,9 @@ impl ModuleRegistry {
         tx.commit().await?;
 
         let mut set: HashSet<String> = rows.iter().map(|row| row.get("module_code")).collect();
-        // K-51: modul yang manifest-nya hanya berlaku di skala lembaga tidak pernah
-        // ikut sebagai aktif di ruang kerja yayasan (sisa aktivasi lama atau data
-        // uji). Katalog tertanam dipakai bila tabel versi masih kosong.
+        // K-51: modules whose manifest only applies at the institution scale never
+        // count as active in a foundation workspace (leftovers of old activations or
+        // test data). The embedded catalog is used when the version table is still empty.
         if scope_type == ScopeType::Foundation {
             let catalog = self.catalog().await?;
             for manifest in &catalog {
@@ -112,8 +112,8 @@ impl ModuleRegistry {
         Ok(set)
     }
 
-    /// K-51: apakah modul berlaku untuk skala ruang kerja ini menurut manifest
-    /// (`applies_to.scopes`). Modul tak dikenal → `true` (diserahkan ke validasi lain).
+    /// K-51: whether the module applies to this workspace scale according to the manifest
+    /// (`applies_to.scopes`). Unknown module → `true` (left to other validation).
     pub async fn module_applies_to_scope(
         &self,
         scope_type: ScopeType,
@@ -153,7 +153,7 @@ impl ModuleRegistry {
         Ok(set.contains(module.as_str()))
     }
 
-    /// Katalog dari tabel registri; fallback ke manifest tertanam (masa transisi).
+    /// Catalog from the registry table; falls back to the embedded manifests (transition period).
     pub async fn catalog(&self) -> Result<Vec<CatalogManifest>, AppError> {
         let rows = sqlx::query(
             r#"
@@ -218,8 +218,8 @@ impl ModuleRegistry {
             .execute(&self.pool)
             .await?;
 
-            // K-51: modul yang manifest barunya dibatasi ke skala lembaga tidak boleh
-            // tetap aktif di ruang kerja yayasan (data lama sebelum batas scope).
+            // K-51: modules whose new manifest is limited to the institution scale must not
+            // stay active in a foundation workspace (old data from before the scope limit).
             if manifest.applies_to.scopes.len() == 1
                 && manifest.applies_to.scopes[0] == "institution"
             {
@@ -253,9 +253,9 @@ impl ModuleRegistry {
         Ok(())
     }
 
-    /// Fakta ruang kerja untuk mesin kecocokan: kategori, jenis, dan
-    /// kapabilitas lembaga. Yayasan tidak punya kategori sehingga aturan
-    /// kategori/jenis dilewati.
+    /// Workspace facts for the fit engine: the institution's category, type, and
+    /// capabilities. Foundations have no category, so the
+    /// category/type rules are skipped.
     pub async fn workspace_facts(
         &self,
         scope_type: ScopeType,
@@ -280,7 +280,7 @@ impl ModuleRegistry {
                 facts.category = row.try_get("category").ok();
                 facts.institution_type = row.try_get("sub_type").ok().flatten();
             }
-            // Tabel ber-RLS: dibaca dalam konteks tenant ruang kerja itu sendiri.
+            // RLS tables: read in the workspace's own tenant context.
             let mut tx = self.scope_tx(scope_type, scope_id).await?;
             facts.capabilities = sqlx::query_scalar(
                 "SELECT capability FROM core_institution_capabilities
@@ -294,7 +294,7 @@ impl ModuleRegistry {
         Ok(facts)
     }
 
-    /// Pastikan setiap modul dalam rencana berlaku untuk ruang kerja ini.
+    /// Ensure every module in the plan applies to this workspace.
     async fn ensure_applicable(
         &self,
         scope_type: ScopeType,
@@ -343,8 +343,8 @@ impl ModuleRegistry {
             .await
     }
 
-    /// Rencana pasang untuk satu/beberapa target tanpa menulis apa pun
-    /// (dipakai pratinjau). Urutan langkah = urutan eksekusi.
+    /// Install plan for one/several targets without writing anything
+    /// (used by preview). Step order = execution order.
     pub async fn plan_install(
         &self,
         scope_type: ScopeType,
@@ -377,8 +377,8 @@ impl ModuleRegistry {
                     continue;
                 }
                 if let Some(spec) = specs.iter().find(|spec| spec.id == step) {
-                    // Langkah yang direncanakan dianggap terpasang untuk target
-                    // berikutnya, sehingga grup dipasang dalam satu rencana.
+                    // Planned steps are treated as installed for the next
+                    // target, so a group is installed in one plan.
                     local.push(edutren_shared::InstalledModule {
                         id: spec.id.clone(),
                         version: spec.version.clone(),
@@ -394,8 +394,8 @@ impl ModuleRegistry {
         Ok(plan)
     }
 
-    /// Pasang satu/beberapa target dalam satu transaksi (grup
-    /// all-or-nothing). Gagal satu langkah = tidak ada yang ditulis.
+    /// Install one/several targets in one transaction (group
+    /// all-or-nothing). One failed step = nothing is written.
     pub async fn install_many(
         &self,
         scope_type: ScopeType,
@@ -455,9 +455,9 @@ impl ModuleRegistry {
         Ok(plan.steps)
     }
 
-    /// K-56: lembaga baru di bawah Yayasan mewarisi modul Yayasan yang berlaku
-    /// untuk jenis lembaganya. Berjalan dalam transaksi pembuatan lembaga agar
-    /// lembaga tidak pernah tampil tanpa modul bila pewarisan gagal.
+    /// K-56: a new institution under a Foundation inherits the Foundation's modules that apply
+    /// to its institution type. Runs inside the institution creation transaction so the
+    /// institution never appears without modules if inheritance fails.
     pub async fn inherit_from_foundation(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -506,7 +506,7 @@ impl ModuleRegistry {
         Ok(inherited)
     }
 
-    /// Dependen yang menghalangi copot (dipakai pratinjau).
+    /// Dependents that block uninstalling (used by preview).
     pub async fn plan_disable(
         &self,
         scope_type: ScopeType,
@@ -522,8 +522,8 @@ impl ModuleRegistry {
         }
         let specs: Vec<ModuleSpec> = catalog.iter().map(CatalogManifest::spec).collect();
         let enabled = self.enabled_ids(scope_type, scope_id).await?;
-        // Faset ikut dicopot bersama induknya, jadi faset itu sendiri tidak
-        // menghalangi; dependen aktif dari faset tetap menghalangi.
+        // Facets are uninstalled together with their parent, so the facet itself does not
+        // block; active dependents of a facet still block.
         let cascade = cascaded_facets(target, |code| enabled.contains(code));
         let local: Vec<_> = installed(&catalog, &enabled)
             .into_iter()
@@ -543,7 +543,7 @@ impl ModuleRegistry {
         Ok(soft)
     }
 
-    /// Faset `target` yang aktif pada ruang kerja (ikut dinonaktifkan/dicopot).
+    /// Active facets of `target` in the workspace (disabled/uninstalled along with it).
     async fn active_facets(
         &self,
         scope_type: ScopeType,
@@ -554,7 +554,7 @@ impl ModuleRegistry {
         Ok(cascaded_facets(target, |code| enabled.contains(code)))
     }
 
-    /// BR-MOD-02: tolak copot selama ada dependen keras yang aktif.
+    /// BR-MOD-02: reject uninstalling while active hard dependents exist.
     pub async fn disable_module(
         &self,
         scope_type: ScopeType,
@@ -584,9 +584,9 @@ impl ModuleRegistry {
         Ok(())
     }
 
-    /// Copot modul dari ruang kerja: baris registri dihapus. Pemanggil wajib
-    /// memastikan tidak ada data (`archive::data_counts`) lebih dulu. Dependen
-    /// keras yang masih aktif tetap menolak (BR-MOD-02).
+    /// Uninstall a module from the workspace: the registry row is deleted. The caller must
+    /// ensure there is no data (`archive::data_counts`) first. Hard dependents
+    /// that are still active still block (BR-MOD-02).
     pub async fn uninstall_module(
         &self,
         scope_type: ScopeType,
@@ -630,8 +630,8 @@ impl ModuleRegistry {
         Ok(())
     }
 
-    /// Copot anggota grup; anggota yang masih dibutuhkan modul aktif
-    /// lain dilewati dan dilaporkan, bukan menggagalkan seluruh operasi.
+    /// Uninstall group members; members still needed by other active modules
+    /// are skipped and reported, instead of failing the whole operation.
     pub async fn disable_many(
         &self,
         scope_type: ScopeType,
@@ -655,7 +655,7 @@ impl ModuleRegistry {
         (disabled, skipped)
     }
 
-    /// Beri tahu instance lain setelah perubahan status modul.
+    /// Notify other instances after a module status change.
     async fn changed(&self, scope_type: ScopeType, scope_id: Uuid) {
         self.cache.invalidate(&(scope_type, scope_id)).await;
         let payload = format!("{}:{scope_id}", scope_type.as_str());
@@ -669,11 +669,11 @@ impl ModuleRegistry {
         }
     }
 
-    /// Buang cache lokal saat instance lain mengubah registri.
+    /// Drop the local cache when another instance changes the registry.
     ///
-    /// Koneksi `LISTEN` dibuat sebelum fungsi kembali, jadi perubahan setelah
-    /// startup tidak terlewat. Bila koneksi putus, listener disambung ulang di
-    /// latar; TTL cache 5 detik menjaga batas keterlambatan.
+    /// The `LISTEN` connection is created before the function returns, so changes after
+    /// startup are not missed. When the connection drops, the listener reconnects in the
+    /// background; the 5-second cache TTL bounds the delay.
     pub async fn spawn_invalidation_listener(&self) {
         let cache = self.cache.clone();
         let pool = self.pool.clone();
@@ -725,9 +725,9 @@ fn installed(
         .collect()
 }
 
-/// K-56: saring kandidat modul dengan aturan kecocokan ruang kerja.
-/// Modul yang tidak berlaku untuk kategori/jenis/kapabilitas lembaga dilewati,
-/// bukan menggagalkan pewarisan.
+/// K-56: filter module candidates with the workspace fit rules.
+/// Modules that do not apply to the institution's category/type/capabilities are skipped,
+/// instead of failing the inheritance.
 pub fn modules_applicable_for(
     catalog: &[CatalogManifest],
     facts: &edutren_shared::WorkspaceFacts,
@@ -763,10 +763,10 @@ fn resolve_error(problems: Vec<ResolveProblem>) -> AppError {
     }
 }
 
-/// Langkah pasang ditambah faset dari setiap modul induk yang ikut dipasang
-/// (`edutren_shared::facets`): memasang Boarding tetap memberi Tahfidz, Perizinan,
-/// dan Kesehatan seperti sebelum fitur itu dijadikan modul sendiri. Faset yang
-/// tidak ada di katalog dilewati.
+/// Install steps plus the facets of every parent module being installed
+/// (`edutren_shared::facets`): installing Boarding still gives Tahfidz, Permits,
+/// and Health as before those features became their own modules. Facets that
+/// are not in the catalog are skipped.
 fn with_facets(steps: &[String], in_catalog: impl Fn(&str) -> bool) -> Vec<String> {
     let mut out = steps.to_vec();
     for step in steps {
@@ -783,8 +783,8 @@ fn with_facets(steps: &[String], in_catalog: impl Fn(&str) -> bool) -> Vec<Strin
     out
 }
 
-/// Faset milik `target` yang lolos `active`: ikut dinonaktifkan/dicopot
-/// bersama induknya, karena faset tidak punya tabel sendiri.
+/// Facets of `target` that pass `active`: disabled/uninstalled together
+/// with their parent, because facets have no tables of their own.
 fn cascaded_facets(target: &str, active: impl Fn(&str) -> bool) -> Vec<String> {
     let Some(host) = edutren_shared::ModuleCode::parse(target) else {
         return Vec::new();
@@ -796,7 +796,7 @@ fn cascaded_facets(target: &str, active: impl Fn(&str) -> bool) -> Vec<String> {
         .collect()
 }
 
-/// BR-MOD-01: target tetap di akhir langkah pasang walau faset ditambahkan.
+/// BR-MOD-01: the target stays at the end of the install steps even when facets are added.
 fn targets_last(steps: Vec<String>, targets: &[&str]) -> Vec<String> {
     let (mut rest, tail): (Vec<String>, Vec<String>) = steps
         .into_iter()
@@ -832,7 +832,7 @@ mod tests {
             out,
             ["students", "boarding", "admissions", "tahfidz", "permits"]
         );
-        // Faset yang sudah ada di rencana tidak digandakan.
+        // Facets already in the plan are not duplicated.
         let again = with_facets(&out, |_| true);
         assert_eq!(again.iter().filter(|s| *s == "tahfidz").count(), 1);
     }

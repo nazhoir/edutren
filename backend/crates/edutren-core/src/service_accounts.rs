@@ -1,9 +1,9 @@
-//! Akun layanan dan API key untuk integrasi.
+//! Service accounts and API keys for integrations.
 //!
-//! Kunci berbentuk `pk_<24 byte heksadesimal>`, hanya hash SHA-256-nya yang
-//! disimpan; nilai mentah muncul sekali saat dibuat atau dirotasi. Izin mengikuti
-//! `role_code` akun, dan peran yang memuat izin `manage` (admin) ditolak sehingga
-//! integrasi tidak pernah mendapat hak admin.
+//! Keys look like `pk_<24 hexadecimal bytes>`; only their SHA-256 hash is
+//! stored; the raw value appears once when created or rotated. Permissions follow the
+//! account's `role_code`, and roles that hold the `manage` (admin) permission are rejected so
+//! integrations never get admin rights.
 
 use axum::{
     Json, Router,
@@ -22,7 +22,7 @@ use crate::middleware::{AuthContext, ContextScopeType};
 use crate::permissions::{Permission, role_grants};
 use crate::state::AppState;
 
-/// Masa berlaku bawaan kunci: 1 tahun. Rotasi manual sebelum kedaluwarsa.
+/// Default key lifetime: 1 year. Rotate manually before it expires.
 const DEFAULT_KEY_TTL_DAYS: i64 = 365;
 
 pub fn router() -> Router<AppState> {
@@ -47,7 +47,7 @@ fn random_key() -> String {
     format!("pk_{}", hex::encode(bytes))
 }
 
-/// Satu kunci baru untuk akun layanan; nilai mentah hanya ada di respons ini.
+/// One new key for a service account; the raw value only exists in this response.
 fn issue_key() -> (String, String, String) {
     let raw = random_key();
     let prefix = raw.chars().take(10).collect::<String>();
@@ -71,7 +71,7 @@ pub struct ServiceAccountDto {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CreatedServiceAccountDto {
     pub account: ServiceAccountDto,
-    /// Kunci mentah; tidak pernah dikembalikan lagi setelah ini.
+    /// Raw key; never returned again after this.
     pub api_key: String,
 }
 
@@ -80,16 +80,16 @@ pub struct CreateServiceAccountRequest {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
-    /// Peran non-admin dari `ROLE_GRANTS` (mis. `FINANCE`, `CASHIER`, `HR`).
+    /// Non-admin role from `ROLE_GRANTS` (e.g. `FINANCE`, `CASHIER`, `HR`).
     pub role_code: String,
-    /// Masa berlaku kunci dalam hari; kosong = 365.
+    /// Key lifetime in days; empty = 365.
     #[serde(default)]
     pub expires_in_days: Option<i64>,
 }
 
-/// Identitas hasil autentikasi API key, dipakai middleware untuk membangun
-/// `AuthContext`. `user_id` diganti id akun layanan agar audit menyebut
-/// integrasinya, bukan pengguna manusia.
+/// Identity from API key authentication, used by the middleware to build the
+/// `AuthContext`. `user_id` is replaced with the service account id so the audit names
+/// the integration, not a human user.
 pub struct ApiKeyIdentity {
     pub account_id: Uuid,
     pub scope_type: ContextScopeType,
@@ -309,8 +309,8 @@ pub async fn create(
     })))
 }
 
-/// Rotasi: kunci lama langsung dicabut dan satu kunci baru diterbitkan, sehingga
-/// integrasi tidak bisa memakai dua kunci sekaligus tanpa batas waktu.
+/// Rotation: the old key is revoked immediately and one new key is issued, so
+/// an integration cannot use two keys at once indefinitely.
 #[utoipa::path(
     post,
     path = "/api/v1/service-accounts/{id}/keys",
@@ -467,8 +467,8 @@ pub async fn revoke(
     Ok(Json(ApiResponse::new(true)))
 }
 
-/// Autentikasi API key (`pk_...`). Kunci dicari lewat hash sehingga kebocoran
-/// tabel tidak langsung memberi kunci yang bisa dipakai.
+/// API key (`pk_...`) authentication. Keys are looked up by hash so a table
+/// leak does not directly give usable keys.
 pub async fn authenticate(pool: &PgPool, raw: &str) -> Option<ApiKeyIdentity> {
     if !raw.starts_with("pk_") {
         return None;
@@ -489,8 +489,8 @@ pub async fn authenticate(pool: &PgPool, raw: &str) -> Option<ApiKeyIdentity> {
     .await
     .ok()?;
     let (account_id, scope_type, scope_id, role_code) = row?;
-    // Jejak pemakaian paling banyak sekali per menit agar tidak menulis di
-    // setiap permintaan.
+    // Usage trail at most once per minute so we do not write on
+    // every request.
     let _ = sqlx::query(
         "UPDATE core_api_keys SET last_used_at = NOW()
          WHERE key_hash = $1

@@ -6,9 +6,9 @@ import { Icon } from "../shared/ui/index";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 import { isActiveNav, publicNav } from "./publicNav";
 
-// Kerangka situs publik (Fase 4): menu dari modul publik yang aktif pada
-// ruang kerja Host. Di domain utama platform (Host tak terikat) hanya beranda
-// dan verifikasi dokumen yang tampil.
+// Public site frame (Phase 4): menus from the public modules active in the
+// Host's workspace. On the platform's main domain (unbound Host) only the home page
+// and document verification are shown.
 const { site, children }: { site: HostSite; children: Snippet } = $props();
 
 let open = $state(false);

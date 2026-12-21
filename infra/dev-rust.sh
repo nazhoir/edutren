@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Menjalankan perkakas Rust proyek di container, tanpa memasang toolchain di host.
-# Volume yang dipakai sama dengan build: `edutren_cargo` (registry) dan
-# `edutren_target` (artefak), jadi build berikutnya tidak mengulang kompilasi.
+# Runs the project's Rust tools in a container, without installing a toolchain on the host.
+# The volumes are the same as the build: `edutren_cargo` (registry) and
+# `edutren_target` (artifacts), so the next build does not recompile everything.
 #
 #   infra/dev-rust.sh cargo build --workspace
 #   infra/dev-rust.sh cargo test -p tenant --test cross_tenant -- --nocapture
 #   infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server
 #
-# --network=host diperlukan agar uji mencapai PostgreSQL di 127.0.0.1:5434
-# (infra/dev-db-podman.sh). Perintah dijalankan sebagai root container yang
-# dipetakan ke UID host lewat rootless Podman, jadi berkas hasil tetap milik Anda.
+# --network=host is needed so tests reach PostgreSQL at 127.0.0.1:5434
+# (infra/dev-db-podman.sh). Commands run as the container root, which is
+# mapped to the host UID through rootless Podman, so the resulting files stay yours.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,9 +17,9 @@ image="${EDUTREN_RUST_IMAGE:-localhost/edutren-rust:1.91}"
 tty=()
 [ -t 0 ] && tty=(-it)
 
-# Kontrak lisensi console bersifat lintas repo: bila repo console tersedia
-# sebagai direktori bersebelahan, dokumen OpenAPI-nya dipasang hanya-baca agar
-# uji `tests/license-contract` bisa memeriksa spesifikasi yang sebenarnya.
+# The console license contract spans repos: when the console repo is available
+# as a sibling directory, its OpenAPI document is mounted read-only so the
+# `tests/license-contract` test can check the real specification.
 console_docs="${EDUTREN_CONSOLE_DOCS:-$repo/../edutren-console/backend/docs}"
 contract=()
 if [ -d "$console_docs" ]; then

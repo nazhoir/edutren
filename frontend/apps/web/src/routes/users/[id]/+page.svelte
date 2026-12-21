@@ -27,7 +27,7 @@ import StatusBadge from "../../../lib/shared/ui/StatusBadge.svelte";
 const userId = $derived(page.params.id ?? "");
 
 let user = $state<ManagedUser | null>(null);
-/// Semua penugasan pengguna pada ruang kerja aktif; satu orang boleh punya beberapa peran.
+/// All of the user's assignments in the active workspace; one person may have several roles.
 let memberships = $state<ManagedUser[]>([]);
 let roles = $state<RoleSpec[]>([]);
 let personId = $state<string | null>(null);
@@ -50,15 +50,15 @@ const addableRoles = $derived(
 	roles.filter((role) => !assignedRoles.has(role.code)),
 );
 
-/// Peran milik modul (bukan inti/kustom) diubah dari layar modulnya, bukan di sini.
+/// Module roles (not core/custom) are changed from their module's screen, not here.
 function roleModuleLabel(code: string): string | null {
 	const module = roleByCode(code).module;
 	if (!module) return null;
 	return moduleByCode(module)?.label ?? module;
 }
 
-/// Label peran dari katalog ruang kerja (termasuk peran kustom) agar kode mentah
-/// tidak pernah tampil ke pengguna.
+/// Role labels from the workspace catalog (including custom roles) so raw codes
+/// are never shown to users.
 const roleLabels = $derived(
 	new Map(roles.map((role) => [role.code, role.label] as const)),
 );

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Port baca: sudah ada presensi orang itu pada rentang tanggal.
+/// Read port: the person already has attendance in the date range.
 pub async fn has_attendance_between<'e, E>(
     executor: E,
     scope_id: Uuid,
@@ -36,8 +36,8 @@ where
     .is_some())
 }
 
-/// Port tulis: catat presensi `LEAVE` untuk setiap hari pada rentang
-/// (BR-HR-04), melewati hari yang sudah punya presensi.
+/// Write port: record `LEAVE` attendance for every day in the range
+/// (BR-HR-04), skipping days that already have attendance.
 pub async fn record_leave_days(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
@@ -98,7 +98,7 @@ pub struct AttendanceRow {
     pub longitude: Option<f64>,
 }
 
-/// Rekap presensi GTK pada rentang tanggal; hari `LEAVE` tidak dihitung alpa (BR-HR-04).
+/// GTK attendance summary for a date range; `LEAVE` days are not counted as absent (BR-HR-04).
 #[derive(Debug, Default, Serialize, sqlx::FromRow)]
 pub struct AttendanceSummary {
     pub present_days: i32,
@@ -140,7 +140,7 @@ pub fn router() -> Router<AppState> {
         .route("/fingerprint", post(fingerprint))
 }
 
-/// Rute portal: presensi sendiri (guru) atau anak (wali), dikenali dari token.
+/// Portal route: own attendance (teacher) or a child's (guardian), identified from the token.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/", get(portal_attendance))
 }
@@ -151,8 +151,8 @@ pub async fn portal_attendance(
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    // `mod_attendance.person_id` memuat id siswa untuk baris STUDENT, jadi daftar
-    // siswa milik pelaku diambil dari port kernel (tanpa join `mod_students`).
+    // `mod_attendance.person_id` holds the student id for STUDENT rows, so the list of
+    // the actor's students is taken from the kernel port (without joining `mod_students`).
     let student_ids = edutren_core::portal_self::owned_student_ids(&state, &actor).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query(

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { dateLongId } from "../shared/core/format";
-// Beranda situs lembaga di domain lembaga (Fase 4): `/` untuk tamu menjadi
-// situs `website` milik Host, bukan landing platform Edutren.
+// Institution site home on the institution's domain (Phase 4): `/` for guests becomes
+// the Host's `website` site, not the Edutren platform landing page.
 
 import {
 	blockText,

@@ -1,11 +1,11 @@
 import { EXTRA_COLUMN_LABELS, EXTRA_ENUM_LABELS_ID } from "./labels.extra";
-// Kamus label tampilan untuk nama kolom dan nilai enum dari database.
-// Label per tabel dapat ditimpa di konfigurasi modul (fieldOverrides).
+// Display label dictionary for database column names and enum values.
+// Per-table labels can be overridden in the module configuration (fieldOverrides).
 import type { Tone } from "./types";
 
 export const COLUMN_LABELS: Record<string, string> = {
 	id: "ID",
-	// 63 modul: kolom modul baru.
+	// 63 modules: new module columns.
 	allow_guardians: "Boleh dipakai wali",
 	allow_staff: "Boleh dipakai staf",
 	attained_percent: "Ketercapaian (%)",
@@ -528,7 +528,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 };
 
 export const ENUM_LABELS: Record<string, string> = {
-	// 63 modul: nilai enum modul baru.
+	// 63 modules: new module enum values.
 	UNKNOWN: "Belum diketahui",
 	STUDYING: "Melanjutkan studi",
 	WORKING: "Bekerja",
@@ -755,7 +755,7 @@ export const ENUM_LABELS: Record<string, string> = {
 	WALLET_CARD: "Kartu dompet",
 	WALLET_FINGERPRINT: "Sidik jari dompet",
 	WITHDRAWN: "Ditarik",
-	// Nilai status tanpa CHECK di database (mengikuti spesifikasi docs/modules).
+	// Status values without a CHECK in the database (following the docs/modules specification).
 	ON_LEAVE: "Cuti",
 	TRANSFERRED_OUT: "Mutasi keluar",
 	DROPPED_OUT: "Keluar",
@@ -891,7 +891,7 @@ export const TONES: Record<string, Tone> = {
 	SP3: "danger",
 };
 
-// Label Indonesia tambahan: hanya mengisi kunci yang belum ditulis tangan di atas.
+// Extra Indonesian labels: only fill keys not already written by hand above.
 for (const [key, label] of Object.entries(EXTRA_COLUMN_LABELS))
 	COLUMN_LABELS[key] ??= label;
 for (const [key, label] of Object.entries(EXTRA_ENUM_LABELS_ID))
@@ -933,7 +933,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	REVERSE: "Membalik",
 };
 
-/** Aksi log audit disimpan sebagai kode (`CREATE`, `LOGIN`, …) dan dibaca pengguna sebagai kata kerja. */
+/** Audit log actions are stored as codes (`CREATE`, `LOGIN`, …) and read by users as verbs. */
 export function auditActionLabel(value: unknown): string {
 	if (value === null || value === undefined || value === "") return "Aktivitas";
 	const key = String(value).toUpperCase();
@@ -1010,7 +1010,7 @@ export const LONG_TEXT_COLUMNS = new Set([
 	"note",
 ]);
 
-/** Kolom yang tidak pernah ditampilkan atau diisi di UI. */
+/** Columns that are never shown or filled in the UI. */
 export const SECRET_COLUMNS = new Set([
 	"pin_hash",
 	"fingerprint_hash",

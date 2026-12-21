@@ -1,6 +1,6 @@
 <script lang="ts">
 const { data } = $props();
-// URL situs jurnal diisi admin; hanya http(s) yang dijadikan tautan.
+// The journal site URL is set by the admin; only http(s) becomes a link.
 const httpUrl = (value: string | null) =>
 	value && /^https?:\/\//i.test(value) ? value : null;
 const issue = (a: {

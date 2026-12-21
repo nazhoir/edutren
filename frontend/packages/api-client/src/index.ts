@@ -40,9 +40,9 @@ export interface AuthTokenResponse {
 	expires_in_secs: number;
 	active_context?: ContextMembership | null;
 	available_contexts: ContextMembership[];
-	/** Langkah MFA belum selesai; tukar lewat `/auth/mfa/verify`. */
+	/** The MFA step is not done yet; exchange it through `/auth/mfa/verify`. */
 	mfa_challenge?: string | null;
-	/** Peran pengguna mewajibkan MFA tetapi belum didaftarkan. */
+	/** The user's role requires MFA but it has not been enrolled yet. */
 	mfa_enrollment_required?: boolean | null;
 }
 
@@ -56,9 +56,9 @@ export interface MeResponse {
 	enabled_modules: string[];
 	is_superadmin: boolean;
 	terminology?: Record<string, unknown>;
-	/** Izin efektif peran aktif (`MANAGE`, `APPROVE`, `FINANCE_WRITE`, …). */
+	/** Effective permissions of the active role (`MANAGE`, `APPROVE`, `FINANCE_WRITE`, …). */
 	permissions?: string[];
-	/** Override akses fitur per layar (`module/table`) untuk peran aktif. */
+	/** Per-screen feature access overrides (`module/table`) for the active role. */
 	feature_grants?: FeatureGrant[];
 }
 
@@ -79,12 +79,12 @@ export interface ReadinessCheck {
 	key: string;
 	label: string;
 	ok: boolean;
-	/** Wajib untuk produksi; selain itu disarankan. */
+	/** Required for production; otherwise recommended. */
 	required: boolean;
 	hint: string;
 }
 
-/** Metadata berkas privat (F1.06); isinya hanya lewat tautan unduh sementara. */
+/** Private file metadata (F1.06); its content only through a temporary download link. */
 export interface PrivateFileDto {
 	id: string;
 	purpose: string;
@@ -95,7 +95,7 @@ export interface PrivateFileDto {
 	created_at: string;
 }
 
-/** Kebijakan sandi dan penguncian login (F1.07), satu baris per instalasi. */
+/** Password and login lockout policy (F1.07), one row per installation. */
 export interface SecuritySettingsInput {
 	password_min_length: number;
 	login_max_failures_account: number;
@@ -136,7 +136,7 @@ export interface ManagedUser {
 export interface RoleSpec {
 	code: string;
 	label: string;
-	/** null = peran inti yang selalu tersedia. */
+	/** null = a core role that is always available. */
 	module: string | null;
 }
 
@@ -152,7 +152,7 @@ export interface WorkspaceOptions {
 	license_console_url?: string | null;
 }
 
-/** Status satu token lisensi ruang kerja (`GET /license-status`, khusus admin). */
+/** Status of one workspace license token (`GET /license-status`, admin only). */
 export interface LicenseStatusItem {
 	org_name: string | null;
 	org_type: string | null;
@@ -178,20 +178,20 @@ export interface LicenseStatus {
 	licenses: LicenseStatusItem[];
 }
 
-/** Menu web satu modul aktif dari manifest (`GET /apps/ui`, audit 1797561512 Fase 3). */
+/** Web menu of one active module from the manifest (`GET /apps/ui`, audit 1797561512 Phase 3). */
 export interface ModuleUiMenuItem {
 	id: string;
 	label: string;
 	icon?: string | null;
 	route: string;
-	/** Kunci izin manifest `<modul>.<aksi>`; kosong = terbuka bagi staf. */
+	/** Manifest permission key `<module>.<action>`; empty = open to staff. */
 	permission?: string | null;
 }
 
 export interface ModuleUiPage {
 	id: string;
 	type: "list" | "detail" | "form" | "dashboard" | "report" | "custom" | string;
-	/** Tabel milik modul yang ditampilkan halaman. */
+	/** Module tables shown by the page. */
 	entity?: string | null;
 	route: string;
 	permission?: string | null;
@@ -207,7 +207,7 @@ export interface ModuleUi {
 
 export interface AppCatalogItem {
 	code: string;
-	/** `domain`, `platform`, atau `connector`. */
+	/** `domain`, `platform`, or `connector`. */
 	kind?: string;
 	name: string;
 	summary: string;
@@ -218,27 +218,27 @@ export interface AppCatalogItem {
 	is_enabled: boolean;
 	/** `required`, `recommended`, `optional`, atau `hidden`. */
 	fit?: string;
-	/** Kebutuhan kapabilitas lembaga yang belum dipenuhi. */
+	/** Institution capability requirements not met yet. */
 	unavailable_reason?: string | null;
-	/** Termasuk paket yang disarankan untuk kategori lembaga ini. */
+	/** Included in the package recommended for this institution category. */
 	in_bundle?: boolean;
 }
 
-/** Jenis lembaga terkontrol. */
+/** Controlled institution type. */
 export interface InstitutionTypeDto {
 	code: string;
 	category: string;
 	label: string;
 }
 
-/** Saran paket modul untuk kategori lembaga. */
+/** Module package suggestion for an institution category. */
 export interface ModuleBundle {
 	id: string;
 	label: string;
 	modules: string[];
 }
 
-/** Satu operasi siklus hidup modul (tercatat, dapat dipratinjau). */
+/** One module lifecycle operation (recorded, previewable). */
 export interface ModuleOperation {
 	id: string;
 	module_id: string | null;
@@ -252,7 +252,7 @@ export interface ModuleOperation {
 	finished_at: string | null;
 }
 
-/** Grup modul (paket pasang bersama atau kelompok runtime satu menu). */
+/** Module group (an install-together package or a runtime group under one menu). */
 export interface ModuleGroup {
 	code: string;
 	label: string;
@@ -335,7 +335,7 @@ export interface ModuleBinaryAction {
 
 export interface ModulePlacement {
 	service: string;
-	/** Nama modul yang dilayani, bukan nama binary. */
+	/** Names of the modules served, not the binary name. */
 	name: string;
 	base_url: string | null;
 }
@@ -373,24 +373,24 @@ export interface ApiClientOptions {
 	baseUrl: string;
 	platform?: "web" | "android" | "ios";
 	getToken?: () => string | null;
-	// Perbarui token akses yang kedaluwarsa. Kembalikan true bila token baru tersedia.
+	// Refresh an expired access token. Returns true when a new token is available.
 	refresh?: () => Promise<boolean>;
-	/** Dipanggil untuk setiap respons galat sebelum dilempar (mis. `MODULE_NOT_ENABLED`). */
+	/** Called for every error response before it is thrown (e.g. `MODULE_NOT_ENABLED`). */
 	onError?: (error: EdutrenApiError) => void;
 }
 
 export interface ApiRequestOptions {
-	/** `false` = jangan mencoba refresh token lalu mengulang saat 401 (rute auth). */
+	/** `false` = do not try to refresh the token and retry on 401 (auth routes). */
 	refresh?: boolean;
-	/** `false` = server mengirim body galat mentah; klien membungkus jadi `EdutrenApiError`. */
+	/** `false` = the server sends a raw error body; the client wraps it into `EdutrenApiError`. */
 	unwrap?: boolean;
 	/** `true` = kembalikan `Response` mentah (mis. pengalihan 302 atau unduhan berkas). */
 	raw?: boolean;
 }
 
-/** Opsi `request` yang dipakai adapter & komponen generik: galat mentah `{ error }`. */
+/** The `request` options used by adapters & generic components: raw `{ error }` errors. */
 export interface RawRequestOptions {
-	/** `true` = jangan lewati body galat `{ error, code }` (adapter generik & tabel `/rows`). */
+	/** `true` = do not skip the `{ error, code }` error body (generic adapter & `/rows` tables). */
 	keepError?: boolean;
 }
 
@@ -428,7 +428,7 @@ export class EdutrenClient {
 		options: ApiRequestOptions & RawRequestOptions = {},
 	): Promise<T> {
 		let response = await this.send(path, init);
-		// Token akses hanya 15 menit; coba sekali dengan token hasil refresh sebelum menyerah.
+		// The access token only lasts 15 minutes; try once with the refreshed token before giving up.
 		const isAuthEntry = /^\/auth\/(login|register|refresh|logout)$/.test(path);
 		const allowRefresh = options.refresh !== false;
 		if (
@@ -441,10 +441,10 @@ export class EdutrenClient {
 				response = await this.send(path, init);
 			}
 		}
-		// Login bisa terjadi sebelum ruang kerja dibuat (mis. sesudah `/setup`):
-		// token lama belum membawa scope, sehingga endpoint modul menjawab
-		// `NO_ACTIVE_WORKSPACE` walau `/auth/me` sudah punya konteks. Satu kali
-		// refresh menerbitkan token dengan scope dari konteks terbaru.
+		// Login can happen before a workspace is created (e.g. after `/setup`):
+		// the old token carries no scope yet, so module endpoints answer
+		// `NO_ACTIVE_WORKSPACE` even though `/auth/me` already has a context. One
+		// refresh issues a token with the scope of the latest context.
 		if (
 			response.status === 400 &&
 			!isAuthEntry &&
@@ -463,7 +463,7 @@ export class EdutrenClient {
 
 		if (options.raw) return response as unknown as T;
 		if (options.unwrap === false) {
-			// Body API mentah `{ data, error }` (mis. rute login yang membaca `challenge` MFA).
+			// The raw API body `{ data, error }` (e.g. the login route that reads the MFA `challenge`).
 			const body = (await response.json().catch(() => null)) as {
 				data?: T;
 				error?: ApiErrorBody;
@@ -495,7 +495,7 @@ export class EdutrenClient {
 			throw error;
 		}
 
-		// Adapter generik membaca `data.data`; rute lain kadang sudah berupa `{ data }`.
+		// The generic adapter reads `data.data`; other routes are sometimes already `{ data }`.
 		if (options.keepError) return json as unknown as T;
 		return json?.data as T;
 	}
@@ -521,7 +521,7 @@ export class EdutrenClient {
 	}
 
 	// --- Jalur generik (adapter tabel, komponen referensi/pemilih) ---
-	/** GET/POST/PATCH/DELETE mentah pada path relatif `/api/v1` (mis. `/rows/<modul>/<tabel>`). */
+	/** Raw GET/POST/PATCH/DELETE on a path relative to `/api/v1` (e.g. `/rows/<module>/<table>`). */
 	api<T = unknown>(
 		path: string,
 		init: RequestInit = {},
@@ -542,8 +542,8 @@ export class EdutrenClient {
 	}
 
 	/**
-	 * Mengunduh seluruh ekspor CSV berhalaman: mengikuti header `X-Next-Cursor`
-	 * dan menggabungkan halaman menjadi satu teks (baris judul hanya di halaman pertama).
+	 * Downloads a whole paginated CSV export: follows the `X-Next-Cursor` header
+	 * and joins the pages into one text (the header row only on the first page).
 	 */
 	async exportCsvAll(exportPath: string, maxPages = 1000): Promise<string> {
 		const clean = exportPath.replace(/^\/api\/v1/, "");
@@ -610,8 +610,8 @@ export class EdutrenClient {
 			try {
 				body = JSON.parse(text) as Record<string, unknown>;
 			} catch {
-				// Penolakan body oleh server (mis. 422 Axum) tidak ber-JSON; jangan
-				// sampai pengguna melihat galat parser "Unexpected token".
+				// A body rejection by the server (e.g. an Axum 422) is not JSON; make sure
+				// users never see the parser error "Unexpected token".
 				body = res.ok
 					? {}
 					: {
@@ -760,7 +760,7 @@ export class EdutrenClient {
 		});
 	}
 
-	/** Tautan unduh sementara (berlaku paling lama 10 menit). */
+	/** Temporary download link (valid for at most 10 minutes). */
 	privateFileLink(fileId: string) {
 		return this.request<{ url: string; expires_at: string }>(
 			`/files/${fileId}/link`,
@@ -936,7 +936,7 @@ export class EdutrenClient {
 		);
 	}
 
-	// --- Audit dengan kueri bebas ---
+	// --- Audit with free-form queries ---
 	auditLogs(query = "limit=200") {
 		return this.request<Record<string, unknown>[]>(`/audit-logs?${query}`);
 	}
@@ -999,7 +999,7 @@ export class EdutrenClient {
 		);
 	}
 
-	// Publik: dipakai layout untuk spanduk pemeliharaan.
+	// Public: used by the layout for the maintenance banner.
 	systemStatus() {
 		return this.request<SystemStatus>("/system/status");
 	}
@@ -1044,7 +1044,7 @@ export class EdutrenClient {
 		return this.request<SetupStatus>("/setup");
 	}
 
-	/** Ganti sandi akun sendiri; seluruh sesi lain dicabut. */
+	/** Change your own account password; all other sessions are revoked. */
 	changePassword(payload: { current_password: string; new_password: string }) {
 		return this.request<{ changed: boolean; sessions_revoked: number }>(
 			"/auth/password",
@@ -1103,7 +1103,7 @@ export class EdutrenClient {
 		return this.request<ManagedUser[]>("/auth/users");
 	}
 
-	/** Peran yang modulnya aktif di ruang kerja aktif. */
+	/** Roles whose module is active in the active workspace. */
 	listRoles() {
 		return this.request<RoleSpec[]>("/roles");
 	}
@@ -1112,12 +1112,12 @@ export class EdutrenClient {
 		return this.request<WorkspaceOptions>("/workspace-options");
 	}
 
-	/** Status lisensi tiap token ruang kerja (admin): mode pengembangan, laporan, pembaruan. */
+	/** License status of each workspace token (admin): development mode, reports, updates. */
 	licenseStatus() {
 		return this.request<LicenseStatus>("/license-status");
 	}
 
-	/** Ganti token lisensi ruang kerja (admin), mis. setelah token dicabut atau diperpanjang. */
+	/** Replace the workspace license token (admin), e.g. after the token is revoked or extended. */
 	replaceLicenseToken(token: string) {
 		return this.request<LicenseStatus>("/license-status/token", {
 			method: "POST",
@@ -1144,7 +1144,7 @@ export class EdutrenClient {
 		});
 	}
 
-	/** Tambah peran pada anggota yang sudah ada; peran lama tetap berlaku. */
+	/** Add a role to an existing member; the old role stays in effect. */
 	addMembershipRole(userId: string, roleCode: string) {
 		return this.request<ManagedUser>(`/auth/users/${userId}/memberships`, {
 			method: "POST",
@@ -1152,7 +1152,7 @@ export class EdutrenClient {
 		});
 	}
 
-	/** Akhiri satu penugasan peran; peran lain milik pengguna tidak tersentuh. */
+	/** End one role assignment; the user's other roles are not touched. */
 	removeMembership(membershipId: string) {
 		return this.request<{
 			deleted: boolean;
@@ -1241,7 +1241,7 @@ export class EdutrenClient {
 		return this.request<AppCatalogItem[]>("/apps");
 	}
 
-	/** Menu dan halaman web modul yang aktif pada ruang kerja token. */
+	/** Web menus and pages of the modules active in the token's workspace. */
 	listModuleUi() {
 		return this.request<ModuleUi[]>("/apps/ui");
 	}
@@ -1259,7 +1259,7 @@ export class EdutrenClient {
 		});
 	}
 
-	// Paket modul per kategori lembaga.
+	// Module packages per institution category.
 	getModuleBundle() {
 		return this.request<ModuleBundle | null>("/apps/bundle");
 	}
@@ -1272,7 +1272,7 @@ export class EdutrenClient {
 		}>("/apps/bundle/install", { method: "POST" });
 	}
 
-	// Operasi modul — riwayat dan pratinjau (dry-run).
+	// Module operations — history and preview (dry-run).
 	listModuleOperations() {
 		return this.request<ModuleOperation[]>("/apps/operations");
 	}
@@ -1374,7 +1374,7 @@ export class EdutrenClient {
 		});
 	}
 
-	/** Copot modul (F2.01). Ditolak 409 MODULE_HAS_DATA bila modul masih berdata. */
+	/** Uninstall a module (F2.01). Rejected with 409 MODULE_HAS_DATA when the module still has data. */
 	uninstallApp(code: string) {
 		return this.request<{ uninstalled: string }>(`/apps/${code}`, {
 			method: "DELETE",
@@ -1385,7 +1385,7 @@ export class EdutrenClient {
 		return this.request<DomainSettings>("/domains");
 	}
 
-	// Publik: dipakai halaman login untuk cookie sesi lintas subdomain.
+	// Public: used by the login page for the cross-subdomain session cookie.
 	getPublicDomainCookie(host: string) {
 		return this.request<{ cookie_domain: string | null }>(
 			`/public/domain-cookie?host=${encodeURIComponent(host)}`,
@@ -1469,7 +1469,7 @@ export interface ModuleRecord {
 	[key: string]: unknown;
 }
 
-/** Setelan ruang kerja yang diizinkan backend (daftar putih K-51). */
+/** Workspace settings allowed by the backend (K-51 allowlist). */
 export type SettingKey =
 	| "notification_digest"
 	| "session_timeout_minutes"
@@ -1493,7 +1493,7 @@ export interface MfaStatus {
 	recovery_codes_left: number;
 }
 
-/** Kebijakan MFA per peran ruang kerja (`GET /auth/mfa/policy`). */
+/** Per-role MFA policy of the workspace (`GET /auth/mfa/policy`). */
 export interface MfaRolePolicy {
 	role_code: string;
 	required: boolean;
@@ -1505,7 +1505,7 @@ export interface MfaEnrollResult {
 	recovery_codes: string[];
 }
 
-/** Satu spesifikasi kunci setelan untuk UI (cermin `settings::SETTING_KEYS`). */
+/** One setting key specification for the UI (mirror of `settings::SETTING_KEYS`). */
 export interface SettingKeySpec {
 	key: SettingKey;
 	label: string;

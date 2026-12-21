@@ -25,8 +25,8 @@ use uuid::Uuid;
 
 pub mod crud_effects;
 
-/// Port baca: status permintaan persetujuan pada ruang kerja itu.
-/// Modul lain tidak membaca `mod_approval_requests` langsung.
+/// Read port: approval request status in that workspace.
+/// Other modules do not read `mod_approval_requests` directly.
 pub async fn request_status<'e, E>(
     executor: E,
     approval_id: Uuid,
@@ -90,7 +90,7 @@ pub struct ApprovalRow {
     pub created_at: chrono::DateTime<Utc>,
 }
 
-/// Baris daftar dengan peran penyetuju langkah aktif (dihitung dari kategori).
+/// List row with the approver roles of the active step (computed from the category).
 #[derive(Debug, Serialize, FromRow)]
 pub struct ApprovalListRow {
     pub id: Uuid,
@@ -124,7 +124,7 @@ pub struct ApprovalDetailRow {
     pub action: Option<String>,
     pub payload: Option<serde_json::Value>,
     pub title: Option<String>,
-    /// Peran penyetuju pada langkah aktif (dihitung dari kategori).
+    /// Approver roles at the active step (computed from the category).
     pub approver_role: Option<String>,
 }
 
@@ -164,7 +164,7 @@ struct ApprovalState {
     stage: String,
 }
 
-/// BR-GOV-01: pemohon tidak boleh memutuskan permintaannya sendiri.
+/// BR-GOV-01: a requester may not decide their own request.
 pub fn ensure_distinct_approver(requester_id: Uuid, actor_id: Uuid) -> Result<(), AppError> {
     if requester_id == actor_id {
         return Err(AppError::forbidden(
@@ -231,8 +231,8 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/resubmit", post(resubmit))
 }
 
-/// Kategori approval default per modul. Dibuat otomatis saat dipakai,
-/// sehingga ruang kerja baru tidak membutuhkan seed terpisah.
+/// Default approval category per module. Created automatically when used,
+/// so new workspaces do not need a separate seed.
 pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
     (
         "employees",
@@ -266,19 +266,19 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
     ),
 ];
 
-/// Label Indonesia untuk status permintaan pada notifikasi keputusan.
+/// Indonesian labels for request statuses in decision notifications.
 pub fn status_label(status: &str) -> String {
     match status.trim().to_uppercase().as_str() {
         "APPROVED" => "disetujui".to_string(),
         "REJECTED" => "ditolak".to_string(),
         "REVISION_REQUESTED" => "dikembalikan untuk revisi".to_string(),
-        // Tahap antara: permintaan masih berjalan menuju penyetuju berikutnya.
+        // Intermediate stage: the request is still moving on to the next approver.
         "PENDING" => "disetujui sebagian".to_string(),
         other => other.to_lowercase().replace('_', " "),
     }
 }
 
-/// Kategori default untuk `module_code`, bila ada.
+/// The default category for `module_code`, if any.
 pub fn default_category(
     module_code: &str,
 ) -> Option<(&'static str, &'static str, &'static [&'static str])> {
@@ -331,8 +331,8 @@ async fn ensure_default_category(
     Ok(Some(category_id))
 }
 
-/// Paginasi keyset `?cursor=<id>&limit=` (id UUIDv7, terbaru dulu),
-/// tanpa OFFSET. Default 200 agar tampilan lama tetap utuh; maksimum 200.
+/// Keyset pagination `?cursor=<id>&limit=` (UUIDv7 id, newest first),
+/// without OFFSET. Default 200 so old views stay intact; maximum 200.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -372,7 +372,7 @@ pub async fn list(
     )))
 }
 
-/// Detail satu permintaan persetujuan; dipakai halaman detail `/modules/approvals/...`.
+/// Detail of one approval request; used by the `/modules/approvals/...` detail page.
 pub async fn get_one(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -583,10 +583,10 @@ pub async fn issue_request(
     issue_request_with_category(state, auth, module_code, entity_id, stage, None, None).await
 }
 
-/// Peran penyetuju sebuah permintaan pada ruang kerja aktif, urut tahap.
+/// Approver roles of a request in the active workspace, in stage order.
 ///
-/// Dipakai modul sumber (mis. `mod-employees`) untuk menyebut tujuan persetujuan
-/// pada balasan `202` tanpa membaca tabel approval milik modul ini langsung.
+/// Used by source modules (e.g. `mod-employees`) to name the approval target
+/// in a `202` reply without reading this module's approval tables directly.
 pub async fn approver_roles(
     state: &AppState,
     auth: &AuthContext,
@@ -667,7 +667,7 @@ pub async fn issue_request_with_category(
             }
             Some(category_id)
         }
-        // Tanpa kategori eksplisit: pakai kategori default modul.
+        // No explicit category: use the module's default category.
         None => ensure_default_category(&mut tx, scope_type, scope_id, module_code).await?,
     };
 
@@ -793,9 +793,9 @@ pub fn validate_decision(decision: &str) -> Result<String, AppError> {
     Ok(decision)
 }
 
-/// Inti keputusan approval. Dipakai endpoint dan modul sumber agar aturan
-/// urutan langkah/peran tidak terduplikasi. Efek pada modul sumber diantrekan ke
-/// outbox hanya saat keputusan sudah final (APPROVED/REJECTED).
+/// Approval decision core. Used by the endpoint and source modules so the
+/// step/role ordering rules are not duplicated. Effects on the source module are queued to the
+/// outbox only when the decision is final (APPROVED/REJECTED).
 pub async fn decide_request(
     state: &AppState,
     auth: &AuthContext,
@@ -898,8 +898,8 @@ pub async fn decide_request(
     )
     .await?;
 
-    // Perubahan CRUD generik (ber-`payload`) diterapkan di atas, bukan lewat worker;
-    // event outbox hanya untuk aksi modul sumber yang punya handler keputusan.
+    // Generic CRUD changes (with a `payload`) are applied above, not through the worker;
+    // outbox events are only for source module actions that have a decision handler.
     let staged = sqlx::query_scalar::<_, bool>(
         "SELECT payload IS NOT NULL FROM m_approvals.mod_approval_requests
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -910,7 +910,7 @@ pub async fn decide_request(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or(false);
-    // Hanya hasil akhir yang diberitahukan ke modul sumber.
+    // Only the final outcome is reported to the source module.
     if !staged && (status == "APPROVED" || status == "REJECTED") {
         ApprovalBridge::enqueue(
             &mut tx,
@@ -959,10 +959,10 @@ pub async fn decide_request(
 
     tx.commit().await?;
 
-    // Perubahan CRUD generik yang ditahan (`202`) diterapkan setelah keputusan tercatat.
-    // Bila penerapan gagal, permintaan sudah APPROVED; pengguna dapat mengubah ulang
-    // (perubahan idempoten per id) atau membatalkan lewat alur modulnya. Efeknya tetap
-    // atomik di dalam transaksi `apply_staged_change`.
+    // Held generic CRUD changes (`202`) are applied after the decision is recorded.
+    // If applying fails, the request is already APPROVED; the user can make the change again
+    // (changes are idempotent per id) or cancel through the module's flow. The effect stays
+    // atomic inside the `apply_staged_change` transaction.
     if staged && status == "APPROVED" {
         let _ = apply_crud_effect(state, auth, id, decision).await?;
     }
@@ -981,11 +981,11 @@ pub async fn decide_request(
     Ok(row)
 }
 
-/// Terapkan perubahan CRUD generik yang ditahan pada permintaan approval.
+/// Apply a held generic CRUD change on an approval request.
 ///
-/// Mengembalikan `Some(applied)` bila permintaan berasal dari jalur generik
-/// (`payload` terisi), `None` untuk permintaan modul lain. Pemohon asli dipakai
-/// sebagai pelaku agar audit mencatat orang yang mengajukan, bukan approver.
+/// Returns `Some(applied)` when the request came from the generic path
+/// (`payload` set), `None` for other modules' requests. The original requester is used
+/// as the actor so the audit records the person who submitted it, not the approver.
 async fn apply_crud_effect(
     state: &AppState,
     auth: &AuthContext,
@@ -1040,7 +1040,7 @@ async fn apply_crud_effect(
     Ok(Some(applied))
 }
 
-/// Pemohon membatalkan permintaan yang belum diputuskan.
+/// The requester cancels a request that has not been decided yet.
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthContext,

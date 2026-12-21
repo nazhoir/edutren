@@ -8,7 +8,7 @@ Kolom uang tidak dibangkitkan (wajib `*_minor BIGINT` buatan manusia) dan tidak
 ada tabel modul lain yang disentuh.
 
 Pemakaian:
-    python tools/modules/gen_module_migration.py <modul>            # SQL ke stdout
+    python tools/modules/gen_module_migration.py <modul>            # SQL to stdout
     python tools/modules/gen_module_migration.py <modul> --out f.sql
     python tools/modules/gen_module_migration.py --self-test
 """

@@ -1,7 +1,7 @@
-// Modul "faset": fitur yang sejak awal ada di modul induk lalu dijadikan modul
-// sendiri (cermin `backend/crates/edutren-shared/src/facets.rs`). Layarnya memakai
-// konfigurasi layar induk apa adanya; data tetap dibaca/ditulis lewat modul induk
-// (`dataModule`), sedangkan menu dan pemasangan mengikuti kode faset.
+// "Facet" modules: features that were originally in a parent module and then became modules
+// of their own (mirror of `backend/crates/edutren-shared/src/facets.rs`). Their screens use the
+// parent's screen configuration as is; data is still read/written through the parent module
+// (`dataModule`), while menus and installation follow the facet code.
 import { EDUCATION_MODULES } from "./education";
 import { FINANCE_MODULES } from "./finance";
 import { HIGHER_MODULES } from "./higher";
@@ -15,7 +15,7 @@ const HOSTS: ModuleUi[] = [
 	...WEB_MODULES,
 ];
 
-/** Tabel induk yang datanya milik faset: faset -> { host, tables }. */
+/** Parent tables whose data belongs to a facet: facet -> { host, tables }. */
 export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 	{
 		timetable: {
@@ -70,11 +70,11 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 			host: "lppm_activities",
 			tables: ["lppm_bkd_summaries"],
 		},
-		// Kartu, PIN, dan batas harian sudah ada di dompet; faset tanpa tabel sendiri.
+		// Cards, PINs, and daily limits already exist in the wallet; a facet without tables of its own.
 		cashless_card: { host: "wallet", tables: [] },
 	};
 
-/** Faset pemilik tabel induk, bila ada. */
+/** The facet that owns a parent table, if any. */
 export function facetOfTable(table: string): string | undefined {
 	for (const [code, facet] of Object.entries(FACET_TABLES)) {
 		if (facet.tables.includes(table)) return code;
@@ -82,7 +82,7 @@ export function facetOfTable(table: string): string | undefined {
 	return undefined;
 }
 
-/** Layar induk dengan kunci `key`, ditandai agar data tetap lewat modul induk. */
+/** The parent screen with key `key`, marked so data still goes through the parent module. */
 function hostView(host: string, key: string): ViewConfig {
 	const module = HOSTS.find((candidate) => candidate.code === host);
 	const view = module?.views.find((candidate) => candidate.key === key);

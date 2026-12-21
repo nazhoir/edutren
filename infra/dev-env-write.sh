@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Menulis backend/.env untuk PostgreSQL Podman (infra/dev-db-podman.sh).
-# Kata sandi dibaca dari berkas kredensial, tidak pernah dicetak.
+# Writes backend/.env for the Podman PostgreSQL (infra/dev-db-podman.sh).
+# The password is read from the credentials file and never printed.
 #
-# Mode pengembangan memakai satu role (`.env.example` mengizinkan): uji DB
-# menjalankan migrasi lewat DATABASE_URL, sedangkan role `edutren_app` tidak
-# berhak membuat objek. `edutren_migrator` dipilih karena pemilik skema namun
-# tetap tunduk FORCE RLS (bukan BYPASSRLS), jadi penegakan isolasi tenant tetap
-# diuji seperti di produksi.
+# Development mode uses a single role (`.env.example` allows it): DB tests
+# run migrations through DATABASE_URL, while the `edutren_app` role may not
+# create objects. `edutren_migrator` is chosen because it owns the schema yet
+# is still subject to FORCE RLS (not BYPASSRLS), so tenant isolation enforcement is still
+# tested as in production.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,11 +21,11 @@ set +a
 db_url() {
     printf 'postgres://%s:%s@127.0.0.1:5434/edutren_dev' "$1" "$2"
 }
-# Paritas dengan infra/docker-compose.dev.yml: DATABASE_URL memakai POSTGRES_USER
-# (superuser) dan satu role untuk migrasi. Uji DB memang menuntut itu - mis.
-# archive_workspace memanggil archive::export di luar konteks tenant. Konsekuensi
-# yang dicatat sebagai celah: uji itu tidak menguji RLS. Penegakan RLS dibuktikan
-# terpisah oleh cross_tenant (SET ROLE edutren_app).
+# Parity with infra/docker-compose.dev.yml: DATABASE_URL uses POSTGRES_USER
+# (superuser) and one role for migrations. DB tests really need that - e.g.
+# archive_workspace calls archive::export outside a tenant context. The consequence
+# recorded as a gap: that test does not test RLS. RLS enforcement is proven
+# separately by cross_tenant (SET ROLE edutren_app).
 migration_url="$(db_url "$POSTGRES_USER" "$POSTGRES_PASSWORD")"
 app_url="$(db_url "$POSTGRES_USER" "$POSTGRES_PASSWORD")"
 
@@ -35,9 +35,9 @@ sed \
     "$repo/backend/.env.example" >"$repo/backend/.env"
 chmod 600 "$repo/backend/.env"
 
-# Berkas env systemd (`base.env`/`module.env`) menduplikasi URL basis data.
-# Tanpa penyelarasan, kredensial lama tertinggal di sana dan gateway gagal
-# dengan "password authentication failed" walau backend/.env sudah benar.
+# The systemd env files (`base.env`/`module.env`) duplicate the database URL.
+# Without syncing, old credentials are left there and the gateway fails
+# with "password authentication failed" even though backend/.env is correct.
 sync_urls() {
     [ -f "$1" ] || return 0
     sed -i \

@@ -1,9 +1,9 @@
-//! Worker outbox gateway.
+//! Gateway outbox worker.
 //!
-//! Klaim/backoff/dead-letter ada di `edutren_core::outbox`; berkas ini hanya
-//! merutekan event ke handler modul: keputusan approval ke modul sumber, dan
-//! rujukan Poin Pelanggaran ke BK. Handler dijalankan dengan konteks tenant dari
-//! payload agar RLS tetap berlaku.
+//! Claim/backoff/dead-letter lives in `edutren_core::outbox`; this file only
+//! routes events to module handlers: approval decisions to the source module, and
+//! Violation Point referrals to BK (counseling). Handlers run with the tenant context
+//! from the payload so RLS still applies.
 
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
     let envelope: ApprovalEnvelope = serde_json::from_value(job.payload)
         .map_err(|error| AppError::Internal(format!("payload outbox tidak valid: {error}")))?;
     let Some(decision) = envelope.decision.clone() else {
-        // Event pembuatan permintaan: belum ada efek pada modul sumber.
+        // Request creation event: no effect on the source module yet.
         return Ok(());
     };
     let auth = AuthContext::system(

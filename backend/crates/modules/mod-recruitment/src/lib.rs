@@ -136,7 +136,7 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
-    // F1.06: kontak pelamar penuh hanya untuk `HrWrite`.
+    // F1.06: the full applicant contact is only for `HrWrite`.
     let rows = if auth_grants(&auth, Permission::HrWrite) {
         rows
     } else {
@@ -186,7 +186,7 @@ pub async fn create(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    // F1.06: scan ijazah pelamar disimpan sebagai berkas privat.
+    // F1.06: applicant diploma scans are stored as private files.
     for key in [req.diploma_key.as_deref(), req.sd_diploma_key.as_deref()]
         .into_iter()
         .flatten()

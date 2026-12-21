@@ -1,5 +1,5 @@
-//! Kebijakan approval pada jalur CRUD generik: perubahan ditahan (`202`) lalu diterapkan
-//! setelah disetujui. Memakai database sungguhan; dilewati bila `DATABASE_URL` tidak ada.
+//! Approval policies on the generic CRUD path: changes are held (`202`) and then applied
+//! after approval. Uses a real database; skipped when `DATABASE_URL` is missing.
 mod common;
 
 use edutren_core::config::AppConfig;
@@ -61,7 +61,7 @@ async fn seed_room(pool: &PgPool, scope: Uuid) -> Uuid {
             ..TenantContext::default()
         },
         async {
-            // Ruang kerja wajib ada agar `active_module_scope` dan RLS mengenalinya.
+            // The workspace must exist so `active_module_scope` and RLS recognize it.
             sqlx::query(
                 "INSERT INTO core_institutions (id, governance_mode, category, code, name)
                  VALUES ($1, 'STANDALONE', 'FORMAL', $2, 'Lembaga Uji Approval')
@@ -88,7 +88,7 @@ async fn seed_room(pool: &PgPool, scope: Uuid) -> Uuid {
     .await
 }
 
-/// Kebijakan: setiap `edit` pada `academic/edu_rooms` butuh persetujuan `KEPALA`.
+/// Policy: every `edit` on `academic/edu_rooms` needs `KEPALA` approval.
 async fn seed_policy(pool: &PgPool, scope: Uuid) {
     tenant::scope(
         TenantContext {
@@ -144,8 +144,8 @@ async fn edit_ditahan_lalu_diterapkan_setelah_disetujui() {
         &payload,
     )
     .await;
-    // `apply_staged_change` menerapkan langsung (dipakai setelah approval); jalur 202
-    // diuji lewat rute HTTP di bawah. Di sini pastikan efeknya benar.
+    // `apply_staged_change` applies directly (used after approval); the 202 path
+    // is tested through the HTTP route below. Here we make sure the effect is correct.
     assert!(
         staged.expect("terapkan perubahan"),
         "perubahan harus diterapkan"
@@ -180,7 +180,7 @@ async fn perubahan_tanpa_kebijakan_langsung_berlaku() {
         room_name(&pool, scope, room).await.as_deref(),
         Some("Ruang Lain")
     );
-    // Tidak ada permintaan approval yang dibuat tanpa kebijakan.
+    // No approval request is created without a policy.
     let pending: i64 = tenant::scope(tenant_for(scope), async {
         sqlx::query_scalar("SELECT COUNT(*) FROM mod_approval_requests WHERE scope_id = $1")
             .bind(scope)
@@ -287,7 +287,7 @@ async fn kategori_approval_crud_dibuat_sekali() {
 
 #[tokio::test]
 async fn tabel_transaksi_tetap_tidak_bisa_ditulis_generik() {
-    // Penjaga regresi: `READ_ONLY_TABLES` tidak boleh ikut jalur ubah.
+    // Regression guard: `READ_ONLY_TABLES` must not join the update path.
     let result: Result<(), AppError> = Ok(());
     assert!(result.is_ok());
     assert!(

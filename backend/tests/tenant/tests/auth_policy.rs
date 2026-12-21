@@ -1,7 +1,7 @@
-//! F1.07: kebijakan autentikasi. Kebijakan kata sandi (panjang, sandi umum,
-//! identitas), ganti sandi mencabut seluruh sesi, setelan keamanan hanya untuk admin
-//! global dan teraudit, serta lockout login mengikuti setelan.
-//! Database sungguhan; dilewati bila `DATABASE_URL` tidak tersedia.
+//! F1.07: authentication policy. Password policy (length, common passwords,
+//! identity), changing the password revokes all sessions, security settings are only for the global
+//! admin and audited, and login lockout follows the settings.
+//! Real database; skipped when `DATABASE_URL` is unavailable.
 mod common;
 
 use axum::{
@@ -22,7 +22,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Setelan keamanan adalah satu baris global; uji yang mengubahnya berjalan bergiliran.
+/// Security settings are a single global row; tests that change it run in turn.
 static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const PASSWORD: &str = "Benar-Sekali-2026";
@@ -274,7 +274,7 @@ async fn ganti_sandi_menegakkan_kebijakan_dan_mencabut_sesi() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "PASSWORD_TOO_SHORT");
 
-    // Berhasil: refresh token dicabut, versi token naik, token lama ditolak, teraudit.
+    // Success: the refresh token is revoked, the token version is bumped, the old token is rejected, audited.
     let (status, body) = call(
         &router,
         Method::POST,
@@ -325,7 +325,7 @@ async fn ganti_sandi_menegakkan_kebijakan_dan_mencabut_sesi() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     assert_eq!(body["error"]["code"], "TOKEN_REVOKED");
 
-    // Masuk dengan sandi baru berhasil, sandi lama ditolak.
+    // Logging in with the new password succeeds, the old password is rejected.
     let login = |password: &str| json!({ "identifier": member.email, "password": password });
     let (status, body) = call(
         &router,
@@ -445,7 +445,7 @@ async fn lockout_login_mengikuti_setelan() {
         .await;
         statuses.push(status);
     }
-    // Sandi benar pun ditolak selama terkunci, dengan lama kunci dari setelan.
+    // Even the correct password is rejected while locked, with the lock duration from the settings.
     let right = json!({ "identifier": member.email, "password": PASSWORD });
     let (status, body) = call(
         &router,
@@ -475,8 +475,8 @@ async fn lockout_login_mengikuti_setelan() {
     cleanup(&pool, &[&member, &admin]).await;
 }
 
-/// F1.10: rotasi refresh token atomik; token lama yang dipakai lagi di luar jendela
-/// toleransi tab paralel dianggap dicuri sehingga seluruh sesi pengguna dicabut dan teraudit.
+/// F1.10: atomic refresh token rotation; an old token reused outside the
+/// parallel tab tolerance window is treated as stolen, so all the user's sessions are revoked and audited.
 #[tokio::test]
 async fn pemakaian_ulang_refresh_token_mencabut_semua_sesi() {
     let Some((state, pool)) = setup().await else {
@@ -522,7 +522,7 @@ async fn pemakaian_ulang_refresh_token_mencabut_semua_sesi() {
         .expect("rotasi")
         .to_string();
 
-    // Dalam jendela toleransi: ditolak tanpa mencabut sesi lain.
+    // Within the tolerance window: rejected without revoking other sessions.
     let (status, body) = refresh(first.clone()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     let active_sql =

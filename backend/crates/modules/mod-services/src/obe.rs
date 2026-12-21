@@ -1,5 +1,5 @@
-//! Kurikulum OBE: Capaian Pembelajaran Lulusan (CPL) per prodi, pemetaan CPL ke
-//! mata kuliah, ketercapaian per periode, dan laporan capaian terhadap target.
+//! OBE Curriculum: Graduate Learning Outcomes (CPL) per study program, CPL mapping to
+//! courses, attainment per period, and attainment reports against targets.
 
 use axum::{
     Json,
@@ -149,7 +149,7 @@ pub async fn list_obe_course_maps(
     Ok(Json(common::page(&state, &auth, &MAPS, &query).await?))
 }
 
-/// Petakan CPL ke mata kuliah; total kontribusi satu CPL tidak boleh lebih dari 100%.
+/// Map a CPL to courses; the total contribution of one CPL may not exceed 100%.
 pub async fn map_obe_course(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -177,7 +177,7 @@ pub async fn map_obe_course(
         scope_id,
     )
     .await?;
-    // Kunci baris CPL supaya dua pemetaan bersamaan tidak sama-sama lolos cek 100%.
+    // Lock the CPL row so two concurrent mappings cannot both pass the 100% check.
     sqlx::query(
         "SELECT id FROM m_obe.obe_outcomes \
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
@@ -237,7 +237,7 @@ pub async fn list_obe_attainments(
     ))
 }
 
-/// Catat (atau perbarui) ketercapaian CPL untuk satu periode.
+/// Record (or update) CPL attainment for one period.
 pub async fn record_obe_attainment(
     State(state): State<AppState>,
     auth: AuthContext,

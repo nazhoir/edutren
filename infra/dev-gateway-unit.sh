@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Unit systemd lingkup pengguna untuk gateway Edutren di host dev (tanpa root).
+# User-scoped systemd unit for the Edutren gateway on a dev host (without root).
 #
-#   infra/dev-gateway-unit.sh install   # tulis unit + enable + restart
+#   infra/dev-gateway-unit.sh install   # write the unit + enable + restart
 #   infra/dev-gateway-unit.sh restart
 #   infra/dev-gateway-unit.sh status
 #
-# Env dibaca dari ~/.config/edutren/base.env (ditulis/ diselaraskan oleh
-# infra/dev-env-write.sh) supaya kredensial basis data tidak disalin ulang di
-# sini. `Restart=always` penting: setelah reboot gateway bisa mendahului
-# PostgreSQL dan mati dengan `pool timed out` - unit tanpa restart tetap mati
-# sampai ada yang menyalakannya (insiden 2026-12-17).
+# Env is read from ~/.config/edutren/base.env (written/synced by
+# infra/dev-env-write.sh) so database credentials are not copied again
+# here. `Restart=always` matters: after a reboot the gateway can start before
+# PostgreSQL and die with `pool timed out` - a unit without restart stays dead
+# until someone starts it (incident 2026-12-17).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,11 +20,11 @@ UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 
 install_unit() {
     mkdir -p "$UNIT_DIR" "$DATA_DIR"
-    # PostgreSQL di container mendengarkan port host 5434, tetapi `After=` hanya
-    # mengurutkan start, bukan kesiapan. Tanpa penantian ini gateway keluar dengan
-    # `pool timed out` dan baru hidup setelah beberapa kali restart (insiden reboot
-    # 2026-12-17: 10 restart ± 50 detik). Skrip ini menunggu port terbuka; sisa
-    # kegagalan tetap ditangani `Restart=always`.
+    # PostgreSQL in the container listens on host port 5434, but `After=` only
+    # orders startup, not readiness. Without this wait the gateway exits with
+    # `pool timed out` and only comes up after several restarts (reboot incident
+    # 2026-12-17: 10 restarts ± 50 seconds). This script waits for the port to open; remaining
+    # failures are still handled by `Restart=always`.
     cat > "$DATA_DIR/wait-for-db.sh" <<'WAIT'
 #!/bin/bash
 # Tunggu PostgreSQL dev (port host 5434) menerima koneksi; batas 60 detik.
@@ -53,7 +53,7 @@ Environment=EDUTREN_MODULES=embedded
 Environment=APP_HOST=127.0.0.1
 Environment=APP_PORT=8080
 Environment=EDUTREN_NO_DOTENV=1
-# F1.06: berkas privat (KTP, KK, ijazah) di luar aset web, hanya milik pengguna ini.
+# F1.06: private files (KTP, KK, diplomas) outside the web assets, owned only by this user.
 Environment=EDUTREN_PRIVATE_STORAGE_DIR=$DATA_DIR/private
 ExecStartPre=$DATA_DIR/wait-for-db.sh
 ExecStart=$BIN_DIR/edutren-server

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Uji kontrak API lisensi dari sisi platform terhadap spesifikasi console.
+# License API contract test from the platform side against the console specification.
 #
 #   ./infra/license-contract-test.sh
 #
-# Repo console dicari di ../edutren-console (atau EDUTREN_CONSOLE_DOCS), lalu
-# `backend/docs/openapi.yaml` dipasang ke kontainer Rust sebagai /console-docs.
+# The console repo is looked up at ../edutren-console (or EDUTREN_CONSOLE_DOCS), then
+# `backend/docs/openapi.yaml` is mounted into the Rust container as /console-docs.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"

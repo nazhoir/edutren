@@ -41,7 +41,7 @@ def crate_owners(d: Path):
     special = {
         "qa": {"quality_assurance", "lppm"},
         "website": {"website", "blog"},
-        # 63 modul: satu crate melayani beberapa modul kecil.
+        # 63 modules: one crate serves several small modules.
         "services": {
             "alumni", "installments", "ziswaf", "cooperative", "parent_shop",
             "guest_house", "kiosk", "transport", "front_office", "obe", "open_api",
@@ -69,7 +69,7 @@ def tenancy_facts(sources):
         policy |= file_policy
         if "FORCE ROW LEVEL SECURITY" in s and "EXECUTE format" in s:
             forced |= enabled
-        # Tabel yang dihapus migrasi berikutnya tidak lagi berutang RLS.
+        # Tables dropped by a later migration no longer owe RLS.
         dropped = set(re.findall(r"DROP TABLE(?: IF EXISTS)? (?:[a-z_0-9]+\.)?([a-z_0-9]+)", s, re.I))
         scoped -= dropped
         enabled -= dropped

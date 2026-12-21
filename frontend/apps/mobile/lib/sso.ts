@@ -2,9 +2,9 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { ApiError, exchangeSsoCode, setToken } from "./api";
 
-// Alur SSO mobile: browser sistem, bukan WebView. Halaman
-// `<web>/sso/authorize` memakai cookie sesi web lalu mengalihkan ke skema
-// aplikasi; kode ditukar dengan PKCE S256 sehingga tidak ada token di URL.
+// Mobile SSO flow: the system browser, not a WebView. The
+// `<web>/sso/authorize` page uses the web session cookie and then redirects to the app
+// scheme; the code is exchanged with PKCE S256 so there is no token in the URL.
 const webOrigin = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "");
 const clientId = process.env.EXPO_PUBLIC_SSO_CLIENT_ID ?? "";
 const redirectUri = process.env.EXPO_PUBLIC_SSO_REDIRECT_URI ?? "edutren://auth/callback";
@@ -13,8 +13,8 @@ export function ssoConfigured(): boolean {
   return clientId.trim().length > 0;
 }
 
-// Verifier heksadesimal 64 karakter: termasuk karakter unreserved RFC 7636
-// (43–128) dan berasal dari RNG aman `Crypto.randomUUID`.
+// A 64-character hexadecimal verifier: within the RFC 7636 unreserved characters
+// (43–128) and from the secure RNG `Crypto.randomUUID`.
 function createVerifier(): string {
   return (Crypto.randomUUID() + Crypto.randomUUID()).replace(/-/g, "");
 }
@@ -50,7 +50,7 @@ export async function loginWithSso(): Promise<void> {
   if (result.type !== "success") {
     throw new ApiError(0, "SSO_CANCELLED", "Login dibatalkan.");
   }
-  // RN tidak selalu bisa mem-parse URL berskema kustom; ambil query apa adanya.
+  // RN cannot always parse URLs with a custom scheme; take the query as is.
   const query = result.url.includes("?") ? result.url.slice(result.url.indexOf("?") + 1) : "";
   const returned = new URLSearchParams(query);
   if (returned.get("state") !== state) {

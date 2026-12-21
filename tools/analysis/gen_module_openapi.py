@@ -12,7 +12,7 @@ Kontrak dari kode (bukan anotasi `utoipa`): setiap rute modul di
 
 Pemakaian:
     python tools/analysis/gen_module_openapi.py           # tulis berkas
-    python tools/analysis/gen_module_openapi.py --check   # gagal bila basi
+    python tools/analysis/gen_module_openapi.py --check   # fails when stale
 """
 from __future__ import annotations
 

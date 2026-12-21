@@ -324,7 +324,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 |---|---|---|---|
 | `amount_minor` | `i64` | ya | — |
 | `reason` | `String` | ya | — |
-| `refund_wallet_id` | `Option<Uuid>` | tidak | Dompet tujuan pengembalian dana; bila kosong dana tidak kembali otomatis. |
+| `refund_wallet_id` | `Option<Uuid>` | tidak | Refund target wallet; when empty, the money is not returned automatically. |
 
 ### A.4 DTO response
 

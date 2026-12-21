@@ -1,6 +1,6 @@
-// Kunci & bentuk setelan `/api/v1/settings` (K-51): hanya kunci yang punya pembaca.
-// Daftar ini harus sama dengan `settings::SETTING_KEYS` di backend; uji
-// `settingsContract.test.ts` menjaga agar keduanya tidak menyimpang.
+// Keys & shapes of `/api/v1/settings` settings (K-51): only keys that have a reader.
+// This list must match `settings::SETTING_KEYS` in the backend; the
+// `settingsContract.test.ts` test keeps the two from diverging.
 export const SETTING_SPECS = [
 	{
 		key: "notification_digest",
@@ -47,7 +47,7 @@ const SPEC_BY_KEY = new Map<string, (typeof SETTING_SPECS)[number]>(
 	SETTING_SPECS.map((spec) => [spec.key, spec]),
 );
 
-/** Kunci tidak dikenal (mis. `identitas`, `penomoran` yang sudah dihapus) → `null`. */
+/** Unknown keys (e.g. the removed `identitas`, `penomoran`) → `null`. */
 export function settingSpec(
 	key: string,
 ): (typeof SETTING_SPECS)[number] | null {
@@ -55,7 +55,7 @@ export function settingSpec(
 }
 
 /**
- * Validasi nilai sesuai jenis kunci; pesan galat sama dengan backend
+ * Validate a value per key type; error messages match the backend
  * (`SETTING_INVALID_VALUE`).
  */
 export function settingValueProblem(
@@ -84,7 +84,7 @@ export function settingValueProblem(
 		: null;
 }
 
-/** Ubah nilai tersimpan (JSON) menjadi state formulir; nilai tak sesuai → bawaan. */
+/** Turn a stored value (JSON) into form state; mismatched values → default. */
 export function settingDefaults(
 	rows: Array<{ setting_key: string; value: unknown }>,
 ): SettingDefaults {
@@ -96,7 +96,7 @@ export function settingDefaults(
 		if (spec.key === "notification_digest")
 			out.notification_digest = row.value as boolean;
 		else if (spec.key === "session_timeout_minutes") {
-			// Baris kosong (null) berarti pakai bawaan; disimpan sebagai teks kosong di form.
+			// An empty row (null) means use the default; stored as empty text in the form.
 			out.session_timeout_minutes = row.value as number | null;
 		} else if (spec.key === "maintenance_banner")
 			out.maintenance_banner = row.value as string;
@@ -104,7 +104,7 @@ export function settingDefaults(
 	return out;
 }
 
-/** Nilai yang dikirim: hanya kunci yang berubah; teks kosong dihapus (null) agar bawaan berlaku. */
+/** Values sent: only changed keys; empty text is deleted (null) so the default applies. */
 export function changedSettings(
 	original: SettingDefaults,
 	current: SettingDefaults,
@@ -133,7 +133,7 @@ export function changedSettings(
 	return out;
 }
 
-/** Validasi state formulir sebelum dikirim; mengembalikan pesan pertama yang bermasalah. */
+/** Validate form state before sending; returns the first problem message. */
 export function formProblem(current: SettingDefaults): string | null {
 	if (current.session_timeout_minutes !== null) {
 		const problem = settingValueProblem(
@@ -148,6 +148,6 @@ export function formProblem(current: SettingDefaults): string | null {
 	);
 }
 
-/** Peran bawaan yang relevan untuk kebijakan MFA di UI (urutan tampil). */
+/** Built-in roles relevant to the MFA policy in the UI (display order). */
 export const MFA_POLICY_HINT =
 	"Peran yang dicentang wajib mendaftarkan aplikasi autentikator saat masuk pertama kali. Perubahan berlaku untuk semua pengguna ruang kerja ini.";

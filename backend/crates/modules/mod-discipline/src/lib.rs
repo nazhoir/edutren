@@ -1,13 +1,13 @@
-//! Poin Pelanggaran & Pengasuhan (`discipline`): modul tersendiri untuk semua
-//! jenis lembaga (sekolah, pesantren, perguruan tinggi).
+//! Violation Points & Care (`discipline`): a separate module for all
+//! institution types (schools, pesantren, higher education).
 //!
-//! Tabel `saf_discipline_points` dan `saf_warning_letters` dipindah dari skema
-//! Kesiswaan ke `m_discipline` (migrasi `20261210000115_discipline_module.sql`),
-//! dan catatan pelanggaran pesantren (`pst_violations`) digabung ke sini.
-//! Siswa dan wali membaca poinnya lewat portal. Modul BK (`counseling`) terhubung
-//! lewat rujukan: `POST /points/{id}/refer` mengantrekan event
-//! `discipline.point.referred.v1` di outbox, lalu BK membuat sesi bersumber
-//! `DISCIPLINE_ALERT`. BK membaca poin per siswa dengan `?student_id=`.
+//! The `saf_discipline_points` and `saf_warning_letters` tables were moved from the
+//! Student Affairs schema to `m_discipline` (migration `20261210000115_discipline_module.sql`),
+//! and pesantren violation records (`pst_violations`) were merged here.
+//! Students and guardians read their points through the portal. The BK module (`counseling`) is linked
+//! through referrals: `POST /points/{id}/refer` queues the
+//! `discipline.point.referred.v1` event in the outbox, then BK creates a session with source
+//! `DISCIPLINE_ALERT`. BK reads points per student with `?student_id=`.
 
 use axum::{
     Json, Router,
@@ -35,12 +35,12 @@ pub fn router() -> Router<AppState> {
         .route("/warning-letters", get(list_letters).post(create_letter))
 }
 
-/// Rute pemilih (konteks siswa). Identitas pemilih selalu dari token.
+/// Voter routes (student context). The voter identity always comes from the token.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/points", get(portal_points))
 }
 
-/// Poin tata tertib siswa/anak — dibaca dari token, bukan parameter.
+/// Code of conduct points of the student/child — read from the token, not a parameter.
 pub async fn portal_points(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -88,7 +88,7 @@ pub struct CreatePointsRequest {
     pub category: String,
     pub note: Option<String>,
     pub recorded_on: Option<String>,
-    /// Sanksi yang dijatuhkan (mis. ta'zir pesantren), boleh kosong.
+    /// The sanction given (e.g. pesantren ta'zir), may be empty.
     pub sanction: Option<String>,
 }
 
@@ -102,7 +102,7 @@ pub struct PointsRow {
     pub recorded_on: NaiveDate,
     pub sanction: Option<String>,
     pub status: String,
-    /// Waktu catatan ini dirujuk ke BK; `None` bila belum.
+    /// When this record was referred to BK; `None` when not yet.
     pub referred_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
@@ -111,7 +111,7 @@ pub struct PointsRow {
 pub struct PointsQuery {
     pub cursor: Option<Uuid>,
     pub limit: Option<i64>,
-    /// Saring satu siswa (mis. dari layar BK).
+    /// Filter one student (e.g. from the BK screen).
     pub student_id: Option<Uuid>,
     pub status: Option<String>,
 }
@@ -347,7 +347,7 @@ pub async fn create_letter(
 #[derive(Debug, Deserialize)]
 pub struct PointStatusRequest {
     pub status: String,
-    /// Sanksi boleh dilengkapi saat penanganan diproses.
+    /// The sanction may be completed while the case is being handled.
     pub sanction: Option<String>,
 }
 
@@ -387,12 +387,12 @@ pub async fn set_point_status(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Rujuk satu catatan poin ke BK.
+/// Refer one point record to BK.
 ///
-/// Catatan ditandai `referred_at` dan statusnya naik ke `PROCESSED` bila masih
-/// `OPEN`, lalu event `discipline.point.referred.v1` diantrekan ke outbox. Worker
-/// gateway meneruskannya ke BK, yang membuat sesi bersumber `DISCIPLINE_ALERT`.
-/// Modul tetap terpisah: tidak ada query lintas skema.
+/// The record is marked `referred_at` and its status moves to `PROCESSED` when it is still
+/// `OPEN`, then the `discipline.point.referred.v1` event is queued to the outbox. The gateway
+/// worker forwards it to BK, which creates a session with source `DISCIPLINE_ALERT`.
+/// The modules stay separate: no cross-schema queries.
 pub async fn refer_point(
     State(state): State<AppState>,
     auth: AuthContext,

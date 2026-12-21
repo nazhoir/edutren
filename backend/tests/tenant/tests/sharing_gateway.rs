@@ -1,5 +1,5 @@
-//! Kebijakan berbagi dua sisi dan Sharing Gateway.
-//! Dilewati tanpa `DATABASE_URL`.
+//! Two-sided sharing policies and the Sharing Gateway.
+//! Skipped without `DATABASE_URL`.
 mod common;
 
 use axum::{
@@ -150,7 +150,7 @@ async fn fixture() -> Option<Fixture> {
     config.revalidate_sessions = false;
     let state = AppState::new(pool.clone(), config);
 
-    // Aktor harus pengguna nyata: `owner_approved_by`/`created_by` ber-FK.
+    // The actor must be a real user: `owner_approved_by`/`created_by` have FKs.
     let mut users = Vec::new();
     for index in 0..3 {
         let user = Uuid::now_v7();
@@ -268,7 +268,7 @@ async fn dataset_tampil_dan_tanpa_kebijakan_tidak_bocor() {
         "semua dataset manifest harus punya read model: {datasets}"
     );
 
-    // Tanpa kebijakan: 404 tanpa menyebut pemilik data.
+    // No policy: 404 without naming the data owner.
     let (status, denied) = call(
         &app,
         &fx.foundation_token,
@@ -284,7 +284,7 @@ async fn dataset_tampil_dan_tanpa_kebijakan_tidak_bocor() {
         "Tidak ada kebijakan berbagi aktif untuk dataset ini."
     );
 
-    // Lembaga B juga tidak boleh membaca data lembaga A.
+    // Institution B may not read institution A's data either.
     let (status, denied) = call(&app, &fx.b_token, "GET", "/shared/students.directory", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "lembaga asing: {denied}");
 }
@@ -319,7 +319,7 @@ async fn kebijakan_dua_sisi_masker_dan_pencabutan() {
         fx.foundation.to_string()
     );
     assert!(created["data"]["owner_approved_at"].is_string());
-    // Satu sisi belum cukup.
+    // One side is not enough.
     assert!(created["data"]["grantee_approved_at"].is_null());
 
     let (status, blocked) = call(
@@ -366,7 +366,7 @@ async fn kebijakan_dua_sisi_masker_dan_pencabutan() {
     );
     assert!(rows.iter().all(|row| row["grade"] == "X"));
 
-    // Setiap baca tercatat, termasuk jumlah baris.
+    // Every read is recorded, including the row count.
     let (logged, rows_logged): (i64, Option<i32>) = tenant::scope(
         bypass(),
         sqlx::query_as(
@@ -392,7 +392,7 @@ async fn kebijakan_dua_sisi_masker_dan_pencabutan() {
     assert_eq!(status, StatusCode::OK, "cabut: {revoked}");
     assert!(revoked["data"]["revoked_at"].is_string());
 
-    // Pencabutan berlaku seketika.
+    // Revocation takes effect immediately.
     let (status, after) = call(
         &app,
         &fx.foundation_token,
@@ -411,7 +411,7 @@ async fn lembaga_ke_lembaga_lewat_dua_rantai_yayasan() {
     };
     let app = api(&fx.state);
 
-    // Rantai 1: lembaga A → yayasan (agregat saja).
+    // Chain 1: institution A → foundation (aggregate only).
     let (status, first) = call(
         &app,
         &fx.a_token,
@@ -435,7 +435,7 @@ async fn lembaga_ke_lembaga_lewat_dua_rantai_yayasan() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Rantai 2: yayasan → lembaga B (mitra dipilih eksplisit).
+    // Chain 2: foundation → institution B (partner picked explicitly).
     let (status, second) = call(
         &app,
         &fx.foundation_token,
@@ -465,7 +465,7 @@ async fn lembaga_ke_lembaga_lewat_dua_rantai_yayasan() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Lembaga B kini membaca statistik milik lembaga A lewat yayasan.
+    // Institution B now reads institution A's statistics through the foundation.
     let (status, read) = call(
         &app,
         &fx.b_token,
@@ -488,7 +488,7 @@ async fn lembaga_ke_lembaga_lewat_dua_rantai_yayasan() {
         .sum();
     assert_eq!(total, 2, "hanya siswa lembaga A: {read}");
 
-    // Mode di luar deklarasi dataset ditolak.
+    // Modes outside the dataset declaration are rejected.
     let (status, rejected) = call(
         &app,
         &fx.a_token,

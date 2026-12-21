@@ -1,6 +1,6 @@
-// Cache label relasi untuk UI nyata: kolom *_id ditampilkan sebagai nama/kode, bukan UUID.
-// Satu permintaan daftar per tabel (limit kecil), lalu id -> label. Gagal senyap agar
-// daftar tetap tampil walau relasi tidak boleh dibaca peran ini.
+// Relation label cache for the real UI: *_id columns are shown as names/codes, not UUIDs.
+// One list request per table (small limit), then id -> label. Fails silently so
+// the list still shows even when this role may not read the relation.
 import { SvelteMap } from "svelte/reactivity";
 import { session } from "#lib";
 import { readEndpointForTable } from "./adapter";
@@ -23,9 +23,9 @@ const TITLE_KEYS = [
 	"period",
 ];
 
-/** Peta tabel -> (id -> label). Reaktif agar sel ikut diperbarui saat muat selesai. */
+/** Map table -> (id -> label). Reactive so cells update when loading finishes. */
 export const relationMaps = new SvelteMap<string, SvelteMap<string, string>>();
-/** Tabel yang sudah diminta (mencegah permintaan berulang). */
+/** Tables already requested (prevents repeated requests). */
 const requested = new Set<string>();
 
 function labelOf(row: Record<string, unknown>): string {
@@ -41,11 +41,11 @@ function labelOf(row: Record<string, unknown>): string {
 async function fetchLabels(table: string): Promise<void> {
 	const map = new SvelteMap<string, string>();
 	relationMaps.set(table, map);
-	// Tabel milik modul yang belum dipasang tidak mungkin dibaca (403); lewati
-	// tanpa permintaan agar konsol bersih dan sel tetap menampilkan id pendek.
+	// Tables of modules that are not installed cannot be read (403); skip them
+	// without a request so the console stays clean and cells still show a short id.
 	const owner = tableModule(table);
 	if (owner && !session.enabledModules.includes(owner)) return;
-	// Label relasi boleh berasal dari rute langsung atau jalur generik `/rows`.
+	// Relation labels may come from the direct route or the generic `/rows` path.
 	const base = readEndpointForTable(table);
 	if (!base) return;
 	try {
@@ -64,7 +64,7 @@ async function fetchLabels(table: string): Promise<void> {
 	}
 }
 
-/** Pastikan tabel relasi dimuat; aman dipanggil berulang. */
+/** Ensure the relation table is loaded; safe to call repeatedly. */
 export function ensureRelationLabels(tables: Iterable<string>): void {
 	for (const table of new Set(tables)) {
 		if (!table || requested.has(table)) continue;
@@ -73,7 +73,7 @@ export function ensureRelationLabels(tables: Iterable<string>): void {
 	}
 }
 
-/** Label id pada tabel; `null` bila belum dimuat. */
+/** Label of an id in the table; `null` when not loaded yet. */
 export function relationLabel(
 	table: string | undefined,
 	id: unknown,

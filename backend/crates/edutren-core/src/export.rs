@@ -1,8 +1,8 @@
-//! Ekspor CSV untuk daftar data master.
+//! CSV export for master data lists.
 //!
-//! Satu tempat untuk: mengambil baris pada scope token, mengubahnya menjadi CSV, dan
-//! mengirim sebagai unduhan. Modul hanya menyusun `SELECT` yang ber-scope; kolom
-//! sensibel (NIK, uang, rahasia) **tidak** ikut karena modul memilih kolomnya sendiri.
+//! One place to: fetch rows in the token's scope, turn them into CSV, and
+//! send them as a download. Modules only build a scoped `SELECT`; sensitive
+//! columns (NIK, money, secrets) are **not** included because modules choose their own columns.
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use edutren_shared::{AppError, KeysetQuery};
@@ -10,7 +10,7 @@ use sqlx::{Column, Row};
 
 use crate::{middleware::AuthContext, state::AppState};
 
-/// Escape satu nilai CSV (RFC 4180): kutip bila memuat koma, kutip, atau baris baru.
+/// Escape one CSV value (RFC 4180): quote it when it contains a comma, quote, or newline.
 pub fn escape_field(value: &str) -> String {
     if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
@@ -19,7 +19,7 @@ pub fn escape_field(value: &str) -> String {
     }
 }
 
-/// Susun CSV dari header + baris (kolom diserialkan sebagai teks).
+/// Build CSV from a header + rows (columns serialized as text).
 pub fn to_csv(header: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = String::new();
     out.push_str(
@@ -42,11 +42,11 @@ pub fn to_csv(header: &[&str], rows: &[Vec<String>]) -> String {
     out
 }
 
-/// Jalankan `SELECT` ber-scope lalu kembalikan isi sebagai CSV.
+/// Run a scoped `SELECT` and return the content as CSV.
 ///
-/// Kueri wajib memakai `$1` = `scope_type` dan `$2` = `scope_id`; `header` harus sama
-/// panjang dengan kolom yang dipilih. Seluruh kolom dikirim sebagai teks agar tipe
-/// campuran (tanggal, angka, enum) aman.
+/// The query must use `$1` = `scope_type` and `$2` = `scope_id`; `header` must be as
+/// long as the selected columns. All columns are sent as text so mixed types
+/// (dates, numbers, enums) are safe.
 pub async fn export_csv(
     state: &AppState,
     auth: &AuthContext,
@@ -95,9 +95,9 @@ pub async fn export_csv(
     Ok(response)
 }
 
-/// Versi berhalaman dari [`export_csv`]. `sql` wajib menyertakan kolom `id` pertama
-/// (dipakai sebagai kursor, tidak ikut ke CSV), memakai `$3` (kursor UUID) dan `$4` (limit + 1).
-/// Kursor halaman berikutnya dikirim di header `X-Next-Cursor` bila masih ada baris.
+/// Paginated version of [`export_csv`]. `sql` must include the `id` column first
+/// (used as the cursor, not included in the CSV), and use `$3` (UUID cursor) and `$4` (limit + 1).
+/// The next page cursor is sent in the `X-Next-Cursor` header when rows remain.
 pub async fn export_csv_page(
     state: &AppState,
     auth: &AuthContext,

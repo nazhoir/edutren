@@ -1,8 +1,8 @@
-// Aksi alur kerja per baris untuk UI nyata.
+// Per-row workflow actions for the real UI.
 //
-// Konfigurasi modul hanya menyimpan tabel, bukan aksi: aksi diturunkan dari tabel dataset
-// dan rute POST sungguhan (`capabilities.ts`). Tombol hanya tampil bila endpoint ada, dan
-// formulir aksi memakai field bertipe yang sama dengan form tambah (lihat `form.ts`).
+// Module configuration only stores tables, not actions: actions are derived from dataset tables
+// and real POST routes (`capabilities.ts`). Buttons only show when the endpoint exists, and
+// action forms use the same typed fields as the add form (see `form.ts`).
 import type { InputKind, Row } from "../shared/core/index";
 import { enumLabel } from "../shared/core/index";
 import type { ViewConfig } from "../shared/modules/index";
@@ -26,16 +26,16 @@ export interface RowAction {
 	/** Segmen terakhir setelah `/{id}/`: `decide`, `status`, `pay`, … */
 	key: string;
 	label: string;
-	/** Aksi mengubah status; tampil di kolom status alur. */
+	/** The action changes the status; shown in the workflow status column. */
 	statusAction: boolean;
 	tone: "primary" | "danger" | "neutral";
 	confirm?: string;
 	fields: ActionField[];
-	/** Status asal yang mengizinkan aksi; kosong = semua status. */
+	/** Source statuses that allow the action; empty = all statuses. */
 	from?: string[];
-	/** Kolom status pada tabel ini (`status` atau `stage`). */
+	/** The status column of this table (`status` or `stage`). */
 	statusColumn: string;
-	/** Sembunyikan aksi untuk baris tertentu (mis. sudah aktif). */
+	/** Hide the action for certain rows (e.g. already active). */
 	hideWhen?: (row: Row) => boolean;
 }
 
@@ -46,7 +46,7 @@ const STATUS_FIELD: Record<string, string> = {
 
 const statusField = (table: string): string => STATUS_FIELD[table] ?? "status";
 
-/** Field status pilihan untuk aksi `…/status` dan `…/stage`. */
+/** Status choice field for `…/status` and `…/stage` actions. */
 function statusFieldOf(
 	name: string,
 	label: string,
@@ -93,8 +93,8 @@ const decision = (): ActionField => ({
 });
 
 /**
- * Aksi per tabel. Label & field mengikuti DTO nyata handler; `from` mengikuti aturan alur
- * yang ditulis modul. Aksi yang tidak butuh isian tetap punya konfirmasi agar tidak terpencet.
+ * Actions per table. Labels & fields follow the handlers' real DTOs; `from` follows the flow rules
+ * the module writes. Actions without inputs still have a confirmation so they are not pressed by accident.
  */
 const ACTIONS: Record<string, RowAction[]> = {
 	// --- persetujuan berjenjang
@@ -997,7 +997,7 @@ const ACTIONS: Record<string, RowAction[]> = {
 			],
 		},
 	],
-	// --- 63 modul: modul baru
+	// --- 63 modules: new modules
 	alm_posts: [
 		{
 			table: "alm_posts",
@@ -1166,10 +1166,10 @@ const ACTIONS: Record<string, RowAction[]> = {
 	],
 };
 
-/** Aksi untuk tabel, disaring ke endpoint yang benar-benar ada. */
+/** Actions for a table, filtered to endpoints that really exist. */
 export function actionsFor(table: string, moduleCode?: string): RowAction[] {
-	// Aksi selalu menempel pada rute langsung modul; jalur generik `/rows` hanya
-	// menyediakan GET/PATCH/DELETE, jadi tidak pernah punya aksi alur kerja.
+	// Actions always attach to the module's direct route; the generic `/rows` path only
+	// provides GET/PATCH/DELETE, so it never has workflow actions.
 	const base = readEndpointForTable(table, moduleCode);
 	if (!base) return [];
 	return (ACTIONS[table] ?? []).filter((action) =>
@@ -1178,8 +1178,8 @@ export function actionsFor(table: string, moduleCode?: string): RowAction[] {
 }
 
 /**
- * Kolom status & aksi berlaku untuk baris. Aksi yang status asalnya tidak cocok tidak
- * ditampilkan, sehingga tombol yang pasti ditolak handler tidak pernah terlihat.
+ * The status column & actions that apply to a row. Actions whose source status does not match are not
+ * shown, so buttons the handler would certainly reject are never visible.
  */
 export function actionsForRow(actions: RowAction[], row: Row): RowAction[] {
 	return actions.filter((action) => {
@@ -1190,7 +1190,7 @@ export function actionsForRow(actions: RowAction[], row: Row): RowAction[] {
 	});
 }
 
-/** Nama kolom status yang bermakna untuk tampilan ini. */
+/** The name of the status column that is meaningful for this view. */
 export function statusColumnOf(table: string): string {
 	return statusField(table);
 }

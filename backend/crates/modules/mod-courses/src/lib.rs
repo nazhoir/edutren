@@ -1,6 +1,6 @@
-//! ACT-23: modul Kursus / LKP (`mod-courses`).
-//! Melayani program kursus, unit kompetensi, angkatan, peserta, sesi,
-//! asesmen K/BK, sertifikat, penyaluran kerja, dan evaluasi instruktur.
+//! ACT-23: Courses / LKP module (`mod-courses`).
+//! Serves course programs, competency units, batches, participants, sessions,
+//! K/BK assessments, certificates, job placement, and instructor evaluations.
 
 use axum::{
     Json, Router,
@@ -117,7 +117,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// Rute portal peserta: hasil asesmen kompetensi milik sendiri/anak.
+/// Participant portal route: own/children's competency assessment results.
 pub fn portal_router() -> Router<AppState> {
     Router::new().route("/assessments", get(portal_assessments))
 }
@@ -143,7 +143,7 @@ async fn list_assessments(
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // NULLS LAST pada urutan DESC: kursor memperhitungkan baris dengan assessed_on NULL.
+    // NULLS LAST in DESC order: the cursor accounts for rows with a NULL assessed_on.
     let sql = format!(
         "{ASSESSMENT_SELECT} WHERE a.scope_type = $1 AND a.scope_id = $2
            AND ($3::uuid IS NULL OR EXISTS (
@@ -177,7 +177,7 @@ async fn portal_assessments(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let person = auth.current_person(&state.pool).await?;
     let limit = page.clamped_limit();
-    // NULLS LAST pada urutan DESC: kursor memperhitungkan baris dengan assessed_on NULL.
+    // NULLS LAST in DESC order: the cursor accounts for rows with a NULL assessed_on.
     let sql = format!(
         "{ASSESSMENT_SELECT}
          JOIN m_courses.crs_enrollments e ON e.id = a.enrollment_id
@@ -270,7 +270,7 @@ async fn delete_program(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // Program yang masih punya batch ditolak dengan galat bisnis, bukan galat FK (500).
+    // Programs that still have batches are rejected with a business error, not an FK error (500).
     let batches: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM m_courses.crs_batches
          WHERE program_id = $1 AND scope_type = $2 AND scope_id = $3",

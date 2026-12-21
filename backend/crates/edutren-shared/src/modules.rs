@@ -11,7 +11,7 @@ pub enum ModuleCategory {
     WebAndLearning,
     Education,
     HigherEducation,
-    /// Konektor dan integrasi dengan layanan luar (Dapodik/EMIS, WhatsApp, API).
+    /// Connectors and integrations with outside services (Dapodik/EMIS, WhatsApp, API).
     Integration,
 }
 
@@ -32,8 +32,8 @@ impl ModuleCategory {
     }
 }
 
-/// Katalog dibagi dua: modul inti (data pokok yang dirujuk modul lain) dan
-/// plugin (tambahan di atasnya).
+/// The catalog is split in two: core modules (master data referenced by other modules) and
+/// plugins (additions on top of them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleTier {
@@ -90,8 +90,8 @@ pub enum ModuleCode {
     Journal,
     QualityAssurance,
     LppmActivities,
-    // Fitur yang sudah ada di modul induk, kini modul sendiri (tabel tetap di
-    // skema induk; gerbangnya lihat `crate::facets`).
+    // Features that already existed in a parent module, now modules of their own (tables stay in the
+    // parent schema; for the gate see `crate::facets`).
     Timetable,
     ReportCards,
     CourseRegistration,
@@ -104,7 +104,7 @@ pub enum ModuleCode {
     Payments,
     QuestionBank,
     LecturerWorkload,
-    // Modul baru.
+    // New modules.
     Alumni,
     Installments,
     CashlessCard,
@@ -196,9 +196,9 @@ impl ModuleCode {
         ALL_MODULES.iter().copied().find(|m| m.as_str() == code)
     }
 
-    /// Kunci modul di katalog situs dan dashboard Edutren (`packages/data/modules.json`
-    /// di repo situs). Kebanyakan sama dengan kode dengan `-` sebagai pemisah; beberapa
-    /// kode lama punya nama lain di katalog.
+    /// Module key in the Edutren site and dashboard catalog (`packages/data/modules.json`
+    /// in the site repo). Mostly the same as the code with `-` as the separator; some
+    /// old codes have another name in the catalog.
     pub fn catalog_key(self) -> String {
         match self {
             Self::Evote => "e-vote".to_string(),
@@ -209,7 +209,7 @@ impl ModuleCode {
         }
     }
 
-    /// Kebalikan [`Self::catalog_key`]; kode modul (`snake_case`) juga diterima.
+    /// The reverse of [`Self::catalog_key`]; module codes (`snake_case`) are accepted too.
     pub fn from_catalog_key(key: &str) -> Option<Self> {
         Self::parse(key).or_else(|| ALL_MODULES.iter().copied().find(|m| m.catalog_key() == key))
     }
@@ -238,7 +238,7 @@ impl ModuleCode {
             Self::Boarding => &[Self::Students],
             Self::Courses => &[Self::Students],
             Self::PddiktiConnector => &[Self::Academic],
-            // Tagihan menyimpan student_id dengan foreign key ke mod_students.
+            // Bills store student_id with a foreign key to mod_students.
             Self::Invoicing => &[Self::Students],
             Self::Repository => &[Self::Academic],
             Self::QualityAssurance => &[Self::Academic],
@@ -269,7 +269,7 @@ impl ModuleCode {
         }
     }
 
-    /// Modul inti adalah data pokok yang dirujuk modul lain. Sisanya plugin.
+    /// Core modules are master data referenced by other modules. The rest are plugins.
     pub const fn tier(self) -> ModuleTier {
         match self {
             Self::Students
@@ -695,7 +695,7 @@ pub fn all_manifests() -> Vec<ModuleManifest> {
 mod tests {
     use super::*;
 
-    // Prasyarat hanya metadata: tidak ada modul yang dikunci dari pemasangan.
+    // Prerequisites are metadata only: no module is locked out of installation.
     #[test]
     fn every_module_declares_valid_dependency_codes() {
         for module in ALL_MODULES {

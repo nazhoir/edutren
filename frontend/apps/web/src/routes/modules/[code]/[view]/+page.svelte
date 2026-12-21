@@ -1,6 +1,6 @@
 <script lang="ts">
-// Tautan submenu modul di sidebar (`/modules/<kode>/<tampilan>`) — memilih tab tampilan yang sama
-// seperti yang dipakai halaman induk `/modules/<kode>`.
+// Module submenu links in the sidebar (`/modules/<code>/<view>`) — picks the same view tab
+// as the one used by the parent page `/modules/<code>`.
 import { page } from "$app/state";
 import DynamicModuleView from "../../../../lib/app/DynamicModuleView.svelte";
 import { resolveViewKey } from "../../../../lib/app/viewSlugs";

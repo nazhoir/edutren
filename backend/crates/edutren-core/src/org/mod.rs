@@ -22,7 +22,7 @@ pub struct CreateFoundationRequest {
     pub legal_deed_no: Option<String>,
     pub npwp: Option<String>,
     pub address: Option<String>,
-    /// Token lisensi dari Edutren; wajib saat membuat Yayasan.
+    /// License token from Edutren; required when creating a Foundation.
     pub edutren_token: Option<String>,
 }
 
@@ -49,7 +49,7 @@ pub struct CreateInstitutionRequest {
     pub parent_institution_id: Option<Uuid>,
     pub calendar: Option<String>,
     pub timezone: Option<String>,
-    /// Token lisensi Edutren; wajib untuk lembaga mandiri (instalasi lembaga).
+    /// Edutren license token; required for a standalone institution (institution install).
     pub edutren_token: Option<String>,
     /// Kapabilitas operasional awal (`boarding`, `vocational`, ...).
     #[serde(default)]
@@ -90,28 +90,28 @@ pub struct PersonLookupDto {
     pub gender: String,
 }
 
-/// Kunci advisory yang menyerialkan pembuatan ruang kerja tingkat instalasi.
+/// Advisory lock that serializes installation-level workspace creation.
 const WORKSPACE_CREATION_LOCK: i64 = 901_240_002;
 
-/// Satu instalasi hanya berbentuk salah satu:
-/// - **Yayasan**: tepat satu yayasan; lembaga di bawahnya tanpa batas (aturan 4).
-/// - **Lembaga mandiri**: tepat satu lembaga tanpa yayasan (aturan 3).
+/// One installation only takes one of these shapes:
+/// - **Foundation**: exactly one foundation; unlimited institutions under it (rule 4).
+/// - **Standalone institution**: exactly one institution without a foundation (rule 3).
 ///
-/// Begitu salah satu bentuk ada, bentuk lainnya tidak boleh dibuat (aturan 1 dan 2).
+/// Once one shape exists, the other may not be created (rules 1 and 2).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct WorkspaceOptionsDto {
     pub can_create_foundation: bool,
     pub can_create_standalone_institution: bool,
-    /// Lembaga di bawah Yayasan selalu boleh selama yayasan ada dan konteks Yayasan aktif.
+    /// Institutions under a Foundation are always allowed while the foundation exists and the Foundation context is active.
     pub can_create_institution_under_foundation: bool,
     pub foundation_exists: bool,
     pub standalone_institutions: i64,
-    /// Token lisensi diverifikasi tanda tangannya (`EDUTREN_LICENSE_PUBLIC_KEY`
-    /// terisi): klien memeriksa bentuk `EDT1.<payload>.<sig>` sebelum dikirim.
+    /// The license token signature is verified (`EDUTREN_LICENSE_PUBLIC_KEY`
+    /// is set): the client checks the `EDT1.<payload>.<sig>` shape before sending.
     #[serde(default)]
     pub license_signed: bool,
-    /// Origin console lisensi (dari `EDUTREN_LICENSE_VERIFY_URL`) untuk tautan
-    /// "dapatkan token"; null bila belum dikonfigurasi.
+    /// License console origin (from `EDUTREN_LICENSE_VERIFY_URL`) for the
+    /// "get a token" link; null when not configured yet.
     #[serde(default)]
     pub license_console_url: Option<String>,
 }
@@ -365,7 +365,7 @@ pub async fn license_status(
     })))
 }
 
-/// Kapabilitas operasional sah mengikuti pola kolom `capability` di DB.
+/// Valid operational capabilities follow the `capability` column pattern in the DB.
 fn valid_capability(value: &str) -> bool {
     let mut chars = value.chars();
     matches!(chars.next(), Some(first) if first.is_ascii_lowercase())
@@ -390,7 +390,7 @@ fn normalize_capabilities(values: &[String]) -> Result<Vec<String>, AppError> {
     Ok(capabilities)
 }
 
-/// Admin lembaga itu sendiri, admin yayasan pemiliknya, atau superadmin.
+/// The institution's own admin, the admin of its owning foundation, or a superadmin.
 pub(super) async fn ensure_institution_admin(
     state: &AppState,
     auth: &AuthContext,
@@ -459,18 +459,18 @@ pub async fn create_foundation(
             "Token dari Edutren wajib diisi untuk membuat Yayasan.",
         ));
     }
-    // Verifikasi luring tanda tangan lisensi bila kunci publik diisi.
+    // Offline verification of the license signature when the public key is set.
     let mut license_claims =
         crate::license::verify_for_creation(&state.config, edutren_token, chrono::Utc::now())?;
-    // Ikat token ke IP server ini sebelum ruang kerja dibuat. Token yang
-    // sudah dipakai di IP lain ditolak di sini, bukan setelah data masuk.
+    // Bind the token to this server's IP before the workspace is created. A token
+    // already used on another IP is rejected here, not after data comes in.
     let mut console_report = None;
     if let Some(claims) = license_claims.as_mut() {
         let client = crate::license::activation_client()?;
         let activation =
             crate::license::claim_activation_for(&state, &client, edutren_token).await?;
-        // Token console: nama dan jenis organisasi datang dari jawaban aktivasi;
-        // token lembaga tidak boleh dipakai membuat Yayasan.
+        // Console token: the organization name and type come from the activation response;
+        // an institution token may not be used to create a Foundation.
         crate::license::apply_activation(claims, &activation, "FOUNDATION", req.name.trim())?;
         console_report = activation.console;
     }
@@ -589,7 +589,7 @@ pub async fn create_institution(
         ));
     }
 
-    // Jenis lembaga terkontrol, harus milik kategori yang dipilih.
+    // Controlled institution type, must belong to the chosen category.
     let sub_type = req
         .sub_type
         .as_deref()
@@ -610,7 +610,7 @@ pub async fn create_institution(
         }
     }
 
-    // Kapabilitas operasional (penanda fitur, bukan jenis lembaga).
+    // Operational capabilities (feature flags, not institution types).
     let capabilities = normalize_capabilities(&req.capabilities)?;
 
     let diniyah_type = if category == "DINIYAH" {
@@ -656,9 +656,9 @@ pub async fn create_institution(
         }
     }
 
-    // Satu instalasi = satu ruang kerja (K-67): lembaga di instalasi Yayasan selalu
-    // MANAGED (datanya terikat ke Yayasan); instalasi lembaga berisi satu lembaga
-    // STANDALONE yang wajib membawa token lisensi Edutren.
+    // One installation = one workspace (K-67): institutions in a Foundation installation are always
+    // MANAGED (their data is bound to the Foundation); an institution installation holds one
+    // STANDALONE institution that must carry an Edutren license token.
     let (foundation_id, governance_mode) = match auth.foundation_id {
         Some(fid) => (Some(fid), "MANAGED".to_string()),
         None => (None, "STANDALONE".to_string()),
@@ -688,7 +688,7 @@ pub async fn create_institution(
         if let Some(claims) = claims.as_mut() {
             let client = crate::license::activation_client()?;
             let activation = crate::license::claim_activation_for(&state, &client, token).await?;
-            // Token console: token yayasan tidak boleh dipakai membuat lembaga mandiri.
+            // Console token: a foundation token may not be used to create a standalone institution.
             crate::license::apply_activation(claims, &activation, "INSTITUTION", req.name.trim())?;
             console_report = activation.console;
         }
@@ -828,8 +828,8 @@ pub async fn create_institution(
         .await?;
     }
 
-    // K-56: modul lembaga baru mengikuti modul Yayasan, disaring aturan kecocokan
-    // jenis lembaga (kategori, bentuk, kapabilitas).
+    // K-56: a new institution's modules follow the Foundation's modules, filtered by the
+    // institution type fit rules (category, form, capabilities).
     if let Some(fid) = foundation_id {
         let facts = edutren_shared::WorkspaceFacts {
             scope: "institution".to_string(),
@@ -971,7 +971,7 @@ pub struct InstitutionTypeDto {
     pub label: String,
 }
 
-/// Kosakata jenis lembaga untuk onboarding (bukan kode keras di UI).
+/// Institution type vocabulary for onboarding (not hard-coded in the UI).
 #[utoipa::path(
     get,
     path = "/api/v1/institution-types",

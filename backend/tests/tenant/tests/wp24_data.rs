@@ -1,6 +1,6 @@
-//! Denda tanpa `f64`, paginasi keyset, dan duplikat nota
-//! berdasarkan hash server. Uji memakai database sungguhan; dilewati bila
-//! `DATABASE_URL` tidak tersedia.
+//! Fines without `f64`, keyset pagination, and duplicate receipts
+//! based on the server hash. The tests use a real database; skipped when
+//! `DATABASE_URL` is unavailable.
 
 mod common;
 
@@ -72,8 +72,8 @@ async fn user(pool: &PgPool, person: Option<Uuid>) -> Uuid {
     id
 }
 
-/// Denda Rp1.500,50 tersimpan dan terbaca tepat (150050 sen), dan kolom
-/// lama `NUMERIC` tetap terisi selama tahap expand.
+/// A fine of Rp1.500,50 is stored and read exactly (150050 cents), and the
+/// old `NUMERIC` column is still filled during the expand stage.
 #[tokio::test]
 async fn denda_perpustakaan_tepat_tanpa_float() {
     let Some((state, pool)) = setup().await else {
@@ -154,7 +154,7 @@ async fn denda_perpustakaan_tepat_tanpa_float() {
     assert_eq!(legacy, "1500.50");
 }
 
-/// 230 pegawai ditelusuri lengkap dengan halaman 100 tanpa OFFSET.
+/// 230 employees are walked completely with pages of 100 without OFFSET.
 #[tokio::test]
 async fn paginasi_keyset_menelusuri_lebih_dari_200_baris() {
     let Some((state, pool)) = setup().await else {
@@ -207,7 +207,7 @@ async fn paginasi_keyset_menelusuri_lebih_dari_200_baris() {
     assert_eq!(seen.len(), 230);
     assert_eq!(pages, 3);
 
-    // Tanpa parameter: perilaku lama (200 baris) tetap, dengan penanda halaman.
+    // Without parameters: the old behavior (200 rows) stays, with a page marker.
     let default_page = tenant::scope(
         tenant_for(scope),
         mod_employees::list(
@@ -222,8 +222,8 @@ async fn paginasi_keyset_menelusuri_lebih_dari_200_baris() {
     assert!(default_page.0.meta.has_more);
 }
 
-/// Nota sama (hash berkas atau nomor) pada bulan yang sama ditandai
-/// duplikat dan tetap tersimpan untuk diperiksa.
+/// The same receipt (file hash or number) in the same month is marked
+/// duplicate and still stored for review.
 #[tokio::test]
 async fn nota_sama_ditandai_duplikat_bukan_ditolak() {
     let Some((state, pool)) = setup().await else {
@@ -266,7 +266,7 @@ async fn nota_sama_ditandai_duplikat_bukan_ditolak() {
         })
     };
     let mut results = Vec::new();
-    // "nota-A" dan "nota-B" dalam base64.
+    // "nota-A" and "nota-B" in base64.
     for body in [
         claim("k1", Some("INV-001"), Some("bm90YS1B")),
         claim("k2", None, Some("bm90YS1B")),

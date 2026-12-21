@@ -1,6 +1,6 @@
-//! ACT-19: fitur penuh pesantren (`pst_halaqahs`, `pst_kitabs`, `pst_prayer_attendance`,
-//! `pst_visits`, `pst_room_inspections`). Pelanggaran santri pindah ke modul Poin
-//! Pelanggaran (`mod-discipline`, migrasi `20261210000115_discipline_module.sql`).
+//! ACT-19: full pesantren features (`pst_halaqahs`, `pst_kitabs`, `pst_prayer_attendance`,
+//! `pst_visits`, `pst_room_inspections`). Santri violations moved to the Violation
+//! Points module (`mod-discipline`, migration `20261210000115_discipline_module.sql`).
 
 use axum::{
     Json, Router,

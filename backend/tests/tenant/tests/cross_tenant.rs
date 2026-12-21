@@ -1,8 +1,8 @@
-//! Ruang kerja A tidak dapat membaca atau mengubah data ruang kerja B.
-//! Role aplikasi tanpa konteks tenant tidak melihat baris apa pun.
+//! Workspace A cannot read or change workspace B's data.
+//! The application role without a tenant context sees no rows at all.
 //!
-//! Uji ini memakai database sungguhan. Bila `DATABASE_URL` tidak tersedia
-//! (mis. `cargo test` tanpa Postgres), uji dilewati dengan pesan, bukan gagal.
+//! This test uses a real database. When `DATABASE_URL` is unavailable
+//! (e.g. `cargo test` without Postgres), the test is skipped with a message, not failed.
 
 mod common;
 
@@ -224,8 +224,8 @@ async fn stok_tenant_lain_tidak_terpotong() {
     .await;
 }
 
-/// Role aplikasi (bukan pemilik, tanpa BYPASSRLS) tidak melihat baris
-/// bila konteks tenant belum diisi, dan melihatnya setelah konteks diisi.
+/// The application role (not the owner, without BYPASSRLS) sees no rows
+/// when the tenant context is not set, and sees them after the context is set.
 #[tokio::test]
 async fn role_aplikasi_tanpa_konteks_melihat_nol_baris() {
     let Some((_state, pool)) = setup().await else {

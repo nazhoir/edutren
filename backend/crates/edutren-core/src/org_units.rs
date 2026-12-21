@@ -1,10 +1,10 @@
-//! Unit kerja internal (K-66 Tahap 5): yayasan, lembaga, dan unit turunannya
-//! (TU, prodi, asrama, laboratorium).
+//! Internal work units (K-66 Stage 5): foundations, institutions, and their child units
+//! (administration office, study programs, dormitories, laboratories).
 //!
-//! Tabel `core_org_units` adalah data inti lintas modul, sehingga rutenya berada
-//! di inti (`/api/v1/org-units`) dan bukan di modul kepegawaian. Isolasi memakai
-//! `foundation_id`/`institution_id` dari token; body tidak pernah menentukan
-//! ruang kerja. Semua tulis dicatat di `core_audit_logs`.
+//! The `core_org_units` table is core data across modules, so its routes live
+//! in the core (`/api/v1/org-units`) and not in the staffing module. Isolation uses
+//! `foundation_id`/`institution_id` from the token; the body never decides the
+//! workspace. All writes are recorded in `core_audit_logs`.
 use crate::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -46,7 +46,7 @@ pub struct OrgUnitRow {
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
     pub institution_id: Option<Uuid>,
-    /// Sertakan unit `INACTIVE` (bawaan: hanya aktif).
+    /// Include `INACTIVE` units (default: active only).
     #[serde(default)]
     pub include_inactive: bool,
 }
@@ -186,7 +186,7 @@ async fn ensure_institution(
     }
 }
 
-/// Menolak siklus: `parent_id` tidak boleh dirinya sendiri atau turunannya.
+/// Rejects cycles: `parent_id` may not be itself or one of its descendants.
 async fn ensure_no_cycle(
     state: &AppState,
     foundation_id: Uuid,
@@ -237,7 +237,7 @@ async fn ensure_no_cycle(
     ))
 }
 
-/// `GET /api/v1/org-units`: daftar unit pada yayasan (atau satu lembaga).
+/// `GET /api/v1/org-units`: units of the foundation (or one institution).
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -279,7 +279,7 @@ pub async fn list(
     Ok(Json(ApiResponse::new(rows)))
 }
 
-/// `POST /api/v1/org-units`: buat unit baru (yayasan, lembaga, atau unit internal).
+/// `POST /api/v1/org-units`: create a new unit (foundation, institution, or internal unit).
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -544,7 +544,7 @@ pub async fn update(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `DELETE /api/v1/org-units/{id}`: nonaktifkan unit (tidak menghapus riwayat).
+/// `DELETE /api/v1/org-units/{id}`: deactivate a unit (does not delete history).
 pub async fn deactivate(
     State(state): State<AppState>,
     auth: AuthContext,

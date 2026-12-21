@@ -163,7 +163,6 @@ async fn setup(activate_url: &str) -> Option<(AppState, PgPool)> {
         URL_SAFE_NO_PAD.encode(keypair().public_key().as_ref())
     ));
     config.license_activate_url = Some(activate_url.to_string());
-    config.license_verify_url = None;
     config.license_installation_id = None;
     config.public_app_url = Some("http://localhost:3096".to_string());
     Some((AppState::new(pool.clone(), config), pool))

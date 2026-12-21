@@ -124,7 +124,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Perpustakaan"
+            "id": "e-Perpus"
           },
           "route": "/modules/library",
           "order": 0,

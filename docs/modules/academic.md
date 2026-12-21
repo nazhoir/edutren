@@ -458,7 +458,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Atribut | Nilai |
 |---|---|
 | Kode | `academic` |
-| Nama manifest | Academic / SIAKAD |
+| Nama manifest | SIAKAD |
 | Tier | Inti (core) |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-academic`, `mod-higher-ed` |
@@ -1844,7 +1844,7 @@ Unik: `UNIQUE (scope_id, name)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Akademik** — layar `/academic/<key>` dirender `DynamicModuleView`.
+Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

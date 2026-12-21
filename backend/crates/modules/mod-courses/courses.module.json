@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "courses",
   "name": {
-    "id": "Kursus / LKP"
+    "id": "Kursus/LKP"
   },
   "summary": {
     "id": "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran"
@@ -138,7 +138,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Kursus & Pelatihan"
+            "id": "Kursus/LKP"
           },
           "route": "/modules/courses",
           "order": 0,

@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "quality_assurance",
   "name": {
-    "id": "SPMI & SPME"
+    "id": "SPMI & Akreditasi"
   },
   "summary": {
     "id": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
@@ -122,7 +122,7 @@
         {
           "id": "home",
           "label": {
-            "id": "SPMI & SPME"
+            "id": "SPMI & Akreditasi"
           },
           "route": "/modules/quality_assurance",
           "order": 0,

@@ -166,7 +166,7 @@ Notifikasi (target): pelamar — perubahan tahap; HR — lamaran baru.
 | Atribut | Nilai |
 |---|---|
 | Kode | `recruitment` |
-| Nama manifest | Recruitment |
+| Nama manifest | Rekrutmen |
 | Tier | Plugin |
 | Kategori | SDM (`HumanResources`) |
 | Crate | `mod-recruitment` |

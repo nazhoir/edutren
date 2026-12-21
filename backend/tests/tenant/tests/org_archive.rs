@@ -58,7 +58,7 @@ async fn foundation_with_two(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
         for (id, label) in [(a, "A"), (b, "B")] {
             sqlx::query(
                 "INSERT INTO core_institutions (id, foundation_id, governance_mode, category, code, name, edutren_license_token)
-                 VALUES ($1, $2, 'MANAGED', 'FORMAL', $3, $4, 'EDT1.rahasia-lisensi')",
+                 VALUES ($1, $2, 'MANAGED', 'FORMAL', $3, $4, 'v4.public.rahasia-lisensi')",
             )
             .bind(id)
             .bind(foundation)
@@ -149,7 +149,7 @@ async fn arsip_lembaga_hanya_memuat_satu_lembaga_tanpa_rahasia_dan_tertanda() {
     );
     assert!(!archive.ndjson.contains("Siswa B"));
     assert!(
-        !archive.ndjson.contains("EDT1.rahasia-lisensi"),
+        !archive.ndjson.contains("v4.public.rahasia-lisensi"),
         "token lisensi bocor"
     );
     assert!(!archive.ndjson.contains("edutren_license_token"));

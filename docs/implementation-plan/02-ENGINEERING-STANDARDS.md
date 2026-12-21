@@ -216,7 +216,7 @@ Daftarkan ke dokumen OpenAPI (inti: `CoreApiDoc` di `edutren-core/src/lib.rs`; m
 | Unit (fungsi murni) | `#[cfg(test)] mod tests` di crate | setiap aturan bisnis baru/diubah; setiap perbaikan bug (regresi) |
 | Matriks otorisasi | `backend/tests/authz/` | setiap endpoint tulis baru |
 | Integrasi API + DB | `backend/tests/tenant/` memakai PostgreSQL nyata | lintas tenant, alur uang, alur approval, siklus modul |
-| Kontrak console | `backend/tests/license-contract/` + `infra/license-contract-test.sh` | perubahan lisensi |
+| Alur lisensi dashboard Edutren | `backend/tests/tenant/tests/license_console_flow.rs` (server tiruan) | perubahan lisensi |
 | Kontrak artefak | `tools/analysis/*` (`--check`), skema manifest/event | perubahan manifest, event, OpenAPI, rute |
 | Web | `bun run test` (konformansi UI, logika murni `lib/app/*.ts`) | setiap perubahan konfigurasi tampilan atau logika |
 | Ujung-ke-ujung browser | belum ada (F5.02) | alur kritis sebelum rilis |

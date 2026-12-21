@@ -249,7 +249,7 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 | Atribut | Nilai |
 |---|---|
 | Kode | `approvals` |
-| Nama manifest | Approvals |
+| Nama manifest | Persetujuan |
 | Tier | Inti (core) |
 | Kategori | Tata Kelola (`Governance`) |
 | Crate | `mod-approvals` |

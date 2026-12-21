@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "sign",
   "name": {
-    "id": "Sign (E-Signature)"
+    "id": "Tanda Tangan Elektronik"
   },
   "summary": {
     "id": "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi"

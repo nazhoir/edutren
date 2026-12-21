@@ -255,7 +255,7 @@ export const FINANCE_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "expenses",
-		label: "Klaim Biaya",
+		label: "Pengeluaran",
 		icon: "wallet-card",
 		description:
 			"Pengajuan penggantian biaya pegawai dengan nota, persetujuan berjenjang, dan pembayaran/ganti lewat gaji.",
@@ -305,7 +305,7 @@ export const FINANCE_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "wallet",
-		label: "Dompet & Tabungan",
+		label: "Tabungan",
 		icon: "wallet",
 		description:
 			"Dompet cashless kartu/QR/sidik jari, batas harian, PIN, tabungan bertarget, dan mandat auto-debit wali.",

@@ -4,7 +4,7 @@
     "manifest_version": 1,
     "id": "academic",
     "name": {
-      "id": "Academic / SIAKAD"
+      "id": "SIAKAD"
     },
     "summary": {
       "id": "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN"
@@ -306,7 +306,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Akademik"
+              "id": "SIAKAD"
             },
             "route": "/modules/academic",
             "order": 0,
@@ -1044,7 +1044,7 @@
     "manifest_version": 1,
     "id": "accounting",
     "name": {
-      "id": "Accounting"
+      "id": "Akuntansi"
     },
     "summary": {
       "id": "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)"
@@ -1649,7 +1649,7 @@
     "manifest_version": 1,
     "id": "appraisals",
     "name": {
-      "id": "Appraisals"
+      "id": "Penilaian Kinerja"
     },
     "summary": {
       "id": "Evaluasi kinerja berkala & supervisi akademik pengajar"
@@ -1801,7 +1801,7 @@
     "manifest_version": 1,
     "id": "approvals",
     "name": {
-      "id": "Approvals"
+      "id": "Persetujuan"
     },
     "summary": {
       "id": "Mesin alur persetujuan dinamis berjenjang lintas unit"
@@ -1989,7 +1989,7 @@
     "manifest_version": 1,
     "id": "assets",
     "name": {
-      "id": "Assets & Maintenance"
+      "id": "Aset & Pemeliharaan"
     },
     "summary": {
       "id": "Inventaris QR Label, tiket kerusakan sarpras, & peminjaman aset/ruang"
@@ -2161,7 +2161,7 @@
     "manifest_version": 1,
     "id": "attendance",
     "name": {
-      "id": "Attendance"
+      "id": "Presensi"
     },
     "summary": {
       "id": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
@@ -2451,7 +2451,7 @@
     "manifest_version": 1,
     "id": "boarding",
     "name": {
-      "id": "Boarding & Pesantren"
+      "id": "Asrama & Kamar"
     },
     "summary": {
       "id": "Asrama putra/putri, Tahfidz, kitab, izin pulang QR, & Poskestren"
@@ -2604,7 +2604,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Asrama & Pesantren"
+              "id": "Asrama & Kamar"
             },
             "route": "/modules/boarding",
             "order": 0,
@@ -2912,7 +2912,7 @@
     "manifest_version": 1,
     "id": "cbt",
     "name": {
-      "id": "CBT"
+      "id": "Ujian CBT"
     },
     "summary": {
       "id": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
@@ -3049,7 +3049,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Ujian (CBT)"
+              "id": "Ujian CBT"
             },
             "route": "/modules/cbt",
             "order": 0,
@@ -3307,7 +3307,7 @@
     "manifest_version": 1,
     "id": "counseling",
     "name": {
-      "id": "Bimbingan Konseling"
+      "id": "BK"
     },
     "summary": {
       "id": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
@@ -3480,7 +3480,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Bimbingan Konseling"
+              "id": "BK"
             },
             "route": "/modules/counseling",
             "order": 0,
@@ -3857,7 +3857,7 @@
     "manifest_version": 1,
     "id": "courses",
     "name": {
-      "id": "Kursus / LKP"
+      "id": "Kursus/LKP"
     },
     "summary": {
       "id": "Program kursus, unit kompetensi, angkatan, presensi sesi, sertifikat & penyaluran"
@@ -3992,7 +3992,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Kursus & Pelatihan"
+              "id": "Kursus/LKP"
             },
             "route": "/modules/courses",
             "order": 0,
@@ -4472,7 +4472,7 @@
     "manifest_version": 1,
     "id": "elearning",
     "name": {
-      "id": "LMS / E-Learning"
+      "id": "LMS"
     },
     "summary": {
       "id": "Ruang kelas harian (materi, tugas, pengumuman) & kursus daring"
@@ -4605,7 +4605,7 @@
           {
             "id": "home",
             "label": {
-              "id": "E-Learning"
+              "id": "LMS"
             },
             "route": "/modules/elearning",
             "order": 0,
@@ -4701,7 +4701,7 @@
     "manifest_version": 1,
     "id": "employees",
     "name": {
-      "id": "Employees (GTK)"
+      "id": "GTK"
     },
     "summary": {
       "id": "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK"
@@ -4850,7 +4850,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Pegawai (GTK)"
+              "id": "GTK"
             },
             "route": "/modules/employees",
             "order": 0,
@@ -5106,7 +5106,7 @@
     "manifest_version": 1,
     "id": "expenses",
     "name": {
-      "id": "Expenses"
+      "id": "Pengeluaran"
     },
     "summary": {
       "id": "Klaim pengeluaran operasional & reimbursement pegawai berfoto struk"
@@ -5230,7 +5230,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Klaim Biaya"
+              "id": "Pengeluaran"
             },
             "route": "/modules/expenses",
             "order": 0,
@@ -5733,7 +5733,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Kartu Identitas"
+              "id": "ID Card Studio"
             },
             "route": "/modules/id_cards",
             "order": 0,
@@ -5817,7 +5817,7 @@
     "manifest_version": 1,
     "id": "industry",
     "name": {
-      "id": "Industri / DU-DI"
+      "id": "Industri/DU-DI"
     },
     "summary": {
       "id": "Mitra DU/DI, PKL/Magang, Jurnal Harian foto+GPS, & BKK"
@@ -5930,7 +5930,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Hubungan Industri & PKL"
+              "id": "Industri/DU-DI"
             },
             "route": "/modules/industry",
             "order": 0,
@@ -6151,7 +6151,7 @@
     "manifest_version": 1,
     "id": "inventory",
     "name": {
-      "id": "Inventory"
+      "id": "Inventaris"
     },
     "summary": {
       "id": "Stok multi-gudang (koperasi, dapur asrama, ATK) & potong stok otomatis"
@@ -6253,7 +6253,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Persediaan"
+              "id": "Inventaris"
             },
             "route": "/modules/inventory",
             "order": 0,
@@ -6321,7 +6321,7 @@
     "manifest_version": 1,
     "id": "invoicing",
     "name": {
-      "id": "Invoicing"
+      "id": "Tagihan"
     },
     "summary": {
       "id": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway"
@@ -6578,7 +6578,7 @@
     "manifest_version": 1,
     "id": "journal",
     "name": {
-      "id": "Portal Jurnal Ilmiah"
+      "id": "Portal Jurnal"
     },
     "summary": {
       "id": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
@@ -7024,7 +7024,7 @@
     "manifest_version": 1,
     "id": "letters",
     "name": {
-      "id": "Letters & Permits"
+      "id": "Persuratan & Perizinan"
     },
     "summary": {
       "id": "Pembuat surat resmi, SK, & surat perizinan otomatis"
@@ -7158,7 +7158,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Surat & Persuratan"
+              "id": "Persuratan & Perizinan"
             },
             "route": "/modules/letters",
             "order": 0,
@@ -7395,7 +7395,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Perpustakaan"
+              "id": "e-Perpus"
             },
             "route": "/modules/library",
             "order": 0,
@@ -8273,7 +8273,7 @@
     "manifest_version": 1,
     "id": "payroll",
     "name": {
-      "id": "Payroll"
+      "id": "Penggajian"
     },
     "summary": {
       "id": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
@@ -8558,7 +8558,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Konektor PDDIKTI"
+              "id": "Konektor Neo Feeder"
             },
             "route": "/modules/pddikti_connector",
             "order": 0,
@@ -8774,7 +8774,7 @@
     "manifest_version": 1,
     "id": "pos",
     "name": {
-      "id": "Point of Sale"
+      "id": "Kasir & Kantin"
     },
     "summary": {
       "id": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
@@ -8929,7 +8929,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Toko & Koperasi"
+              "id": "Kasir & Kantin"
             },
             "route": "/modules/pos",
             "order": 0,
@@ -9132,7 +9132,7 @@
     "manifest_version": 1,
     "id": "quality_assurance",
     "name": {
-      "id": "SPMI & SPME"
+      "id": "SPMI & Akreditasi"
     },
     "summary": {
       "id": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
@@ -9251,7 +9251,7 @@
           {
             "id": "home",
             "label": {
-              "id": "SPMI & SPME"
+              "id": "SPMI & Akreditasi"
             },
             "route": "/modules/quality_assurance",
             "order": 0,
@@ -9365,7 +9365,7 @@
     "manifest_version": 1,
     "id": "question_bank",
     "name": {
-      "id": "Bank Soal"
+      "id": "Bank Soal & Konten Belajar"
     },
     "summary": {
       "id": "Bank soal yang bisa dipakai bersama antar guru dan antar unit"
@@ -9443,7 +9443,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Bank Soal"
+              "id": "Bank Soal & Konten Belajar"
             },
             "route": "/modules/question_bank",
             "order": 0,
@@ -9489,7 +9489,7 @@
     "manifest_version": 1,
     "id": "recruitment",
     "name": {
-      "id": "Recruitment"
+      "id": "Rekrutmen"
     },
     "summary": {
       "id": "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees"
@@ -9821,7 +9821,7 @@
     "manifest_version": 1,
     "id": "repository",
     "name": {
-      "id": "Repository Kampus"
+      "id": "Repositori"
     },
     "summary": {
       "id": "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)"
@@ -9969,7 +9969,7 @@
     "manifest_version": 1,
     "id": "sign",
     "name": {
-      "id": "Sign (E-Signature)"
+      "id": "Tanda Tangan Elektronik"
     },
     "summary": {
       "id": "Tanda tangan elektronik PDF bersegel SHA-256 & QR verifikasi"
@@ -10254,7 +10254,7 @@
     "manifest_version": 1,
     "id": "students",
     "name": {
-      "id": "Students & PPDB"
+      "id": "Data Siswa"
     },
     "summary": {
       "id": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah"
@@ -10372,7 +10372,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Peserta Didik"
+              "id": "Data Siswa"
             },
             "route": "/modules/students",
             "order": 0,
@@ -10757,7 +10757,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Modul Ajar"
+              "id": "Modul Ajar & AI"
             },
             "route": "/modules/teaching_modules",
             "order": 0,
@@ -10943,7 +10943,7 @@
     "manifest_version": 1,
     "id": "time_off",
     "name": {
-      "id": "Time Off"
+      "id": "Cuti"
     },
     "summary": {
       "id": "Alokasi cuti tahunan (PTO) & izin yang terhubung ke Guru Pengganti"
@@ -11079,7 +11079,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Cuti & Izin"
+              "id": "Cuti"
             },
             "route": "/modules/time_off",
             "order": 0,
@@ -11489,7 +11489,7 @@
     "manifest_version": 1,
     "id": "wallet",
     "name": {
-      "id": "Wallet & Tabungan"
+      "id": "Tabungan"
     },
     "summary": {
       "id": "Dompet Cashless (Kartu & Sidik Jari), Tabungan ber-target, & Bayar Tagihan"
@@ -11634,7 +11634,7 @@
           {
             "id": "home",
             "label": {
-              "id": "Dompet & Tabungan"
+              "id": "Tabungan"
             },
             "route": "/modules/wallet",
             "order": 0,

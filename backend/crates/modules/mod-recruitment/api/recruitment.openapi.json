@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Recruitment API",
+    "title": "Rekrutmen API",
     "version": "0.1.0",
     "description": "Pipeline rekrutmen kanban hingga konversi 1-klik ke Employees"
   },

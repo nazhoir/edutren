@@ -7,7 +7,7 @@
 //! `403 LICENSE_LOCKED`. Sign-in, the license screens, public pages, and operator
 //! (`/system`) endpoints keep working so the lock can be lifted.
 //!
-//! Only console tokens carry `lock_after`; installations on `EDT1` tokens, or without
+//! Rows without `lock_after` (no report yet), and installations without
 //! `EDUTREN_LICENSE_PUBLIC_KEY`, are never locked here.
 
 use std::sync::Mutex;

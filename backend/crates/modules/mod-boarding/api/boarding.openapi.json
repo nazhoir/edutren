@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Boarding & Pesantren API",
+    "title": "Asrama & Kamar API",
     "version": "0.1.0",
     "description": "Asrama putra/putri, Tahfidz, kitab, izin pulang QR, & Poskestren"
   },

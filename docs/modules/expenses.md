@@ -180,7 +180,7 @@ stateDiagram-v2
 | Atribut | Nilai |
 |---|---|
 | Kode | `expenses` |
-| Nama manifest | Expenses |
+| Nama manifest | Pengeluaran |
 | Tier | Plugin |
 | Kategori | Keuangan (`Finance`) |
 | Crate | `mod-expenses` |
@@ -270,7 +270,7 @@ stateDiagram-v2
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Klaim Biaya** — layar `/expenses/<key>` dirender `DynamicModuleView`.
+Judul: **Pengeluaran** — layar `/expenses/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

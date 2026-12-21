@@ -216,7 +216,7 @@ Audit gateway pada semua tulis. Notifikasi (target): auditee — temuan baru & t
 | Atribut | Nilai |
 |---|---|
 | Kode | `quality_assurance` |
-| Nama manifest | SPMI & SPME |
+| Nama manifest | SPMI & Akreditasi |
 | Tier | Plugin |
 | Kategori | Perguruan Tinggi (`HigherEducation`) |
 | Crate | `mod-qa` |
@@ -470,7 +470,7 @@ Unik: `UNIQUE (scope_id, doc_type, title, version)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **SPMI & SPME** — layar `/quality_assurance/<key>` dirender `DynamicModuleView`.
+Judul: **SPMI & Akreditasi** — layar `/quality_assurance/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

@@ -165,7 +165,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | Atribut | Nilai |
 |---|---|
 | Kode | `payroll` |
-| Nama manifest | Payroll |
+| Nama manifest | Penggajian |
 | Tier | Plugin |
 | Kategori | SDM (`HumanResources`) |
 | Crate | `mod-payroll` |

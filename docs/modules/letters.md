@@ -172,7 +172,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Atribut | Nilai |
 |---|---|
 | Kode | `letters` |
-| Nama manifest | Letters & Permits |
+| Nama manifest | Persuratan & Perizinan |
 | Tier | Plugin |
 | Kategori | Tata Kelola (`Governance`) |
 | Crate | `mod-letters` |
@@ -417,7 +417,7 @@ Unik: `UNIQUE (scope_id, letter_number)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Surat & Persuratan** — layar `/letters/<key>` dirender `DynamicModuleView`.
+Judul: **Persuratan & Perizinan** — layar `/letters/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

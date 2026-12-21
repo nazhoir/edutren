@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Appraisals API",
+    "title": "Penilaian Kinerja API",
     "version": "0.1.0",
     "description": "Evaluasi kinerja berkala & supervisi akademik pengajar"
   },

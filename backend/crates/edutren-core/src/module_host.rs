@@ -975,13 +975,10 @@ mod tests {
             sso_microsoft_tenant: "common".to_string(),
             sso_upstream_base_url: None,
             license_public_key: None,
-            license_issuer: crate::license::DEFAULT_ISSUER.to_string(),
-            license_verify_url: None,
+            license_issuer: None,
             license_activate_url: None,
             license_installation_id: None,
             public_app_url: None,
-            license_server_ip: None,
-            license_grace_days: 30,
             license_dashboard_url: None,
         }
     }

@@ -5,7 +5,7 @@ sudah berjalan ditandai **[AKTUAL]**; yang belum ada ditandai **[TARGET]** denga
 skenario ada di [test-cases.md](./test-cases.md), termasuk status otomasinya.
 
 Model produk yang mengikat (K-67): satu instalasi adalah satu ruang kerja (Yayasan dengan lembaga `MANAGED`, atau lembaga
-`STANDALONE`); semua modul gratis; aplikasi mobile resmi gratis; hanya aplikasi white-label yang berbayar.
+`STANDALONE`); semua modul gratis; aplikasi mobile resmi gratis; berbayar: Edutren managed dan layanan tambahan aplikasi mobile (UI kustom, publikasi Play Store), sesuai `edutren-website/packages/data/pricing.json`.
 
 ---
 

@@ -155,7 +155,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | Atribut | Nilai |
 |---|---|
 | Kode | `inventory` |
-| Nama manifest | Inventory |
+| Nama manifest | Inventaris |
 | Tier | Plugin |
 | Kategori | Operasional (`Operations`) |
 | Crate | `mod-inventory` |
@@ -282,7 +282,7 @@ Unik: `UNIQUE (scope_id, code)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Persediaan** — layar `/inventory/<key>` dirender `DynamicModuleView`.
+Judul: **Inventaris** — layar `/inventory/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

@@ -262,7 +262,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Atribut | Nilai |
 |---|---|
 | Kode | `invoicing` |
-| Nama manifest | Invoicing |
+| Nama manifest | Tagihan |
 | Tier | Inti (core) |
 | Kategori | Keuangan (`Finance`) |
 | Crate | `mod-invoicing` |

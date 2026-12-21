@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "employees",
   "name": {
-    "id": "Employees (GTK)"
+    "id": "GTK"
   },
   "summary": {
     "id": "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK"
@@ -152,7 +152,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Pegawai (GTK)"
+            "id": "GTK"
           },
           "route": "/modules/employees",
           "order": 0,

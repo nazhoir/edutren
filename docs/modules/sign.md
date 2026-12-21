@@ -149,7 +149,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Atribut | Nilai |
 |---|---|
 | Kode | `sign` |
-| Nama manifest | Sign (E-Signature) |
+| Nama manifest | Tanda Tangan Elektronik |
 | Tier | Plugin |
 | Kategori | Tata Kelola (`Governance`) |
 | Crate | `mod-sign` |

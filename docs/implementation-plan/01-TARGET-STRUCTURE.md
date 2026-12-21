@@ -29,7 +29,7 @@ edutren-platform/
 │   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
 │   │                              neofeeder-bridge
 │   ├── migrations/                migrasi inti sqlx (120 berkas, terakhir 20261210000093_k67_cleanup.sql)
-│   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB), license-contract/
+│   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)
 ├── frontend/                      Bun workspace + Turborepo
 │   ├── apps/web/                  SvelteKit 5 (adapter-node)
 │   ├── apps/mobile/               Expo standalone (bun.lock sendiri, bukan anggota workspace)
@@ -45,7 +45,6 @@ edutren-platform/
 │   ├── cloudflared/               tunnel akses publik dev
 │   ├── loadtest/                  k6 dan benchmark runtime
 │   ├── scripts/                   build-module-artifacts.sh
-│   └── license-contract-test.sh   uji kontrak terhadap edutren-console
 ├── tools/analysis/                gerbang dan generator (lihat 02-ENGINEERING-STANDARDS §8)
 └── docs/
     ├── implementation-plan/       rencana F0–F7 (README, 00–03, TASKS, PROGRESS, DECISIONS)

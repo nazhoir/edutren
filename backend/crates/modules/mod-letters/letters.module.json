@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "letters",
   "name": {
-    "id": "Letters & Permits"
+    "id": "Persuratan & Perizinan"
   },
   "summary": {
     "id": "Pembuat surat resmi, SK, & surat perizinan otomatis"
@@ -137,7 +137,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Surat & Persuratan"
+            "id": "Persuratan & Perizinan"
           },
           "route": "/modules/letters",
           "order": 0,

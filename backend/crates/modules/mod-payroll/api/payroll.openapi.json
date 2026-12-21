@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Payroll API",
+    "title": "Penggajian API",
     "version": "0.1.0",
     "description": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
   },

@@ -96,7 +96,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Konektor PDDIKTI"
+            "id": "Konektor Neo Feeder"
           },
           "route": "/modules/pddikti_connector",
           "order": 0,

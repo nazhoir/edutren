@@ -115,7 +115,7 @@ Dipakai oleh `cbt` untuk menyusun ujian. Audit gateway mencatat setiap endpoint 
 | Atribut | Nilai |
 |---|---|
 | Kode | `question_bank` |
-| Nama manifest | Bank Soal |
+| Nama manifest | Bank Soal & Konten Belajar |
 | Tier | Plugin |
 | Kategori | Web & Pembelajaran (`WebAndLearning`) |
 | Crate | `mod-cbt` |
@@ -187,7 +187,7 @@ _Tidak ada FK._
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Bank Soal** — layar `/question_bank/<key>` dirender `DynamicModuleView`.
+Judul: **Bank Soal & Konten Belajar** — layar `/question_bank/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

@@ -303,7 +303,7 @@ Unik: `UNIQUE (scope_id, entity)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Konektor PDDIKTI** — layar `/pddikti_connector/<key>` dirender `DynamicModuleView`.
+Judul: **Konektor Neo Feeder** — layar `/pddikti_connector/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

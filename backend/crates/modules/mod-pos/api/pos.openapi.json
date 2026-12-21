@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Point of Sale API",
+    "title": "Kasir & Kantin API",
     "version": "0.1.0",
     "description": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
   },

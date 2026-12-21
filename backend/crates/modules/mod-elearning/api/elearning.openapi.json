@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "LMS / E-Learning API",
+    "title": "LMS API",
     "version": "0.1.0",
     "description": "Ruang kelas harian (materi, tugas, pengumuman) & kursus daring"
   },

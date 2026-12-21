@@ -361,7 +361,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | Atribut | Nilai |
 |---|---|
 | Kode | `employees` |
-| Nama manifest | Employees (GTK) |
+| Nama manifest | GTK |
 | Tier | Inti (core) |
 | Kategori | SDM (`HumanResources`) |
 | Crate | `mod-employees` |
@@ -947,7 +947,7 @@ Unik: `UNIQUE (scope_id, nik)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Pegawai (GTK)** — layar `/employees/<key>` dirender `DynamicModuleView`.
+Judul: **GTK** — layar `/employees/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

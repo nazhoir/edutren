@@ -264,8 +264,8 @@ prasyarat (`MODULE_DEPENDENT_ACTIVE`) tetap berlaku.
 
 ### F2.02 — Lisensi gratis wajib tanpa batas modul
 **Lingkup.** `license.rs`: klaim `limits` tidak membatasi jumlah/jenis modul; halaman setup menautkan pendaftaran
-token gratis di console; uji kontrak `infra/license-contract-test.sh`.
-**Kriteria selesai.** Uji: token sah tanpa `limits` modul dapat memasang semua modul; kontrak console hijau.
+token gratis di dashboard Edutren; alur aktivasi diuji `license_console_flow.rs` (kontrak `edutren-website/docs/LICENSE-API.md`).
+**Kriteria selesai.** Uji: token sah tanpa `limits` modul dapat memasang semua modul; uji alur lisensi hijau.
 
 ### F2.03 — Ekspor arsip lembaga dari instalasi Yayasan
 **Lingkup.** Satu berkas arsip bertanda tangan per lembaga: identitas lembaga, data semua modul ber-scope lembaga,
@@ -304,7 +304,7 @@ kode galat API bukan `UPPER_SNAKE` Inggris.
 kode produksi; uji web hijau.
 
 ### F2.09 — White-label berbayar ujung-ke-ujung
-**Lingkup.** Pemesanan white-label di `edutren-console`; workflow `whitelabel-mobile-factory.yml` membangun aplikasi
+**Lingkup.** Pemesanan layanan aplikasi mobile (UI kustom, publikasi Play Store) lewat situs dan dashboard Edutren (`edutren-website`); workflow `whitelabel-mobile-factory.yml` membangun aplikasi
 bermerek; `core_mobile_brand_configs` + kunci merek (`BRAND_TENANT_MISMATCH`); aplikasi resmi tetap gratis.
 **Kriteria selesai.** Satu build bermerek uji berhasil dibuat dan hanya membuka ruang kerja pemiliknya.
 

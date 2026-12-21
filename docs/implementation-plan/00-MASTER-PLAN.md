@@ -11,8 +11,8 @@ mandiri, sesuai model produk **K-67**:
 
 | Keinginan pemilik | Ukuran "siap produksi" |
 |---|---|
-| Bebas dipakai; semua modul gratis; aplikasi mobile resmi gratis | Tidak ada kunci berbayar di gateway, web, maupun mobile resmi. Yang berbayar hanya pembuatan aplikasi mobile bermerek sendiri (white-label). |
-| Token lisensi gratis tetap wajib | Yayasan/lembaga hanya bisa dibuat dengan token `EDT1` yang sah dari `edutren-console`; token tidak membatasi jumlah modul. |
+| Bebas dipakai; semua modul gratis; aplikasi mobile resmi gratis | Tidak ada kunci berbayar di gateway, web, maupun mobile resmi. Yang berbayar adalah Edutren managed dan layanan tambahan aplikasi mobile (UI kustom, publikasi Play Store), sesuai `edutren-website/packages/data/pricing.json`. |
+| Token lisensi gratis tetap wajib | Yayasan/lembaga hanya bisa dibuat dengan token `v4.public` yang sah dari dashboard Edutren; token tidak membatasi jumlah modul. |
 | Satu instalasi = satu Yayasan **atau** satu lembaga mandiri | Bentuk ruang kerja kedua ditolak; data lembaga di instalasi Yayasan terikat ke Yayasan; lembaga yang keluar memakai ekspor arsip lalu impor di instalasi mandiri baru. |
 | Pasang lewat biner **atau** image Docker | Dua jalur resmi teruji: biner + systemd (Ubuntu/Debian) dan image Docker + Compose, dengan panduan setara dan prosedur upgrade/rollback. |
 | Modul dapat dilepas-pasang selama belum berdata | Copot ditolak `MODULE_HAS_DATA` bila ada data; nonaktif selalu boleh; copot setelah arsip + hapus permanen. |

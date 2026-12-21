@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "cbt",
   "name": {
-    "id": "CBT"
+    "id": "Ujian CBT"
   },
   "summary": {
     "id": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
@@ -140,7 +140,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Ujian (CBT)"
+            "id": "Ujian CBT"
           },
           "route": "/modules/cbt",
           "order": 0,

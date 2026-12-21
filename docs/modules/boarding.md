@@ -195,7 +195,7 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | Atribut | Nilai |
 |---|---|
 | Kode | `boarding` |
-| Nama manifest | Boarding & Pesantren |
+| Nama manifest | Asrama & Kamar |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-boarding` |
@@ -522,7 +522,7 @@ Unik: `UNIQUE (student_id, prayer_date, prayer)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Asrama & Pesantren** — layar `/boarding/<key>` dirender `DynamicModuleView`.
+Judul: **Asrama & Kamar** — layar `/boarding/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

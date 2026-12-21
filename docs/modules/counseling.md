@@ -226,7 +226,7 @@ baru ditugaskan.
 | Atribut | Nilai |
 |---|---|
 | Kode | `counseling` |
-| Nama manifest | Bimbingan Konseling |
+| Nama manifest | BK |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-counseling` |
@@ -629,7 +629,7 @@ baru ditugaskan.
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Bimbingan Konseling** — layar `/counseling/<key>` dirender `DynamicModuleView`.
+Judul: **BK** — layar `/counseling/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

@@ -17,19 +17,6 @@ image="${EDUTREN_RUST_IMAGE:-localhost/edutren-rust:1.91}"
 tty=()
 [ -t 0 ] && tty=(-it)
 
-# The console license contract spans repos: when the console repo is available
-# as a sibling directory, its OpenAPI document is mounted read-only so the
-# `tests/license-contract` test can check the real specification.
-console_docs="${EDUTREN_CONSOLE_DOCS:-$repo/../edutren-console/backend/docs}"
-contract=()
-if [ -d "$console_docs" ]; then
-    contract=(
-        -v "$console_docs:/console-docs:ro"
-        -e EDUTREN_CONSOLE_OPENAPI=/console-docs/openapi.yaml
-        -e EDUTREN_CONSOLE_OPENAPI_REQUIRED="${EDUTREN_CONSOLE_OPENAPI_REQUIRED:-0}"
-    )
-fi
-
 exec podman run --rm "${tty[@]}" \
     --network=host \
     -v "$repo/backend:/src" \
@@ -39,5 +26,4 @@ exec podman run --rm "${tty[@]}" \
     -w /src \
     -e RUST_BACKTRACE="${RUST_BACKTRACE:-1}" \
     -e RUST_MIN_STACK="${RUST_MIN_STACK:-16777216}" \
-    ${contract[@]+"${contract[@]}"} \
     "$image" "$@"

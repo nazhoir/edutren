@@ -130,30 +130,23 @@ pub struct AppConfig {
     pub sso_microsoft_tenant: String,
     /// Redirect all provider endpoints to a test server (CI without internet).
     pub sso_upstream_base_url: Option<String>,
-    /// Console Ed25519 public key (base64url/hex, 32 bytes). Empty =
-    /// cryptographic license verification disabled (legacy mode, see `license.rs`).
+    /// Edutren dashboard Ed25519 public key (PASERK `k4.public.…`, base64url or hex,
+    /// 32 bytes). Empty = cryptographic license verification disabled (lenient mode
+    /// outside production, see `license.rs`).
     pub license_public_key: Option<String>,
-    /// Accepted license token `iss`.
-    pub license_issuer: String,
-    /// Console `POST /api/v1/licenses/verify` URL. Empty = no
-    /// online status check (offline verification still runs).
-    pub license_verify_url: Option<String>,
-    /// `POST /api/v1/licenses/activate` URL. Empty = derived from
-    /// `license_verify_url` by replacing the `/verify` suffix with
-    /// `/activate`; when both are empty, the IP binding is not enforced.
+    /// Expected license token `iss` (`EDUTREN_LICENSE_ISSUER`). Empty = not compared;
+    /// the signature proves the origin of the token.
+    pub license_issuer: Option<String>,
+    /// `POST /v1/licenses/activate` URL (`activate_url` in the configuration file).
+    /// Empty = activation and the daily report are skipped.
     pub license_activate_url: Option<String>,
     /// Stable installation identity for license activation (console `installation_id`).
     /// Required when activation is enabled; without it activation is rejected (fail closed).
     pub license_installation_id: Option<String>,
     /// `PUBLIC_APP_URL` untuk `domain` aktivasi (host saja).
     pub public_app_url: Option<String>,
-    /// Server IP sent on activation. Empty = detect the outbound address
-    /// automatically, or the IP the console sees.
-    pub license_server_ip: Option<String>,
-    /// Masa tenggang tanpa cek status sukses sebelum `UNVERIFIED`.
-    pub license_grace_days: i64,
-    /// Edutren dashboard where applicants create tokens (`EDUTREN_LICENSE_DASHBOARD_URL`,
-    /// e.g. `https://dash.edutren.com`). Empty = origin of `EDUTREN_LICENSE_VERIFY_URL`.
+    /// Edutren dashboard where applicants create tokens (`dashboard_url` in the
+    /// configuration file, e.g. `https://dash.edutren.com`).
     pub license_dashboard_url: Option<String>,
 }
 
@@ -318,29 +311,17 @@ impl AppConfig {
             .unwrap_or_else(|| "common".to_string());
         let sso_upstream_base_url = optional_env("EDUTREN_SSO_UPSTREAM_BASE_URL");
         let license_public_key = optional_env("EDUTREN_LICENSE_PUBLIC_KEY");
-        let license_issuer = env::var("EDUTREN_LICENSE_ISSUER")
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| crate::license::DEFAULT_ISSUER.to_string());
+        let license_issuer = optional_env("EDUTREN_LICENSE_ISSUER");
         // License service settings live in the configuration file
         // (`/etc/edutren/edutren.toml`); a non-empty environment variable still wins.
         let file = crate::config_file::load()?;
-        let license_verify_url =
-            optional_env("EDUTREN_LICENSE_VERIFY_URL").or(file.license_verify_url);
         let license_activate_url =
             optional_env("EDUTREN_LICENSE_ACTIVATE_URL").or(file.license_activate_url);
         let license_installation_id =
             optional_env("EDUTREN_INSTALLATION_ID").or(file.installation_id);
         let public_app_url = optional_env("PUBLIC_APP_URL");
-        let license_server_ip = optional_env("EDUTREN_LICENSE_SERVER_IP");
         let license_dashboard_url =
             optional_env("EDUTREN_LICENSE_DASHBOARD_URL").or(file.license_dashboard_url);
-        let license_grace_days = env::var("EDUTREN_LICENSE_GRACE_DAYS")
-            .ok()
-            .and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value >= 0)
-            .unwrap_or(30);
 
         Ok(Self {
             host,
@@ -400,12 +381,9 @@ impl AppConfig {
             sso_upstream_base_url,
             license_public_key,
             license_issuer,
-            license_verify_url,
             license_activate_url,
             license_installation_id,
             public_app_url,
-            license_server_ip,
-            license_grace_days,
             license_dashboard_url,
         })
     }

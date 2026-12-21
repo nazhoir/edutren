@@ -216,7 +216,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | Atribut | Nilai |
 |---|---|
 | Kode | `courses` |
-| Nama manifest | Kursus / LKP |
+| Nama manifest | Kursus/LKP |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-courses` |
@@ -506,7 +506,7 @@ Unik: `UNIQUE (session_id, student_id)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Kursus & Pelatihan** — layar `/courses/<key>` dirender `DynamicModuleView`.
+Judul: **Kursus/LKP** — layar `/courses/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

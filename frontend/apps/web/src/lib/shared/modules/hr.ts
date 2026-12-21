@@ -32,7 +32,7 @@ const EDUCATION_LEVELS = [
 export const HR_MODULES: ModuleUi[] = [
 	{
 		code: "employees",
-		label: "Pegawai (GTK)",
+		label: "GTK",
 		icon: "users",
 		description:
 			"Direktori GTK berbasis NIK & nomor induk yayasan, penugasan lintas lembaga, jabatan & tugas tambahan, mutasi, riwayat pendidikan, dan SK.",
@@ -611,7 +611,7 @@ export const HR_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "time_off",
-		label: "Cuti & Izin",
+		label: "Cuti",
 		icon: "calendar-off",
 		description:
 			"Permohonan cuti pegawai, saldo cuti, persetujuan, dan pemicu guru pengganti.",

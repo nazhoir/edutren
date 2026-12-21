@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "expenses",
   "name": {
-    "id": "Expenses"
+    "id": "Pengeluaran"
   },
   "summary": {
     "id": "Klaim pengeluaran operasional & reimbursement pegawai berfoto struk"
@@ -127,7 +127,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Klaim Biaya"
+            "id": "Pengeluaran"
           },
           "route": "/modules/expenses",
           "order": 0,

@@ -121,7 +121,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "id_cards",
-		label: "Kartu Identitas",
+		label: "ID Card Studio",
 		icon: "id-card",
 		description:
 			"Desain kartu dua sisi, cetak massal, kartu digital, versi kartu, dan pencabutan.",
@@ -194,7 +194,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "letters",
-		label: "Surat & Persuratan",
+		label: "Persuratan & Perizinan",
 		icon: "mail",
 		description:
 			"Templat & editor surat dengan kolom gabung, penomoran otomatis, ajuan surat dari portal siswa/wali/guru, surat masuk + disposisi, persetujuan, dan tanda tangan elektronik ber-QR.",

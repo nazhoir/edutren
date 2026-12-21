@@ -188,7 +188,7 @@ target butuh supervisor.
 | Atribut | Nilai |
 |---|---|
 | Kode | `pos` |
-| Nama manifest | Point of Sale |
+| Nama manifest | Kasir & Kantin |
 | Tier | Plugin |
 | Kategori | Operasional (`Operations`) |
 | Crate | `mod-pos` |
@@ -507,7 +507,7 @@ Unik: `UNIQUE (scope_id, sku)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Toko & Koperasi** — layar `/pos/<key>` dirender `DynamicModuleView`.
+Judul: **Kasir & Kantin** — layar `/pos/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

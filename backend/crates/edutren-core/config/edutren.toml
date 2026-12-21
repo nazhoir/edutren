@@ -9,18 +9,13 @@
 # is not silently ignored.
 
 [license]
-# Where license tokens are activated and bound to this server
-# (environment variable: EDUTREN_LICENSE_ACTIVATE_URL).
+# Where license tokens from the Edutren dashboard are activated; the daily report goes to
+# the heartbeat route next to it (environment variable: EDUTREN_LICENSE_ACTIVATE_URL).
 activate_url = "https://api.edutren.com/v1/licenses/activate"
 
 # Dashboard where token owners create and manage tokens
 # (environment variable: EDUTREN_LICENSE_DASHBOARD_URL).
 dashboard_url = "https://dash.edutren.com"
-
-# Status check URL for older EDT1 tokens issued by edutren-console. Leave empty for tokens
-# from the Edutren dashboard, which report through the activation URL above
-# (environment variable: EDUTREN_LICENSE_VERIFY_URL).
-verify_url = ""
 
 # Fixed installation id. Leave empty to let the server create one on first activation and
 # keep it in the database (environment variable: EDUTREN_INSTALLATION_ID).

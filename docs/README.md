@@ -6,8 +6,8 @@ Pusat dokumentasi rekayasa **Edutren**: platform ERP modular untuk Yayasan pendi
 
 ## Model Produk (K-67)
 
-- **Bebas dipakai.** Semua modul dan aplikasi mobile resmi gratis. Satu-satunya layanan berbayar: aplikasi mobile white-label (nama, logo, dan publikasi toko atas nama lembaga).
-- **Lisensi gratis wajib.** Token dari `edutren-console` diminta saat membuat Yayasan atau lembaga mandiri.
+- **Bebas dipakai.** Semua modul dan aplikasi mobile resmi gratis. Self-hosted gratis selamanya; yang berbayar adalah layanan Edutren managed (dikelola tim Edutren) dan layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga). Harga resmi: `edutren-website/packages/data/pricing.json`.
+- **Lisensi gratis wajib.** Token dari dashboard Edutren (`dash.edutren.com`) diminta saat membuat Yayasan atau lembaga mandiri.
 - **Satu instalasi = satu ruang kerja**: satu Yayasan dengan lembaga di bawahnya tanpa batas (`MANAGED`), atau satu lembaga mandiri (`STANDALONE`). Pada instalasi Yayasan seluruh data terikat ke Yayasan; lembaga yang keluar memakai ekspor arsip lalu impor ke instalasi mandiri baru.
 - **Pemasangan** lewat biner (systemd) atau image Docker, di Ubuntu/Debian. Modul tertentu dapat dijalankan di server lain.
 - **Modul lepas-pasang** bebas selama belum punya data; modul berdata hanya dapat dinonaktifkan.

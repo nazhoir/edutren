@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Inventory API",
+    "title": "Inventaris API",
     "version": "0.1.0",
     "description": "Stok multi-gudang (koperasi, dapur asrama, ATK) & potong stok otomatis"
   },

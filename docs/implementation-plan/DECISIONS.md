@@ -112,6 +112,7 @@ Prinsip pemilihan, berurutan:
 - **Sudah terlaksana**: penghapusan entitlement modul/mobile dan `subscription_tier`, modul `federation`, status `AFFILIATED`, tautan yayasan–lembaga dan token integrasi (`20261210000093_k67_cleanup.sql`); gerbang merek mobile (`BRAND_TENANT_MISMATCH`, `middleware.rs::load_brand_slug`); rute `/pegawai/*` menjadi `/employees/*`.
 - **Belum terlaksana**: copot dengan pemeriksaan data (F2.01), lisensi tanpa batas modul (F2.02), ekspor/impor lembaga (F2.03, F2.04), uji satu akun banyak peran (F2.05), domain per modul ujung-ke-ujung (F2.06), gerbang bahasa (F2.07), white-label (F2.09), mobile resmi (F2.10), node modul lintas server (F3.07), pemasang biner (F6.01), image Docker lengkap (F6.02).
 - **Celah yang diterima**: pembuatan ruang kerja butuh token dari console; bila `EDUTREN_LICENSE_ACTIVATE_URL` diisi, juga butuh internet saat aktivasi.
+- **Tambahan 2026-12-21 (permintaan pemilik: hapus yang tidak sesuai `edutren-website`)**: harga dan layanan berbayar mengikuti `edutren-website/packages/data/pricing.json`. Self-hosted gratis selamanya; berbayar: Edutren managed (dikelola tim Edutren, per tahun untuk kuota pengguna) dan layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga). Butir 1 dan 7 dibaca bersama tambahan ini: tidak ada fitur aplikasi yang dikunci pembayaran. Token lisensi (butir 2) berasal dari dashboard Edutren, lihat tambahan K-46.
 
 ### D-11 — Platform target
 - **Status**: DIPUTUSKAN (pemilik).
@@ -149,6 +150,7 @@ Prinsip pemilihan, berurutan:
 - **Kontrak**: `infra/license-contract-test.sh` menguji platform terhadap console.
 - **Celah yang diterima**: klaim `limits` belum dipastikan tidak membatasi modul (F2.02); penegakan `REVOKED` baru pada pembuatan ruang kerja (F2.02).
 - **Tambahan 2026-12-21 (keputusan pemilik "1": empat jawaban usulan diterima)**: token dari dashboard Edutren (`api.edutren.com`, PASETO `v4.public`, kontrak `edutren-website/docs/LICENSE-API.md`) diterima di samping `EDT1` (`license_console.rs`). (1) `org_name`/`org_type` diambil dari `entity` jawaban aktivasi, bukan dari token. (2) `limits` tidak dipakai untuk token console: satu token = satu Yayasan atau lembaga (K-67). (3) Token `env: development` diterima bila console menerimanya (console membatasi ke domain lokal) dan admin melihat penanda "Mode pengembangan". (4) Protokol: aktivasi `{token, installation_id, domain, app_version, stats}`, heartbeat harian ke `/v1/licenses/heartbeat`, `new_token` disimpan, `lock_after` dicatat. Penguncian instalasi setelah `lock_after` dikerjakan terpisah.
+- **Tambahan 2026-12-21 (permintaan pemilik: hapus yang tidak sesuai `edutren-website`)**: token `EDT1` dan penerbit `edutren-console` dihapus; satu-satunya penerbit adalah dashboard Edutren (`api.edutren.com`, PASETO `v4.public`). Butir 1, 2, dan 4 serta kontrak `infra/license-contract-test.sh` tidak berlaku lagi: cek status harian kini heartbeat ke layanan lisensi, `EDUTREN_LICENSE_VERIFY_URL` dan `EDUTREN_LICENSE_GRACE_DAYS` dihapus, `EDUTREN_LICENSE_ISSUER` opsional tanpa nilai bawaan. Butir 3 dan 5 tetap.
 
 ### K-47 — Satu token lisensi untuk satu IP server
 - **Status**: DITERAPKAN (2026-12-17).
@@ -159,6 +161,7 @@ Prinsip pemilihan, berurutan:
   4. Ikatan disimpan di database console, bukan di klaim token.
   5. Pindah server tidak otomatis: cabut lisensi lama lalu terbitkan yang baru.
 - **Celah yang diterima**: bila `EDUTREN_LICENSE_VERIFY_URL`/`EDUTREN_LICENSE_ACTIVATE_URL` kosong, ikatan IP tidak ditegakkan; aktivasi gagal `503 LICENSE_ACTIVATION_UNAVAILABLE` saat console tidak terjangkau; beberapa server di balik NAT yang sama berbagi satu IP.
+- **Tambahan 2026-12-21 (permintaan pemilik: hapus yang tidak sesuai `edutren-website`)**: ikatan ke IP server milik token `EDT1` dihapus bersama `EDUTREN_LICENSE_SERVER_IP`. Token dari dashboard Edutren diikat ke `installation_id` oleh layanan lisensi (`LICENSE_BOUND_ELSEWHERE`), sesuai `edutren-website/docs/LICENSE-API.md`.
 
 ### D-08 — Aplikasi mobile
 - **Status**: DITERAPKAN (delegasi; butir 1 diputuskan pemilik lewat K-67).
@@ -170,6 +173,7 @@ Prinsip pemilihan, berurutan:
   5. **Tidak ada pembelian di dalam aplikasi** dan tidak ada harga atau tautan pembelian. White-label dijual ke lembaga di luar aplikasi.
 - **Rujukan**: `backend/crates/edutren-core/src/mobile.rs`, `middleware.rs`, `docs/07-deployment/mobile-security-review.md`.
 - **Celah yang diterima**: alur white-label belum teruji ujung-ke-ujung (F2.09); aplikasi resmi belum terbit di toko (F5.04).
+- **Tambahan 2026-12-21 (permintaan pemilik: hapus yang tidak sesuai `edutren-website`)**: "white-label berbayar" di sini berarti layanan tambahan aplikasi mobile di situs Edutren (UI kustom aplikasi mobile, publikasi di akun Play Store lembaga). Harga mengikuti `edutren-website/packages/data/pricing.json`.
 
 ### K-48 — Navigasi dari manifest, URL publik Inggris, kesiapan produksi
 - **Status**: DITERAPKAN (pemilik, 2026-12-18).
@@ -181,6 +185,7 @@ Prinsip pemilihan, berurutan:
   5. Installer menulis `EDUTREN_LICENSE_PUBLIC_KEY`, `EDUTREN_LICENSE_VERIFY_URL`, `EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`, dan `PUBLIC_APP_URL`, masing-masing dapat ditimpa flag `--license-public-key`, `--license-verify-url`, `--license-activate-url`, `--module-public-key`, `--domain`.
 - **Rujukan**: `backend/crates/edutren-core/src/readiness.rs`, `backend/bins/edutren-server/src/installer.rs`, `frontend/apps/web/src/lib/app/setup.ts`.
 - **Celah yang diterima**: konfigurasi produksi lain (rahasia JWT bawaan dev, CORS, cookie) belum divalidasi saat start (F1.01).
+- **Tambahan 2026-12-21**: URL layanan lisensi dan ID instalasi kini di `/etc/edutren/edutren.toml` (`activate_url`, `dashboard_url`, `installation_id`); `EDUTREN_LICENSE_VERIFY_URL` dan `--license-verify-url` dihapus bersama token `EDT1`.
 
 ## B. Platform modul
 

@@ -180,7 +180,7 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | Atribut | Nilai |
 |---|---|
 | Kode | `elearning` |
-| Nama manifest | LMS / E-Learning |
+| Nama manifest | LMS |
 | Tier | Plugin |
 | Kategori | Web & Pembelajaran (`WebAndLearning`) |
 | Crate | `mod-elearning` |
@@ -439,7 +439,7 @@ Unik: `UNIQUE (assignment_id, student_id)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **E-Learning** — layar `/elearning/<key>` dirender `DynamicModuleView`.
+Judul: **LMS** — layar `/elearning/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

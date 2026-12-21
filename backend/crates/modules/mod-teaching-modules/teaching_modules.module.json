@@ -108,7 +108,7 @@
         {
           "id": "home",
           "label": {
-            "id": "Modul Ajar"
+            "id": "Modul Ajar & AI"
           },
           "route": "/modules/teaching_modules",
           "order": 0,

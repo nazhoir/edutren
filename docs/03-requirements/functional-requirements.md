@@ -11,7 +11,7 @@ Dokumen ini mendefinisikan daftar lengkap kebutuhan fungsional sistem Edutren be
 | **FR-CORE-01** | Sistem menyediakan login *Single Account* (Email/No HP), rotasi JWT + *Refresh Token*, *Context Switcher* lintas Yayasan/Lembaga/Wali, dan RBAC per modul. | P0 |
 | **FR-CORE-02** | Pengguna dapat membuat ruang kerja **Yayasan** atau **Lembaga Mandiri (`STANDALONE`)**, memilih preset 4 rumpun lembaga, serta menempatkan Lembaga di bawah Yayasan dalam mode `MANAGED` (K-67; mode `AFFILIATED` ditiadakan). | P0 |
 | **FR-MOD-01** | Sistem menyediakan katalog **Apps** di mana Admin Yayasan/Lembaga dapat mengaktifkan (*install*) atau menonaktifkan modul sesuai kebutuhan, lengkap dengan pengaktifan otomatis modul prasyarat (*dependency resolution*). | P0 |
-| **FR-MOD-02** | Semua modul dan antarmuka web gratis tanpa kuota jumlah modul (K-67); pembuatan Yayasan/Lembaga memerlukan token lisensi gratis dari `edutren-console`. | P0 |
+| **FR-MOD-02** | Semua modul dan antarmuka web gratis tanpa kuota jumlah modul (K-67); pembuatan Yayasan/Lembaga memerlukan token lisensi gratis dari dashboard Edutren (`dash.edutren.com`). | P0 |
 | **FR-MOD-03** | Aplikasi mobile resmi Android & iOS dapat dipakai semua ruang kerja tanpa langganan (K-67); backend hanya mengunci aplikasi *Custom Branding* ke merek pemiliknya (`X-Brand-App-Id`, BR-MOD-05). | P0 |
 | **FR-MOD-04** | Sistem menyimpan profil konfigurasi **Custom Branding Mobile App** per Yayasan/Lembaga (nama aplikasi, logo, ikon, warna tema, *bundle ID*, dan *tenant lock*) untuk pembangkitan aplikasi *white-label* Android & iOS berbiaya tambahan. | P2 |
 

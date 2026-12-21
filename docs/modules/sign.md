@@ -157,7 +157,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx`, `frontend/apps/mobile/app/sign.tsx` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 6 / 1 |
 
 ### A.2 Endpoint

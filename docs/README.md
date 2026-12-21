@@ -15,24 +15,26 @@ Pusat dokumentasi rekayasa **Edutren**: platform ERP modular untuk Yayasan pendi
 - **Domain**: satu domain untuk semua, atau domain/subdomain per modul (mis. `cbt.domain.example`).
 - **Bahasa**: UI dan teks untuk pengguna berbahasa Indonesia; URL, identifier kode, dan kode galat berbahasa Inggris.
 
-## Katalog Modul (36 kode modul)
+## Katalog Modul (63 kode modul + 4 platform)
 
-Sumber: manifest `backend/crates/modules/*/<kode>.module.json`.
+Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (63 modul aplikasi: 5 Inti + 58 Plugin) dan `backend/crates/edutren-core/src/module_manifests.json` (67 entri termasuk 4 platform: `files`, `notifications`, `payments_gateway`, `webhooks`).
 
-| Kategori | Modul (kode) |
-|---|---|
-| Pendidikan | Academic / SIAKAD (`academic`), Attendance (`attendance`), Boarding & Pesantren (`boarding`), Bimbingan Konseling (`counseling`), Kursus / LKP (`courses`), E-Vote (`evote`), Industri / DU-DI (`industry`), Kesiswaan (`student_affairs`), Students & PPDB (`students`), Modul Ajar (`teaching_modules`) |
-| Keuangan | Accounting (`accounting`), Expenses (`expenses`), Invoicing (`invoicing`), Wallet & Tabungan (`wallet`) |
-| SDM | Appraisals (`appraisals`), Employees / GTK (`employees`), Payroll (`payroll`), Recruitment (`recruitment`), Time Off (`time_off`) |
-| Tata kelola | Approvals (`approvals`), ID Card Studio (`id_cards`), Letters & Permits (`letters`), Sign / E-Signature (`sign`) |
-| Operasional | Assets & Maintenance (`assets`), Inventory (`inventory`), Point of Sale (`pos`) |
-| Web & pembelajaran | Blog (`blog`), CBT (`cbt`), LMS / E-Learning (`elearning`), e-Perpus (`library`), Website (`website`) |
-| Perguruan tinggi | Portal Jurnal Ilmiah (`journal`), LPPM & Kegiatan (`lppm_activities`), Konektor Neo Feeder (`pddikti_connector`), SPMI & SPME (`quality_assurance`), Repository Kampus (`repository`) |
+| Kategori | Jumlah | Modul (kode) |
+|---|---:|---|
+| Pendidikan | 18 | `academic`, `admissions`, `alumni`, `attendance`, `boarding`, `counseling`, `courses`, `discipline`, `evote`, `health`, `industry`, `permits`, `report_cards`, `student_affairs`, `students`, `tahfidz`, `teaching_modules`, `timetable` |
+| Keuangan | 9 | `accounting`, `cashless_card`, `cooperative`, `expenses`, `installments`, `invoicing`, `payments`, `wallet`, `ziswaf` |
+| Perguruan Tinggi | 9 | `course_registration`, `journal`, `lecturer_workload`, `lppm_activities`, `obe`, `pddikti_connector`, `quality_assurance`, `repository`, `thesis` |
+| Operasional | 8 | `assets`, `front_office`, `guest_house`, `inventory`, `kiosk`, `parent_shop`, `pos`, `transport` |
+| Web & Pembelajaran | 6 | `blog`, `cbt`, `elearning`, `library`, `question_bank`, `website` |
+| SDM | 5 | `appraisals`, `employees`, `payroll`, `recruitment`, `time_off` |
+| Tata Kelola | 4 | `approvals`, `id_cards`, `letters`, `sign` |
+| Integrasi | 4 | `ai_assistant`, `dapodik_emis`, `open_api`, `whatsapp` |
+| Platform (internal) | 4 | `files`, `notifications`, `payments_gateway`, `webhooks` |
 
 ## Mulai di Sini (Pengembang dan AI Agent)
 
 - [`AGENTS.md`](../AGENTS.md): pintu masuk sesi kerja — konteks, aturan keras, urutan baca.
-- [implementation-plan/](./implementation-plan/README.md): rencana menuju rilis 1.0 siap produksi — [MASTER-PLAN](./implementation-plan/00-MASTER-PLAN.md) (fase F0–F7), [TASKS](./implementation-plan/TASKS.md) (72 tugas), [PROGRESS](./implementation-plan/PROGRESS.md) (status), [DECISIONS](./implementation-plan/DECISIONS.md) (keputusan berlaku), struktur repo, standar teknis, protokol kerja agent.
+- [implementation-plan/](./implementation-plan/README.md): rencana menuju rilis 1.0 siap produksi — [MASTER-PLAN](./implementation-plan/00-MASTER-PLAN.md) (fase F0–F7), [TASKS](./implementation-plan/TASKS.md) (79 tugas), [PROGRESS](./implementation-plan/PROGRESS.md) (status), [DECISIONS](./implementation-plan/DECISIONS.md) (keputusan berlaku), struktur repo, standar teknis, protokol kerja agent.
 - [`GUIDELINE.md`](../GUIDELINE.md): aturan mengikat dan daftar pelanggaran aktual (§15).
 
 ## Peta Dokumen
@@ -67,8 +69,8 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json`.
 ### Deployment dan operasi (`07-deployment`) — ditulis ulang di F0.08
 - [infrastructure.md](./07-deployment/infrastructure.md), [deployment-guide.md](./07-deployment/deployment-guide.md), [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md), [backup-restore-runbook.md](./07-deployment/backup-restore-runbook.md), [mobile-ota-pipeline.md](./07-deployment/mobile-ota-pipeline.md), [mobile-security-review.md](./07-deployment/mobile-security-review.md).
 
-### Spesifikasi modul (`modules`) — ditulis ulang di F0.10
-- [modules/README.md](./modules/README.md): indeks 36 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
+### Spesifikasi modul (`modules`)
+- [modules/README.md](./modules/README.md): indeks 63 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
 
 ### Task file (`docs/<UNIX>_<NAMA>.md`)
 

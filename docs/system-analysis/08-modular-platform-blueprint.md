@@ -25,17 +25,17 @@ disimpan sebagai tabel, dan tidak ada entitlement berbayar.
 | Kebutuhan | Kondisi | Rujukan kode |
 |---|---|---|
 | Pasang dan copot modul per ruang kerja | **Ada**: `install_module` dan `disable_module`; modul berdata tidak dapat dicopot, hanya dinonaktifkan. Pratinjau dampak, arsip, dan purge belum ada | `edutren-core/src/registry.rs` [AKTUAL] |
-| Katalog modul | 36 kode modul (`ModuleCode`) dari `edutren-shared`; manifes `module_manifests.json` memuat aturan per kategori (`required`/`optional`) | `edutren-shared/src/modules.rs`, `module_manifests.json` [AKTUAL] |
+| Katalog modul | 63 kode modul (`ModuleCode`) dalam 38 crate `mod-*`, 67 entri manifest di `module_manifests.json` (termasuk 4 `platform`) | `edutren-shared/src/modules.rs`, `module_manifests.json` [AKTUAL 2026-12-21] |
 | Penempatan runtime | Empat driver `EMBEDDED`, `PROCESS`, `CONTAINER`, `REMOTE` dari `core_module_placements` | `module_placement.rs` [AKTUAL] |
 | Pasang biner dan paket | Paket `.pmod` bertanda tangan Ed25519 dipasang superadmin tanpa restart; checksum SHA-256 | `module_artifacts.rs`, `module_trust.rs` [AKTUAL]; tanda tangan wajib, F3.08 |
 | Dependensi antar modul | Dependensi keras statis (`depends_on`), resolusi transitif, copot diblokir bila ada dependent | `ModuleCode::depends_on` [AKTUAL]; koreksi di §4.3 |
 | Penjagaan request | `module_guard` memeriksa peran staf dan modul aktif pada ruang kerja (`MODULE_NOT_ENABLED`). Tidak memasang modul saat request | `middleware.rs:622` [AKTUAL] |
 | Domain | `core_domain_bindings` dengan target `WORKSPACE`, `GROUP`, `MODULE`; resolver Host; `HOST_CONTEXT_MISMATCH`; verifikasi TXT/CNAME; on-demand TLS | `domains.rs` [AKTUAL]; uji ujung-ke-ujung F2.06 |
 | SSO | IdP OIDC minimal di inti; klien IdP eksternal (Google, Microsoft); akun layanan `pk_`; MFA TOTP | `edutren-core/src/sso.rs`, `mfa.rs` [AKTUAL]; K-35, K-36 |
-| Database per modul | 36 skema `m_<modul>` dan 211 tabel; `MODULE_SCHEMAS` di `db.rs`; migrasi per modul lewat `core_module_migrations` | `db.rs`, `migrate/` [AKTUAL]; 373 FK, 85 lintas modul (F3.01) |
+| Database per modul | 51 skema `m_<modul>` (+ `public` = 52 entri di `MODULE_SCHEMAS`), 240 tabel modul (`module_facts.json`); migrasi per modul lewat `core_module_migrations` | `db.rs`, `migrate/` [AKTUAL 2026-12-21]; 85 FK lintas modul (F3.01) |
 | Sidecar | `module-host` menjalankan proses dengan `env_clear()`; jalur TCP loopback masih ada | `runner.rs:378`, `module_host.rs:306` [AKTUAL]; F3.05 |
 | Mobile | Aplikasi resmi gratis tanpa gerbang langganan; white-label wajib cocok `brand_slug` | `middleware.rs::load_brand_slug` [AKTUAL]; K-67, F2.10 |
-| Antarmuka web | Halaman modul web belum mencakup semua modul (16 dari 34 belum ada UI, angka lama, dihitung ulang di F5.03) | [TARGET] F5.03 |
+| Antarmuka web | Seluruh 63 modul terdaftar di UI web generik (`docs/modules/README.md`, 63/63) | [AKTUAL 2026-12-21] |
 
 Kesimpulan: fondasi sudah sesuai K-67 (registri, dependensi keras, empat penempatan, domain per target, tanda tangan
 paket). Pekerjaan lanjutan: memindahkan konstanta modul ke manifes data, memisahkan ketergantungan antar-skema, dan
@@ -59,7 +59,7 @@ Browser / Expo ─► edutren-server (gerbang)
 | Kelas | Contoh | Dapat dicopot? |
 |---|---|---|
 | Inti (`edutren-core`) | identitas, ruang kerja, registri, domain, izin, audit, outbox, idempotensi, arsip | Tidak |
-| Modul resmi | 36 kode modul (`mod-*`) | Ya, bila belum berdata |
+| Modul resmi | 63 kode modul (`mod-*`, 38 crate) | Ya, bila belum berdata |
 | Konektor dan layanan | `services/` (pos-hardware-bridge, cbt-lan-node, face-recognition, neofeeder-bridge) berisi logika library, belum binary | Bukan modul; status K-11 |
 
 ### 2.2 Model eksekusi

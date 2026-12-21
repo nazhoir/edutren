@@ -188,7 +188,7 @@ stateDiagram-v2
 | Prasyarat (informasi, tidak ditegakkan) | `employees`, `approvals` |
 | Peran terkait | — |
 | UI web generik `/modules/expenses` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 4 / 1 |
 
 ### A.2 Endpoint

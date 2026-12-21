@@ -39,29 +39,27 @@ Edutren adalah **modular monolith** berbasis Rust (Axum 0.8 + sqlx 0.8 + Postgre
 aplikasi mobile Expo, dan dokumentasi Fumadocs di repo terpisah. Satu instalasi melayani satu ruang kerja (K-67):
 satu Yayasan beserta lembaga di bawahnya, atau satu lembaga mandiri.
 
-Dokumen ini diverifikasi ulang pada 2026-12-19. Angka di bawah diambil dari alat audit dan basis data dev, bukan
-dari ingatan. Analisis per 2026-12-09 telah dikoreksi: sebagian temuannya sudah ditutup, dan sebagian lain
+Dokumen ini diverifikasi ulang pada 2026-12-19, dan angka ringkas di bawah diperbarui dari alat audit pada 2026-12-21.
+Analisis per 2026-12-09 telah dikoreksi: sebagian temuannya sudah ditutup, dan sebagian lain
 diganti oleh temuan baru.
 
-### Kondisi aktual (terverifikasi)
+### Kondisi aktual (terverifikasi 2026-12-21)
 
-1. **Otorisasi tulis [F]**: 221 endpoint tulis ber-guard izin dan teraudit (`check_endpoint_guards.py`, baseline 221).
-   Endpoint baca terautentikasi: 189, semuanya ber-guard. Empat endpoint tulis masih menerima token tanpa
-   pembatasan scope: `/invoicing/{id}/gateway-charge`, `/invoicing/parent-invoices`,
-   `/invoicing/parent-invoices/{id}/pay`, dan `/letters/` (F1.02).
-2. **Isolasi tenant [F]**: 211 dari 211 tabel modul memakai `FORCE ROW LEVEL SECURITY`; 30 dari 66 tabel inti
-   juga. Peran `edutren_app` tanpa `BYPASSRLS`. Peran `edutren` yang dipakai URL dev dan uji **memiliki**
-   `BYPASSRLS`, sehingga uji tenant biasa tidak menegakkan RLS (dicatat di
-   [database-design.md](../04-architecture/database-design.md)). Hutang baca tanpa predikat tenant: 112 temuan
-   (`scope_debt.json`, F1.03). Empat tabel ber-scope tanpa RLS (F1.04).
-3. **Cakupan modul [F]**: 36 kode modul (`ModuleCode`), 35 crate `mod-*`, 36 skema `m_<modul>` dengan 211 tabel.
-   Indeks OpenAPI modul: 286 path (`module_openapi_paths.json`). Inventaris: 416 pasangan metode-path termasuk
-   endpoint inti dan publik (`inventory.py`).
-4. **Keterkaitan antar-modul [F]**: 373 FK total; 91 ke tabel inti; 85 FK lintas modul (`fkscan.py`). Pemisahan
-   keterkaitan lintas modul adalah tugas F3.01. Lint modularitas tidak menemukan pelanggaran baru (`db_lint.py`).
-5. **Penyimpanan berkas [F]**: belum ada penyimpanan berkas terpusat di backend. `file_key` di
-   `core_person_documents` dan `repo_item_files` hanya kunci teks; `mod_sign_documents.pdf_bytes` menyimpan PDF di
-   basis data. Target: NFR-SEC-04 (F1.06).
+1. **Otorisasi tulis [F]**: **304** endpoint tulis ber-guard izin dan teraudit, serta **260** endpoint baca
+   terautentikasi ber-guard (`check_endpoint_guards.py`, 2026-12-21).
+2. **Isolasi tenant [F]**: `scope_lint.py` melaporkan **0 temuan** pada 250 tabel ber-scope (baseline 0).
+   `db_lint.py` (`db_debt.json`) mencatat **0** tabel tanpa RLS, **0** tanpa `FORCE`, dan **0** tanpa policy.
+   Peran `edutren_app` tanpa `BYPASSRLS`; peran `edutren` dev/uji memiliki `BYPASSRLS`, sehingga uji RLS
+   eksplisit memakai `SET ROLE edutren_app`.
+3. **Cakupan modul [F]**: **63 kode modul** (`ModuleCode`: 5 Inti + 58 Plugin) dalam **38 crate `mod-*`**,
+   **67 manifest** di `module_manifests.json` (termasuk 4 `platform`), **51 skema `m_<modul>`** (+ `public` = 52 entri di `MODULE_SCHEMAS`), dan **240 tabel modul** (`module_facts.json`).
+   Indeks OpenAPI modul: **386 path** (`module_openapi_paths.json`, `gen_module_openapi.py --check`).
+   Inventaris: **570 pasangan metode-path** (`inventory.py`: 561 terautentikasi, 301 tulis).
+4. **Keterkaitan antar-modul [F]**: **85 FK lintas modul** dibekukan di `db_debt.json`, **0** SQL lintas modul,
+   dan **6** migrasi campur modul. Pemisahan keterkaitan lintas modul adalah tugas F3.01. Lint modularitas
+   tidak menemukan pelanggaran baru (`db_lint.py`).
+5. **Penyimpanan berkas [F]**: dikelola oleh `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`) dan
+   `edutren-core/src/storage_bridge.rs` (mode `local`, bucket S3-compatible pengguna, atau bridge R2 Edutren).
 6. **Runtime modul [F]**: empat penempatan `EMBEDDED`, `PROCESS`, `CONTAINER`, `REMOTE` (`module_placement.rs`).
    Driver `CONTAINER` dan node `REMOTE` belum teruji end-to-end (F3.07, F3.10). Agen lokal `edutren-agent`
    memiliki 7 operasi tetap.
@@ -191,7 +189,7 @@ edutren/
 │   ├── crates/edutren-core/       auth, org, apps, domains, registry, middleware, idempotency, module_host (5.387 baris)
 │   ├── crates/edutren-shared/     engine lintas modul (1.571 baris)
 │   ├── crates/module-host/        supervisor sidecar + 33 binary modul
-│   ├── crates/modules/mod-*/      33 crate modul (20.379 baris `lib.rs` total; rincian per modul di bagian ukuran di bawah)
+│   ├── crates/modules/mod-*/      38 crate modul (63 kode modul; 26 berkas tunggal lib.rs, 12 dipecah)
 │   ├── services/                  4 sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge), 508 baris total
 │   ├── migrations/                36 file SQL bernomor YYYYMMDDNNNNNN
 │   └── docs/openapi.rs            README + generator dokumen OpenAPI
@@ -427,7 +425,7 @@ Status per 2026-12-19 (revisi 3 `05`). Rincian bukti di [05-gap-and-recommendati
 
 | ID | Prioritas | Status | Temuan ringkas | Tugas |
 |---|---|---|---|---|
-| C-01 | Critical | Tertutup | 221 dari 221 endpoint tulis ber-guard dan teraudit | — |
+| C-01 | Critical | Tertutup | 304 dari 304 endpoint tulis dan 260 baca ber-guard (2026-12-21) | — |
 | C-02 | Critical | Tertutup | `.env` diabaikan Git | — |
 | C-03 | Critical | Sebagian | Self-approval ditolak; permintaan tanpa kategori belum diperiksa peran; cakupan konsumen outbox belum diverifikasi | F4.08 |
 | C-04 | Critical | Sebagian | RLS `FORCE` pada tabel modul; 112 hutang baca tanpa predikat; peran `edutren` `BYPASSRLS` | F1.03, F1.04 |
@@ -450,7 +448,7 @@ Status per 2026-12-19 (revisi 3 `05`). Rincian bukti di [05-gap-and-recommendati
 | H-17 | High | Terbuka | Satu kredensial DB untuk semua modul | F3.05 |
 | H-18 | High | Sebagian | Pengerasan systemd ada; unit terpasang belum diperiksa | F6.01 |
 | H-19 | High | Terbuka | Perubahan modul masih memerlukan restart gateway | F3.06 |
-| U-03 | High | Terbuka | 16 dari 34 modul belum punya UI web (angka lama; dihitung ulang di F5.03) | F5.03 |
+| U-03 | High | Tertutup (generik) | Seluruh 63 modul terdaftar pada spesifikasi UI generik (`docs/modules/README.md`, 63/63) | F5.03 |
 | M-03 | Medium | Sebagian | Cache TTL 60 detik ada; profil `lite`/`scale` tidak ada (K-14) | F6.06 |
 | M-04 | Medium | Terbuka | 71 daftar memakai `LIMIT 200` tanpa keyset | F4.01 |
 | M-06 | Medium | Belum diverifikasi | `unwrap`/`expect` di kode produksi | F7.02 |

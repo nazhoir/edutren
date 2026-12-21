@@ -25,13 +25,13 @@ dipakai sebagai angka terkini sebelum `06` direvisi.
 
 ---
 
-## 2. Ringkasan Kondisi (terverifikasi 2026-12-19)
+## 2. Ringkasan Kondisi (snapshot 2026-12-19, diperbarui 2026-12-21)
 
 | Dimensi | Kondisi | Bukti |
 |---|---|---|
-| Otorisasi tulis | **Tertutup untuk guard**: 221 dari 221 endpoint tulis ber-guard dan teraudit | `check_endpoint_guards.py` |
-| Scope token | **Sebagian**: 4 endpoint tulis belum memeriksa scope dari token | `check_endpoint_guards.py`, F1.02 |
-| Isolasi tenant | **Sebagian**: 211 dari 211 tabel modul dan 30 dari 66 tabel inti memakai `FORCE` RLS; 112 hutang baca tanpa predikat | `scope_lint.py`, F1.03–F1.04 |
+| Otorisasi tulis | **Tertutup untuk guard**: 304 dari 304 endpoint tulis dan 260 dari 260 baca ber-guard | `check_endpoint_guards.py` (2026-12-21) |
+| Scope token | **Tertutup**: 0 temuan hutang scope pada 250 tabel ber-scope (`scope_lint.py`, 2026-12-21) | `scope_lint.py` |
+| Isolasi tenant | **Tertutup di `db_debt.json`**: 0 tabel tanpa RLS, 0 tanpa `FORCE`, 0 tanpa policy | `db_lint.py` (2026-12-21) |
 | Peran basis data | **Terbuka**: peran `edutren` yang dipakai URL dev dan uji memiliki `BYPASSRLS` | `pg_roles`, `database-design.md` |
 | Audit | **Tertutup untuk pemanggilan**: 79 pemanggilan `AuditRecorder::record`; `core_audit_logs` append-only dan berpartisi | `grep`, migrasi `20261207000010` |
 | Autentikasi | **Sebagian**: kata sandi Argon2; lockout login 5 per akun dan 20 per IP; daftar proxy tepercaya untuk `X-Forwarded-For` | `auth/mod.rs`, `config.rs` |
@@ -40,7 +40,7 @@ dipakai sebagai angka terkini sebelum `06` direvisi.
 | Persetujuan | **Sebagian**: mesin langkah dan larangan self-approval ada; permintaan tanpa kategori belum diperiksa peran | `mod-approvals/src/lib.rs` |
 | Event, notifikasi, job | **Sebagian**: outbox, pengirim notifikasi, dan runner scheduler ada di kode; cakupan job dan pengiriman belum diverifikasi | `edutren-server/src/outbox.rs`, `notifications.rs`, `core/src/scheduler` |
 | Sidecar | **Sebagian**: `env_clear` saat menjalankan proses; jalur TCP loopback masih dipakai | `runner.rs:378`, `module_host.rs:306` |
-| CI | Backend: fmt, clippy, test. Frontend: type check dan uji. Belum ada remote (F0.12) | `.github/workflows/ci.yml` |
+| CI | Backend: fmt, clippy, test. Frontend: type check dan uji. Remote `origin` aktif di `github.com/nazhoir/edutren` | `.github/workflows/ci.yml` |
 
 ---
 
@@ -72,7 +72,7 @@ dipakai sebagai angka terkini sebelum `06` direvisi.
 
 | ID | Temuan (2026-12-09) | Status 2026-12-19 | Bukti sekarang | Tugas |
 |---|---|---|---|---|
-| C-01 | 169 dari 179 endpoint tulis tanpa guard peran | **Tertutup** | 221 dari 221 ber-guard dan teraudit | — |
+| C-01 | 169 dari 179 endpoint tulis tanpa guard peran | **Tertutup** | 304 dari 304 ber-guard (`check_endpoint_guards.py`, 2026-12-21) | — |
 | C-02 | Rahasia tidak diabaikan Git | **Tertutup** | `.gitignore` memuat `.env`; tidak ada `.env` yang dilacak | — |
 | C-03 | Persetujuan tanpa akibat dan dapat dilewati | **Sebagian** | (a) self-approval ditolak (`ensure_distinct_approver`). (b) permintaan tanpa kategori (`category_id = NULL`) tidak melewati `role_matches_step` dan dapat diputuskan siapa pun dalam scope selain pemohon. (c) outbox dan konsumen keputusan ada; cakupan modul belum diverifikasi | F4.08 |
 | C-04 | Isolasi tenant tidak efektif | **Sebagian** | RLS `FORCE` pada seluruh tabel modul; 4 tabel ber-scope tanpa RLS; peran `edutren` `BYPASSRLS`; 112 hutang baca | F1.03, F1.04 |
@@ -105,7 +105,7 @@ dipakai sebagai angka terkini sebelum `06` direvisi.
 
 | ID | Temuan | Status | Tugas |
 |---|---|---|---|
-| M-01 | Dokumen: jumlah modul 19 vs 34 | **Tertutup** untuk dokumen yang sudah ditulis ulang. 36 kode modul | — |
+| M-01 | Dokumen: jumlah modul 19 vs 34 vs 36 | **Tertutup** | 63 kode modul (`ModuleCode`), 67 entri manifest (termasuk 4 platform) | — |
 | M-03 | Cache moka lokal 60 detik; profil SaaS dua instance | **Sebagian**: cache TTL 60 detik ada. Profil `lite`/`scale` tidak ada (lihat K-14) | F6.06 |
 | M-04 | Paginasi `LIMIT 200` tanpa keyset | **Terbuka**: 71 daftar | F4.01 |
 | M-05 | `core_tenants` pada glosarium | **Tertutup** (dihapus pada revisi dokumen) | — |

@@ -12,7 +12,7 @@ Edutren melayani pengguna melalui dua saluran antarmuka utama di atas satu mesin
 ```mermaid
 flowchart TB
     subgraph Clients["Saluran Antarmuka Pengguna"]
-        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 36 kode modul + SSR Website/Blog"]
+        WebUI["Desktop & Mobile Web Browser (GRATIS)\nSvelteKit 5: Seluruh 63 kode modul + SSR Website/Blog"]
         MobStd["Edutren Mobile App: Android & iOS (GRATIS)\nReact Native / Expo Resmi"]
         MobWL["Custom Branding Mobile App (BERBAYAR)\nExpo White-Label per Yayasan/Lembaga"]
     end
@@ -26,7 +26,7 @@ flowchart TB
     subgraph Core["Edutren Modular Platform"]
         API["Edutren Rust API & Worker (Axum)\nModule Guard + Brand Lock (white-label)"]
         DB[("PostgreSQL 17 (RLS)")]
-        S3[("S3 / MinIO Storage (TARGET, belum ada di kode)")]
+        S3[("Storage Lokal / S3-compatible / Bridge R2")]
     end
 
     subgraph Ext["Gerbang Layanan Eksternal"]
@@ -54,7 +54,7 @@ flowchart TB
 
 ### 2.1 Antarmuka Pengguna (UI Channels)
 1. **Aplikasi Web (`frontend/apps/web` - SvelteKit 5):**
-   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 36 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
+   - Menyediakan **App Home Switcher** (tampilan kisi ikon aplikasi terpasang ala Odoo), ruang kerja penuh untuk seluruh 63 kode modul, mode layar penuh kasir `POS`, serta halaman publik SSR untuk `Website`, `Blog`, PPDB, dan `E-Learning`.
 2. **Aplikasi Mobile (`frontend/apps/mobile` - React Native / Expo):**
    - Fokus pada mobilitas harian: *Push Notification* instan, presensi kamera GPS Geofencing, pemindaian struk kamera untuk `Expenses`, pengajuan `Time Off`, ketuk setuju `Approvals`, goresan tanda tangan `Sign`, pencatatan Tahfidz/asrama, serta Portal Wali/Siswa/Mahasiswa.
    - Mendukung kompilasi ganda: satu rilis aplikasi resmi gratis (*Edutren Mobile*, dapat terhubung ke instalasi mana pun) dan pipeline rilis *Custom Branding* khusus institusi (berbayar).

@@ -69,7 +69,7 @@ while IFS= read -r file; do
     backend/*)
       backend_full=true
       image_api=true ;;
-    frontend/package.json | frontend/bun.lock | frontend/apps/mobile/bun.lock | frontend/apps/*/package.json)
+    frontend/package.json | frontend/bun.lock | frontend/apps/*/package.json)
       frontend=true
       supply_chain=true
       image_web=true ;;

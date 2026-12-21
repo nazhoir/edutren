@@ -19,7 +19,7 @@ ulang di F0.06.
    diubah lewat migrasi baru.
 4. **Tenant**: tabel ber-tenant memakai `scope_type` dan `scope_id` (Yayasan atau lembaga). Kebijakan RLS memakai
    konteks tenant yang dibawa per koneksi dari token.
-5. **Migrasi**: migrasi inti di `backend/migrations/` (nomor 20261202… sampai 20261210000093 untuk saat ini).
+5. **Migrasi**: migrasi inti di `backend/migrations/` (143 berkas SQL, terakhir `20261221000117_storage_email_version_demo.sql`).
    Migrasi lama tidak boleh diubah. Migrasi modul disimpan di `core_module_migrations` dan dijalankan oleh
    `edutren-core/src/migrate`.
 
@@ -27,14 +27,12 @@ ulang di F0.06.
 
 ## 2. Tata Letak Skema
 
-| Skema | Isi | Jumlah tabel (2026-12-19) |
+| Skema | Isi | Jumlah (terverifikasi 2026-12-21) |
 |---|---|---|
-| `public` | Tabel inti dengan awalan `core_`, plus `_sqlx_migrations` | 66 `core_*` |
-| `m_<modul>` | Tabel satu modul; `MODULE_SCHEMAS` di `backend/crates/edutren-core/src/db.rs` | 36 skema, 211 tabel |
+| `public` | Tabel inti dengan awalan `core_`, plus `_sqlx_migrations` | 69 `CREATE TABLE core_*` (dikurangi tabel yang dihapus migrasi K-67) |
+| `m_<modul>` | Tabel modul; `MODULE_SCHEMAS` di `backend/crates/edutren-core/src/db.rs` | 51 skema `m_*` (+ `public` = 52 entri), 240 tabel modul (`module_facts.json`) |
 
-Awalan tabel modul ditentukan oleh modul, bukan oleh domain umum. Contoh yang benar: `m_payroll.mod_payroll_runs`
-ada di skema `m_payroll`; `m_academic` memuat 46 tabel. Awalan `hr_`, `fin_`, `inv_`, `pos_`, `gov_`, `cms_`, `lms_`,
-dan `edu_` yang pernah tertulis di dokumen lama **tidak dipakai** di kode.
+Awalan tabel modul mengikuti domain modulnya (mis. `mod_`, `edu_`, `pt_`, `bk_`, `crs_`, `pst_`, `cbt_`, `pos_`, `lms_`, `saf_`, `qa_`, `hr_`, `rpt_`, `lib_`, `cms_`). Awalan `fin_`, `inv_`, dan `gov_` tidak dipakai di migrasi aktual.
 
 Tabel modul tidak boleh mereferensi tabel modul lain lewat FK. Hitungan saat ini: 373 FK total, 91 ke `core_*`,
 85 FK lintas modul (`fkscan.py`). Penghapusan 85 FK itu adalah F3.01.
@@ -50,7 +48,8 @@ Tabel modul tidak boleh mereferensi tabel modul lain lewat FK. Hitungan saat ini
 - Peran aplikasi `edutren_app` tidak memiliki `BYPASSRLS`. Peran `edutren`, yang dipakai URL dev dan uji
   tenant, **memiliki** `BYPASSRLS`. Karena itu uji tenant biasa tidak menegakkan RLS. Penegakan RLS diuji di
   `backend/tests/tenant/tests/cross_tenant.rs` dengan `SET ROLE edutren_app`.
-- Hutang baca tanpa predikat tenant: 112 temuan di `scope_debt.json` (`scope_lint.py`), target F1.03.
+- Hutang baca tanpa predikat tenant: **0 temuan** pada 250 tabel ber-scope (`scope_lint.py`, 2026-12-21).
+- Hutang RLS pada `db_debt.json`: **0** tabel tanpa RLS, **0** tanpa `FORCE`, **0** tanpa policy (`db_lint.py`).
 
 ---
 

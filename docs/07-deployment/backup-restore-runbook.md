@@ -72,7 +72,7 @@ Hasil uji 2026-12-16 (dump basis data dev, 1,0 MB):
 | Policy | 214 | 214 |
 | `core_users` / `core_audit_logs_202612` / `mod_employees` / `core_integration_outbox` | 191 / 334 / 947 / 56 | 191 / 334 / 947 / 56 |
 | `SELECT count(*) FROM mod_employees` sebagai `edutren_app` (tanpa konteks) | — | 0 |
-> Sejak migrasi `20261210000079`/`20261210000080` seluruh tabel modul (210 tabel) berada di 36 skema `m_<modul>`; `public` hanya menyimpan tabel inti `core_*` + `_sqlx_migrations`. Hitung tabel/policy lintas skema seperti langkah 4; `pg_dump -d` tetap mencakup semua skema, dan `pg_dump -n m_<modul>` dapat dipakai untuk mencadangkan satu modul.
+> Snapshot migrasi `20261210000079`/`20261210000080` pada 2026-12-16 memiliki 210 tabel modul di 36 skema `m_<modul>`. Per 2026-12-21 terdapat 51 skema `m_<modul>` (+ `public` = 52 entri di `MODULE_SCHEMAS`) dan 240 tabel modul (`module_facts.json`); `public` tetap hanya menyimpan tabel inti `core_*` + `_sqlx_migrations`. Hitung tabel/policy lintas skema seperti langkah 4; `pg_dump -d` tetap mencakup semua skema, dan `pg_dump -n m_<modul>` dapat dipakai untuk mencadangkan satu modul.
 
 Kriteria F6.04 ("restore dari cadangan terbaru berhasil pada lingkungan uji dan
 terdokumentasi") terpenuhi oleh langkah 1–6 di atas. Setelah memulihkan ke

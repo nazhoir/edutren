@@ -257,7 +257,7 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | `PRINCIPAL` (Kepala Sekolah) |
 | UI web generik `/modules/approvals` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx`, `frontend/apps/web/src/lib/app/screens/ApprovalInbox.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/ApprovalInbox.svelte` |
 | Jumlah endpoint / tabel | 8 / 4 |
 
 ### A.2 Endpoint

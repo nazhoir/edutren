@@ -162,7 +162,7 @@ endpoint ber-`AcademicWrite`).
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/attendance` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/absen.tsx` |
+| Halaman/layar lain yang memanggil API | — |
 | Jumlah endpoint / tabel | 4 / 1 |
 
 ### A.2 Endpoint

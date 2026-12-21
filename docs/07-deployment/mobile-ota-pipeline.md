@@ -46,7 +46,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
   yang lolos kebijakan/rollout/kapabilitas. Menambah layar baru (mis.
   `my_invoices` daftar tagihan anak) cukup menambah entri di berkas itu —
   aplikasi merender dari manifest tanpa rilis toko.
-- **Renderer SDUI v1**: `frontend/apps/mobile/components/SduiScreen.tsx`
+- **Renderer SDUI v1**: `components/SduiScreen.tsx` di repositori privat `edutren-mobile`
   merangkai komponen tetap di biner untuk layar `list`, `detail`, `form`,
   `dashboard`, `approval`, dan `scan` native. `approvals`, `expenses`, `wallet`,
   dan `operasional` memakai SDUI; `absen` (GPS/selfie) dan `ecard` tetap native

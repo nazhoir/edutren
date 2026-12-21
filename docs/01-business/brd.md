@@ -33,7 +33,7 @@ Sasaran utama bisnis Edutren meliputi:
 
 ## 3. Katalog Ekosistem Modul Edutren (Modular App Suite)
 
-Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari tujuh rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri; kode aktual memiliki 37 kode modul dalam 36 crate `mod-*` (lihat [`docs/system-analysis/01-module-catalog.md`](../system-analysis/01-module-catalog.md)).
+Pengguna dapat memilih dan memasang modul sesuai kebutuhan dari rumpun aplikasi terintegrasi. Katalog rancangan di bawah berisi 30 entri awal; kode aktual memiliki **63 kode modul** dalam **38 crate `mod-*`** (ditambah 4 manifest platform = 67 entri; lihat [`docs/modules/README.md`](../modules/README.md)).
 
 ### A. Rumpun Keuangan (*Finance*)
 1. **Invoicing:** Penagihan SPP/Syahriah/UKT/Kursus, faktur berulang otomatis, *Single Invoice* lintas unit Yayasan, dan integrasi Payment Gateway (VA/QRIS).

@@ -8,7 +8,7 @@ Aturan utama: **struktur hanya diubah oleh tugas yang menyebutnya**, satu langka
 edutren-platform/
 ├── AGENTS.md  CLAUDE.md           pintu masuk sesi kerja (CLAUDE.md mengimpor AGENTS.md)
 ├── DESIGN.md  GLOSARIUM.md  GUIDELINE.md  README.md
-├── .github/workflows/             ci.yml (gerbang backend + web), whitelabel-mobile-factory.yml
+├── .github/workflows/             ci.yml (gerbang backend + web), release.yml (biner + image ghcr)
 ├── backend/                       Cargo workspace (edition 2024)
 │   ├── bins/
 │   │   ├── edutren-server/        gateway: perakitan router, installer.rs, seed, outbox, notifikasi
@@ -24,24 +24,25 @@ edutren-platform/
 │   │   ├── edutren-shared/src/    error, response, modules (ModuleCode, manifest), module_routes,
 │   │   │                          module_resolver, applicability, bundles, roles, approval, audit, money,
 │   │   │                          journal, numbering, pdf_qr, tabular, http_helpers
-│   │   ├── module-host/           biner sidecar per layanan modul (src/bin/edutren-mod-*.rs, 34 biner)
-│   │   └── modules/mod-*/         35 crate modul (36 ModuleCode), masing-masing dengan <kode>.module.json
+│   │   ├── module-host/           biner sidecar per layanan modul (src/bin/edutren-mod-*.rs, 36 biner + edutren-module-unit)
+│   │   └── modules/mod-*/         38 crate modul (63 ModuleCode, 67 manifest termasuk 4 platform)
 │   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
 │   │                              neofeeder-bridge
-│   ├── migrations/                migrasi inti sqlx (120 berkas, terakhir 20261210000093_k67_cleanup.sql)
+│   ├── migrations/                migrasi inti sqlx (143 berkas, terakhir 20261221000117_storage_email_version_demo.sql)
 │   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)
 ├── frontend/                      Bun workspace + Turborepo
 │   ├── apps/web/                  SvelteKit 5 (adapter-node)
-│   ├── apps/mobile/               Expo standalone (bun.lock sendiri, bukan anggota workspace)
 │   └── packages/                  api-client, schemas, i18n-terms, ui, config
+│   (aplikasi mobile Expo & workflow whitelabel-mobile-factory.yml berada di repo privat ../edutren-mobile)
 ├── infra/
 │   ├── dev-*.sh                   lingkungan dev Podman: db, rust, web, gateway-unit, env-write, db-reset
 │   ├── bootstrap-linux.sh         persiapan host Linux
-│   ├── Dockerfile.backend  Dockerfile.web  docker-compose.selfhosted.yml   jalur Docker resmi (K-67)
+│   ├── Dockerfile.backend  Dockerfile.web  docker-compose.selfhosted.yml   jalur Docker resmi (Coolify/Dokploy/Compose)
+│   ├── docker-compose.host-ports.yml  docker-compose.build.yml             override opsional VPS mandiri / build sumber
 │   ├── docker-compose.dev.yml     PostgreSQL dev saja
 │   ├── Containerfile.rust-dev     image toolchain Rust dev
 │   ├── systemd/                   edutren-agent.service, edutren-module@.service, install-systemd.sh
-│   ├── postgres/                  init-rls-roles.sh, module-roles.sql
+│   ├── postgres/                  init-rls-roles.sh (dev/Podman; self-hosted memakai layanan db-init), module-roles.sql
 │   ├── cloudflared/               tunnel akses publik dev
 │   ├── loadtest/                  k6 dan benchmark runtime
 │   ├── scripts/                   build-module-artifacts.sh

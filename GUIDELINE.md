@@ -38,16 +38,17 @@ backend/                         Cargo workspace (edition 2024, resolver 2)
                                  sharing, archive, scheduler, notifications, numbering, license
   crates/edutren-shared/         AppError, ApiResponse, ModuleCode/ModuleManifest, MODULE_ROUTES,
                                  pdf_qr, tabular, approval (ApprovalBridge), audit, money, journal
-  crates/module-host/            biner sidecar per layanan (src/bin/edutren-mod-*.rs, 34 biner)
-  crates/modules/mod-*/          35 crate modul, 36 ModuleCode (blog berbagi mod-website, lppm berbagi mod-qa;
-                                 mod-higher-ed tanpa manifest sendiri, digerbang academic)
+  crates/module-host/            biner sidecar per layanan (src/bin/edutren-mod-*.rs, 36 biner + edutren-module-unit)
+  crates/modules/mod-*/          38 crate modul, 63 ModuleCode (67 entri di module_manifests.json termasuk 4 platform);
+                                 10 crate multi-modul (mis. mod-services: 11, mod-academic/mod-boarding: 4,
+                                 mod-qa/mod-integrations: 3; mod-higher-ed memiliki manifest thesis)
   services/                      4 layanan perangkat: pos-hardware-bridge (berjalan), cbt-lan-node,
                                  face-recognition, neofeeder-bridge (kerangka)
-  migrations/                    120 file SQL bernomor (terakhir: 20261210000093_k67_cleanup.sql)
+  migrations/                    143 file SQL bernomor (terakhir: 20261221000117_storage_email_version_demo.sql)
 frontend/                        Bun workspace + Turborepo
   apps/web/                      SvelteKit 5 (adapter-node)
-  apps/mobile/                   Expo standalone (bun.lock sendiri, BUKAN anggota workspace)
   packages/{api-client,schemas,i18n-terms,ui,config}
+  (aplikasi mobile Expo berada di repo privat terpisah: ../edutren-mobile)
 infra/                           skrip dev (dev-*.sh), bootstrap-linux.sh, compose dev/self-hosted, Dockerfile.backend/web,
                                  systemd/, postgres/, cloudflared/, loadtest/, scripts/build-module-artifacts.sh
 docs/                            dokumen produk/teknis, task file <UNIX>_<NAMA>.md, system-analysis/, implementation-plan/, modules/
@@ -57,7 +58,7 @@ AGENTS.md CLAUDE.md DESIGN.md GLOSARIUM.md GUIDELINE.md   dokumen root
 
 Mesin penomoran ada di `edutren-core/src/numbering.rs` (bukan lagi `edutren-shared/src/sequence.rs`). Struktur target dan rencana perpindahan: [`01-TARGET-STRUCTURE.md`](./docs/implementation-plan/01-TARGET-STRUCTURE.md).
 
-Repo ini adalah git repository lokal (belum ada remote); `.gitignore` root aktif dan artefak besar disimpan di luar repo.
+Repo ini terhubung ke remote `origin` (`https://github.com/nazhoir/edutren.git`); `.gitignore` root aktif dan artefak besar disimpan di luar repo.
 
 ## 4. Platform Target dan Model Instalasi
 
@@ -101,7 +102,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 
 ## 6. Database & Migrasi
 
-1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Migrasi baru memakai nomor berikutnya setelah berkas terakhir di folder itu (per 2026-12-19 terakhir `20261210000093_k67_cleanup.sql`; berikutnya `20261210000094_…`). Migrasi milik modul yang dipasang sebagai paket berada di `<EDUTREN_MODULES_DIR>/migrations/<modul>/` (K-32).
+1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Migrasi baru memakai nomor berikutnya setelah berkas terakhir di folder itu (per 2026-12-21 terakhir `20261221000117_storage_email_version_demo.sql`). Migrasi milik modul yang dipasang sebagai paket berada di `<EDUTREN_MODULES_DIR>/migrations/<modul>/` (K-32).
 2. **Migrasi yang sudah ada tidak pernah diedit.** Perubahan = migrasi baru (expand → migrate → contract).
 3. Non-destruktif: jangan menghapus kolom/data tanpa tugas terpisah dan persetujuan.
 4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (host dev: `infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server`).
@@ -115,7 +116,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 ## 7. API
 
 1. Prefix `/api/v1`. DTO memakai `snake_case` apa adanya.
-2. Handler baru atau yang diubah **wajib** dianotasi utoipa dan didaftarkan ke OpenAPI. OpenAPI per modul dibangkitkan `tools/analysis/gen_module_openapi.py` (36 modul; `--check` di CI) dan digabung di `/api/docs/openapi.json`.
+2. Handler baru atau yang diubah **wajib** dianotasi utoipa dan didaftarkan ke OpenAPI. OpenAPI per modul dibangkitkan `tools/analysis/gen_module_openapi.py` (63 modul, 386 path; `--check` di CI) dan digabung di `/api/docs/openapi.json`.
 3. Galat memakai amplop `AppError` (kode mesin `UPPER_SNAKE`, `rule_ref`, pesan berbahasa Indonesia yang dapat ditampilkan). Jangan mengembalikan teks SQL/internal.
 4. `Idempotency-Key` diwajibkan middleware untuk `POST` dengan akhiran `pay`, `topup`, `debit`, `auto-debit`, `save`, `withdraw`, `internal-transfer`, dan untuk `/expenses`, `/attendance`, `/pos` (`idempotency.rs: key_required`), hanya pada router `attendance`, `invoicing`, `wallet`, `pos`, `expenses`. Middleware tidak dipasang global.
 5. Endpoint publik (tanpa token) harus eksplisit, minimal, terdaftar di dokumentasi dan dijaga test. Saat ini (terverifikasi di router 2026-12-19): `/setup` (GET/POST), `/auth/login`, `/auth/refresh`, `/auth/activate`, `/auth/ppdb-register`, `/system/status` (hanya spanduk), `/internal/domain-ask` (dipanggil reverse proxy), dan di bawah `/public`: `/domain-cookie`, `/mobile-brand/{brand_slug}`, `/websites`, `/websites/{slug}`, `/websites/{slug}/posts[/{post_slug}]`, `/repository/oai`, `/repository/items`, `/journals`, `/payments/webhook` (tanda tangan HMAC), `/verify/{id}`, `/verify/{id}/check-file` (QR dokumen). Semua rute `/public` berjalan di `public_scope`.
@@ -124,9 +125,9 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 ## 8. Keamanan
 
 1. Validasi input di batas kepercayaan (handler/DTO), bukan hanya di UI.
-2. Rahasia (JWT secret, kredensial DB, kunci FCM/APNs) tidak boleh masuk repo atau log. Pada server: berkas root-only atau `LoadCredential=` systemd. Di `APP_ENV=production` rahasia bawaan dev harus ditolak saat start (belum: F1.01). `.env` lokal tidak di-commit.
+2. Rahasia (JWT secret, kredensial DB, kunci FCM/APNs) tidak boleh masuk repo atau log. Pada server: berkas root-only atau `LoadCredential=` systemd. Di `APP_ENV=production` rahasia bawaan dev ditolak saat start (`config.rs::production_config_issues`, F1.01). `.env` lokal tidak di-commit.
 3. Proses modul tidak boleh mewarisi environment gateway (`env_clear()`), tidak memegang `JWT_*_SECRET`, dan memakai kredensial DB per modul (role `edutren_mod_<modul>`; belum lengkap: F3.05).
-4. Masking data sensitif (NIK, IP, token) dilakukan lewat helper terpusat. Kondisi aktual: masker ada di Sharing Gateway (`sharing.rs`), `mod-sign`, dan `mod-employees` (`mask_nik`/`mask_contact`/`mask_email`); helper terpusat di `edutren-shared` belum ada (§15, F1.06).
+4. Masking data sensitif (NIK, IP, token) dilakukan lewat helper terpusat (`edutren-shared/src/pii.rs`, F1.06).
 5. Sesi web: cookie `HttpOnly; Secure; SameSite` dipasang proksi server SvelteKit; token tidak dapat dibaca JavaScript. Mobile: token hanya di `expo-secure-store`.
 6. Tidak memasang soket daemon container ke gateway.
 
@@ -149,9 +150,9 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 8. Rilis web untuk Linux: unit `edutren-web.service` (installer biner) / paket `edutren-web` (F6.03), atau image dari `infra/Dockerfile.web` (jalur Docker resmi, K-67).
 9. **Bahasa (K-52, K-67)**: semua teks yang tampil ke pengguna berbahasa Indonesia; segmen URL, identifier kode, dan kode galat berbahasa Inggris (`/employees/new`, bukan `/pegawai/baru`).
 
-## 11. Frontend Mobile (Expo)
+## 11. Frontend Mobile (Expo — repo terpisah `../edutren-mobile`)
 
-1. `apps/mobile` standalone: `bun install` di dalamnya; tidak ada `package-lock.json`.
+1. Aplikasi mobile berada di repositori privat terpisah (`../edutren-mobile`) dengan `bun.lock` sendiri; tidak ada `package-lock.json`.
 2. Versi `expo`, `expo-*`, `react`, `react-dom`, `react-native` mengikuti SDK: `bunx expo install <paket>`, verifikasi `bunx expo install --check`.
 3. Peer `expo-router` (`expo-constants`, `expo-linking`, `react-native-safe-area-context`) sebagai dependency langsung.
 4. Nama aplikasi, logo, warna tidak di-hardcode: diambil dari konfigurasi build (`app.config.ts`, `BRAND_TENANT_SLUG`) dan konfigurasi merek dari server. (`BrandThemeContext` yang disebut revisi lama **belum ada**.)
@@ -199,24 +200,24 @@ Aturan: jangan menulis "sudah diuji" bila perintah belum dijalankan; perbaikan b
 
 ## 15. Kondisi Aktual yang Melanggar Aturan (jangan diperbaiki di luar rencana)
 
-Pelanggaran berikut **diketahui** dan dijadwalkan. Perbaiki lewat tugasnya, bukan sambil lalu, kecuali pada baris yang memang sedang diubah (§2.5). Angka diukur 2026-12-19 setelah pembersihan K-67.
+Pelanggaran berikut **diketahui** dan dijadwalkan. Perbaiki lewat tugasnya, bukan sambil lalu, kecuali pada baris yang memang sedang diubah (§2.5). Angka snapshot awal 2026-12-19 diperbarui seiring verifikasi alat audit (2026-12-21):
 
 | Aturan | Kondisi aktual (terukur) | Penjaga | Tugas |
 |---|---|---|---|
-| §5.1 otorisasi | 221 endpoint tulis modul, semuanya ber-guard dan teraudit | `check_endpoint_guards.py` (baseline `endpoint_guards.json`) | — |
-| §5.2 isolasi | 112 pembacaan ulang tanpa predikat scope | `scope_lint.py` (baseline `scope_debt.json`, tidak boleh naik) | F1.03 |
-| §5.2 isolasi | 4 endpoint ber-auth yang belum mengambil scope dari token | — | F1.02 |
-| §6.6 RLS | 4 tabel inti ber-scope tanpa RLS/kebijakan: `core_context_memberships`, `core_mobile_brand_configs`, `core_workspace_domains`, `core_workspace_modules` | `db_lint.py` (`db_debt.json`) | F1.04 |
-| §5.4 batas modul | 85 FK lintas modul | `db_lint.py` (`db_debt.json`) | F3.01 |
-| §5.4 batas modul | 2 SQL lintas modul (`invoicing` → `wallet`) | `db_lint.py` | F3.02 |
-| §5.4 batas modul | 15 crate modul mengimpor crate modul lain (mis. `wallet→invoicing,id_cards`, `pos→approvals,inventory,wallet`, `payroll→academic,attendance,employees,expenses`) | — | F3.03 |
-| §5.4.1 dependensi | `ModuleCode::depends_on` berbeda dari manifest pada 8 modul (K-25) | `gen_module_manifests.py` mencetak selisih | F3.04 |
-| §5.5.5 paginasi | 71 query `LIMIT 200` tanpa kursor | — | F4.01 |
-| §8.2 rahasia | `config.rs` jatuh ke rahasia JWT bawaan dev walau `APP_ENV=production` | — | F1.01 |
+| §5.1 otorisasi | 304 endpoint tulis dan 260 endpoint baca terautentikasi, semuanya ber-guard (2026-12-21) | `check_endpoint_guards.py` (baseline `endpoint_guards.json`) | — |
+| §5.2 isolasi | 0 temuan hutang scope pada 250 tabel ber-scope (2026-12-21; sudah ditutup) | `scope_lint.py` (`scope_debt.json`) | F1.03 (DONE) |
+| §5.2 isolasi | 4 endpoint ber-auth lama belum mengambil scope dari token (status 2026-12-19; cek PROGRESS) | — | F1.02 |
+| §6.6 RLS | 0 tabel ber-scope tanpa RLS/kebijakan pada `db_debt.json` (2026-12-21; sudah ditutup) | `db_lint.py` (`db_debt.json`) | F1.04 (DONE) |
+| §5.4 batas modul | 85 FK lintas modul (masih dibekukan di `db_debt.json`) | `db_lint.py` (`db_debt.json`) | F3.01 |
+| §5.4 batas modul | 0 SQL lintas modul pada `db_debt.json` (2026-12-21) | `db_lint.py` | F3.02 |
+| §5.4 batas modul | 15 crate modul mengimpor crate modul lain (snapshot 2026-12-19; mis. `wallet→invoicing,id_cards`, `pos→approvals,inventory,wallet`, `payroll→academic,attendance,employees,expenses`) | — | F3.03 |
+| §5.4.1 dependensi | `ModuleCode::depends_on` berbeda dari manifest pada 8 modul (snapshot 2026-12-19, K-25) | `gen_module_manifests.py` mencetak selisih | F3.04 |
+| §5.5.5 paginasi | 71 query `LIMIT 200` tanpa kursor (snapshot 2026-12-19) | — | F4.01 |
+| §8.2 rahasia | sudah ditutup: `config.rs::production_config_issues` menolak rahasia dev di produksi | unit test `config.rs` | F1.01 (DONE) |
 | §8.3 proses modul | sidecar belum memakai role DB per modul dan env bersih penuh | — | F3.05 |
-| §8.4 masking | helper terpusat belum ada; masker tersebar di `sharing.rs`, `mod-sign`, `mod-employees` | — | F1.06 |
-| K-67 butir 8 | copot modul belum memeriksa data | — | F2.01 |
+| §8.4 masking | sudah ditutup: helper terpusat `edutren-shared/src/pii.rs` | `pii_log_lint.py` | F1.06 (DONE) |
+| K-67 butir 8 | copot modul belum memeriksa data (snapshot 2026-12-19; cek PROGRESS) | — | F2.01 |
 | K-67 butir 6 | image Docker belum memuat sidecar dan node modul | — | F6.02 |
-| §13 gate | `cargo test --workspace` belum hijau: 1 uji usang (`crud_export`) dan 3 uji rapuh saat paralel (`module_scope` ×2, `service_accounts`) | — | F0.11 |
+| §13 gate | `cargo test --workspace` hijau di F0.11 (status 2026-12-19; cek PROGRESS) | — | F0.11 (DONE) |
 
 Rincian dan bukti: `docs/system-analysis/05-gap-and-recommendations.md` dan `07-endpoint-inventory.md` (keduanya ditulis ulang di F0.06).

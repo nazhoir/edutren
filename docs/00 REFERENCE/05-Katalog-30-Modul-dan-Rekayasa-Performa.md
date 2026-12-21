@@ -5,9 +5,9 @@ menyatakan:
 - **Kondisi kode [AKTUAL]**: crate, manifest, mekanisme, dan tabel yang ada (diverifikasi 2026-12-19).
 - **Celah [TARGET]**: yang belum ada, dengan tugas F-ID yang menutupnya.
 
-Katalog resmi ada di `crates/edutren-core/src/module_manifests.json` dan manifest per modul. Angka modul di
-`AGENTS.md` (36 kode modul) adalah rujukan yang berlaku; dokumen ini sebelumnya menyebut 34 dan 30, dan keduanya
-sudah tidak benar.
+Katalog resmi ada di `crates/edutren-core/src/module_manifests.json` dan manifest per modul (**63 kode modul** di
+`ModuleCode` dalam **38 crate `mod-*`**, ditambah 4 entri `platform` sehingga total **67 entri manifest**). Dokumen ini
+sebelumnya menyebut 30, 34, dan 36; ketiganya sudah tidak benar.
 
 ---
 
@@ -33,19 +33,18 @@ sudah tidak benar.
 
 ## 2. Katalog Modul (AKTUAL vs dokumen lama)
 
-Katalog manifest memuat **40 entri**: 36 modul bisnis plus entri platform (`files`, `notifications`,
-`payments_gateway`, `webhooks`). Kode modul bisnis yang dipakai di `AGENTS.md` adalah 36. Beberapa nama dalam dokumen
-lama tidak sesuai dengan kode:
+Katalog manifest memuat **67 entri**: **63 modul aplikasi** (5 Inti + 58 Plugin) plus 4 entri platform (`files`, `notifications`,
+`payments_gateway`, `webhooks`). Beberapa nama dalam dokumen lama tidak sesuai dengan kode:
 
 | Nama di dokumen lama | Nama di kode | Catatan |
 |---|---|---|
 | `pddikti_connector` (crate `mod-pddikti`) | sama | ok |
-| `quality_assurance` (nama lama: penjaminan mutu SPMI) | crate `mod-qa` | nama crate sudah disesuaikan (F3.11) |
-| `lppm_activities` (nama lama: LPPM) | crate `mod-qa` (berkas `lppm_activities.module.json`) | tidak punya crate sendiri (F3.11) |
-| `blog` | tidak punya crate sendiri; berbagi crate `website` | dicatat F3.11 |
-| `students` dengan PPDB | sama; PPDB ada di `mod-students` | ok |
+| `quality_assurance` (nama lama: penjaminan mutu SPMI) | crate `mod-qa` | juga memuat `lppm_activities` & `lecturer_workload` |
+| `lppm_activities` (nama lama: LPPM) | crate `mod-qa` (`lppm_activities.module.json`) | berbagi crate `mod-qa` |
+| `blog` | crate `mod-website` (`blog.module.json`) | berbagi crate `mod-website` |
+| `students` dengan PPDB | `students` + `admissions` (crate `mod-students`) | sudah dipisah menjadi dua modul |
 | `academic`, `teaching_modules`, `journal` | ada | ok |
-| `mod-siakad`, `mod-higher-ed` | `mod-higher-ed` (fitur PT) | nama lama tidak ada |
+| `mod-siakad`, `mod-higher-ed` | `mod-higher-ed` (`thesis.module.json`) | nama `mod-siakad` tidak ada |
 
 Konsekuensi: setiap tabel "katalog" dalam dokumen lain harus memakai nama kode modul (`module_manifests.json`) dan
 nama crate yang diverifikasi. Penyelarasan manifest dan crate: F3.04.
@@ -63,9 +62,7 @@ nama crate yang diverifikasi. Penyelarasan manifest dan crate: F3.04.
 ### 3.2 Celah
 - **Impor dan ekspor berkas besar dengan streaming per baris atau halaman** (`tokio_stream`, penulisan bertahap):
   pustaka itu tidak dipakai di kode; ekspor dan impor masih memuat seluruh data. Target F4.11 dan F6.06.
-- **Profil `lite` dan `scale`** (Redis dan S3/R2/MinIO sebagai driver opsional): **Redis dan MinIO tidak ada di kode
-  maupun CI**. Penyimpanan berkas belum ada (F1.06). Keputusan pemilik diperlukan: apakah profil `scale` tetap
-  menjadi target. Tugas penutup: F6.06 dan F1.06.
+- **Penyimpanan berkas & S3/R2/MinIO**: berkas privat dikelola oleh `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`) dan `edutren-core/src/storage_bridge.rs` (mendukung mode `local`, bucket S3-compatible/R2/MinIO pengguna, dan bridge R2 Edutren). **Redis tetap tidak dipakai** di kode maupun CI.
 - **Batas RAM backend (150–300 MB)**: belum diukur. Target F6.06.
 
 ---

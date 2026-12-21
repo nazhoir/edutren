@@ -2,7 +2,7 @@
 
 Kebutuhan: modul dapat dipasang dan dicopot, sehingga database tidak boleh membuat modul saling terikat secara tidak terlihat. Dokumen ini memetakan **kondisi aktual** (hasil pemindaian migrasi dan kode), menetapkan **keputusan arsitektur**, dan merinci **langkah migrasi bertahap** dari database sekarang ke rancangan target.
 
-Status 2026-12-19: skema `m_<modul>` per modul sudah ada (36 skema, 211 tabel), `core_module_migrations` sudah dipakai (K-32). Angka di bawah adalah pengukuran 2026-12-09 kecuali yang disebut sebagai `fkscan.py`/`db_lint.py` 2026-12-19; pemecahan per pasangan belum diukur ulang dan diukur ulang di F3.01 sebelum pekerjaan dimulai.
+Status 2026-12-21: skema `m_<modul>` per modul sudah ada (**51 skema `m_*`**, 240 tabel modul di `module_facts.json`), `core_module_migrations` sudah dipakai (K-32), dan `db_debt.json` mencatat **85 FK lintas modul**, **0 SQL lintas modul**, **0 RLS hilang**, serta **6 migrasi campur modul**. Angka rinci per pasangan di bawah merupakan snapshot pengukuran 2026-12-09 (saat masih 34 modul di `public`) dan dipertahankan sebagai konteks historis sampai F3.01 memperbarui pemetaan per pasangan.
 
 Konteks: [08-modular-platform-blueprint.md](./08-modular-platform-blueprint.md); format modul: [09-module-manifest-spec.md](./09-module-manifest-spec.md). Tugas: F3.01–F3.09 di [TASKS.md](../implementation-plan/TASKS.md).
 
@@ -312,7 +312,7 @@ Prinsip: **bertahap, kompatibel, dapat dibatalkan**; tidak ada tahap yang mengub
 | Fase | Isi | Risiko dan pengaman | Tugas |
 |---|---|---|---|
 | **P0** | Baseline: jalankan seluruh test dan migrasi dari nol; snapshot database uji berisi data tiap modul; uji lintas tenant | tanpa baseline tidak ada pembanding paritas | F0.11, F1.04 |
-| **P1** | Metadata kepemilikan: manifest 36 modul dengan `data.tables` (pemetaan prefiks → modul dari pemindaian ini); tabel registri (`core_module_catalog` dst.); `core_module_migrations` diisi dari 36 migrasi yang ada (backfill, ditandai `legacy`) | hanya menambah tabel | F3.04, F3.04, F3.09 |
+| **P1** | Metadata kepemilikan: manifest 36 modul awal (per 2026-12-21 sudah menjadi **63 kode modul** / 67 manifest) dengan `data.tables` (pemetaan prefiks → modul dari pemindaian ini); tabel registri (`core_module_catalog` dst.); `core_module_migrations` diisi dari migrasi yang ada (backfill, ditandai `legacy`) | hanya menambah tabel | F3.04, F3.09 |
 | **P2** | **Lint DB** di CI: daftar FK lintas modul dibekukan sebagai "daftar hutang" (85 entri per `fkscan.py` 2026-12-19); FK baru lintas modul gagal CI; pembacaan SQL lintas modul baru gagal CI | mencegah hutang bertambah | F3.01 |
 | **P3** | Kernel orang: backfill `person_id` pada seluruh baris `mod_students`, `mod_employees`, `mod_applicants`; `core_person_roles`; port `people.*` | backfill besar → batch, tanpa kunci panjang | F2.05 |
 | **P4** | Expand/contract per pasangan FK kernel (33 FK) berurutan menurut jumlah pemakai; mulai dari modul yang paling sedikit terikat (industry, library, invoicing), akhiri dengan academic dan counseling | paritas data dan dua-tulis; rollback = kembali membaca kolom lama | F3.01 |

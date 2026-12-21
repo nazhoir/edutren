@@ -1,6 +1,6 @@
 # Spesifikasi Modul Edutren
 
-Spesifikasi fungsional dan UI untuk **36 modul** (`ModuleCode`). Setiap dokumen menetapkan
+Spesifikasi fungsional dan UI untuk **63 modul** (`ModuleCode`: 5 Inti + 58 Plugin; ditambah 4 manifest `platform` internal di `module_manifests.json` sehingga total 67 manifest). Setiap dokumen menetapkan
 ketentuan halaman, UI, form, input, tombol, relasi, fitur, operasi massal, dan CRUD, lalu
 menandai statusnya terhadap kode (Ada / Sebagian / Belum).
 
@@ -112,41 +112,33 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 
 <!-- INDEX:END -->
 
-## Peta Produk (Rencana Menu)
+## Peta Produk (Menu ke Modul)
 
-Peta ini menghubungkan menu yang diinginkan pemilik produk dengan modul di kode. Pemetaan ini **awal**
-dan dibuat dari pencarian kata kunci di `docs/modules` dan `backend/crates/modules`; belum diverifikasi
-satu per satu ke kode. Status:
-
-- **Modul**: item ini adalah modul yang ada.
-- **Fitur**: item ini dipetakan ke modul yang ada sebagai fitur.
-- **Sebagian**: sebagian fungsinya ada di kode, sisanya belum.
-- **Belum ada**: tidak ditemukan di kode; butuh pembangunan (lihat roadmap).
-- **Dihapus**: bertentangan dengan keputusan yang berlaku.
-
-Keputusan K-67 (satu instalasi, semua modul gratis) tetap berlaku; peta ini hanya menata menu.
+Peta ini menghubungkan 63 item menu produk dengan **63 modul** yang sudah terdaftar di kode (`ModuleCode`,
+diverifikasi terhadap `backend/crates/modules/*/*.module.json`). Keputusan K-67 (satu instalasi, semua modul
+gratis) tetap berlaku.
 
 ### Pendidikan (19)
 
 | Menu | Modul di kode | Status |
 |---|---|---|
 | SIAKAD | `academic` | Modul |
-| Jadwal Pelajaran | `academic` | Fitur |
-| Rapor | `academic` | Fitur |
-| Data Siswa | `students` | Fitur |
-| PPDB & PMB Online | `students` | Fitur |
+| Jadwal Pelajaran | `timetable` | Modul |
+| Rapor | `report_cards` | Modul |
+| Data Siswa | `students` | Modul |
+| PPDB & PMB Online | `admissions` | Modul |
 | GTK | `employees` | Modul |
 | Presensi | `attendance` | Modul |
-| Asrama & Kamar | `boarding` | Fitur |
-| Tahfidz & Hafalan | `boarding` | Fitur |
-| Perizinan & Kunjungan | `boarding` | Fitur |
-| Kesehatan Santri | `boarding` | Fitur |
+| Asrama & Kamar | `boarding` | Modul |
+| Tahfidz & Hafalan | `tahfidz` | Modul |
+| Perizinan & Kunjungan | `permits` | Modul |
+| Kesehatan Santri | `health` | Modul |
 | BK | `counseling` | Modul |
 | Kursus/LKP | `courses` | Modul |
 | Industri/DU-DI | `industry` | Modul |
 | Kesiswaan | `student_affairs` | Modul |
-| Poin Pelanggaran & Pengasuhan | `student_affairs` | Fitur |
-| Alumni & Tracer Study | `academic` (tracer), `students` | Sebagian |
+| Poin Pelanggaran & Pengasuhan | `discipline` | Modul |
+| Alumni & Tracer Study | `alumni` | Modul |
 | E-Vote | `evote` | Modul |
 | Modul Ajar & AI | `teaching_modules` | Modul |
 
@@ -155,14 +147,14 @@ Keputusan K-67 (satu instalasi, semua modul gratis) tetap berlaku; peta ini hany
 | Menu | Modul di kode | Status |
 |---|---|---|
 | Tagihan | `invoicing` | Modul |
-| Pembayaran Online | `invoicing` | Sebagian |
-| Cicilan & Tunggakan | — | Belum ada |
-| Tabungan | `wallet` | Fitur |
-| Kartu Non-Tunai & Uang Saku | — | Belum ada |
+| Pembayaran Online | `payments` | Modul |
+| Cicilan & Tunggakan | `installments` | Modul |
+| Tabungan | `wallet` | Modul |
+| Kartu Non-Tunai & Uang Saku | `cashless_card` | Modul |
 | Akuntansi | `accounting` | Modul |
 | Pengeluaran | `expenses` | Modul |
 | Penggajian | `payroll` | Modul |
-| ZISWAF & Donasi | — | Belum ada |
+| ZISWAF & Donasi | `ziswaf` | Modul |
 
 ### SDM (3)
 
@@ -188,7 +180,7 @@ Keputusan K-67 (satu instalasi, semua modul gratis) tetap berlaku; peta ini hany
 |---|---|---|
 | LMS | `elearning` | Modul |
 | Ujian CBT | `cbt` | Modul |
-| Bank Soal & Konten Belajar | `cbt` (bank soal) | Sebagian |
+| Bank Soal & Konten Belajar | `question_bank` | Modul |
 | e-Perpus | `library` | Modul |
 | Blog/Situs | `blog`, `website` | Modul |
 
@@ -199,37 +191,36 @@ Keputusan K-67 (satu instalasi, semua modul gratis) tetap berlaku; peta ini hany
 | Aset & Pemeliharaan | `assets` | Modul |
 | Inventaris | `inventory` | Modul |
 | Kasir & Kantin | `pos` | Modul |
-| Koperasi & Unit Usaha | `pos` (outlet koperasi) | Sebagian |
-| Toko Online Wali | — | Belum ada |
-| Penginapan Tamu | — | Belum ada |
-| Anjungan Mandiri | — | Belum ada |
-| Antar Jemput | — | Belum ada |
-| Buku Tamu | — | Belum ada |
+| Koperasi & Unit Usaha | `cooperative` | Modul |
+| Toko Online Wali | `parent_shop` | Modul |
+| Penginapan Tamu | `guest_house` | Modul |
+| Anjungan Mandiri | `kiosk` | Modul |
+| Antar Jemput | `transport` | Modul |
+| Buku Tamu | `front_office` | Modul |
 
 ### Pendidikan tinggi (9)
 
 | Menu | Modul di kode | Status |
 |---|---|---|
-| Perkuliahan & KRS | `academic` | Fitur |
+| Perkuliahan & KRS | `course_registration` | Modul |
 | Portal Jurnal | `journal` | Modul |
 | Repositori | `repository` | Modul |
-| Tugas Akhir & Wisuda | `academic` | Fitur |
+| Tugas Akhir & Wisuda | `thesis` | Modul |
 | LPPM & Kegiatan | `lppm_activities` | Modul |
 | SPMI & Akreditasi | `quality_assurance` | Modul |
-| Kurikulum OBE | `academic` (kurikulum) | Sebagian |
-| BKD Dosen | `quality_assurance` | Fitur |
+| Kurikulum OBE | `obe` | Modul |
+| BKD Dosen | `lecturer_workload` | Modul |
 | Konektor Neo Feeder | `pddikti_connector` | Modul |
 
 ### Integrasi (4)
 
 | Menu | Modul di kode | Status |
 |---|---|---|
-| Konektor Dapodik & EMIS | `pddikti_connector` (EMIS) | Sebagian |
-| Notifikasi WhatsApp | — | Belum ada |
-| API & Webhook | `webhooks` (manifest) | Sebagian |
-| Asisten AI | — | Belum ada |
+| Konektor Dapodik & EMIS | `dapodik_emis` | Modul |
+| Notifikasi WhatsApp | `whatsapp` | Modul |
+| API & Webhook | `open_api` (`webhooks` platform) | Modul |
+| Asisten AI | `ai_assistant` | Modul |
 
-### Roadmap fitur baru
+### Status kelengkapan
 
-Item "Belum ada" dan "Sebagian" di atas belum punya tugas di `TASKS.md`. Pembuatan tugas F baru menunggu
-keputusan pemilik.
+Seluruh 62 item aktif di atas (63 kode modul, karena `Blog/Situs` mencakup `blog` dan `website`) sudah memiliki manifest dan spesifikasi modul (`docs/modules/<kode>.md`). Item `Federasi` dihapus permanen sesuai K-39. Rincian gap implementasi per modul ada di bagian 14 tiap dokumen modul.

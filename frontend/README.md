@@ -1,19 +1,13 @@
 # Frontend For Edutren
 Containing:
-- Website: Svelte-Kit
-- Mobile: Expo (dipasang terpisah, `bun.lock` sendiri)
+- Website/app: SvelteKit 5 (`apps/web`)
+- Shared packages: `packages/*`
 
-Situs dokumentasi (Fumadocs) tidak lagi berada di workspace ini; lihat repositori `edutren-docs`.
-
-## UI demo (tanpa server)
-
-`apps/web` memuat UI lengkap semua modul dan persona di rute **`/demo`** dengan data contoh di
-memori peramban (tidak memanggil API). Rincian struktur dan cara menghubungkannya ke API nyata:
-[`apps/web/src/lib/demo/README.md`](apps/web/src/lib/demo/README.md).
+Aplikasi mobile Expo sudah dipisahkan ke repositori privat tersendiri (`../edutren-mobile`).
+Situs dokumentasi (Fumadocs) juga berada di repositori terpisah (`../edutren-docs`).
 
 ```
-bun run dev:web          # buka http://localhost:5173/demo
+bun run dev:web          # jalankan aplikasi web lokal (butuh backend API)
 ```
 
-Yayasan contoh punya lima lembaga berdata (SMA, SMP, Pondok, STAI, LKP). Tautan langsung per lembaga/persona:
-`/demo/admin?lembaga=pondok`, `/demo/guru?lembaga=stai`, `/demo/siswa?persona=zaki`, `/demo/wali?lembaga=pondok`.
+Rute `/demo` dan `apps/web/src/lib/demo` sudah dihapus (K-53). Seluruh modul dijalankan melalui aplikasi nyata (`/apps`, `/modules/<kode>`).

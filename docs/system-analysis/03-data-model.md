@@ -1,8 +1,9 @@
 # 03 — Basis Data dan Aliran Data (revisi 2026-12-19)
 
-Dokumen ini menggantikan revisi 2026-12-09. Angka dan daftar tabel diambil dari basis data dev (`edutren_dev`,
-migrasi sampai `20261210000093`) pada 2026-12-19. Desain konvensi ada di
-[`database-design.md`](../04-architecture/database-design.md).
+Dokumen ini menggantikan revisi 2026-12-09. Isi tabel rinci merupakan snapshot basis data dev (`edutren_dev`,
+migrasi sampai `20261210000093`) pada 2026-12-19; per 2026-12-21 terdapat **143 berkas migrasi** (terakhir
+`20261221000117_storage_email_version_demo.sql`), **51 skema `m_*`**, dan **240 tabel modul** (`module_facts.json`).
+Desain konvensi terkini ada di [`database-design.md`](../04-architecture/database-design.md).
 
 ---
 

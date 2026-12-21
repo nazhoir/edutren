@@ -15,7 +15,7 @@ atau satu lembaga mandiri. Semua modul gratis. Aplikasi mobile resmi gratis. Whi
 flowchart TB
     subgraph Clients["Klien"]
         Web["apps/web — SvelteKit 5 (GRATIS)"]
-        MobOff["apps/mobile — Expo, aplikasi resmi (GRATIS)"]
+        MobOff["edutren-mobile — Expo, aplikasi resmi (GRATIS, repo privat)"]
         MobWL["Aplikasi white-label — dibangun per merek (BERBAYAR)"]
     end
 
@@ -23,7 +23,7 @@ flowchart TB
         direction TB
         Gate["Middleware: autentikasi JWT, konteks ruang kerja,<br/>penjaga modul (MODULE_NOT_ENABLED), merek (BRAND_TENANT_MISMATCH)"]
         Core["edutren-core — auth, organisasi, registry modul, RBAC, audit"]
-        Mods["36 kode modul di 35 crate mod-*<br/>(EMBEDDED: dilink ke binary)"]
+        Mods["63 kode modul di 38 crate mod-*<br/>(EMBEDDED: dilink ke binary)"]
         Gate --> Core --> Mods
     end
 
@@ -45,8 +45,7 @@ flowchart TB
 ```
 
 Catatan:
-- **Tidak ada Redis dan tidak ada S3/MinIO** di backend. Cache status merek dan modul ada di proses (`moka`, pada
-  `backend/crates/edutren-core/Cargo.toml`). Penyimpanan berkas belum terpusat (lihat §5).
+- **Tidak ada Redis** di backend. Cache status merek dan modul ada di proses (`moka`, pada `backend/crates/edutren-core/Cargo.toml`). Penyimpanan berkas privat dikelola oleh `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`) dan `edutren-core/src/storage_bridge.rs` (mode `local`, S3-compatible/R2/MinIO milik pengguna, atau bridge Cloud R2 Edutren).
 - `edutren-license` adalah alat baris perintah, bukan bagian dari proses server. Ia memverifikasi token lisensi tanpa
   basis data dan tanpa jaringan.
 
@@ -65,16 +64,16 @@ edutren-platform/
 │   │   ├── edutren-core/         auth, org, registry, placement, migrasi modul, SSO, arsip, domain
 │   │   ├── edutren-shared/       tipe bersama, AppError, respons berhalaman
 │   │   ├── module-host/          host sidecar untuk modul PROCESS/CONTAINER
-│   │   └── modules/mod-*/        35 crate modul (36 kode modul; mod-website melayani Blog,
-│   │                             mod-qa melayani LPPM)
+│   │   └── modules/mod-*/        38 crate modul (63 kode modul; 10 crate multi-modul seperti
+│   │                             mod-services, mod-academic, mod-boarding, mod-qa, mod-website)
 │   ├── services/                 4 crate sidecar (pos-hardware-bridge, cbt-lan-node,
 │   │                             face-recognition, neofeeder-bridge): berisi logika, belum ada binary
 │   ├── migrations/               migrasi inti (core_*) dan migrasi modul di core_module_migrations
 │   └── tests/                    tenant, authz
 ├── frontend/
 │   ├── apps/web/                 SvelteKit 5
-│   ├── apps/mobile/              Expo (standalone, bukan workspace Bun)
 │   └── packages/                 api-client, schemas, i18n-terms, ui, config
+│   (mobile Expo di repo privat terpisah: ../edutren-mobile)
 ├── infra/                        Podman dev, unit systemd, docker-compose, skrip instalasi
 └── docs/
 ```
@@ -121,11 +120,7 @@ Modul dapat dipasang dan dicopot tanpa restart lewat paket `.pmod` bertanda tang
 - **Basis data**: PostgreSQL 17. Tabel inti berada di `public` dengan awalan `core_`; tabel modul berada di skema
   `m_<modul>` (`MODULE_SCHEMAS` di `backend/crates/edutren-core/src/db.rs`). Tabel ber-tenant dilindungi RLS dengan
   `FORCE`, dan konteks tenant dibawa per koneksi dari token.
-- **Berkas**: belum ada penyimpanan berkas terpusat.
-  - `core_person_documents.file_key` dan `repo_item_files.file_key` hanya menyimpan kunci teks. Tidak ditemukan kode yang
-    menulis atau membaca berkas di belakang kunci itu.
-  - `mod_sign_documents.pdf_bytes` menyimpan PDF yang sudah ditandatangani langsung di basis data.
-  - Target: penyimpanan privat dengan tautan sementara 10 menit, terpisah dari aset publik (NFR-SEC-04, F1.06).
+- **Berkas**: dikelola lewat `edutren-core/src/files.rs` (direktori privat `EDUTREN_PRIVATE_STORAGE_DIR`) dan `edutren-core/src/storage_bridge.rs` (mendukung mode `local`, bucket S3-compatible pengguna, dan bridge R2 Edutren).
 - **Antrean dan jadwal**: tabel outbox dan scheduler di PostgreSQL, dengan `FOR UPDATE SKIP LOCKED`.
   `LISTEN/NOTIFY` dipakai di `registry.rs`.
 
@@ -138,9 +133,7 @@ Modul dapat dipasang dan dicopot tanpa restart lewat paket `.pmod` bertanda tang
 - **Merek**: aplikasi white-label mengirim `X-Client-Platform` dan `X-Brand-App-Id`. Merek harus cocok dengan merek
   ruang kerja (`BRAND_TENANT_MISMATCH`). Aplikasi resmi tidak mengirim header merek dan tidak diperiksa langganannya
   (K-67).
-- **Otorisasi tulis**: 221 endpoint tulis ber-guard izin dan teraudit (`check_endpoint_guards.py`). Empat endpoint masih
-  menerima token tanpa pembatasan scope (`/invoicing/{id}/gateway-charge`, `/invoicing/parent-invoices`,
-  `/invoicing/parent-invoices/{id}/pay`, `/letters/`), tercatat sebagai hutang F1.02.
+- **Otorisasi tulis**: 304 endpoint tulis dan 260 endpoint baca terautentikasi, semuanya ber-guard (`check_endpoint_guards.py`). `scope_lint.py` melaporkan 0 temuan pada 250 tabel ber-scope.
 - **Audit**: `core_audit_logs` hanya menerima penambahan. Trigger `trg_audit_logs_append_only` menolak `UPDATE` dan
   `DELETE` (migrasi `20261207000010_gap_fixes.sql`).
 - **Alokasi memori**: `mimalloc` sebagai global allocator (`backend/bins/edutren-server/src/main.rs`).
@@ -164,10 +157,9 @@ Modul dapat dipasang dan dicopot tanpa restart lewat paket `.pmod` bertanda tang
 - **Web**: SvelteKit 5 dengan rute modul dimuat lazy (`frontend/apps/web`).
 - **Mobile resmi**: Expo, token sesi di penyimpanan aman perangkat (`expo-secure-store`). Login tanpa header merek
   tidak memeriksa langganan.
-- **White-label**: satu basis kode `frontend/apps/mobile`. Merek dipasang lewat `app.config.ts` saat build
-  (`BRAND_TENANT_SLUG`). Pipeline build merek belum ada (F2.09, F5.04).
-- **Kontrak API**: spesifikasi OpenAPI dihasilkan dari kode (`utoipa`), dan paket `frontend/packages/api-client`
-  berisi klien yang dibangkitkan dari spesifikasi itu.
+- **White-label**: satu basis kode di repositori privat `edutren-mobile`. Merek dipasang lewat `app.config.ts` saat build
+  (`BRAND_TENANT_SLUG`) melalui workflow `.github/workflows/whitelabel-mobile-factory.yml` di repo tersebut.
+- **Kontrak API**: spesifikasi OpenAPI modul dihasilkan dari kode (`gen_module_openapi.py`, 63 modul / 386 path), sedangkan paket `frontend/packages/api-client` saat ini masih ditulis tangan.
 
 ---
 

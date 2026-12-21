@@ -50,7 +50,7 @@ flowchart TB
 | Jalur | Isi | Rincian |
 |---|---|---|
 | Biner (systemd) | `edutren-server install`: PostgreSQL dari apt, `edutren.service`, `edutren-web.service`, sidecar modul opsional | `deployment-guide.md` §1.2 |
-| Image Docker | `infra/docker-compose.selfhosted.yml`: `db`, `api`, `web` | `deployment-guide.md` §1.3; kelengkapan image di F6.02 |
+| Image Docker | `infra/docker-compose.selfhosted.yml`: `db`, `db-init`, `api`, `web` (plus override opsional `host-ports` & `build`) | `deployment-guide.md` §1.3; panduan lengkap di `docker-compose.md` |
 
 Aplikasi mobile resmi dari Play Store/App Store dapat diarahkan ke alamat instalasi mana pun; aplikasi *white-label* dikunci ke merek ruang kerja pemesannya.
 
@@ -61,8 +61,8 @@ Aplikasi mobile resmi dari Play Store/App Store dapat diarahkan ke alamat instal
 | Skala | Peserta didik & staf | vCPU | RAM | SSD | Catatan |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Kecil (beberapa modul)** | s/d 1.000 | 1-2 | **2 GB** | 40 GB | satu server: `edutren-server` + PostgreSQL + disk lokal |
-| **Menengah (ERP + pondok)** | 1.000 s/d 5.000 | 4 | 8 GB | 200 GB | sidecar modul; penyimpanan berkas S3/MinIO bila perlu (target, F1.06) |
-| **Besar (semua 36 kode modul)** | > 5.000 | 8 | 16 GB | 500 GB | `PgBouncer` (rancangan, belum ada di `infra/`); modul berat (CBT, presensi wajah) dipindah ke server modul |
+| **Menengah (ERP + pondok)** | 1.000 s/d 5.000 | 4 | 8 GB | 200 GB | sidecar modul; penyimpanan berkas lokal atau S3-compatible/R2 (`storage_bridge.rs`) |
+| **Besar (semua 63 kode modul)** | > 5.000 | 8 | 16 GB | 500 GB | `PgBouncer` (rancangan, belum ada di `infra/`); modul berat (CBT, presensi wajah) dipindah ke server modul |
 | **Sidecar opsional: Face AI (`face-recognition`)** | per lembaga aktif | +4 (atau GPU) | +4 GB | +10 GB | hanya bila absensi wajah dipakai; PostgreSQL memakai `pgvector` |
 | **Node opsional: CBT LAN (`cbt-lan-node`)** | 100-500 peserta/lab | 2 | 2 GB | 20 GB | PC/mini-PC lab tanpa internet selama ujian, sinkron terenkripsi ke server pusat |
 

@@ -17,7 +17,7 @@ Menjalankan validasi: `python specs/validate_manifests.py` (bawaan memeriksa `sp
 
 ## 2. Identitas dan Versi
 
-- `id`: `^[a-z][a-z0-9_]{1,39}$`, **stabil selamanya**. Untuk 34 modul yang ada, `id` = nilai `ModuleCode::as_str()` (mis. `time_off`, `pddikti_connector`) agar kompatibel dengan `core_workspace_modules.module_code` [AKTUAL].
+- `id`: `^[a-z][a-z0-9_]{1,39}$`, **stabil selamanya**. Saat ini terdapat **63** kode modul (`ModuleCode::as_str()`, kompatibel dengan `core_workspace_modules.module_code`) plus **4** manifest `platform` internal di `module_manifests.json` (total 67 entri) [AKTUAL 2026-12-21].
 - `version`: semver. Perubahan skema data tidak kompatibel = versi **mayor** baru.
 - `kind`: `domain` (fungsi pendidikan/keuangan), `platform` (menyediakan kapabilitas: `sso`, `notifications`, `payments`), `connector` (integrasi eksternal, mis. PDDIKTI).
 - `runtime.min_core`: rentang versi inti yang didukung; gerbang menolak pasang bila tidak terpenuhi.
@@ -145,9 +145,9 @@ Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapa
 9. Pasang → copot (nonaktifkan) → pasang ulang → copot (arsip) → pasang dari arsip menghasilkan data identik pada uji otomatis.
 10. Dokumentasi modul (OpenAPI, izin, event, dataset berbagi) dihasilkan dari manifest.
 
-## 9. Manifest 34 Modul Saat Ini (usulan nilai)
+## 9. Manifest 34 Modul Saat Ini (snapshot rancangan awal)
 
-Tabel ini adalah **bahan** untuk membuat manifest otomatis dari kode (F3.04). Kolom "Dependensi saat ini" dari `ModuleCode::depends_on` [AKTUAL]; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint) dan **perlu persetujuan**. Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
+Tabel ini adalah **bahan historis** saat merancang otomatisasi manifest dari 34 modul awal (F3.04). Sumber manifest aktual saat ini (63 modul aplikasi + 4 platform = 67 entri) ada di `backend/crates/edutren-core/src/module_manifests.json` dan `backend/crates/modules/*/*.module.json`. Kolom "Dependensi saat ini" berasal dari `ModuleCode::depends_on` saat analisis awal; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint). Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
 
 | Modul | Lingkup | Kategori | Dependensi saat ini | Target `requires` | Target `recommends` | Catatan |
 |---|---|---|---|---|---|---|

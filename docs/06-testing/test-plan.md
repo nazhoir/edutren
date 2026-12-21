@@ -1,6 +1,6 @@
 # Rencana Pengujian (Test Plan) - Edutren
 
-Dokumen ini menetapkan strategi, lapisan, dan perkakas pengujian untuk platform modular Edutren (36 kode modul). Yang
+Dokumen ini menetapkan strategi, lapisan, dan perkakas pengujian untuk platform modular Edutren (**63 kode modul**, 67 manifest termasuk 4 platform). Yang
 sudah berjalan ditandai **[AKTUAL]**; yang belum ada ditandai **[TARGET]** dengan tugas penutupnya. Kasus uji per
 skenario ada di [test-cases.md](./test-cases.md), termasuk status otomasinya.
 

@@ -32,7 +32,7 @@ API repo yang dirujuk (terverifikasi 2026-12-19):
 
 ## 2. Struktur Crate Modul
 
-**Aktual**: 24 dari 35 crate modul masih satu berkas `src/lib.rs` berisi router, DTO, handler, query, dan test; sisanya sudah dipecah per area (mis. `mod-employees/src/hr_admin.rs`).
+**Aktual (2026-12-21)**: 26 dari 38 crate modul masih satu berkas `src/lib.rs` berisi router, DTO, handler, query, dan test; 12 sisanya sudah dipecah per area (mis. `mod-employees/src/hr_admin.rs`).
 
 **Target** (dipakai untuk modul baru; modul lama dipecah **hanya** saat tugasnya menyentuh sebagian besar berkas, tidak sebagai pekerjaan terpisah):
 

@@ -8,7 +8,7 @@ Sumber (kode adalah sumber kebenaran, AGENTS.md §4):
   - backend/crates/modules/*/src/lib.rs            rute, handler, guard, DTO, kode galat, tabel
   - backend/migrations/*.sql                       tabel, kolom, enum CHECK, FK, UNIQUE
   - frontend/apps/web/src/routes/modules/[code]    konfigurasi UI generik (form, kolom, aksi)
-  - frontend/apps/web/src/routes/**, apps/mobile   halaman lain yang memanggil prefix modul
+  - frontend/apps/web/src/routes/**                halaman lain yang memanggil prefix modul
 
 Keluaran: tools/analysis/out/module_facts.json
 
@@ -29,7 +29,6 @@ BACKEND = REPO / "backend"
 MODULES_DIR = BACKEND / "crates" / "modules"
 MIGRATIONS = BACKEND / "migrations"
 WEB = REPO / "frontend" / "apps" / "web" / "src"
-MOBILE = REPO / "frontend" / "apps" / "mobile" / "app"
 OUT = HERE / "out" / "module_facts.json"
 
 sys.path.insert(0, str(HERE))
@@ -607,9 +606,9 @@ def parse_web_configs():
 
 
 def ui_references(prefixes_by_module):
-    """Halaman web/mobile selain halaman generik yang memanggil prefix API modul."""
+    """Halaman web selain halaman generik yang memanggil prefix API modul."""
     refs = defaultdict(list)
-    files = [p for p in WEB.rglob("*.svelte") if "modules" not in p.parts] + list(MOBILE.glob("*.tsx"))
+    files = [p for p in WEB.rglob("*.svelte") if "modules" not in p.parts]
     for f in files:
         s = read(f)
         rel = f.relative_to(REPO).as_posix()

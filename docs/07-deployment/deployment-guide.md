@@ -177,23 +177,25 @@ ber-`BYPASSRLS`, origin CORS berupa localhost, atau rahasia JWT < 32 byte.
 
 Opsional (ada bawaan): `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PORT`, `APP_PORT` (8080), `WEB_PORT` (3000), `PUBLIC_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `DATABASE_MAX_CONNECTIONS`.
 
-Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*`. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`), dan ganti registry lewat `EDUTREN_IMAGE_REGISTRY` bila memakai mirror sendiri. Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
+Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*` non-prerelease. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `main`), dan ganti registry lewat `EDUTREN_IMAGE_REGISTRY` bila memakai mirror sendiri. Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
 
 ```bash
 cd infra
-# Pakai image rilis dari ghcr.io:
-docker compose -f docker-compose.selfhosted.yml --env-file .env pull
-docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
+# Pakai image rilis dari ghcr.io (VPS mandiri dengan reverse proxy di host):
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env pull
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
 # Atau bangun image dari kode sumber:
-docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml --env-file .env up -d --build
 ```
+
+Untuk **Coolify, Dokploy, atau Portainer**, cukup tempel isi `infra/docker-compose.selfhosted.yml` tanpa `-f docker-compose.host-ports.yml`, lalu arahkan domain HTTPS hanya ke layanan `web` port `3000`.
 
 Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 
 Buka Edutren lewat reverse proxy yang diarahkan ke `127.0.0.1:<WEB_PORT>` (bukan port API); web memproksikan `/api/v1/*` ke `api`, jadi browser memakai origin yang sama. Port web dan API bawaannya hanya terbuka di `127.0.0.1`; untuk membuka port web di jaringan tanpa proxy, isi `WEB_BIND=0.0.0.0` bersama `WEB_ADDRESS_HEADER=` (lihat [docker-compose.md §6](./docker-compose.md#6-pasang-https-di-depan-edutren)). Reverse proxy/TLS tidak termasuk bundel; pasang Caddy/Nginx di depannya (lihat konfigurasi Caddy di §1.5).
 
-**Celah yang diketahui (F6.02, belum dikerjakan):**
-- Image API belum memuat biner sidecar `module-host`, jadi modul tidak dapat dipisah ke proses atau server lain lewat jalur Docker.
+**Catatan jalur Docker:**
+- Image API (`infra/Dockerfile.backend`) sudah memuat biner sidecar `edutren-mod-*` dan `edutren-module-unit` di `/opt/edutren/modules/`, tetapi pemisahan modul lintas server/container di compose masih mengacu pada F6.02.
 
 ### 1.4 Akses Internal Lewat Tailscale (Tanpa Domain/TLS)
 

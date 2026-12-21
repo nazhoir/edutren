@@ -316,6 +316,36 @@
         ]
       }
     },
+    "/api/v1/academic/periods/{id}": {
+      "patch": {
+        "operationId": "patch_academic_update_period",
+        "summary": "update period",
+        "tags": [
+          "academic"
+        ],
+        "x-edutren-module": "academic",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "academic.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/academic/periods/{id}/activate": {
       "post": {
         "operationId": "post_academic_activate_period",
@@ -938,6 +968,36 @@
         "x-edutren-module": "academic",
         "responses": {
           "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "academic.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/study-groups/{id}/members/{student_id}": {
+      "delete": {
+        "operationId": "delete_academic_leave_group",
+        "summary": "leave group",
+        "tags": [
+          "academic"
+        ],
+        "x-edutren-module": "academic",
+        "responses": {
+          "204": {
             "description": "OK"
           },
           "400": {

@@ -316,6 +316,36 @@
         ]
       }
     },
+    "/api/v1/courses/programs/{id}": {
+      "delete": {
+        "operationId": "delete_courses_delete_program",
+        "summary": "delete program",
+        "tags": [
+          "courses"
+        ],
+        "x-edutren-module": "courses",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "courses.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/courses/assessments": {
       "get": {
         "operationId": "get_courses_portal_assessments",

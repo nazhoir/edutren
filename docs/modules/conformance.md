@@ -1,12 +1,12 @@
 # Konformansi Modul
 
-Dibangkitkan `python tools/analysis/check_module_conformance.py` (T-205). Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.
+Dibangkitkan `python tools/analysis/check_module_conformance.py`. Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.
 
-Ringkasan: **37/37 modul lulus**.
+Ringkasan: **36/36 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [academic](./academic.md) | 46 | 69 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [academic](./academic.md) | 46 | 71 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [appraisals](./appraisals.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [approvals](./approvals.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -16,7 +16,7 @@ Ringkasan: **37/37 modul lulus**.
 | [boarding](./boarding.md) | 14 | 18 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cbt](./cbt.md) | 8 | 18 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [counseling](./counseling.md) | 12 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [courses](./courses.md) | 10 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [courses](./courses.md) | 10 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [elearning](./elearning.md) | 7 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [employees](./employees.md) | 9 | 22 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [evote](./evote.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

@@ -80,7 +80,7 @@ jobs:
         run: python tools/analysis/scope_lint.py
       - name: Personal-data log gate (F1.06)
         run: python tools/analysis/pii_log_lint.py
-      - name: Language gate: English routes, paths, and error codes (F2.07)
+      - name: "Language gate: English routes, paths, and error codes (F2.07)"
         run: python tools/analysis/lang_gate.py
       - name: Plan consistency
         run: python tools/analysis/check_plan.py

@@ -330,6 +330,10 @@ if [ -z "$version" ]; then
     fi
 fi
 
+# The version names a folder under the releases directory that is deleted and
+# recreated, so it may not hold a path separator or start with a dot.
+[[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "versi tidak sah: $version"
+
 if [ "$assume_yes" -eq 0 ] && [ -t 0 ]; then
     read -r -p "Pasang Edutren $version di server ini? [y/N] " answer
     case "$answer" in y | Y | ya | Ya) ;; *) echo "Dibatalkan."; exit 1 ;; esac

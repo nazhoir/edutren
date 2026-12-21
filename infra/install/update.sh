@@ -189,6 +189,9 @@ if [ -z "$version" ]; then
     fi
 fi
 echo "Versi terpasang: $current"
+# The version names a folder under the releases directory that is deleted and
+# recreated, so it may not hold a path separator or start with a dot.
+[[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "versi tidak sah: $version"
 echo "Versi tujuan   : $version"
 [ "$check_only" -eq 1 ] && exit 0
 

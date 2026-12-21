@@ -224,6 +224,35 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "core_backup_configs",
+        &[
+            "cron",
+            "datasets",
+            "enabled",
+            "last_error",
+            "last_status",
+            "locked_until",
+            "retention_count",
+            "timezone",
+        ],
+    ),
+    (
+        "core_backups",
+        &[
+            "datasets",
+            "delivery_mode",
+            "error",
+            "file_name",
+            "local_path",
+            "remote_backup_id",
+            "remote_bucket_name",
+            "row_count",
+            "sha256",
+            "size_bytes",
+            "trigger_kind",
+        ],
+    ),
+    (
         "core_context_memberships",
         &[
             "ends_on",

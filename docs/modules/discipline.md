@@ -18,7 +18,7 @@
 | Prasyarat | `students`; disarankan bersama `counseling` |
 | Status implementasi | Backend, rujukan ke BK, portal, dan UI web generik tersedia. |
 
-Sejak versi 2 modul ini **berdiri sendiri** untuk semua jenis lembaga (sekolah, pesantren, perguruan tinggi), bukan lagi facet Kesiswaan. Migrasi `20261210000115_discipline_module.sql` memindahkan tabel `saf_discipline_points` dan `saf_warning_letters` dari `m_student_affairs` ke `m_discipline` tanpa mengubah data, menyalin catatan pelanggaran pesantren (`m_boarding.pst_violations`) ke `saf_discipline_points` lalu menghapus tabel lama, dan mengaktifkan modul ini di ruang kerja yang memakai Kesiswaan atau Pesantren. Data tetap per lembaga (`scope_type`, `scope_id`); yayasan tidak membaca catatan lembaga.
+Sejak versi 2 modul ini **berdiri sendiri** untuk semua jenis lembaga (sekolah, pesantren, perguruan tinggi), bukan lagi facet Kesiswaan. Migrasi `20261210000115_discipline_module.sql` memindahkan tabel `saf_discipline_points` dan `saf_warning_letters` dari `m_student_affairs` ke `m_discipline` tanpa mengubah data, menyalin catatan pelanggaran pesantren (`m_boarding.pst_violations`) ke `saf_discipline_points` lalu menghapus tabel lama, dan memasang modul ini di ruang kerja yang memasang Kesiswaan atau Pesantren (aktif bila modul asalnya aktif, terpasang nonaktif bila modul asalnya sedang dinonaktifkan). Data tetap per lembaga (`scope_type`, `scope_id`); yayasan tidak membaca catatan lembaga.
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -107,7 +107,7 @@ Izin yang dipakai: `AcademicRead`, `AcademicWrite`. Semua data dibatasi cakupan 
 
 Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis.
 
-**Hubungan dengan BK (`counseling`).** Kedua modul terpisah dan bisa diaktifkan sendiri-sendiri. `POST /discipline/points/{id}/refer` menandai `referred_at`, menaikkan status ke `PROCESSED`, dan mengantrekan event `discipline.point.referred.v1` (skema `crates/modules/mod-discipline/contracts/discipline-referral.v1.schema.json`) di `core_integration_outbox` dengan target `counseling`. Worker gateway meneruskannya ke `mod_counseling::apply_discipline_referral`, yang membuat sesi BK bersumber `DISCIPLINE_ALERT` dengan `source_ref` = id catatan; event yang terkirim ulang tidak membuat sesi ganda. Tidak ada query lintas skema. BK membaca poin satu siswa dengan `GET /discipline/points?student_id=`.
+**Hubungan dengan BK (`counseling`).** Kedua modul terpisah dan bisa diaktifkan sendiri-sendiri. `POST /discipline/points/{id}/refer` menandai `referred_at`, menaikkan status ke `PROCESSED`, dan mengantrekan event `discipline.point.referred.v1` (skema `crates/modules/mod-discipline/contracts/discipline-referral.v1.schema.json`) di `core_integration_outbox` dengan target `counseling`. Worker gateway meneruskannya ke `mod_counseling::apply_discipline_referral`, yang membuat sesi BK bersumber `DISCIPLINE_ALERT` dengan `source_ref` = id catatan; event yang terkirim ulang tidak membuat sesi ganda. Bila BK dinonaktifkan sebelum event diproses, worker mengembalikan `BK_MODULE_DISABLED` sehingga outbox mencoba ulang lalu menyimpannya sebagai dead-letter, bukan menandainya selesai tanpa sesi. Tidak ada query lintas skema. BK membaca poin satu siswa dengan `GET /discipline/points?student_id=`.
 
 ## 14. Gap dan Prioritas
 

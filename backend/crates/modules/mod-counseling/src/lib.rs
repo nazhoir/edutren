@@ -429,8 +429,10 @@ async fn audit_case_read(
 /// Konsumen event `discipline.point.referred.v1` (dirutekan worker outbox gateway).
 ///
 /// Membuat satu sesi BK bersumber `DISCIPLINE_ALERT` untuk siswa yang dirujuk.
-/// Bila BK tidak aktif di lembaga itu, event dilewati. Event yang terkirim ulang
-/// tidak membuat sesi ganda karena indeks unik `source_ref`.
+/// Bila BK dinonaktifkan setelah rujukan diantrekan, event dikembalikan sebagai
+/// galat agar outbox mencoba ulang (lalu dead-letter, tetap tersimpan), bukan
+/// ditandai selesai tanpa sesi. Event yang terkirim ulang tidak membuat sesi
+/// ganda karena indeks unik `source_ref`.
 pub async fn apply_discipline_referral(
     state: &AppState,
     auth: &AuthContext,
@@ -442,7 +444,11 @@ pub async fn apply_discipline_referral(
         .is_enabled(scope_type, scope_id, edutren_shared::ModuleCode::Counseling)
         .await?
     {
-        return Ok(false);
+        return Err(AppError::conflict(
+            "BK_MODULE_DISABLED",
+            None,
+            "Modul BK tidak aktif; rujukan menunggu BK diaktifkan kembali.",
+        ));
     }
     let mut notes = format!(
         "Rujukan Poin Pelanggaran: {} ({} poin, {}).",

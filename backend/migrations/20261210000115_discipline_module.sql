@@ -11,8 +11,9 @@
 --    waktu dibuat tetap), lalu tabel lamanya dihapus supaya pelanggaran tidak lagi
 --    tercatat di dua tempat. Penyalinan dan penghapusan ada dalam satu migrasi
 --    (satu transaksi): bila satu baris gagal disalin, tidak ada yang dihapus.
--- 4. Ruang kerja yang memakai Kesiswaan atau Pesantren mendapat modul ini aktif,
---    supaya tidak ada yang kehilangan akses ke catatannya.
+-- 4. Ruang kerja yang memasang Kesiswaan atau Pesantren mendapat modul ini
+--    (aktif bila modul asalnya aktif), supaya tidak ada yang kehilangan akses ke
+--    catatannya.
 -- 5. Kolom `referred_at` mencatat kapan poin dirujuk ke BK. BK menerima rujukan
 --    lewat outbox, bukan lewat query lintas skema (lihat migrasi 000116).
 --
@@ -53,17 +54,28 @@ SELECT v.id, v.scope_type, v.scope_id, v.student_id, v.person_id, v.points,
        v.category, v.description, v.occurred_on, v.sanction, v.status, v.created_at
 FROM m_boarding.pst_violations v;
 
--- Modul aktif di ruang kerja yang memakai Kesiswaan atau Pesantren.
+-- Modul terpasang di setiap ruang kerja yang memasang Kesiswaan atau Pesantren,
+-- termasuk yang sedang dinonaktifkan (datanya tetap ada, K-67): aktif bila salah
+-- satu modul asal aktif, selain itu terpasang nonaktif agar admin cukup
+-- mengaktifkannya. Ruang kerja yang modul asalnya sudah dibersihkan dilewati.
 INSERT INTO core_workspace_modules
     (id, scope_type, scope_id, module_code, is_enabled,
      installed_by_user_id, installed_version, state)
 SELECT DISTINCT ON (host.scope_type, host.scope_id)
-       gen_random_uuid(), host.scope_type, host.scope_id, 'discipline', TRUE,
-       host.installed_by_user_id, host.installed_version, 'ACTIVE'
+       gen_random_uuid(), host.scope_type, host.scope_id, 'discipline', host.is_enabled,
+       host.installed_by_user_id, host.installed_version,
+       CASE WHEN host.is_enabled THEN 'ACTIVE' ELSE 'INACTIVE' END
 FROM core_workspace_modules host
-WHERE host.module_code IN ('student_affairs', 'boarding') AND host.is_enabled = TRUE
+WHERE host.module_code IN ('student_affairs', 'boarding') AND host.state <> 'PURGED'
+ORDER BY host.scope_type, host.scope_id, host.is_enabled DESC
 ON CONFLICT (scope_type, scope_id, module_code)
-DO UPDATE SET is_enabled = TRUE, state = 'ACTIVE', updated_at = NOW();
+DO UPDATE SET
+    is_enabled = core_workspace_modules.is_enabled OR EXCLUDED.is_enabled,
+    state = CASE
+        WHEN core_workspace_modules.is_enabled OR EXCLUDED.is_enabled THEN 'ACTIVE'
+        ELSE core_workspace_modules.state
+    END,
+    updated_at = NOW();
 
 DROP TABLE m_boarding.pst_violations;
 

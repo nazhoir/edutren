@@ -262,4 +262,29 @@ async fn poin_dirujuk_ke_bk_sekali_dan_menjadi_satu_sesi() {
     assert_eq!(sessions[0].0, "DISCIPLINE_ALERT");
     assert_eq!(sessions[0].1, Some(created.id));
     assert!(sessions[0].2.as_deref().unwrap_or("").contains("Terlambat"));
+
+    // BK dinonaktifkan setelah rujukan diantrekan: worker menolak agar outbox
+    // mencoba ulang, bukan menandai event selesai tanpa sesi.
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "UPDATE core_workspace_modules SET is_enabled = FALSE
+             WHERE scope_id = $1 AND module_code = 'counseling'",
+        )
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .expect("nonaktifkan BK");
+    })
+    .await;
+    let state = fresh_state(&pool);
+    let pending = tenant::scope(
+        t,
+        mod_counseling::apply_discipline_referral(&state, &worker, &referral),
+    )
+    .await;
+    assert!(
+        err_text(&pending).contains("BK_MODULE_DISABLED"),
+        "{}",
+        err_text(&pending)
+    );
 }

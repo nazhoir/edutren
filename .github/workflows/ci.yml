@@ -28,7 +28,7 @@ jobs:
       analysis: ${{ steps.targets.outputs.analysis }}
       supply_chain: ${{ steps.targets.outputs.supply_chain }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Compute changed files
@@ -55,7 +55,7 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v3
@@ -69,7 +69,7 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.supply_chain == 'true' || startsWith(github.ref, 'refs/tags/v')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: backend/Cargo.toml
@@ -89,7 +89,7 @@ jobs:
     needs: [detect-changes, supply-chain]
     if: always() && (needs.detect-changes.outputs.full == 'true' || startsWith(github.ref, 'refs/tags/v')) && (needs.supply-chain.result == 'success' || needs.supply-chain.result == 'skipped')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
@@ -99,7 +99,7 @@ jobs:
           syft-version: v1.58.0
       - name: Generate SBOM
         run: tools/release/sbom.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: sbom-cyclonedx
           path: dist/sbom/*.cdx.json
@@ -110,8 +110,8 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.analysis == 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install validator dependency
@@ -150,7 +150,7 @@ jobs:
         run: |
           python tools/modules/edutren_pack.py self-test
           python tools/modules/gen_module_migration.py --self-test
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Module specifications (docs/modules)
@@ -196,7 +196,7 @@ jobs:
       FMT_PKGS: ${{ needs.detect-changes.outputs.fmt_packages }}
       MIGRATIONS_CHANGED: ${{ needs.detect-changes.outputs.migrations_changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -240,11 +240,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: detect-changes
     if: needs.detect-changes.outputs.frontend == 'true'
+    env:
+      NODE_OPTIONS: --trace-deprecation
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5

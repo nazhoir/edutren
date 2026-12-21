@@ -166,7 +166,7 @@ docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
 
 Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 
-Buka `http://<host>:<WEB_PORT>` (bukan port API); web memproksikan `/api/v1/*` ke `api`, jadi browser memakai origin yang sama. Reverse proxy/TLS tidak termasuk bundel; pasang Caddy/Nginx di depannya (lihat konfigurasi Caddy di §1.5).
+Buka Edutren lewat reverse proxy yang diarahkan ke `127.0.0.1:<WEB_PORT>` (bukan port API); web memproksikan `/api/v1/*` ke `api`, jadi browser memakai origin yang sama. Port web dan API bawaannya hanya terbuka di `127.0.0.1`; untuk membuka port web di jaringan tanpa proxy, isi `WEB_BIND=0.0.0.0` bersama `WEB_ADDRESS_HEADER=` (lihat [docker-compose.md §6](./docker-compose.md#6-pasang-https-di-depan-edutren)). Reverse proxy/TLS tidak termasuk bundel; pasang Caddy/Nginx di depannya (lihat konfigurasi Caddy di §1.5).
 
 **Celah yang diketahui (F6.02, belum dikerjakan):**
 - Image API belum memuat biner sidecar `module-host`, jadi modul tidak dapat dipisah ke proses atau server lain lewat jalur Docker.

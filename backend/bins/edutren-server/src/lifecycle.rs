@@ -42,6 +42,34 @@ pub fn swap_binaries(active: &std::path::Path, prev: &std::path::Path) -> std::i
     std::fs::rename(&tmp, prev)
 }
 
+/// Request body limit of the web unit: private file uploads are up to 5 MB (about 7 MB as
+/// JSON), while adapter-node accepts 512 KB by default.
+#[cfg(any(unix, test))]
+pub const WEB_BODY_SIZE_LIMIT_LINE: &str = "Environment=BODY_SIZE_LIMIT=8M";
+
+/// Adds settings that newer installers write to an existing `edutren-web.service`, so an
+/// upgraded install behaves like a fresh one. Returns `None` when nothing is missing.
+#[cfg(any(unix, test))]
+pub fn upgrade_web_unit(unit: &str) -> Option<String> {
+    if unit.lines().any(|line| {
+        line.trim_start()
+            .starts_with("Environment=BODY_SIZE_LIMIT=")
+    }) {
+        return None;
+    }
+    let mut out = String::with_capacity(unit.len() + WEB_BODY_SIZE_LIMIT_LINE.len() + 1);
+    let mut inserted = false;
+    for line in unit.split_inclusive('\n') {
+        if !inserted && line.trim_start().starts_with("ExecStart=") {
+            out.push_str(WEB_BODY_SIZE_LIMIT_LINE);
+            out.push('\n');
+            inserted = true;
+        }
+        out.push_str(line);
+    }
+    inserted.then_some(out)
+}
+
 #[cfg(any(unix, test))]
 fn sibling(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -123,6 +151,7 @@ mod unix {
         }
         replace_binary(&exe, target)?;
         println!("Biner baru terpasang di {BIN_PATH}.");
+        update_web_unit()?;
         restart_stack()?;
 
         if let Err(err) = wait_healthy() {
@@ -195,6 +224,19 @@ mod unix {
         println!(
             "Basis data PostgreSQL tidak dihapus. Bila perlu dihapus, lakukan setelah cadangan:\n  sudo -u postgres dropdb edutren"
         );
+        Ok(())
+    }
+
+    /// Brings an existing `edutren-web.service` up to the current installer's settings.
+    fn update_web_unit() -> anyhow::Result<()> {
+        let path = Path::new("/etc/systemd/system/edutren-web.service");
+        let Ok(unit) = fs::read_to_string(path) else {
+            return Ok(());
+        };
+        if let Some(updated) = super::upgrade_web_unit(&unit) {
+            fs::write(path, updated)?;
+            println!("Unit edutren-web diperbarui: batas ukuran unggahan 8 MB.");
+        }
         Ok(())
     }
 
@@ -285,7 +327,7 @@ mod unix {
 
 #[cfg(test)]
 mod tests {
-    use super::{replace_binary, swap_binaries};
+    use super::{WEB_BODY_SIZE_LIMIT_LINE, replace_binary, swap_binaries, upgrade_web_unit};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
@@ -349,5 +391,32 @@ mod tests {
             "biner aktif dipulihkan"
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    const OLD_WEB_UNIT: &str =
+        "[Service]\nEnvironment=XFF_DEPTH=1\nExecStart=/usr/bin/node build\nRestart=on-failure\n";
+
+    #[test]
+    fn upgrade_web_unit_adds_the_body_limit_before_exec_start() {
+        let updated = upgrade_web_unit(OLD_WEB_UNIT).expect("an old unit needs an update");
+        assert_eq!(
+            updated,
+            format!(
+                "[Service]\nEnvironment=XFF_DEPTH=1\n{WEB_BODY_SIZE_LIMIT_LINE}\nExecStart=/usr/bin/node build\nRestart=on-failure\n"
+            )
+        );
+    }
+
+    #[test]
+    fn upgrade_web_unit_keeps_an_existing_body_limit() {
+        let unit = "[Service]\nEnvironment=BODY_SIZE_LIMIT=20M\nExecStart=/usr/bin/node build\n";
+        assert!(upgrade_web_unit(unit).is_none());
+        let fresh = upgrade_web_unit(OLD_WEB_UNIT).unwrap();
+        assert!(upgrade_web_unit(&fresh).is_none());
+    }
+
+    #[test]
+    fn upgrade_web_unit_leaves_a_unit_without_exec_start() {
+        assert!(upgrade_web_unit("[Service]\nEnvironment=PORT=3000\n").is_none());
     }
 }

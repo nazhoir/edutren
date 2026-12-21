@@ -142,6 +142,7 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
 | `WEB_PORT` | `3000` | Port web di host. |
+| `WEB_BIND` | `127.0.0.1` | Antarmuka tempat port web dibuka. Bawaannya hanya loopback, untuk reverse proxy di host yang sama. Lihat §6 sebelum mengisi `0.0.0.0`. |
 | `APP_PORT` | `8080` | Port API di host. |
 | `API_BIND` | `127.0.0.1` | Antarmuka tempat port API dibuka. Peramban tidak perlu port ini; isi `0.0.0.0` hanya bila API memang perlu dijangkau dari jaringan. |
 | `POSTGRES_PORT` | `5432` | Port database di host, hanya di `127.0.0.1`. |
@@ -150,6 +151,10 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 | `EDUTREN_IMAGE_REGISTRY` | `ghcr.io/nazhoir` | Ganti bila memakai mirror image sendiri. |
 | `EDUTREN_INSTALLATION_ID` | dibuat otomatis | ID instalasi untuk lisensi. |
 | `EDUTREN_LICENSE_VERIFY_URL` | kosong | URL cek status lisensi harian. |
+| `EDUTREN_SUBNET` | `172.30.57.0/24` | Jaringan internal compose. Ganti bersama `EDUTREN_WEB_IP` bila rentang ini sudah dipakai di host. |
+| `EDUTREN_WEB_IP` | `172.30.57.10` | Alamat tetap layanan `web`. API hanya mempercayai `X-Forwarded-For` dari alamat ini. |
+| `WEB_ADDRESS_HEADER` | `x-forwarded-for` | Header tempat `web` membaca IP pengguna dari reverse proxy. Kosongkan (`WEB_ADDRESS_HEADER=`) bila pengguna bisa menjangkau port web tanpa melewati proxy, agar mereka tidak bisa memalsukan IP. |
+| `WEB_BODY_SIZE_LIMIT` | `8M` | Batas ukuran permintaan ke `web`. Unggahan berkas privat maksimal 5 MB. |
 
 Periksa bahwa `.env` lengkap sebelum menjalankan. Perintah ini berhenti dan menyebut nama variabel yang masih kosong:
 
@@ -208,7 +213,15 @@ erp.sekolah.sch.id {
 }
 ```
 
-Lalu `sudo systemctl reload caddy`. Caddy meneruskan `X-Forwarded-Proto` dan `X-Forwarded-Host`, yang dibaca layanan `web`.
+Lalu `sudo systemctl reload caddy`. Caddy meneruskan `X-Forwarded-Proto`, `X-Forwarded-Host`, dan `X-Forwarded-For`, yang dibaca layanan `web`.
+
+**IP pengguna.** Layanan `web` mengambil IP pengguna dari entri terakhir `X-Forwarded-For`, yaitu entri yang ditambahkan reverse proxy tepat di depannya, lalu meneruskannya ke API. API hanya mempercayai header itu dari alamat tetap `web` (`EDUTREN_WEB_IP`). IP ini dipakai di log audit dan kunci login per IP. Header itu bisa dipalsukan oleh siapa pun yang menjangkau port web secara langsung, jadi port web bawaannya hanya terbuka di `127.0.0.1`.
+
+| Cara akses | Isi `.env` |
+|---|---|
+| Reverse proxy atau Cloudflare Tunnel di host yang sama (disarankan) | biarkan bawaan |
+| Reverse proxy di mesin lain | `WEB_BIND=0.0.0.0`, dan pastikan hanya mesin proxy yang bisa menjangkau port web (misalnya lewat jaringan privat). Bila tidak bisa dipastikan, isi juga `WEB_ADDRESS_HEADER=`. |
+| Tanpa reverse proxy, langsung lewat IP server | `WEB_BIND=0.0.0.0` dan `WEB_ADDRESS_HEADER=`. API lalu mencatat alamat gateway jaringan Docker untuk semua pengguna. |
 
 **Nginx di host.** Pastikan header berikut diteruskan:
 
@@ -227,7 +240,7 @@ location / {
 
 Domain kustom per modul dan on-demand TLS dijelaskan di [deployment-guide.md §1.5 langkah 7](./deployment-guide.md#15-akun-pertama-undangan-dan-aktivasi).
 
-**Firewall.** Docker membuka port yang dipublikasikan langsung lewat iptables, sehingga aturan `ufw` biasa tidak berlaku untuk port itu. Bila reverse proxy berjalan di host yang sama, isi `WEB_PORT=127.0.0.1:3000` di `.env` agar port web hanya terbuka di loopback.
+**Firewall.** Docker membuka port yang dipublikasikan langsung lewat iptables, sehingga aturan `ufw` biasa tidak berlaku untuk port itu. Karena itu port web dan API bawaannya hanya terbuka di `127.0.0.1`.
 
 ## 7. Penyiapan pertama di peramban
 
@@ -256,17 +269,25 @@ Migrasi hanya menambah perubahan dan dijalankan oleh peran `edutren_migrator`. B
 
 Bandingkan juga `.env` dengan `.env.selfhosted.example` setelah `git pull`; versi baru bisa menambah variabel wajib.
 
-### Pembaruan dari compose sebelum volume `private_files`
+### Pembaruan pertama dari berkas compose lama
 
-Berkas compose versi lama belum menyimpan berkas privat di volume. Bila instalasi lama pernah menyimpan unggahan, berkas itu ada di dalam container `api` lama dan hilang saat container dibuat ulang. Salin dulu sebelum menjalankan `edc up -d` dengan berkas compose baru:
+Berkas compose versi sekarang menambah empat hal yang perlu langkah sekali jalan saat memperbarui dari berkas compose lama:
+
+- variabel wajib `EDUTREN_MODULE_DB_SECRET` (§4.2);
+- volume `private_files` untuk berkas privat yang diunggah;
+- jaringan internal dengan rentang tetap (`EDUTREN_SUBNET`), agar API bisa mengenali layanan `web`.
+- port web hanya terbuka di `127.0.0.1` (`WEB_BIND`).
+
+Tambahkan `EDUTREN_MODULE_DB_SECRET` ke `.env`. Bila `.env` berisi `WEB_PORT=127.0.0.1:3000`, ganti menjadi `WEB_PORT=3000`; port web kini bawaannya hanya terbuka di `127.0.0.1` (§6). Lalu jalankan:
 
 ```bash
 edc cp -a api:/var/lib/edutren/private ./private-lama   # gagal "no such file" berarti tidak ada berkas
-edc up -d                                               # container api baru dengan volume private_files
-edc cp -a ./private-lama/. api:/var/lib/edutren/private/
+edc down                                                # jaringan lama dihapus; volume data tetap
+edc up -d
+edc cp -a ./private-lama/. api:/var/lib/edutren/private/   # lewati bila langkah pertama gagal
 ```
 
-Tambahkan juga `EDUTREN_MODULE_DB_SECRET` ke `.env` (§4.2); berkas compose baru mewajibkannya.
+Berkas privat yang pernah diunggah ada di dalam container `api` lama dan hilang saat container itu dihapus, jadi salin sebelum `down`. Tanpa `down`, container `api` bisa gagal menemukan `db` dan terus restart. Langkah `down` lalu `up -d` yang sama diperlukan setiap kali mengubah `EDUTREN_SUBNET` atau `EDUTREN_WEB_IP`.
 
 ## 9. Cadangan dan pemulihan
 
@@ -334,7 +355,9 @@ Daftar lengkap variabel: [deployment-guide.md §6](./deployment-guide.md#6-refer
 | `pull` gagal `denied` atau `unauthorized` | Paket ghcr masih privat; jalankan `docker login ghcr.io` (§5). |
 | `pull` gagal `manifest unknown` | Tag di `EDUTREN_VERSION` belum ada, misalnya `latest` sebelum rilis bertag pertama. Pakai `main`. |
 | Membuat Yayasan/Lembaga ditolak karena lisensi | Periksa token di dashboard Edutren, `EDUTREN_LICENSE_PUBLIC_KEY`, dan bahwa server bisa menjangkau `api.edutren.com`. Token yang sudah aktif di server lain ditolak. |
-| Login ditolak `LOGIN_LOCKED` untuk banyak pengguna sekaligus | Di jalur Docker, API melihat semua permintaan datang dari IP container `web` (lihat §12), sehingga percobaan login gagal dari siapa pun dihitung ke satu IP. Tunggu masa kunci berakhir (bawaan 15 menit) dan lihat §12. |
+| Login ditolak `LOGIN_LOCKED` untuk banyak pengguna sekaligus | API tidak menerima IP asli pengguna, jadi semua percobaan login gagal dihitung ke satu IP. Pastikan reverse proxy meneruskan `X-Forwarded-For`, `WEB_ADDRESS_HEADER` tidak dikosongkan saat memakai proxy, dan `EDUTREN_WEB_IP` sama dengan alamat container `web` (`docker inspect`). Tunggu masa kunci berakhir (bawaan 15 menit). |
+| API terus restart dengan `failed to lookup address information` setelah pembaruan | Jaringan compose berubah. Jalankan `edc down` lalu `edc up -d` (§8). |
+| Unggah berkas gagal dengan galat server | Permintaan melewati `WEB_BODY_SIZE_LIMIT` atau batas reverse proxy (`client_max_body_size` di Nginx). Berkas privat maksimal 5 MB. |
 | Halaman web memuat tetapi data tidak muncul | Lihat `edc logs web` dan `edc logs api`. Layanan `web` menjangkau API lewat `http://api:8080`, jadi kedua layanan harus berada di jaringan compose yang sama. |
 
 ## 12. Batasan jalur Docker
@@ -342,4 +365,4 @@ Daftar lengkap variabel: [deployment-guide.md §6](./deployment-guide.md#6-refer
 - Semua modul berjalan di dalam proses API (`embedded`). Memisahkan modul ke proses atau server lain hanya didukung jalur biner (F6.02).
 - Tombol restart di panel admin hanya bekerja pada pemasangan systemd. Di Docker, jalankan `edc restart api`.
 - Bundel tidak memuat reverse proxy, SMTP, maupun penyimpanan objek; berkas privat disimpan di volume `private_files`.
-- **IP pengguna belum terbaca dengan benar.** API hanya mempercayai `X-Forwarded-For` dari alamat di `TRUSTED_PROXIES`, dan alamat container `web` berubah-ubah, jadi API mencatat IP container `web` untuk semua pengguna. Akibatnya log audit tidak menunjukkan IP asli, dan kunci login per IP berlaku untuk semua pengguna sekaligus (kunci per akun tetap berjalan normal). Perbaikannya butuh perubahan kode dan masuk daftar pekerjaan berikutnya.
+- IP pengguna hanya terbaca benar di belakang reverse proxy yang meneruskan `X-Forwarded-For` (§6). Tanpa reverse proxy (`WEB_ADDRESS_HEADER=`), API mencatat alamat gateway jaringan Docker untuk semua pengguna.

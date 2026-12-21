@@ -649,7 +649,7 @@ install_args=(install)
 [ "$repair" -eq 1 ] && install_args+=(--repair)
 [ "$reset_db" -eq 1 ] && install_args+=(--reset-db)
 [ -n "$domain" ] && install_args+=(--domain "$domain")
-local need_module_key=0
+need_module_key=0
 if [ ! -f "$ENV_FILE" ] || [ "$repair" -eq 1 ]; then
     need_module_key=1
 elif ! grep -qE '^EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=.+$' "$ENV_FILE" 2>/dev/null; then

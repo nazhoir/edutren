@@ -191,10 +191,11 @@ pub async fn create_transport_passenger(
     )?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let mut tx = common::tenant_tx(&state, &auth).await?;
-    let seats: Option<(Option<i32>, i64)> = sqlx::query_as(
+    // Lock the route first, then count in a separate statement: a request that waited for
+    // the lock must see passengers committed by the request that held it.
+    let capacity: Option<Option<i32>> = sqlx::query_scalar(
         r#"
-        SELECT v.capacity,
-               (SELECT COUNT(*) FROM m_transport.trn_passengers p WHERE p.route_id = r.id)
+        SELECT v.capacity
         FROM m_transport.trn_routes r
         LEFT JOIN m_transport.trn_vehicles v ON v.id = r.vehicle_id
         WHERE r.id = $1 AND r.scope_type = $2 AND r.scope_id = $3
@@ -206,8 +207,17 @@ pub async fn create_transport_passenger(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (capacity, taken) =
-        seats.ok_or_else(|| AppError::not_found("ROUTE_NOT_FOUND", "Rute tidak ditemukan."))?;
+    let capacity =
+        capacity.ok_or_else(|| AppError::not_found("ROUTE_NOT_FOUND", "Rute tidak ditemukan."))?;
+    let taken: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM m_transport.trn_passengers
+         WHERE route_id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.route_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
     if let Some(capacity) = capacity
         && taken >= i64::from(capacity)
     {

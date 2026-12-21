@@ -180,7 +180,7 @@ pub async fn pay_installment(
         FROM m_installments.ins_schedules s
         JOIN m_installments.ins_plans p ON p.id = s.plan_id
         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
-        FOR UPDATE OF s
+        FOR UPDATE OF s, p
         "#,
     )
     .bind(id)
@@ -189,6 +189,8 @@ pub async fn pay_installment(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("SCHEDULE_NOT_FOUND", "Angsuran tidak ditemukan."))?;
+    // The plan row is locked too: payments on one plan run one after another, so the
+    // completion check below always sees the other schedules' committed payments.
     let plan_id: Uuid = row.get("plan_id");
     let due: i64 = row.get("amount_minor");
     let paid: i64 = row.get("paid_minor");

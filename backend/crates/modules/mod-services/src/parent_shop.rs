@@ -322,8 +322,14 @@ pub async fn set_shop_order_status(
             r#"
             UPDATE m_parent_shop.shp_products p
             SET stock = p.stock + i.qty, updated_at = NOW()
-            FROM m_parent_shop.shp_order_items i
-            WHERE i.order_id = $1 AND i.product_id = p.id
+            FROM (
+                -- One row per product: an order may list the same product on several lines.
+                SELECT product_id, SUM(qty) AS qty
+                FROM m_parent_shop.shp_order_items
+                WHERE order_id = $1
+                GROUP BY product_id
+            ) i
+            WHERE i.product_id = p.id
               AND p.scope_type = $2 AND p.scope_id = $3
             "#,
         )

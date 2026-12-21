@@ -31,6 +31,7 @@ Pembanding: repo `tanisya-labs/edutren-website` (main `a48cd32`): `docs/LICENSE-
 ## Progress
 ### Sudah Dikerjakan
 - Semua target bertanda [x].
+- Susulan (PR terpisah, karena #16 di-merge sebelum perbaikan ini sampai): `verify_url` di berkas konfigurasi dari #15 tetap dibaca lalu diabaikan agar server yang dipasang dari `main` tetap bisa start; label dan nama manifest modul kartu identitas memakai "Kartu Identitas" (aturan UI berbahasa Indonesia mengalahkan nama "ID Card Studio" di situs). Keduanya temuan review Codex.
 ### Belum Dikerjakan (dipertahankan karena belum pasti tidak sesuai)
 - Situs mencantumkan modul "Federasi"; aplikasi utama menghapus modul `federation` lewat K-67.
 - Situs punya satu modul "Blog/Situs"; aplikasi utama memisahkan `website` dan `blog`.

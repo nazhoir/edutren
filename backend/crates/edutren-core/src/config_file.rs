@@ -111,6 +111,9 @@ pub fn parse(content: &str) -> Result<FileConfig, String> {
             "activate_url" => config.license_activate_url = value,
             "dashboard_url" => config.license_dashboard_url = value,
             "installation_id" => config.installation_id = value,
+            // Written by earlier releases for the old token format; still read so an
+            // existing file keeps working, but the value is no longer used.
+            "verify_url" => {}
             other => {
                 return Err(format!(
                     "baris {line_no}: kunci `{other}` tidak dikenal di bagian `[license]`"
@@ -243,9 +246,15 @@ mod tests {
         assert!(parse("[license]\nactivate_url = \"ftp://x\"\n").is_err());
         assert!(parse("[license]\nactivate_url = \"https://x\" extra\n").is_err());
         assert!(parse("[license\n").is_err());
-        // `verify_url` belonged to the old token format; the server stops instead of
-        // ignoring it.
-        assert!(parse("[license]\nverify_url = \"https://x\"\n").is_err());
+        // `verify_url` belonged to the old token format: files from earlier releases
+        // still parse, and the value is ignored.
+        assert_eq!(
+            parse("[license]\nverify_url = \"\"\nactivate_url = \"https://a.example\"\n")
+                .unwrap()
+                .license_activate_url
+                .as_deref(),
+            Some("https://a.example")
+        );
     }
 
     #[test]

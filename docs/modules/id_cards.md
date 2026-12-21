@@ -148,7 +148,7 @@ dicabut/diterbitkan ulang.
 | Atribut | Nilai |
 |---|---|
 | Kode | `id_cards` |
-| Nama manifest | ID Card Studio |
+| Nama manifest | Kartu Identitas |
 | Tier | Plugin |
 | Kategori | Tata Kelola (`Governance`) |
 | Crate | `mod-id-cards` |
@@ -280,7 +280,7 @@ Unik: `UNIQUE (scope_id, card_uid)`
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **ID Card Studio** — layar `/id_cards/<key>` dirender `DynamicModuleView`.
+Judul: **Kartu Identitas** — layar `/id_cards/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|

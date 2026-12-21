@@ -359,7 +359,7 @@ impl ModuleCode {
                 ModuleCategory::Governance,
             ),
             Self::IdCards => (
-                "ID Card Studio",
+                "Kartu Identitas",
                 "Editor visual kartu 2 sisi CR80/kustom, cetak massal, E-Card, & RFID",
                 ModuleCategory::Governance,
             ),

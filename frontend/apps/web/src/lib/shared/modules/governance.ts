@@ -121,7 +121,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 	},
 	{
 		code: "id_cards",
-		label: "ID Card Studio",
+		label: "Kartu Identitas",
 		icon: "id-card",
 		description:
 			"Desain kartu dua sisi, cetak massal, kartu digital, versi kartu, dan pencabutan.",

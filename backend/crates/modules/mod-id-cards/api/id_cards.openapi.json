@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ID Card Studio API",
+    "title": "Kartu Identitas API",
     "version": "0.1.0",
     "description": "Editor visual kartu 2 sisi CR80/kustom, cetak massal, E-Card, & RFID"
   },

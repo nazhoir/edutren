@@ -1,7 +1,11 @@
 name: edutren-selfhosted
 
-# Bundel self-hosted satu node (profil lite). Jalankan:
+# Bundel self-hosted satu node (profil lite). Jalankan dengan image rilis dari ghcr.io:
+#   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env pull
+#   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
+# atau bangun image dari kode sumber:
 #   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
+# Versi image dipilih lewat EDUTREN_VERSION (bawaan `latest`, mis. `0.2.0` atau `main`).
 
 services:
   db:
@@ -25,7 +29,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
 
   api:
-    image: edutren-selfhosted-api:latest
+    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-api:${EDUTREN_VERSION:-latest}
     build:
       context: ..
       dockerfile: infra/Dockerfile.backend
@@ -56,7 +60,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: edutren-selfhosted-web:latest
+    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-web:${EDUTREN_VERSION:-latest}
     build:
       context: ..
       dockerfile: infra/Dockerfile.web

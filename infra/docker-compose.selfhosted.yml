@@ -1,102 +1,165 @@
-name: edutren-selfhosted
-
-# Single-node self-hosted bundle (lite profile). Run with the release images from ghcr.io:
-#   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env pull
-#   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
-# or build the images from source:
-#   cd infra && docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
-# The image version is picked through EDUTREN_VERSION (default `latest`, e.g. `0.2.0` or `main`).
+# Self-hosted Docker Compose bundle (Coolify, Dokploy, Portainer, and Docker Compose v2).
+#
+# Ready to paste directly into Coolify/Dokploy (no host bind mounts, no fixed subnet/IPs,
+# no hardcoded host ports, no source build context required).
+#
+#   Coolify / Dokploy:
+#     1. Paste this file (or point to infra/docker-compose.selfhosted.yml).
+#     2. Set the required environment variables (see infra/.env.selfhosted.example).
+#     3. Attach your HTTPS domain to service `web` on container port 3000 (NOT `api`).
+#        `web` proxies `/api/v1/*` to `http://api:8080/api/v1` over the internal network.
+#
+#   Standalone VPS with host reverse proxy (Caddy/Nginx/Cloudflare Tunnel):
+#     cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
+#
+#   Build images from source instead of pulling ghcr.io:
+#     cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml --env-file .env up -d --build
 
 services:
   db:
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-edutren}
+      # Use hex/alphanumeric characters only (e.g. `openssl rand -hex 24`).
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
       POSTGRES_DB: ${POSTGRES_DB:-edutren}
-      EDUTREN_APP_PASSWORD: ${EDUTREN_APP_PASSWORD:?EDUTREN_APP_PASSWORD wajib diisi}
-      EDUTREN_MIGRATOR_PASSWORD: ${EDUTREN_MIGRATOR_PASSWORD:?EDUTREN_MIGRATOR_PASSWORD wajib diisi}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres/init-rls-roles.sh:/docker-entrypoint-initdb.d/10-rls-roles.sh:ro
+    expose:
+      - "5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edutren} -d ${POSTGRES_DB:-edutren}"]
+      # Check TCP 127.0.0.1 so Postgres is not marked healthy during temporary socket-only initdb.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
+      start_period: 15s
       retries: 12
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  # Self-contained role/extension bootstrap (replaces host bind-mount ./postgres/init-rls-roles.sh).
+  # Safe to run on every deploy: creates missing roles/extensions and syncs role passwords from env.
+  db-init:
+    image: pgvector/pgvector:pg17
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-edutren}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      PGDATABASE: ${POSTGRES_DB:-edutren}
+      EDUTREN_APP_PASSWORD: ${EDUTREN_APP_PASSWORD:?EDUTREN_APP_PASSWORD wajib diisi}
+      EDUTREN_MIGRATOR_PASSWORD: ${EDUTREN_MIGRATOR_PASSWORD:?EDUTREN_MIGRATOR_PASSWORD wajib diisi}
+    entrypoint: ["sh", "-eu", "-c"]
+    command:
+      - |
+        i=1
+        while [ "$$i" -le 10 ]; do
+          if psql -v ON_ERROR_STOP=1 \
+            -v app_pw="$$EDUTREN_APP_PASSWORD" \
+            -v mig_pw="$$EDUTREN_MIGRATOR_PASSWORD" \
+            -v target_db="$$PGDATABASE" <<'EOSQL'
+        SELECT format(
+          CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app')
+            THEN 'ALTER ROLE edutren_app WITH LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L'
+            ELSE 'CREATE ROLE edutren_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L'
+          END,
+          :'app_pw'
+        ) \gexec
+
+        SELECT format(
+          CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator')
+            THEN 'ALTER ROLE edutren_migrator WITH LOGIN NOINHERIT PASSWORD %L'
+            ELSE 'CREATE ROLE edutren_migrator LOGIN NOINHERIT PASSWORD %L'
+          END,
+          :'mig_pw'
+        ) \gexec
+
+        SELECT format('ALTER DATABASE %I OWNER TO edutren_migrator', :'target_db') \gexec
+        ALTER SCHEMA public OWNER TO edutren_migrator;
+        GRANT ALL ON SCHEMA public TO edutren_migrator;
+
+        CREATE EXTENSION IF NOT EXISTS pgcrypto;
+        CREATE EXTENSION IF NOT EXISTS citext;
+        CREATE EXTENSION IF NOT EXISTS btree_gist;
+        EOSQL
+          then
+            exit 0
+          fi
+          echo "db-init attempt $$i failed; retrying in 2s..." >&2
+          i=$$((i + 1))
+          sleep 2
+        done
+        exit 1
+    restart: "no"
 
   api:
-    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-api:${EDUTREN_VERSION:-latest}
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile.backend
+    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-api:${EDUTREN_VERSION:-main}
     environment:
       APP_ENV: production
       APP_MODE: all
+      APP_HOST: "0.0.0.0"
       APP_PORT: "8080"
+      # Passwords must be URL-safe (generate with `openssl rand -hex 24`).
       DATABASE_URL: postgres://edutren_app:${EDUTREN_APP_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
       MIGRATION_DATABASE_URL: postgres://edutren_migrator:${EDUTREN_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi}
-      # Production also refuses to start without this secret (>= 32 characters), even with
-      # embedded modules. Module processes derive their per-module DB role passwords from it.
-      EDUTREN_MODULE_DB_SECRET: ${EDUTREN_MODULE_DB_SECRET:?EDUTREN_MODULE_DB_SECRET wajib diisi}
-      # F1.01: APP_ENV=production refuses to start when the variables below are empty,
-      # use localhost, or the JWT secrets are < 32 bytes. See .env.example.
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS wajib diisi (origin publik web, bukan localhost)}
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL wajib diisi (URL publik https)}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi (minimal 32 karakter)}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi (minimal 32 karakter)}
+      EDUTREN_MODULE_DB_SECRET: ${EDUTREN_MODULE_DB_SECRET:?EDUTREN_MODULE_DB_SECRET wajib diisi (minimal 32 karakter)}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL wajib diisi (contoh https://erp.sekolah.sch.id)}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${PUBLIC_APP_URL}}
       EDUTREN_LICENSE_PUBLIC_KEY: ${EDUTREN_LICENSE_PUBLIC_KEY:?EDUTREN_LICENSE_PUBLIC_KEY wajib diisi}
       EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY: ${EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY:?EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY wajib diisi}
-      # Only the web service may pass the browser's IP in X-Forwarded-For; it has a fixed
-      # address on the compose network (see `networks` below).
-      TRUSTED_PROXIES: 127.0.0.1,::1,${EDUTREN_WEB_IP:-172.30.57.10}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
+      # Optional integrations (empty strings are ignored by the server).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-Edutren <no-reply@edutren.local>}
+      EDUTREN_LICENSE_ACTIVATE_URL: ${EDUTREN_LICENSE_ACTIVATE_URL:-}
+      EDUTREN_LICENSE_DASHBOARD_URL: ${EDUTREN_LICENSE_DASHBOARD_URL:-}
+      EDUTREN_INSTALLATION_ID: ${EDUTREN_INSTALLATION_ID:-}
+      EDUTREN_DEMO_SANDBOX_SECRET: ${EDUTREN_DEMO_SANDBOX_SECRET:-}
     volumes:
-      # Uploaded private files (person documents, receipts, etc.) must survive container updates.
       - private_files:/var/lib/edutren/private
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      # The browser reaches the API through the web service (/api/v1), so the API port is only
-      # published on loopback by default. Set API_BIND=0.0.0.0 to expose it on the network.
-      - "${API_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
+      db-init:
+        condition: service_completed_successfully
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
     restart: unless-stopped
 
   web:
-    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-web:${EDUTREN_VERSION:-latest}
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile.web
+    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-web:${EDUTREN_VERSION:-main}
     environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
       PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
-      PUBLIC_API_BASE_URL: http://localhost:${APP_PORT:-8080}/api/v1
-      # The public origin (used by adapter-node for the form action CSRF check).
-      ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN wajib diisi (origin publik web)}
-      # Behind a Cloudflare Tunnel: use the proxy headers, not the internal host.
+      PUBLIC_API_BASE_URL: /api/v1
+      # Must match the exact public browser URL (no trailing slash) to pass CSRF checks.
+      ORIGIN: ${PUBLIC_ORIGIN:-${PUBLIC_APP_URL}}
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
-      # The browser's IP is the last X-Forwarded-For entry added by the reverse proxy in front
-      # of this service. Set WEB_ADDRESS_HEADER to an empty value whenever clients can reach
-      # the web port without going through the proxy, so they cannot choose their own IP.
+      # Leave empty (WEB_ADDRESS_HEADER=) if clients can reach port 3000 without a reverse proxy.
       ADDRESS_HEADER: ${WEB_ADDRESS_HEADER-x-forwarded-for}
-      XFF_DEPTH: "1"
-      # Private file uploads are up to 5 MB (about 7 MB as JSON); the adapter default is 512 KB.
+      XFF_DEPTH: ${WEB_XFF_DEPTH:-1}
       BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-8M}
-    networks:
-      default:
-        ipv4_address: ${EDUTREN_WEB_IP:-172.30.57.10}
     depends_on:
       api:
-        condition: service_started
-    ports:
-      # Published on loopback by default, for a reverse proxy on the same host. Only clients
-      # that cannot reach this port directly may be trusted for X-Forwarded-For. To open it on
-      # the network without a proxy, set WEB_BIND=0.0.0.0 together with WEB_ADDRESS_HEADER=.
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+        condition: service_healthy
+    expose:
+      - "3000"
     healthcheck:
       test:
         [
@@ -107,17 +170,10 @@ services:
         ]
       interval: 10s
       timeout: 5s
+      start_period: 15s
       retries: 12
     restart: unless-stopped
 
 volumes:
   postgres_data:
   private_files:
-
-networks:
-  default:
-    ipam:
-      config:
-        # Fixed so the API can trust the web service's address. Change EDUTREN_SUBNET and
-        # EDUTREN_WEB_IP together if this range is already used on the host.
-        - subnet: ${EDUTREN_SUBNET:-172.30.57.0/24}

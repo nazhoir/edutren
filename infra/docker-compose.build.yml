@@ -1,0 +1,14 @@
+# Optional override to build images from the local repository instead of pulling from ghcr.io.
+#
+#   cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.build.yml --env-file .env up -d --build
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.backend
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web

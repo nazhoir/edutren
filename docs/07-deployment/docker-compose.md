@@ -23,13 +23,19 @@ Jalur lain (biner + systemd) ada di [deployment-guide.md §1.2](./deployment-gui
 
 ## 1. Gambaran
 
-Bundel menjalankan tiga layanan:
+Bundel menjalankan empat layanan (termasuk satu job inisialisasi):
 
-| Layanan | Image | Fungsi | Port di host |
+| Layanan | Image | Fungsi | Port internal (`expose`) |
 |---|---|---|---|
-| `db` | `pgvector/pgvector:pg17` | PostgreSQL 17. Saat volume pertama kali dibuat, skrip `infra/postgres/init-rls-roles.sh` membuat peran `edutren_app` (aplikasi, tunduk RLS) dan `edutren_migrator` (pemilik skema). | `127.0.0.1:5432` |
-| `api` | `ghcr.io/nazhoir/edutren-api` | Server Edutren (Rust). Menjalankan migrasi database setiap start, lalu melayani API. Semua modul berjalan di dalam proses ini (`embedded`). | `127.0.0.1:8080` |
-| `web` | `ghcr.io/nazhoir/edutren-web` | Aplikasi web (SvelteKit). Meneruskan `/api/v1/*` ke `api`, jadi peramban hanya berbicara dengan satu origin. | `3000` |
+| `db` | `pgvector/pgvector:pg17` | PostgreSQL 17. Healthcheck memakai TCP `127.0.0.1:5432` agar tidak dianggap sehat saat initdb sementara. | `5432` |
+| `db-init` | `pgvector/pgvector:pg17` | Job sekali jalan (`restart: "no"`): membuat/menyelaraskan peran `edutren_app` (DML, tunduk RLS) dan `edutren_migrator` (pemilik skema), mengatur pemilik DB/skema, dan memasang ekstensi `pgcrypto`, `citext`, `btree_gist`. Tidak memerlukan bind mount berkas host sehingga aman ditempel langsung ke Coolify/Dokploy. | — |
+| `api` | `ghcr.io/nazhoir/edutren-api` | Server Edutren (Rust). Menunggu `db-init` selesai, menjalankan migrasi database setiap start, lalu melayani API (`healthcheck` `/health/ready`). Semua modul berjalan di dalam proses ini (`embedded`). | `8080` |
+| `web` | `ghcr.io/nazhoir/edutren-web` | Aplikasi web (SvelteKit). Menunggu `api` sehat, lalu meneruskan `/api/v1/*` ke `api`, sehingga peramban hanya berbicara dengan satu origin. | `3000` |
+
+> [!TIP]
+> **Coolify, Dokploy, atau Portainer**: berkas `infra/docker-compose.selfhosted.yml` tidak lagi memakai `name:` tetap, bind mount `./postgres/init-rls-roles.sh`, subnet/IP statis, `build: context: ..`, maupun mapping port host (`ports:`). Anda bisa langsung menempel isinya di editor Docker Compose platform, mengisi environment variable wajib (minimal `PUBLIC_APP_URL`, tiga sandi DB hex, tiga rahasia >= 32 karakter, dan dua kunci publik), lalu mengarahkan domain HTTPS **hanya** ke layanan `web` port `3000` (bukan `api`).
+
+Untuk VPS mandiri dengan reverse proxy di host (Caddy/Nginx/Cloudflare Tunnel), tambahkan berkas override `-f docker-compose.host-ports.yml` agar port dibuka di `127.0.0.1`. Untuk membangun dari kode sumber, tambahkan `-f docker-compose.build.yml`.
 
 Dua volume menyimpan data:
 
@@ -55,7 +61,7 @@ peramban ──HTTPS──▶ reverse proxy (Caddy/Nginx/Cloudflare Tunnel)
 
 ## 3. Ambil berkas
 
-Compose membutuhkan folder `infra` dari repositori (berkas compose dan skrip peran database). Cara paling mudah:
+Untuk **Coolify, Dokploy, atau Portainer**, cukup salin isi `infra/docker-compose.selfhosted.yml` (tidak membutuhkan berkas lain dari repositori). Untuk VPS mandiri dengan Docker Compose CLI:
 
 ```bash
 git clone https://github.com/nazhoir/edutren.git /opt/edutren
@@ -77,15 +83,16 @@ Isi setiap nilai yang masih kosong.
 
 ### 4.1 Alamat publik
 
-Isi ketiganya dengan origin publik yang sama, tanpa garis miring di akhir:
+Isi `PUBLIC_APP_URL` dengan origin publik tanpa garis miring di akhir. `PUBLIC_ORIGIN` dan `CORS_ALLOWED_ORIGINS` bersifat opsional dan otomatis mengikuti `PUBLIC_APP_URL` bila dikosongkan:
 
 ```dotenv
 PUBLIC_APP_URL=https://erp.sekolah.sch.id
-PUBLIC_ORIGIN=https://erp.sekolah.sch.id
-CORS_ALLOWED_ORIGINS=https://erp.sekolah.sch.id
+# Opsional bila berbeda:
+# PUBLIC_ORIGIN=https://erp.sekolah.sch.id
+# CORS_ALLOWED_ORIGINS=https://erp.sekolah.sch.id
 ```
 
-`CORS_ALLOWED_ORIGINS` tidak boleh berisi `localhost` atau `127.0.0.1`; server menolak start di mode produksi. `PUBLIC_ORIGIN` harus sama persis dengan alamat yang diketik di peramban; bila berbeda, setiap kirim formulir ditolak `403 CSRF_ORIGIN_MISMATCH`.
+`CORS_ALLOWED_ORIGINS` tidak boleh berisi `localhost` atau `127.0.0.1`; server menolak start di mode produksi. `PUBLIC_ORIGIN` (atau `PUBLIC_APP_URL`) harus sama persis dengan alamat yang diketik di peramban; bila berbeda, setiap kirim formulir ditolak `403 CSRF_ORIGIN_MISMATCH`.
 
 ### 4.2 Sandi database dan rahasia aplikasi
 
@@ -98,7 +105,7 @@ openssl rand -hex 32   # JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, EDUTREN_MODULE_D
 
 Ketiga rahasia aplikasi wajib minimal 32 karakter. Jangan memakai nilai yang sama untuk dua variabel.
 
-Sandi database hanya dipakai saat volume `postgres_data` pertama kali dibuat. Mengubahnya di `.env` setelah itu tidak mengubah sandi di database; lihat §11.
+Gunakan karakter heksadesimal/alfanumerik saja untuk sandi database (hindari `@`, `/`, `:`, `#`, `%`, `?`) karena nilainya disisipkan langsung ke `DATABASE_URL` dan `MIGRATION_DATABASE_URL`. Layanan `db-init` menyelaraskan sandi peran `edutren_app` dan `edutren_migrator` dari env setiap kali dijalankan; untuk `POSTGRES_PASSWORD` (superuser), nilainya hanya dipakai saat volume `postgres_data` pertama kali dibuat.
 
 ### 4.3 Kunci publik lisensi
 
@@ -133,7 +140,7 @@ EDUTREN_VERSION=main
 | `main` | Mengikuti cabang `main`; image baru terbit setiap ada merge. |
 | `sha-<commit>` | Satu commit tertentu dari `main`. |
 | `0.2.0`, `0.2` | Versi rilis (tag `v*`). |
-| `latest` | Rilis `v*` terbaru. Baru tersedia setelah rilis bertag pertama terbit. |
+| `latest` | Rilis non-prerelease `v*` terbaru (gunakan versi bertag yang sudah terbit, misalnya `0.1.1`). |
 
 Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berubah tanpa disengaja.
 
@@ -141,18 +148,24 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
-| `WEB_PORT` | `3000` | Port web di host. |
-| `WEB_BIND` | `127.0.0.1` | Antarmuka tempat port web dibuka. Bawaannya hanya loopback, untuk reverse proxy di host yang sama. Lihat §6 sebelum mengisi `0.0.0.0`. |
-| `APP_PORT` | `8080` | Port API di host. |
-| `API_BIND` | `127.0.0.1` | Antarmuka tempat port API dibuka. Peramban tidak perlu port ini; isi `0.0.0.0` hanya bila API memang perlu dijangkau dari jaringan. |
-| `POSTGRES_PORT` | `5432` | Port database di host, hanya di `127.0.0.1`. |
+| `WEB_PORT` | `3000` | Port web di host. Hanya berlaku bila memakai `-f docker-compose.host-ports.yml`. |
+| `WEB_BIND` | `127.0.0.1` | Antarmuka tempat port web dibuka (override `host-ports`). Bawaannya hanya loopback, untuk reverse proxy di host yang sama. Lihat §6 sebelum mengisi `0.0.0.0`. |
+| `APP_PORT` | `8080` | Port API di host (override `host-ports`). |
+| `API_BIND` | `127.0.0.1` | Antarmuka tempat port API dibuka (override `host-ports`). Peramban tidak perlu port ini; isi `0.0.0.0` hanya bila API memang perlu dijangkau dari jaringan. |
+| `POSTGRES_PORT` | `5432` | Port database di host, hanya di `127.0.0.1` (override `host-ports`). |
 | `POSTGRES_USER`, `POSTGRES_DB` | `edutren` | Nama superuser dan database. |
 | `DATABASE_MAX_CONNECTIONS` | `20` | Ukuran pool koneksi API. |
 | `EDUTREN_IMAGE_REGISTRY` | `ghcr.io/nazhoir` | Ganti bila memakai mirror image sendiri. |
-| `EDUTREN_SUBNET` | `172.30.57.0/24` | Jaringan internal compose. Ganti bersama `EDUTREN_WEB_IP` bila rentang ini sudah dipakai di host. |
-| `EDUTREN_WEB_IP` | `172.30.57.10` | Alamat tetap layanan `web`. API hanya mempercayai `X-Forwarded-For` dari alamat ini. |
 | `WEB_ADDRESS_HEADER` | `x-forwarded-for` | Header tempat `web` membaca IP pengguna dari reverse proxy. Kosongkan (`WEB_ADDRESS_HEADER=`) bila pengguna bisa menjangkau port web tanpa melewati proxy, agar mereka tidak bisa memalsukan IP. |
+| `WEB_XFF_DEPTH` | `1` | Jumlah hop reverse proxy di depan `web` untuk pembacaan `X-Forwarded-For`. |
 | `WEB_BODY_SIZE_LIMIT` | `8M` | Batas ukuran permintaan ke `web`. Unggahan berkas privat maksimal 5 MB. |
+| `TRUSTED_PROXIES` | `127.0.0.1,::1` | Daftar IP persis (dipisah koma) yang boleh mengirim `X-Forwarded-For` ke `api`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | kosong / `587` | Pengaturan SMTP opsional. Nilai kosong diabaikan server. |
+| `EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID` | dari `edutren.toml` | Override opsional layanan lisensi dan ID instalasi. |
+| `EDUTREN_DEMO_SANDBOX_SECRET` | kosong | Rahasia opsional untuk mode server sandbox demo (minimal 16 karakter). |
+
+> [!NOTE]
+> `EDUTREN_SUBNET` dan `EDUTREN_WEB_IP` telah dihapus dari `docker-compose.selfhosted.yml` agar tidak bentrok dengan jaringan internal Coolify/Dokploy. Lihat catatan `TRUSTED_PROXIES` pada §6 dan §12.
 
 Periksa bahwa `.env` lengkap sebelum menjalankan. Perintah ini berhenti dan menyebut nama variabel yang masih kosong:
 
@@ -163,8 +176,8 @@ docker compose -f docker-compose.selfhosted.yml --env-file .env config -q && ech
 ## 5. Jalankan
 
 ```bash
-docker compose -f docker-compose.selfhosted.yml --env-file .env pull
-docker compose -f docker-compose.selfhosted.yml --env-file .env up -d
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env pull
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
 ```
 
 Bila `pull` ditolak karena paket di ghcr masih privat, login dulu dengan token GitHub yang punya izin `read:packages`:
@@ -173,16 +186,16 @@ Bila `pull` ditolak karena paket di ghcr masih privat, login dulu dengan token G
 echo "<token>" | docker login ghcr.io -u <username-github> --password-stdin
 ```
 
-Untuk membangun image sendiri dari kode sumber (butuh waktu lama, terutama image API), ganti `pull` dan `up -d` dengan:
+Untuk membangun image sendiri dari kode sumber (butuh waktu lama, terutama image API), tambahkan `-f docker-compose.build.yml` dan `--build`:
 
 ```bash
-docker compose -f docker-compose.selfhosted.yml --env-file .env up -d --build
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml --env-file .env up -d --build
 ```
 
 Agar perintah lebih pendek, simpan alias di shell:
 
 ```bash
-alias edc='docker compose -f /opt/edutren/infra/docker-compose.selfhosted.yml --env-file /opt/edutren/infra/.env'
+alias edc='docker compose -f /opt/edutren/infra/docker-compose.selfhosted.yml -f /opt/edutren/infra/docker-compose.host-ports.yml --env-file /opt/edutren/infra/.env'
 ```
 
 Contoh selanjutnya memakai `edc`.
@@ -190,7 +203,7 @@ Contoh selanjutnya memakai `edc`.
 ### Periksa hasilnya
 
 ```bash
-edc ps                                    # db dan web "healthy", api "Up"
+edc ps -a                                 # db, api, dan web "healthy"; db-init "Exited (0)"
 edc logs api --tail 20                    # harus ada "Edutren HTTP server listening"
 curl -fsS http://127.0.0.1:8080/health/ready     # {"database":"ok","status":"ready"}
 curl -fsS -H "Host: erp.sekolah.sch.id" http://127.0.0.1:3000/api/v1/setup
@@ -213,7 +226,7 @@ erp.sekolah.sch.id {
 
 Lalu `sudo systemctl reload caddy`. Caddy meneruskan `X-Forwarded-Proto`, `X-Forwarded-Host`, dan `X-Forwarded-For`, yang dibaca layanan `web`.
 
-**IP pengguna.** Layanan `web` mengambil IP pengguna dari entri terakhir `X-Forwarded-For`, yaitu entri yang ditambahkan reverse proxy tepat di depannya, lalu meneruskannya ke API. API hanya mempercayai header itu dari alamat tetap `web` (`EDUTREN_WEB_IP`). IP ini dipakai di log audit dan kunci login per IP. Header itu bisa dipalsukan oleh siapa pun yang menjangkau port web secara langsung, jadi port web bawaannya hanya terbuka di `127.0.0.1`.
+**IP pengguna.** Layanan `web` mengambil IP pengguna dari entri `X-Forwarded-For` (sesuai `WEB_XFF_DEPTH`, bawaan `1`), lalu meneruskannya ke API. Di image backend saat ini, `TRUSTED_PROXIES` hanya menerima alamat IP persis (belum mendukung CIDR), sehingga tanpa IP statis pada jaringan Docker dinamis (seperti Coolify/Dokploy), API mencatat IP container `web` alih-alih IP asli pengguna kecuali `TRUSTED_PROXIES` diisi IP container `web` saat itu. Di Coolify/Dokploy dan VPS dengan `host-ports`, pastikan `web` tetap di belakang reverse proxy dan tidak dibuka langsung ke publik tanpa proxy.
 
 | Cara akses | Isi `.env` |
 |---|---|
@@ -269,12 +282,13 @@ Bandingkan juga `.env` dengan `.env.selfhosted.example` setelah `git pull`; vers
 
 ### Pembaruan pertama dari berkas compose lama
 
-Berkas compose versi sekarang menambah empat hal yang perlu langkah sekali jalan saat memperbarui dari berkas compose lama:
+Berkas `infra/docker-compose.selfhosted.yml` versi sekarang dirancang kompatibel dengan Coolify/Dokploy dan membawa perubahan berikut:
 
-- variabel wajib `EDUTREN_MODULE_DB_SECRET` (§4.2);
-- volume `private_files` untuk berkas privat yang diunggah;
-- jaringan internal dengan rentang tetap (`EDUTREN_SUBNET`), agar API bisa mengenali layanan `web`.
-- port web hanya terbuka di `127.0.0.1` (`WEB_BIND`).
+- `name: edutren-selfhosted`, subnet/IP statis (`EDUTREN_SUBNET`/`EDUTREN_WEB_IP`), mapping `ports:` host, dan blok `build:` dilepas dari berkas utama;
+- mapping port host dipindah ke `infra/docker-compose.host-ports.yml` dan build dari sumber ke `infra/docker-compose.build.yml`;
+- bind mount `./postgres/init-rls-roles.sh` diganti layanan sekali jalan `db-init`;
+- `EDUTREN_VERSION` bawaan kini `main` dan `PUBLIC_API_BASE_URL` menjadi `/api/v1`;
+- variabel wajib `EDUTREN_MODULE_DB_SECRET` (§4.2) dan volume `private_files` untuk berkas privat.
 
 Tambahkan `EDUTREN_MODULE_DB_SECRET` ke `.env`. Bila `.env` berisi `WEB_PORT=127.0.0.1:3000`, ganti menjadi `WEB_PORT=3000`; port web kini bawaannya hanya terbuka di `127.0.0.1` (§6). Lalu jalankan:
 
@@ -285,7 +299,7 @@ edc up -d
 edc cp -a ./private-lama/. api:/var/lib/edutren/private/   # lewati bila langkah pertama gagal
 ```
 
-Berkas privat yang pernah diunggah ada di dalam container `api` lama dan hilang saat container itu dihapus, jadi salin sebelum `down`. Tanpa `down`, container `api` bisa gagal menemukan `db` dan terus restart. Langkah `down` lalu `up -d` yang sama diperlukan setiap kali mengubah `EDUTREN_SUBNET` atau `EDUTREN_WEB_IP`.
+Berkas privat yang pernah diunggah ada di dalam container `api` lama dan hilang saat container itu dihapus, jadi salin sebelum `down`. Karena `name: edutren-selfhosted` sudah dihapus, periksa nama volume lama dengan `docker volume ls` bila beralih proyek agar data lama tidak tertukar dengan volume kosong baru.
 
 ## 9. Cadangan dan pemulihan
 
@@ -295,49 +309,47 @@ Berkas privat yang pernah diunggah ada di dalam container `api` lama dan hilang 
 mkdir -p /var/backups/edutren && cd /var/backups/edutren
 # Database (format custom pg_dump)
 edc exec -T db pg_dump -U edutren -d edutren -Fc > edutren-$(date +%F).dump
-# Berkas privat
-docker run --rm -v edutren-selfhosted_private_files:/data -v "$PWD":/backup alpine \
+# Berkas privat (ganti prefix `infra_` sesuai hasil `docker volume ls`)
+docker run --rm -v infra_private_files:/data -v "$PWD":/backup alpine \
   tar czf /backup/private-$(date +%F).tar.gz -C /data .
 ```
 
 Simpan juga salinan `infra/.env` di tempat aman yang terpisah. Tanpa rahasia di dalamnya, cadangan tidak bisa dipakai di server baru. Jadwalkan perintah di atas lewat `cron` atau timer systemd, lalu salin hasilnya ke lokasi lain. Kebijakan retensi dan uji pulih bulanan: [backup-restore-runbook.md](./backup-restore-runbook.md).
 
-Ganti `edutren-selfhosted_` bila folder atau nama proyek compose berbeda; nama volume terlihat di `docker volume ls`.
+Ganti `infra_` bila folder atau nama proyek compose berbeda (misalnya stack lama `edutren-selfhosted_` atau nama proyek Coolify/Dokploy); nama volume terlihat di `docker volume ls`.
 
 ### Pemulihan ke volume baru
 
 ```bash
 edc down
-docker volume rm edutren-selfhosted_postgres_data
-edc up -d --wait db                   # tunggu sampai sehat; skrip peran berjalan pada volume baru
+docker volume rm infra_postgres_data
+edc up -d --wait db                   # tunggu sampai Postgres sehat (TCP)
+edc up db-init                        # buat peran edutren_app/edutren_migrator dan ekstensi
 edc exec -T db pg_restore -U edutren -d edutren --exit-on-error < edutren-2026-12-21.dump
-docker run --rm -v edutren-selfhosted_private_files:/data -v "$PWD":/backup alpine \
+docker run --rm -v infra_private_files:/data -v "$PWD":/backup alpine \
   tar xzf /backup/private-2026-12-21.tar.gz -C /data
 edc up -d
 ```
 
-Pakai `.env` yang sama dengan saat cadangan dibuat, terutama `EDUTREN_APP_PASSWORD` dan `EDUTREN_MIGRATOR_PASSWORD`, karena skrip peran membuat ulang peran dengan sandi dari `.env`.
+Pakai `.env` yang sama dengan saat cadangan dibuat, terutama `EDUTREN_APP_PASSWORD` dan `EDUTREN_MIGRATOR_PASSWORD`, karena `db-init` membuat ulang peran dan menyelaraskan sandi dari `.env`.
 
 ## 10. Variabel tambahan
 
-Compose hanya meneruskan variabel yang tercantum di berkasnya. Untuk variabel lain, misalnya SMTP, buat `infra/docker-compose.override.yml` (tidak ikut tertimpa saat `git pull`):
+Variabel SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`), `TRUSTED_PROXIES`, override lisensi (`EDUTREN_LICENSE_ACTIVATE_URL`, `EDUTREN_LICENSE_DASHBOARD_URL`, `EDUTREN_INSTALLATION_ID`), dan `EDUTREN_DEMO_SANDBOX_SECRET` sudah diteruskan langsung oleh `docker-compose.selfhosted.yml`.
+
+Untuk variabel lain di luar daftar tersebut, buat `infra/docker-compose.override.yml` (tidak ikut tertimpa saat `git pull`):
 
 ```yaml
 services:
   api:
     environment:
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME}
-      SMTP_PASSWORD: ${SMTP_PASSWORD}
-      SMTP_FROM: ${SMTP_FROM}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
 ```
 
 Isi nilainya di `.env`, lalu sertakan berkas override pada setiap perintah:
 
 ```bash
-docker compose -f docker-compose.selfhosted.yml -f docker-compose.override.yml --env-file .env up -d
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.override.yml --env-file .env up -d
 ```
 
 Daftar lengkap variabel: [deployment-guide.md §6](./deployment-guide.md#6-referensi-variabel-lingkungan).
@@ -370,12 +382,14 @@ Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci lain me
 |---|---|
 | `edc config` atau `up` berhenti dengan `... wajib diisi` | Variabel itu kosong di `.env`. |
 | API terus restart; log berisi `Konfigurasi produksi tidak valid` | Baris di bawahnya menyebut variabel yang salah: rahasia JWT atau `EDUTREN_MODULE_DB_SECRET` kurang dari 32 karakter, kunci publik kosong, atau `CORS_ALLOWED_ORIGINS` berisi localhost. Perbaiki `.env`, lalu `edc up -d`. |
-| API gagal login ke database (`password authentication failed for user "edutren_app"`) | Sandi di `.env` diubah setelah volume database dibuat. Kembalikan sandi lama, atau ubah sandi peran: `edc exec db psql -U edutren -d edutren -c "ALTER ROLE edutren_app PASSWORD '<sandi baru>'"` (sama untuk `edutren_migrator`). |
-| Kirim formulir gagal `403 CSRF_ORIGIN_MISMATCH` | `PUBLIC_ORIGIN` tidak sama dengan alamat di peramban, atau reverse proxy tidak meneruskan `X-Forwarded-Proto`/`X-Forwarded-Host`. |
+| API gagal login ke database (`password authentication failed for user "edutren_app"`) | Jalankan `edc up db-init` agar sandi peran `edutren_app`/`edutren_migrator` diselaraskan dari `.env`, lalu `edc restart api`. Pastikan sandi hanya berisi karakter hex/alfanumerik (bukan `@`, `/`, `:`, `#`, `%`, `?`). |
+| `db-init` berhenti dengan status selain 0 | Periksa `edc logs db-init`. Umumnya `POSTGRES_USER`/`POSTGRES_PASSWORD` berbeda dari saat volume `postgres_data` pertama kali dibuat, atau `db` belum siap menerima koneksi TCP. |
+| Kirim formulir gagal `403 CSRF_ORIGIN_MISMATCH` | `PUBLIC_ORIGIN` (atau `PUBLIC_APP_URL`) tidak sama persis dengan alamat di peramban (termasuk garis miring di akhir), atau reverse proxy tidak meneruskan `X-Forwarded-Proto`/`X-Forwarded-Host`. |
 | `pull` gagal `denied` atau `unauthorized` | Paket ghcr masih privat; jalankan `docker login ghcr.io` (§5). |
 | `pull` gagal `manifest unknown` | Tag di `EDUTREN_VERSION` belum ada, misalnya `latest` sebelum rilis bertag pertama. Pakai `main`. |
 | Membuat Yayasan/Lembaga ditolak karena lisensi | Periksa token di dashboard Edutren, `EDUTREN_LICENSE_PUBLIC_KEY`, dan bahwa server bisa menjangkau `api.edutren.com`. Token yang sudah aktif di server lain ditolak. |
-| Login ditolak `LOGIN_LOCKED` untuk banyak pengguna sekaligus | API tidak menerima IP asli pengguna, jadi semua percobaan login gagal dihitung ke satu IP. Pastikan reverse proxy meneruskan `X-Forwarded-For`, `WEB_ADDRESS_HEADER` tidak dikosongkan saat memakai proxy, dan `EDUTREN_WEB_IP` sama dengan alamat container `web` (`docker inspect`). Tunggu masa kunci berakhir (bawaan 15 menit). |
+| Login ditolak `LOGIN_LOCKED` untuk banyak pengguna sekaligus | API mencatat satu IP untuk banyak pengguna (umumnya karena `TRUSTED_PROXIES` di image backend saat ini hanya menerima IP persis, bukan CIDR, sehingga pada jaringan Docker dinamis IP container `web` tidak cocok). Set `TRUSTED_PROXIES` ke IP container `web` (`docker inspect`), pastikan proxy meneruskan `X-Forwarded-For`, dan tunggu masa kunci berakhir (bawaan 15 menit). |
+| Deploy di Coolify/Dokploy mengembalikan 502/404 | Pastikan domain HTTPS diarahkan **hanya** ke layanan `web` port `3000` (bukan `api`), jangan sertakan `docker-compose.host-ports.yml`, dan pastikan `api` berstatus `healthy` (`edc logs api`) sebelum `web` melayani trafik. |
 | API terus restart dengan `failed to lookup address information` setelah pembaruan | Jaringan compose berubah. Jalankan `edc down` lalu `edc up -d` (§8). |
 | Unggah berkas gagal dengan galat server | Permintaan melewati `WEB_BODY_SIZE_LIMIT` atau batas reverse proxy (`client_max_body_size` di Nginx). Berkas privat maksimal 5 MB. |
 | Halaman web memuat tetapi data tidak muncul | Lihat `edc logs web` dan `edc logs api`. Layanan `web` menjangkau API lewat `http://api:8080`, jadi kedua layanan harus berada di jaringan compose yang sama. |
@@ -385,4 +399,4 @@ Berkas hanya boleh berisi bagian `[license]` dengan kunci di atas; kunci lain me
 - Semua modul berjalan di dalam proses API (`embedded`). Memisahkan modul ke proses atau server lain hanya didukung jalur biner (F6.02).
 - Tombol restart di panel admin hanya bekerja pada pemasangan systemd. Di Docker, jalankan `edc restart api`.
 - Bundel tidak memuat reverse proxy, SMTP, maupun penyimpanan objek; berkas privat disimpan di volume `private_files`.
-- IP pengguna hanya terbaca benar di belakang reverse proxy yang meneruskan `X-Forwarded-For` (§6). Tanpa reverse proxy (`WEB_ADDRESS_HEADER=`), API mencatat alamat gateway jaringan Docker untuk semua pengguna.
+- IP pengguna di `api` bergantung pada `X-Forwarded-For` dari `web` dan `TRUSTED_PROXIES`. Di image backend saat ini, `TRUSTED_PROXIES` hanya menerima IP persis (belum CIDR), sehingga di jaringan Docker dinamis (Coolify/Dokploy) API mencatat IP container `web` kecuali IP tersebut dimasukkan ke `TRUSTED_PROXIES`. Tanpa reverse proxy (`WEB_ADDRESS_HEADER=`), API mencatat alamat gateway jaringan Docker untuk semua pengguna.

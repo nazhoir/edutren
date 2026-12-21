@@ -55,6 +55,9 @@ services:
       EDUTREN_LICENSE_ACTIVATE_URL: ${EDUTREN_LICENSE_ACTIVATE_URL:-}
       EDUTREN_LICENSE_DASHBOARD_URL: ${EDUTREN_LICENSE_DASHBOARD_URL:-}
       EDUTREN_INSTALLATION_ID: ${EDUTREN_INSTALLATION_ID:-}
+      # Only the web service may pass the browser's IP in X-Forwarded-For; it has a fixed
+      # address on the compose network (see `networks` below).
+      TRUSTED_PROXIES: 127.0.0.1,::1,${EDUTREN_WEB_IP:-172.30.57.10}
     volumes:
       # Uploaded private files (person documents, receipts, etc.) must survive container updates.
       - private_files:/var/lib/edutren/private
@@ -80,6 +83,16 @@ services:
       # Behind a Cloudflare Tunnel: use the proxy headers, not the internal host.
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+      # The browser's IP is the last X-Forwarded-For entry added by the reverse proxy in front
+      # of this service. Set WEB_ADDRESS_HEADER to an empty value when the web port is reached
+      # directly without a reverse proxy, so clients cannot choose their own IP.
+      ADDRESS_HEADER: ${WEB_ADDRESS_HEADER-x-forwarded-for}
+      XFF_DEPTH: "1"
+      # Private file uploads are up to 5 MB (about 7 MB as JSON); the adapter default is 512 KB.
+      BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-8M}
+    networks:
+      default:
+        ipv4_address: ${EDUTREN_WEB_IP:-172.30.57.10}
     depends_on:
       api:
         condition: service_started
@@ -101,3 +114,11 @@ services:
 volumes:
   postgres_data:
   private_files:
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed so the API can trust the web service's address. Change EDUTREN_SUBNET and
+        # EDUTREN_WEB_IP together if this range is already used on the host.
+        - subnet: ${EDUTREN_SUBNET:-172.30.57.0/24}

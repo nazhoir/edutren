@@ -679,6 +679,8 @@ Environment=PORT=3000
 # Percaya X-Forwarded-For dari Caddy (satu lapis) agar audit memakai IP klien asli.
 Environment=ADDRESS_HEADER=X-Forwarded-For
 Environment=XFF_DEPTH=1
+# Unggahan berkas privat sampai 5 MB (sekitar 7 MB sebagai JSON); bawaan adapter 512 KB.
+Environment=BODY_SIZE_LIMIT=8M
 ExecStart=/usr/bin/node build
 Restart=on-failure
 RestartSec=3

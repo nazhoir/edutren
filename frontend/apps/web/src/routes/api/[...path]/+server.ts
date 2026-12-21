@@ -1,3 +1,4 @@
+import { safeClientAddress } from "../../../lib/server/client-address";
 import type { RequestHandler } from "./$types";
 
 // Proxy /api/v1/* to the internal API so the browser can just use the same origin
@@ -94,7 +95,12 @@ export const fallback: RequestHandler = async ({
 		if (access) headers.set("authorization", `Bearer ${access}`);
 	}
 	// The real IP from the proxy socket; do not trust values sent by the browser.
-	headers.set("x-forwarded-for", getClientAddress());
+	const clientAddress = safeClientAddress(getClientAddress);
+	if (clientAddress) {
+		headers.set("x-forwarded-for", clientAddress);
+	} else {
+		headers.delete("x-forwarded-for");
+	}
 	headers.delete("x-real-ip");
 
 	let body: BodyInit | undefined;

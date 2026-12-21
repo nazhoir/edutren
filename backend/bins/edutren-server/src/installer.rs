@@ -90,7 +90,15 @@ mod unix_install {
             match flag.as_str() {
                 "--domain" | "--public-url" => out.domain = Some(normalize_domain(&value)?),
                 "--license-public-key" => {
-                    out.license_public_key = Some(normalize_key(&value, &flag)?)
+                    let key = value.trim();
+                    // The license service publishes PASERK (`k4.public.…`); base64url
+                    // and hex are accepted too, as the gateway does.
+                    if edutren_core::license_console::decode_public_key(key).is_none() {
+                        anyhow::bail!(
+                            "{flag}: kunci publik lisensi harus berbentuk k4.public.…, base64url, atau hex (32 byte)"
+                        );
+                    }
+                    out.license_public_key = Some(key.to_string())
                 }
                 "--license-activate-url" => {
                     out.license_activate_url = Some(normalize_domain(&value)?)
@@ -182,6 +190,12 @@ mod unix_install {
             .collect()
     }
 
+    /// Carrier-grade NAT range (100.64.0.0/10), private in practice.
+    fn is_shared(addr: std::net::Ipv4Addr) -> bool {
+        let [a, b, ..] = addr.octets();
+        a == 100 && (64..128).contains(&b)
+    }
+
     fn normalize_domain(raw: &str) -> anyhow::Result<String> {
         let value = raw.trim().trim_end_matches('/').to_string();
         let bare = value
@@ -203,9 +217,14 @@ mod unix_install {
             anyhow::bail!("Pemasang ini hanya untuk Linux (Ubuntu/Debian).");
         }
         require_root()?;
-        if cfg!(feature = "embedded") {
+        // Only an env file that asks for sidecar modules conflicts with an embedded
+        // binary; a fresh env file is written for the binary's own mode.
+        if cfg!(feature = "embedded")
+            && Path::new(ENV_FILE).exists()
+            && env_value(ENV_FILE, "EDUTREN_MODULES")? == "sidecar"
+        {
             println!(
-                "PERINGATAN: binary ini memuat modul embedded. Pemasangan sidecar memakai build --no-default-features; EDUTREN_MODULES=sidecar pada binary ini tidak akan menemukan kode modul."
+                "PERINGATAN: {ENV_FILE} memakai EDUTREN_MODULES=sidecar, tetapi binary ini memuat modul embedded. Ganti ke EDUTREN_MODULES=embedded, atau pasang build --no-default-features untuk mode sidecar."
             );
         }
         let exe = std::env::current_exe()?;
@@ -237,12 +256,20 @@ mod unix_install {
                     "Alamat yang bisa dipakai membuka /setup: {}",
                     candidates
                         .iter()
-                        .map(|ip| format!("http://{ip}:3000"))
+                        .map(|ip| {
+                            let private = ip
+                                .parse::<std::net::Ipv4Addr>()
+                                .is_ok_and(|addr| addr.is_private() || is_shared(addr));
+                            format!(
+                                "http://{ip}:3000{}",
+                                if private { " (IP privat)" } else { "" }
+                            )
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
                 println!(
-                    "Bila bukan alamat itu yang dipakai, jalankan ulang:\n  edutren-server install --domain http://IP-SERVER:3000"
+                    "IP privat hanya terjangkau dari jaringan yang sama. Di server cloud (mis. AWS),\nIP publik tidak terlihat dari dalam server; jalankan ulang dengan alamat publik:\n  edutren-server install --domain http://IP-PUBLIK:3000"
                 );
             }
         }
@@ -259,6 +286,16 @@ mod unix_install {
             (app, migrator)
         } else {
             println!("Environment {ENV_FILE} sudah ada; kredensial lama dipertahankan.");
+            // An env file from an interrupted or hand-made setup can miss required lines
+            // (for example DATABASE_URL). Add the missing ones with fresh values instead of
+            // stopping; existing lines are kept as they are.
+            let added = complete_env_file(ENV_FILE, &origin, &keys)?;
+            if !added.is_empty() {
+                println!(
+                    "Baris yang belum ada ditambahkan ke {ENV_FILE}: {}.",
+                    added.join(", ")
+                );
+            }
             // The IP/domain can change after setup; only the origin lines are
             // updated, so `install --domain …` can simply be run again
             // when DNS is ready, without touching credentials.
@@ -300,7 +337,11 @@ mod unix_install {
         // on a reinstall.
         // A unit that kept failing before this run (e.g. a broken configuration that this
         // run fixes) is held by systemd's start limit; clear it so the restart is attempted.
-        let _ = systemctl(&["reset-failed", "edutren", "edutren-web"]);
+        // Quiet: on a fresh install the units are not loaded yet and systemctl says so.
+        let _ = Command::new("systemctl")
+            .args(["reset-failed", "edutren", "edutren-web"])
+            .stderr(std::process::Stdio::null())
+            .status();
         systemctl(&["enable", "--now", "edutren"])?;
         systemctl(&["restart", "edutren"])?;
         if web_ready {
@@ -351,8 +392,12 @@ mod unix_install {
     fn install_binary(exe: &Path) -> anyhow::Result<()> {
         let target = Path::new(BIN_PATH);
         if exe != target {
-            fs::copy(exe, target)?;
-            fs::set_permissions(target, fs::Permissions::from_mode(0o755))?;
+            // Copy next to the target, then rename: overwriting the file in place fails
+            // with "Text file busy" while the service still runs the old binary.
+            let staged = target.with_extension("new");
+            fs::copy(exe, &staged)?;
+            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))?;
+            fs::rename(&staged, target)?;
         }
         Ok(())
     }
@@ -364,17 +409,23 @@ mod unix_install {
         // Module upload files (ProtectSystem=strict makes /var read-only).
         fs::create_dir_all("/var/lib/edutren/storage")?;
         fs::create_dir_all("/run/edutren")?;
-        // Idempotent: useradd fails when the user already exists, and that is fine.
-        let _ = Command::new("useradd")
-            .args([
-                "--system",
-                "--home",
-                "/var/lib/edutren",
-                "--shell",
-                "/usr/sbin/nologin",
-                "edutren",
-            ])
-            .status();
+        // A reinstall finds the user already there; skip useradd so it prints nothing.
+        let user_exists = Command::new("id")
+            .args(["-u", "edutren"])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if !user_exists {
+            let _ = Command::new("useradd")
+                .args([
+                    "--system",
+                    "--home",
+                    "/var/lib/edutren",
+                    "--shell",
+                    "/usr/sbin/nologin",
+                    "edutren",
+                ])
+                .status();
+        }
         for path in ["/var/lib/edutren", MODULES_DIR, "/run/edutren"] {
             let _ = Command::new("chown")
                 .args(["-R", "edutren:edutren", path])
@@ -572,6 +623,75 @@ EDUTREN_LICENSE_PUBLIC_KEY={license_key}
         value
             .map(|value| vec![("activate_url", value)])
             .unwrap_or_default()
+    }
+
+    /// Appends every `KEY=value` line of a fresh env file whose key is missing or empty
+    /// in `path`, with new random credentials. Returns the keys that were added.
+    fn complete_env_file(
+        path: &str,
+        origin: &str,
+        keys: &KeySettings,
+    ) -> anyhow::Result<Vec<String>> {
+        let content = fs::read_to_string(path)
+            .map_err(|err| anyhow::anyhow!("tidak dapat membaca {path}: {err}"))?;
+        let template = env_file_content(
+            &random_hex(24),
+            &random_hex(24),
+            origin,
+            keys,
+            &random_hex(32),
+            &random_hex(32),
+            &random_hex(32),
+        );
+        let (updated, added) = missing_env_lines(&content, &template);
+        if !added.is_empty() {
+            fs::write(path, updated)?;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o640))?;
+        }
+        Ok(added)
+    }
+
+    /// `content` with the lines of `template` whose key is absent or empty in `content`
+    /// appended (an empty line is replaced). Keys that are empty in the template too
+    /// (optional settings) are only added when absent.
+    fn missing_env_lines(content: &str, template: &str) -> (String, Vec<String>) {
+        let value_of = |text: &str, key: &str| -> Option<String> {
+            let prefix = format!("{key}=");
+            text.lines()
+                .find_map(|line| line.trim().strip_prefix(&prefix))
+                .map(|value| value.trim().to_string())
+        };
+        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+        let mut added = Vec::new();
+        for line in template.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('#') {
+                continue;
+            }
+            let Some((key, value)) = trimmed.split_once('=') else {
+                continue;
+            };
+            match value_of(content, key) {
+                None => {
+                    lines.push(trimmed.to_string());
+                    added.push(key.to_string());
+                }
+                Some(current) if current.is_empty() && !value.trim().is_empty() => {
+                    let prefix = format!("{key}=");
+                    if let Some(existing) = lines
+                        .iter_mut()
+                        .find(|line| line.trim().starts_with(&prefix))
+                    {
+                        *existing = trimmed.to_string();
+                    }
+                    added.push(key.to_string());
+                }
+                Some(_) => {}
+            }
+        }
+        let mut updated = lines.join("\n");
+        updated.push('\n');
+        (updated, added)
     }
 
     /// Value of `KEY=value` in an env file; empty when the line is missing.
@@ -852,7 +972,8 @@ WantedBy=multi-user.target
     mod tests {
         use super::{
             InstallArgs, KeySettings, config_updates, env_file_content, env_origin, env_password,
-            normalize_domain, parse_args_from, upsert_env_key, upsert_env_origin,
+            is_shared, missing_env_lines, normalize_domain, parse_args_from, upsert_env_key,
+            upsert_env_origin,
         };
 
         fn args(list: &[&str]) -> anyhow::Result<InstallArgs> {
@@ -864,7 +985,7 @@ WantedBy=multi-user.target
             let parsed = args(&[
                 "--domain",
                 "https://sekolah.contoh.id/",
-                "--license-public-key=abcDEF_09-",
+                "--license-public-key=k4.public.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                 "--license-activate-url",
                 "https://console.contoh.id/api/v1/licenses/activate",
                 "--module-public-key",
@@ -875,7 +996,9 @@ WantedBy=multi-user.target
                 parsed,
                 InstallArgs {
                     domain: Some("https://sekolah.contoh.id".into()),
-                    license_public_key: Some("abcDEF_09-".into()),
+                    license_public_key: Some(
+                        "k4.public.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into()
+                    ),
                     license_activate_url: Some(
                         "https://console.contoh.id/api/v1/licenses/activate".into()
                     ),
@@ -889,6 +1012,26 @@ WantedBy=multi-user.target
         fn opsi_salah_ditolak() {
             assert!(args(&["--domain"]).is_err(), "nilai wajib");
             assert!(args(&["--license-public-key", "kunci spasi"]).is_err());
+            assert!(
+                args(&["--license-public-key", "abcDEF_09-"]).is_err(),
+                "bukan 32 byte"
+            );
+            assert!(
+                args(&[
+                    "--license-public-key",
+                    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                ])
+                .is_ok(),
+                "base64url"
+            );
+            assert!(
+                args(&[
+                    "--license-public-key",
+                    "0000000000000000000000000000000000000000000000000000000000000000"
+                ])
+                .is_ok(),
+                "hex"
+            );
             assert!(
                 args(&["--license-verify-url", "https://x.example/verify"]).is_err(),
                 "opsi URL verifikasi token lama sudah dihapus"
@@ -939,6 +1082,68 @@ WantedBy=multi-user.target
                     .lines()
                     .any(|l| l == "PUBLIC_APP_URL=http://10.0.0.2:3000")
             );
+        }
+
+        #[test]
+        fn env_lama_tanpa_database_url_dilengkapi() {
+            let template = env_file_content(
+                "app",
+                "mig",
+                "http://203.0.113.5:3000",
+                &KeySettings {
+                    license_public_key: "KUNCI".into(),
+                    ..KeySettings::default()
+                },
+                "a",
+                "r",
+                "s",
+            );
+            let old = "# catatan admin\nAPP_ENV=production\nEDUTREN_LICENSE_PUBLIC_KEY=\nCORS_ALLOWED_ORIGINS=https://lama.contoh.id\n";
+            let (updated, added) = missing_env_lines(old, &template);
+            assert!(updated.starts_with("# catatan admin\nAPP_ENV=production\n"));
+            assert!(
+                updated
+                    .lines()
+                    .any(|l| l == "DATABASE_URL=postgres://edutren_app:app@127.0.0.1:5432/edutren")
+            );
+            assert!(
+                updated
+                    .lines()
+                    .any(|l| l == "EDUTREN_LICENSE_PUBLIC_KEY=KUNCI")
+            );
+            // Existing values stay, including the origin.
+            assert!(
+                updated
+                    .lines()
+                    .any(|l| l == "CORS_ALLOWED_ORIGINS=https://lama.contoh.id")
+            );
+            assert_eq!(updated.matches("CORS_ALLOWED_ORIGINS=").count(), 1);
+            for key in [
+                "DATABASE_URL",
+                "MIGRATION_DATABASE_URL",
+                "JWT_ACCESS_SECRET",
+                "EDUTREN_LICENSE_PUBLIC_KEY",
+            ] {
+                assert!(added.iter().any(|k| k == key), "{key}");
+            }
+            assert!(
+                !added
+                    .iter()
+                    .any(|k| k == "APP_ENV" || k == "CORS_ALLOWED_ORIGINS")
+            );
+
+            // A complete file is left alone.
+            let (same, none) = missing_env_lines(&template, &template);
+            assert!(none.is_empty());
+            assert_eq!(same.trim_end(), template.trim_end());
+        }
+
+        #[test]
+        fn rentang_cgnat_dianggap_privat() {
+            assert!(is_shared("100.64.0.1".parse().unwrap()));
+            assert!(is_shared("100.127.255.1".parse().unwrap()));
+            assert!(!is_shared("100.128.0.1".parse().unwrap()));
+            assert!(!is_shared("108.136.243.22".parse().unwrap()));
         }
 
         #[test]

@@ -18,6 +18,8 @@
 - [x] Rute `/api` web tidak gagal bila alamat klien tidak bisa ditentukan (`safeClientAddress`, dengan uji)
 - [x] `BODY_SIZE_LIMIT=8M` di compose, `Dockerfile.web`, dan unit systemd pemasang
 - [x] Panduan `docs/07-deployment/docker-compose.md` dan `infra/.env.selfhosted.example` diperbarui
+- [x] Port web bawaannya hanya terbuka di `127.0.0.1` (`WEB_BIND`), agar `X-Forwarded-For` tidak bisa dipalsukan dengan menjangkau port web langsung (temuan review)
+- [x] `edutren-server upgrade` menambahkan `BODY_SIZE_LIMIT=8M` ke `edutren-web.service` yang sudah terpasang (temuan review), dengan uji
 
 ## Solusi & Rencana
 - Tanpa migrasi dan tanpa perubahan backend. Pembaruan dari compose lama perlu `down` lalu `up -d` sekali agar jaringan dibuat ulang (dicatat di panduan §8).

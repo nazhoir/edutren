@@ -84,8 +84,8 @@ services:
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
       # The browser's IP is the last X-Forwarded-For entry added by the reverse proxy in front
-      # of this service. Set WEB_ADDRESS_HEADER to an empty value when the web port is reached
-      # directly without a reverse proxy, so clients cannot choose their own IP.
+      # of this service. Set WEB_ADDRESS_HEADER to an empty value whenever clients can reach
+      # the web port without going through the proxy, so they cannot choose their own IP.
       ADDRESS_HEADER: ${WEB_ADDRESS_HEADER-x-forwarded-for}
       XFF_DEPTH: "1"
       # Private file uploads are up to 5 MB (about 7 MB as JSON); the adapter default is 512 KB.
@@ -97,7 +97,10 @@ services:
       api:
         condition: service_started
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # Published on loopback by default, for a reverse proxy on the same host. Only clients
+      # that cannot reach this port directly may be trusted for X-Forwarded-For. To open it on
+      # the network without a proxy, set WEB_BIND=0.0.0.0 together with WEB_ADDRESS_HEADER=.
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     healthcheck:
       test:
         [

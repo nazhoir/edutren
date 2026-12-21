@@ -142,6 +142,7 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
 | `WEB_PORT` | `3000` | Port web di host. |
+| `WEB_BIND` | `127.0.0.1` | Antarmuka tempat port web dibuka. Bawaannya hanya loopback, untuk reverse proxy di host yang sama. Lihat §6 sebelum mengisi `0.0.0.0`. |
 | `APP_PORT` | `8080` | Port API di host. |
 | `API_BIND` | `127.0.0.1` | Antarmuka tempat port API dibuka. Peramban tidak perlu port ini; isi `0.0.0.0` hanya bila API memang perlu dijangkau dari jaringan. |
 | `POSTGRES_PORT` | `5432` | Port database di host, hanya di `127.0.0.1`. |
@@ -152,7 +153,7 @@ Untuk produksi, kunci ke versi rilis atau `sha-<commit>` agar server tidak berub
 | `EDUTREN_LICENSE_VERIFY_URL` | kosong | URL cek status lisensi harian. |
 | `EDUTREN_SUBNET` | `172.30.57.0/24` | Jaringan internal compose. Ganti bersama `EDUTREN_WEB_IP` bila rentang ini sudah dipakai di host. |
 | `EDUTREN_WEB_IP` | `172.30.57.10` | Alamat tetap layanan `web`. API hanya mempercayai `X-Forwarded-For` dari alamat ini. |
-| `WEB_ADDRESS_HEADER` | `x-forwarded-for` | Header tempat `web` membaca IP pengguna dari reverse proxy. Kosongkan (`WEB_ADDRESS_HEADER=`) hanya bila port web dibuka langsung tanpa reverse proxy, agar pengguna tidak bisa memalsukan IP. |
+| `WEB_ADDRESS_HEADER` | `x-forwarded-for` | Header tempat `web` membaca IP pengguna dari reverse proxy. Kosongkan (`WEB_ADDRESS_HEADER=`) bila pengguna bisa menjangkau port web tanpa melewati proxy, agar mereka tidak bisa memalsukan IP. |
 | `WEB_BODY_SIZE_LIMIT` | `8M` | Batas ukuran permintaan ke `web`. Unggahan berkas privat maksimal 5 MB. |
 
 Periksa bahwa `.env` lengkap sebelum menjalankan. Perintah ini berhenti dan menyebut nama variabel yang masih kosong:
@@ -214,7 +215,13 @@ erp.sekolah.sch.id {
 
 Lalu `sudo systemctl reload caddy`. Caddy meneruskan `X-Forwarded-Proto`, `X-Forwarded-Host`, dan `X-Forwarded-For`, yang dibaca layanan `web`.
 
-**IP pengguna.** Layanan `web` mengambil IP pengguna dari entri terakhir `X-Forwarded-For`, yaitu entri yang ditambahkan reverse proxy tepat di depannya, lalu meneruskannya ke API. API hanya mempercayai header itu dari alamat tetap `web` (`EDUTREN_WEB_IP`). IP ini dipakai di log audit dan kunci login per IP. Bila port web dibuka langsung tanpa reverse proxy, isi `WEB_ADDRESS_HEADER=` di `.env`.
+**IP pengguna.** Layanan `web` mengambil IP pengguna dari entri terakhir `X-Forwarded-For`, yaitu entri yang ditambahkan reverse proxy tepat di depannya, lalu meneruskannya ke API. API hanya mempercayai header itu dari alamat tetap `web` (`EDUTREN_WEB_IP`). IP ini dipakai di log audit dan kunci login per IP. Header itu bisa dipalsukan oleh siapa pun yang menjangkau port web secara langsung, jadi port web bawaannya hanya terbuka di `127.0.0.1`.
+
+| Cara akses | Isi `.env` |
+|---|---|
+| Reverse proxy atau Cloudflare Tunnel di host yang sama (disarankan) | biarkan bawaan |
+| Reverse proxy di mesin lain | `WEB_BIND=0.0.0.0`, dan pastikan hanya mesin proxy yang bisa menjangkau port web (misalnya lewat jaringan privat). Bila tidak bisa dipastikan, isi juga `WEB_ADDRESS_HEADER=`. |
+| Tanpa reverse proxy, langsung lewat IP server | `WEB_BIND=0.0.0.0` dan `WEB_ADDRESS_HEADER=`. API lalu mencatat alamat gateway jaringan Docker untuk semua pengguna. |
 
 **Nginx di host.** Pastikan header berikut diteruskan:
 
@@ -233,7 +240,7 @@ location / {
 
 Domain kustom per modul dan on-demand TLS dijelaskan di [deployment-guide.md §1.5 langkah 7](./deployment-guide.md#15-akun-pertama-undangan-dan-aktivasi).
 
-**Firewall.** Docker membuka port yang dipublikasikan langsung lewat iptables, sehingga aturan `ufw` biasa tidak berlaku untuk port itu. Bila reverse proxy berjalan di host yang sama, isi `WEB_PORT=127.0.0.1:3000` di `.env` agar port web hanya terbuka di loopback.
+**Firewall.** Docker membuka port yang dipublikasikan langsung lewat iptables, sehingga aturan `ufw` biasa tidak berlaku untuk port itu. Karena itu port web dan API bawaannya hanya terbuka di `127.0.0.1`.
 
 ## 7. Penyiapan pertama di peramban
 
@@ -264,13 +271,14 @@ Bandingkan juga `.env` dengan `.env.selfhosted.example` setelah `git pull`; vers
 
 ### Pembaruan pertama dari berkas compose lama
 
-Berkas compose versi sekarang menambah tiga hal yang perlu langkah sekali jalan saat memperbarui dari berkas compose lama:
+Berkas compose versi sekarang menambah empat hal yang perlu langkah sekali jalan saat memperbarui dari berkas compose lama:
 
 - variabel wajib `EDUTREN_MODULE_DB_SECRET` (§4.2);
 - volume `private_files` untuk berkas privat yang diunggah;
 - jaringan internal dengan rentang tetap (`EDUTREN_SUBNET`), agar API bisa mengenali layanan `web`.
+- port web hanya terbuka di `127.0.0.1` (`WEB_BIND`).
 
-Tambahkan `EDUTREN_MODULE_DB_SECRET` ke `.env`, lalu jalankan:
+Tambahkan `EDUTREN_MODULE_DB_SECRET` ke `.env`. Bila `.env` berisi `WEB_PORT=127.0.0.1:3000`, ganti menjadi `WEB_PORT=3000`; port web kini bawaannya hanya terbuka di `127.0.0.1` (§6). Lalu jalankan:
 
 ```bash
 edc cp -a api:/var/lib/edutren/private ./private-lama   # gagal "no such file" berarti tidak ada berkas

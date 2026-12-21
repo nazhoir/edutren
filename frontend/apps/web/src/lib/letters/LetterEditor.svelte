@@ -14,6 +14,7 @@ import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../shared/ui
 import { Banner, Button, Dialog, Icon, PageHeader } from "../shared/ui/index";
 import { viewHref } from "../app/viewSlugs";
 import LetterDocument from "./LetterDocument.svelte";
+import { loadLetterMeta, saveLetterMeta } from "./meta";
 
 const { code = "letters", viewKey = "editor" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
 
@@ -89,7 +90,8 @@ const locked = $derived(status !== "DRAFT" || !canWrite);
 const layout = $derived(resolveLayout(profile, "letters"));
 const institution = $derived(session.activeContext?.workspace_name ?? "");
 const selectedTemplate = $derived(templates.find((t) => t.id === templateId));
-const signerKey = $derived(`edutren-letter-signer:${session.activeContext?.id ?? ""}`);
+const workspaceId = $derived(session.activeContext?.id ?? "");
+const signerKey = $derived(`edutren-letter-signer:${workspaceId}`);
 
 onMount(async () => {
 	try {
@@ -130,6 +132,10 @@ async function loadLetter(id: string) {
 		signerRole = tpl.signer_role;
 		category = tpl.category;
 	}
+	const meta = loadLetterMeta(workspaceId, letter.id);
+	attachment = meta.attachment ?? "";
+	if (meta.signerRole) signerRole = meta.signerRole;
+	if (meta.signerName) signerName = meta.signerName;
 }
 
 function setEditorHtml(html: string) {
@@ -227,6 +233,7 @@ async function save() {
 			replaceState(`?id=${encodeURIComponent(saved.id)}`, {});
 		}
 		letterId = saved.id;
+		saveLetterMeta(workspaceId, saved.id, { attachment, signerRole, signerName });
 		letterNumber = saved.letter_number;
 		status = saved.status;
 		body = sanitizeLetterHtml(saved.body);
@@ -391,7 +398,7 @@ const ALIGN = [
 					<label class="{fieldLabelClass} sm:col-span-2">
 						<span class={fieldLabelTextClass}>Nama penanda tangan</span>
 						<input class={controlClass} maxlength="120" placeholder="Nama lengkap beserta gelar" bind:value={signerName} />
-						<span class="mt-1 block text-xs text-slate-600">Lampiran, jabatan, dan nama hanya dipakai untuk cetakan dan diingat di perangkat ini.</span>
+						<span class="mt-1 block text-xs text-slate-600">Lampiran, jabatan, dan nama hanya dipakai untuk cetakan dan disimpan di perangkat ini per surat.</span>
 					</label>
 				</div>
 			</section>

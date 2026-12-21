@@ -119,19 +119,23 @@ impl DocumentPdfQrEngine {
 /// line breaks and the common entities are decoded.
 pub fn body_text_lines(content: &str, max_chars: usize, max_lines: usize) -> Vec<String> {
     let mut text = String::with_capacity(content.len());
-    let mut chars = content.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch != '<' {
-            text.push(ch);
+    let mut rest = content;
+    while let Some(at) = rest.find('<') {
+        text.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        // Only `<name ...>` or `</name>` closed before the next `<` or line break is a
+        // tag; anything else (e.g. "Nilai < 75") is text and stays.
+        let starts_like_tag = after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '/');
+        let close = after.find(['>', '<', '\n']);
+        let Some(end) = close.filter(|&i| starts_like_tag && after.as_bytes()[i] == b'>') else {
+            text.push('<');
+            rest = after;
             continue;
-        }
-        let mut tag = String::new();
-        for next in chars.by_ref() {
-            if next == '>' {
-                break;
-            }
-            tag.push(next);
-        }
+        };
+        let tag = &after[..end];
         let name: String = tag
             .trim_start_matches('/')
             .chars()
@@ -146,7 +150,9 @@ pub fn body_text_lines(content: &str, max_chars: usize, max_lines: usize) -> Vec
         } else if matches!(name.as_str(), "td" | "th") {
             text.push(' ');
         }
+        rest = &after[end + 1..];
     }
+    text.push_str(rest);
     let text = text
         .replace("&nbsp;", " ")
         .replace("&lt;", "<")
@@ -222,6 +228,10 @@ mod tests {
                 "mengundang Bapak/Ibu",
                 "hadir."
             ]
+        );
+        assert_eq!(
+            body_text_lines("Nilai < 75 dan a<b <b>tebal</b> 3 <", 80, 5),
+            vec!["Nilai < 75 dan a<b tebal 3 <"]
         );
         let plain = body_text_lines("baris satu\nbaris dua", 80, 1);
         assert_eq!(plain, vec!["baris satu ..."]);

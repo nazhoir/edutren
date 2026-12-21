@@ -9,17 +9,35 @@ import { defaultProfile, type PrintProfile, resolveLayout } from "../print/profi
 import type { Row } from "../shared/core/index";
 import { Button } from "../shared/ui/index";
 import LetterDocument from "./LetterDocument.svelte";
+import { loadLetterMeta } from "./meta";
 
 const { code, row }: { code: string; viewKey: string; row: Row } = $props();
 
 let profile = $state<PrintProfile>(defaultProfile());
 let signerName = $state("");
+let signerRole = $state("");
+let attachment = $state("");
 const layout = $derived(resolveLayout(profile, "letters"));
 const text = (key: string) => (typeof row[key] === "string" ? (row[key] as string) : "");
 
 onMount(async () => {
-	profile = await loadPrintProfile();
-	signerName = localStorage.getItem(`edutren-letter-signer:${session.activeContext?.id ?? ""}`) ?? "";
+	const workspace = session.activeContext?.id ?? "";
+	const meta = loadLetterMeta(workspace, String(row.id));
+	signerName = meta.signerName ?? localStorage.getItem(`edutren-letter-signer:${workspace}`) ?? "";
+	attachment = meta.attachment ?? "";
+	signerRole = meta.signerRole ?? "";
+	const templateId = text("template_id");
+	const [loaded, templates] = await Promise.all([
+		loadPrintProfile(),
+		!signerRole && templateId
+			? session.client
+					.apiList<{ data: { id: string; signer_role: string }[] }>("/letters/templates", "limit=100")
+					.then((res) => res.data ?? [])
+					.catch(() => [])
+			: Promise.resolve([] as { id: string; signer_role: string }[]),
+	]);
+	profile = loaded;
+	if (!signerRole) signerRole = templates.find((t) => t.id === templateId)?.signer_role ?? "";
 });
 </script>
 
@@ -44,10 +62,12 @@ onMount(async () => {
 				recipient: text("recipient"),
 				letter_date: text("letter_date") || text("created_at").slice(0, 10),
 				body: text("body"),
+				attachment,
 			}}
 			place={layout.place}
 			institution={session.activeContext?.workspace_name ?? ""}
 			{signerName}
+			{signerRole}
 		/>
 	</PrintSheet>
 </section>

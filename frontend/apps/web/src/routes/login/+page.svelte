@@ -34,7 +34,7 @@ let providers = $state<{ provider: string; label: string }[]>([]);
 let brand = $state<{ display_name: string; primary_color: string } | null>(
 	null,
 );
-// Langkah MFA setelah kata sandi diterima.
+// MFA step after the password is accepted.
 let mfaChallenge = $state<string | null>(null);
 let mfaEnrollmentRequired = $state(false);
 let mfaSecret = $state<string | null>(null);
@@ -147,7 +147,7 @@ async function chooseContext(ctx: ContextMembership) {
 	}
 }
 
-// Ambil URL otorisasi penyedia lalu serahkan ke browser.
+// Get the provider's authorization URL, then hand it to the browser.
 async function startUpstream(provider: string) {
 	error = null;
 	try {
@@ -171,7 +171,7 @@ async function startUpstream(provider: string) {
 	}
 }
 
-// Minta rahasia TOTP + kode pemulihan, lalu tampilkan sekali.
+// Request the TOTP secret + recovery codes, then show them once.
 async function startEnroll() {
 	if (!mfaChallenge) return;
 	error = null;

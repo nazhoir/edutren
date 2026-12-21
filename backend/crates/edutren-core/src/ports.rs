@@ -52,7 +52,7 @@ pub fn register_wallet_ledger(port: Arc<dyn WalletLedgerPort>) {
     let _ = WALLET_LEDGER.set(port);
 }
 
-/// Mengambil implementasi dompet yang terdaftar.
+/// Gets the registered wallet implementation.
 pub fn wallet_ledger() -> Result<&'static Arc<dyn WalletLedgerPort>, AppError> {
     WALLET_LEDGER.get().ok_or_else(|| {
         AppError::Internal(

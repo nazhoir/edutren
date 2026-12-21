@@ -101,7 +101,7 @@ pub fn next_after(expression: &str, after: DateTime<Utc>) -> Result<DateTime<Utc
     })
 }
 
-/// Jeda ulang setelah kegagalan: 1, 2, 4, 8 menit, maksimum 1 jam.
+/// Retry delay after a failure: 1, 2, 4, 8 minutes, at most 1 hour.
 pub fn retry_delay_secs(attempts: i32) -> i64 {
     let exponent = u32::try_from(attempts.clamp(1, 10)).unwrap_or(10);
     (60i64 << exponent.saturating_sub(1)).min(3600)
@@ -247,8 +247,8 @@ async fn finish_failure(
     error: &str,
 ) -> Result<(), AppError> {
     let attempts = job.attempts + 1;
-    // Setelah batas percobaan, job menunggu jadwal cron berikutnya; attempts
-    // dipertahankan sebagai jejak sampai keberhasilan berikutnya.
+    // After the attempt limit, the job waits for its next cron schedule; attempts
+    // are kept as a trace until the next success.
     let next = if attempts < job.max_attempts {
         now + chrono::Duration::seconds(retry_delay_secs(attempts))
     } else {
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn next_run_follows_cron() {
-        // Setiap hari 01:00 UTC (08:00 WIB), dijalankan 01:30 → besok 01:00.
+        // Every day at 01:00 UTC (08:00 WIB), run at 01:30 → tomorrow 01:00.
         let next = next_after("0 1 * * *", instant()).expect("cron valid");
         assert_eq!(next, Utc.with_ymd_and_hms(2026, 12, 16, 1, 0, 0).unwrap());
     }

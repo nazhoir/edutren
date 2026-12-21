@@ -97,7 +97,7 @@ const decision = (): ActionField => ({
  * the module writes. Actions without inputs still have a confirmation so they are not pressed by accident.
  */
 const ACTIONS: Record<string, RowAction[]> = {
-	// --- persetujuan berjenjang
+	// --- tiered approvals
 	mod_approval_requests: [
 		{
 			table: "mod_approval_requests",
@@ -143,7 +143,7 @@ const ACTIONS: Record<string, RowAction[]> = {
 			fields: [decision(), note()],
 		},
 	],
-	// --- tagihan & keuangan
+	// --- invoices & finance
 	mod_invoices: [
 		{
 			table: "mod_invoices",
@@ -331,7 +331,7 @@ const ACTIONS: Record<string, RowAction[]> = {
 			],
 		},
 	],
-	// --- alur status sederhana (status request yang divalidasi handler)
+	// --- simple status flows (request statuses validated by the handler)
 	edu_leave_permits: [
 		{
 			table: "edu_leave_permits",

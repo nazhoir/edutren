@@ -79,7 +79,7 @@ check() {
         -w "$dir" "$bun_image" bun run test
 }
 
-# F1.09: advisori tinggi/kritis menggagalkan; rendah/sedang dicetak sebagai catatan.
+# F1.09: high/critical advisories fail; low/moderate are printed as notes.
 audit() {
     sync_source
     podman_bun bun audit --audit-level=high

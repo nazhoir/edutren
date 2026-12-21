@@ -304,7 +304,7 @@ pub async fn create_sale(
         .await?;
     }
 
-    // Penjualan POS menghasilkan satu jurnal seimbang.
+    // A POS sale produces one balanced journal entry.
     let debit_account = if method.starts_with("WALLET_") {
         "WALLET_LIABILITY"
     } else {
@@ -348,8 +348,8 @@ pub async fn create_sale(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Pengajuan void penjualan; stok, dompet, dan jurnal dikembalikan
-/// setelah approval (`apply_void_decision`).
+/// Requests a sale void; stock, wallet, and journal are reversed
+/// after approval (`apply_void_decision`).
 pub async fn request_void(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -476,8 +476,8 @@ struct VoidSaleRow {
     wallet_id: Option<Uuid>,
 }
 
-/// Menerapkan keputusan approval void POS secara atomik (satu transaksi):
-/// stok kembali, saldo dompet kembali, jurnal penjualan dibalik.
+/// Applies a POS void approval decision atomically (one transaction):
+/// stock is returned, the wallet balance is returned, the sales journal entry is reversed.
 pub async fn apply_void_decision(
     state: &AppState,
     auth: &AuthContext,

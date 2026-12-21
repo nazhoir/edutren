@@ -545,7 +545,7 @@ pub async fn create_run(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// DRAFT → POSTED; slip terkunci dan cutoff dicatat.
+/// DRAFT → POSTED; payslips are locked and the cutoff is recorded.
 pub async fn post_run(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -589,7 +589,7 @@ pub async fn post_run(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    // Posting gaji mencatat beban gaji, utang gaji, dan potongan pajak.
+    // Posting payroll records salary expense, salary payable, and tax withholding.
     let totals: Option<(i64, i64)> = sqlx::query_as(
         "SELECT COALESCE(SUM(gross_minor), 0)::int8, COALESCE(SUM(net_minor), 0)::int8
          FROM m_payroll.mod_payslips WHERE run_id = $1",
@@ -700,7 +700,7 @@ pub async fn list_all_payslips(
     require_permission(&auth, Permission::FinanceRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    // period DESC, created_at ASC, id ASC: kursor dibandingkan per bagian.
+    // period DESC, created_at ASC, id ASC: the cursor is compared part by part.
     let rows = sqlx::query_as::<_, PayslipRow>(
         r#"
         SELECT p.id, p.run_id, p.employee_id, p.base_minor, p.teaching_hours, p.substitute_hours,
@@ -1124,7 +1124,7 @@ pub async fn list_rates(
     Ok(Json(ApiResponse::new(views)))
 }
 
-/// H-04: atur tarif honor/BPJS/TER berlaku-tanggal (K-21).
+/// H-04: set date-effective honorarium/BPJS/TER rates (K-21).
 pub async fn create_rate(
     State(state): State<AppState>,
     auth: AuthContext,

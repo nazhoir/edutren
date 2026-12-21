@@ -126,7 +126,7 @@ pub struct PaymentChannelsDto {
     pub unavailable: Vec<&'static str>,
 }
 
-/// Kanal pembayaran mengikuti modul penyedia kapabilitas `payments.gateway`.
+/// Payment channels follow the module that provides the `payments.gateway` capability.
 pub fn payment_channels(has_gateway: bool) -> PaymentChannelsDto {
     let mut channels = vec!["CASH", "WALLET"];
     let mut unavailable = Vec::new();
@@ -548,7 +548,7 @@ pub async fn record_payment_in_tx(
     .bind(scope_id)
     .execute(&mut **tx)
     .await?;
-    // Penerimaan pembayaran tagihan menghasilkan jurnal kas/dompet.
+    // Receiving an invoice payment produces a cash/wallet journal entry.
     let debit_account = if channel == "WALLET" {
         "WALLET_LIABILITY"
     } else {

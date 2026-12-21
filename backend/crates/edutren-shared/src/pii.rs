@@ -18,17 +18,17 @@ fn keep_last(value: &str, keep: usize) -> String {
     )
 }
 
-/// NIK/KK/NISN: sisakan 4 digit terakhir.
+/// NIK/KK/NISN: keep the last 4 digits.
 pub fn mask_nik(value: &str) -> String {
     keep_last(value, 4)
 }
 
-/// Nomor telepon: sisakan 4 digit terakhir.
+/// Phone number: keep the last 4 digits.
 pub fn mask_phone(value: &str) -> String {
     keep_last(value, 4)
 }
 
-/// Email: sisakan huruf pertama dan domain.
+/// Email: keep the first letter and the domain.
 pub fn mask_email(value: &str) -> String {
     match value.trim().split_once('@') {
         Some((local, domain)) if !local.is_empty() && !domain.is_empty() => {
@@ -39,7 +39,7 @@ pub fn mask_email(value: &str) -> String {
     }
 }
 
-/// Alamat dan teks bebas sensitif (catatan kesehatan/BK): disembunyikan seluruhnya.
+/// Addresses and sensitive free text (health/counseling notes): hidden entirely.
 pub fn mask_text(value: &str) -> String {
     if value.trim().is_empty() {
         String::new()

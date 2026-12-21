@@ -1,4 +1,4 @@
-//! ACT-20: perluasan penuh modul BK (`bk_programs`, `bk_referrals`, `bk_requests`).
+//! ACT-20: full extension of the counseling (BK) module (`bk_programs`, `bk_referrals`, `bk_requests`).
 
 use axum::{
     Json, Router,

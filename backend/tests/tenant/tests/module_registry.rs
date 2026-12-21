@@ -219,7 +219,7 @@ async fn install_follows_institution_applicability_and_capabilities() {
         "kode galat salah: {err:?}"
     );
 
-    // Kapabilitas `boarding` membuka modul asrama.
+    // The `boarding` capability unlocks the dormitory module.
     registry
         .install_module(
             ScopeType::Institution,

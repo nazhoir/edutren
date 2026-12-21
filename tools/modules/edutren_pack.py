@@ -176,7 +176,7 @@ def self_test() -> int:
         tampered.with_name(tampered.name + ".sig").write_text(
             archive.with_name(archive.name + ".sig").read_text()
         )
-        # checksum ikut berubah karena isi berubah
+        # the checksum changes too because the content changed
         expect_failure(lambda: verify(tampered, public_hex(key)), "checksum")
 
         # checksum fixed, but the signature still belongs to the old content -> rejected

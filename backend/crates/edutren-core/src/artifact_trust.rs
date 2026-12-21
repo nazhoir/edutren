@@ -29,7 +29,7 @@ pub enum TrustOutcome {
 
 #[derive(Debug, Clone, Default)]
 pub struct ArtifactTrust {
-    /// `key_id` -> kunci publik mentah (32 byte).
+    /// `key_id` -> raw public key (32 bytes).
     keys: BTreeMap<String, Vec<u8>>,
     revoked: BTreeSet<String>,
 }

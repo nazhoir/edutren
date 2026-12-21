@@ -104,8 +104,8 @@ impl ListQuery {
     }
 }
 
-/// Pembungkus hasil tulis: langsung diterapkan (`200`/`201`) atau tertahan
-/// kebijakan persetujuan CRUD berjenjang (`202 Accepted`).
+/// Write result wrapper: applied immediately (`200`/`201`) or held by the
+/// tiered CRUD approval policy (`202 Accepted`).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PendingChangeDto {
     pub pending: bool,

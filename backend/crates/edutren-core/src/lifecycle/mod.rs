@@ -26,7 +26,7 @@ use crate::{
     state::AppState,
 };
 
-/// Batas riwayat operasi yang dikembalikan daftar.
+/// Limit of the operation history returned by the list.
 const OPERATION_LIMIT: i64 = 50;
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -35,7 +35,7 @@ pub struct ModuleOperationDto {
     pub module_id: Option<String>,
     pub action: String,
     pub status: String,
-    /// Langkah `{ "module": "...", "status": "SUCCEEDED" }` berurutan.
+    /// Ordered `{ "module": "...", "status": "SUCCEEDED" }` steps.
     pub steps: Value,
     pub skipped: Value,
     pub error: Option<String>,
@@ -68,7 +68,7 @@ pub struct PreviewRequest {
     pub action: String,
     #[serde(default)]
     pub targets: Vec<String>,
-    /// Nama grup; anggota wajibnya ditambahkan ke `targets`.
+    /// Group name; its required members are added to `targets`.
     #[serde(default)]
     pub group: Option<String>,
 }

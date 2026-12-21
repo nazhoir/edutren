@@ -10,8 +10,8 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-/// Kueri daftar: keyset (`cursor`, `limit`) + pencarian teks + saringan status
-/// + saringan induk (mis. `plan_id`).
+/// List query: keyset (`cursor`, `limit`) + text search + status filter
+/// + parent filter (e.g. `plan_id`).
 #[derive(Debug, Default, Deserialize)]
 pub struct ListQuery {
     pub cursor: Option<Uuid>,
@@ -27,7 +27,7 @@ impl ListQuery {
     }
 }
 
-/// Isian ganti status: `POST .../{id}/status`.
+/// Status change payload: `POST .../{id}/status`.
 #[derive(Debug, Deserialize)]
 pub struct StatusRequest {
     pub status: String,
@@ -185,7 +185,7 @@ pub fn required<'a>(
     Ok(trimmed)
 }
 
-/// Teks opsional: dipangkas, kosong menjadi `None`.
+/// Optional text: trimmed, empty becomes `None`.
 pub fn optional(value: &Option<String>) -> Option<&str> {
     value
         .as_deref()
@@ -193,7 +193,7 @@ pub fn optional(value: &Option<String>) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
-/// Nominal uang (satuan terkecil) wajib positif.
+/// Money amount (smallest unit) must be positive.
 pub fn positive_amount(amount: i64, code: &'static str) -> Result<i64, AppError> {
     if amount <= 0 {
         return Err(AppError::bad_request(code, "Nominal harus lebih dari nol."));
@@ -201,7 +201,7 @@ pub fn positive_amount(amount: i64, code: &'static str) -> Result<i64, AppError>
     Ok(amount)
 }
 
-/// Bagi total menjadi `count` angsuran; sisa pembagian masuk ke angsuran terakhir.
+/// Split a total into `count` installments; the remainder goes to the last installment.
 pub fn split_amount(total: i64, count: i64) -> Vec<i64> {
     if count <= 0 {
         return Vec::new();

@@ -151,12 +151,12 @@ pub fn verify_offline(
     Ok(claims)
 }
 
-/// Apakah instalasi menegakkan verifikasi kriptografis (`EDUTREN_LICENSE_PUBLIC_KEY`).
+/// Whether the installation enforces cryptographic verification (`EDUTREN_LICENSE_PUBLIC_KEY`).
 pub fn enforced(config: &crate::config::AppConfig) -> bool {
     config.license_public_key.is_some()
 }
 
-/// Hasil aktivasi lisensi di console.
+/// Result of license activation at the console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Activation {
     /// `BOUND` (first time) or `ALREADY_BOUND` (same IP).
@@ -235,7 +235,7 @@ pub fn hostname() -> Option<String> {
         })
 }
 
-/// Klien HTTP untuk aktivasi lisensi.
+/// HTTP client for license activation.
 pub fn activation_client() -> Result<reqwest::Client, AppError> {
     reqwest::Client::builder()
         .user_agent("edutren-platform/license-activate")
@@ -635,7 +635,7 @@ pub async fn record_token(
     Ok(())
 }
 
-/// SHA-256 heksadesimal token; bukan token mentah.
+/// Hex SHA-256 of the token; not the raw token.
 pub fn token_hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.trim().as_bytes()))
 }

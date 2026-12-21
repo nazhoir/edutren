@@ -36,7 +36,7 @@ export const ROUTE_RULES: readonly (readonly [string, RouteAccess])[] = [
 	["/repository", "public"],
 	["/journals", "public"],
 	["/public", "public"],
-	// Proksi API menegakkan autentikasinya sendiri.
+	// The API proxy enforces its own authentication.
 	["/api", "public"],
 ] as const;
 
@@ -151,7 +151,7 @@ export function nextAllowedFor(
 	);
 }
 
-/** Tujuan setelah sesi terbukti sah (masuk, aktivasi, tiket SSO, ganti konteks). */
+/** Destination once the session is proven valid (sign-in, activation, SSO ticket, context switch). */
 export function landingAfterAuth(input: {
 	next?: string | null;
 	active?: ContextLike | null;

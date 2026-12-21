@@ -7,7 +7,7 @@ daftar `grants` tiap peran identik dengan backend. Deskripsi, label, dan atribut
 lain dipertahankan.
 
 Pemakaian:
-  python3 tools/analysis/gen_role_grants.py           # tulis ulang
+  python3 tools/analysis/gen_role_grants.py           # rewrite
   python3 tools/analysis/gen_role_grants.py --check   # exits 1 when stale
 """
 from __future__ import annotations

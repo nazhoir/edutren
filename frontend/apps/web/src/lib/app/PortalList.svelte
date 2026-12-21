@@ -52,7 +52,7 @@ function humanize(key: string): string {
 	return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** Uang tersimpan dalam sen (`*_minor`); tampilkan rupiah utuh. */
+/** Money is stored in cents (`*_minor`); show whole rupiah. */
 function display(key: string, val: unknown): string {
 	if (typeof val === "number" && key.endsWith("_minor")) {
 		return rupiah(val);

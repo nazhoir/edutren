@@ -1,4 +1,4 @@
-//! ACT-07: berkas pribadi per orang (Foto, KTP, KK, Akta Kelahiran, Ijazah).
+//! ACT-07: personal files per person (Photo, KTP, KK, birth certificate, diploma).
 
 use axum::{
     Json, Router,

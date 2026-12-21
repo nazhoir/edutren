@@ -11,7 +11,7 @@ use crate::{
     scheduler::{self, JobRegistry},
 };
 
-/// Cuplikan runtime gerbang beserta waktu pembacaan untuk cache TTL singkat.
+/// Gateway runtime snapshot with its read time for a short TTL cache.
 pub type RuntimeSnapshot = (
     std::time::Instant,
     std::sync::Arc<crate::module_host::ModuleRuntime>,

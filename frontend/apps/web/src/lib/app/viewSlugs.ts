@@ -313,7 +313,7 @@ export function matchView<T extends Pick<ViewConfig, "key">>(
 	);
 }
 
-/** Tautan layar modul: `/modules/<kode>/<slug>`. */
+/** Module screen link: `/modules/<code>/<slug>`. */
 export function viewHref(moduleCode: string, key: string): string {
 	return `/modules/${moduleCode}/${viewSlug(moduleCode, key)}`;
 }

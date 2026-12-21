@@ -438,7 +438,7 @@ async fn flexible_alternating_and_custom_date_schedules() {
         .await;
         assert!(format!("{clash:?}").contains("ACADEMIC_SCHEDULE_CONFLICT"));
 
-        // Filter tanggal efektif: Jumat 2026-07-17 = pekan 1 -> hanya Translation.
+        // Effective date filter: Friday 2026-07-17 = week 1 -> only Translation.
         let week1 = mod_academic::list_schedules(
             State(state.clone()),
             caller.clone(),

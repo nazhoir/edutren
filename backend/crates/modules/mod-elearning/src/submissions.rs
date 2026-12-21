@@ -1,4 +1,4 @@
-//! ACT-21: pengumpulan & penilaian tugas LMS (`lms_submissions`).
+//! ACT-21: LMS assignment submission & grading (`lms_submissions`).
 
 use axum::{
     Json, Router,

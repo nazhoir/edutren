@@ -80,7 +80,7 @@ fn pae(pieces: &[&[u8]]) -> Vec<u8> {
     out
 }
 
-/// LE64 dengan bit tertinggi dikosongkan (sesuai spesifikasi PASETO).
+/// LE64 with the highest bit cleared (per the PASETO specification).
 fn le64(value: u64) -> [u8; 8] {
     (value & 0x7fff_ffff_ffff_ffff).to_le_bytes()
 }

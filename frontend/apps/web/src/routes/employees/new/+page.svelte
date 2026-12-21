@@ -190,7 +190,7 @@ async function loadUnits() {
 	}
 }
 
-// --------------------------------------------------------------- Langkah 1 --
+// ----------------------------------------------------------------- Step 1 --
 async function checkNik() {
 	error = null;
 	notice = null;
@@ -329,7 +329,7 @@ function back() {
 	step = Math.max(0, step - 1);
 }
 
-// -------------------------------------------------------------- Pendidikan --
+// --------------------------------------------------------------- Education --
 function addEducation() {
 	educations = [...educations, blankEducation()];
 }
@@ -373,7 +373,7 @@ function fillSatminkal(id: string) {
 	form.satminkal_type = unit.kind === "YAYASAN" ? "FOUNDATION" : "INSTITUTION";
 }
 
-// ------------------------------------------------------------------- Simpan --
+// ------------------------------------------------------------------- Save --
 function payload(): Record<string, unknown> {
 	const clean = (value: string) => {
 		const trimmed = value.trim();

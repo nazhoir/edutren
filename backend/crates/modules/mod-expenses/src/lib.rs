@@ -88,7 +88,7 @@ pub struct ClaimRow {
 
 const CLAIM_COLUMNS: &str = "id, employee_id, amount_minor, receipt_key, note, status, approval_id,      receipt_sha256, receipt_number, duplicate_of_claim_id, created_at";
 
-/// Berkas nota base64 → SHA-256 hex. Batas 2 MiB setelah decode.
+/// Base64 receipt file → hex SHA-256. Limit 2 MiB after decoding.
 pub fn receipt_digest(encoded: &str) -> Result<String, AppError> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD

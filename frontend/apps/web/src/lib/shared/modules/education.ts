@@ -799,7 +799,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				fields: { description: { kind: "textarea", span: 2 } },
 				importable: true,
 			},
-			// ---------------------------------------------------------------- jadwal
+			// ---------------------------------------------------------------- schedule
 			{
 				key: "jadwal-pekanan",
 				table: "edu_schedules",
@@ -925,7 +925,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					substitute_employee_id: { kind: "person", ref: "mod_employees" },
 				},
 			},
-			// ---------------------------------------------------------------- penilaian
+			// ---------------------------------------------------------------- assessment
 			{
 				key: "penilaian",
 				table: "grd_components",
@@ -1264,7 +1264,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					},
 				},
 			},
-			// ---------------------------------------------------------------- perguruan tinggi
+			// ---------------------------------------------------------------- higher education
 			{
 				key: "fakultas",
 				table: "pt_faculties",

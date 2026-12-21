@@ -8,7 +8,7 @@ endpoint tulis tanpa audit.
 Pemakaian:
   python tools/analysis/inventory.py
   python tools/analysis/check_endpoint_guards.py
-  python tools/analysis/check_endpoint_guards.py --write   # perbarui baseline setelah ditinjau
+  python tools/analysis/check_endpoint_guards.py --write   # update the baseline after review
 """
 import json
 import sys

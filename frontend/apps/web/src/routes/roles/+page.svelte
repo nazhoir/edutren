@@ -93,7 +93,7 @@ let accessQuery = $state("");
 let grantsMap = $state<Record<string, FeatureGrantDto>>({});
 let loadingGrants = $state(false);
 
-// Dialog kebijakan persetujuan CRUD
+// CRUD approval policy dialog
 let policyDialog = $state(false);
 let polFeature = $state("*");
 let polActions = $state<string[]>(["create", "edit", "delete"]);

@@ -359,7 +359,7 @@ async fn kelas_mengikuti_rombel_dan_teks_bebas_ditolak() {
         "kelas dari rombel induk"
     );
 
-    // Lepas dari rombel: cache kelas dikosongkan.
+    // Leaving the study group: the class cache is cleared.
     tenant::scope(
         bypass(),
         sqlx::query("DELETE FROM edu_study_group_memberships WHERE student_id = $1")

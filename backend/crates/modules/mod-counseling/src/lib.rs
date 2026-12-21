@@ -173,7 +173,7 @@ pub struct SessionRow {
     pub status: String,
     pub notes: Option<String>,
     pub share_with_guardian: bool,
-    /// Asal sesi rujukan, mis. id catatan Poin Pelanggaran untuk `DISCIPLINE_ALERT`.
+    /// Origin of a referral session, e.g. the id of a discipline point record for `DISCIPLINE_ALERT`.
     pub source_ref: Option<Uuid>,
     pub created_at: DateTime<Utc>,
 }

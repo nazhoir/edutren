@@ -29,7 +29,7 @@ async fn setup() -> Option<PgPool> {
     Some(pool)
 }
 
-/// NIK 16 digit unik per pemanggilan.
+/// A 16-digit NIK unique per call.
 fn nik() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -80,7 +80,7 @@ async fn penempatan_pkl_mengisi_person_id_dari_siswa() {
                 .fetch_one(&pool)
                 .await
                 .unwrap();
-        // Penulisan gaya jalur generik `/rows`: hanya `student_id`.
+        // Generic `/rows` path style write: only `student_id`.
         sqlx::query(
             "INSERT INTO ind_pkl_placements
                  (id, scope_type, scope_id, partner_id, student_id, starts_on, ends_on, mentor_name)

@@ -459,7 +459,7 @@ pub async fn issue(
     let qr_token = format!("{}{}", Uuid::now_v7().simple(), Uuid::now_v7().simple());
     let qr_payload = format!("POSTCARD:{uid}:{qr_token}");
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    // BR-CARD-01: cetak ulang membatalkan token QR dan UID kartu versi sebelumnya.
+    // BR-CARD-01: reprinting revokes the QR token and card UID of the previous version.
     sqlx::query(
         "UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",
     )

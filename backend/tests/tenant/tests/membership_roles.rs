@@ -18,7 +18,7 @@ use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// NIK wajib 16 digit angka (`chk_core_users_nik_format`).
+/// NIK must be 16 digits (`chk_core_users_nik_format`).
 fn nik16(prefix: u8, id: Uuid) -> String {
     // The last digits come from UUIDv7 random bits; the first digits are only a millisecond timestamp,
     // so two UUIDs created close together could produce the same NIK.

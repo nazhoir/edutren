@@ -41,7 +41,7 @@ pub struct Config {
     pub paths: AgentPaths,
 }
 
-/// `Ok(None)` berarti `--help` diminta.
+/// `Ok(None)` means `--help` was requested.
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Config>, String> {
     let mut paths = AgentPaths::default();
     let mut config = Config {

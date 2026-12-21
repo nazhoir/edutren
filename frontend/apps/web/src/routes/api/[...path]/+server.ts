@@ -59,12 +59,12 @@ export const fallback: RequestHandler = async ({
 		"v1/auth/switch-context",
 		"v1/auth/activate",
 		"v1/auth/register",
-		// Pendaftaran mandiri PPDB/PMB langsung menerbitkan sesi pendaftar.
+		// PPDB/PMB self-registration issues an applicant session immediately.
 		"v1/auth/ppdb-register",
 		"v1/setup",
 		// Tiket login IdP eksternal ditukar menjadi cookie sesi web.
 		"v1/public/sso/upstreams/redeem",
-		// Verifikasi MFA juga menerbitkan sesi.
+		// MFA verification also issues a session.
 		"v1/auth/mfa/verify",
 	].includes(path);
 	const isRefresh = path === "v1/auth/refresh";

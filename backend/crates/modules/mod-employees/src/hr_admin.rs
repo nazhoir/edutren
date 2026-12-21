@@ -193,7 +193,7 @@ pub struct SkCreateRequest {
     pub title: String,
     #[serde(default)]
     pub notes: Option<String>,
-    /// Data URL (`data:application/pdf;base64,...`) untuk jalur unggah.
+    /// Data URL (`data:application/pdf;base64,...`) for the upload path.
     #[serde(default)]
     pub file_key: Option<String>,
     #[serde(default)]
@@ -319,7 +319,7 @@ pub struct SkFileResponse {
     pub mime_type: Option<String>,
     /// Only for old SKs whose content is still in the database.
     pub data_url: Option<String>,
-    /// F1.06: tautan unduh berkas privat (berlaku ≤ 10 menit).
+    /// F1.06: download link for a private file (valid ≤ 10 minutes).
     pub download_url: Option<String>,
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -597,7 +597,7 @@ fn management_decision_purpose(purpose: &str) -> bool {
     matches!(purpose, "APPOINTMENT" | "TERMINATION" | "PROMOTION")
 }
 
-/// `GET /employees/{id}/sk`: daftar SK pegawai.
+/// `GET /employees/{id}/sk`: list of an employee's SKs (decrees).
 pub async fn list_sk(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -654,7 +654,7 @@ async fn load_sk(
     .ok_or_else(|| AppError::not_found("DECREE_NOT_FOUND", "SK tidak ditemukan."))
 }
 
-/// `POST /employees/{id}/sk`: catat SK (draf atau langsung terbit).
+/// `POST /employees/{id}/sk`: record an SK (draft or issued immediately).
 pub async fn create_sk_document(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -848,7 +848,7 @@ async fn create_sk_impl(
     Ok(Json(ApiResponse::new(row)).into_response())
 }
 
-/// `PATCH /employees/{id}/sk/{sk_id}`: ubah SK selama belum terbit.
+/// `PATCH /employees/{id}/sk/{sk_id}`: change an SK while it is not issued yet.
 pub async fn update_sk_document(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1242,7 +1242,7 @@ async fn issue_sk_tx(
     Ok(row)
 }
 
-/// `POST /employees/{id}/sk/{sk_id}/issue`: terbitkan SK atau ajukan persetujuan.
+/// `POST /employees/{id}/sk/{sk_id}/issue`: issue an SK or submit it for approval.
 pub async fn issue_sk_document(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1445,7 +1445,7 @@ pub async fn get_sk_file(
     })))
 }
 
-/// `GET /employees/{id}/assignments`: daftar penugasan jabatan/unit.
+/// `GET /employees/{id}/assignments`: list of position/unit assignments.
 pub async fn list_assignments(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1600,7 +1600,7 @@ async fn validate_unit(
     Ok(())
 }
 
-/// `POST /employees/{id}/assignments`: tetapkan jabatan/unit dengan snapshot status.
+/// `POST /employees/{id}/assignments`: assign a position/unit with a status snapshot.
 pub async fn create_assignment(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1778,7 +1778,7 @@ pub async fn create_assignment(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// `PATCH /employees/{id}/assignments/{aid}`: ubah atau akhiri penugasan.
+/// `PATCH /employees/{id}/assignments/{aid}`: change or end an assignment.
 pub async fn update_assignment(
     State(state): State<AppState>,
     auth: AuthContext,

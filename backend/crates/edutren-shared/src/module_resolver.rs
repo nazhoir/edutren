@@ -105,7 +105,7 @@ impl ResolveProblem {
     }
 }
 
-/// Rencana pasang: `steps` sudah berurutan (prasyarat lebih dulu).
+/// Install plan: `steps` are already ordered (prerequisites first).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InstallPlan {
     pub steps: Vec<String>,

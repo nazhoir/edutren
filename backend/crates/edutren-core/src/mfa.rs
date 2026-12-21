@@ -37,7 +37,7 @@ const CHALLENGE_TTL_SECS: i64 = 300;
 const TOTP_STEP_SECS: u64 = 30;
 const TOTP_DIGITS: u32 = 6;
 const RECOVERY_CODE_COUNT: usize = 8;
-/// Toleransi geser jam: satu langkah sebelum/sesudah (±30 dtk).
+/// Clock drift tolerance: one step before/after (±30 s).
 const TOTP_SKEW_STEPS: i64 = 1;
 
 pub fn router() -> Router<AppState> {
@@ -159,7 +159,7 @@ fn sha256_hex(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
 }
 
-/// Kode pemulihan: 10 karakter heksadesimal, ditampilkan `xxxxx-xxxxx`.
+/// Recovery code: 10 hex characters, shown as `xxxxx-xxxxx`.
 fn normalize_recovery_code(code: &str) -> String {
     code.chars()
         .filter(|c| c.is_ascii_alphanumeric())
@@ -224,7 +224,7 @@ fn decode_challenge(state: &AppState, token: &str) -> Result<Uuid, AppError> {
     Ok(claims.sub)
 }
 
-// --------------------------------------------------------------- kebijakan
+// --------------------------------------------------------------- policy
 
 /// Whether the user must use MFA because one of their active roles requires it.
 async fn required_by_policy(pool: &PgPool, user_id: Uuid) -> Result<bool, AppError> {
@@ -422,7 +422,7 @@ pub struct MfaVerifyRequest {
     /// Challenge from login; may be empty when using an active session.
     #[serde(default)]
     pub challenge: String,
-    /// Kode TOTP 6 digit atau kode pemulihan (`xxxxx-xxxxx`).
+    /// 6-digit TOTP code or recovery code (`xxxxx-xxxxx`).
     pub code: String,
 }
 

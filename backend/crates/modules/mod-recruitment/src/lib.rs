@@ -291,7 +291,7 @@ pub async fn create(
     .execute(&state.pool)
     .await?;
     if let (Some(nik), Some(birth_date)) = (nik, birth_date) {
-        // BR-IDN-01: pelamar dengan NIK lengkap ikut berbagi profil orang.
+        // BR-IDN-01: applicants with a full NIK share the person profile.
         let person_id: Option<Uuid> =
             sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
                 .bind(Uuid::now_v7())

@@ -166,7 +166,7 @@ async fn arsip_purge_impor_roundtrip_dan_idempoten() {
         assert_eq!(after.sha256, digest.sha256, "hash tabel {}", digest.name);
     }
 
-    // Impor ulang tidak menggandakan data.
+    // Importing again does not duplicate data.
     let again = tenant::scope(inst(scope), archive::import(&pool, &export.ndjson))
         .await
         .expect("impor ulang");

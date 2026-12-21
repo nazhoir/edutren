@@ -483,7 +483,7 @@ APPLIES_TO = {
     "evote": {"categories": ["FORMAL", "HIGHER_ED"]},
     # Dapodik for schools, EMIS for madrasahs and pesantren.
     "dapodik_emis": {"categories": ["FORMAL", "PESANTREN", "DINIYAH"]},
-    # Rapor sekolah/madrasah/diniyah; perguruan tinggi memakai KHS.
+    # Report cards for school/madrasah/diniyah; higher education uses KHS.
     "report_cards": {"categories": ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL"]},
     # Dormitories and internships (PKL) are only relevant when the institution marks the capability.
     "boarding": {"requires_capabilities": ["boarding"]},
@@ -724,7 +724,7 @@ def manifest_of(module: str, facts: dict) -> dict:
         "publisher": "edutren",
         "trust_tier": 0,
         "category": CATEGORY[facts["category"]],
-        # Matriks kecocokan dokumen 08 §3.3: kategori, jenis, kapabilitas.
+        # Document 08 §3.3 fit matrix: category, type, capability.
         "applies_to": applies_of(module),
         "dependencies": dependencies,
         "runtime": {

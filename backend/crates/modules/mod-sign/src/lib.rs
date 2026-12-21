@@ -294,7 +294,7 @@ async fn load_public(state: &AppState, id: Uuid) -> Result<PublicDocument, AppEr
     // The public verification page has no tenant; read with an intentional RLS
     // bypass and only return non-secret columns.
     let mut tx = edutren_core::db::begin_system_tx(&state.pool).await?;
-    // scope-lint: allow — verifikasi publik QR dokumen lintas tenant (transaksi sistem).
+    // scope-lint: allow — public QR verification of documents across tenants (system transaction).
     sqlx::query_as::<_, PublicDocument>(
         r#"
         SELECT id, title, sha256_hex, pdf_sha256, status, signed_at, ip_address, revoked_at

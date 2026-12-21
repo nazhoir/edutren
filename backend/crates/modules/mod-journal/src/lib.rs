@@ -1,5 +1,5 @@
-// Portal jurnal (FR-PT-03): jurnal, terbitan, naskah, dan peer review
-// double-blind (paket review menyembunyikan identitas penulis).
+// Journal portal (FR-PT-03): journals, issues, manuscripts, and double-blind
+// peer review (the review packet hides the authors' identity).
 use axum::{
     Json, Router,
     extract::{Path, Query, State},

@@ -97,7 +97,7 @@ pub struct UpdateRequest {
     pub advisor_employee_id: Option<Option<Uuid>>,
 }
 
-/// `POST /api/v1/students/{id}/status`: cuti, mutasi keluar, lulus, keluar, aktif kembali.
+/// `POST /api/v1/students/{id}/status`: leave, transfer out, graduate, withdraw, reactivate.
 #[derive(Debug, Deserialize)]
 pub struct StatusRequest {
     pub status: String,
@@ -929,7 +929,7 @@ pub async fn update(
     Ok(Json(ApiResponse::new(after)))
 }
 
-/// Transisi status peserta didik sesuai alur 10.1 (docs/modules/students.md).
+/// Student status transitions following flow 10.1 (docs/modules/students.md).
 pub fn student_transition_allowed(current: &str, target: &str) -> bool {
     let current = current.trim().to_uppercase();
     let target = target.trim().to_uppercase();
@@ -942,7 +942,7 @@ pub fn student_transition_allowed(current: &str, target: &str) -> bool {
     )
 }
 
-/// `POST /api/v1/students/{id}/status`: cuti, mutasi keluar, lulus, keluar, aktif kembali.
+/// `POST /api/v1/students/{id}/status`: leave, transfer out, graduate, withdraw, reactivate.
 pub async fn change_status(
     State(state): State<AppState>,
     auth: AuthContext,

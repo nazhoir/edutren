@@ -16,8 +16,8 @@ pub enum ModuleCategory {
 }
 
 impl ModuleCategory {
-    /// Urutan tampil katalog: keuangan → operasional → SDM → tata kelola →
-    /// web & pembelajaran → pendidikan → perguruan tinggi.
+    /// Catalog display order: finance → operations → HR → governance →
+    /// web & learning → education → higher education.
     pub const fn rank(self) -> u8 {
         match self {
             Self::Finance => 0,

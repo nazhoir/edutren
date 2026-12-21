@@ -40,7 +40,7 @@ const fn public(prefix: &'static str, service: &'static str) -> ModuleRoute {
     }
 }
 
-/// Seluruh layanan modul, urutannya menentukan offset port sidecar.
+/// All module services; their order sets the sidecar port offset.
 pub const MODULE_SERVICES: &[&str] = &[
     "mod-academic",
     "mod-accounting",
@@ -214,7 +214,7 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     public("repository", "mod-repository"),
     // Verification of signed documents from QR codes (`/verify/{id}`), without login.
     public("verify", "mod-sign"),
-    // Halaman publik `/journals` (Fase 4 audit navigasi).
+    // Public `/journals` page (Phase 4 of the navigation audit).
     public("journals", "mod-journal"),
 ];
 

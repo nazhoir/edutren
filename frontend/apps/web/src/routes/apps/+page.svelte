@@ -260,7 +260,7 @@ async function saveCapabilities() {
 	}
 }
 
-// Pasang seluruh paket kategori lembaga sekaligus.
+// Install the whole institution category package at once.
 async function installSuggestedBundle() {
 	bundleBusy = true;
 	errorMessage = null;

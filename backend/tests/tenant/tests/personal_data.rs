@@ -375,7 +375,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
         })
     };
 
-    // Unggah butuh izin tulis tujuan berkas.
+    // Upload needs write permission for the file's purpose.
     let (status, _, body) = call(
         &app,
         Method::POST,
@@ -534,7 +534,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // Dokumen identitas wajib merujuk berkas privat sesuai tujuan.
+    // Identity documents must reference a private file with the matching purpose.
     let person = Uuid::now_v7();
     let doc = |file_key: String| {
         json!({

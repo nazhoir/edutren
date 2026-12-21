@@ -11,7 +11,7 @@ diterbitkan.
 
 Pemakaian:
     python tools/analysis/check_module_conformance.py            # laporan + gerbang
-    python tools/analysis/check_module_conformance.py --json     # angka ringkas
+    python tools/analysis/check_module_conformance.py --json     # short numbers
 """
 from __future__ import annotations
 

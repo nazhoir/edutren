@@ -351,7 +351,7 @@ pub struct PointStatusRequest {
     pub sanction: Option<String>,
 }
 
-/// Ubah status penanganan: `OPEN → PROCESSED → CLOSED` (boleh langsung `CLOSED`).
+/// Change the handling status: `OPEN → PROCESSED → CLOSED` (may go straight to `CLOSED`).
 pub async fn set_point_status(
     State(state): State<AppState>,
     auth: AuthContext,

@@ -91,7 +91,7 @@ def main(argv: list[str]) -> int:
         schema = json.loads(path.read_text(encoding="utf-8"))
         try:
             Draft202012Validator.check_schema(schema)
-        except Exception as error:  # noqa: BLE001 - pesan validasi apa adanya
+        except Exception as error:  # noqa: BLE001 - validation message as is
             problems.append(f"{name}: skema tidak valid: {error}")
             continue
         example = path.with_name(path.name.replace(".schema.json", ".example.json"))

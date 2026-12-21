@@ -21,7 +21,7 @@ let restartBusy = $state(false);
 let restartNeeded = $state(false);
 let errorMessage = $state<string | null>(null);
 let notice = $state<string | null>(null);
-// F-23: daftar periksa kesiapan server (hanya superadmin).
+// F-23: server readiness checklist (superadmin only).
 let readiness = $state<ReadinessDto | null>(null);
 let readinessError = $state<string | null>(null);
 let readinessForbidden = $state(false);

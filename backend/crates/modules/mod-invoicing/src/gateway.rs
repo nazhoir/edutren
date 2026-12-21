@@ -128,7 +128,7 @@ pub fn public_router() -> Router<AppState> {
     Router::new().route("/payments/webhook", post(payment_webhook))
 }
 
-/// Membuat tagihan VA/QRIS; mensyaratkan kapabilitas `payments.gateway`.
+/// Creates a VA/QRIS invoice; requires the `payments.gateway` capability.
 pub async fn create_gateway_charge(
     State(state): State<AppState>,
     auth: AuthContext,

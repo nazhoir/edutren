@@ -316,7 +316,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
     .await;
     assert_eq!(stray, 0, "lembaga B tidak boleh ikut impor");
 
-    // Impor ulang tidak menggandakan data.
+    // Importing again does not duplicate data.
     let again = org_archive::import_archive(&target_state, &archive.ndjson, &public)
         .await
         .expect("impor ulang");

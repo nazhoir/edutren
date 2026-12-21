@@ -26,7 +26,7 @@ let show = $state(false);
 let errorMessage = $state<string | null>(null);
 let checking = $state(true);
 let submitting = $state(false);
-/** Status instalasi tidak terbaca: server mati/jaringan putus. */
+/** Installation status unreadable: server down/network lost. */
 let statusError = $state<string | null>(null);
 
 const score = $derived(

@@ -42,7 +42,7 @@ systemctl --user show-environment >/dev/null 2>&1 || {
 }
 
 gateway_env() {
-  # $1 = EDUTREN_MODULES, $2 = nodes (opsional), $3 = nama unit
+  # $1 = EDUTREN_MODULES, $2 = nodes (optional), $3 = unit name
   local modules=$1 nodes=$2 name=$3
   cat > "$UNIT_DIR/$name.service" <<EOF
 [Unit]
@@ -59,7 +59,7 @@ Environment=APP_PORT=8080
 Environment=EDUTREN_NO_DOTENV=1
 $( [[ -n $nodes ]] && echo "Environment=EDUTREN_MODULE_NODES=$nodes" )
 ExecStart=$BIN_DIR/edutren-server
-# Setelah reboot gateway bisa mendahului PostgreSQL; ulangi sampai pool hidup.
+# After a reboot the gateway can start before PostgreSQL; retry until the pool is up.
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=0
@@ -74,7 +74,7 @@ EOF
 }
 
 module_unit() {
-  # $1 = nama instance, $2 = daftar layanan, $3 = port
+  # $1 = instance name, $2 = service list, $3 = port
   mkdir -p "$UNIT_DIR/edutren-module@$1.service.d"
   cat > "$UNIT_DIR/edutren-module@$1.service.d/bench.conf" <<EOF
 [Service]

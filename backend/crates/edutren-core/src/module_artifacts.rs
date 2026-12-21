@@ -60,11 +60,11 @@ pub struct ModuleBinaryDto {
     pub port: u16,
     /// Base URL when the module is placed on another node; `null` means local.
     pub remote: Option<String>,
-    /// Driver runtime hasil penempatan.
+    /// Runtime driver resulting from the placement.
     pub runner: String,
     /// Status pengawasan: `RUNNING`, `STARTING`, `FAILED`, `STOPPED`, `UNKNOWN`.
     pub status: String,
-    /// Alasan status terakhir, mis. setelah restart berulang gagal.
+    /// Reason for the last status, e.g. after repeated failed restarts.
     pub status_reason: Option<String>,
 }
 

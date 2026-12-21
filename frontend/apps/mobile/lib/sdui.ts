@@ -275,7 +275,7 @@ export function validateManifestPayload(payload: ManifestPayload): void {
   }
 }
 
-/** Cocokkan method+path konkret terhadap aturan allowlist (`{id}` satu segmen). */
+/** Match a concrete method+path against allowlist rules (`{id}` is one segment). */
 export function allowlistAllows(allowlist: string[], method: string, path: string): boolean {
   const targetMethod = method.toUpperCase();
   const cleanPath = path.split("?")[0] ?? path;

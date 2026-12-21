@@ -41,7 +41,7 @@ fn random_key() -> String {
     let rng = ring::rand::SystemRandom::new();
     let mut bytes = [0u8; 24];
     if rng.fill(&mut bytes).is_err() {
-        // SystemRandom gagal berarti CSPRNG OS bermasalah: jangan terbitkan kunci.
+        // A SystemRandom failure means the OS CSPRNG is broken: do not issue keys.
         return String::new();
     }
     format!("pk_{}", hex::encode(bytes))
@@ -279,7 +279,7 @@ pub async fn create(
             entity_id: account_id,
             action: "SERVICE_ACCOUNT_CREATED",
             before_state: None,
-            // Kunci mentah tidak pernah masuk audit.
+            // The raw key never goes into the audit log.
             after_state: Some(serde_json::json!({
                 "code": code,
                 "role_code": role_code,

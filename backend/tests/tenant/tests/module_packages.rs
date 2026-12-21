@@ -828,7 +828,7 @@ async fn menu_web_paket_dari_manifest_hanya_saat_aktif() {
         .await
         .expect("baris paket uji");
     }
-    // Hak peran aplikasi diberikan runner setelah migrasi paket diterapkan.
+    // App role grants are given by the runner after the package migrations are applied.
     edutren_core::migrate::grant_module_schema(
         &mut owner.acquire().await.expect("koneksi pemilik"),
         &module_id,

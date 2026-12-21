@@ -16,7 +16,7 @@ export interface FormSection {
 }
 
 export interface RepeaterConfig {
-	/** Kunci payload larik (mis. `educations`). */
+	/** Key of an array payload (e.g. `educations`). */
 	field: string;
 	/** The child table that is the source of the column definitions. */
 	table: string;
@@ -40,7 +40,7 @@ export interface ChildConfig {
 }
 
 export interface ViewConfig {
-	/** Segmen URL: /modules/<modul>/<key>. */
+	/** URL segment: /modules/<module>/<key>. */
 	key: string;
 	/** The owning module code, filled by the registry for the feature access matrix. */
 	module?: string;
@@ -65,14 +65,14 @@ export interface ViewConfig {
 	sort?: { field: string; dir: "asc" | "desc" };
 	form?: FormSection[];
 	fields?: Record<string, FieldOverride>;
-	/** Tanpa tambah/ubah (log, ledger, hasil hitung). */
+	/** No create/edit (logs, ledgers, computed results). */
 	readonly?: boolean;
 	create?: boolean;
 	/** Is editing allowed? Return the reason when not. */
 	editBlocked?: (row: Row) => string | null;
 	/** Delete only for drafts; return the reason when not allowed. */
 	deleteBlocked?: (row: Row) => string | null;
-	/** Arsip menggantikan hapus untuk data induk. */
+	/** Archiving replaces deleting for master data. */
 	archivable?: boolean;
 	/** Read permission (any one is enough when it is an array). */
 	read?: Permission | Permission[];
@@ -80,7 +80,7 @@ export interface ViewConfig {
 	importable?: boolean;
 	exportable?: boolean;
 	children?: ChildConfig[] | false;
-	/** Komponen kustom pengganti daftar generik. */
+	/** Custom component that replaces the generic list. */
 	custom?: string;
 	/** Extra custom component on the detail page. */
 	detailPanel?: string;
@@ -90,7 +90,7 @@ export interface ViewConfig {
 	hidden?: boolean;
 	/** Default row filter (e.g. students only). */
 	scope?: (row: Row) => boolean;
-	/** Data sensitif: tampilkan peringatan akses. */
+	/** Sensitive data: show an access warning. */
 	sensitive?: string;
 	/** The add button label. */
 	createLabel?: string;
@@ -119,7 +119,7 @@ export interface ModuleUi {
 	icon: string;
 	description: string;
 	views: ViewConfig[];
-	/** Komponen beranda modul kustom (opsional). */
+	/** Custom module home component (optional). */
 	home?: string;
 	/** Institution types where this module applies (empty = all). */
 	units?: InstitutionCategory[];

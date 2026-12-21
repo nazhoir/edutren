@@ -60,7 +60,7 @@ async function fetchLabels(table: string): Promise<void> {
 			if (row?.id != null) map.set(String(row.id), labelOf(row));
 		}
 	} catch {
-		// relasi opsional: sel menampilkan id pendek
+		// optional relation: the cell shows a short id
 	}
 }
 
@@ -82,7 +82,7 @@ export function relationLabel(
 	return relationMaps.get(table)?.get(String(id)) ?? null;
 }
 
-/** Kosongkan cache agar label segar setelah tulis. */
+/** Clear the cache so labels are fresh after a write. */
 export function invalidateRelationLabels(): void {
 	relationMaps.clear();
 	requested.clear();

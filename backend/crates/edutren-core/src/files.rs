@@ -34,9 +34,9 @@ use crate::{
 
 /// Umur maksimum tautan unduh (NFR-SEC-04: ≤ 10 menit).
 pub const LINK_TTL_SECS: i64 = 600;
-/// Ukuran berkas maksimum (setelah dekode base64).
+/// Maximum file size (after base64 decoding).
 pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
-/// Batas body rute unggah: base64 menambah ±34% ditambah metadata JSON.
+/// Body limit of the upload route: base64 adds ±34% plus JSON metadata.
 const UPLOAD_BODY_LIMIT: usize = MAX_FILE_BYTES / 3 * 4 + 64 * 1024;
 const ALLOWED_MIME: &[&str] = &["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
@@ -609,7 +609,7 @@ mod tests {
                 user_id: user
             }
         );
-        // Tepat 10 menit + 1 detik kemudian: kedaluwarsa.
+        // Exactly 10 minutes + 1 second later: expired.
         assert_eq!(
             verify_link(SECRET, &token, now + LINK_TTL_SECS + 1),
             LinkCheck::Expired

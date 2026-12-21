@@ -31,7 +31,7 @@ pub struct WorkspaceFacts {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Applicability {
-    /// `required`, `recommended`, `optional`, atau `hidden`.
+    /// `required`, `recommended`, `optional`, or `hidden`.
     pub fit: String,
     pub installable: bool,
     pub reason: Option<String>,

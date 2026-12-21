@@ -244,6 +244,6 @@ async fn ekspor_dompet_memvaskan_uid_kartu() {
         !body.contains("UID-ABCDEFGH1234"),
         "UID penuh tidak boleh bocor: {body}"
     );
-    // Saldo rupiah utuh, bukan pecahan.
+    // Whole rupiah balance, not fractions.
     assert!(body.contains("1500"), "{body}");
 }

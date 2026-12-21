@@ -76,7 +76,7 @@ pub enum SettingKind {
     PrintProfile,
 }
 
-/// Daftar putih kunci `core_settings` beserta pembacanya (K-51).
+/// Allowlist of `core_settings` keys with their readers (K-51).
 pub const SETTING_KEYS: &[SettingKeySpec] = &[
     SettingKeySpec {
         key: "notification_digest",
@@ -104,7 +104,7 @@ pub fn setting_spec(key: &str) -> Option<&'static SettingKeySpec> {
     SETTING_KEYS.iter().find(|spec| spec.key == key)
 }
 
-/// Validasi nilai sesuai jenis kunci daftar putih.
+/// Validates a value against the type of its allowlisted key.
 pub fn validate_setting_value(spec: &SettingKeySpec, value: &Value) -> Result<(), AppError> {
     match spec.kind {
         SettingKind::PrintProfile => crate::print_profile::validate(value)?,

@@ -237,7 +237,7 @@ pub struct AuditFilter {
     pub action: Option<String>,
     pub from: Option<chrono::DateTime<chrono::Utc>>,
     pub to: Option<chrono::DateTime<chrono::Utc>>,
-    /// Keyset: `next_cursor` halaman sebelumnya (id UUIDv7, urut waktu).
+    /// Keyset: `next_cursor` of the previous page (UUIDv7 id, time ordered).
     pub cursor: Option<Uuid>,
     pub limit: Option<i64>,
 }

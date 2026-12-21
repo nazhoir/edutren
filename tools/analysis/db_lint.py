@@ -3,7 +3,7 @@
 
 Pemakaian:
   python tools/analysis/db_lint.py            # periksa terhadap db_debt.json (CI)
-  python tools/analysis/db_lint.py --write    # tulis ulang daftar beku (hanya setelah ditinjau)
+  python tools/analysis/db_lint.py --write    # rewrite the frozen list (only after review)
 
 Pemeriksaan:
   1. Tabel tanpa pemilik (prefiks tak dikenal) di migrasi.

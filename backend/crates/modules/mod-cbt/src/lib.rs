@@ -879,7 +879,7 @@ pub struct AnswerInput {
     pub answer: Value,
 }
 
-/// Field selain `answers` (mis. `score` dari klien) diabaikan: skor dihitung server.
+/// Fields other than `answers` (e.g. `score` from the client) are ignored: the score is computed by the server.
 #[derive(Debug, Deserialize)]
 pub struct SubmitAttemptRequest {
     #[serde(default)]

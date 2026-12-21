@@ -360,7 +360,7 @@ async fn payroll_hitung_jam_presensi_lalu_posting_mengunci() {
         "ubah slip setelah POSTED harus ditolak, dapat {edit:?}"
     );
 
-    // Posting periode tanpa cutoff mencatat akhir bulan periode.
+    // Posting a period without a cutoff records the end of the period's month.
     let run_no_cutoff = tenant::scope(
         tenant_for(scope),
         mod_payroll::create_run(

@@ -383,7 +383,7 @@ async fn notification_preferences_gate_email_delivery() {
     .expect("antrean email");
     assert_eq!(queued, 0, "email dimatikan oleh preferensi");
 
-    // Preferensi dinyalakan: email masuk antrean outbox.
+    // Preference turned on: the email goes into the outbox queue.
     sqlx::query(
         "UPDATE core_notification_preferences SET enabled = TRUE
          WHERE user_id = $1 AND scope_id = $2 AND channel = 'EMAIL'",
@@ -563,7 +563,7 @@ async fn core_jobs_act_on_their_due_data() {
         .expect("pengingat ulang");
     assert_eq!(again, 0, "dedupe mencegah pengingat ganda");
 
-    // Rekonsiliasi: status tagihan kembali PAID dari catatan pembayaran.
+    // Reconciliation: the invoice status returns to PAID from the payment records.
     let fixed = jobs::invoicing_reconcile(&state, now)
         .await
         .expect("rekonsiliasi");
@@ -585,7 +585,7 @@ async fn core_jobs_act_on_their_due_data() {
         .expect("verifikasi dompet");
     assert!(stale >= 1);
 
-    // Penyusutan bulan sebelumnya, idempoten.
+    // Depreciation of the previous month, idempotent.
     jobs::assets_depreciation(&state, now)
         .await
         .expect("penyusutan");

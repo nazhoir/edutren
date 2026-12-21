@@ -436,7 +436,7 @@ async fn pendaftaran_sukarela_lewat_sesi_aktif() {
     };
     let app = api(&fx.state);
 
-    // Tanpa kebijakan, login langsung menjadi sesi.
+    // Without a policy, login becomes a session immediately.
     let (status, session) = login(&app, &fx.finance_email).await;
     assert_eq!(status, StatusCode::OK, "login: {session}");
     assert!(session["data"]["mfa_challenge"].is_null());
@@ -524,7 +524,7 @@ async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
     };
     let app = api(&fx.state);
 
-    // Aktifkan MFA sukarela untuk staf keuangan.
+    // Enable voluntary MFA for finance staff.
     let (status, session) = login(&app, &fx.finance_email).await;
     assert_eq!(status, StatusCode::OK, "login: {session}");
     let token = session["data"]["access_token"]

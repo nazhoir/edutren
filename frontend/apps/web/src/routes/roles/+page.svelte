@@ -92,6 +92,7 @@ let accessRoleCode = $state("INSTITUTION_ADMIN");
 let accessQuery = $state("");
 let grantsMap = $state<Record<string, FeatureGrantDto>>({});
 let loadingGrants = $state(false);
+let grantSeq = 0;
 
 // CRUD approval policy dialog
 let policyDialog = $state(false);
@@ -217,16 +218,19 @@ async function load() {
 
 async function loadFeatureGrants(code: string) {
 	if (!canManage || !code) return;
+	const seq = ++grantSeq;
 	loadingGrants = true;
 	try {
 		const list = await session.client.roleFeatureGrantsList(code);
+		if (seq !== grantSeq) return;
 		const map: Record<string, FeatureGrantDto> = {};
 		for (const g of list) map[g.feature_key] = g;
 		grantsMap = map;
 	} catch {
+		if (seq !== grantSeq) return;
 		grantsMap = {};
 	} finally {
-		loadingGrants = false;
+		if (seq === grantSeq) loadingGrants = false;
 	}
 }
 

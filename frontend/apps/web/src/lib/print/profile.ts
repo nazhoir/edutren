@@ -8,6 +8,7 @@ export const PAPERS = {
 	LETTER: { label: "Letter (216 × 279 mm)", width: 215.9, height: 279.4 },
 	LEGAL: { label: "Legal (216 × 356 mm)", width: 215.9, height: 355.6 },
 	A5: { label: "A5 (148 × 210 mm)", width: 148, height: 210 },
+	CR80: { label: "CR80 · Kartu identitas (85,6 × 54 mm)", width: 53.98, height: 85.6 },
 } as const;
 export type PaperCode = keyof typeof PAPERS;
 
@@ -225,7 +226,7 @@ export function normalizeProfile(
 			if (m) override.margin_mm = m;
 			if (typeof raw.font_family === "string" && raw.font_family in FONTS)
 				override.font_family = raw.font_family as FontKey;
-			if (inRange(raw.font_size_pt, 8, 16))
+			if (inRange(raw.font_size_pt, 6, 16))
 				override.font_size_pt = raw.font_size_pt as number;
 			if (inRange(raw.line_height, 1, 2.5))
 				override.line_height = raw.line_height as number;
@@ -259,12 +260,17 @@ export function resolveLayout(
 	kind: DocumentKind,
 ): ResolvedLayout {
 	const override = profile.overrides?.[kind] ?? {};
-	const paper = override.paper ?? profile.paper;
-	const orientation = override.orientation ?? profile.orientation;
+	const isCard = kind === "id_cards";
+	const paper = override.paper ?? (isCard ? "CR80" : profile.paper);
+	const orientation =
+		override.orientation ?? (isCard ? "landscape" : profile.orientation);
 	const size = PAPERS[paper];
 	const landscape = orientation === "landscape";
+	const defaultMargin: Margins = isCard
+		? { top: 3, right: 3, bottom: 3, left: 3 }
+		: profile.margin_mm;
 	const letterheadOn =
-		(override.letterhead_enabled ?? profile.letterhead.enabled) &&
+		(override.letterhead_enabled ?? (isCard ? false : profile.letterhead.enabled)) &&
 		(profile.letterhead.lines.length > 0 ||
 			Boolean(profile.letterhead.logo) ||
 			Boolean(profile.letterhead.logo_right));
@@ -274,10 +280,10 @@ export function resolveLayout(
 		orientation,
 		widthMm: landscape ? size.height : size.width,
 		heightMm: landscape ? size.width : size.height,
-		margin: override.margin_mm ?? profile.margin_mm,
+		margin: override.margin_mm ?? defaultMargin,
 		fontStack: FONTS[override.font_family ?? profile.font_family].stack,
-		fontSizePt: override.font_size_pt ?? profile.font_size_pt,
-		lineHeight: override.line_height ?? profile.line_height,
+		fontSizePt: override.font_size_pt ?? (isCard ? 8 : profile.font_size_pt),
+		lineHeight: override.line_height ?? (isCard ? 1.2 : profile.line_height),
 		letterhead: letterheadOn ? profile.letterhead : null,
 		place: profile.place?.trim() ?? "",
 	};
@@ -298,9 +304,15 @@ export function profileProblem(profile: PrintProfile): string | null {
 			if (!(v >= 0 && v <= 50)) return "Margin cetak harus 0 sampai 50 mm.";
 		}
 	}
-	const sizes = [profile.font_size_pt, ...Object.values(profile.overrides ?? {}).map((o) => o.font_size_pt)];
-	if (sizes.some((v) => v !== undefined && !(v >= 8 && v <= 16)))
-		return "Ukuran huruf harus 8 sampai 16 pt.";
+	const sizes = [
+		{ value: profile.font_size_pt, min: 8 },
+		...Object.entries(profile.overrides ?? {}).map(([k, o]) => ({
+			value: o.font_size_pt,
+			min: k === "id_cards" ? 6 : 8,
+		})),
+	];
+	if (sizes.some((s) => s.value !== undefined && !(s.value >= s.min && s.value <= 16)))
+		return "Ukuran huruf harus 6–16 pt untuk kartu identitas atau 8–16 pt untuk dokumen lain.";
 	const heights = [profile.line_height, ...Object.values(profile.overrides ?? {}).map((o) => o.line_height)];
 	if (heights.some((v) => v !== undefined && !(v >= 1 && v <= 2.5)))
 		return "Jarak baris harus 1 sampai 2,5.";

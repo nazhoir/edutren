@@ -21,23 +21,98 @@ type Loader<P extends Record<string, unknown>> = () => Promise<{
 	default: Component<P>;
 }>;
 
+const smartScreen: Loader<CustomScreenProps & Record<string, unknown>> = () =>
+	import("./screens/SmartModuleScreen.svelte");
+const smartPanel: Loader<DetailPanelProps & Record<string, unknown>> = () =>
+	import("./panels/SmartDetailPanel.svelte");
+
 export const CUSTOM_SCREENS: Record<
 	string,
 	Loader<CustomScreenProps & Record<string, unknown>>
 > = {
+	// Dedicated custom editors & hero operational screens
 	"letters/editor": () => import("../letters/LetterEditor.svelte"),
 	"id_cards/designer": () => import("../id-cards/CardDesigner.svelte"),
 	"id_cards/print": () => import("../id-cards/CardPrintSheet.svelte"),
+	"website/cms": () => import("../website/WebsiteCmsPanel.svelte"),
+	"approvals/inbox": () => import("./screens/ApprovalInbox.svelte"),
+	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
+	"pos/cashier": () => import("./screens/PosCashier.svelte"),
+	"library/circulation": () => import("./screens/LibraryCirculation.svelte"),
+	"invoicing/bulk-billing": () => import("./screens/BulkBilling.svelte"),
+
+	// Board / pipeline views
+	"courses/board": smartScreen,
+	"recruitment/pipeline": smartScreen,
+	"journal/board": smartScreen,
+
+	// Summary / report / dashboard views
+	"courses/competency": smartScreen,
+	"academic/khs": smartScreen,
+	"attendance/recap": smartScreen,
+	"counseling/dashboard": smartScreen,
+	"counseling/report": smartScreen,
+	"boarding/occupancy": smartScreen,
+	"boarding/tahfidz": smartScreen,
+	"accounting/reports": smartScreen,
+	"pddikti/dashboard": smartScreen,
+	"lppm/bkd": smartScreen,
+	"inventory/stock": smartScreen,
+	"pos/report": smartScreen,
+
+	// Calendar / agenda views
+	"academic/calendar": smartScreen,
+	"academic/timetable": smartScreen,
+	"time_off/calendar": smartScreen,
+
+	// Operational / workspace views
+	"students/transfer": smartScreen,
+	"academic/setup": smartScreen,
+	"academic/workload": smartScreen,
+	"academic/grading-policy": smartScreen,
+	"academic/assessment": smartScreen,
+	"academic/gradebook": smartScreen,
+	"academic/report-periods": smartScreen,
+	"academic/promotion": smartScreen,
+	"boarding/prayer": smartScreen,
+	"teaching_modules/ai": smartScreen,
+	"employees/multi-unit": smartScreen,
+	"pos/stock": smartScreen,
 };
 
 export const DETAIL_PANELS: Record<
 	string,
 	Loader<DetailPanelProps & Record<string, unknown>>
 > = {
+	// Dedicated hero detail panels
 	"academic/report-card": () =>
 		import("../report-cards/ReportCardPanel.svelte"),
 	"letters/preview": () => import("../letters/LetterPrintPanel.svelte"),
 	"id_cards/preview": () => import("../id-cards/CardPreviewPanel.svelte"),
+	"website/site-manager": () => import("../website/WebsiteCmsPanel.svelte"),
+	"website/page-builder": () => import("../website/PageBuilderPanel.svelte"),
+	"sign/verification": () => import("./panels/SignVerificationPanel.svelte"),
+	"evote/results": () => import("./panels/EvoteResultsPanel.svelte"),
+	"boarding/permit-qr": () => import("./panels/PermitQrPanel.svelte"),
+	"payroll/payslip": () => import("./panels/PayslipPanel.svelte"),
+
+	// Spec-driven detail panels
+	"courses/batch": smartPanel,
+	"courses/session-attendance": smartPanel,
+	"courses/certificate": smartPanel,
+	"students/summary": smartPanel,
+	"academic/group-summary": smartPanel,
+	"teaching_modules/preview": smartPanel,
+	"accounting/journal-lines": smartPanel,
+	"approvals/steps": smartPanel,
+	"letters/template-preview": smartPanel,
+	"pddikti/job-errors": smartPanel,
+	"qa/lkps": smartPanel,
+	"employees/assignments": smartPanel,
+	"payroll/run-summary": smartPanel,
+	"assets/depreciation": smartPanel,
+	"cbt/question-preview": smartPanel,
+	"cbt/proctor": smartPanel,
 };
 
 export function customScreen(key: string | undefined) {
@@ -49,10 +124,9 @@ export function detailPanel(key: string | undefined) {
 }
 
 /**
- * Custom screens that summarise data (reports, recaps, dashboards, ledgers). Until the
- * dedicated screen exists, their fallback list stays read-only: adding or editing the raw
- * rows there would not match what the screen is for, and the entry screen of the same
- * table already offers the forms.
+ * Custom screens that summarise data (reports, recaps, dashboards, ledgers). Their
+ * view stays read-only: adding or editing the raw rows there would not match what the
+ * screen is for, and the entry screen of the same table already offers the forms.
  */
 export const SUMMARY_SCREENS: ReadonlySet<string> = new Set([
 	"academic/khs",
@@ -79,7 +153,7 @@ export function isSummaryScreen(
 }
 
 /**
- * The generic list shown for a custom view whose screen is not built yet.
+ * The generic list shown for a custom view whose screen delegates back to table CRUD.
  *
  * It takes the columns, form, and write rules of `twin`, the regular view of the same
  * table, and keeps the custom view's own name, menu place, and visibility. Create, edit,

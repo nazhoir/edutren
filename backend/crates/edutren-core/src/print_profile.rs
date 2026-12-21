@@ -16,8 +16,9 @@ use crate::{middleware::AuthContext, state::AppState};
 
 pub const SETTING_KEY: &str = "print_profile";
 
-/// Paper sizes offered in the UI (F4 is the 215 x 330 mm folio common in Indonesia).
-pub const PAPERS: &[&str] = &["A4", "F4", "LETTER", "LEGAL", "A5"];
+/// Paper sizes offered in the UI (F4 is the 215 x 330 mm folio common in Indonesia,
+/// CR80 is the 85.6 x 53.98 mm ISO/IEC 7810 ID card standard).
+pub const PAPERS: &[&str] = &["A4", "F4", "LETTER", "LEGAL", "A5", "CR80"];
 /// Fonts offered in the UI. The web app maps each key to an installed or bundled
 /// font family; keys stay stable even if the bundled fallback changes.
 pub const FONTS: &[&str] = &[
@@ -148,9 +149,9 @@ fn check_layout(layout: &Layout) -> Result<(), AppError> {
         one_of(font, FONTS, "font_family")?;
     }
     if let Some(size) = layout.font_size_pt
-        && !(8.0..=16.0).contains(&size)
+        && !(6.0..=16.0).contains(&size)
     {
-        return Err(invalid("Ukuran huruf harus 8 sampai 16 pt."));
+        return Err(invalid("Ukuran huruf harus 6 sampai 16 pt."));
     }
     if let Some(height) = layout.line_height
         && !(1.0..=2.5).contains(&height)

@@ -128,6 +128,9 @@ pub struct AppConfig {
     pub sso_microsoft_client_secret: Option<String>,
     /// Tenant Entra (`common`, `organizations`, atau ID tenant).
     pub sso_microsoft_tenant: String,
+    /// Edutren dashboard/API OIDC client (from `edutren-website`).
+    pub sso_edutren_client_id: Option<String>,
+    pub sso_edutren_client_secret: Option<String>,
     /// Redirect all provider endpoints to a test server (CI without internet).
     pub sso_upstream_base_url: Option<String>,
     /// Edutren dashboard Ed25519 public key (PASERK `k4.public.…`, base64url or hex,
@@ -309,6 +312,8 @@ impl AppConfig {
             .ok()
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| "common".to_string());
+        let sso_edutren_client_id = optional_env("EDUTREN_SSO_EDUTREN_CLIENT_ID");
+        let sso_edutren_client_secret = optional_env("EDUTREN_SSO_EDUTREN_CLIENT_SECRET");
         let sso_upstream_base_url = optional_env("EDUTREN_SSO_UPSTREAM_BASE_URL");
         let license_public_key = optional_env("EDUTREN_LICENSE_PUBLIC_KEY");
         let license_issuer = optional_env("EDUTREN_LICENSE_ISSUER");
@@ -378,6 +383,8 @@ impl AppConfig {
             sso_microsoft_client_id,
             sso_microsoft_client_secret,
             sso_microsoft_tenant,
+            sso_edutren_client_id,
+            sso_edutren_client_secret,
             sso_upstream_base_url,
             license_public_key,
             license_issuer,

@@ -10,12 +10,17 @@ use sqlx::{Column, Row};
 
 use crate::{middleware::AuthContext, state::AppState};
 
-/// Escape one CSV value (RFC 4180): quote it when it contains a comma, quote, or newline.
+/// Escape one CSV value (RFC 4180) and neutralize spreadsheet formula injection.
 pub fn escape_field(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
+    let safe = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
     } else {
         value.to_string()
+    };
+    if safe.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
     }
 }
 
@@ -208,5 +213,15 @@ baru\""
             "a,b
 "
         );
+    }
+
+    #[test]
+    fn neutralizes_formula_injection() {
+        assert_eq!(escape_field("=SUM(A1:A2)"), "'=SUM(A1:A2)");
+        assert_eq!(escape_field("+123"), "'+123");
+        assert_eq!(escape_field("-5"), "'-5");
+        assert_eq!(escape_field("@cmd"), "'@cmd");
+        assert_eq!(escape_field("\t=1"), "'\t=1");
+        assert_eq!(escape_field("\r=1"), "\"'\r=1\"");
     }
 }

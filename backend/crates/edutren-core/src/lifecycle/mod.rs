@@ -431,9 +431,17 @@ pub async fn list_groups(
     require_permission(&auth, Permission::Manage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let installed = installed_groups(&state, scope_type, scope_id).await?;
+    let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
     let mut groups = load_groups(&state).await?;
     for group in &mut groups {
-        group.installed = installed.contains(&group.code);
+        let required: Vec<&str> = group
+            .members
+            .iter()
+            .filter(|m| m.required)
+            .map(|m| m.module_id.as_str())
+            .collect();
+        group.installed = installed.contains(&group.code)
+            || (!required.is_empty() && required.iter().all(|code| enabled.contains(*code)));
     }
     Ok(Json(ApiResponse::new(groups)))
 }

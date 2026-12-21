@@ -39,6 +39,7 @@ pub struct ReadinessInput {
     pub module_artifact_public_key: bool,
     pub public_app_url: Option<String>,
     pub smtp_host: bool,
+    pub email_bridge_active: bool,
     pub verified_domain: bool,
 }
 
@@ -89,10 +90,10 @@ pub fn evaluate(input: &ReadinessInput) -> Vec<ReadinessCheck> {
         },
         ReadinessCheck {
             key: "smtp",
-            label: "Pengiriman email (SMTP)",
-            ok: input.smtp_host,
+            label: "Pengiriman email",
+            ok: input.smtp_host || input.email_bridge_active,
             required: false,
-            hint: "Isi SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, dan SMTP_FROM.",
+            hint: "Isi SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, dan SMTP_FROM — atau aktifkan mode bridge email Edutren (AWS SES) dengan token lisensi aktif.",
         },
         ReadinessCheck {
             key: "verified_domain",
@@ -124,13 +125,19 @@ pub async fn readiness(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    let email_cfg = crate::email_bridge::load_email_config(&state).await;
+    let email_bridge_active = email_cfg.mode == "edutren_bridge"
+        && crate::storage_bridge::bridge_credentials(&state)
+            .await
+            .is_ok();
     let config = &state.config;
     let input = ReadinessInput {
         license_public_key: config.license_public_key.is_some(),
         license_activate_url: config.license_activate_url.is_some(),
         module_artifact_public_key: config.module_artifact_public_key.is_some(),
-        public_app_url: std::env::var("PUBLIC_APP_URL").ok(),
+        public_app_url: config.public_app_url.clone(),
         smtp_host: config.smtp_host.is_some(),
+        email_bridge_active,
         verified_domain,
     };
     let checks = evaluate(&input);
@@ -174,5 +181,23 @@ mod tests {
             .find(|check| check.key == "license_public_key")
             .expect("cek lisensi");
         assert!(!license.ok && license.required);
+    }
+
+    #[test]
+    fn email_bridge_satisfies_smtp_check() {
+        let input = ReadinessInput {
+            license_public_key: true,
+            license_activate_url: true,
+            public_app_url: Some("https://sekolah.contoh.id".into()),
+            smtp_host: false,
+            email_bridge_active: true,
+            ..ReadinessInput::default()
+        };
+        let checks = evaluate(&input);
+        let mail = checks
+            .iter()
+            .find(|check| check.key == "smtp")
+            .expect("cek email");
+        assert!(mail.ok);
     }
 }

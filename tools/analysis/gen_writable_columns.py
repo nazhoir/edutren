@@ -16,7 +16,7 @@ SYSTEM = {'id', 'scope_type', 'scope_id', 'created_at', 'updated_at'}
 DENY_NAMES = {
     'status', 'state', 'stage', 'current_step', 'pin_hash', 'fingerprint_hash',
     'bridge_token_ciphertext', 'validation_token', 'qr_token', 'pdf_bytes',
-    'token_version', 'password_hash', 'password',
+    'token_version', 'password_hash', 'password', 'secret_enc',
     # K-53 P2-2: money/quota/balance columns without the `_minor` suffix that are computed by
     # module handlers. Changing them through the generic PATCH breaks balance/bill invariants.
     'budget', 'score', 'quantity', 'fine_amount', 'quota_days', 'used_days',
@@ -28,10 +28,13 @@ DENY_NAMES = {
     # Marks a BK session's origin from a Violation Point referral; only set by the outbox worker.
     'source_ref',
 }
-# K-53 P2-4: archive/historical tables that must not have a generic write path.
+# K-53 P2-4: archive/historical and platform-internal tables that must not have a generic write path.
 LEGACY_TABLES = {
     # Old archive; the active source is `core_domain_bindings`.
     'core_workspace_domains',
+    # Platform-internal encrypted config and version state (superadmin routes only).
+    'core_platform_config',
+    'core_version_state',
 }
 TABLE_RE = re.compile(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)\s*\(', re.I)
 ALTER_RE = re.compile(r'ALTER TABLE\s+(?:IF EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)', re.I)

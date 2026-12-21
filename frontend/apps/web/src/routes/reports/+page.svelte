@@ -476,7 +476,7 @@ onMount(() => {
 									<a
 										href={session.client.moduleFileUrl("academic/report-periods", row.id, "pdf")}
 										target="_blank"
-										rel="noopener"
+										rel="noopener noreferrer"
 										class="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
 									>
 										PDF

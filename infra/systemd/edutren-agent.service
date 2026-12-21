@@ -25,6 +25,10 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectClock=yes
 ProtectHostname=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
 RestrictRealtime=yes
 LockPersonality=yes
 # Menulis /usr/lib/edutren/modules dan drop-in /etc/systemd/system, menjalankan

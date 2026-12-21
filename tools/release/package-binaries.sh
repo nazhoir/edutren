@@ -41,11 +41,11 @@ mkdir -p "$core/systemd" "$core/sidecar"
 # so install.sh gives a working server without separate module binaries. The sidecar
 # build (no module code) stays available for running modules as separate processes.
 cd "$root/backend"
-cargo build --release -p edutren-server
+cargo build --locked --release -p edutren-server
 cp target/release/edutren-server "$core/edutren-server"
-cargo build --release -p edutren-server --no-default-features
+cargo build --locked --release -p edutren-server --no-default-features
 cp target/release/edutren-server "$core/sidecar/edutren-server"
-cargo build --release -p edutren-agent -p edutren-license
+cargo build --locked --release -p edutren-agent -p edutren-license
 cp target/release/edutren-agent target/release/edutren-license "$core/"
 cp "$root"/infra/systemd/*.service "$root"/infra/systemd/install-systemd.sh "$core/systemd/"
 cp "$root/infra/install/install.sh" "$root/infra/install/update.sh" "$core/"
@@ -66,7 +66,7 @@ Periksa kesiapan server saja:
 
 Panduan lengkap: docs/07-deployment/deployment-guide.md, bagian 1.2.
 TXT
-tar -C "$stage" -czf "$out/edutren-$version-$arch-linux.tar.gz" "edutren-$version"
+tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "$out/edutren-$version-$arch-linux.tar.gz" "edutren-$version"
 
 # Sidecar module binaries.
 bash "$root/infra/scripts/build-module-artifacts.sh" "$version"
@@ -101,7 +101,7 @@ cp "$web_stage/apps/web/package.json" "$web/apps/web/package.json"
 cp -r "$web_stage/apps/web/build" "$web/apps/web/build"
 cp "$web_stage/apps/web/.env.schema" "$web/.env.schema"
 ln -s apps/web/build "$web/build"
-tar -C "$stage" -czf "$out/edutren-web-$version.tar.gz" "edutren-web-$version"
+tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "$out/edutren-web-$version.tar.gz" "edutren-web-$version"
 
 cp "$root/infra/install/install.sh" "$root/infra/install/update.sh" "$out/"
 

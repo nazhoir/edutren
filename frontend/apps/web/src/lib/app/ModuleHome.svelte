@@ -4,7 +4,7 @@
 import { session } from "#lib";
 import type { ViewConfig } from "../shared/modules/index";
 import { moduleByCode } from "../shared/modules/index";
-import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { Button, Icon, PageHeader } from "../shared/ui/index";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows, tableModule } from "./capabilities";
 import { isSummaryScreen } from "./customScreens";

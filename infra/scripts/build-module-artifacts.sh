@@ -21,7 +21,7 @@ esac
 out="$root/dist/modules/$version"
 mkdir -p "$out"
 
-cargo build --release -p edutren-module-host --bins
+cargo build --locked --release -p edutren-module-host --bins
 
 for bin in target/release/edutren-mod-*; do
     name="$(basename "$bin")"

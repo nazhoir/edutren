@@ -564,6 +564,7 @@ mod unix_install {
         println!(
             "- Domain   : arahkan domain/subdomain setelah penyiapan selesai, lalu jalankan ulang\n             `edutren-server install --domain https://domain.anda` agar ORIGIN web dan\n             CORS API ikut pindah."
         );
+        #[cfg(not(feature = "embedded"))]
         println!(
             "- Modul    : isi EDUTREN_MODULE_ARTIFACT_BASE di berkas env agar modul bisa diunduh."
         );

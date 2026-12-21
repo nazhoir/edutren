@@ -2,7 +2,6 @@
 // Printable report card under a report card's details. Scores come from
 // `GET /api/v1/academic/report-cards/{id}/print`; letterhead, paper, and font from the
 // workspace print profile (the "Rapor" override when set).
-import { onMount } from "svelte";
 import { session } from "#lib";
 import { loadPrintProfile } from "../print/loadProfile";
 import PrintSheet from "../print/PrintSheet.svelte";
@@ -60,6 +59,7 @@ let data = $state<PrintData | null>(null);
 let error = $state<string | null>(null);
 let loading = $state(true);
 let principal = $state("");
+let loadSeq = 0;
 const layout = $derived(resolveLayout(profile, "report_cards"));
 const average = $derived.by(() => {
 	const scores = (data?.subjects ?? []).map((s) => s.score).filter((s): s is number => s !== null);
@@ -76,24 +76,43 @@ const attendance = $derived(
 	(data?.payload?.attendance ?? null) as { sick?: number; permit?: number; absent?: number } | null,
 );
 
-onMount(async () => {
-	principal = localStorage.getItem(`edutren-report-principal:${session.activeContext?.id ?? ""}`) ?? "";
+$effect(() => {
+	const reportId = String(row.id ?? "");
+	const ctxId = session.activeContext?.id ?? "";
+	if (!reportId) return;
+	const seq = ++loadSeq;
+	loading = true;
+	error = null;
 	try {
-		const [loaded, res] = await Promise.all([
-			loadPrintProfile(),
-			session.client.api<PrintData>(`/academic/report-cards/${encodeURIComponent(String(row.id))}/print`),
-		]);
-		profile = loaded;
-		data = res;
-	} catch (e) {
-		error = e instanceof Error ? e.message : "Gagal memuat data rapor.";
-	} finally {
-		loading = false;
+		principal = localStorage.getItem(`edutren-report-principal:${ctxId}`) ?? "";
+	} catch {
+		principal = "";
 	}
+	void (async () => {
+		try {
+			const [loaded, res] = await Promise.all([
+				loadPrintProfile(),
+				session.client.api<PrintData>(`/academic/report-cards/${encodeURIComponent(reportId)}/print`),
+			]);
+			if (seq !== loadSeq) return;
+			profile = loaded;
+			data = res;
+		} catch (e) {
+			if (seq !== loadSeq) return;
+			data = null;
+			error = e instanceof Error ? e.message : "Gagal memuat data rapor.";
+		} finally {
+			if (seq === loadSeq) loading = false;
+		}
+	})();
 });
 
 function rememberPrincipal() {
-	localStorage.setItem(`edutren-report-principal:${session.activeContext?.id ?? ""}`, principal);
+	try {
+		localStorage.setItem(`edutren-report-principal:${session.activeContext?.id ?? ""}`, principal);
+	} catch {
+		// Ignore storage quota/privacy mode failures.
+	}
 }
 
 /** Mastery against the subject's KKTP (minimum criterion set per grade component). */

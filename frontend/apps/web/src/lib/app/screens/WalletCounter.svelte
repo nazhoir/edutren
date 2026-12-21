@@ -1,0 +1,201 @@
+<script lang="ts">
+// Wallet top-up & withdrawal counter wired to `/api/v1/wallet`.
+import { onMount } from "svelte";
+import { session } from "#lib";
+import { rupiah } from "../../shared/core/format";
+import {
+	Banner,
+	Button,
+	EmptyState,
+	PageHeader,
+	StatusBadge,
+} from "../../shared/ui/index";
+import { controlClass, controlMonoClass, searchClass } from "../../shared/ui/form/control";
+import { viewHref } from "../viewSlugs";
+
+interface WalletItem {
+	id: string;
+	person_id: string;
+	person_type: string;
+	balance_minor: number;
+	card_uid?: string | null;
+	status: string;
+}
+
+const { code }: { code: string; viewKey: string } = $props();
+
+let wallets = $state<WalletItem[]>([]);
+let selectedId = $state<string | null>(null);
+let query = $state("");
+let amount = $state("");
+let cardUid = $state("");
+let pin = $state("");
+let loading = $state(true);
+let busy = $state(false);
+let notice = $state<string | null>(null);
+let error = $state<string | null>(null);
+
+const filtered = $derived.by(() => {
+	const term = query.trim().toLowerCase();
+	if (!term) return wallets;
+	return wallets.filter((w) =>
+		`${w.person_id} ${w.card_uid ?? ""} ${w.person_type}`.toLowerCase().includes(term),
+	);
+});
+const selected = $derived(wallets.find((w) => w.id === selectedId) ?? null);
+const totalBalance = $derived(wallets.reduce((sum, w) => sum + (w.balance_minor ?? 0), 0));
+
+async function load() {
+	loading = true;
+	error = null;
+	try {
+		const res = await session.client.apiList<{ data?: WalletItem[] }>(
+			"/wallet",
+			"limit=100",
+		);
+		wallets = Array.isArray(res?.data) ? res.data : [];
+		if (!selectedId && wallets.length > 0) selectedId = wallets[0].id;
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memuat data dompet.";
+	} finally {
+		loading = false;
+	}
+}
+
+async function submit(kind: "topup" | "debit") {
+	if (!selected) return;
+	const rupiahAmount = Math.round(Number(amount));
+	if (!Number.isFinite(rupiahAmount) || rupiahAmount <= 0) {
+		error = "Masukkan nominal lebih besar dari 0.";
+		return;
+	}
+	const amountMinor = rupiahAmount * 100;
+	busy = true;
+	error = null;
+	notice = null;
+	try {
+		const body =
+			kind === "topup"
+				? { amount_minor: amountMinor }
+				: {
+						amount_minor: amountMinor,
+						card_uid: cardUid.trim() || undefined,
+						pin: pin.trim() || undefined,
+					};
+		await session.client.apiWrite(`/wallet/${encodeURIComponent(selected.id)}/${kind}`, {
+			method: "POST",
+			body: JSON.stringify(body),
+		});
+		notice =
+			kind === "topup"
+				? `Isi saldo ${rupiah(amountMinor)} berhasil.`
+				: `Penarikan ${rupiah(amountMinor)} berhasil.`;
+		amount = "";
+		pin = "";
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Transaksi dompet gagal.";
+	} finally {
+		busy = false;
+	}
+}
+
+onMount(() => void load());
+</script>
+
+<div class="space-y-4">
+	<PageHeader
+		title="Loket isi saldo &amp; uang saku"
+		description="Layani top-up dan penarikan cepat untuk Kartu Non-Tunai, Uang Saku, dan Tabungan lintas lembaga."
+		icon="wallet"
+	>
+		{#snippet actions()}
+			<Button size="sm" variant="secondary" icon="refresh" onclick={() => void load()}>Muat ulang</Button>
+			<Button size="sm" variant="secondary" href={viewHref(code, "dompet")}>Kelola semua dompet</Button>
+		{/snippet}
+	</PageHeader>
+
+	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
+
+	<div class="grid gap-3 sm:grid-cols-2">
+		<div class="rounded-lg border border-slate-200 bg-white p-3">
+			<p class="text-xs text-slate-500">Total akun dompet</p>
+			<p class="text-2xl font-semibold text-slate-900">{wallets.length}</p>
+		</div>
+		<div class="rounded-lg border border-teal-200 bg-teal-50/70 p-3">
+			<p class="text-xs text-teal-800">Total saldo terpantau</p>
+			<p class="text-2xl font-semibold text-teal-950">{rupiah(totalBalance)}</p>
+		</div>
+	</div>
+
+	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+		<section class="rounded-xl border border-slate-200 bg-white p-4">
+			<input type="search" bind:value={query} placeholder="Cari UID kartu atau ID pemilik…" class={searchClass} />
+			{#if loading}
+				<p class="py-8 text-center text-sm text-slate-500">Memuat dompet…</p>
+			{:else if filtered.length === 0}
+				<EmptyState icon="wallet" title="Dompet tidak ditemukan" description="Buat dompet lebih dulu pada menu daftar dompet." />
+			{:else}
+				<ul class="mt-3 max-h-[28rem] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+					{#each filtered as w (w.id)}
+						<li>
+							<button
+								type="button"
+								onclick={() => {
+									selectedId = w.id;
+									cardUid = w.card_uid ?? "";
+								}}
+								class="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition {selectedId === w.id ? 'bg-teal-50' : 'hover:bg-slate-50'}"
+							>
+								<div class="min-w-0">
+									<p class="truncate font-mono text-xs font-semibold text-slate-900">
+										{w.card_uid || w.person_id}
+									</p>
+									<p class="text-xs text-slate-500">{w.person_type}</p>
+								</div>
+								<div class="text-right">
+									<p class="text-sm font-semibold text-teal-900">{rupiah(w.balance_minor)}</p>
+									<StatusBadge value={w.status} />
+								</div>
+							</button>
+						</li>
+					{/each}
+				</ul>
+				{#if wallets.length === 100}
+					<p class="mt-2 text-xs text-slate-500">Menampilkan 100 akun dompet pertama.</p>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="rounded-xl border border-slate-200 bg-white p-4">
+			<h2 class="text-base font-semibold text-slate-900">Transaksi loket</h2>
+			{#if selected}
+				<div class="mt-2 rounded-lg bg-slate-50 p-3 text-xs">
+					<p class="font-mono text-slate-700">{selected.card_uid || selected.person_id}</p>
+					<p class="mt-1 text-lg font-bold text-teal-900">{rupiah(selected.balance_minor)}</p>
+				</div>
+				<div class="mt-3 space-y-2.5">
+					<label class="block text-xs">
+						<span class="mb-1 block font-medium text-slate-700">Nominal (Rp)</span>
+						<input class={controlClass} type="number" min="1" step="500" placeholder="50000" bind:value={amount} />
+					</label>
+					<label class="block text-xs">
+						<span class="mb-1 block font-medium text-slate-700">UID Kartu (opsional untuk penarikan)</span>
+						<input class={controlMonoClass} placeholder="Tap/masukkan UID" bind:value={cardUid} />
+					</label>
+					<label class="block text-xs">
+						<span class="mb-1 block font-medium text-slate-700">PIN (bila diperlukan)</span>
+						<input class={controlMonoClass} type="password" inputmode="numeric" maxlength="6" placeholder="4–6 digit" bind:value={pin} />
+					</label>
+					<div class="grid grid-cols-2 gap-2 pt-1">
+						<Button variant="primary" loading={busy} onclick={() => void submit("topup")}>Isi saldo</Button>
+						<Button variant="danger" loading={busy} onclick={() => void submit("debit")}>Tarik saldo</Button>
+					</div>
+				</div>
+			{:else}
+				<p class="mt-2 text-sm text-slate-500">Pilih salah satu akun dompet di sebelah kiri.</p>
+			{/if}
+		</section>
+	</div>
+</div>

@@ -3,6 +3,7 @@ import type { Snippet } from "svelte";
 import { page } from "$app/state";
 import type { HostSite } from "../public";
 import { Icon } from "../shared/ui/index";
+import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 import { isActiveNav, publicNav } from "./publicNav";
 
@@ -89,7 +90,7 @@ const tagline = $derived(
 	<footer class="border-t border-slate-200 bg-white">
 		<div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
 			<p><span class="font-semibold text-slate-900">{name}</span> · {tagline}</p>
-			<p class="text-xs text-slate-500">Didukung Edutren</p>
+			<PoweredByEdutren />
 		</div>
 	</footer>
 </div>

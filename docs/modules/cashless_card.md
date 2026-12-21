@@ -118,7 +118,7 @@ Facet ini dibuat ulang di PR 63 modul: versi awal memakai tabel kartu sendiri (`
 | Prasyarat (informasi, tidak ditegakkan) | `wallet` |
 | Peran terkait | — |
 | UI web generik `/modules/cashless_card` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/mobile/app/index.tsx`, `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/WalletCounter.svelte` |
 | Jumlah endpoint / tabel | 2 / 0 |
 
 ### A.2 Endpoint

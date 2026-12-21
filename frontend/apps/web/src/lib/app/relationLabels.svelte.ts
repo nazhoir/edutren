@@ -27,6 +27,7 @@ const TITLE_KEYS = [
 export const relationMaps = new SvelteMap<string, SvelteMap<string, string>>();
 /** Tables already requested (prevents repeated requests). */
 const requested = new Set<string>();
+let cacheGeneration = 0;
 
 function labelOf(row: Record<string, unknown>): string {
 	for (const key of TITLE_KEYS) {
@@ -38,7 +39,7 @@ function labelOf(row: Record<string, unknown>): string {
 	return String(row.id ?? "").slice(0, 8);
 }
 
-async function fetchLabels(table: string): Promise<void> {
+async function fetchLabels(table: string, gen: number): Promise<void> {
 	const map = new SvelteMap<string, string>();
 	relationMaps.set(table, map);
 	// Tables of modules that are not installed cannot be read (403); skip them
@@ -53,6 +54,7 @@ async function fetchLabels(table: string): Promise<void> {
 		const body = await session.client.apiList<{
 			data?: unknown[] | { items?: unknown[] };
 		}>(base, qs.toString());
+		if (gen !== cacheGeneration) return;
 		const list = Array.isArray(body.data)
 			? body.data
 			: (body.data?.items ?? []);
@@ -66,10 +68,11 @@ async function fetchLabels(table: string): Promise<void> {
 
 /** Ensure the relation table is loaded; safe to call repeatedly. */
 export function ensureRelationLabels(tables: Iterable<string>): void {
+	const gen = cacheGeneration;
 	for (const table of new Set(tables)) {
 		if (!table || requested.has(table)) continue;
 		requested.add(table);
-		void fetchLabels(table);
+		void fetchLabels(table, gen);
 	}
 }
 
@@ -82,8 +85,9 @@ export function relationLabel(
 	return relationMaps.get(table)?.get(String(id)) ?? null;
 }
 
-/** Clear the cache so labels are fresh after a write. */
+/** Clear the cache so labels are fresh after a write, context switch, or logout. */
 export function invalidateRelationLabels(): void {
+	cacheGeneration += 1;
 	relationMaps.clear();
 	requested.clear();
 }

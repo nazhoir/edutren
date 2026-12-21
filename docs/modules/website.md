@@ -92,7 +92,7 @@ kiri (jenis blok), kanvas tengah, properti kanan, tab SEO (judul meta, deskripsi
 |---|---|---|---|---|
 | A-01 | Lihat/buat website | `ContentPublish` (lihat: login) | `GET /website/websites`, `POST /website/websites` | Ada (API) |
 | A-02 | Tayangkan/turunkan website | `ContentPublish` | `POST /website/websites/{id}/status` | Ada (API) |
-| A-03 | Atur domain | `ContentPublish` | `POST /website/websites/{id}/domain` | Ada (API) |
+| A-03 | Atur, cek DNS, verifikasi, dan hapus domain | `ContentPublish` | `POST /website/websites/{id}/domain`, `GET /website/websites/{id}/dns`, `POST /website/websites/{id}/domain/verify`, `DELETE /website/websites/{id}/domain` | Ada (API) |
 | A-04 | Lihat/buat halaman | `ContentPublish` | `GET /website/websites/{id}/pages`, `POST /website/websites/{id}/pages` | Ada (API) |
 | A-05 | Terbitkan/draf halaman | `ContentPublish` | `POST /website/pages/{id}/status` | Ada (API) |
 | A-06 | Lihat/tambah blok | `ContentPublish` | `GET /website/pages/{id}/blocks`, `POST /website/pages/{id}/blocks` | Ada (API) |
@@ -170,8 +170,8 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | `HUMAS` (Humas) |
 | UI web generik `/modules/website` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 13 / 3 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/website/PageBuilderPanel.svelte`, `frontend/apps/web/src/lib/website/WebsiteCmsPanel.svelte` |
+| Jumlah endpoint / tabel | 16 / 3 |
 
 ### A.2 Endpoint
 
@@ -181,6 +181,9 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | POST | `/website/websites` | `create_website` | staff | ContentPublish | CreateWebsiteRequest | `WebsiteRow` | gateway | — |
 | POST | `/website/websites/{id}/status` | `set_website_status` | staff | ContentPublish | StatusRequest | `WebsiteRow` | gateway | — |
 | POST | `/website/websites/{id}/domain` | `set_domain` | staff | ContentPublish | DomainRequest | `WebsiteRow` | gateway | — |
+| DELETE | `/website/websites/{id}/domain` | `clear_domain` | staff | ContentPublish | path:Uuid | `WebsiteRow` | gateway | — |
+| POST | `/website/websites/{id}/domain/verify` | `verify_domain` | staff | ContentPublish | path:Uuid | `VerifyDomainResponse` | gateway | — |
+| GET | `/website/websites/{id}/dns` | `get_website_dns` | staff | ContentPublish | path:Uuid | `WebsiteDnsDto` | — | — |
 | GET | `/website/websites/{id}/pages` | `list_pages` | staff | ContentPublish | KeysetQuery | halaman `PageRow` | — | — |
 | POST | `/website/websites/{id}/pages` | `create_page` | staff | ContentPublish | CreatePageRequest | `PageRow` | gateway | — |
 | POST | `/website/pages/{id}/status` | `set_page_status` | staff | ContentPublish | StatusRequest | `PageRow` | gateway | — |
@@ -247,6 +250,8 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 ### A.4 DTO response
 
 - **`WebsiteRow`**: `id`, `name`, `slug`, `custom_domain`?, `theme`, `ssl_status`, `status`, `created_at`
+- **`VerifyDomainResponse`**: `verified`, `ssl_status`, `message`, `dns`
+- **`WebsiteDnsDto`**: `website_id`, `slug`, `custom_domain`?, `ssl_status`, `verify_token`, `target_host`, `preview_path`, `records`
 - **`PageRow`**: `id`, `website_id`, `slug`, `title`, `seo`, `status`, `published_at`?, `created_at`
 - **`BlockRow`**: `id`, `page_id`, `block_type`, `content`, `position`, `created_at`
 - **`PublicPost`**: `slug`, `title`, `excerpt`?, `published_at`?
@@ -316,7 +321,8 @@ Unik: `UNIQUE (slug)`
 |---|---|---|---|
 | `WEB_BLOCK_INVALID` | FR-WEB-01 | Tipe blok wajib diisi, maksimal 40 karakter. | POST /website/pages/{id}/blocks |
 | `WEB_DOMAIN_DUPLICATE` | FR-WEB-01 | Domain sudah dipakai website lain. | POST /website/websites/{id}/domain |
-| `WEB_DOMAIN_INVALID` | FR-WEB-01 | Domain wajib diisi, maksimal 160 karakter. | POST /website/websites/{id}/domain |
+| `WEB_DOMAIN_INVALID` | FR-WEB-01 | Domain tidak valid. Masukkan nama host seperti sekolah.sch.id atau www.sekolah.sch.id. | POST /website/websites/{id}/domain |
+| `WEB_DOMAIN_MISSING` | — | Tambahkan domain kustom terlebih dahulu sebelum verifikasi DNS. | POST /website/websites/{id}/domain/verify |
 | `WEB_NAME_INVALID` | FR-WEB-01 | Nama website wajib diisi, maksimal 120 karakter. | POST /website/websites |
 | `WEB_NO_PUBLISHED_PAGE` | FR-WEB-01 | Terbitkan minimal satu halaman sebelum website LIVE. | POST /website/websites/{id}/status |
 | `WEB_PAGE_DUPLICATE` | FR-WEB-01 | Slug halaman sudah dipakai pada website ini. | POST /website/websites/{id}/pages |
@@ -325,7 +331,7 @@ Unik: `UNIQUE (slug)`
 | `WEB_SLUG_DUPLICATE` | FR-WEB-01 | Slug website sudah dipakai lembaga lain. | POST /website/websites |
 | `WEB_SLUG_INVALID` | FR-WEB-01 | Slug hanya huruf kecil, angka, dan tanda hubung (maks 60). | POST /website/websites; POST /website/websites/{id}/pages |
 | `WEB_TITLE_INVALID` | FR-WEB-01 | Judul halaman wajib diisi, maksimal 200 karakter. | POST /website/websites/{id}/pages |
-| `WEB_WEBSITE_NOT_FOUND` | — | Website tidak ditemukan pada ruang kerja ini. | POST /website/websites/{id}/domain; POST /website/websites/{id}/pages; POST /website/websites/{id}/status |
+| `WEB_WEBSITE_NOT_FOUND` | — | Website tidak ditemukan pada ruang kerja ini. | DELETE /website/websites/{id}/domain; POST /website/websites/{id}/domain; POST /website/websites/{id}/pages; POST /website/websites/{id}/status |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -333,7 +339,7 @@ Judul: **Website** — layar `/website/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
-| `situs` | Situs | `cms_websites` | ya |
+| `situs` | Situs & Domain | `cms_websites` | ya |
 | `halaman` | Halaman | `cms_pages` | ya |
 | `blok` | Blok | `cms_page_blocks` | tidak (tab anak/tautan) |
 

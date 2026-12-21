@@ -541,11 +541,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "core_private_files",
         &[
+            "external_key",
             "file_name",
             "mime_type",
             "purpose",
             "sha256",
             "size_bytes",
+            "storage_backend",
             "storage_key",
         ],
     ),

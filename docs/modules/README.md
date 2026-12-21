@@ -78,7 +78,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
 | 31 | LMS | `elearning` | Plugin | Web & Pembelajaran | 16 | 7 | ya | [elearning.md](./elearning.md) |
 | 32 | Ujian CBT | `cbt` | Plugin | Web & Pembelajaran | 14 | 8 | ya | [cbt.md](./cbt.md) |
-| 33 | Website | `website` | Plugin | Web & Pembelajaran | 13 | 3 | ya | [website.md](./website.md) |
+| 33 | Website | `website` | Plugin | Web & Pembelajaran | 16 | 3 | ya | [website.md](./website.md) |
 | 34 | e-Perpus | `library` | Plugin | Web & Pembelajaran | 11 | 5 | ya | [library.md](./library.md) |
 | 35 | Alumni & Tracer Study | `alumni` | Plugin | Pendidikan | 6 | 2 | ya | [alumni.md](./alumni.md) |
 | 36 | Asrama & Kamar | `boarding` | Plugin | Pendidikan | 10 | 13 | ya | [boarding.md](./boarding.md) |

@@ -37,15 +37,15 @@ token="$(tr -d '\n\r' < "$token_file")"
 
 api() {
     local method=$1 path=$2 body=${3:-}
+    local hdr
+    hdr=$(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$token")
     if [ -n "$body" ]; then
-        curl -sS -m 30 -X "$method" \
-            -H "Authorization: Bearer $token" \
-            -H "Content-Type: application/json" \
+        printf '%s' "$hdr" | curl --proto '=https' --tlsv1.2 -sS -m 30 -X "$method" \
+            -H @- \
             --data "$body" "https://api.cloudflare.com/client/v4$path"
     else
-        curl -sS -m 30 -X "$method" \
-            -H "Authorization: Bearer $token" \
-            -H "Content-Type: application/json" \
+        printf '%s' "$hdr" | curl --proto '=https' --tlsv1.2 -sS -m 30 -X "$method" \
+            -H @- \
             "https://api.cloudflare.com/client/v4$path"
     fi
 }
@@ -112,24 +112,21 @@ out.chmod(0o600)
 PY
 echo "kredensial : $cf_dir/$tunnel_id.json"
 
+(
+umask 077
 cat > "$cf_dir/config.yml" <<YAML
 # Created by infra/cloudflared/setup-linux.sh — do not store secrets here.
 tunnel: $tunnel_id
 credentials-file: $cf_dir/$tunnel_id.json
 
 ingress:
-  # API documentation is served by the gateway; the web does not proxy it.
-  - hostname: $hostname
-    path: ^/swagger-ui
-    service: http://127.0.0.1:$api_port
-  - hostname: $hostname
-    path: ^/api/docs/
-    service: http://127.0.0.1:$api_port
-  # The rest is the SvelteKit web; /api/* is forwarded to the internal API by /api/[...path].
+  # SvelteKit web handles the UI and proxies /api/* to the internal API.
+  # API docs (/swagger-ui, /api/docs/) stay internal and are not exposed publicly.
   - hostname: $hostname
     service: http://127.0.0.1:$web_port
   - service: http_status:404
 YAML
+)
 chmod 600 "$cf_dir/config.yml"
 echo "config     : $cf_dir/config.yml"
 

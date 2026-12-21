@@ -196,7 +196,7 @@ target butuh supervisor.
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing`, `inventory` |
 | Peran terkait | `CASHIER` (Kasir Toko), `STORE_MANAGER` (Pengelola Toko) |
 | UI web generik `/modules/pos` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte` |
 | Jumlah endpoint / tabel | 9 / 11 |
 
 ### A.2 Endpoint
@@ -204,7 +204,7 @@ target butuh supervisor.
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | KeysetQuery | halaman `SaleRow` | — | — |
-| POST | `/pos` | `create_sale` | staff | FinanceWrite + StoreManage | SaleRequest | `SaleRow` | gateway | wajib |
+| POST | `/pos` | `create_sale` | staff | FinanceWrite atau StoreManage atau StoreSell | SaleRequest | `SaleRow` | gateway | wajib |
 | POST | `/pos/{id}/void` | `request_void` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
 | GET | `/pos/outlets` | `list_outlets` | staff | StoreManage atau StoreSell | — | daftar `OutletRow` | — | — |
 | POST | `/pos/outlets` | `create_outlet` | staff | StoreManage | CreateOutletRequest | `OutletRow` | gateway | — |

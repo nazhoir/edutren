@@ -1336,7 +1336,7 @@ fn cname_matches(records: &[String], token: &str) -> bool {
     })
 }
 
-async fn dns_verified(hostname: &str, token: &str) -> bool {
+pub async fn dns_verified(hostname: &str, token: &str) -> bool {
     let name = format!("_edutren-verify.{hostname}");
     if txt_matches(&doh(&name, "TXT").await, token) {
         return true;

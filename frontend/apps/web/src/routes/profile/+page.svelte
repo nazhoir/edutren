@@ -109,14 +109,11 @@ async function handleLogout() {
 		<h2 class="text-sm font-semibold text-slate-900">Kontak</h2>
 		<label class="mt-3 block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Nomor HP</span>
-			<input bind:value={phone} inputmode="tel" placeholder="08xxxxxxxxxx" class={controlClass} />
+			<input value={phone} inputmode="tel" readonly disabled class="{controlClass} bg-slate-50 text-slate-600" />
 		</label>
-		<div class="mt-3">
-			<Button onclick={() => (contactSaved = true)}>Simpan kontak</Button>
-		</div>
-		{#if contactSaved}
-			<div class="mt-3"><Banner tone="info">Perubahan nomor kontak dicatat untuk sesi ini.</Banner></div>
-		{/if}
+		<p class="mt-2 text-xs text-slate-500">
+			Perubahan nomor HP dikelola oleh admin ruang kerja agar data kontak tetap sinkron lintas modul.
+		</p>
 
 		<div class="mt-6 border-t border-slate-100 pt-4"><ChangePasswordCard /></div>
 

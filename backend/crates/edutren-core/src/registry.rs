@@ -68,6 +68,33 @@ impl ModuleRegistry {
         }
     }
 
+    /// All workspace module rows (`module_code` -> `is_enabled`), distinguishing
+    /// never-installed modules from disabled modules whose data is retained.
+    pub async fn module_states(
+        &self,
+        scope_type: ScopeType,
+        scope_id: Uuid,
+    ) -> Result<std::collections::HashMap<String, bool>, AppError> {
+        let mut tx = self.scope_tx(scope_type, scope_id).await?;
+        let rows = sqlx::query(
+            r#"
+            SELECT module_code, is_enabled
+            FROM core_workspace_modules
+            WHERE scope_type = $1 AND scope_id = $2
+            "#,
+        )
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.get("module_code"), row.get("is_enabled")))
+            .collect())
+    }
+
     pub async fn enabled_ids(
         &self,
         scope_type: ScopeType,
@@ -294,6 +321,51 @@ impl ModuleRegistry {
         Ok(facts)
     }
 
+    /// Loads distinct categories of active child institutions under a foundation.
+    pub async fn foundation_child_categories(
+        &self,
+        foundation_id: Uuid,
+    ) -> Result<HashSet<String>, AppError> {
+        let mut sys_tx = crate::db::begin_system_tx(&self.pool).await?;
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT upper(category) FROM core_institutions
+             WHERE foundation_id = $1 AND deleted_at IS NULL",
+        )
+        .bind(foundation_id)
+        .fetch_all(&mut *sys_tx)
+        .await?;
+        let _ = sys_tx.commit().await;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Returns a human-readable block reason when a foundation tries to install a module
+    /// whose `applies_to.categories` requires an institution category it does not have yet.
+    pub fn foundation_category_block(
+        manifest: &CatalogManifest,
+        child_categories: &HashSet<String>,
+    ) -> Option<String> {
+        let cats = &manifest.applies_to.categories;
+        if cats.is_empty() || cats.iter().any(|c| c == "*") {
+            return None;
+        }
+        if cats
+            .iter()
+            .any(|c| child_categories.contains(&c.to_ascii_uppercase()))
+        {
+            return None;
+        }
+        if cats.len() == 1 && cats[0].eq_ignore_ascii_case("HIGHER_ED") {
+            return Some(
+                "Tambahkan lembaga Perguruan Tinggi terlebih dahulu di bawah yayasan ini sebelum memasang modul ini."
+                    .to_string(),
+            );
+        }
+        Some(format!(
+            "Tambahkan lembaga dengan kategori yang sesuai ({}) terlebih dahulu di bawah yayasan ini sebelum memasang modul ini.",
+            cats.join(", ")
+        ))
+    }
+
     /// Ensure every module in the plan applies to this workspace.
     async fn ensure_applicable(
         &self,
@@ -303,6 +375,11 @@ impl ModuleRegistry {
         modules: &[String],
     ) -> Result<(), AppError> {
         let facts = self.workspace_facts(scope_type, scope_id).await?;
+        let child_categories = if scope_type == ScopeType::Foundation {
+            Some(self.foundation_child_categories(scope_id).await?)
+        } else {
+            None
+        };
         let mut blocked = Vec::new();
         for module in modules {
             let Some(manifest) = catalog.iter().find(|m| m.id == *module) else {
@@ -316,6 +393,12 @@ impl ModuleRegistry {
                         .reason
                         .unwrap_or_else(|| "tidak berlaku".to_string())
                 ));
+                continue;
+            }
+            if let Some(ref cats) = child_categories
+                && let Some(reason) = Self::foundation_category_block(manifest, cats)
+            {
+                blocked.push(format!("'{module}': {reason}"));
             }
         }
         if blocked.is_empty() {
@@ -444,6 +527,90 @@ impl ModuleRegistry {
         tx.commit().await?;
 
         self.changed(scope_type, scope_id).await;
+
+        // Shared cross-institution modules enabled at the Foundation level (cashless card,
+        // wallet, ID cards, and HR modules) are propagated to every active child institution
+        // so one activation serves the whole foundation immediately.
+        const SHARED_FOUNDATION_MODULES: &[&str] = &[
+            "wallet",
+            "cashless_card",
+            "id_cards",
+            "employees",
+            "payroll",
+            "time_off",
+            "appraisals",
+            "recruitment",
+            "attendance",
+        ];
+        if scope_type == ScopeType::Foundation {
+            let propagated: Vec<&String> = plan
+                .steps
+                .iter()
+                .filter(|code| SHARED_FOUNDATION_MODULES.contains(&code.as_str()))
+                .collect();
+            if !propagated.is_empty() {
+                let mut sys_tx = crate::db::begin_system_tx(&self.pool).await?;
+                let children: Vec<(Uuid, String)> = sqlx::query_as(
+                    "SELECT id, category FROM core_institutions WHERE foundation_id = $1 AND deleted_at IS NULL",
+                )
+                .bind(scope_id)
+                .fetch_all(&mut *sys_tx)
+                .await?;
+                let catalog_map: std::collections::HashMap<String, _> = self
+                    .catalog()
+                    .await?
+                    .into_iter()
+                    .map(|m| (m.id.clone(), m))
+                    .collect();
+                let mut ids = Vec::new();
+                let mut child_ids_out = Vec::new();
+                let mut mod_codes = Vec::new();
+                let mut mod_versions: Vec<Option<String>> = Vec::new();
+                let mut touched_children = std::collections::HashSet::new();
+                for (child_id, category) in &children {
+                    for module in &propagated {
+                        if let Some(m) = catalog_map.get(module.as_str()) {
+                            let cats = &m.applies_to.categories;
+                            if !cats.is_empty()
+                                && !cats.iter().any(|c| c.eq_ignore_ascii_case(category))
+                            {
+                                continue;
+                            }
+                        }
+                        ids.push(Uuid::now_v7());
+                        child_ids_out.push(*child_id);
+                        mod_codes.push(module.as_str().to_string());
+                        mod_versions.push(versions.get(module.as_str()).map(|s| s.to_string()));
+                        touched_children.insert(*child_id);
+                    }
+                }
+                if !ids.is_empty() {
+                    sqlx::query(
+                        r#"
+                        INSERT INTO core_workspace_modules
+                            (id, scope_type, scope_id, module_code, is_enabled,
+                             installed_by_user_id, installed_version, state)
+                        SELECT id, 'INSTITUTION', child_id, module_code, TRUE, $5, installed_version, 'ACTIVE'
+                        FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[])
+                            AS t(id, child_id, module_code, installed_version)
+                        ON CONFLICT (scope_type, scope_id, module_code) DO NOTHING
+                        "#,
+                    )
+                    .bind(&ids)
+                    .bind(&child_ids_out)
+                    .bind(&mod_codes)
+                    .bind(&mod_versions)
+                    .bind(actor_user_id)
+                    .execute(&mut *sys_tx)
+                    .await?;
+                }
+                sys_tx.commit().await?;
+                for child_id in touched_children {
+                    self.changed(ScopeType::Institution, child_id).await;
+                }
+            }
+        }
+
         tracing::info!(
             scope = ?scope_type,
             %scope_id,
@@ -808,6 +975,30 @@ fn targets_last(steps: Vec<String>, targets: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foundation_blocks_higher_ed_modules_without_higher_ed_child() {
+        let catalog = crate::module_catalog::builtin();
+        let thesis = catalog
+            .iter()
+            .find(|m| m.id == "thesis")
+            .expect("thesis manifest");
+        let accounting = catalog
+            .iter()
+            .find(|m| m.id == "accounting")
+            .expect("accounting manifest");
+
+        let only_formal: HashSet<String> = ["FORMAL".to_string()].into_iter().collect();
+        let has_pt: HashSet<String> = ["FORMAL".to_string(), "HIGHER_ED".to_string()]
+            .into_iter()
+            .collect();
+        let empty: HashSet<String> = HashSet::new();
+
+        assert!(ModuleRegistry::foundation_category_block(thesis, &empty).is_some());
+        assert!(ModuleRegistry::foundation_category_block(thesis, &only_formal).is_some());
+        assert!(ModuleRegistry::foundation_category_block(thesis, &has_pt).is_none());
+        assert!(ModuleRegistry::foundation_category_block(accounting, &empty).is_none());
+    }
 
     #[test]
     fn disabling_a_host_cascades_to_its_active_facets() {

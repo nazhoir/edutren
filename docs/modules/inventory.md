@@ -163,7 +163,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/inventory` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte` |
 | Jumlah endpoint / tabel | 6 / 3 |
 
 ### A.2 Endpoint

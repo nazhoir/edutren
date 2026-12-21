@@ -107,7 +107,7 @@
         {
           "id": "situs",
           "label": {
-            "id": "Situs"
+            "id": "Situs & Domain"
           },
           "route": "/modules/website/websites",
           "order": 1,

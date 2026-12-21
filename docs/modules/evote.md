@@ -158,7 +158,7 @@ Tulis: `evote.write` (izin kasar `AcademicWrite`). Hasil: `evote.read` (`Academi
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | — |
 | UI web generik `/modules/evote` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/EvoteResultsPanel.svelte` |
 | Jumlah endpoint / tabel | 7 / 3 |
 
 ### A.2 Endpoint

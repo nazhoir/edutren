@@ -16,14 +16,14 @@ COPY backend/tests tests
 
 # The gateway (default feature: embedded modules) and the sidecar module binaries (`edutren-mod-*`).
 # Sidecar binaries are used when EDUTREN_MODULES=sidecar; they live in EDUTREN_MODULES_DIR.
-RUN cargo build --release --bin edutren-server \
-    && cargo build --release -p edutren-module-host --bins
+RUN cargo build --locked --release --bin edutren-server \
+    && cargo build --locked --release -p edutren-module-host --bins
 
 FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home /app edutren
+    && useradd --system --uid 10001 --home /app --shell /usr/sbin/nologin edutren
 
 WORKDIR /app
 COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server

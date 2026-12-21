@@ -42,6 +42,31 @@ pub async fn deliver(state: &AppState, payload: serde_json::Value) -> Result<(),
 }
 
 async fn send_email(state: &AppState, to: &str, title: &str, body: &str) -> Result<(), AppError> {
+    let email_cfg = edutren_core::email_bridge::load_email_config(state).await;
+    if email_cfg.mode == "edutren_bridge" {
+        if let Err(err) = edutren_core::email_bridge::send_email_via_bridge(
+            state,
+            edutren_core::email_bridge::BridgeEmailMessage {
+                scope_type: "INSTITUTION",
+                scope_id: "",
+                parent_foundation_id: None,
+                to,
+                subject: title,
+                body,
+                html: None,
+            },
+        )
+        .await
+        {
+            tracing::warn!(
+                error = %err,
+                to = %edutren_shared::pii::mask_email(to),
+                "notifications: bridge email gagal, periksa lisensi atau kuota harian/bulanan"
+            );
+            return Err(err);
+        }
+        return Ok(());
+    }
     let Some(host) = state.config.smtp_host.as_deref() else {
         tracing::debug!(
             to = %edutren_shared::pii::mask_email(to),

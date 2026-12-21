@@ -3,18 +3,18 @@
 # Run automatically by the PostgreSQL image when the data volume is first created.
 set -e
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<EOSQL
-DO \$\$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app') THEN
-        CREATE ROLE edutren_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${EDUTREN_APP_PASSWORD}';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator') THEN
-        CREATE ROLE edutren_migrator LOGIN NOINHERIT PASSWORD '${EDUTREN_MIGRATOR_PASSWORD}';
-    END IF;
-END \$\$;
+psql -v ON_ERROR_STOP=1 \
+    -v app_pw="$EDUTREN_APP_PASSWORD" \
+    -v mig_pw="$EDUTREN_MIGRATOR_PASSWORD" \
+    -v target_db="$POSTGRES_DB" \
+    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'EOSQL'
+SELECT format('CREATE ROLE edutren_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L', :'app_pw')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app') \gexec
 
-ALTER DATABASE ${POSTGRES_DB} OWNER TO edutren_migrator;
+SELECT format('CREATE ROLE edutren_migrator LOGIN NOINHERIT PASSWORD %L', :'mig_pw')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator') \gexec
+
+SELECT format('ALTER DATABASE %I OWNER TO edutren_migrator', :'target_db') \gexec
 ALTER SCHEMA public OWNER TO edutren_migrator;
 GRANT ALL ON SCHEMA public TO edutren_migrator;
 

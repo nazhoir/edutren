@@ -416,6 +416,11 @@ pub fn router() -> Router<AppState> {
         .route("/workspace-options", get(workspace_options))
         .route("/license-status", get(license_status))
         .route("/license-status/token", post(replace_license_token))
+        .route("/license/inspect", post(inspect_license))
+        .route(
+            "/foundation/license-institutions",
+            get(foundation_license_institutions),
+        )
         .route("/institution-types", get(list_institution_types))
         .route(
             "/institutions/{institution_id}/capabilities",
@@ -428,6 +433,215 @@ pub fn router() -> Router<AppState> {
         )
         .route("/institutions", post(create_institution))
         .route("/persons/lookup-nik", get(lookup_nik))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct InspectLicenseRequest {
+    pub token: String,
+}
+
+/// Calls `edutren-website` `POST /v1/licenses/inspect` without binding an installation_id.
+async fn fetch_console_inspection(
+    state: &AppState,
+    token: &str,
+) -> Result<crate::license_console::ConsoleReport, AppError> {
+    let activate_url = crate::license::activation_url(&state.config).ok_or_else(|| {
+        AppError::service_unavailable(
+            "LICENSE_SERVICE_UNAVAILABLE",
+            "URL layanan lisensi Edutren belum dikonfigurasi.",
+        )
+    })?;
+    let url = crate::license_console::inspect_url(&activate_url).ok_or_else(|| {
+        AppError::service_unavailable(
+            "LICENSE_SERVICE_UNAVAILABLE",
+            "URL layanan lisensi Edutren tidak valid.",
+        )
+    })?;
+    let client = crate::license::activation_client()?;
+    let response = client
+        .post(&url)
+        .json(&serde_json::json!({ "token": token.trim() }))
+        .send()
+        .await
+        .map_err(|err| {
+            AppError::service_unavailable(
+                "LICENSE_ACTIVATION_UNAVAILABLE",
+                format!(
+                    "Edutren tidak dapat dihubungi untuk memeriksa token lisensi ({}).",
+                    err.without_url()
+                ),
+            )
+        })?;
+    let status = response.status();
+    let body: serde_json::Value = response.json().await.map_err(|_| {
+        AppError::service_unavailable(
+            "LICENSE_ACTIVATION_BAD_RESPONSE",
+            "Respons pemeriksaan lisensi dari Edutren tidak dapat dibaca.",
+        )
+    })?;
+    if !status.is_success() {
+        if let Some(code) = body
+            .pointer("/error/code")
+            .and_then(serde_json::Value::as_str)
+        {
+            return Err(crate::license_console::console_error(status, code));
+        }
+        return Err(AppError::forbidden(
+            "LICENSE_ACTIVATION_REJECTED",
+            None,
+            "Token lisensi ditolak oleh Edutren.",
+        ));
+    }
+    crate::license_console::parse_report(&body).ok_or_else(|| {
+        AppError::service_unavailable(
+            "LICENSE_ACTIVATION_BAD_RESPONSE",
+            "Respons pemeriksaan lisensi dari Edutren tidak lengkap.",
+        )
+    })
+}
+
+/// `POST /api/v1/license/inspect`: prefill workspace setup data from a license token.
+pub async fn inspect_license(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<InspectLicenseRequest>,
+) -> Result<Json<ApiResponse<crate::license_console::ConsoleEntity>>, AppError> {
+    if !auth.is_superadmin && auth.ctx_type.is_some() {
+        crate::permissions::require_permission(&auth, crate::permissions::Permission::Manage)?;
+    }
+    let token = req.token.trim();
+    if token.len() < 8 {
+        return Err(AppError::bad_request(
+            "EDUTREN_TOKEN_REQUIRED",
+            "Token lisensi dari Edutren wajib diisi.",
+        ));
+    }
+    let _ = crate::license::verify_for_creation(&state.config, token, chrono::Utc::now())?;
+    let report = fetch_console_inspection(&state, token).await?;
+    let entity = report.entity.ok_or_else(|| {
+        AppError::service_unavailable(
+            "LICENSE_ACTIVATION_BAD_RESPONSE",
+            "Data yayasan/lembaga tidak ditemukan pada respons lisensi Edutren.",
+        )
+    })?;
+    Ok(Json(ApiResponse::new(entity)))
+}
+
+/// `GET /api/v1/foundation/license-institutions`: list institutions registered under
+/// the active foundation on `edutren-website`.
+pub async fn foundation_license_institutions(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<crate::license_console::ConsoleChildInstitution>>>, AppError> {
+    if auth.ctx_type != Some(crate::middleware::ContextScopeType::Foundation) {
+        return Err(AppError::forbidden(
+            "FOUNDATION_CONTEXT_REQUIRED",
+            None,
+            "Fitur ini hanya tersedia dalam konteks yayasan.",
+        ));
+    }
+    if !auth.is_superadmin {
+        crate::permissions::require_permission(&auth, crate::permissions::Permission::Manage)?;
+    }
+    let Some(foundation_id) = auth.foundation_id else {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    };
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let token: Option<String> = sqlx::query_scalar(
+        "SELECT edutren_license_token FROM core_foundations WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(foundation_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    tx.commit().await?;
+    let Some(token) = token.filter(|t| !t.trim().is_empty()) else {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    };
+    let report = fetch_console_inspection(&state, &token).await?;
+    let list = report
+        .entity
+        .map(|entity| entity.institutions)
+        .unwrap_or_default();
+    Ok(Json(ApiResponse::new(list)))
+}
+
+/// Records the creating admin user in `m_employees.mod_employees` so the first
+/// admin is tracked as an employee from the start (idempotent by `(scope_id, nik)`).
+async fn ensure_admin_employee(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    user_id: Uuid,
+    position: &str,
+    workspace_name: &str,
+) -> Result<(), AppError> {
+    let employees_enabled: bool = sqlx::query_scalar(
+        "SELECT to_regclass('m_employees.mod_employees') IS NOT NULL
+            AND EXISTS (
+                SELECT 1 FROM core_workspace_modules
+                WHERE scope_type = $1 AND scope_id = $2
+                  AND module_code = 'employees' AND is_enabled = TRUE
+            )",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !employees_enabled {
+        return Ok(());
+    }
+    let row: Option<(String, Option<String>, Option<Uuid>)> =
+        sqlx::query_as("SELECT full_name, nik, person_id FROM core_users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let Some((full_name, nik, person_id)) = row else {
+        return Ok(());
+    };
+    let Some(nik) = nik.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
+        return Ok(());
+    };
+    let birth_date = if let Some(pid) = person_id {
+        sqlx::query_scalar::<_, chrono::NaiveDate>(
+            "SELECT birth_date FROM core_persons WHERE id = $1",
+        )
+        .bind(pid)
+        .fetch_optional(&mut **tx)
+        .await?
+        .unwrap_or_else(|| chrono::NaiveDate::from_ymd_opt(1990, 1, 1).expect("valid date"))
+    } else {
+        chrono::NaiveDate::from_ymd_opt(1990, 1, 1).expect("valid date")
+    };
+    let employee_class = if scope_type == "FOUNDATION" {
+        "YAYASAN"
+    } else {
+        "SATUAN_PENDIDIKAN"
+    };
+    sqlx::query(
+        r#"
+        INSERT INTO m_employees.mod_employees (
+            id, scope_type, scope_id, nik, full_name, birth_date, position,
+            status, person_id, gtk_type, workforce_category, employee_class,
+            satminkal_type, satminkal_id, satminkal_name
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, 'TENDIK', 'TENAGA_KEPENDIDIKAN', $9, $2, $3, $10)
+        ON CONFLICT (scope_id, nik) DO NOTHING
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(&nik)
+    .bind(&full_name)
+    .bind(birth_date)
+    .bind(position)
+    .bind(person_id)
+    .bind(employee_class)
+    .bind(workspace_name)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 #[utoipa::path(
@@ -528,6 +742,16 @@ pub async fn create_foundation(
     .bind(auth.user_id)
     .bind(foundation_id)
     .execute(&mut *tx)
+    .await?;
+
+    ensure_admin_employee(
+        &mut tx,
+        "FOUNDATION",
+        foundation_id,
+        auth.user_id,
+        "Admin Yayasan",
+        req.name.trim(),
+    )
     .await?;
 
     AuditRecorder::record(
@@ -690,6 +914,43 @@ pub async fn create_institution(
         (None, None)
     };
 
+    // Foundations must register child institutions in `edutren-website` first when
+    // license enforcement and the license service URL are active.
+    if let Some(fid) = foundation_id
+        && crate::license::enforced(&state.config)
+        && crate::license::activation_url(&state.config).is_some()
+    {
+        let mut sys_tx = begin_system_tx(&state.pool).await?;
+        let f_token: Option<String> = sqlx::query_scalar(
+            "SELECT edutren_license_token FROM core_foundations WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(fid)
+        .fetch_optional(&mut *sys_tx)
+        .await?
+        .flatten();
+        sys_tx.commit().await?;
+        if let Some(token) = f_token.filter(|t| !t.trim().is_empty()) {
+            let report = fetch_console_inspection(&state, &token).await?;
+            let registered = report
+                .entity
+                .map(|entity| entity.institutions)
+                .unwrap_or_default();
+            let req_code = req.code.trim().to_uppercase();
+            let matched = registered.iter().any(|item| {
+                item.code
+                    .as_deref()
+                    .is_some_and(|c| c.trim().eq_ignore_ascii_case(&req_code))
+            });
+            if !matched {
+                return Err(AppError::forbidden(
+                    "INSTITUTION_NOT_REGISTERED_ON_CONSOLE",
+                    None,
+                    "Lembaga ini belum terdaftar di bawah Yayasan pada dashboard Edutren. Daftarkan lembaga terlebih dahulu di dash.edutren.com.",
+                ));
+            }
+        }
+    }
+
     let institution_id = Uuid::now_v7();
     let code = req.code.trim().to_uppercase();
     let timezone = req.timezone.unwrap_or_else(|| "Asia/Jakarta".to_string());
@@ -835,6 +1096,16 @@ pub async fn create_institution(
             .inherit_from_foundation(&mut tx, institution_id, fid, &facts, auth.user_id)
             .await?;
     }
+
+    ensure_admin_employee(
+        &mut tx,
+        "INSTITUTION",
+        institution_id,
+        auth.user_id,
+        "Admin Lembaga",
+        req.name.trim(),
+    )
+    .await?;
 
     tx.commit().await?;
 

@@ -114,7 +114,7 @@ preflight() {
     fi
 
     if [ -z "$package_dir" ]; then
-        if curl -fsS --max-time 10 -o /dev/null "https://api.github.com/repos/$REPO" 2>/dev/null; then ok "GitHub terjangkau"
+        if curl --proto '=https' --tlsv1.2 -fsS --max-time 10 -o /dev/null "https://api.github.com/repos/$REPO" 2>/dev/null; then ok "GitHub terjangkau"
         else fail "GitHub (api.github.com) tidak terjangkau; periksa koneksi atau pakai --package-dir"; fi
     fi
 
@@ -127,7 +127,7 @@ preflight() {
 }
 
 latest_version() {
-    curl -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/latest" \
+    curl --proto '=https' --tlsv1.2 -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/latest" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1
 }
 
@@ -137,7 +137,7 @@ fetch() {
         [ -f "$package_dir/$name" ] || die "$name tidak ada di $package_dir"
         cp "$package_dir/$name" "$work/$name"
     else
-        curl -fSL --retry 3 --max-time 600 -o "$work/$name" \
+        curl --proto '=https' --tlsv1.2 -fSL --retry 3 --max-time 600 -o "$work/$name" \
             "https://github.com/$REPO/releases/download/$version/$name" \
             || die "gagal mengunduh $name dari rilis $version"
     fi
@@ -209,7 +209,30 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 core_pkg="edutren-$version-$arch-linux.tar.gz"
 web_pkg="edutren-web-$version.tar.gz"
+verify_sums_sig() {
+    local sums="$1"
+    [ -n "${EDUTREN_RELEASE_PUBKEY:-}" ] || return 0
+    [ -f "$EDUTREN_RELEASE_PUBKEY" ] || die "EDUTREN_RELEASE_PUBKEY tidak ditemukan: $EDUTREN_RELEASE_PUBKEY"
+    local sig="$sums.sig"
+    if [ ! -f "$sig" ]; then
+        local base
+        base="$(basename "$sums")"
+        if [ -n "$package_dir" ]; then
+            [ -f "$package_dir/$base.sig" ] || die "tanda tangan $base.sig tidak ditemukan di $package_dir"
+            cp "$package_dir/$base.sig" "$sig"
+        else
+            fetch "$base.sig"
+        fi
+    fi
+    openssl pkeyutl -verify -pubin -inkey "$EDUTREN_RELEASE_PUBKEY" -rawin -in "$sums" -sigfile "$sig" >/dev/null 2>&1 \
+        || die "tanda tangan Ed25519 untuk $(basename "$sums") tidak valid"
+}
+
 fetch_sums
+for sums in "$work"/SHA256SUMS*; do
+    [ -f "$sums" ] || continue
+    verify_sums_sig "$sums"
+done
 fetch "$core_pkg"
 fetch "$web_pkg"
 verify "$core_pkg"
@@ -217,31 +240,31 @@ verify "$web_pkg"
 echo "Paket $version terunduh dan checksum cocok."
 
 stamp="$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
+install -d -m 700 "$BACKUP_DIR"
 if [ "$skip_backup" -eq 0 ]; then
     db="$(database_name)"
     [ -n "$db" ] || die "nama database tidak terbaca dari DATABASE_URL di $ENV_FILE"
+    [[ "$db" =~ ^[A-Za-z0-9_.-]+$ ]] || die "nama database tidak sah: $db"
     dump="$BACKUP_DIR/$db-$stamp-sebelum-$version.dump"
     echo "Mencadangkan database $db ke $dump ..."
-    runuser -u postgres -- pg_dump -Fc -d "$db" > "$dump.partial" || die "cadangan database gagal; pembaruan dibatalkan"
+    (umask 077 && runuser -u postgres -- pg_dump -Fc -d "$db" > "$dump.partial") || die "cadangan database gagal; pembaruan dibatalkan"
     mv "$dump.partial" "$dump"
     chmod 600 "$dump"
 fi
 if [ -d "$WEB_DIR" ]; then
-    tar -C "$(dirname "$WEB_DIR")" -czf "$BACKUP_DIR/web-$stamp.tar.gz" "$(basename "$WEB_DIR")"
+    (umask 077 && tar -C "$(dirname "$WEB_DIR")" -czf "$BACKUP_DIR/web-$stamp.tar.gz" "$(basename "$WEB_DIR")")
     chmod 600 "$BACKUP_DIR/web-$stamp.tar.gz"
 fi
 
 release_dir="$RELEASES_DIR/$version"
 rm -rf "$release_dir"
 mkdir -p "$release_dir"
-tar -xzf "$work/$core_pkg" -C "$release_dir" --strip-components=1
+tar --no-same-owner -xzf "$work/$core_pkg" -C "$release_dir" --strip-components=1
 [ -x "$release_dir/edutren-server" ] || die "paket inti tidak memuat edutren-server"
 
 rm -rf "$WEB_DIR.new"
 mkdir -p "$WEB_DIR.new"
-tar -xzf "$work/$web_pkg" -C "$WEB_DIR.new" --strip-components=1
+tar --no-same-owner -xzf "$work/$web_pkg" -C "$WEB_DIR.new" --strip-components=1
 [ -e "$WEB_DIR.new/build/index.js" ] || die "paket web tidak memuat build/index.js"
 rm -rf "$WEB_DIR.prev"
 [ -d "$WEB_DIR" ] && mv "$WEB_DIR" "$WEB_DIR.prev"
@@ -255,8 +278,9 @@ restore_web() {
     fi
 }
 
-# `upgrade` replaces the binary, restarts the API and the web service, and rolls the
-# binary back on its own when the new version is not healthy.
+# `upgrade` replaces the binary, runs APP_MODE=migrate to sync core and module schemas
+# before restarting, restarts the API and web service, and rolls back automatically on failure.
+echo "Memasang biner baru dan menyinkronkan skema basis data..."
 if ! "$release_dir/edutren-server" upgrade; then
     restore_web
     echo

@@ -124,24 +124,33 @@ class SessionStore {
 			return;
 		}
 		try {
-			this.moduleUi = await this.client.listModuleUi();
+			const result = await this.client.listModuleUi();
+			if (this.moduleUiKey !== key) return;
+			this.moduleUi = result;
 		} catch {
-			this.moduleUiKey = "";
+			if (this.moduleUiKey === key) this.moduleUiKey = "";
 		}
 	}
 
 	private lastSync = 0;
+	private hydrateToken = 0;
 
 	async hydrate() {
+		const token = ++this.hydrateToken;
 		this.isLoading = true;
 		try {
-			this.applyMe(await this.client.me());
+			const me = await this.client.me();
+			if (token !== this.hydrateToken) return;
+			this.applyMe(me);
 			this.lastSync = Date.now();
 		} catch {
-			this.logout();
+			if (token !== this.hydrateToken) return;
+			await this.logout();
 		} finally {
-			this.isLoading = false;
-			this.hydrated = true;
+			if (token === this.hydrateToken) {
+				this.isLoading = false;
+				this.hydrated = true;
+			}
 		}
 	}
 
@@ -193,6 +202,8 @@ class SessionStore {
 	async switchContext(membershipId: string) {
 		// The proxy issues new cookies from the switch-context response.
 		await this.client.switchContext(membershipId);
+		const { invalidateRelationLabels } = await import("../app/relationLabels.svelte");
+		invalidateRelationLabels();
 		await this.hydrate();
 	}
 
@@ -201,6 +212,8 @@ class SessionStore {
 		// there really is a session; prevents repeated calls when the session is already dead.
 		// Wait for this promise before moving to `/login`: the server guard redirects
 		// users whose cookie is still valid.
+		void import("../app/relationLabels.svelte").then((m) => m.invalidateRelationLabels());
+		this.hydrateToken += 1;
 		const hadSession = this.authenticated;
 		this.authenticated = false;
 		this.userId = null;

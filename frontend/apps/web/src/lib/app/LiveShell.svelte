@@ -1,5 +1,6 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
+import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Staff frame (Admin & Teacher Room) of the real app — identical in look and structure
 // (collapsible module submenus, count badges,
@@ -124,6 +125,8 @@ async function loadCounts() {
 		} catch {
 			pendingApprovals = 0;
 		}
+	} else {
+		pendingApprovals = 0;
 	}
 }
 
@@ -157,6 +160,9 @@ async function loadHostModules() {
  */
 async function loadWorkspaceCapabilities() {
 	if (!session.authenticated || !session.activeContext) return;
+	hasNumbering = true;
+	hasSharing = true;
+	hasMobileBranding = true;
 	const role = session.activeContext.role_code;
 	if (
 		!session.isSuperadmin &&
@@ -394,7 +400,12 @@ $effect(() => {
 		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
 			<!-- License status for admins (revoked, locked, development mode, updates). -->
 			<LicenseNotices />
-			{@render children()}
+			{#key session.activeContext?.id ?? "none"}
+				{@render children()}
+			{/key}
+			<footer class="mt-10 border-t border-slate-200 pt-4 text-center print:hidden">
+				<PoweredByEdutren />
+			</footer>
 		</main>
 	</div>
 </div>

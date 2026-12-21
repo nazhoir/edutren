@@ -87,6 +87,17 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: crate::system_version::JOB_CODE,
+            name: "Cek versi terbaru Edutren",
+            module_code: None,
+            cron: crate::system_version::DEFAULT_CRON,
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move {
+                    crate::system_version::check_latest_version(&state, Utc::now()).await
+                }) as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "core.data_retention",
             name: "Retensi data pribadi dan log audit (UU PDP)",
             module_code: None,

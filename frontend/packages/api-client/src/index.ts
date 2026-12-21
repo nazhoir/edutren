@@ -140,6 +140,39 @@ export interface RoleSpec {
 	module: string | null;
 }
 
+export interface LicenseChildInstitution {
+	id: string;
+	code?: string | null;
+	name: string;
+	level?: string | null;
+	number_kind?: string | null;
+	registration_number?: string | null;
+	tax_id?: string | null;
+	address?: string | null;
+	regency?: string | null;
+	province?: string | null;
+	phone?: string | null;
+	email?: string | null;
+	site?: string | null;
+	reviewed_admin?: boolean;
+}
+
+export interface LicenseEntityInfo {
+	id: string;
+	kind: "foundation" | "institution" | string;
+	code?: string | null;
+	name: string;
+	level?: string | null;
+	number_kind?: string | null;
+	registration_number?: string | null;
+	tax_id?: string | null;
+	address?: string | null;
+	phone?: string | null;
+	email?: string | null;
+	site?: string | null;
+	institutions: LicenseChildInstitution[];
+}
+
 export interface WorkspaceOptions {
 	can_create_foundation: boolean;
 	can_create_standalone_institution: boolean;
@@ -205,6 +238,22 @@ export interface ModuleUi {
 	pages: ModuleUiPage[];
 }
 
+export interface FoundationModuleOverview {
+	institutions: Array<{
+		id: string;
+		code: string;
+		name: string;
+		category: string;
+	}>;
+	modules: Array<{
+		code: string;
+		name: string;
+		category: string;
+		scope_only_institution: boolean;
+		active_institution_ids: string[];
+	}>;
+}
+
 export interface AppCatalogItem {
 	code: string;
 	/** `domain`, `platform`, or `connector`. */
@@ -212,10 +261,12 @@ export interface AppCatalogItem {
 	name: string;
 	summary: string;
 	category: string;
-	/** core = master data, plugin = add-on. */
+	/** `core` = master data, `plugin` = add-on. */
 	tier: "core" | "plugin";
 	depends_on: string[];
 	is_enabled: boolean;
+	/** `NOT_INSTALLED` (no row), `ACTIVE` (enabled), or `INACTIVE` (disabled, data kept). */
+	state?: "NOT_INSTALLED" | "ACTIVE" | "INACTIVE";
 	/** `required`, `recommended`, `optional`, or `hidden`. */
 	fit?: string;
 	/** Institution capability requirements not met yet. */
@@ -394,6 +445,25 @@ export interface RawRequestOptions {
 	keepError?: boolean;
 }
 
+function randomUuid(): string {
+	const c = globalThis.crypto;
+	if (c && typeof c.randomUUID === "function") {
+		return c.randomUUID();
+	}
+	if (c && typeof c.getRandomValues === "function") {
+		const bytes = new Uint8Array(16);
+		c.getRandomValues(bytes);
+		bytes[6] = (bytes[6] & 0x0f) | 0x40;
+		bytes[8] = (bytes[8] & 0x3f) | 0x80;
+		const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
+		return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
+	}
+	return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+		const r = (Math.random() * 16) | 0;
+		return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16);
+	});
+}
+
 export class EdutrenClient {
 	private readonly baseUrl: string;
 	private readonly platform: "web" | "android" | "ios";
@@ -411,7 +481,14 @@ export class EdutrenClient {
 
 	private async send(path: string, init: RequestInit): Promise<Response> {
 		const headers = new Headers(init.headers);
-		headers.set("Content-Type", "application/json");
+		const isBinaryOrForm =
+			init.body instanceof FormData ||
+			init.body instanceof Blob ||
+			init.body instanceof ArrayBuffer ||
+			ArrayBuffer.isView(init.body);
+		if (!headers.has("Content-Type") && !isBinaryOrForm) {
+			headers.set("Content-Type", "application/json");
+		}
 		headers.set("X-Client-Platform", this.platform);
 
 		const token = this.getToken?.();
@@ -429,7 +506,7 @@ export class EdutrenClient {
 	): Promise<T> {
 		let response = await this.send(path, init);
 		// The access token only lasts 15 minutes; try once with the refreshed token before giving up.
-		const isAuthEntry = /^\/auth\/(login|register|refresh|logout)$/.test(path);
+		const isAuthEntry = /^\/auth\/(login|register|refresh|logout|mfa\/verify|activate|ppdb-register)$/.test(path);
 		const allowRefresh = options.refresh !== false;
 		if (
 			response.status === 401 &&
@@ -549,6 +626,7 @@ export class EdutrenClient {
 		const clean = exportPath.replace(/^\/api\/v1/, "");
 		const sep = clean.includes("?") ? "&" : "?";
 		let cursor: string | null = null;
+		let seenCursor: string | null = null;
 		let out = "";
 		for (let page = 0; page < maxPages; page++) {
 			const query: string = `limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
@@ -568,7 +646,8 @@ export class EdutrenClient {
 				out += newline >= 0 ? text.slice(newline + 1) : "";
 			}
 			cursor = res.headers.get("x-next-cursor");
-			if (!cursor) return out;
+			if (!cursor || cursor === seenCursor) return out;
+			seenCursor = cursor;
 		}
 		throw new Error("Ekspor terlalu besar: batas halaman tercapai.");
 	}
@@ -596,7 +675,7 @@ export class EdutrenClient {
 		const headers = new Headers(init.headers);
 		headers.set("content-type", "application/json");
 		if (write && !headers.has("idempotency-key")) {
-			headers.set("idempotency-key", crypto.randomUUID());
+			headers.set("idempotency-key", randomUuid());
 		}
 		const res = await this.request<Response>(
 			path.replace(/^\/api\/v1/, ""),
@@ -628,7 +707,7 @@ export class EdutrenClient {
 			const message = String(
 				err.message ?? res.statusText ?? "Permintaan gagal.",
 			);
-			throw new EdutrenApiError(status, {
+			const apiError = new EdutrenApiError(status, {
 				code,
 				message,
 				trace_id: String(err.trace_id ?? "unknown"),
@@ -636,6 +715,8 @@ export class EdutrenClient {
 					? (err.field_errors as ApiFieldError[])
 					: undefined,
 			});
+			this.onError?.(apiError);
+			throw apiError;
 		}
 		return { status, data: (body.data !== undefined ? body.data : body) as T };
 	}
@@ -763,7 +844,7 @@ export class EdutrenClient {
 	/** Temporary download link (valid for at most 10 minutes). */
 	privateFileLink(fileId: string) {
 		return this.request<{ url: string; expires_at: string }>(
-			`/files/${fileId}/link`,
+			`/files/${encodeURIComponent(fileId)}/link`,
 			{ method: "POST" },
 		);
 	}
@@ -1112,6 +1193,19 @@ export class EdutrenClient {
 		return this.request<WorkspaceOptions>("/workspace-options");
 	}
 
+	inspectLicense(token: string) {
+		return this.request<LicenseEntityInfo>("/license/inspect", {
+			method: "POST",
+			body: JSON.stringify({ token }),
+		});
+	}
+
+	listFoundationLicenseInstitutions() {
+		return this.request<LicenseChildInstitution[]>(
+			"/foundation/license-institutions",
+		);
+	}
+
 	/** License status of each workspace token (admin): development mode, reports, updates. */
 	licenseStatus() {
 		return this.request<LicenseStatus>("/license-status");
@@ -1138,18 +1232,24 @@ export class EdutrenClient {
 	}
 
 	updateMembershipRole(membershipId: string, roleCode: string) {
-		return this.request<ManagedUser>(`/auth/memberships/${membershipId}`, {
-			method: "PATCH",
-			body: JSON.stringify({ role_code: roleCode }),
-		});
+		return this.request<ManagedUser>(
+			`/auth/memberships/${encodeURIComponent(membershipId)}`,
+			{
+				method: "PATCH",
+				body: JSON.stringify({ role_code: roleCode }),
+			},
+		);
 	}
 
 	/** Add a role to an existing member; the old role stays in effect. */
 	addMembershipRole(userId: string, roleCode: string) {
-		return this.request<ManagedUser>(`/auth/users/${userId}/memberships`, {
-			method: "POST",
-			body: JSON.stringify({ role_code: roleCode }),
-		});
+		return this.request<ManagedUser>(
+			`/auth/users/${encodeURIComponent(userId)}/memberships`,
+			{
+				method: "POST",
+				body: JSON.stringify({ role_code: roleCode }),
+			},
+		);
 	}
 
 	/** End one role assignment; the user's other roles are not touched. */
@@ -1158,13 +1258,18 @@ export class EdutrenClient {
 			deleted: boolean;
 			membership_id: string;
 			role_code: string;
-		}>(`/auth/memberships/${membershipId}`, { method: "DELETE" });
+		}>(`/auth/memberships/${encodeURIComponent(membershipId)}`, {
+			method: "DELETE",
+		});
 	}
 
 	reissueActivation(userId: string) {
-		return this.request<ActivationToken>(`/auth/users/${userId}/activation`, {
-			method: "POST",
-		});
+		return this.request<ActivationToken>(
+			`/auth/users/${encodeURIComponent(userId)}/activation`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	login(payload: { identifier: string; password: string }) {
@@ -1233,12 +1338,16 @@ export class EdutrenClient {
 
 	listFoundationInstitutions(foundationId: string) {
 		return this.request<InstitutionDto[]>(
-			`/foundations/${foundationId}/institutions`,
+			`/foundations/${encodeURIComponent(foundationId)}/institutions`,
 		);
 	}
 
 	listApps() {
 		return this.request<AppCatalogItem[]>("/apps");
+	}
+
+	getFoundationModuleOverview() {
+		return this.request<FoundationModuleOverview>("/apps/foundation-overview");
 	}
 
 	/** Web menus and pages of the modules active in the token's workspace. */
@@ -1254,9 +1363,12 @@ export class EdutrenClient {
 	}
 
 	installApp(code: string) {
-		return this.request<InstallModuleResult>(`/apps/${code}/install`, {
-			method: "POST",
-		});
+		return this.request<InstallModuleResult>(
+			`/apps/${encodeURIComponent(code)}/install`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	// Module packages per institution category.
@@ -1294,15 +1406,21 @@ export class EdutrenClient {
 	}
 
 	installModuleGroup(code: string) {
-		return this.request<GroupOperationResult>(`/apps/groups/${code}/install`, {
-			method: "POST",
-		});
+		return this.request<GroupOperationResult>(
+			`/apps/groups/${encodeURIComponent(code)}/install`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	disableModuleGroup(code: string) {
-		return this.request<GroupOperationResult>(`/apps/groups/${code}/disable`, {
-			method: "POST",
-		});
+		return this.request<GroupOperationResult>(
+			`/apps/groups/${encodeURIComponent(code)}/disable`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	// Institution type taxonomy + operational capabilities.
@@ -1314,14 +1432,14 @@ export class EdutrenClient {
 		return this.request<{
 			institution_type: string | null;
 			capabilities: string[];
-		}>(`/institutions/${institutionId}/capabilities`);
+		}>(`/institutions/${encodeURIComponent(institutionId)}/capabilities`);
 	}
 
 	updateInstitutionCapabilities(institutionId: string, capabilities: string[]) {
 		return this.request<{
 			institution_type: string | null;
 			capabilities: string[];
-		}>(`/institutions/${institutionId}/capabilities`, {
+		}>(`/institutions/${encodeURIComponent(institutionId)}/capabilities`, {
 			method: "PUT",
 			body: JSON.stringify({ capabilities }),
 		});
@@ -1333,7 +1451,7 @@ export class EdutrenClient {
 
 	installModuleBinary(service: string) {
 		return this.request<ModuleBinaryAction>(
-			`/system/modules/${service}/install`,
+			`/system/modules/${encodeURIComponent(service)}/install`,
 			{
 				method: "POST",
 			},
@@ -1342,7 +1460,7 @@ export class EdutrenClient {
 
 	uninstallModuleBinary(service: string) {
 		return this.request<ModuleBinaryAction>(
-			`/system/modules/${service}/uninstall`,
+			`/system/modules/${encodeURIComponent(service)}/uninstall`,
 			{
 				method: "POST",
 			},
@@ -1369,16 +1487,22 @@ export class EdutrenClient {
 	}
 
 	disableApp(code: string) {
-		return this.request<{ disabled: string }>(`/apps/${code}/disable`, {
-			method: "POST",
-		});
+		return this.request<{ disabled: string }>(
+			`/apps/${encodeURIComponent(code)}/disable`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	/** Uninstall a module (F2.01). Rejected with 409 MODULE_HAS_DATA when the module still has data. */
 	uninstallApp(code: string) {
-		return this.request<{ uninstalled: string }>(`/apps/${code}`, {
-			method: "DELETE",
-		});
+		return this.request<{ uninstalled: string }>(
+			`/apps/${encodeURIComponent(code)}`,
+			{
+				method: "DELETE",
+			},
+		);
 	}
 
 	getDomains() {
@@ -1421,17 +1545,20 @@ export class EdutrenClient {
 	}
 
 	verifyDomainBinding(id: string) {
-		return this.request<DomainBinding>(`/domains/bindings/${id}/verify`, {
-			method: "POST",
-		});
+		return this.request<DomainBinding>(
+			`/domains/bindings/${encodeURIComponent(id)}/verify`,
+			{
+				method: "POST",
+			},
+		);
 	}
 
 	listModule(code: string) {
-		return this.request<ModuleRecord[]>(`/${code}`);
+		return this.request<ModuleRecord[]>(`/${encodeURIComponent(code)}`);
 	}
 
 	createModule(code: string, payload: Record<string, unknown>) {
-		return this.request<ModuleRecord>(`/${code}`, {
+		return this.request<ModuleRecord>(`/${encodeURIComponent(code)}`, {
 			method: "POST",
 			body: JSON.stringify(payload),
 		});
@@ -1443,15 +1570,18 @@ export class EdutrenClient {
 		action: string,
 		payload?: Record<string, unknown>,
 	) {
-		return this.request<unknown>(`/${code}/${id}/${action}`, {
-			method: "POST",
-			body: payload ? JSON.stringify(payload) : undefined,
-		});
+		return this.request<unknown>(
+			`/${encodeURIComponent(code)}/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
+			{
+				method: "POST",
+				body: payload ? JSON.stringify(payload) : undefined,
+			},
+		);
 	}
 
 	importModule(code: string, rows: Record<string, string>[]) {
 		return this.request<{ submitted: number; inserted: number }>(
-			`/${code}/import`,
+			`/${encodeURIComponent(code)}/import`,
 			{
 				method: "POST",
 				body: JSON.stringify({ rows }),
@@ -1460,7 +1590,7 @@ export class EdutrenClient {
 	}
 
 	moduleFileUrl(code: string, id: string, file: string) {
-		return `${this.baseUrl}/${code}/${id}/${file}`;
+		return `${this.baseUrl}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`;
 	}
 }
 

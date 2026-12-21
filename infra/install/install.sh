@@ -150,7 +150,7 @@ detect_public_ip() {
     fi
     if have curl; then
         for url in https://api.ipify.org https://checkip.amazonaws.com https://ifconfig.me/ip; do
-            ip="$(curl -4 -fsS --max-time 4 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+            ip="$(curl --proto '=https' --tlsv1.2 -4 -fsS --max-time 4 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
             if is_public_ipv4 "$ip"; then
                 echo "$ip"
                 return 0
@@ -341,10 +341,10 @@ preflight() {
     else ok "PostgreSQL akan dipasang dari repositori distribusi"; fi
 
     if [ -z "$package_dir" ]; then
-        if curl -fsS --max-time 10 -o /dev/null "https://api.github.com/repos/$REPO" 2>/dev/null; then ok "GitHub terjangkau"
+        if curl --proto '=https' --tlsv1.2 -fsS --max-time 10 -o /dev/null "https://api.github.com/repos/$REPO" 2>/dev/null; then ok "GitHub terjangkau"
         else fail "GitHub (api.github.com) tidak terjangkau; periksa koneksi atau pakai --package-dir"; fi
     fi
-    if curl -fsS --max-time 10 -o /dev/null "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null; then
+    if curl --proto '=https' --tlsv1.2 -fsS --max-time 10 -o /dev/null "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null; then
         ok "layanan lisensi Edutren terjangkau (otomatis, tanpa perlu isi URL)"
     else
         warn "layanan lisensi ($LICENSE_SERVICE) tidak terjangkau; aktivasi token butuh koneksi ke sana"
@@ -361,7 +361,7 @@ preflight() {
 # ------------------------------------------------------------------------- packages
 
 latest_version() {
-    curl -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/latest" \
+    curl --proto '=https' --tlsv1.2 -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/latest" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1
 }
 
@@ -372,7 +372,7 @@ fetch() {
         [ -f "$package_dir/$name" ] || die "$name tidak ada di $package_dir"
         cp "$package_dir/$name" "$work/$name"
     else
-        curl -fSL --retry 3 --max-time 600 -o "$work/$name" \
+        curl --proto '=https' --tlsv1.2 -fSL --retry 3 --max-time 600 -o "$work/$name" \
             "https://github.com/$REPO/releases/download/$version/$name" \
             || die "gagal mengunduh $name dari rilis $version"
     fi
@@ -410,12 +410,38 @@ verify() {
     die "checksum $name tidak ditemukan di SHA256SUMS"
 }
 
+# Optionally verifies Ed25519 signature (<sums>.sig) when EDUTREN_RELEASE_PUBKEY is set
+# (path to a PEM public key file). Fails closed if the env var is set and verification fails.
+verify_sums_sig() {
+    local sums="$1"
+    [ -n "${EDUTREN_RELEASE_PUBKEY:-}" ] || return 0
+    [ -f "$EDUTREN_RELEASE_PUBKEY" ] || die "EDUTREN_RELEASE_PUBKEY tidak ditemukan: $EDUTREN_RELEASE_PUBKEY"
+    local sig="$sums.sig"
+    if [ ! -f "$sig" ]; then
+        local base
+        base="$(basename "$sums")"
+        if [ -n "$package_dir" ]; then
+            [ -f "$package_dir/$base.sig" ] || die "tanda tangan $base.sig tidak ditemukan di $package_dir"
+            cp "$package_dir/$base.sig" "$sig"
+        else
+            fetch "$base.sig"
+        fi
+    fi
+    openssl pkeyutl -verify -pubin -inkey "$EDUTREN_RELEASE_PUBKEY" -rawin -in "$sums" -sigfile "$sig" >/dev/null 2>&1 \
+        || die "tanda tangan Ed25519 untuk $(basename "$sums") tidak valid"
+}
+
 fetch_packages() {
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     core_pkg="edutren-$version-$arch-linux.tar.gz"
     web_pkg="edutren-web-$version.tar.gz"
     fetch_sums
+    local sums
+    for sums in "$work"/SHA256SUMS*; do
+        [ -f "$sums" ] || continue
+        verify_sums_sig "$sums"
+    done
     fetch "$core_pkg"
     fetch "$web_pkg"
     verify "$core_pkg"
@@ -428,7 +454,7 @@ fetch_packages() {
 # Parses GET /v1/licenses/public-key JSON, preferring the key with status "active".
 fetch_license_key() {
     local body
-    body="$(curl -fsS --max-time 20 "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null)" || return 1
+    body="$(curl --proto '=https' --tlsv1.2 -fsS --max-time 20 "$LICENSE_SERVICE/v1/licenses/public-key" 2>/dev/null)" || return 1
     if have python3; then
         printf '%s' "$body" | python3 -c '
 import json, sys
@@ -486,7 +512,7 @@ install_nodejs() {
     echo "Node.js di repositori distribusi terlalu lama; memasang Node.js 22 dari repositori NodeSource..."
     apt-get install -y -qq ca-certificates curl gnupg >/dev/null
     mkdir -p /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+    curl --proto '=https' --tlsv1.2 -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
         | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg \
         || die "gagal mengunduh kunci repositori NodeSource"
     echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
@@ -629,14 +655,14 @@ mkdir -p "$RELEASES_DIR"
 release_dir="$RELEASES_DIR/$version"
 rm -rf "$release_dir"
 mkdir -p "$release_dir"
-tar -xzf "$work/$core_pkg" -C "$release_dir" --strip-components=1
+tar --no-same-owner -xzf "$work/$core_pkg" -C "$release_dir" --strip-components=1
 [ -x "$release_dir/edutren-server" ] || die "paket inti tidak memuat edutren-server"
 
 # The web app must be in place before `edutren-server install` so it creates the web unit.
 mkdir -p "$(dirname "$WEB_DIR")"
 rm -rf "$WEB_DIR.new"
 mkdir -p "$WEB_DIR.new"
-tar -xzf "$work/$web_pkg" -C "$WEB_DIR.new" --strip-components=1
+tar --no-same-owner -xzf "$work/$web_pkg" -C "$WEB_DIR.new" --strip-components=1
 [ -e "$WEB_DIR.new/build/index.js" ] || die "paket web tidak memuat build/index.js"
 if [ -d "$WEB_DIR" ]; then
     rm -rf "$WEB_DIR.prev"

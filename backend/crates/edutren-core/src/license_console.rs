@@ -155,13 +155,88 @@ pub fn heartbeat_url(activate_url: &str) -> Option<String> {
         .map(|base| format!("{base}/heartbeat"))
 }
 
+/// `…/licenses/activate` → `…/licenses/inspect`.
+pub fn inspect_url(activate_url: &str) -> Option<String> {
+    activate_url
+        .trim()
+        .trim_end_matches('/')
+        .strip_suffix("/activate")
+        .map(|base| format!("{base}/inspect"))
+}
+
+/// `https://api.edutren.com/v1/licenses/activate` → `https://api.edutren.com`.
+pub fn console_api_origin(activate_url: &str) -> Option<String> {
+    let url = activate_url.trim();
+    let (scheme, rest) = url
+        .strip_prefix("https://")
+        .map(|rest| ("https", rest))
+        .or_else(|| url.strip_prefix("http://").map(|rest| ("http", rest)))?;
+    let host = rest.split('/').next().filter(|host| !host.is_empty())?;
+    Some(format!("{scheme}://{host}"))
+}
+
+/// Child institution registered under a foundation on `edutren-website`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConsoleChildInstitution {
+    pub id: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub level: Option<String>,
+    #[serde(default)]
+    pub number_kind: Option<String>,
+    #[serde(default)]
+    pub registration_number: Option<String>,
+    #[serde(default)]
+    pub tax_id: Option<String>,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub district: Option<String>,
+    #[serde(default)]
+    pub regency: Option<String>,
+    #[serde(default)]
+    pub province: Option<String>,
+    #[serde(default)]
+    pub postal_code: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub site: Option<String>,
+    #[serde(default)]
+    pub reviewed_admin: bool,
+}
+
 /// Token owner as reported by the console.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConsoleEntity {
     pub id: String,
     /// `foundation` or `institution`.
     pub kind: String,
+    #[serde(default)]
+    pub code: Option<String>,
     pub name: String,
+    #[serde(default)]
+    pub level: Option<String>,
+    #[serde(default)]
+    pub number_kind: Option<String>,
+    #[serde(default)]
+    pub registration_number: Option<String>,
+    #[serde(default)]
+    pub tax_id: Option<String>,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub site: Option<String>,
+    #[serde(default)]
+    pub institutions: Vec<ConsoleChildInstitution>,
 }
 
 impl ConsoleEntity {
@@ -258,11 +333,29 @@ pub fn parse_report(body: &Value) -> Option<ConsoleReport> {
         text("/entity/kind"),
         text("/entity/name"),
     ) {
-        (Some(id), Some(kind), Some(name)) => Some(ConsoleEntity {
-            id,
-            kind: kind.to_lowercase(),
-            name,
-        }),
+        (Some(id), Some(kind), Some(name)) => {
+            let institutions = body
+                .pointer("/entity/institutions")
+                .and_then(|v| {
+                    serde_json::from_value::<Vec<ConsoleChildInstitution>>(v.clone()).ok()
+                })
+                .unwrap_or_default();
+            Some(ConsoleEntity {
+                id,
+                kind: kind.to_lowercase(),
+                code: text("/entity/code"),
+                name,
+                level: text("/entity/level"),
+                number_kind: text("/entity/number_kind"),
+                registration_number: text("/entity/registration_number"),
+                tax_id: text("/entity/tax_id"),
+                address: text("/entity/address"),
+                phone: text("/entity/phone"),
+                email: text("/entity/email"),
+                site: text("/entity/site"),
+                institutions,
+            })
+        }
         _ => None,
     };
     Some(ConsoleReport {

@@ -113,7 +113,7 @@ async function openPrivateFile(doc: PersonDocumentDto) {
 	error = null;
 	try {
 		const link = await session.client.privateFileLink(fileId);
-		window.open(link.url, "_blank", "noopener");
+		window.open(link.url, "_blank", "noopener,noreferrer");
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal membuat tautan unduh.";
 	}
@@ -124,8 +124,9 @@ async function handleFileSelect(kind: string, event: Event) {
 	const file = input.files?.[0];
 	input.value = "";
 	if (!file) return;
-	if (file.size > 1_500_000) {
-		error = "Ukuran berkas melebihi batas 1,5 MB.";
+	const maxBytes = kind === "PHOTO" ? 1_000_000 : 1_500_000;
+	if (file.size > maxBytes) {
+		error = kind === "PHOTO" ? "Ukuran foto melebihi batas 1 MB." : "Ukuran berkas melebihi batas 1,5 MB.";
 		return;
 	}
 	busyKind = kind;
@@ -202,10 +203,6 @@ async function remove(doc: PersonDocumentDto) {
 }
 
 $effect(() => {
-	if (personId) void load();
-});
-
-onMount(() => {
 	if (personId) void load();
 });
 </script>

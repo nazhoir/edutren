@@ -29,6 +29,8 @@ pub struct AppCatalogItemDto {
     pub tier: ModuleTier,
     pub depends_on: Vec<String>,
     pub is_enabled: bool,
+    /// `NOT_INSTALLED`, `ACTIVE`, or `INACTIVE` (installed earlier, currently disabled).
+    pub state: String,
     /// `required`, `recommended`, `optional`, or `hidden`.
     pub fit: String,
     /// Institution capability requirements not met yet (the module cannot be installed).
@@ -106,6 +108,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_apps))
         .route("/ui", get(list_module_ui))
+        .route("/foundation-overview", get(foundation_module_overview))
         .route("/bundle", get(get_bundle))
         .route("/bundle/install", post(install_bundle))
         .route("/{code}/install", post(install_app))
@@ -114,6 +117,119 @@ pub fn router() -> Router<AppState> {
         .route("/{code}/archive", post(archive_app))
         .route("/{code}/purge", post(purge_app))
         .route("/{code}/import", post(import_app))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FoundationChildUnitDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub category: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FoundationModuleStatusDto {
+    pub code: String,
+    pub name: String,
+    pub category: String,
+    pub scope_only_institution: bool,
+    pub active_institution_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FoundationModuleOverviewDto {
+    pub institutions: Vec<FoundationChildUnitDto>,
+    pub modules: Vec<FoundationModuleStatusDto>,
+}
+
+/// `GET /api/v1/apps/foundation-overview`: lets a foundation monitor which modules
+/// are active across every child institution, including institution-only modules.
+pub async fn foundation_module_overview(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<FoundationModuleOverviewDto>>, AppError> {
+    if auth.ctx_type != Some(crate::middleware::ContextScopeType::Foundation) {
+        return Err(AppError::forbidden(
+            "FOUNDATION_CONTEXT_REQUIRED",
+            None,
+            "Ringkasan modul yayasan hanya tersedia dalam konteks yayasan.",
+        ));
+    }
+    if !auth.is_superadmin {
+        crate::permissions::require_permission(&auth, crate::permissions::Permission::Manage)?;
+    }
+    let Some(foundation_id) = auth.foundation_id else {
+        return Ok(Json(ApiResponse::new(FoundationModuleOverviewDto {
+            institutions: Vec::new(),
+            modules: Vec::new(),
+        })));
+    };
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
+    let rows: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT id, code, name, category FROM core_institutions
+         WHERE foundation_id = $1 AND deleted_at IS NULL
+         ORDER BY name",
+    )
+    .bind(foundation_id)
+    .fetch_all(&mut *sys_tx)
+    .await?;
+    let institutions: Vec<FoundationChildUnitDto> = rows
+        .into_iter()
+        .map(|(id, code, name, category)| FoundationChildUnitDto {
+            id,
+            code,
+            name,
+            category,
+        })
+        .collect();
+    let child_ids: Vec<Uuid> = institutions.iter().map(|i| i.id).collect();
+    let active_pairs: Vec<(Uuid, String)> = if child_ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT scope_id, module_code FROM core_workspace_modules
+             WHERE scope_type = 'INSTITUTION' AND scope_id = ANY($1) AND is_enabled = TRUE",
+        )
+        .bind(&child_ids)
+        .fetch_all(&mut *sys_tx)
+        .await?
+    };
+    sys_tx.commit().await?;
+
+    let mut active_by_module: std::collections::HashMap<String, Vec<Uuid>> =
+        std::collections::HashMap::new();
+    for (inst_id, mod_code) in active_pairs {
+        active_by_module.entry(mod_code).or_default().push(inst_id);
+    }
+
+    let mut modules: Vec<FoundationModuleStatusDto> = state
+        .modules
+        .catalog()
+        .await?
+        .into_iter()
+        .map(|manifest| {
+            let inst_only = manifest.applies_to.scopes.len() == 1
+                && manifest.applies_to.scopes[0] == "institution";
+            let active_institution_ids = active_by_module.remove(&manifest.id).unwrap_or_default();
+            FoundationModuleStatusDto {
+                code: manifest.id,
+                name: manifest.name.id,
+                category: manifest.category,
+                scope_only_institution: inst_only,
+                active_institution_ids,
+            }
+        })
+        .collect();
+    modules.sort_by(|a, b| {
+        b.scope_only_institution
+            .cmp(&a.scope_only_institution)
+            .then(a.name.cmp(&b.name))
+    });
+
+    Ok(Json(ApiResponse::new(FoundationModuleOverviewDto {
+        institutions,
+        modules,
+    })))
 }
 
 /// FR-MOD-04: tenant brand profile read by the white-label app login screen and
@@ -140,12 +256,18 @@ pub async fn list_apps(
 ) -> Result<Json<ApiResponse<Vec<AppCatalogItemDto>>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let active = state.modules.enabled_ids(scope_type, scope_id).await?;
+    let states = state.modules.module_states(scope_type, scope_id).await?;
 
     // The catalog is read from the registry table (filled from the manifests) so
     // new modules appear without recompiling; embedded manifests are the fallback.
     // Modules that do not apply to the institution's category/type/capabilities
     // are not shown; the rest get a `fit` label.
     let facts = state.modules.workspace_facts(scope_type, scope_id).await?;
+    let child_categories = if scope_type == ScopeType::Foundation {
+        Some(state.modules.foundation_child_categories(scope_id).await?)
+    } else {
+        None
+    };
     let bundle = facts
         .category
         .as_deref()
@@ -160,6 +282,9 @@ pub async fn list_apps(
             if !verdict.installable {
                 return None;
             }
+            let foundation_reason = child_categories.as_ref().and_then(|cats| {
+                crate::registry::ModuleRegistry::foundation_category_block(&manifest, cats)
+            });
             Some(AppCatalogItemDto {
                 tier: ModuleCode::parse(&manifest.id)
                     .map(ModuleCode::tier)
@@ -171,10 +296,17 @@ pub async fn list_apps(
                     .map(|dependency| dependency.module.clone())
                     .collect(),
                 is_enabled: active.contains(&manifest.id),
+                state: if active.contains(&manifest.id) {
+                    "ACTIVE".to_string()
+                } else if states.contains_key(&manifest.id) {
+                    "INACTIVE".to_string()
+                } else {
+                    "NOT_INSTALLED".to_string()
+                },
                 in_bundle: bundle
                     .is_some_and(|bundle| bundle.modules.contains(&manifest.id.as_str())),
                 fit: verdict.fit,
-                unavailable_reason: verdict.reason,
+                unavailable_reason: foundation_reason.or(verdict.reason),
                 code: manifest.id,
                 kind: manifest.kind,
                 name: manifest.name.id,

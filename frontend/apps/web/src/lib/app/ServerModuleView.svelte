@@ -36,6 +36,7 @@ let error = $state<string | null>(null);
 /** Next page cursor (`meta.next_cursor`); `null` = no more. */
 let nextCursor = $state<string | null>(null);
 let loadingMore = $state(false);
+let loadSeq = 0;
 
 // Columns from the data (packages do not bring a column schema to the web): technical columns are dropped.
 const HIDDEN = new Set([
@@ -62,47 +63,61 @@ type RowsBody = {
 };
 
 async function load(entity: string) {
+	const seq = ++loadSeq;
 	loading = true;
+	loadingMore = false;
 	error = null;
 	try {
 		const body = await session.client.apiList<RowsBody>(
 			`/rows/${encodeURIComponent(code)}/${encodeURIComponent(entity)}`,
 			"limit=100",
 		);
+		if (seq !== loadSeq) return;
 		rows = Array.isArray(body?.data) ? body.data : [];
 		nextCursor = body?.meta?.next_cursor ?? null;
 	} catch (e) {
+		if (seq !== loadSeq) return;
 		rows = [];
 		nextCursor = null;
 		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
 		error = e instanceof Error ? e.message : "Gagal memuat data.";
 	} finally {
-		loading = false;
+		if (seq === loadSeq) loading = false;
 	}
 }
 
 async function loadMore(entity: string) {
 	if (!nextCursor || loadingMore) return;
+	const seq = loadSeq;
 	loadingMore = true;
 	try {
 		const body = await session.client.apiList<RowsBody>(
 			`/rows/${encodeURIComponent(code)}/${encodeURIComponent(entity)}`,
 			`limit=100&cursor=${encodeURIComponent(nextCursor)}`,
 		);
+		if (seq !== loadSeq) return;
 		rows = [...rows, ...(Array.isArray(body?.data) ? body.data : [])];
 		nextCursor = body?.meta?.next_cursor ?? null;
 	} catch (e) {
+		if (seq !== loadSeq) return;
 		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
 		error = e instanceof Error ? e.message : "Gagal memuat data.";
 	} finally {
-		loadingMore = false;
+		if (seq === loadSeq) loadingMore = false;
 	}
 }
 
 $effect(() => {
 	const entity = pageDef?.entity;
 	if (entity) void load(entity);
-	else rows = [];
+	else {
+		loadSeq++;
+		rows = [];
+		nextCursor = null;
+		error = null;
+		loading = false;
+		loadingMore = false;
+	}
 });
 </script>
 
@@ -155,7 +170,7 @@ $effect(() => {
 	{:else if loading}
 		<p class="py-12 text-center text-sm text-slate-500">Memuat data…</p>
 	{:else if error}
-		<EmptyState icon="alert-triangle" title="Gagal memuat" description={error}>
+		<EmptyState icon="alert" title="Gagal memuat" description={error}>
 			<Button size="sm" onclick={() => pageDef?.entity && load(pageDef.entity)}>Coba lagi</Button>
 		</EmptyState>
 	{:else if rows.length === 0}

@@ -3,6 +3,7 @@ import {
 	EdutrenApiError,
 	type InstitutionDto,
 	type InstitutionTypeDto,
+	type LicenseChildInstitution,
 	type WorkspaceOptions,
 } from "@edutren/api-client";
 import { getTerminology } from "@edutren/i18n-terms";
@@ -64,6 +65,9 @@ const DINIYAH_TYPES = [
 
 let options = $state<WorkspaceOptions | null>(null);
 let units = $state<InstitutionDto[]>([]);
+let registeredUnits = $state<LicenseChildInstitution[]>([]);
+let inspectBusy = $state(false);
+let inspectNotice = $state<string | null>(null);
 let loading = $state(true);
 let adding = $state(false);
 let mode = $state<"INSTITUTION" | "FOUNDATION">("INSTITUTION");
@@ -123,6 +127,77 @@ const consoleRegisterUrl = $derived(
 		? `${options.license_console_url.replace(/\/$/, "")}/register`
 		: null,
 );
+const consoleInstitutionUrl = $derived(
+	options?.license_console_url
+		? `${options.license_console_url.replace(/\/$/, "")}/institution`
+		: null,
+);
+
+function mapLevelToCategory(level?: string | null): InstitutionCategory {
+	const value = (level ?? "").toLowerCase();
+	if (value.includes("pesantren") || value === "pp") return "PESANTREN";
+	if (value.includes("diniyah") || value === "pdf" || value === "mdt" || value === "spm") return "DINIYAH";
+	if (value.includes("pt") || value.includes("kampus") || value.includes("higher") || value.includes("univ") || value.includes("mahad")) return "HIGHER_ED";
+	if (value.includes("lkp") || value.includes("pkbm") || value.includes("kursus") || value.includes("non_formal")) return "NON_FORMAL";
+	return "FORMAL";
+}
+
+function applyRegistrationNumber(numberKind?: string | null, registrationNumber?: string | null) {
+	if (!registrationNumber) return;
+	const kind = (numberKind ?? "").toLowerCase();
+	if (kind === "nsm") nsm = registrationNumber;
+	else if (kind === "nspp") nspp = registrationNumber;
+	else if (kind === "nsmd") nsmd = registrationNumber;
+	else npsn = registrationNumber;
+}
+
+function selectRegisteredUnit(item: LicenseChildInstitution) {
+	code = (item.code ?? "").toUpperCase();
+	name = item.name;
+	onCategoryChange(mapLevelToCategory(item.level));
+	npsn = "";
+	nsm = "";
+	nspp = "";
+	nsmd = "";
+	applyRegistrationNumber(item.number_kind, item.registration_number);
+	inspectNotice = `Data "${item.name}" diambil dari dashboard Edutren.`;
+}
+
+async function fetchFromLicense() {
+	errorMessage = null;
+	inspectNotice = null;
+	const problem = licenseTokenProblem(
+		edutrenToken,
+		options?.license_signed === true,
+	);
+	if (problem) {
+		errorMessage = problem;
+		return;
+	}
+	inspectBusy = true;
+	try {
+		const entity = await session.client.inspectLicense(edutrenToken.trim());
+		if (entity.kind === "foundation" && options?.can_create_foundation) {
+			mode = "FOUNDATION";
+		} else if (entity.kind === "institution" && options?.can_create_standalone_institution) {
+			mode = "INSTITUTION";
+		}
+		if (entity.code) code = entity.code.toUpperCase();
+		if (entity.name) name = entity.name;
+		if (entity.kind === "institution") {
+			onCategoryChange(mapLevelToCategory(entity.level));
+			applyRegistrationNumber(entity.number_kind, entity.registration_number);
+		}
+		inspectNotice = `Data "${entity.name}" berhasil diambil otomatis dari layanan lisensi Edutren.`;
+	} catch (err) {
+		errorMessage =
+			err instanceof EdutrenApiError
+				? licenseErrorText(err.body.code, err.message)
+				: "Gagal mengambil data dari token lisensi.";
+	} finally {
+		inspectBusy = false;
+	}
+}
 
 function onCategoryChange(next: InstitutionCategory) {
 	category = next;
@@ -151,12 +226,16 @@ function diniyahLabel(dt?: string | null): string {
 }
 
 // K-53 P2-3: a route in the wrong context is redirected to its counterpart.
-async function redirectIfWrongVariant() {
+async function redirectIfWrongVariant(): Promise<boolean> {
 	if (variant === "wizard" && hasWorkspace) {
 		await goto("/onboarding", { replaceState: true });
-	} else if (variant === "profile" && !hasWorkspace) {
-		await goto("/setup/workspace", { replaceState: true });
+		return true;
 	}
+	if (variant === "profile" && !hasWorkspace) {
+		await goto("/setup/workspace", { replaceState: true });
+		return true;
+	}
+	return false;
 }
 
 async function load() {
@@ -169,8 +248,12 @@ async function load() {
 		}
 		if (foundationId) {
 			units = await session.client.listFoundationInstitutions(foundationId);
+			registeredUnits = await session.client
+				.listFoundationLicenseInstitutions()
+				.catch(() => []);
 		} else {
 			units = [];
+			registeredUnits = [];
 		}
 	} catch {
 		// Still show from the session context when the unit list endpoint cannot be reached.
@@ -188,8 +271,10 @@ async function load() {
 }
 
 onMount(() => {
-	void redirectIfWrongVariant();
-	void load();
+	void (async () => {
+		if (await redirectIfWrongVariant()) return;
+		await load();
+	})();
 });
 
 function resetForm() {
@@ -286,10 +371,11 @@ async function handleSubmit(event: SubmitEvent) {
 			await session.client.createInstitution(parsed.data);
 		}
 
+		const wasEmpty = !hasWorkspace;
 		await session.hydrate();
 		resetForm();
 		adding = false;
-		if (!hasWorkspace) {
+		if (wasEmpty) {
 			const newest =
 				session.availableContexts[session.availableContexts.length - 1];
 			if (newest) await session.switchContext(newest.id);
@@ -301,7 +387,7 @@ async function handleSubmit(event: SubmitEvent) {
 		await load();
 	} catch (err) {
 		if (err instanceof EdutrenApiError && err.status === 401) {
-			session.logout();
+			await session.logout();
 			await goto("/login?sesi=habis");
 			return;
 		}
@@ -444,7 +530,7 @@ async function handleSubmit(event: SubmitEvent) {
 		{/if}
 
 		{#if mode === "FOUNDATION"}
-			<div class="sm:col-span-2">
+			<div class="space-y-2 sm:col-span-2">
 				<label class="block text-sm">
 					<span class="mb-1 block font-medium text-slate-800">Token lisensi dari Edutren</span>
 					<input
@@ -457,17 +543,29 @@ async function handleSubmit(event: SubmitEvent) {
 						class={controlMonoClass}
 					/>
 				</label>
-				{#if consoleRegisterUrl}
-					<p class="mt-1 text-xs text-slate-500">
+				<div class="flex flex-wrap items-center gap-2">
+					<Button
+						size="sm"
+						variant="secondary"
+						icon="refresh"
+						loading={inspectBusy}
+						onclick={() => void fetchFromLicense()}
+					>
+						Ambil data dari lisensi
+					</Button>
+					{#if consoleRegisterUrl}
 						<a
 							href={consoleRegisterUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="font-medium text-teal-800 hover:underline"
+							class="text-xs font-medium text-teal-800 hover:underline"
 						>
 							Dapatkan token di dashboard Edutren
 						</a>
-					</p>
+					{/if}
+				</div>
+				{#if inspectNotice}
+					<p class="text-xs font-medium text-teal-800">{inspectNotice}</p>
 				{/if}
 			</div>
 		{:else if !underFoundation}
@@ -483,17 +581,29 @@ async function handleSubmit(event: SubmitEvent) {
 					placeholder="v4.public.… (salin dari dashboard Edutren)"
 					class={controlMonoClass}
 				/>
-				{#if consoleRegisterUrl}
-					<p class="text-xs text-slate-500">
+				<div class="flex flex-wrap items-center gap-2">
+					<Button
+						size="sm"
+						variant="secondary"
+						icon="refresh"
+						loading={inspectBusy}
+						onclick={() => void fetchFromLicense()}
+					>
+						Ambil data dari lisensi
+					</Button>
+					{#if consoleRegisterUrl}
 						<a
 							href={consoleRegisterUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="font-medium text-teal-800 hover:underline"
+							class="text-xs font-medium text-teal-800 hover:underline"
 						>
 							Dapatkan token gratis di dashboard Edutren
 						</a>
-					</p>
+					{/if}
+				</div>
+				{#if inspectNotice}
+					<p class="text-xs font-medium text-teal-800">{inspectNotice}</p>
 				{/if}
 			</div>
 		{/if}
@@ -629,10 +739,48 @@ async function handleSubmit(event: SubmitEvent) {
 	<Dialog
 		open={adding}
 		title="Tambah lembaga di bawah Yayasan"
-		description="Lembaga baru mewarisi lisensi dan modul Yayasan aktif, disaring sesuai jenis lembaganya."
+		description="Lembaga harus didaftarkan terlebih dahulu di dashboard Edutren, lalu disinkronkan di sini."
 		size="lg"
 		onClose={() => (adding = false)}
 	>
+		{#if registeredUnits.length > 0}
+			<div class="mb-4 rounded-lg border border-teal-200 bg-teal-50/50 p-3">
+				<p class="text-xs font-semibold text-teal-900">Pilih lembaga yang sudah terdaftar di dashboard Edutren:</p>
+				<div class="mt-2 flex flex-wrap gap-2">
+					{#each registeredUnits as item (item.id)}
+						<button
+							type="button"
+							onclick={() => selectRegisteredUnit(item)}
+							class="rounded-md border border-teal-300 bg-white px-2.5 py-1.5 text-left text-xs text-slate-800 hover:bg-teal-50"
+						>
+							<span class="font-semibold">{item.name}</span>
+							{#if item.code}
+								<span class="ml-1 font-mono text-slate-500">({item.code})</span>
+							{/if}
+						</button>
+					{/each}
+				</div>
+			</div>
+		{:else if consoleInstitutionUrl}
+			<div class="mb-4">
+				<Banner tone="info" title="Daftarkan lembaga di Dashboard Edutren terlebih dahulu">
+					<p>Penambahan lembaga di bawah Yayasan dilakukan lewat dashboard Edutren agar kode unik dan data legal tersinkron.</p>
+					<div class="mt-2">
+						<a
+							href={consoleInstitutionUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="text-xs font-semibold text-teal-800 underline"
+						>
+							Buka Dashboard Edutren untuk mendaftarkan lembaga
+						</a>
+					</div>
+				</Banner>
+			</div>
+		{/if}
+		{#if inspectNotice}
+			<div class="mb-3"><Banner tone="success">{inspectNotice}</Banner></div>
+		{/if}
 		{#if errorMessage}
 			<div class="mb-3"><Banner tone="danger">{errorMessage}</Banner></div>
 		{/if}

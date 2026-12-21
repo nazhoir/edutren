@@ -102,6 +102,8 @@ async function submit(tryOnly: boolean) {
 						if (!file) return;
 						void file.text().then((text) => {
 							csv = text;
+							result = null;
+							notice = null;
 						});
 					}}
 				/>
@@ -111,6 +113,10 @@ async function submit(tryOnly: boolean) {
 				<textarea
 					class="{controlMonoClass} min-h-64 py-2"
 					bind:value={csv}
+					oninput={() => {
+						result = null;
+						notice = null;
+					}}
 					spellcheck="false"
 				></textarea>
 			</label>

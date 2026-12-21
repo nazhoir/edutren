@@ -5,7 +5,9 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, post},
 };
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, require_any_permission, require_permission, require_read_permission,
+};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
@@ -114,7 +116,14 @@ pub async fn create_sale(
     auth: AuthContext,
     Json(req): Json<SaleRequest>,
 ) -> Result<Json<ApiResponse<SaleRow>>, AppError> {
-    require_permission(&auth, Permission::FinanceWrite)?;
+    require_any_permission(
+        &auth,
+        &[
+            Permission::StoreSell,
+            Permission::StoreManage,
+            Permission::FinanceWrite,
+        ],
+    )?;
     if req.items.is_empty() {
         return Err(AppError::bad_request(
             "EMPTY_SALE",

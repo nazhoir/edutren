@@ -6,6 +6,8 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { gotoLogin } from "../../lib/app/navigation";
 import SecuritySettingsCard from "../../lib/app/SecuritySettingsCard.svelte";
+import StorageEmailSettingsCard from "../../lib/app/StorageEmailSettingsCard.svelte";
+import VersionUpdateCard from "../../lib/app/VersionUpdateCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import { controlMonoClass } from "../../lib/shared/ui/form/control";
 import Icon from "../../lib/shared/ui/Icon.svelte";
@@ -217,6 +219,8 @@ onMount(() => {
 				{/each}
 			</ul>
 		</section>
+		<VersionUpdateCard />
+		<StorageEmailSettingsCard />
 		<SecuritySettingsCard />
 	{:else if readinessForbidden}
 		<Banner tone="info" title="Kesiapan server hanya untuk superadmin">

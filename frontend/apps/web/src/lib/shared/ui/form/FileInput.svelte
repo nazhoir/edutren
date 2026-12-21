@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onDestroy } from "svelte";
 import { fileName, fileSize } from "../../core/format";
 import Icon from "../Icon.svelte";
 
@@ -11,7 +12,7 @@ interface Props {
 	invalid?: boolean;
 	describedBy?: string;
 	maxBytes?: number;
-	/** Store a data URL (for photo preview), not a fake file key. */
+	/** Store a data URL (for photo preview). */
 	readAsDataUrl?: boolean;
 }
 
@@ -30,6 +31,11 @@ let progress = $state<number | null>(null);
 let error = $state<string | null>(null);
 let size = $state<number | null>(null);
 let input = $state<HTMLInputElement | null>(null);
+let activeReader: FileReader | null = null;
+
+onDestroy(() => {
+	activeReader?.abort();
+});
 
 function pick(event: Event) {
 	const file = (event.currentTarget as HTMLInputElement).files?.[0];
@@ -40,29 +46,28 @@ function pick(event: Event) {
 		return;
 	}
 	size = file.size;
+	activeReader?.abort();
 	if (readAsDataUrl) {
 		const reader = new FileReader();
+		activeReader = reader;
 		progress = 50;
 		reader.onload = () => {
+			if (activeReader === reader) activeReader = null;
 			progress = null;
 			onChange(String(reader.result ?? ""));
 		};
 		reader.onerror = () => {
+			if (activeReader === reader) activeReader = null;
 			progress = null;
 			error = "Berkas gagal dibaca.";
 		};
 		reader.readAsDataURL(file);
 		return;
 	}
-	progress = 0;
-	const timer = setInterval(() => {
-		progress = Math.min(100, (progress ?? 0) + 20);
-		if (progress >= 100) {
-			clearInterval(timer);
-			progress = null;
-			onChange(`unggahan/${file.name.replace(/\s+/g, "-").toLowerCase()}`);
-		}
-	}, 120);
+	progress = null;
+	size = null;
+	error = "Unggah berkas langsung pada bidang ini belum tersambung ke penyimpanan server. Gunakan formulir berkas dokumen resmi.";
+	onChange(null);
 }
 </script>
 

@@ -23,6 +23,7 @@ let rows = $state<Row[]>([]);
 let loading = $state(true);
 let error = $state<string | null>(null);
 let search = $state("");
+let loadSeq = 0;
 
 const SKIP = new Set([
 	"id",
@@ -61,17 +62,20 @@ function display(key: string, val: unknown): string {
 }
 
 async function load() {
+	const seq = ++loadSeq;
 	loading = true;
 	error = null;
 	try {
 		const body = await session.client.apiList<{ data?: Row[] }>(endpoint);
+		if (seq !== loadSeq) return;
 		rows = Array.isArray(body.data) ? body.data : [];
 	} catch (e) {
+		if (seq !== loadSeq) return;
 		rows = [];
 		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
 		error = e instanceof Error ? e.message : "Gagal memuat data.";
 	} finally {
-		loading = false;
+		if (seq === loadSeq) loading = false;
 	}
 }
 

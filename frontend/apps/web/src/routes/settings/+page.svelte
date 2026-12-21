@@ -23,6 +23,7 @@ import {
 	type SettingDefaults,
 	settingDefaults,
 } from "../../lib/app/settings";
+import EmailDomainsCard from "../../lib/app/EmailDomainsCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
@@ -58,6 +59,7 @@ let mfaEnabled = $state(false);
 let mfaRequired = $state(false);
 let recoveryLeft = $state(0);
 let policy = $state<MfaRolePolicy[]>([]);
+let originalPolicy = $state<Record<string, boolean>>({});
 let policyDirty = $state(false);
 let enroll = $state<MfaEnrollResult | null>(null);
 let verifyCode = $state("");
@@ -103,10 +105,14 @@ async function load() {
 		}
 		if (policyRows.status === "fulfilled") {
 			policy = policyRows.value;
+			originalPolicy = Object.fromEntries(
+				policyRows.value.map((item) => [item.role_code, item.required]),
+			);
 			policyDirty = false;
 		} else {
 			// Not a foundation/institution admin: the role policy really may not be changed.
 			policy = [];
+			originalPolicy = {};
 		}
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat pengaturan.";
@@ -218,19 +224,36 @@ function togglePolicy(code: string, required: boolean) {
 async function savePolicy() {
 	mfaError = null;
 	mfaNotice = null;
-	mfaBusy = true;
-	try {
-		for (const item of policy) {
-			await session.client.updateMfaPolicy({
-				role_code: item.role_code,
-				required: item.required,
-			});
-		}
+	const changed = policy.filter(
+		(item) => originalPolicy[item.role_code] !== item.required,
+	);
+	if (changed.length === 0) {
 		policyDirty = false;
-		mfaNotice = "Kebijakan MFA per peran disimpan.";
-	} catch (err) {
-		mfaError =
-			err instanceof Error ? err.message : "Gagal menyimpan kebijakan MFA.";
+		mfaNotice = "Tidak ada perubahan kebijakan MFA.";
+		return;
+	}
+	mfaBusy = true;
+	const updated = { ...originalPolicy };
+	const failed: string[] = [];
+	try {
+		for (const item of changed) {
+			try {
+				await session.client.updateMfaPolicy({
+					role_code: item.role_code,
+					required: item.required,
+				});
+				updated[item.role_code] = item.required;
+			} catch {
+				failed.push(item.role_code);
+			}
+		}
+		originalPolicy = updated;
+		policyDirty = failed.length > 0;
+		if (failed.length > 0) {
+			mfaError = `Sebagian kebijakan gagal disimpan (${failed.join(", ")}). Coba simpan ulang.`;
+		} else {
+			mfaNotice = "Kebijakan MFA per peran disimpan.";
+		}
 	} finally {
 		mfaBusy = false;
 	}
@@ -262,7 +285,7 @@ onMount(() => {
 			>
 				Simpan
 			</Button>
-		{:else if policy.length > 0}
+		{:else if tab === "keamanan" && policy.length > 0}
 			<Button
 				variant="primary"
 				icon="check"
@@ -286,6 +309,7 @@ onMount(() => {
 <Tabs
 	tabs={[
 		{ key: "setelan", label: "Setelan ruang kerja" },
+		{ key: "domain-email", label: "Domain email" },
 		{ key: "keamanan", label: "Keamanan akun" },
 	]}
 	active={tab}
@@ -371,6 +395,8 @@ onMount(() => {
 			</ul>
 		</section>
 	</div>
+{:else if tab === "domain-email"}
+	<EmailDomainsCard />
 {:else}
 	<div class="space-y-4">
 		{#if mfaError}

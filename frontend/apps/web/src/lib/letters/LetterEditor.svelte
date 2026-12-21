@@ -104,7 +104,11 @@ onMount(async () => {
 		]);
 		profile = loaded;
 		templates = list.filter((t) => t.status !== "INACTIVE");
-		signerName = localStorage.getItem(signerKey) ?? "";
+		try {
+			signerName = localStorage.getItem(signerKey) ?? "";
+		} catch {
+			signerName = "";
+		}
 		const id = page.url.searchParams.get("id");
 		if (id) await loadLetter(id);
 	} catch (e) {
@@ -196,7 +200,11 @@ async function save() {
 	saving = true;
 	error = null;
 	notice = null;
-	localStorage.setItem(signerKey, signerName);
+	try {
+		localStorage.setItem(signerKey, signerName);
+	} catch {
+		// Ignore storage quota/privacy mode failures.
+	}
 	const payload = {
 		title: title.trim(),
 		body,

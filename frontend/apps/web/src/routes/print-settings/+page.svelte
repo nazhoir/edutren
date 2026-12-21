@@ -341,10 +341,23 @@ const today = new Date();
 				</div>
 			</section>
 		{:else if override}
+			{#if tab === "id_cards"}
+				<Banner tone="info" title="Terkait ke modul Kartu Identitas (ID Card)">
+					<p>Ukuran standar kartu identitas adalah <strong>CR80 (85,6 × 54 mm)</strong> mendatar dengan margin 3 mm tanpa kop surat. Pengaturan desain, foto, QR, dan cetak massal dilakukan langsung di modul Kartu Identitas.</p>
+					<div class="mt-2 flex flex-wrap gap-2">
+						<Button size="sm" variant="primary" href="/modules/id_cards/designer">Buka desainer kartu</Button>
+						<Button size="sm" variant="secondary" href="/modules/id_cards/bulk-print">Buka cetak kartu</Button>
+					</div>
+				</Banner>
+			{/if}
 			<section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
 				<h2 class="text-base font-semibold text-slate-900">{DOCUMENT_KINDS[tab]}</h2>
 				<p class="text-sm text-slate-600">
-					Kolom yang dibiarkan "Ikuti dasar" memakai pengaturan tab Dasar. Contoh: rapor di kertas F4 dengan huruf Arial, surat tetap A4.
+					{#if tab === "id_cards"}
+						Bawaan kartu identitas memakai CR80 (85,6 × 54 mm), mendatar, margin 3 mm, dan huruf 8 pt tanpa kop surat.
+					{:else}
+						Kolom yang dibiarkan "Ikuti dasar" memakai pengaturan tab Dasar. Contoh: rapor di kertas F4 dengan huruf Arial, surat tetap A4.
+					{/if}
 				</p>
 				<div class="grid gap-3 sm:grid-cols-2">
 					<label class={fieldLabelClass}>
@@ -375,7 +388,7 @@ const today = new Date();
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Ukuran huruf (pt)</span>
-						<input class={controlClass} type="number" min="8" max="16" step="0.5" placeholder="Ikuti dasar" value={override.font_size_pt ?? ""} oninput={(e) => setOverride("font_size_pt", numberOr(e.currentTarget.value, undefined))} />
+						<input class={controlClass} type="number" min={tab === "id_cards" ? 6 : 8} max="16" step="0.5" placeholder={tab === "id_cards" ? "8 (bawaan kartu)" : "Ikuti dasar"} value={override.font_size_pt ?? ""} oninput={(e) => setOverride("font_size_pt", numberOr(e.currentTarget.value, undefined))} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Kop surat</span>
@@ -394,7 +407,7 @@ const today = new Date();
 						<select
 							class={controlClass}
 							value={override.margin_mm ? "custom" : ""}
-							onchange={(e) => setOverride("margin_mm", e.currentTarget.value ? { ...profile.margin_mm } : undefined)}
+							onchange={(e) => setOverride("margin_mm", e.currentTarget.value ? (tab === "id_cards" ? { top: 3, right: 3, bottom: 3, left: 3 } : { ...profile.margin_mm }) : undefined)}
 						>
 							<option value="">Ikuti dasar</option>
 							<option value="custom">Atur sendiri</option>
@@ -443,23 +456,45 @@ const today = new Date();
 		<p class="text-xs text-slate-600">
 			{PAPERS[layout.paper].label} · {layout.orientation === "portrait" ? "tegak" : "mendatar"} · {FONTS[(tab !== "base" && override?.font_family) || profile.font_family].label} {layout.fontSizePt} pt
 		</p>
-		<PrintSheet {layout} label="Pratinjau kop dan halaman">
-			<div style="text-align:center;margin-bottom:1em">
-				<strong style="text-decoration:underline">CONTOH {DOCUMENT_KINDS[layout.kind].toUpperCase()}</strong>
-				<div>Nomor: 001/CONTOH/{today.getFullYear()}</div>
-			</div>
-			<p>Dengan hormat,</p>
-			<p>
-				Halaman ini menunjukkan tampilan cetak dengan kop, ukuran kertas, margin, dan huruf yang sedang diatur.
-				Teks surat dan rapor mengikuti jenis huruf serta jarak baris di sebelah kiri.
-			</p>
-			<p>Demikian, atas perhatiannya kami ucapkan terima kasih.</p>
-			<div style="margin-top:2em;margin-left:55%">
-				<div>{layout.place ? `${layout.place}, ` : ""}{longDate(today)}</div>
-				<div>Kepala Lembaga,</div>
-				<div style="height:4.5em"></div>
-				<div style="font-weight:700;text-decoration:underline">Nama Penandatangan</div>
-			</div>
+		<PrintSheet {layout} label="Pratinjau kop dan halaman" letterhead={layout.kind !== "id_cards"}>
+			{#if layout.kind === "id_cards"}
+				<div style="display:flex;flex-direction:column;justify-content:space-between;height:100%;gap:2mm;border:0.3mm solid #0f766e;border-radius:2mm;padding:2.5mm;box-sizing:border-box;">
+					<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.3mm solid #cbd5e1;padding-bottom:1.5mm;">
+						<strong style="font-size:1.05em;color:#0f766e;letter-spacing:0.02em;">{session.activeContext?.workspace_name || "NAMA LEMBAGA"}</strong>
+						<span style="font-size:0.75em;color:#475569;">KARTU IDENTITAS</span>
+					</div>
+					<div style="display:flex;align-items:center;gap:3mm;flex:1;">
+						<div style="width:16mm;height:21mm;border:0.3mm solid #94a3b8;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:0.7em;color:#64748b;flex-shrink:0;">FOTO</div>
+						<div style="line-height:1.35;min-width:0;flex:1;">
+							<div style="font-weight:700;font-size:1.1em;">Nama Pemegang Kartu</div>
+							<div style="font-size:0.85em;color:#334155;">No. Induk: 0012345678</div>
+							<div style="font-size:0.8em;color:#64748b;">Status: Aktif · CR80 ({layout.widthMm} × {layout.heightMm} mm)</div>
+						</div>
+						<div style="width:12mm;height:12mm;border:0.3mm solid #334155;display:flex;align-items:center;justify-content:center;font-size:0.65em;flex-shrink:0;">QR</div>
+					</div>
+					<div style="display:flex;justify-content:space-between;font-size:0.7em;color:#64748b;border-top:0.2mm solid #e2e8f0;padding-top:1mm;">
+						<span>Berlaku selama aktif</span>
+						<span>Kartu Non-Tunai / ID</span>
+					</div>
+				</div>
+			{:else}
+				<div style="text-align:center;margin-bottom:1em">
+					<strong style="text-decoration:underline">CONTOH {DOCUMENT_KINDS[layout.kind].toUpperCase()}</strong>
+					<div>Nomor: 001/CONTOH/{today.getFullYear()}</div>
+				</div>
+				<p>Dengan hormat,</p>
+				<p>
+					Halaman ini menunjukkan tampilan cetak dengan kop, ukuran kertas, margin, dan huruf yang sedang diatur.
+					Teks surat dan rapor mengikuti jenis huruf serta jarak baris di sebelah kiri.
+				</p>
+				<p>Demikian, atas perhatiannya kami ucapkan terima kasih.</p>
+				<div style="margin-top:2em;margin-left:55%">
+					<div>{layout.place ? `${layout.place}, ` : ""}{longDate(today)}</div>
+					<div>Kepala Lembaga,</div>
+					<div style="height:4.5em"></div>
+					<div style="font-weight:700;text-decoration:underline">Nama Penandatangan</div>
+				</div>
+			{/if}
 		</PrintSheet>
 		<Button icon="printer" onclick={() => window.print()}>Cetak contoh</Button>
 	</div>

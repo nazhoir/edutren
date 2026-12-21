@@ -3,6 +3,7 @@
 // typed add/edit form (relations through the entity picker, money, dates, enums),
 // row detail, and buttons that only show when the backend endpoint supports them.
 
+import { onDestroy, untrack } from "svelte";
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
@@ -68,6 +69,7 @@ let {
 	portal = false,
 	home = "/",
 	approval = false,
+	skipCustom = false,
 }: {
 	code: string;
 	viewKey?: string;
@@ -77,6 +79,8 @@ let {
 	home?: string;
 	/** The write form is used to propose changes (mounted on the approval screen). */
 	approval?: boolean;
+	/** Used by custom workspace screens when toggling to the underlying table & CRUD form. */
+	skipCustom?: boolean;
 } = $props();
 
 const mod = $derived(moduleByCode(code));
@@ -114,7 +118,9 @@ const customView = $derived(
 			)
 		: undefined,
 );
-const customLoader = $derived(customScreen(customView?.custom));
+const customLoader = $derived(
+	skipCustom ? undefined : customScreen(customView?.custom),
+);
 const fullView = $derived(
 	customView ? views.find((v) => v.table === customView.table) : undefined,
 );
@@ -242,7 +248,7 @@ async function downloadExport() {
 		a.href = url;
 		a.download = `${table}.csv`;
 		a.click();
-		URL.revokeObjectURL(url);
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	} catch (e) {
 		exportError = e instanceof Error ? e.message : "Ekspor gagal.";
 	} finally {
@@ -351,6 +357,8 @@ let repeaterRows = $state<Record<string, Record<string, unknown>[]>>({});
 
 let detailRow = $state<Row | null>(null);
 let detailLoading = $state(false);
+let editSeq = 0;
+let detailSeq = 0;
 
 let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
 let actionBusy = $state(false);
@@ -469,7 +477,7 @@ async function loadMore() {
 		moreError =
 			e instanceof Error ? e.message : "Gagal memuat halaman berikutnya.";
 	} finally {
-		loadingMore = false;
+		if (token === loadToken) loadingMore = false;
 	}
 }
 
@@ -579,11 +587,15 @@ async function openEdit(row: Row) {
 	}
 	// List rows only hold display columns; load the details so the edit form
 	// does not clear columns missing from the list (e.g. NIP, contact).
+	const seq = ++editSeq;
 	let source = row;
 	if (activeView && canDetail) {
 		try {
-			source = await httpApiAdapter.getRow(activeView.table, String(row.id));
+			const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));
+			if (seq !== editSeq) return;
+			source = fetched;
 		} catch {
+			if (seq !== editSeq) return;
 			source = row;
 		}
 	}
@@ -599,18 +611,22 @@ async function openEdit(row: Row) {
 
 async function openDetail(row: Row) {
 	if (!activeView || !canDetail) return;
+	const seq = ++detailSeq;
 	detailRow = row;
 	detailLoading = true;
 	try {
-		detailRow = await httpApiAdapter.getRow(activeView.table, String(row.id));
+		const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));
+		if (seq !== detailSeq) return;
+		detailRow = fetched;
 		void ensureLabels();
 	} catch (e) {
+		if (seq !== detailSeq) return;
 		notice =
 			e instanceof Error
 				? e.message
 				: "Detail tidak dapat dimuat; menampilkan data daftar.";
 	} finally {
-		detailLoading = false;
+		if (seq === detailSeq) detailLoading = false;
 	}
 }
 
@@ -772,12 +788,30 @@ function rowActions(row: Row): RowAction[] {
 	return actionsForRow(actions, row);
 }
 
+let lastViewKey = "";
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+onDestroy(() => {
+	if (searchTimer) clearTimeout(searchTimer);
+});
+function onSearchInput() {
+	if (searchTimer) clearTimeout(searchTimer);
+	searchTimer = setTimeout(() => {
+		void loadView();
+	}, 250);
+}
 $effect(() => {
 	if (!activeView) return;
-	formOpen = false;
-	editingId = null;
-	detailRow = null;
-	void loadView();
+	if (activeView.key !== lastViewKey) {
+		lastViewKey = activeView.key;
+		editSeq++;
+		detailSeq++;
+		formOpen = false;
+		editingId = null;
+		detailRow = null;
+	}
+	untrack(() => {
+		void loadView();
+	});
 });
 </script>
 
@@ -1019,6 +1053,7 @@ $effect(() => {
 						type="search"
 						aria-label={`Cari ${activeView.label.toLowerCase()}`}
 						bind:value={search}
+						oninput={onSearchInput}
 						placeholder={`Cari ${activeView.label.toLowerCase()}…`}
 						class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
 					/>

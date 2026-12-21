@@ -71,13 +71,31 @@ async function load() {
 }
 
 async function markOne(id: string) {
-	await session.client.markNotificationRead(id);
-	await load();
+	try {
+		await session.client.markNotificationRead(id);
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menandai notifikasi dibaca.";
+	}
 }
 
 async function markAll() {
-	await session.client.markAllNotificationsRead();
-	await load();
+	try {
+		await session.client.markAllNotificationsRead();
+		await load();
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal menandai semua notifikasi dibaca.";
+	}
+}
+
+function safeLink(raw: string): string {
+	if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) return raw;
+	try {
+		const u = new URL(raw);
+		return u.protocol === "https:" || u.protocol === "http:" ? u.href : "#";
+	} catch {
+		return "#";
+	}
 }
 
 async function loadPreferences() {
@@ -93,10 +111,14 @@ async function loadPreferences() {
 }
 
 async function togglePreference(channel: string, enabled: boolean) {
-	await session.client.updateNotificationPreferences({ channel, enabled });
-	preferences = preferences.map((pref) =>
-		pref.channel === channel ? { ...pref, enabled } : pref,
-	);
+	try {
+		await session.client.updateNotificationPreferences({ channel, enabled });
+		preferences = preferences.map((pref) =>
+			pref.channel === channel ? { ...pref, enabled } : pref,
+		);
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memperbarui preferensi notifikasi.";
+	}
 }
 
 onMount(() => {
@@ -161,7 +183,7 @@ onMount(() => {
 						<div class="min-w-0 flex-1">
 							{#if n.link}
 								<a
-									href={n.link}
+									href={safeLink(n.link)}
 									class="text-sm font-medium text-slate-900 hover:text-teal-800"
 									onclick={() => !n.read_at && void markOne(n.id)}
 								>

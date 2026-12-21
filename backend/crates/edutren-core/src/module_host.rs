@@ -973,6 +973,8 @@ mod tests {
             sso_microsoft_client_id: None,
             sso_microsoft_client_secret: None,
             sso_microsoft_tenant: "common".to_string(),
+            sso_edutren_client_id: None,
+            sso_edutren_client_secret: None,
             sso_upstream_base_url: None,
             license_public_key: None,
             license_issuer: None,

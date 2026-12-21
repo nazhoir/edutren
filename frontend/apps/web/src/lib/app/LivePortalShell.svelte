@@ -1,5 +1,6 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
+import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Student/guardian/teaching room portal frame of the real app — the same
 // mobile-first layout (bottom bar with 5 menus + "Lainnya"),
@@ -72,7 +73,12 @@ $effect(() => {
 			{/each}
 		</nav>
 	</header>
-	<main id="konten" class="mx-auto w-full max-w-6xl px-4 py-5">{@render children()}</main>
+	<main id="konten" class="mx-auto w-full max-w-6xl px-4 py-5">
+		{@render children()}
+		<footer class="mt-10 border-t border-slate-200 pt-4 text-center print:hidden">
+			<PoweredByEdutren />
+		</footer>
+	</main>
 	<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white md:hidden print:hidden" aria-label="Navigasi utama">
 		<ul class="grid grid-cols-5">
 			{#each primary.slice(0, 4) as item (item.href)}

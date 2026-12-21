@@ -270,7 +270,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | `FINANCE` (Keuangan / Tagihan) |
 | UI web generik `/modules/invoicing` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/BulkBilling.svelte` |
 | Jumlah endpoint / tabel | 10 / 6 |
 
 ### A.2 Endpoint

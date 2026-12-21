@@ -174,7 +174,7 @@ Notifikasi (target): siswa/wali — tenggat & keterlambatan.
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | `LIBRARIAN` (Pustakawan) |
 | UI web generik `/modules/library` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/LibraryCirculation.svelte` |
 | Jumlah endpoint / tabel | 11 / 5 |
 
 ### A.2 Endpoint

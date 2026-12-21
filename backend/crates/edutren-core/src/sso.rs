@@ -1371,6 +1371,7 @@ type TicketRow = (Uuid, Uuid, Option<DateTime<Utc>>, DateTime<Utc>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Upstream {
+    Edutren,
     Google,
     Microsoft,
 }
@@ -1378,6 +1379,7 @@ enum Upstream {
 impl Upstream {
     fn parse(value: &str) -> Option<Self> {
         match value.to_ascii_uppercase().as_str() {
+            "EDUTREN" => Some(Self::Edutren),
             "GOOGLE" => Some(Self::Google),
             "MICROSOFT" => Some(Self::Microsoft),
             _ => None,
@@ -1386,6 +1388,7 @@ impl Upstream {
 
     fn code(self) -> &'static str {
         match self {
+            Self::Edutren => "EDUTREN",
             Self::Google => "GOOGLE",
             Self::Microsoft => "MICROSOFT",
         }
@@ -1393,6 +1396,7 @@ impl Upstream {
 
     fn label(self) -> &'static str {
         match self {
+            Self::Edutren => "Akun Edutren",
             Self::Google => "Google Workspace",
             Self::Microsoft => "Microsoft Entra",
         }
@@ -1412,6 +1416,18 @@ impl Upstream {
         }
         let tenant = config.sso_microsoft_tenant.as_str();
         match self {
+            Self::Edutren => {
+                let origin = config
+                    .license_activate_url
+                    .as_deref()
+                    .and_then(crate::license_console::console_api_origin)
+                    .unwrap_or_else(|| "https://api.edutren.com".to_string());
+                (
+                    format!("{origin}/oidc/authorize"),
+                    format!("{origin}/oidc/token"),
+                    format!("{origin}/oidc/jwks"),
+                )
+            }
             Self::Google => (
                 "https://accounts.google.com/o/oauth2/v2/auth".to_string(),
                 "https://oauth2.googleapis.com/token".to_string(),
@@ -1436,6 +1452,11 @@ impl Upstream {
             ));
         }
         match self {
+            Self::Edutren => config
+                .license_activate_url
+                .as_deref()
+                .and_then(crate::license_console::console_api_origin)
+                .or_else(|| Some("https://api.edutren.com".to_string())),
             Self::Google => Some("https://accounts.google.com".to_string()),
             Self::Microsoft
                 if config.sso_microsoft_tenant != "common"
@@ -1470,6 +1491,10 @@ fn upstream_credentials(
     provider: Upstream,
 ) -> Option<UpstreamCredentials> {
     let (id, secret) = match provider {
+        Upstream::Edutren => (
+            config.sso_edutren_client_id.clone(),
+            config.sso_edutren_client_secret.clone(),
+        ),
         Upstream::Google => (
             config.sso_google_client_id.clone(),
             config.sso_google_client_secret.clone(),

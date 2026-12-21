@@ -377,30 +377,43 @@ pub async fn store_private(
     let sha256 = hex::encode(Sha256::digest(&bytes));
     // The storage key does not hold the original file name (it may contain personal data).
     let storage_key = format!("{}/{}", scope_id.simple(), id.simple());
+    let (storage_backend, external_key) = crate::storage_bridge::put_object(
+        state,
+        scope_type.as_str(),
+        &scope_id.to_string(),
+        &storage_key,
+        &sanitize_file_name(file_name),
+        &mime,
+        &bytes,
+    )
+    .await?;
     let path = storage_path(state, &storage_key);
-    if let Some(dir) = path.parent() {
-        tokio::fs::create_dir_all(dir).await.map_err(|error| {
-            AppError::Internal(format!(
-                "Direktori berkas privat tidak dapat dibuat: {error}"
-            ))
-        })?;
-        // Only the service user may read private files (Linux, 0700).
-        use std::os::unix::fs::PermissionsExt;
-        for restricted in [state.config.private_storage_dir.as_path(), dir] {
-            let _ = tokio::fs::set_permissions(restricted, std::fs::Permissions::from_mode(0o700))
-                .await;
+    if storage_backend == "local" {
+        if let Some(dir) = path.parent() {
+            tokio::fs::create_dir_all(dir).await.map_err(|error| {
+                AppError::Internal(format!(
+                    "Direktori berkas privat tidak dapat dibuat: {error}"
+                ))
+            })?;
+            // Only the service user may read private files (Linux, 0700).
+            use std::os::unix::fs::PermissionsExt;
+            for restricted in [state.config.private_storage_dir.as_path(), dir] {
+                let _ =
+                    tokio::fs::set_permissions(restricted, std::fs::Permissions::from_mode(0o700))
+                        .await;
+            }
         }
+        tokio::fs::write(&path, &bytes).await.map_err(|error| {
+            AppError::Internal(format!("Berkas privat tidak dapat disimpan: {error}"))
+        })?;
     }
-    tokio::fs::write(&path, &bytes).await.map_err(|error| {
-        AppError::Internal(format!("Berkas privat tidak dapat disimpan: {error}"))
-    })?;
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let saved = sqlx::query_as::<_, PrivateFileDto>(
         "INSERT INTO core_private_files
              (id, scope_type, scope_id, purpose, file_name, mime_type, size_bytes, sha256,
-              storage_key, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+              storage_key, storage_backend, external_key, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id, purpose, file_name, mime_type, size_bytes, sha256, created_at",
     )
     .bind(id)
@@ -412,13 +425,26 @@ pub async fn store_private(
     .bind(i64::try_from(bytes.len()).unwrap_or(i64::MAX))
     .bind(&sha256)
     .bind(&storage_key)
+    .bind(&storage_backend)
+    .bind(&external_key)
     .bind(auth.user_id)
     .fetch_one(&mut *tx)
     .await;
     let saved = match saved {
         Ok(row) => row,
         Err(error) => {
-            let _ = tokio::fs::remove_file(&path).await;
+            if storage_backend == "local" {
+                let _ = tokio::fs::remove_file(&path).await;
+            } else if let Some(ext_key) = external_key.as_deref() {
+                let _ = crate::storage_bridge::delete_object(
+                    state,
+                    &storage_backend,
+                    ext_key,
+                    Some(scope_type.as_str()),
+                    Some(scope_id),
+                )
+                .await;
+            }
             return Err(error.into());
         }
     };
@@ -539,18 +565,29 @@ async fn download(
     };
     // The token already proves the requester's permission; metadata is read across tenants.
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
-    let row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT storage_key, file_name, mime_type FROM core_private_files WHERE id = $1",
+    let row: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT storage_key, file_name, mime_type, storage_backend, external_key
+         FROM core_private_files WHERE id = $1",
     )
     .bind(file_id)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
-    let (storage_key, file_name, mime) =
+    let (storage_key, file_name, mime, storage_backend, external_key) =
         row.ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
-    let bytes = tokio::fs::read(storage_path(&state, &storage_key))
-        .await
-        .map_err(|_| AppError::not_found("FILE_NOT_FOUND", "Isi berkas tidak ditemukan."))?;
+    let bytes = if storage_backend == "local" {
+        tokio::fs::read(storage_path(&state, &storage_key))
+            .await
+            .map_err(|_| AppError::not_found("FILE_NOT_FOUND", "Isi berkas tidak ditemukan."))?
+    } else {
+        let key = external_key.as_deref().ok_or_else(|| {
+            AppError::not_found(
+                "FILE_NOT_FOUND",
+                "Kunci penyimpanan eksternal tidak ditemukan.",
+            )
+        })?;
+        crate::storage_bridge::get_object(&state, &storage_backend, key).await?
+    };
     let disposition = format!(
         "attachment; filename=\"{}\"",
         file_name.replace(|c: char| !c.is_ascii() || c == '"', "_")

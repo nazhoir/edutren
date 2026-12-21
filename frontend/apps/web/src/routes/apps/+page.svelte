@@ -2,6 +2,7 @@
 import {
 	type AppCatalogItem,
 	EdutrenApiError,
+	type FoundationModuleOverview,
 	type ModuleBundle,
 	type ModuleGroup,
 	type ModuleOperation,
@@ -58,6 +59,7 @@ let capabilitiesBusy = $state(false);
 // Module groups, previews, and operation history.
 let groups = $state<ModuleGroup[]>([]);
 let operations = $state<ModuleOperation[]>([]);
+let foundationOverview = $state<FoundationModuleOverview | null>(null);
 let groupBusy = $state<string | null>(null);
 let preview = $state<ModuleOperationPreview | null>(null);
 let previewBusy = $state(false);
@@ -80,16 +82,17 @@ const catalogByCode = $derived(
 	new Map(catalog.map((item) => [item.code, item])),
 );
 
-// Server catalog modules unknown to the local screen registry (`.pmod` packages):
-// still shown and installable; their menus/pages are read from the manifest.
+// Server catalog modules unknown to the local screen registry (platform modules
+// and `.pmod` packages): still shown and installable so the visible cards match
+// the total catalog count.
 const packageModules = $derived(
 	catalog
-		.filter((item) => item.kind !== "platform" && !moduleByCode(item.code))
+		.filter((item) => !moduleByCode(item.code))
 		.map(
 			(item): RegisteredModule => ({
 				code: item.code,
 				label: item.name,
-				icon: "box",
+				icon: item.kind === "platform" ? "settings" : "box",
 				description: item.summary,
 				views: [],
 				meta: {
@@ -105,7 +108,8 @@ const packageModules = $derived(
 					routeCount: 0,
 					tables: [],
 				},
-				categoryLabel: "Modul tambahan",
+				categoryLabel:
+					item.kind === "platform" ? "Platform" : "Modul tambahan",
 			}),
 		),
 );
@@ -160,6 +164,13 @@ async function loadCatalog() {
 			session.client.listModuleGroups().catch(() => []),
 			session.client.listModuleOperations().catch(() => []),
 		]);
+		if (session.activeContext?.scope_type === "FOUNDATION") {
+			foundationOverview = await session.client
+				.getFoundationModuleOverview()
+				.catch(() => null);
+		} else {
+			foundationOverview = null;
+		}
 		if (institutionId) {
 			capabilities = await session.client
 				.getInstitutionCapabilities(institutionId)
@@ -562,6 +573,57 @@ onMount(() => {
 		onChange={(k) => (tab = k)}
 	/>
 
+	{#if session.activeContext?.scope_type === "FOUNDATION"}
+		<p class="mt-2 text-xs text-slate-500">
+			Konteks Yayasan menampilkan modul skala yayasan (termasuk <strong>Kartu Non-Tunai, Uang Saku &amp; Tabungan</strong> serta <strong>modul SDM</strong> yang otomatis aktif di seluruh lembaga saat diaktifkan). Modul operasional khusus lembaga dipantau pada panel di bawah.
+		</p>
+		{#if foundationOverview && foundationOverview.institutions.length > 0}
+			<details class="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+				<summary class="cursor-pointer text-sm font-semibold text-slate-900">
+					Pemantauan modul lembaga ({foundationOverview.institutions.length} lembaga · {foundationOverview.modules.filter((m) => m.scope_only_institution).length} modul khusus lembaga)
+				</summary>
+				<p class="mt-1 text-xs text-slate-600">
+					Pantau status aktif setiap modul di seluruh lembaga di bawah Yayasan Anda.
+				</p>
+				<div class="mt-3 overflow-x-auto">
+					<table class="w-full min-w-[560px] text-left text-xs">
+						<thead>
+							<tr class="border-b border-slate-200 text-slate-500">
+								<th class="py-1.5 pr-3 font-medium">Modul</th>
+								<th class="py-1.5 pr-3 font-medium">Cakupan</th>
+								<th class="py-1.5 pr-3 font-medium">Aktif</th>
+								<th class="py-1.5 font-medium">Lembaga</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-slate-100">
+							{#each foundationOverview.modules as fm (fm.code)}
+								{@const activeSet = new Set(fm.active_institution_ids)}
+								<tr>
+									<td class="py-2 pr-3 font-medium text-slate-900">{fm.name}</td>
+									<td class="py-2 pr-3 text-slate-600">
+										{fm.scope_only_institution ? "Khusus lembaga" : "Yayasan & lembaga"}
+									</td>
+									<td class="py-2 pr-3 text-slate-700">
+										{fm.active_institution_ids.length} / {foundationOverview.institutions.length}
+									</td>
+									<td class="py-2">
+										<div class="flex flex-wrap gap-1">
+											{#each foundationOverview.institutions as inst (inst.id)}
+												<span class="rounded px-1.5 py-0.5 text-[11px] {activeSet.has(inst.id) ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200' : 'bg-slate-100 text-slate-500'}">
+													{inst.code || inst.name}
+												</span>
+											{/each}
+										</div>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</details>
+		{/if}
+	{/if}
+
 	{#if loading}
 		<p class="py-12 text-center text-sm text-slate-500">Memuat katalog modul…</p>
 	{:else if visibleModules.length === 0}
@@ -572,9 +634,12 @@ onMount(() => {
 			<ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{#each g.items as m (m.code)}
 					{@const on = enabledSet.has(m.code)}
+					{@const itemState = catalogByCode.get(m.code)?.state ?? (on ? "ACTIVE" : "NOT_INSTALLED")}
+					{@const isDisabled = itemState === "INACTIVE"}
 					{@const deps = prerequisitesOf(m)}
 					{@const here = moduleAllowedInContext(m, session.activeContext?.institution_category, session.activeContext?.scope_type)}
 					{@const fit = catalogByCode.get(m.code)?.fit}
+					{@const unavailable = catalogByCode.get(m.code)?.unavailable_reason ?? null}
 					<li class="flex flex-col rounded-lg border bg-white p-4 {on ? 'border-slate-200' : 'border-dashed border-slate-300'}">
 						<div class="flex items-start gap-3">
 							<span class="grid size-10 shrink-0 place-items-center rounded-lg {on ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-500'}">
@@ -591,7 +656,11 @@ onMount(() => {
 								</p>
 							</div>
 							<div class="flex flex-col items-end gap-1">
-								<StatusBadge value={on ? "INSTALLED" : "NOT_INSTALLED"} />
+								<StatusBadge
+									value={on ? "INSTALLED" : isDisabled ? "INACTIVE" : "NOT_INSTALLED"}
+									label={on ? "Terpasang" : isDisabled ? "Nonaktif" : "Belum dipasang"}
+									tone={on ? "success" : isDisabled ? "warning" : "neutral"}
+								/>
 								{#if fit === "required"}
 									<StatusBadge value="REQUIRED" tone="info" label="Wajib" />
 								{:else if fit === "recommended"}
@@ -601,6 +670,11 @@ onMount(() => {
 						</div>
 
 						<p class="mt-2 flex-1 text-sm text-slate-600">{m.description}</p>
+						{#if unavailable && !on}
+							<p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+								{unavailable}
+							</p>
+						{/if}
 
 						{#if deps.length}
 							<p class="mt-2 text-xs text-slate-500">
@@ -619,21 +693,40 @@ onMount(() => {
 						{/if}
 
 						<div class="mt-3 flex flex-wrap gap-2">
-							{#if on && here}
+							{#if on && here && catalogByCode.get(m.code)?.kind !== "platform"}
 								<Button size="sm" href="/modules/{m.code}">Buka</Button>
+							{:else if on && catalogByCode.get(m.code)?.kind === "platform"}
+								<span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Layanan platform</span>
 							{/if}
-							<Button
-								size="sm"
-								variant={on ? "danger" : "primary"}
-								loading={busyCode === m.code}
-								onclick={() => askToggle(m)}
-							>
-								{on ? "Nonaktifkan" : "Pasang"}
-							</Button>
-							{#if !on}
-								<Button size="sm" variant="danger" loading={busyCode === m.code} onclick={() => (uninstallItem = m)}>
-									Copot
+							{#if on}
+								<Button
+									size="sm"
+									variant="danger"
+									loading={busyCode === m.code}
+									onclick={() => askToggle(m)}
+								>
+									Nonaktifkan
 								</Button>
+							{:else}
+								<Button
+									size="sm"
+									variant="primary"
+									loading={busyCode === m.code}
+									reason={unavailable}
+									onclick={() => askToggle(m)}
+								>
+									{isDisabled ? "Aktifkan" : "Pasang"}
+								</Button>
+								{#if isDisabled}
+									<Button
+										size="sm"
+										variant="danger"
+										loading={busyCode === m.code}
+										onclick={() => (uninstallItem = m)}
+									>
+										Copot
+									</Button>
+								{/if}
 							{/if}
 						</div>
 					</li>

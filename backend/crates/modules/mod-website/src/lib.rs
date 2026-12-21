@@ -19,7 +19,12 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/websites", get(list_websites).post(create_website))
         .route("/websites/{id}/status", post(set_website_status))
-        .route("/websites/{id}/domain", post(set_domain))
+        .route(
+            "/websites/{id}/domain",
+            post(set_domain).delete(clear_domain),
+        )
+        .route("/websites/{id}/domain/verify", post(verify_domain))
+        .route("/websites/{id}/dns", get(get_website_dns))
         .route("/websites/{id}/pages", get(list_pages).post(create_page))
         .route("/pages/{id}/status", post(set_page_status))
         .route("/pages/{id}/blocks", get(list_blocks).post(create_block))
@@ -246,6 +251,221 @@ pub struct DomainRequest {
     pub ssl_status: Option<String>,
 }
 
+fn normalize_hostname(raw: &str) -> Option<String> {
+    let bare = raw
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split('/')
+        .next()?
+        .split(':')
+        .next()?
+        .trim()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if bare.is_empty()
+        || bare.len() > 160
+        || !bare.contains('.')
+        || bare.parse::<std::net::IpAddr>().is_ok()
+    {
+        return None;
+    }
+    let labels_ok = bare.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    });
+    labels_ok.then_some(bare)
+}
+
+fn site_dns_token(state: &AppState, website_id: Uuid) -> String {
+    edutren_core::storage_bridge::site_dns_token(&state.config.jwt_access_secret, website_id)
+}
+
+fn server_target_host(state: &AppState) -> String {
+    state
+        .config
+        .public_app_url
+        .as_deref()
+        .and_then(|raw| {
+            raw.trim()
+                .trim_start_matches("https://")
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .map(|host| host.split(':').next().unwrap_or(host))
+                .filter(|host| !host.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "IP-SERVER-ANDA".to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct DnsRecordHint {
+    pub record_type: String,
+    pub host: String,
+    pub value: String,
+    pub purpose: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WebsiteDnsDto {
+    pub website_id: Uuid,
+    pub slug: String,
+    pub custom_domain: Option<String>,
+    pub ssl_status: String,
+    pub verify_token: String,
+    pub target_host: String,
+    pub preview_path: String,
+    pub records: Vec<DnsRecordHint>,
+}
+
+fn build_dns_dto(state: &AppState, row: &WebsiteRow) -> WebsiteDnsDto {
+    let token = site_dns_token(state, row.id);
+    let target = server_target_host(state);
+    let is_ip = target.parse::<std::net::IpAddr>().is_ok();
+    let mut records = Vec::new();
+    if let Some(domain) = row.custom_domain.as_deref() {
+        records.push(DnsRecordHint {
+            record_type: if is_ip { "A" } else { "CNAME" }.to_string(),
+            host: domain.to_string(),
+            value: target.clone(),
+            purpose: "Arahkan domain ke server Edutren ini".to_string(),
+        });
+        records.push(DnsRecordHint {
+            record_type: "TXT".to_string(),
+            host: format!("_edutren-verify.{domain}"),
+            value: token.clone(),
+            purpose: "Verifikasi kepemilikan domain sebelum SSL aktif".to_string(),
+        });
+    }
+    WebsiteDnsDto {
+        website_id: row.id,
+        slug: row.slug.clone(),
+        custom_domain: row.custom_domain.clone(),
+        ssl_status: row.ssl_status.clone(),
+        verify_token: token,
+        target_host: target,
+        preview_path: format!("/sites/{}", row.slug),
+        records,
+    }
+}
+
+pub async fn get_website_dns(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<WebsiteDnsDto>>, AppError> {
+    require_read_permission(&auth, &[Permission::ContentPublish])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
+    let row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(not_found_website)?;
+    Ok(Json(ApiResponse::new(build_dns_dto(&state, &row))))
+}
+
+pub async fn clear_domain(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let updated = sqlx::query(
+        "UPDATE m_website.cms_websites SET custom_domain = NULL, ssl_status = 'PENDING'
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(not_found_website());
+    }
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
+    let row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Serialize)]
+pub struct VerifyDomainResponse {
+    pub verified: bool,
+    pub ssl_status: String,
+    pub message: String,
+    pub dns: WebsiteDnsDto,
+}
+
+pub async fn verify_domain(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<VerifyDomainResponse>>, AppError> {
+    require_permission(&auth, Permission::ContentPublish)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let sql = format!(
+        "SELECT {WEBSITE_COLUMNS} FROM m_website.cms_websites WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
+    );
+    let mut row = sqlx::query_as::<_, WebsiteRow>(&sql)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(not_found_website)?;
+    let Some(domain) = row.custom_domain.clone() else {
+        return Err(AppError::bad_request(
+            "WEB_DOMAIN_MISSING",
+            "Tambahkan domain kustom terlebih dahulu sebelum verifikasi DNS.",
+        ));
+    };
+    let token = site_dns_token(&state, row.id);
+    let verified = edutren_core::domains::dns_verified(&domain, &token).await;
+    let ssl_status = if verified { "ACTIVE" } else { "FAILED" };
+    sqlx::query(
+        "UPDATE m_website.cms_websites SET ssl_status = $1
+         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(ssl_status)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&state.pool)
+    .await?;
+    row.ssl_status = ssl_status.to_string();
+    let message = if verified {
+        format!("DNS domain {domain} terverifikasi dan siap melayani situs.")
+    } else {
+        format!(
+            "Record TXT _edutren-verify.{domain} belum terdeteksi. Pastikan record sudah disimpan dan tunggu propagasi DNS."
+        )
+    };
+    Ok(Json(ApiResponse::new(VerifyDomainResponse {
+        verified,
+        ssl_status: ssl_status.to_string(),
+        message,
+        dns: build_dns_dto(&state, &row),
+    })))
+}
+
 pub async fn set_domain(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -253,12 +473,12 @@ pub async fn set_domain(
     Json(req): Json<DomainRequest>,
 ) -> Result<Json<ApiResponse<WebsiteRow>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
-    let domain = clean_text(&req.custom_domain, 160).ok_or_else(|| {
+    let domain = normalize_hostname(&req.custom_domain).ok_or_else(|| {
         invalid(
             "custom_domain",
             "WEB_DOMAIN_INVALID",
             Some("FR-WEB-01"),
-            "Domain wajib diisi, maksimal 160 karakter.",
+            "Domain tidak valid. Masukkan nama host seperti sekolah.sch.id atau www.sekolah.sch.id.",
             &req.custom_domain,
         )
     })?;

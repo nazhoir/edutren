@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onDestroy } from "svelte";
 import { searchClass } from "../shared/ui/form/control";
 // Entity picker for the real UI: searches through the API (not the demo memory index).
 // The stored value is the row id; the label is read from the target table's endpoint.
@@ -62,6 +63,14 @@ let rows = $state<Row[]>([]);
 let selected = $state<Row | null>(null);
 let highlighted = $state(0);
 let timer: ReturnType<typeof setTimeout> | undefined;
+let blurTimer: ReturnType<typeof setTimeout> | undefined;
+let searchSeq = 0;
+let selectedSeq = 0;
+
+onDestroy(() => {
+	clearTimeout(timer);
+	clearTimeout(blurTimer);
+});
 
 /** Row title from the available identity columns. */
 export function rowTitle(row: Row): string {
@@ -98,10 +107,12 @@ function sub(row: Row): string {
 }
 
 async function load(term: string) {
+	const seq = ++searchSeq;
 	loading = true;
 	error = null;
 	try {
 		if (ownerMissing) {
+			if (seq !== searchSeq) return;
 			rows = [];
 			error = `Modul ${ownerLabel} belum aktif, jadi pilihan ini belum bisa dimuat.`;
 			return;
@@ -111,6 +122,7 @@ async function load(term: string) {
 		const base =
 			referenceEndpointForTable(table) ?? readEndpointForTable(table);
 		if (!base) {
+			if (seq !== searchSeq) return;
 			rows = [];
 			error = `Pilihan untuk tabel ${table} belum punya endpoint.`;
 			return;
@@ -120,12 +132,14 @@ async function load(term: string) {
 		const body = await session.client.apiList<{
 			data?: Row[] | { items?: Row[] };
 		}>(base, qs.toString());
+		if (seq !== searchSeq) return;
 		const list = Array.isArray(body.data)
 			? body.data
 			: (body.data?.items ?? []);
 		rows = list.filter((row) => row.archived_at == null);
 		highlighted = 0;
 	} catch (e) {
+		if (seq !== searchSeq) return;
 		rows = [];
 		const status =
 			"status" in Object(e ?? {})
@@ -138,7 +152,7 @@ async function load(term: string) {
 					? e.message
 					: "Gagal memuat pilihan.";
 	} finally {
-		loading = false;
+		if (seq === searchSeq) loading = false;
 	}
 }
 
@@ -160,12 +174,14 @@ $effect(() => {
 	}
 	if (selected?.id === current) return;
 	if (ownerMissing) return;
+	const seq = ++selectedSeq;
 	void (async () => {
 		const base =
 			referenceEndpointForTable(table) ?? readEndpointForTable(table);
 		if (!base) return;
 		try {
 			const body = await session.client.apiGet<{ data?: Row }>(base, current);
+			if (seq !== selectedSeq) return;
 			selected = body.data ?? null;
 		} catch {
 			// label optional; the value is still stored
@@ -174,6 +190,7 @@ $effect(() => {
 });
 
 function choose(row: Row | null) {
+	clearTimeout(blurTimer);
 	selected = row;
 	onChange(row ? String(row.id) : null);
 	query = "";
@@ -252,13 +269,19 @@ function onKey(event: KeyboardEvent) {
 			 class={searchClass}
 				placeholder={isPerson ? "Cari nama, NIK, atau NIS…" : placeholder}
 				bind:value={query}
-				onfocus={() => (open = true)}
+				onfocus={() => {
+					clearTimeout(blurTimer);
+					open = true;
+				}}
 				oninput={() => {
 					open = true;
 					highlighted = 0;
 				}}
 				onkeydown={onKey}
-				onblur={() => setTimeout(() => (open = false), 150)}
+				onblur={() => {
+					clearTimeout(blurTimer);
+					blurTimer = setTimeout(() => (open = false), 150);
+				}}
 			/>
 		</div>
 	{/if}

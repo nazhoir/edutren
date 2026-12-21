@@ -153,6 +153,17 @@ mod unix {
         println!("Biner baru terpasang di {BIN_PATH}.");
         crate::installer::ensure_config_access()?;
         update_web_unit()?;
+        if let Err(err) = run_migrations(target) {
+            eprintln!("Sinkronisasi skema database gagal: {err}. Mengembalikan versi sebelumnya.");
+            eprintln!(
+                "Catatan: migrasi yang sudah terlanjur diterapkan tidak dibalik otomatis. Periksa status basis data dan pulihkan dari cadangan bila perlu."
+            );
+            if prev.exists() {
+                let _ = replace_binary(prev, target);
+                let _ = restart_stack();
+            }
+            anyhow::bail!("upgrade dibatalkan karena migrasi gagal: {err}");
+        }
         restart_stack()?;
 
         if let Err(err) = wait_healthy() {
@@ -238,6 +249,48 @@ mod unix {
             fs::write(path, updated)?;
             println!("Unit edutren-web diperbarui: batas ukuran unggahan 8 MB.");
         }
+        Ok(())
+    }
+
+    /// Runs core and installed-module database migrations with the new binary before
+    /// restarting the live service, loading `/etc/edutren/edutren.env` (using
+    /// `MIGRATION_DATABASE_URL` when set, else `DATABASE_URL`).
+    fn run_migrations(binary: &Path) -> anyhow::Result<()> {
+        let mut cmd = Command::new(binary);
+        cmd.env("APP_MODE", "migrate");
+        let env_path = Path::new("/etc/edutren/edutren.env");
+        if env_path.exists() {
+            let env_text = fs::read_to_string(env_path)
+                .map_err(|e| anyhow::anyhow!("gagal membaca {}: {e}", env_path.display()))?;
+            for raw in env_text.lines() {
+                let line = raw.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let line = line.strip_prefix("export ").map(str::trim).unwrap_or(line);
+                if let Some((k, v)) = line.split_once('=') {
+                    let key = k.trim();
+                    let v = v.trim();
+                    let val = if v.len() >= 2
+                        && ((v.starts_with('"') && v.ends_with('"'))
+                            || (v.starts_with('\'') && v.ends_with('\'')))
+                    {
+                        &v[1..v.len() - 1]
+                    } else {
+                        v
+                    };
+                    if !key.is_empty() {
+                        cmd.env(key, val);
+                    }
+                }
+            }
+        }
+        println!("Menjalankan sinkronisasi skema database (APP_MODE=migrate)...");
+        let status = cmd.status()?;
+        if !status.success() {
+            anyhow::bail!("APP_MODE=migrate keluar dengan status {status}");
+        }
+        println!("Skema inti dan modul terpasang tersinkronisasi.");
         Ok(())
     }
 

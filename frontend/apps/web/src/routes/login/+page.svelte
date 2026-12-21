@@ -1,6 +1,7 @@
 <script lang="ts">
 import { controlClass } from "../../lib/shared/ui/form/control";
 import Logo from "../../lib/shared/ui/Logo.svelte";
+import PoweredByEdutren from "../../lib/shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
 // The real app's Sign In page:
 // a centered layout, show/hide password button, 429 lockout detection, session ended,
@@ -72,11 +73,11 @@ onDestroy(() => {
 });
 
 onMount(async () => {
-	if (expired) {
-		session.logout();
-	}
 	// The IdP callback redirects here with a one-time ticket.
 	const ticket = page.url.searchParams.get("ticket");
+	if (expired && !ticket) {
+		await session.logout();
+	}
 	if (ticket) {
 		submitting = true;
 		try {
@@ -158,7 +159,11 @@ async function startUpstream(provider: string) {
 		if (!body?.authorize_url) {
 			throw new Error("Penyedia identitas tidak tersedia.");
 		}
-		window.location.assign(body.authorize_url);
+		const target = new URL(body.authorize_url);
+		if (target.protocol !== "https:" && target.protocol !== "http:") {
+			throw new Error("Alamat penyedia identitas tidak aman.");
+		}
+		window.location.assign(target.href);
 	} catch (err) {
 		error = {
 			tone: "danger",
@@ -480,5 +485,8 @@ async function handleSubmit(event: SubmitEvent) {
 				</p>
 			</form>
 		{/if}
+		<footer class="mt-6 text-center">
+			<PoweredByEdutren />
+		</footer>
 	</div>
 </div>

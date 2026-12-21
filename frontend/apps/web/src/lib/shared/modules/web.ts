@@ -11,9 +11,11 @@ export const WEB_MODULES: ModuleUi[] = [
 			{
 				key: "situs",
 				table: "cms_websites",
-				label: "Situs",
+				label: "Situs & Domain",
 				singular: "Situs",
 				icon: "globe",
+				custom: "website/cms",
+				detailPanel: "website/site-manager",
 				columns: ["name", "slug", "custom_domain", "ssl_status", "status"],
 				search: ["name", "slug", "custom_domain"],
 				filters: ["status", "ssl_status"],

@@ -170,7 +170,7 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | `FACILITY` (Staf Sarana Prasarana) |
 | UI web generik `/modules/assets` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SmartDetailPanel.svelte` |
 | Jumlah endpoint / tabel | 6 / 4 |
 
 ### A.2 Endpoint

@@ -96,6 +96,9 @@ let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
 let actionBusy = $state(false);
 let actionError = $state<string | null>(null);
 let actionFieldErrors = $state<Record<string, string>>({});
+let rowSeq = 0;
+let historySeq = 0;
+let childSeqs: Record<string, number> = {};
 
 const children = $derived<ChildConfig[]>(
 	view && view.children ? (view.children as ChildConfig[]) : [],
@@ -127,6 +130,7 @@ const title = $derived(row && view ? titleOf(view.table, row) : label);
 
 async function loadRow() {
 	if (!view) return;
+	const seq = ++rowSeq;
 	const base = readEndpointForTable(view.table, view.module);
 	if (!base || !routeAllows(`${base}/{id}`, "get")) {
 		error = "Detail baris untuk layar ini belum tersedia di server.";
@@ -136,11 +140,14 @@ async function loadRow() {
 	loading = true;
 	error = null;
 	try {
-		row = await httpApiAdapter.getRow(view.table, id, view);
+		const fetched = await httpApiAdapter.getRow(view.table, id, view);
+		if (seq !== rowSeq) return;
+		row = fetched;
 		void ensureRelationLabels(
 			fields.filter((field) => field.ref).map((field) => field.ref as string),
 		);
 	} catch (e) {
+		if (seq !== rowSeq) return;
 		row = null;
 		error =
 			e instanceof UnmappedTableError
@@ -149,11 +156,13 @@ async function loadRow() {
 					? e.message
 					: "Gagal memuat detail.";
 	} finally {
-		loading = false;
+		if (seq === rowSeq) loading = false;
 	}
 }
 
 async function loadChild(child: ChildConfig, module = view?.module) {
+	const seq = (childSeqs[child.table] ?? 0) + 1;
+	childSeqs[child.table] = seq;
 	const base = readEndpointForTable(child.table, module);
 	if (!base || !routeAllows(base, "get")) {
 		childRows = { ...childRows, [child.table]: [] };
@@ -164,7 +173,7 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 		// Nested routes (`students/{id}/guardians`) already hold their parent: staff call them
 		// directly; other rows use the generic path with a parent key filter.
 		const nested = base.includes("{id}");
-		const view = {
+		const childView = {
 			key: child.table,
 			table: child.table,
 			label: child.label,
@@ -179,11 +188,12 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			const raw = body.data;
 			items = Array.isArray(raw) ? raw : ((raw?.items ?? []) as Row[]);
 		} else {
-			const res = await httpApiAdapter.listRows(view, {
+			const res = await httpApiAdapter.listRows(childView, {
 				filters: { [child.fk]: id },
 			});
 			items = res.items.filter((item) => String(item[child.fk]) === id);
 		}
+		if (childSeqs[child.table] !== seq) return;
 		childRows = { ...childRows, [child.table]: items };
 		const childColumns = liveColumns(
 			SCHEMA[child.table]?.columns as ColumnDef[] | undefined,
@@ -192,13 +202,16 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			(child.columns ?? [])
 				.map((name) => childColumns.find((column) => column.name === name))
 				.filter((column): column is ColumnDef => Boolean(column))
-				.map((column) => typedField(view, column).ref)
+				.map((column) => typedField(childView, column).ref)
 				.filter((ref): ref is string => Boolean(ref)),
 		);
 	} catch {
+		if (childSeqs[child.table] !== seq) return;
 		childRows = { ...childRows, [child.table]: [] };
 	} finally {
-		childLoading = { ...childLoading, [child.table]: false };
+		if (childSeqs[child.table] === seq) {
+			childLoading = { ...childLoading, [child.table]: false };
+		}
 	}
 }
 
@@ -219,6 +232,7 @@ function selectTab(key: string) {
 /** This row's history: the gateway records module writes as `api:<module>` + the row id. */
 async function loadHistory() {
 	if (!view) return;
+	const seq = ++historySeq;
 	historyBusy = true;
 	historyError = null;
 	try {
@@ -230,9 +244,11 @@ async function loadHistory() {
 		const body = await session.client.apiList<{
 			data?: HistoryEntry[] | { items?: HistoryEntry[] };
 		}>("/audit-logs", query.toString());
+		if (seq !== historySeq) return;
 		const data = body.data;
 		history = Array.isArray(data) ? data : (data?.items ?? []);
 	} catch (e) {
+		if (seq !== historySeq) return;
 		history = [];
 		const status = Number((e as { status?: number } | null)?.status ?? 0);
 		historyError =
@@ -242,7 +258,7 @@ async function loadHistory() {
 					? e.message
 					: "Gagal memuat riwayat.";
 	} finally {
-		historyBusy = false;
+		if (seq === historySeq) historyBusy = false;
 	}
 }
 
@@ -290,7 +306,14 @@ async function submitAction(values: Record<string, unknown>) {
 $effect(() => {
 	void id;
 	void viewKey;
+	rowSeq++;
+	historySeq++;
+	childSeqs = {};
+	row = null;
+	childRows = {};
+	childLoading = {};
 	history = null;
+	historyError = null;
 	activeTab = "";
 	void loadRow();
 });

@@ -9,6 +9,7 @@ pub mod config_file;
 pub mod db;
 pub mod documents;
 pub mod domains;
+pub mod email_bridge;
 pub mod export;
 pub mod files;
 pub mod foundation_basic;
@@ -58,6 +59,8 @@ pub mod settings;
 pub mod sharing;
 pub mod sso;
 pub mod state;
+pub mod storage_bridge;
+pub mod system_version;
 pub mod tenant;
 pub mod writable_columns;
 pub mod write_audit;
@@ -215,6 +218,7 @@ pub fn api_v1_router() -> Router<AppState> {
         .nest("/refs", refs::router())
         .nest("/org-units", org_units::router())
         .merge(domains::router())
+        .nest("/email-domains", email_bridge::domain_router())
         .nest("/mobile", mobile::router())
         .merge(service_accounts::router())
         .nest("/sharing", sharing::router())
@@ -226,6 +230,9 @@ pub fn api_v1_router() -> Router<AppState> {
             module_artifacts::router()
                 .merge(module_placement::router())
                 .merge(readiness::router())
+                .merge(system_version::router())
+                .merge(storage_bridge::router())
+                .merge(email_bridge::system_router())
                 .merge(security::router())
                 .merge(settings::status_router()),
         )

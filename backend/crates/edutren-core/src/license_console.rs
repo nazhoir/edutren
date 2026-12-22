@@ -235,6 +235,7 @@ impl ConsoleChildInstitution {
             "mts" => kind("FORMAL", Some("MTS")),
             "ma" => kind("FORMAL", Some("MA")),
             "pesantren" => kind("PESANTREN", None),
+            "diniyah" | "pdf" | "mdt" | "spm" => kind("DINIYAH", None),
             "lkp" => kind("NON_FORMAL", Some("LKP_KURSUS")),
             "pkbm" => kind("NON_FORMAL", Some("PKBM")),
             "pt" => {
@@ -253,6 +254,7 @@ impl ConsoleChildInstitution {
                 .map(|(_, code)| code);
                 kind("HIGHER_ED", sub_type)
             }
+            // `ra` and `slb` have no row in `core_institution_types`.
             _ => kind("FORMAL", None),
         }
     }
@@ -868,6 +870,9 @@ mod tests {
             (kind.category, kind.sub_type)
         };
         assert_eq!(kind("mts", "MTs Uji"), ("FORMAL", Some("MTS")));
+        assert_eq!(kind("ra", "RA Uji"), ("FORMAL", None));
+        assert_eq!(kind("slb", "SLB Uji"), ("FORMAL", None));
+        assert_eq!(kind("mdt", "MDT Uji"), ("DINIYAH", None));
         assert_eq!(kind("pesantren", "PP Uji"), ("PESANTREN", None));
         assert_eq!(kind("pkbm", "PKBM Uji"), ("NON_FORMAL", Some("PKBM")));
         assert_eq!(

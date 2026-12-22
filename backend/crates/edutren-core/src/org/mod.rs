@@ -125,6 +125,10 @@ pub struct WorkspaceOptionsDto {
     /// null when not configured yet.
     #[serde(default)]
     pub license_console_url: Option<String>,
+    /// The dashboard can be asked for institutions, so a unique code is enough to add one.
+    /// False without an activation URL or a Foundation token: the full form is used.
+    #[serde(default)]
+    pub institution_by_code: bool,
 }
 
 /// `https://dash.edutren.com/tokens` → `https://dash.edutren.com`.
@@ -212,7 +216,27 @@ pub async fn workspace_options(
             .license_dashboard_url
             .as_deref()
             .and_then(console_origin),
+        institution_by_code: console_configured(&state) && foundation_has_token(&state).await?,
     })))
+}
+
+/// Signed licenses are on and the license service address is known.
+fn console_configured(state: &AppState) -> bool {
+    crate::license::enforced(&state.config)
+        && crate::license::activation_url(&state.config).is_some()
+}
+
+/// One installation holds one Foundation (K-67).
+async fn foundation_has_token(state: &AppState) -> Result<bool, AppError> {
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let found = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_foundations
+         WHERE deleted_at IS NULL AND btrim(coalesce(edutren_license_token, '')) <> '')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(found)
 }
 
 /// License state for admins: status of each workspace token, development mode, report
@@ -939,9 +963,7 @@ async fn registered_institution(
     foundation_id: Uuid,
     code: &str,
 ) -> Result<Option<crate::license_console::ConsoleChildInstitution>, AppError> {
-    if !crate::license::enforced(&state.config)
-        || crate::license::activation_url(&state.config).is_none()
-    {
+    if !console_configured(state) {
         return Ok(None);
     }
     let mut tx = begin_system_tx(&state.pool).await?;
@@ -994,6 +1016,7 @@ fn apply_registered_institution(
         (&mut req.npsn, "npsn"),
         (&mut req.nsm, "nsm"),
         (&mut req.nspp, "nspp"),
+        (&mut req.nsmd, "nsmd"),
         (&mut req.reg_number, "pt_code"),
     ] {
         if field.as_deref().is_none_or(|v| v.trim().is_empty()) {

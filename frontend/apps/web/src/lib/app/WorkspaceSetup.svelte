@@ -138,9 +138,7 @@ const consoleRegisterUrl = $derived(
 );
 // With signed licenses the dashboard holds the institution data, so its unique code is enough.
 const byUniqueCode = $derived(
-	underFoundation &&
-		options?.license_signed === true &&
-		Boolean(options.license_console_url),
+	underFoundation && options?.institution_by_code === true,
 );
 const showDummyChoice = $derived(
 	licenseIsDev ||
@@ -1006,7 +1004,7 @@ async function handleSubmit(event: SubmitEvent) {
 						<p class="mt-2 text-xs text-slate-500">Ada yang keliru? Perbaiki di dashboard Edutren, lalu periksa lagi kodenya.</p>
 					</section>
 					{@render dummyChoice()}
-					<details class="rounded-lg border border-slate-200 p-3">
+					<details open={category === "DINIYAH"} class="rounded-lg border border-slate-200 p-3">
 						<summary class="cursor-pointer text-sm font-medium text-slate-800">Pengaturan lain (opsional)</summary>
 						<div class="mt-3 grid gap-4 sm:grid-cols-2">
 							{@render typeFields()}

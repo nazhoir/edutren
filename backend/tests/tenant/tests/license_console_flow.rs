@@ -26,6 +26,7 @@ use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
 use edutren_core::org::{
     CreateInstitutionRequest, create_institution, foundation_license_institutions,
+    workspace_options,
 };
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
@@ -457,6 +458,19 @@ async fn lembaga_yayasan_dibuat_cukup_dengan_kode_unik() {
     assert_eq!(listed["data"][0]["category"], "FORMAL");
     assert_eq!(listed["data"][0]["sub_type"], "MTS");
     assert_eq!(listed["data"][0]["added"], false);
+
+    let options = workspace_options(State(state.clone()), admin.clone())
+        .await
+        .unwrap();
+    assert!(options.0.data.institution_by_code);
+    // Without the license service the client must offer the full form.
+    let mut config = state.config.clone();
+    config.license_activate_url = None;
+    let offline = AppState::new(pool.clone(), config);
+    let options = workspace_options(State(offline), admin.clone())
+        .await
+        .unwrap();
+    assert!(!options.0.data.institution_by_code);
 
     let err = create_institution(State(state.clone()), admin.clone(), code_only("TIDAK-ADA"))
         .await

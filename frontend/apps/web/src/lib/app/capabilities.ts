@@ -457,6 +457,7 @@ export const ROUTE_METHODS: Record<string, readonly string[]> = {
 	"/api/v1/sso/authorize": ["get"],
 	"/api/v1/sso/clients": ["get","post"],
 	"/api/v1/sso/logout": ["post"],
+	"/api/v1/sso/sync-edutren": ["post"],
 	"/api/v1/sso/upstreams": ["get"],
 	"/api/v1/sso/upstreams/{provider}": ["put"],
 	"/api/v1/student_affairs/extracurriculars": ["get","post"],

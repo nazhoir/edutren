@@ -294,7 +294,7 @@ eas submit --platform all --profile production --non-interactive
 
 Ketika sebuah Yayasan atau Lembaga memesan paket tambahan **Custom Branding Mobile App**:
 
-1. **Pendaftaran Profil Merek:** Admin mengunggah ikon aplikasi (`1024×1024` PNG tanpa transparansi), *splash screen*, warna primer merek, nama tampil aplikasi (maks 30 karakter), serta kredensial akun toko aplikasi atau surat kuasa publikasi pada tabel `core_mobile_brand_configs`.
+1. **Merek:** lembaga mengisi nama aplikasi (maks 30 karakter), warna, logo, ikon, dan gambar pembuka (PNG `1024×1024`) di dashboard Edutren, menu **Merek aplikasi**, lalu memesan layanannya. Admin Edutren membuka halaman **Layanan** untuk mengambil slug dan tautan gambar sebagai masukan workflow, lalu mencatat nama paket, versi, dan tautan Play Store setelah terbit. Instalasi menerima semuanya lewat lisensi (K-74).
 2. **Kompilasi Otomatis Berbasis Slug Tenant:** Pipeline menjalankan build terisolasi tanpa membuat cabang kode terpisah:
    ```bash
    BRAND_TENANT_SLUG=yayasan-al-hikmah eas build --platform all --profile whitelabel --non-interactive

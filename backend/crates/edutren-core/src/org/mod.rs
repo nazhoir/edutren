@@ -368,6 +368,7 @@ pub async fn replace_license_token(
     .await?;
     tx.commit().await?;
     crate::license_lock::invalidate();
+    crate::branding::sync_in_background(&state);
 
     Ok(Json(ApiResponse::new(LicenseStatusDto {
         enforced: crate::license::enforced(&state.config),
@@ -932,6 +933,7 @@ pub async fn create_foundation(
     .await?;
 
     tx.commit().await?;
+    crate::branding::sync_in_background(&state);
 
     if req.use_dummy_data == Some(true) && is_dev {
         crate::dev_seed::seed_workspace(
@@ -1351,6 +1353,7 @@ pub async fn create_institution(
     .await?;
 
     tx.commit().await?;
+    crate::branding::sync_in_background(&state);
 
     if req.use_dummy_data == Some(true) && is_dev {
         crate::dev_seed::seed_workspace(

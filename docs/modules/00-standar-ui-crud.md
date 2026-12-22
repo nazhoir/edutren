@@ -126,7 +126,7 @@ Ketentuan umum form:
 | Tombol baku | Lokasi | Ketentuan |
 |---|---|---|
 | **Tambah** | kanan atas list | izin tulis modul; membuka form tambah. |
-| **Impor** | menu list | izin tulis; membuka `ImportWizard` (§9.1). |
+| **Impor** | menu list | izin tulis; membuka `ImportScreen` (§9.1). |
 | **Ekspor** | menu list | izin baca; mengikuti filter aktif (§9.2). |
 | **Ubah** | detail, aksi baris | hanya pada status yang dapat diubah. |
 | **Arsipkan / Pulihkan** | detail, aksi baris, massal | data master; konfirmasi. |
@@ -173,16 +173,24 @@ domain tambahan bila ada.
 ## 9. Operasi Massal (Bulk)
 
 ### 9.1 Impor
-1. Format CSV UTF-8 (pemisah `,` atau `;` dideteksi) dan XLSX. Baris pertama = nama field API.
-2. Tombol **Unduh templat** menghasilkan header + satu baris contoh + keterangan field wajib.
-3. Alur `ImportWizard`: unggah → pemetaan kolom → **pratinjau & validasi per baris (dry-run)** →
-   konfirmasi → hasil (jumlah ditambah/diperbarui/dilewati + unduhan laporan galat per baris).
-4. Kunci alami untuk upsert disebut dokumen modul (mis. NIK, kode barang). Baris dengan kunci yang
-   sudah ada diperbarui hanya bila pengguna memilih "Perbarui data yang sudah ada".
-5. Batas 5.000 baris per berkas; diproses dalam satu transaksi per batch 500 baris; ulangi
-   berkas yang sama tidak menggandakan data (idempoten lewat kunci alami).
-6. Target API: `POST /<prefix>/<entitas>/import?dry_run=true|false` dengan body baris JSON
-   (pola sudah ada di `POST /students/import`).
+1. Format XLSX dan CSV UTF-8 (pemisah `,` atau `;` dideteksi). Judul kolom = label Indonesia pada
+   templat; nama field API juga diterima.
+2. Tombol **Unduh templat Excel** menghasilkan tiga lembar: **Panduan** (cara mengisi, arti tiap
+   kolom, contoh), **Data** (tabel kosong dengan daftar pilihan di sel), **Referensi** (pilihan tetap
+   dan data yang sudah ada, mis. rombel atau pegawai).
+3. Relasi ditulis dengan **nama** dari lembar Referensi, bukan ID. Nama ganda diberi pembeda.
+4. Alur `ImportScreen`: unduh templat → unggah dan periksa per baris (belum menyimpan) → simpan
+   baris yang benar. Baris bermasalah bisa diunduh dengan kolom "Keterangan impor", diperbaiki, lalu
+   diunggah lagi.
+5. Impor hanya **menambah** data. Data yang sudah ada tidak diubah.
+6. Batas 5.000 baris per berkas. Tabel dengan endpoint massal (`batch`) dikirim 500 baris per
+   transaksi; tabel lain disimpan baris per baris lewat endpoint tambah biasa dengan kunci
+   idempoten, jadi melanjutkan unggahan yang terputus tidak menggandakan data.
+7. Tabel didaftarkan di `frontend/apps/web/src/lib/app/import/specs.ts`. Kolomnya diambil dari
+   formulir tambah; kolom yang tidak disimpan server saat membuat data wajib masuk `omit`.
+   `import.test.ts` memeriksa setiap tabel terdaftar.
+8. API massal: `POST /<prefix>/<entitas>/import?dry_run=true|false`, body `{"rows": [...]}`, jawaban
+   `ImportReport` (`edutren_core::bulk_import`). Satu baris salah membatalkan seluruh batch.
 
 ### 9.2 Ekspor
 1. Format CSV, XLSX, dan PDF (untuk cetak). Mengikuti filter + pencarian aktif.

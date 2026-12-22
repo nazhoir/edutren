@@ -18,7 +18,7 @@
 | Prasyarat | — (modul data pokok) |
 | Dirujuk oleh | 21 tabel di 11 modul lain (lihat 4.2) |
 | Peran terkait | `STUDENT` (portal), `GUARDIAN` (portal), `PPDB_APPLICANT` (pendaftar) |
-| Status implementasi | Backend: buat, daftar, impor. UI web: halaman generik (form + tabel + impor teks CSV). Mobile: — |
+| Status implementasi | Backend: buat, daftar, impor. UI web: halaman generik (form + tabel + impor Excel). Mobile: — |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -42,7 +42,7 @@ asrama (`boarding`); kartu (`id_cards`). Modul tersebut merujuk `mod_students`.
 | F-01 | Buku induk | Satu baris per siswa per lembaga, unik `(scope_id, nik)`; data identitas diambil dari data orang (NIK). | Ada | BR-IDN-01 |
 | F-02 | Tautan data orang | Setiap siswa ditautkan ke `core_persons` lewat `edutren_ensure_person` (NIK yang sama = satu orang lintas modul). | Ada | BR-IDN-01, keputusan NIK 2026-12-11 |
 | F-03 | Nama dari akun NIK | `full_name` boleh kosong bila NIK sudah terdaftar sebagai pengguna; nama diambil dari akun. | Ada | migrasi `20261210000023` |
-| F-04 | Impor massal | Impor baris (NIK, nama, tanggal lahir, kelas) dengan validasi semua baris lebih dulu; NIK yang sudah ada dilewati. | Ada (tanpa pratinjau/dry-run) | §9.1 standar |
+| F-04 | Impor massal | Berkas Excel/CSV dengan templat berpanduan; diperiksa per baris sebelum disimpan. | Ada | §9.1 standar |
 | F-05 | Pencarian & filter | Cari nama/NIK/NIS; filter status, kelas/rombel, tahun masuk. | Belum | — |
 | F-06 | Detail siswa | Halaman detail dengan tab dari modul lain (rombel, tagihan, presensi, BK terbatas, kesiswaan, asrama, perpustakaan). | Sebagian (`GET /students/{id}`) | K-64, T-110, T-262 |
 | F-07 | Ubah data & status | Ubah atribut sekolah (kelas, NIS/NISN), mutasi masuk/keluar, kelulusan, cuti. | Sebagian (tambah/ubah atribut lewat API; status belum) | K-64 |
@@ -112,7 +112,7 @@ erDiagram
 | H-01 | `/modules/students` | list | `mod_students` | `AcademicRead` | Sebagian |
 | H-02 | `/modules/students/{id}` | detail | `mod_students` | `AcademicRead` | Belum |
 | H-03 | drawer di H-01/H-02 | form | `mod_students` | `AcademicWrite` | Sebagian (tambah saja) |
-| H-04 | `/modules/students/impor` | custom (ImportWizard) | `mod_students` | `AcademicWrite` | Sebagian (textarea CSV) |
+| H-04 | `/modules/students/students/import` | `ImportScreen` | `mod_students` | `AcademicWrite` | Ada |
 | H-05 | `/modules/students/ppdb` | list + dashboard | gelombang & pendaftar | `AcademicWrite` | Belum |
 | H-06 | `/modules/students/ppdb/{wave}/pendaftar/{id}` | detail | pendaftar | `AcademicWrite` | Belum |
 | H-07 | `/daftar/<slug-lembaga>` (publik) | form | pendaftar | publik + akun pendaftar | Belum |
@@ -127,7 +127,7 @@ erDiagram
 - Aksi baris: **Lihat**, **Ubah**; menu Lainnya: Ubah status, Cetak kartu (bila `id_cards` aktif).
 - Aksi massal: Ubah status, Pindahkan rombel (memanggil `academic`), Cetak kartu, Buat tagihan (memanggil `invoicing`), Ekspor terpilih.
 - Tombol kanan atas: **Tambah Peserta Didik**, menu **Impor**, **Ekspor**.
-- Kosong: "Belum ada peserta didik. Tambah satu per satu atau impor dari CSV."
+- Kosong: "Belum ada peserta didik. Tambah satu per satu atau impor dari Excel."
 - Kondisi kode: UI generik menampilkan 4 kolom (NIK, Nama, Kelas, Status) dari `GET /students` (maks 200 baris terbaru), tanpa pencarian/filter/paginasi.
 
 ### 5.2 H-02 Detail Peserta Didik
@@ -181,7 +181,7 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 | ID | Tombol | Lokasi | Izin | Konfirmasi | Endpoint | Efek | Status |
 |---|---|---|---|---|---|---|---|
 | A-01 | Tambah Peserta Didik | H-01 | `AcademicWrite` | — | `POST /students` | buat siswa + tautan data orang | Ada |
-| A-02 | Impor | H-01 | `AcademicWrite` | ringkasan jumlah | `POST /students/import` | tambah massal; NIK yang ada dilewati | Ada |
+| A-02 | Impor | H-01 | `AcademicWrite` | ringkasan per baris | `POST /students/import?dry_run=` | tambah massal; NIK yang sudah ada ditolak dengan keterangan baris | Ada |
 | A-03 | Ekspor | H-01 | `AcademicRead` | — | target `GET /students/export` | unduh CSV/XLSX | Belum |
 | A-04 | Ubah | H-01, H-02 | `AcademicWrite` | — | `PATCH /students/{id}` | ubah atribut | Ada (API); UI Ada |
 | A-05 | Ubah status (Mutasi, Luluskan, Keluar, Cuti, Aktifkan) | H-02, massal | `AcademicWrite` | ya, sebut nama & status | `POST /students/{id}/status` | ubah status + catat riwayat | Ada (API); UI Ada |
@@ -190,7 +190,7 @@ asal, jalur, pilihan 1/2, unggah berkas. Status: Sebagian (akun lewat `POST /aut
 | A-08 | Cetak kartu | H-01, H-02 | izin `id_cards` | — | `POST /id_cards` | kartu pelajar | Sebagian (via modul `id_cards`) |
 | A-09 | Lihat daftar | H-01 | `AcademicRead` | — | `GET /students` | daftar | Ada (tanpa izin baca khusus) |
 | A-10 | Lihat wali | H-02 tab Wali | `AcademicRead` | — | `GET /students/{id}/guardians` | relasi `core_guardianships` | API Ada |
-| A-11 | Tambah wali | H-02 tab Wali | `AcademicWrite` | — | `POST /students/{id}/guardians` | buat data orang bila NIK belum ada (`edutren_ensure_person`) lalu tautkan | API Ada |
+| A-11 | Tambah wali | H-02 tab Wali | `AcademicWrite` | — | `POST /students/{id}/guardians` | buat data orang bila NIK belum ada (`edutren_ensure_person`; nama dan tanggal lahir wajib, `GUARDIAN_DATA_INCOMPLETE`) lalu tautkan | API Ada |
 | A-12 | Lepas wali | H-02 tab Wali | `AcademicWrite` | ya | `DELETE /students/{id}/guardians` | hapus perwalian saja, bukan data orang | API Ada |
 
 ### 7.1 Endpoint dari router gabungan
@@ -207,7 +207,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 
 | ID | Operasi | Ketentuan | Status |
 |---|---|---|---|
-| B-01 | Impor CSV/XLSX | Kolom: `nik`*, `full_name` (boleh kosong bila NIK terdaftar), `birth_date`*, `grade`. Kunci alami: NIK per lembaga. Semua baris divalidasi dulu; satu baris tidak valid membatalkan impor (perilaku kode saat ini). Hasil `{submitted, inserted}`; NIK yang sudah ada dilewati diam-diam. Target: dry-run, laporan galat per baris, opsi "perbarui yang sudah ada". | Sebagian |
+| B-01 | Impor CSV/XLSX | Kolom mengikuti formulir tambah; rombel dan prodi ditulis dengan nama. Kunci alami: NIK per lembaga. `dry_run=true` memeriksa tanpa menyimpan. Hasil `ImportReport` berisi galat per baris; satu baris salah membatalkan batch (maks 500 baris). Wali diimpor terpisah di `/modules/students/guardians/import`. | Ada |
 | B-02 | Ekspor | Kolom tabel + tanggal lahir, wali utama, rombel; NIK dimasker sesuai izin. | Belum |
 | B-03 | Ubah status massal | Luluskan satu angkatan, mutasi kelompok. | Belum |
 | B-04 | Pindah rombel / naik kelas | Diteruskan ke `academic` (keanggotaan rombel). | Belum |
@@ -254,7 +254,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | R-03 | NIK yang sama di modul lain = satu data orang. | `edutren_ensure_person` (BR-IDN-01) | Ada |
 | R-04 | Nama wajib kecuali NIK sudah terdaftar sebagai pengguna/orang. | `NAME_REQUIRED` | Ada |
 | R-05 | Tanggal lahir `YYYY-MM-DD`. | `INVALID_BIRTH_DATE` | Ada |
-| R-06 | Impor tidak boleh kosong. | `EMPTY_IMPORT` | Ada |
+| R-06 | Impor tidak boleh kosong dan maksimal 500 baris per permintaan. | `EMPTY_IMPORT`, `IMPORT_TOO_LARGE` | Ada |
 | R-07 | Siswa tidak dihapus fisik setelah dirujuk modul lain. | tidak ada endpoint hapus | Ada (dengan tidak menyediakan hapus) |
 | R-08 | Transisi status hanya sesuai 10.1; mutasi/keluar wajib alasan. | target `INVALID_STATUS_TRANSITION` | Belum |
 | R-09 | Kuota gelombang PPDB tidak boleh terlampaui saat menerima pendaftar. | target, belum ada di kode: `ADMISSION_QUOTA_FULL` | Belum |
@@ -288,7 +288,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | G-04 | `grade` teks bebas, bukan relasi rombel. | Kelas tidak sinkron dengan `academic`. | P2 | T-101 |
 | G-05 | Data wali tanpa endpoint/UI. | Portal wali tidak dapat dipakai end-to-end. | P1 | T-016 (lanjutan), T-112 |
 | G-06 | PPDB (gelombang, formulir, seleksi, daftar ulang) belum ada. | Penerimaan siswa di luar sistem. | P1 | — |
-| G-07 | Impor tanpa dry-run/laporan galat; NIK ganda dilewati tanpa laporan. | Admin tidak tahu baris mana yang tidak masuk. | P2 | §9.1 standar |
+| G-07 | ~~Impor tanpa dry-run/laporan galat; NIK ganda dilewati tanpa laporan.~~ | Selesai: dry-run dan galat per baris. | — | — |
 | G-08 | Ekspor belum ada. | Pelaporan manual. | P2 | §9.2 standar |
 | G-09 | Atribut rumpun (NISN/NIS/NIM/mukim/batch) dan berkas belum ada. | Buku induk belum memenuhi kebutuhan dapodik/EMIS/PDDIKTI. | P2 | T-280 (profil per rumpun) |
 
@@ -321,7 +321,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 |---|---|---|---|---|---|---|---|---|
 | GET | `/students` | `list` | staff | AcademicRead + AcademicWrite | KeysetQuery | halaman `StudentRow` | — | — |
 | POST | `/students` | `create` | staff | AcademicWrite | StudentInput | `StudentRow` | gateway | — |
-| POST | `/students/import` | `import_students` | staff | AcademicWrite | ImportRequest | `Value` | gateway | — |
+| POST | `/students/import` | `import_students` | staff | AcademicWrite | ImportRequest | `ImportReport` | domain + gateway | — |
 | GET | `/students/export` | `export_students` | staff | AcademicRead | KeysetQuery | Response | — | — |
 | GET | `/students/{id}` | `get_one` | staff | AcademicRead + AcademicWrite | path:Uuid | `StudentDetail` | domain + gateway | — |
 | PATCH | `/students/{id}` | `update` | staff | AcademicWrite | UpdateRequest | `StudentDetail` | domain + gateway | — |
@@ -405,6 +405,8 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | `guardian_person_id` | `Option<Uuid>` | tidak | The guardian person; `nik` is used when the person does not exist yet (created through `edutren_ensure_person`). |
 | `nik` | `Option<String>` | tidak | — |
 | `full_name` | `Option<String>` | tidak | — |
+| `birth_date` | `Option<chrono::NaiveDate>` | tidak | Required with `nik` when that person is not registered yet. |
+| `gender` | `Option<String>` | tidak | `L` or `P`; only used for a person who is not registered yet. |
 
 **`GuardianLink`** — dipakai `DELETE /students/{id}/guardians`
 
@@ -596,11 +598,11 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `EFFECTIVE_ON_IN_FUTURE` | BR-STU-01 | Tanggal berlaku tidak boleh di masa depan. | POST /students/{id}/status |
-| `EMPTY_IMPORT` | — | Tidak ada baris untuk diimpor. | POST /students/import |
 | `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /students/{id} |
 | `ENROLLED_ON_IN_FUTURE` | BR-STU-01 | Tanggal terdaftar tidak boleh di masa depan. | PATCH /students/{id} |
-| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | PATCH /students/{id}; POST /students; POST /students/import |
+| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | PATCH /students/{id}; POST /students |
 | `GUARDIAN_ALREADY_LINKED` | — | Wali ini sudah tertaut ke siswa tersebut. | POST /students/{id}/guardians |
+| `GUARDIAN_DATA_INCOMPLETE` | — | Wali belum terdaftar. Lengkapi nama dan tanggal lahirnya. | POST /students/{id}/guardians |
 | `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
 | `INVALID_EFFECTIVE_ON` | — | Tanggal berlaku harus YYYY-MM-DD. | POST /students/{id}/status |
 | `INVALID_ENROLLED_ON` | — | Tanggal terdaftar harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
@@ -614,6 +616,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `NOT_FOUND` | — | Data mutasi tidak ditemukan. | POST /students/transfers/{id}/status |
 | `REASON_REQUIRED` | BR-STU-01 | Mutasi keluar atau keluar wajib menyertakan alasan. | POST /students/{id}/status |
 | `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/{id}/guardians; GET /students/{id}; PATCH /students/{id}; POST /students/{id}/guardians; POST /students/{id}/status |
+| `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | PATCH /students/{id}; POST /students |
 
 ### A.8 Konfigurasi UI web generik
 

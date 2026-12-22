@@ -5,6 +5,8 @@ pub mod artifact_trust;
 pub mod auth;
 pub mod backups;
 pub mod binding;
+pub mod branding;
+pub mod bulk_import;
 pub mod config;
 pub mod config_file;
 pub mod db;
@@ -184,8 +186,10 @@ impl Modify for BearerSecurityAddon {
         mfa::disable,
         mfa::get_policy,
         mfa::update_policy,
-        apps::public_mobile_brand,
-        apps::update_mobile_branding,
+        branding::public_mobile_brand,
+        branding::brand_asset,
+        branding::get_branding,
+        branding::refresh_branding,
         module_artifacts::list_module_binaries,
         module_artifacts::install_module_binary,
         module_artifacts::remove_module_binary,
@@ -231,7 +235,7 @@ pub fn api_v1_router() -> Router<AppState> {
         .nest("/sharing", sharing::router())
         .nest("/shared", sharing::gateway_router())
         .nest("/sso", sso::router())
-        .merge(apps::branding_router())
+        .merge(branding::router())
         .nest(
             "/system",
             module_artifacts::router()

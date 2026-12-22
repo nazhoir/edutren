@@ -54,7 +54,35 @@ export interface HostSite {
 	public_modules: string[];
 	/** Target institution for PPDB/PMB registration; null when not open. */
 	admission_institution_id: string | null;
-	brand: { display_name: string; primary_color: string } | null;
+	brand: HostBrand | null;
+}
+
+/** Workspace brand from the dashboard. Image paths are relative to the API base. */
+export interface HostBrand {
+	display_name: string;
+	primary_color: string;
+	logo_path: string | null;
+	icon_path: string | null;
+	/** The web app may be installed under this name and icon. */
+	pwa: boolean;
+}
+
+/** Same-origin URL of a brand image, through the `/api` proxy. */
+export function brandImageUrl(path: string): string {
+	return `/api/v1${path}`;
+}
+
+/** Black or white, whichever is easier to read on the brand color (WCAG contrast). */
+export function textOn(color: string): "#FFFFFF" | "#0F172A" {
+	const [r, g, b] = [1, 3, 5].map((at) => {
+		const c = Number.parseInt(color.slice(at, at + 2), 16) / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	// #0F172A has a luminance of 0.0088.
+	return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.0588
+		? "#FFFFFF"
+		: "#0F172A";
 }
 
 export const EMPTY_HOST_SITE: HostSite = {

@@ -36,7 +36,6 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				},
 				read: ["ASSET_MANAGE", "FINANCE_READ"],
 				write: "ASSET_MANAGE",
-				importable: true,
 				archivable: true,
 				deleteBlocked: () =>
 					"Aset tidak dihapus; gunakan Hapuskan agar riwayat tetap ada.",
@@ -116,7 +115,6 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				filters: ["warehouse_id"],
 				read: ["ASSET_MANAGE", "FINANCE_READ"],
 				write: "ASSET_MANAGE",
-				importable: true,
 				archivable: true,
 				children: [
 					{
@@ -266,7 +264,6 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				search: ["sku", "name", "barcode"],
 				read: ["STORE_SELL", "STORE_MANAGE"],
 				write: "STORE_MANAGE",
-				importable: true,
 				archivable: true,
 				fields: {
 					price_minor: { label: "Harga jual" },

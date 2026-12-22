@@ -63,7 +63,7 @@ Tabel modul tidak boleh mereferensi tabel modul lain lewat FK. Hitungan saat ini
 | Akun layanan dan SSO | `core_api_keys`, `core_service_accounts`, `core_sso_clients`, `core_sso_sessions`, `core_sso_auth_codes`, `core_sso_login_tickets`, `core_sso_upstream_policies` |
 | Profil orang | `core_persons`, `core_person_links`, `core_person_documents`, `core_guardianships` |
 | Modul | `core_module_catalog`, `core_module_versions`, `core_module_groups`, `core_module_group_members`, `core_module_placements`, `core_module_ports`, `core_module_operations`, `core_module_migrations`, `core_workspace_modules` |
-| Mobile | `core_mobile_brand_configs`, `core_mobile_feature_policies`, `core_mobile_ota_channels`, `core_push_tokens` |
+| Mobile | `core_mobile_brand_configs`, `core_brand_assets`, `core_mobile_feature_policies`, `core_mobile_ota_channels`, `core_push_tokens` |
 | Pemberitahuan dan pengaturan | `core_notifications`, `core_notification_templates`, `core_notification_preferences`, `core_announcements`, `core_settings`, `core_number_formats`, `core_sequences` |
 | Audit dan berbagi | `core_audit_logs` (berpartisi), `core_sharing_policies`, `core_sharing_access_log` |
 | Antrean dan jadwal | `core_integration_outbox`, `core_scheduled_jobs`, `core_job_runs`, `core_idempotency_keys` |

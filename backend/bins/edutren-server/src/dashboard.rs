@@ -128,7 +128,7 @@ pub async fn summary(
     if module_enabled(&state, &auth, "invoicing").await? {
         let rows = sqlx::query(
             "SELECT status, COUNT(*) AS count,
-                    COALESCE(SUM(total_minor - paid_minor), 0) AS outstanding_minor
+                    COALESCE(SUM(total_minor - paid_minor), 0)::BIGINT AS outstanding_minor
              FROM m_invoicing.mod_invoices
              WHERE scope_type = $1 AND scope_id = $2 AND status IN ('UNPAID', 'PARTIAL')
              GROUP BY status",
@@ -152,7 +152,7 @@ pub async fn summary(
 
     if module_enabled(&state, &auth, "wallet").await? {
         let total: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(balance_minor), 0) FROM m_wallet.mod_wallets
+            "SELECT COALESCE(SUM(balance_minor), 0)::BIGINT FROM m_wallet.mod_wallets
              WHERE scope_type = $1 AND scope_id = $2",
         )
         .bind(&scope_type)

@@ -533,28 +533,8 @@ pub fn require_roles(auth: &AuthContext, allowed: &[&str]) -> Result<(), AppErro
     ))
 }
 
-async fn fetch_brand_slug(
-    state: &AppState,
-    scope_type: ScopeType,
-    scope_id: Uuid,
-) -> Result<Option<String>, AppError> {
-    // Cross-workspace read (brand lookup before the scope is known): system transaction.
-    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
-    let slug = sqlx::query_scalar(
-        "SELECT brand_slug FROM core_mobile_brand_configs WHERE scope_type = $1 AND scope_id = $2",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *sys_tx)
-    .await?
-    .flatten();
-    sys_tx.commit().await?;
-    Ok(slug)
-}
-
-/// White-label brand that applies to the workspace. A MANAGED institution inherits the
-/// Foundation's brand when it has none of its own, so the Foundation's app can open
-/// its institutions (BR-MOD-05).
+/// Slug of the Play Store app that may open the workspace. A MANAGED institution without
+/// its own app is opened by its Foundation's app (BR-MOD-05).
 pub async fn load_brand_slug(
     state: &AppState,
     scope_type: ScopeType,
@@ -563,19 +543,10 @@ pub async fn load_brand_slug(
     if let Some(cached) = state.brand_slugs.get(&(scope_type, scope_id)).await {
         return Ok(cached);
     }
-    let mut slug = fetch_brand_slug(state, scope_type, scope_id).await?;
-    if slug.is_none() && scope_type == ScopeType::Institution {
-        let foundation_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT foundation_id FROM core_institutions WHERE id = $1 AND governance_mode = 'MANAGED'",
-        )
-        .bind(scope_id)
-        .fetch_optional(&state.pool)
-        .await?
-        .flatten();
-        if let Some(fid) = foundation_id {
-            slug = fetch_brand_slug(state, ScopeType::Foundation, fid).await?;
-        }
-    }
+    // Cross-workspace read (brand lookup before the scope is known): system transaction.
+    let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
+    let slug = crate::branding::store_app_slug(&mut sys_tx, scope_type, scope_id).await?;
+    sys_tx.commit().await?;
     state
         .brand_slugs
         .insert((scope_type, scope_id), slug.clone())

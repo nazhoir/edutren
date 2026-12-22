@@ -252,6 +252,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "trigger_kind",
         ],
     ),
+    ("core_brand_assets", &["content", "mime_type", "sha256"]),
     (
         "core_context_memberships",
         &[
@@ -391,12 +392,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "android_package_name",
             "app_display_name",
             "brand_slug",
+            "from_license",
             "icon_asset_key",
             "ios_bundle_id",
             "latest_android_version",
             "latest_ios_version",
             "primary_color_hex",
+            "pwa_enabled",
             "splash_asset_key",
+            "store_app",
+            "store_url",
         ],
     ),
     (

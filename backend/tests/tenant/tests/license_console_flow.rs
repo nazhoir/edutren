@@ -13,12 +13,16 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use axum::{
     Json, Router,
-    extract::{State, State as AxumState},
-    routing::post,
+    extract::{Path, State, State as AxumState},
+    http::StatusCode,
+    routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use edutren_core::config::AppConfig;
@@ -34,6 +38,10 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+/// A heartbeat reports every token in the shared database, so two tests must not send one
+/// at the same time: each would store the answer of the other's fake console.
+static HEARTBEAT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const IMPLICIT: &[u8] = b"edutren-license-v1";
 
@@ -88,6 +96,10 @@ struct FakeConsole {
     renewed: Arc<Mutex<Option<String>>>,
     /// Institutions registered under the Foundation.
     institutions: Arc<Mutex<Vec<Value>>>,
+    /// Token and its `entity.brand`; other tokens are answered without a brand.
+    brand: Arc<Mutex<Option<(String, Value)>>>,
+    /// Images served at `/v1/brand-images/{sha256}`.
+    images: Arc<Mutex<HashMap<String, Vec<u8>>>>,
 }
 
 fn answer(console: &FakeConsole) -> Value {
@@ -128,8 +140,19 @@ async fn heartbeat(
         .calls
         .lock()
         .unwrap()
-        .push(("heartbeat".to_string(), body));
+        .push(("heartbeat".to_string(), body.clone()));
+    let token = body["token"].as_str().unwrap_or_default();
     let mut value = answer(&console);
+    value["entity"]["institutions"] = json!(*console.institutions.lock().unwrap());
+    if let Some((_, brand)) = console
+        .brand
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|b| b.0 == token)
+    {
+        value["entity"]["brand"] = brand.clone();
+    }
     value["changed_ip"] = json!(false);
     if let Some(token) = console.renewed.lock().unwrap().clone() {
         value["new_token"] = json!(token);
@@ -153,6 +176,14 @@ async fn inspect(
     Json(value)
 }
 
+async fn brand_image(
+    AxumState(console): AxumState<FakeConsole>,
+    Path(sha256): Path<String>,
+) -> Result<Vec<u8>, StatusCode> {
+    let images = console.images.lock().unwrap();
+    images.get(&sha256).cloned().ok_or(StatusCode::NOT_FOUND)
+}
+
 async fn start_console() -> (FakeConsole, String) {
     let console = FakeConsole::default();
     *console.kind.lock().unwrap() = "foundation".to_string();
@@ -160,6 +191,7 @@ async fn start_console() -> (FakeConsole, String) {
         .route("/v1/licenses/activate", post(activate))
         .route("/v1/licenses/heartbeat", post(heartbeat))
         .route("/v1/licenses/inspect", post(inspect))
+        .route("/v1/brand-images/{sha256}", get(brand_image))
         .with_state(console.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -277,6 +309,7 @@ type StoredRow = (
 
 #[tokio::test]
 async fn heartbeat_menyimpan_status_dan_mengganti_token_perpanjangan() {
+    let _guard = HEARTBEAT.lock().await;
     let (console, activate_url) = start_console().await;
     let Some((state, pool)) = setup(&activate_url).await else {
         return;
@@ -550,4 +583,150 @@ async fn lembaga_yayasan_dibuat_cukup_dengan_kode_unik() {
         }
     })
     .await;
+}
+
+/// The dashboard decides the brand: a Foundation's brand is used by its institutions, the paid
+/// features follow the order, and a wrong image is not stored.
+#[tokio::test]
+async fn brand_follows_the_license_report() {
+    use edutren_core::branding::{brand_asset, workspace_brand};
+    use edutren_core::db::begin_system_tx;
+    use edutren_core::middleware::load_brand_slug;
+    use edutren_core::registry::ScopeType;
+
+    let _guard = HEARTBEAT.lock().await;
+    let (console, activate_url) = start_console().await;
+    let Some((state, pool)) = setup(&activate_url).await else {
+        return;
+    };
+    let suffix = Uuid::new_v4().simple().to_string()[..10].to_string();
+    let logo = [b"\x89PNG\r\n\x1a\n".as_slice(), suffix.as_bytes()].concat();
+    let sha = |content: &[u8]| {
+        ring::digest::digest(&ring::digest::SHA256, content)
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let logo_sha = sha(&logo);
+    // The answer for this address has other content, as if it was changed on the way.
+    let icon_sha = sha(suffix.as_bytes());
+    console.images.lock().unwrap().extend([
+        (logo_sha.clone(), logo.clone()),
+        (icon_sha.clone(), logo.clone()),
+    ]);
+
+    let (foundation, with_brand, without_brand) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let token = console_token(&Uuid::now_v7().to_string(), None);
+    let mut tx = begin_system_tx(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO core_foundations (id, code, name, edutren_license_token)
+         VALUES ($1, $2, 'Yayasan Uji Merek', $3)",
+    )
+    .bind(foundation)
+    .bind(format!("YM{suffix}"))
+    .bind(&token)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for (id, code) in [(with_brand, "LA"), (without_brand, "LB")] {
+        sqlx::query(
+            "INSERT INTO core_institutions
+                 (id, foundation_id, governance_mode, category, code, name)
+             VALUES ($1, $2, 'MANAGED', 'FORMAL', $3, 'Lembaga Uji Merek')",
+        )
+        .bind(id)
+        .bind(foundation)
+        .bind(format!("{code}{suffix}"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let foundation_slug = format!("yayasan-{suffix}");
+    *console.brand.lock().unwrap() = Some((
+        token.clone(),
+        json!({
+            "slug": foundation_slug, "app_name": "Yayasan Uji", "primary_color": "#0B6B4E",
+            "logo": { "sha256": logo_sha, "mime_type": "image/png" },
+            "icon": { "sha256": icon_sha, "mime_type": "image/png" },
+            "pwa": true,
+            "store_app": { "android_package": "id.uji.app", "version": "1.2.0", "url": null }
+        }),
+    ));
+    *console.institutions.lock().unwrap() = vec![
+        json!({ "id": "a", "code": format!("la{suffix}"), "name": "A", "brand": {
+            "slug": format!("lembaga-{suffix}"), "app_name": "Lembaga Uji",
+            "primary_color": "#123456", "logo": null, "icon": null, "pwa": false,
+            "store_app": null } }),
+        json!({ "id": "b", "code": format!("LB{suffix}"), "name": "B", "brand": null }),
+    ];
+    let heartbeat = || edutren_core::license::console_heartbeat(&state, chrono::Utc::now());
+    let brand_of = async |id: Uuid| {
+        let mut tx = begin_system_tx(&pool).await.unwrap();
+        workspace_brand(&mut tx, ScopeType::Institution, id, None)
+            .await
+            .unwrap()
+    };
+    assert!(heartbeat().await.unwrap() >= 1);
+
+    let own = brand_of(with_brand).await.expect("own brand");
+    assert_eq!(own.display_name, "Lembaga Uji");
+    assert!(!own.inherited && !own.store_app);
+    assert!(
+        own.pwa,
+        "the Foundation's PWA order covers its institutions"
+    );
+    let inherited = brand_of(without_brand).await.expect("inherited brand");
+    assert!(inherited.inherited);
+    assert_eq!(
+        inherited.logo_path,
+        Some(format!("/public/brand-assets/{logo_sha}"))
+    );
+    assert_eq!(
+        inherited.icon_path, None,
+        "content that does not match its hash"
+    );
+    for id in [with_brand, without_brand] {
+        assert_eq!(
+            load_brand_slug(&state, ScopeType::Institution, id)
+                .await
+                .unwrap(),
+            Some(foundation_slug.clone()),
+            "the Foundation's app opens every institution under it"
+        );
+    }
+    let response = brand_asset(State(state.clone()), Path(logo_sha.clone()))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["content-type"], "image/png");
+
+    // The order ends, then the brand is removed: both take effect without waiting for the cache.
+    {
+        let mut brand = console.brand.lock().unwrap();
+        let (_, brand) = brand.as_mut().unwrap();
+        brand["store_app"] = Value::Null;
+        brand["pwa"] = json!(false);
+    }
+    heartbeat().await.unwrap();
+    assert_eq!(
+        load_brand_slug(&state, ScopeType::Institution, without_brand)
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(!brand_of(with_brand).await.unwrap().pwa);
+    *console.brand.lock().unwrap() = Some((token.clone(), Value::Null));
+    heartbeat().await.unwrap();
+    assert!(brand_of(without_brand).await.is_none());
+
+    // Later heartbeats in this database must not report the test token again.
+    let mut tx = begin_system_tx(&pool).await.unwrap();
+    sqlx::query("UPDATE core_foundations SET edutren_license_token = NULL WHERE id = $1")
+        .bind(foundation)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }

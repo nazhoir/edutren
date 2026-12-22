@@ -1500,14 +1500,18 @@ pub async fn create_study_group(
     let group_type = parse_group_type(&req.group_type)?;
     let quota = parse_quota(req.quota)?;
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    // K-60: an institution uses the semesters, levels, and specializations of its foundation.
+    let (scope_type, scope_id, foundation_id) = setup::basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let period_ok: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM m_academic.edu_academic_periods WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_academic.edu_academic_periods
+             WHERE id = $1 AND ((scope_type = $2 AND scope_id = $3)
+                 OR (scope_type = 'FOUNDATION' AND scope_id = $4))",
     )
     .bind(req.period_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_optional(&mut *tx)
     .await?;
     if period_ok.is_none() {
@@ -1517,11 +1521,14 @@ pub async fn create_study_group(
         ));
     }
     let level_ok: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM m_academic.edu_grade_levels WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id FROM m_academic.edu_grade_levels
+             WHERE id = $1 AND ((scope_type = $2 AND scope_id = $3)
+                 OR (scope_type = 'FOUNDATION' AND scope_id = $4))",
     )
     .bind(req.grade_level_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(foundation_id)
     .fetch_optional(&mut *tx)
     .await?;
     if level_ok.is_none() {
@@ -1532,11 +1539,14 @@ pub async fn create_study_group(
     }
     if let Some(specialization_id) = req.specialization_id {
         let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM m_academic.edu_specializations WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_academic.edu_specializations
+             WHERE id = $1 AND ((scope_type = $2 AND scope_id = $3)
+                 OR (scope_type = 'FOUNDATION' AND scope_id = $4))",
         )
         .bind(specialization_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(foundation_id)
         .fetch_optional(&mut *tx)
         .await?;
         if found.is_none() {
@@ -1548,11 +1558,14 @@ pub async fn create_study_group(
     }
     if let Some(curriculum_id) = req.curriculum_id {
         let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM m_academic.cur_curricula WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            "SELECT id FROM m_academic.cur_curricula
+             WHERE id = $1 AND ((scope_type = $2 AND scope_id = $3)
+                 OR (scope_type = 'FOUNDATION' AND scope_id = $4))",
         )
         .bind(curriculum_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(foundation_id)
         .fetch_optional(&mut *tx)
         .await?;
         if found.is_none() {
@@ -1856,6 +1869,24 @@ pub async fn leave_group(
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "removed": true }),
     )))
+}
+
+/// Like [`scoped_exists`], and also finds basic data an institution inherits from its
+/// foundation (K-60: semesters, subjects).
+async fn basic_exists(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    table: &str,
+    id: Uuid,
+    auth: &AuthContext,
+) -> Result<bool, AppError> {
+    let (scope_type, scope_id, foundation_id) = setup::basic_read_scopes(auth)?;
+    if scoped_exists(tx, table, id, scope_type.as_str(), scope_id).await? {
+        return Ok(true);
+    }
+    match foundation_id {
+        Some(foundation) => scoped_exists(tx, table, id, "FOUNDATION", foundation).await,
+        None => Ok(false),
+    }
 }
 
 // table names here are internal constants, never user input.
@@ -2941,7 +2972,13 @@ pub async fn create_teaching_assignment(
             "study_group_id",
         ),
     ] {
-        if !scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await? {
+        let inherited = matches!(field, "period_id" | "subject_id");
+        let found = if inherited {
+            basic_exists(&mut tx, table, id, &auth).await?
+        } else {
+            scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await?
+        };
+        if !found {
             return Err(AppError::not_found(
                 "ACADEMIC_REFERENCE_NOT_FOUND",
                 format!("{field} tidak ditemukan pada ruang kerja ini."),
@@ -3966,7 +4003,13 @@ pub async fn create_report_card(
         ),
         ("m_academic.rpt_templates", req.template_id, "template_id"),
     ] {
-        if !scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await? {
+        let inherited = matches!(field, "period_id" | "subject_id");
+        let found = if inherited {
+            basic_exists(&mut tx, table, id, &auth).await?
+        } else {
+            scoped_exists(&mut tx, table, id, scope_type.as_str(), scope_id).await?
+        };
+        if !found {
             return Err(AppError::not_found(
                 "ACADEMIC_REFERENCE_NOT_FOUND",
                 format!("{field} tidak ditemukan pada ruang kerja ini."),
@@ -4349,12 +4392,11 @@ pub async fn create_report_period(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    if !scoped_exists(
+    if !basic_exists(
         &mut tx,
         "m_academic.edu_academic_periods",
         req.period_id,
-        scope_type.as_str(),
-        scope_id,
+        &auth,
     )
     .await?
     {
@@ -4504,15 +4546,7 @@ pub async fn update_report_period(
         None => existing.note,
     };
 
-    if !scoped_exists(
-        &mut tx,
-        "m_academic.edu_academic_periods",
-        period_id,
-        scope_type.as_str(),
-        scope_id,
-    )
-    .await?
-    {
+    if !basic_exists(&mut tx, "m_academic.edu_academic_periods", period_id, &auth).await? {
         return Err(AppError::not_found(
             "ACADEMIC_REFERENCE_NOT_FOUND",
             "Tahun ajaran tidak ditemukan pada ruang kerja ini.",

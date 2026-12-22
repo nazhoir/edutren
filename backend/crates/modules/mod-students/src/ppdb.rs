@@ -10,9 +10,10 @@ use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
+    refs::reference_in_scope,
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, FieldError, SequenceNumberEngine};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -56,12 +57,14 @@ pub struct PpdbApplicationRow {
 #[derive(Debug, Deserialize)]
 pub struct CreateApplicationRequest {
     pub wave_id: Uuid,
-    pub registration_number: String,
+    /// Numbered automatically when empty.
+    pub registration_number: Option<String>,
     pub nik: String,
     pub full_name: String,
     pub birth_date: NaiveDate,
     pub gender: Option<String>,
     pub origin_school: Option<String>,
+    pub study_program_id: Option<Uuid>,
     pub guardian_name: Option<String>,
     pub guardian_phone: Option<String>,
 }
@@ -199,18 +202,65 @@ async fn create_app(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let wave: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_students.ppdb_waves WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.wave_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let program_known = match req.study_program_id {
+        Some(program) => {
+            reference_in_scope(
+                &mut *tx,
+                "study-programs",
+                scope_type,
+                scope_id,
+                auth.foundation_id,
+                program,
+            )
+            .await?
+        }
+        None => true,
+    };
+    let unknown = if wave.is_none() {
+        Some(("wave_id", "Gelombang tidak ditemukan pada ruang kerja ini."))
+    } else if !program_known {
+        Some((
+            "study_program_id",
+            "Program studi tidak ditemukan pada ruang kerja ini.",
+        ))
+    } else {
+        None
+    };
+    if let Some((field, message)) = unknown {
+        return Err(AppError::validation(
+            "STUDENT_REFERENCE_UNKNOWN",
+            None,
+            message,
+            vec![FieldError {
+                field: field.to_string(),
+                issue: message.to_string(),
+            }],
+        ));
+    }
+    let registration_number = match req.registration_number.as_deref().map(str::trim) {
+        Some(number) if !number.is_empty() => number.to_string(),
+        _ => SequenceNumberEngine::next_formatted(&mut tx, scope_id, "registration", "REG").await?,
+    };
     let row = sqlx::query_as::<_, PpdbApplicationRow>(
         "INSERT INTO m_students.ppdb_applications
             (id, scope_type, scope_id, wave_id, registration_number, nik, full_name,
-             birth_date, gender, origin_school, guardian_name, guardian_phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             birth_date, gender, origin_school, guardian_name, guardian_phone, study_program_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING id, wave_id, registration_number, nik, full_name, birth_date, gender, origin_school, status",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.wave_id)
-    .bind(req.registration_number.trim())
+    .bind(registration_number)
     .bind(req.nik.trim())
     .bind(req.full_name.trim())
     .bind(req.birth_date)
@@ -218,6 +268,7 @@ async fn create_app(
     .bind(req.origin_school.as_deref())
     .bind(req.guardian_name.as_deref())
     .bind(req.guardian_phone.as_deref())
+    .bind(req.study_program_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

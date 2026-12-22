@@ -175,6 +175,12 @@ pub fn console_api_origin(activate_url: &str) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
+/// Keeps `null` apart from an absent key: `null` means the brand was removed on the dashboard,
+/// an absent key means the console did not report it.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
+}
+
 /// Child institution registered under a foundation on `edutren-website`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConsoleChildInstitution {
@@ -208,6 +214,13 @@ pub struct ConsoleChildInstitution {
     pub site: Option<String>,
     #[serde(default)]
     pub reviewed_admin: bool,
+    /// App brand as reported; read by `branding.rs`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub brand: Option<Value>,
 }
 
 /// Platform category and type of a console institution.
@@ -294,6 +307,13 @@ pub struct ConsoleEntity {
     pub site: Option<String>,
     #[serde(default)]
     pub institutions: Vec<ConsoleChildInstitution>,
+    /// App brand as reported; read by `branding.rs`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub brand: Option<Value>,
 }
 
 impl ConsoleEntity {
@@ -411,6 +431,7 @@ pub fn parse_report(body: &Value) -> Option<ConsoleReport> {
                 email: text("/entity/email"),
                 site: text("/entity/site"),
                 institutions,
+                brand: body.pointer("/entity/brand").cloned(),
             })
         }
         _ => None,

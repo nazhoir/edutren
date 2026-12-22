@@ -185,7 +185,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					},
 				},
 				...ACADEMIC,
-				importable: true,
 				archivable: true,
 				deleteBlocked: () =>
 					"Peserta didik tidak dihapus; ubah status menjadi mutasi/keluar/lulus.",
@@ -394,7 +393,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				search: ["registration_number", "full_name", "nik"],
 				filters: ["status", "wave_id"],
 				...ACADEMIC,
-				importable: true,
 				fields: { gender: { kind: "radio", options: GENDER } },
 			},
 		],
@@ -511,7 +509,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				search: ["code", "name"],
 				sort: { field: "report_order", dir: "asc" },
 				...ACADEMIC_FOUNDATION_MANAGED,
-				importable: true,
 				fields: {
 					weekly_hours: { label: "JP per minggu", min: 1, max: 12 },
 					kktp_default: {
@@ -803,7 +800,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				sort: { field: "sequence", dir: "asc" },
 				...ACADEMIC,
 				fields: { description: { kind: "textarea", span: 2 } },
-				importable: true,
 			},
 			// ---------------------------------------------------------------- schedule
 			{
@@ -1363,7 +1359,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				search: ["code", "name"],
 				sort: { field: "semester", dir: "asc" },
 				...ACADEMIC,
-				importable: true,
 				fields: {
 					sks: { min: 1, max: 6 },
 					semester: { min: 1, max: 8 },
@@ -1760,7 +1755,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					latitude: { hint: "Wajib untuk metode GPS (geofence 100 m)." },
 				},
 				...ACADEMIC,
-				importable: true,
 				editBlocked: () => null,
 				createLabel: "Catat presensi",
 			},

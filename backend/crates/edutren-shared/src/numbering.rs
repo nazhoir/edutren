@@ -341,6 +341,7 @@ pub fn subject_for_key(sequence_key: &str) -> &'static str {
         "foundation_person" => "FOUNDATION_PERSON",
         "certificate" => "CERTIFICATE",
         "transfer" => "TRANSFER",
+        "registration" => "REGISTRATION",
         _ => "LETTER",
     }
 }

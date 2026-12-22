@@ -11,12 +11,15 @@
 //! license) are not module routes and stay fully available.
 //!
 //! The UI mirror is `frontend/apps/web/src/lib/shared/core/foundationPolicy.ts`; a test there
-//! compares it with [`MODULE_ACCESS`] and [`DECISIONS`].
+//! compares it with [`MODULE_ACCESS`], [`DECISIONS`], and [`FOUNDATION_DATA`].
 
 use axum::http::Method;
 use edutren_shared::AppError;
 
-use crate::middleware::{AuthContext, ContextScopeType};
+use crate::{
+    foundation_basic::is_foundation_basic_table,
+    middleware::{AuthContext, ContextScopeType},
+};
 
 pub const FOUNDATION_ADMIN: &str = "FOUNDATION_ADMIN";
 
@@ -72,6 +75,22 @@ pub const DECISIONS: &[(&str, &str)] = &[
     ("POST", "time_off/requests/{}/decide"),
 ];
 
+/// Write routes for the basic academic data the Foundation sets for its institutions. Open only
+/// in the Foundation's own workspace. The generic path is matched by table, see
+/// [`crate::foundation_basic::FOUNDATION_BASIC_TABLES`].
+pub const FOUNDATION_DATA: &[(&str, &str)] = &[
+    ("POST", "academic/years"),
+    ("POST", "academic/years/{}/activate"),
+    ("POST", "academic/periods"),
+    ("PATCH", "academic/periods/{}"),
+    ("POST", "academic/periods/{}/activate"),
+    ("POST", "academic/subjects"),
+    ("POST", "academic/grade-levels"),
+    ("POST", "academic/specializations"),
+    ("POST", "academic/curricula"),
+    ("POST", "academic/calendar-events"),
+];
+
 pub fn module_access(module: &str) -> FoundationAccess {
     MODULE_ACCESS
         .iter()
@@ -79,10 +98,17 @@ pub fn module_access(module: &str) -> FoundationAccess {
         .map_or(FoundationAccess::View, |(_, access)| *access)
 }
 
-fn is_decision(method: &Method, path: &str) -> bool {
-    let path = path.strip_prefix("/api/v1/").unwrap_or(path);
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    DECISIONS.iter().any(|(verb, pattern)| {
+fn segments(path: &str) -> Vec<&str> {
+    path.strip_prefix("/api/v1/")
+        .unwrap_or(path)
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn listed(routes: &[(&str, &str)], method: &Method, path: &str) -> bool {
+    let segments = segments(path);
+    routes.iter().any(|(verb, pattern)| {
         let wanted: Vec<&str> = pattern.split('/').collect();
         method.as_str() == *verb
             && wanted.len() == segments.len()
@@ -91,6 +117,15 @@ fn is_decision(method: &Method, path: &str) -> bool {
                 .zip(&segments)
                 .all(|(want, got)| *want == "{}" || want == got)
     })
+}
+
+fn is_foundation_data(method: &Method, path: &str) -> bool {
+    match segments(path).as_slice() {
+        ["rows", module, table] | ["rows", module, table, _] => {
+            is_foundation_basic_table(module, table)
+        }
+        _ => listed(FOUNDATION_DATA, method, path),
+    }
 }
 
 /// Checks one module request of the active role. Other roles pass untouched.
@@ -124,7 +159,10 @@ pub fn authorize(
         Some(ctx) => ctx == ContextScopeType::Foundation,
         None => auth.institution_id.is_none(),
     };
-    if (access == FoundationAccess::Own && in_foundation) || is_decision(method, path) {
+    if in_foundation && (access == FoundationAccess::Own || is_foundation_data(method, path)) {
+        return Ok(());
+    }
+    if listed(DECISIONS, method, path) {
         return Ok(());
     }
     Err(AppError::forbidden(
@@ -158,7 +196,7 @@ mod tests {
         let foundation = ContextScopeType::Foundation;
         for (module, path) in [
             ("students", "/api/v1/students"),
-            ("academic", "/api/v1/academic/subjects"),
+            ("academic", "/api/v1/academic/study-groups"),
             ("invoicing", "/api/v1/invoicing"),
             ("payroll", "/api/v1/payroll/runs"),
             ("module_from_a_package", "/api/v1/module_from_a_package"),
@@ -172,6 +210,31 @@ mod tests {
             Method::PATCH,
             "/api/v1/rows/students/mod_students/1"
         ));
+    }
+
+    #[test]
+    fn basic_academic_data_is_written_in_the_foundation_workspace() {
+        for (method, path) in [
+            (Method::POST, "/api/v1/academic/subjects"),
+            (Method::POST, "/api/v1/academic/years/7/activate"),
+            (Method::PATCH, "/api/v1/academic/periods/7"),
+            (Method::PATCH, "rows/academic/edu_subjects/7"),
+            (Method::DELETE, "rows/academic/edu_grade_levels/7"),
+        ] {
+            let write = |ctx| allowed(ctx, "academic", method.clone(), path);
+            assert!(write(ContextScopeType::Foundation), "{path}");
+            assert!(!write(ContextScopeType::Institution), "{path}");
+        }
+        for path in [
+            "rows/academic/edu_rooms",
+            "rows/students/mod_students",
+            "rows/students/edu_subjects",
+        ] {
+            assert!(
+                !allowed(ContextScopeType::Foundation, "academic", Method::POST, path),
+                "{path}"
+            );
+        }
     }
 
     #[test]

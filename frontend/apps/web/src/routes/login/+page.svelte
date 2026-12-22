@@ -14,6 +14,7 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { landingAfterAuth } from "../../lib/app/routes";
+import { brandImageUrl, type HostBrand } from "../../lib/public";
 import { roleByCode } from "../../lib/shared/core/permissions";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
@@ -32,9 +33,7 @@ let contexts = $state<ContextMembership[] | null>(null);
 // External IdP buttons (Google/Microsoft) enabled for this Host.
 let providers = $state<{ provider: string; label: string }[]>([]);
 // Brand of the workspace that owns this domain (display name + accent color).
-let brand = $state<{ display_name: string; primary_color: string } | null>(
-	null,
-);
+let brand = $state<HostBrand | null>(null);
 // MFA step after the password is accepted.
 let mfaChallenge = $state<string | null>(null);
 let mfaEnrollmentRequired = $state(false);
@@ -119,7 +118,7 @@ onMount(async () => {
 		const data = (await session.client.publicHostContext(
 			page.url.hostname,
 			page.url.pathname,
-		)) as { brand?: { display_name: string; primary_color: string } | null };
+		)) as { brand?: HostBrand | null };
 		const found = data?.brand ?? null;
 		brand =
 			found && /^#[0-9a-fA-F]{6}$/.test(found.primary_color) ? found : null;
@@ -296,13 +295,19 @@ async function handleSubmit(event: SubmitEvent) {
 </script>
 
 <svelte:head>
-	<title>Masuk · Edutren</title>
+	<title>Masuk · {brand?.display_name ?? "Edutren"}</title>
 </svelte:head>
 
 <div class="grid min-h-svh place-items-center px-4 py-10">
 	<div class="w-full max-w-sm">
 		<div class="flex items-center justify-between">
-			<a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a>
+			{#if brand?.logo_path}
+				<a href="/" class="inline-flex shrink-0 items-center" aria-label="{brand.display_name}, beranda">
+					<img src={brandImageUrl(brand.logo_path)} alt="" width="56" height="56" class="size-14 object-contain" />
+				</a>
+			{:else}
+				<a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-9 w-auto" /></a>
+			{/if}
 			<div class="flex items-center gap-1">
 				<a href="/verify" class="text-xs font-medium text-slate-500 hover:text-teal-800">Verifikasi dokumen</a>
 				<ThemeToggle />

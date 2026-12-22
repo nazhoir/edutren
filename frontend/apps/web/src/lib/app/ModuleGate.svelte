@@ -35,6 +35,9 @@ const closed = $derived(
 		codes.every((c) => session.featureAccess(c, undefined, "view") === false),
 );
 const viewOnly = $derived(!portal && codes.some((c) => session.viewOnly(c)));
+const setsBasicData = $derived(
+	codes.includes("academic") && session.mayWriteTable("academic", "edu_subjects"),
+);
 </script>
 
 {#if enabled && closed}
@@ -46,7 +49,13 @@ const viewOnly = $derived(!portal && codes.some((c) => session.viewOnly(c)));
 		/>
 	</div>
 {:else if enabled}
-	{#if viewOnly}
+	{#if viewOnly && setsBasicData}
+		<div class="mb-4">
+			<Banner tone="info" title="Data dasar akademik diisi yayasan">
+				Tahun ajaran, semester, mata pelajaran, tingkat, peminatan, kurikulum, dan kalender yang Anda isi di sini dipakai semua lembaga. Rombel, jadwal, dan nilai diisi petugas lembaga.
+			</Banner>
+		</div>
+	{:else if viewOnly}
 		<div class="mb-4">
 			<Banner tone="info" title="Mode lihat dan setujui">
 				Sebagai admin yayasan, Anda dapat melihat data {names} dan memutuskan pengajuan. Pengisian data dilakukan petugas, misalnya Admin Lembaga, Bendahara, atau SDM.

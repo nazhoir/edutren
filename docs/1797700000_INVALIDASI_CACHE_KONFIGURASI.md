@@ -109,3 +109,6 @@ Gateway dev belum dipasang ulang dengan perbaikan token peran.
 - `edutren_dev` kini berisi data pemilik (admin global, satu yayasan, satu lembaga, dibuat lewat `/setup` mulai
   2026-12-20 06:54 WIB), sehingga `/api/v1/setup` menjawab `needs_setup: false`. Perbaikan token peran aktif untuk
   data ini: mengubah/mencabut peran anggota langsung mencabut token akses lama anggota tersebut.
+
+## Catatan 2026-12-23
+Pengubahan merek dari instalasi dihapus (K-74). Cache merek kini dibersihkan di `branding.rs::sync`; ujinya `license_console_flow.rs::brand_follows_the_license_report`.

@@ -11,6 +11,7 @@ import { moduleByCode } from "../shared/modules/index";
 import { Icon } from "../shared/ui/index";
 import { readEndpointForTable, referenceEndpointForTable } from "./adapter";
 import { tableModule } from "./capabilities";
+import { rowTitle } from "./import/references";
 
 interface Props {
 	id: string;
@@ -72,35 +73,14 @@ onDestroy(() => {
 	clearTimeout(blurTimer);
 });
 
-/** Row title from the available identity columns. */
-export function rowTitle(row: Row): string {
-	for (const key of [
-		"full_name",
-		"name",
-		"title",
-		"label",
-		"holder_name",
-		"subject",
-		"code",
-		"barcode",
-		"invoice_number",
-		"journal_number",
-		"registration_number",
-	]) {
-		const val = row[key];
-		if (val !== null && val !== undefined && String(val).trim() !== "") {
-			return String(val);
-		}
-	}
-	return `#${String(row.id).slice(0, 8)}`;
-}
-
 function sub(row: Row): string {
 	const parts: string[] = [];
 	if (row.nis) parts.push(`NIS ${String(row.nis)}`);
 	if (row.nisn) parts.push(`NISN ${String(row.nisn)}`);
 	if (row.nik) parts.push(`NIK ${maskNik(row.nik)}`);
 	if (row.code && !row.nik) parts.push(String(row.code));
+	// `/refs` rows carry one short hint (number, code, or semester) instead of columns.
+	if (row.hint) parts.push(String(row.hint));
 	// The status is stored as an enum code (`PLANNED`); show its Indonesian label.
 	if (row.status) parts.push(enumLabel(row.status));
 	return parts.join(" · ");

@@ -6,19 +6,16 @@ use axum::{
     Router,
     body::Body,
     http::{HeaderMap, Request, StatusCode, header},
-    routing::put,
 };
 use base64::Engine as _;
-use edutren_core::apps;
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
-use edutren_core::middleware::{JwtClaims, load_brand_slug};
+use edutren_core::middleware::JwtClaims;
 use edutren_core::mobile;
-use edutren_core::registry::ScopeType;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -602,43 +599,4 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
         "renderer tak dikenal: {body}"
     );
     assert_eq!(body["error"]["code"], "RENDERER_UNSUPPORTED");
-}
-
-/// F1.08: a brand changed through the endpoint takes effect on the next read
-/// immediately, without waiting for the cache TTL.
-#[tokio::test]
-async fn merek_baru_berlaku_tanpa_menunggu_ttl() {
-    let Some(fixture) = fixture().await else {
-        return;
-    };
-    let before = load_brand_slug(&fixture.state, ScopeType::Institution, fixture.institution)
-        .await
-        .expect("baca merek awal");
-    assert_eq!(before.as_deref(), Some(fixture.brand.as_str()));
-
-    let app = Router::new()
-        .route(
-            "/api/v1/settings/mobile-branding",
-            put(apps::update_mobile_branding),
-        )
-        .with_state(fixture.state.clone());
-    let new_brand = format!("baru-{}", suffix());
-    let (status, _, body) = call_with(
-        &app,
-        &fixture.admin_token,
-        "PUT",
-        "/api/v1/settings/mobile-branding",
-        Some(json!({
-            "brand_slug": new_brand,
-            "app_display_name": "Edutren Baru"
-        })),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "ubah merek: {body}");
-
-    let after = load_brand_slug(&fixture.state, ScopeType::Institution, fixture.institution)
-        .await
-        .expect("baca merek setelah ubah");
-    assert_eq!(after.as_deref(), Some(new_brand.as_str()));
 }

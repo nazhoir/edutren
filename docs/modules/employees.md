@@ -50,7 +50,7 @@ alur persetujuan yayasan untuk lembaga MANAGED.
 | F-08 | Detail & ubah pegawai | Halaman detail bertab: biodata & klasifikasi, penugasan, SK, riwayat (status + audit). Ubah biodata lewat API modul. | Ada (`GET /employees/{id}`, `PATCH /employees/{id}`, UI `/employees/{id}`) | K-64, K-66 |
 | F-09 | Status hidup | `PENDING_SK`, `ACTIVE`, `INACTIVE`, `LEAVE`, `SUSPENDED`, `RETIRED`, `TERMINATED`, `DECEASED`; setiap perubahan menulis riwayat. | Ada (`POST /employees/{id}/status`, `GET /employees/{id}/history`) | K-66 |
 | F-10 | Pencarian & filter | Cari nama/NIK/NIP/NUPTK/NIDN/NIDK/NUP/nomor anggota; filter status, jenis pegawai, kategori tenaga kerja, status kepegawaian, jabatan, unit. | Ada (`GET /employees?q=&...`) | K-66 |
-| F-11 | Impor/ekspor | Impor CSV biodata + klasifikasi (dry-run, atomik); ekspor direktori CSV. | Ada (`POST /employees/import`, `GET /employees/export`) | §9 standar |
+| F-11 | Impor/ekspor | Impor Excel/CSV biodata + klasifikasi (dry-run, atomik); ekspor direktori CSV. | Ada (`POST /employees/import`, `GET /employees/export`) | §9 standar |
 | F-12 | Swalayan pegawai | Pegawai melihat profil, penugasan, dan SK sendiri; mengubah kontak sendiri → `NEEDS_REVIEW`. | Ada (`GET/PATCH /portal/employees/me`) | T-112 |
 | F-13 | Undang akun | Undang pegawai sebagai pengguna dengan peran sesuai modul aktif. | Sebagian (lewat halaman pengguna inti, tidak dari detail pegawai) | `GET /roles` |
 | F-14 | Klasifikasi terpisah | Jenis pegawai, kategori tenaga kerja, peran fungsional, status kepegawaian, dan status hidup adalah lima atribut berbeda; tidak boleh saling menimpa. | Ada | K-66 |
@@ -262,7 +262,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 
 | ID | Operasi | Ketentuan | Status |
 |---|---|---|---|
-| B-01 | Impor pegawai | CSV dengan kolom biodata + klasifikasi; kunci NIK; `dry_run=true` wajib ditinjau karena BR-HR-01 ketat. Satu baris tidak sah menolak seluruh batch; baris masuk berstatus `NEEDS_REVIEW`. | Ada |
+| B-01 | Impor pegawai | Berkas Excel/CSV dengan biodata + klasifikasi; kunci NIK. API menerima `rows` (JSON) atau `csv`; `dry_run` bawaan `true`. Satu baris tidak sah menolak seluruh batch; baris masuk berstatus `NEEDS_REVIEW`. | Ada |
 | B-02 | Ekspor direktori | Kolom: NIK termasker, nama, nomor anggota, jenis pegawai, kategori tenaga kerja, peran fungsional, status kepegawaian, pendidikan, jabatan, satminkal, verifikasi data, status. | Ada |
 | B-03 | Undang akun massal | Pegawai terpilih tanpa akun → undangan dengan peran pilihan. | Belum |
 | B-04 | Ajukan SK massal | Pegawai `PENDING_SK` terpilih → satu approval per pegawai. | Belum |
@@ -473,7 +473,8 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `csv` | `String` | ya | CSV text whose first line holds the column names. |
+| `csv` | `Option<String>` | tidak | CSV text whose first line holds the column names. |
+| `rows` | `Option<Vec<ImportRow>>` | tidak | Rows keyed by field name (the spreadsheet import); wins over `csv`. |
 
 **`UpdateRequest`** — dipakai `PATCH /employees/{id}`
 

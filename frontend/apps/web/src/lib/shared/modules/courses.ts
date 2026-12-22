@@ -62,7 +62,6 @@ export const COURSE_MODULES: ModuleUi[] = [
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
 				archivable: true,
-				importable: true,
 				children: [
 					{
 						table: "crs_competency_units",
@@ -171,10 +170,10 @@ export const COURSE_MODULES: ModuleUi[] = [
 				filters: ["status", "payment_status", "batch_id"],
 				fields: {
 					student_id: { kind: "person", ref: "mod_students", label: "Peserta" },
+					batch_id: { label: "Angkatan" },
 				},
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
-				importable: true,
 				children: [
 					{
 						table: "crs_assessments",

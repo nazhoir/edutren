@@ -4,6 +4,8 @@
 - **Waktu**: 2026-12-20T23:50:17+07:00
 - **Dasar**: `docs/implementation-plan/TASKS.md` F4.11 — impor siswa, GTK, wali, saldo awal keuangan dari XLSX/CSV: pratinjau, validasi per baris, transaksi tunggal, laporan galat, pembatalan impor. Kriteria: uji impor 10.000 baris di bawah batas waktu yang ditetapkan di NFR.
 
+- **Pembaruan 2026-12-22**: templat Excel, pratinjau, dan galat per baris selesai untuk siswa, pegawai, wali, dan tabel lain; lihat [1797957832](1797957832_IMPOR_EXCEL.md). Yang masih terbuka: pembatalan impor, saldo awal keuangan, dan angka waktu NFR. Matriks di bawah menggambarkan keadaan saat audit.
+
 ## Matriks lingkup vs kode
 | Kebutuhan | Siswa (`POST /students/import`) | GTK (`POST /employees/import`) | Wali | Saldo awal keuangan |
 |---|---|---|---|---|

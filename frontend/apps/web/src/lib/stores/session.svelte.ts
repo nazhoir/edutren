@@ -10,7 +10,11 @@ import {
 	type TerminologyDictionary,
 } from "@edutren/i18n-terms";
 import { signalApiError } from "../app/moduleSignals";
-import { mayWrite, moduleAccess } from "../shared/core/foundationPolicy";
+import {
+	mayWrite,
+	mayWriteTable,
+	moduleAccess,
+} from "../shared/core/foundationPolicy";
 import {
 	type FeatureAction,
 	type FeatureGrant,
@@ -198,7 +202,10 @@ class SessionStore {
 	): boolean | undefined {
 		// Applies to the instance owner too while the Foundation role is active.
 		const access = moduleAccess(this.activeContext, module);
-		if (access === "closed" || (access === "view" && action !== "view")) {
+		if (
+			access === "closed" ||
+			(action !== "view" && !mayWriteTable(this.activeContext, module, table))
+		) {
 			return false;
 		}
 		if (this.isSuperadmin) return true;
@@ -208,6 +215,11 @@ class SessionStore {
 	/** The active role may only view (and decide) in this module. */
 	viewOnly(module: string | undefined): boolean {
 		return moduleAccess(this.activeContext, module) === "view";
+	}
+
+	/** May the active role add, edit, or delete rows of this table? */
+	mayWriteTable(module: string | undefined, table: string | undefined): boolean {
+		return mayWriteTable(this.activeContext, module, table);
 	}
 
 	/** May the active role call this write route? Permissions are checked separately. */

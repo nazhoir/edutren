@@ -258,6 +258,11 @@ target butuh supervisor.
 | `cost_minor` | `Option<i64>` | tidak | — |
 | `price_minor` | `i64` | ya | — |
 | `stock_qty` | `Option<i32>` | tidak | — |
+| `category_id` | `Option<Uuid>` | tidak | — |
+| `barcode` | `Option<String>` | tidak | — |
+| `unit` | `Option<String>` | tidak | — |
+| `min_stock` | `Option<i32>` | tidak | — |
+| `is_consignment` | `Option<bool>` | tidak | — |
 
 **`OpenShiftRequest`** — dipakai `POST /pos/shifts`
 
@@ -498,6 +503,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `ITEM_REQUIRED` | — | item_id wajib diisi saat Inventory aktif. | POST /pos |
 | `NONCE_REQUIRED` | — | client_nonce wajib diisi untuk antrean offline. | POST /pos |
+| `NOT_FOUND` | — | Gerai atau kategori tidak ditemukan pada ruang kerja ini. | POST /pos/products |
 | `PRICE_REQUIRED` | — | price_minor wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /pos/{id}/void |
 | `SALE_NOT_FOUND` | — | Penjualan tidak ditemukan. | POST /pos/{id}/void |

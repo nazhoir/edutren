@@ -3,24 +3,36 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	DECISIONS,
+	FOUNDATION_BASIC_TABLES,
+	FOUNDATION_DATA,
 	MODULE_ACCESS,
 	mayWrite,
+	mayWriteTable,
 	moduleAccess,
 } from "./foundationPolicy";
 
-const RUST = readFileSync(
-	join(
-		import.meta.dir,
-		"../../../../../../..",
-		"backend/crates/edutren-core/src/foundation_policy.rs",
-	),
-	"utf8",
-);
+const source = (file: string) =>
+	readFileSync(
+		join(
+			import.meta.dir,
+			"../../../../../../..",
+			"backend/crates/edutren-core/src",
+			file,
+		),
+		"utf8",
+	);
+const RUST = source("foundation_policy.rs");
 
-function block(name: string): string {
-	const start = RUST.indexOf(`pub const ${name}`);
-	return RUST.slice(start, RUST.indexOf("\n];", start));
+function block(name: string, rust = RUST): string {
+	const start = rust.indexOf(`pub const ${name}`);
+	return rust.slice(start, rust.indexOf("\n];", start));
 }
+
+const routes = (name: string) =>
+	[...block(name).matchAll(/\("([A-Z]+)", "([^"]+)"\)/g)].map((m) => [
+		m[1],
+		m[2],
+	]);
 
 const foundation = { role_code: "FOUNDATION_ADMIN", scope_type: "FOUNDATION" };
 const institution = {
@@ -38,10 +50,15 @@ describe("aturan admin yayasan", () => {
 			].map((m) => [m[1], m[2].toLowerCase()]),
 		);
 		expect(MODULE_ACCESS).toEqual(access as typeof MODULE_ACCESS);
-		const decisions = [
-			...block("DECISIONS").matchAll(/\("([A-Z]+)", "([^"]+)"\)/g),
-		].map((m) => [m[1], m[2]]);
-		expect(DECISIONS.map((d) => [...d])).toEqual(decisions);
+		expect(DECISIONS.map((d) => [...d])).toEqual(routes("DECISIONS"));
+		expect(FOUNDATION_DATA.map((d) => [...d])).toEqual(
+			routes("FOUNDATION_DATA"),
+		);
+		const tables = block(
+			"FOUNDATION_BASIC_TABLES",
+			source("foundation_basic.rs"),
+		).matchAll(/\("academic", "(\w+)"\)/g);
+		expect([...FOUNDATION_BASIC_TABLES]).toEqual([...tables].map((m) => m[1]));
 	});
 
 	test("data lembaga hanya dilihat, keputusan tetap boleh", () => {
@@ -53,6 +70,19 @@ describe("aturan admin yayasan", () => {
 		expect(
 			mayWrite(institution, "payroll", "post", "/payroll/runs/{id}/calculate"),
 		).toBe(false);
+	});
+
+	test("data dasar akademik diisi di ruang kerja yayasan", () => {
+		for (const [role, open] of [
+			[foundation, true],
+			[institution, false],
+		] as const) {
+			expect(mayWriteTable(role, "academic", "edu_subjects")).toBe(open);
+			expect(
+				mayWrite(role, "academic", "post", "/academic/years/{id}/activate"),
+			).toBe(open);
+			expect(mayWriteTable(role, "academic", "edu_study_groups")).toBe(false);
+		}
 	});
 
 	test("modul milik yayasan penuh hanya di ruang kerja yayasan", () => {

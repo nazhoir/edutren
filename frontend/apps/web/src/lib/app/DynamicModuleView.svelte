@@ -59,6 +59,7 @@ import {
 	invalidateRelationLabels,
 } from "./relationLabels.svelte";
 import { customScreen, fallbackView, isEntryScreen } from "./customScreens";
+import { importBlocked } from "./import/access";
 import { parseGradingScale, validateGradingScale } from "./gradingScale";
 import ServerModuleView from "./ServerModuleView.svelte";
 import TypedCell from "./TypedCell.svelte";
@@ -232,11 +233,7 @@ const canDelete = $derived(
 	),
 );
 const canImport = $derived(
-	Boolean(
-		postBase &&
-			routeAllows(`${postBase}/import`, "post") &&
-			featureCreate !== false,
-	),
+	!portal && importBlocked(session, code, activeView) === null,
 );
 // CSV export is available when the `.../export` route really exists.
 const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
@@ -333,7 +330,7 @@ function viewGuide(): string {
 		);
 	}
 	if (hasRowActions) parts.push("Proses berikutnya (setujui, terbitkan, dan sejenisnya) ada di tombol aksi tiap baris.");
-	if (canImport) parts.push("Data banyak dapat diimpor dari berkas CSV.");
+	if (canImport) parts.push("Data banyak dapat diimpor dari berkas Excel.");
 	if (!canCreate && !canEdit && fullView && !portal) parts.push(`Perubahan dilakukan di ${liveViewLabel(fullView, category)}.`);
 	return parts.join(" ");
 }
@@ -895,6 +892,12 @@ $effect(() => {
 	{#await customLoader()}
 		<LoadingState label="Memuat {title}…" />
 	{:then screen}
+		{#if canImport && !fullView}
+			<!-- No separate list screen for this data, so the import starts here. -->
+			<div class="mb-3 flex justify-end">
+				<Button icon="upload" size="sm" href={`${viewHref(code, viewKey)}/import`}>Impor Excel</Button>
+			</div>
+		{/if}
 		<screen.default {code} viewKey={viewKey} {portal} />
 	{:catch}
 		<ErrorState message="Layar ini gagal dimuat. Muat ulang halaman untuk mencoba lagi." />
@@ -911,6 +914,9 @@ $effect(() => {
 					<Button href={viewHref(code, fullView.key)} icon="arrow-right">
 						Buka {liveViewLabel(fullView, category)}
 					</Button>
+				{/if}
+				{#if canImport && activeView}
+					<Button icon="upload" href={`${viewHref(code, activeView.key)}/import`}>Impor Excel</Button>
 				{/if}
 				{#if canExport}
 					<Button icon="download" disabled={exporting} onclick={() => void downloadExport()}>
@@ -1187,11 +1193,6 @@ $effect(() => {
 					/>
 				</div>
 				<div class="flex items-center gap-3 text-xs text-slate-500">
-					{#if canImport}
-						<Button href={`${viewHref(code, activeView.key)}/import`} size="sm" icon="upload">
-							Impor
-						</Button>
-					{/if}
 					<span class="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
 						{filteredRows.length} data
 					</span>

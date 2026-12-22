@@ -22,7 +22,7 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: AppConfig,
     pub modules: ModuleRegistry,
-    /// The workspace's white-label app brand (`None` = no white-label).
+    /// Slug of the workspace's own Play Store app (`None` = only the official app).
     pub brand_slugs: Cache<(ScopeType, Uuid), Option<String>>,
     /// Scheduled job registry; the gateway may add module jobs at startup.
     pub jobs: JobRegistry,

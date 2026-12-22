@@ -303,7 +303,6 @@ export const WEB_MODULES: ModuleUi[] = [
 						create: true,
 					},
 				],
-				importable: true,
 			},
 			{
 				key: "soal",
@@ -482,7 +481,6 @@ export const WEB_MODULES: ModuleUi[] = [
 				search: ["title", "author", "isbn"],
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
-				importable: true,
 				children: [
 					{
 						table: "lib_book_copies",

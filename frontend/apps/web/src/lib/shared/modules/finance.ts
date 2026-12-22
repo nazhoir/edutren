@@ -63,7 +63,6 @@ export const FINANCE_MODULES: ModuleUi[] = [
 						: null,
 				read: "FINANCE_READ",
 				write: "FINANCE_WRITE",
-				importable: true,
 				children: [
 					{
 						table: "mod_invoice_ledgers",
@@ -216,7 +215,6 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				read: "FINANCE_READ",
 				write: "FINANCE_WRITE",
 				archivable: true,
-				importable: true,
 				deleteBlocked: () =>
 					"Akun yang sudah dipakai jurnal hanya dapat diarsipkan.",
 			},
@@ -230,7 +228,6 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				search: ["name"],
 				read: "FINANCE_READ",
 				write: "FINANCE_WRITE",
-				importable: true,
 			},
 			{
 				key: "laporan",

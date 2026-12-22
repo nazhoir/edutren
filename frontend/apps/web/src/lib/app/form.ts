@@ -518,6 +518,15 @@ export function repeaterRowPayload(
 	return out;
 }
 
+/** A database default that is computed, e.g. `CURRENT_DATE`; its text is not a value. */
+function computedDefault(kind: ColumnKind, expression: string): string | null {
+	if (!/^\(*\s*(current_|now\s*\(|[a-z_]+\()/i.test(expression)) return null;
+	if (!/^\(*\s*(current_|now)/i.test(expression)) return "";
+	const wib = new Date(Date.now() + 7 * 3_600_000).toISOString();
+	if (kind === "date") return wib.slice(0, 10);
+	return kind === "datetime" ? wib.slice(0, 16) : "";
+}
+
 /** Initial form values: the existing row, or `initial` from the configuration. */
 export function initialValues(
 	sections: { fields: TypedField[] }[],
@@ -531,7 +540,12 @@ export function initialValues(
 				const cleaned = String(field.column.default)
 					.replace(/::[a-z0-9_ ]+$/i, "")
 					.replace(/^'|'$/g, "");
-				if (field.column.kind === "json") {
+				const computed = computedDefault(field.column.kind, cleaned);
+				if (computed !== null) {
+					out[field.name] = computed;
+				} else if (field.column.kind === "bool") {
+					out[field.name] = cleaned.toLowerCase() === "true";
+				} else if (field.column.kind === "json") {
 					try {
 						out[field.name] = JSON.parse(cleaned);
 					} catch {

@@ -24,7 +24,8 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Zero-Overhead** | Prinsip modul nonaktif tidak memuat route, tabel, maupun memori tambahan. |
 | **Aplikasi mobile resmi** | Aplikasi Edutren dari toko aplikasi, gratis untuk semua instalasi, tanpa header merek (D-08). |
 | **White-Label / Custom Branding** | Aplikasi mobile dengan nama, logo, warna, dan bundle id milik yayasan/lembaga; dijual sebagai layanan tambahan aplikasi mobile (UI kustom, publikasi di akun Play Store lembaga). |
-| **Gerbang merek** | Pemeriksaan di ekstraktor `AuthContext` bahwa header `x-tenant-brand-id`/`x-brand-app-id` aplikasi white-label cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif; gagal → `403 BRAND_TENANT_MISMATCH`. |
+| **Merek aplikasi** | Nama, warna, logo, dan ikon lembaga yang diatur di dashboard Edutren dan diterima instalasi lewat lisensi (K-74). Tampil di aplikasi resmi, halaman masuk web, dan PWA. |
+| **Gerbang merek** | Pemeriksaan di ekstraktor `AuthContext` bahwa header `x-tenant-brand-id`/`x-brand-app-id` aplikasi white-label cocok dengan `core_mobile_brand_configs.brand_slug` (baris `store_app`) ruang kerja aktif; gagal → `403 BRAND_TENANT_MISMATCH`. |
 | **Token lisensi** | Token gratis PASETO `v4.public` (Ed25519) dari dashboard Edutren, wajib saat membuat Yayasan/lembaga mandiri, diaktifkan untuk satu instalasi dan melapor harian (K-46, K-47). |
 | **Dashboard Edutren** | Aplikasi `dash.edutren.com` (repo `edutren-website`) tempat pendaftar membuat token lisensi; API-nya di `api.edutren.com`. |
 | **Brand Tenant Slug** | Kunci identitas merek (`BRAND_TENANT_SLUG`) untuk memilih konfigurasi branding mobile. |

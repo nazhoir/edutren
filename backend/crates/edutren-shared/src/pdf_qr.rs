@@ -1,8 +1,94 @@
+use std::io::{Cursor, Write};
+
+use flate2::{Compression, write::ZlibEncoder};
 use qrcode::{EcLevel, QrCode, types::Color};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppError;
+
+/// Decoded letterhead image ready to embed as a PDF 1.4 image XObject.
+#[derive(Debug, Clone)]
+pub enum PdfLetterheadImage {
+    /// Raw JPEG stream embedded with `/Filter /DCTDecode`.
+    Jpeg { bytes: Vec<u8> },
+    /// Flattened RGB24 pixel buffer compressed with zlib for `/Filter /FlateDecode`.
+    RgbFlate {
+        width: u32,
+        height: u32,
+        zlib_bytes: Vec<u8>,
+    },
+}
+
+/// Decodes a PNG image (including palette, grayscale, or alpha channels) into a
+/// white-composited RGB24 zlib stream suitable for embedding in PDF 1.4.
+pub fn decode_png_to_pdf_rgb(bytes: &[u8]) -> Option<PdfLetterheadImage> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let buf_size = reader.output_buffer_size()?;
+    if buf_size > 32 * 1024 * 1024 {
+        return None;
+    }
+    let mut buf = vec![0u8; buf_size];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let pixels = &buf[..info.buffer_size()];
+    let w = info.width;
+    let h = info.height;
+    if w == 0 || h == 0 || w > 4096 || h > 4096 {
+        return None;
+    }
+    let expected_px = (w as usize).checked_mul(h as usize)?;
+    let mut rgb = Vec::with_capacity(expected_px * 3);
+    match info.color_type {
+        png::ColorType::Rgb => {
+            if pixels.len() < expected_px * 3 {
+                return None;
+            }
+            rgb.extend_from_slice(&pixels[..expected_px * 3]);
+        }
+        png::ColorType::Rgba => {
+            if pixels.len() < expected_px * 4 {
+                return None;
+            }
+            for chunk in pixels[..expected_px * 4].as_chunks::<4>().0 {
+                let a = chunk[3] as u16;
+                let inv = 255 - a;
+                rgb.push(((chunk[0] as u16 * a + 255 * inv + 127) / 255) as u8);
+                rgb.push(((chunk[1] as u16 * a + 255 * inv + 127) / 255) as u8);
+                rgb.push(((chunk[2] as u16 * a + 255 * inv + 127) / 255) as u8);
+            }
+        }
+        png::ColorType::Grayscale => {
+            if pixels.len() < expected_px {
+                return None;
+            }
+            for &g in &pixels[..expected_px] {
+                rgb.extend_from_slice(&[g, g, g]);
+            }
+        }
+        png::ColorType::GrayscaleAlpha => {
+            if pixels.len() < expected_px * 2 {
+                return None;
+            }
+            for chunk in pixels[..expected_px * 2].as_chunks::<2>().0 {
+                let a = chunk[1] as u16;
+                let inv = 255 - a;
+                let v = ((chunk[0] as u16 * a + 255 * inv + 127) / 255) as u8;
+                rgb.extend_from_slice(&[v, v, v]);
+            }
+        }
+        png::ColorType::Indexed => return None,
+    }
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(&rgb).ok()?;
+    let zlib_bytes = encoder.finish().ok()?;
+    Some(PdfLetterheadImage::RgbFlate {
+        width: w,
+        height: h,
+        zlib_bytes,
+    })
+}
 
 /// One signer block rendered on a letter PDF.
 #[derive(Debug, Clone)]
@@ -25,6 +111,10 @@ pub struct LetterPdfQrConfig {
     pub size_mm: f64,
     /// `left`, `center`, or `right`.
     pub position: String,
+    /// When `true`, place QR at `(x_mm, y_mm)` from top-left of the page content area.
+    pub free_position: bool,
+    pub x_mm: Option<f64>,
+    pub y_mm: Option<f64>,
     /// `L`, `M`, `Q`, or `H`.
     pub error_correction: String,
     /// Hex color like `#0B6B4E` or `#000000`.
@@ -38,6 +128,9 @@ impl Default for LetterPdfQrConfig {
             show: true,
             size_mm: 24.0,
             position: "left".into(),
+            free_position: false,
+            x_mm: None,
+            y_mm: None,
             error_correction: "M".into(),
             color: "#000000".into(),
             label: Some("Pindai untuk verifikasi".into()),
@@ -58,8 +151,12 @@ pub struct LetterPdfSpec {
     pub font_family: String,
     pub font_size_pt: f64,
     pub line_height: f64,
-    /// Optional raw JPEG bytes for a letterhead logo/banner embedded as `/DCTDecode` XObject.
-    pub letterhead_jpeg: Option<Vec<u8>>,
+    /// Optional JPEG or flattened PNG letterhead logo/banner embedded as PDF XObject.
+    pub letterhead_image: Option<PdfLetterheadImage>,
+    /// When `true`, render `letterhead_image` as a full-width banner kop instead of a small side logo.
+    pub letterhead_is_banner: bool,
+    pub letterhead_width_mm: Option<f64>,
+    pub letterhead_height_mm: Option<f64>,
     pub letterhead_lines: Vec<(String, f64, bool)>,
     pub letterhead_align: String,
     pub letterhead_color: String,
@@ -214,27 +311,26 @@ impl DocumentPdfQrEngine {
         let char_w = body_fs * 0.50;
         let max_chars = ((content_w / char_w).floor() as usize).max(20);
 
-        let top_reserve = if spec
+        let has_header = spec
             .header_text
             .as_deref()
-            .is_some_and(|s| !s.trim().is_empty())
-        {
-            18.0
+            .is_some_and(|s| !s.trim().is_empty());
+        let has_footer = spec
+            .footer_text
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
+        let header_y = (page_h - (mt * 0.55).max(11.0)).min(page_h - 11.0);
+        let footer_y = (mb * 0.5).max(10.0);
+        let y_start = if has_header {
+            (page_h - mt - 18.0).min(header_y - 12.0)
         } else {
-            0.0
+            page_h - mt
         };
-        let bottom_reserve = if spec.show_page_numbers
-            || spec
-                .footer_text
-                .as_deref()
-                .is_some_and(|s| !s.trim().is_empty())
-        {
-            22.0
+        let y_min = if has_footer || spec.show_page_numbers {
+            (mb + 20.0).max(footer_y + 16.0)
         } else {
-            0.0
+            mb
         };
-        let y_start = page_h - mt - top_reserve;
-        let y_min = mb + bottom_reserve;
 
         let mut pages: Vec<String> = vec![String::new()];
         let mut y = y_start;
@@ -265,25 +361,105 @@ impl DocumentPdfQrEngine {
             text.chars().count() as f64 * size * factor
         };
 
-        // Optional embedded JPEG letterhead image on page 1
-        let jpeg_info = spec
-            .letterhead_jpeg
-            .as_deref()
-            .and_then(|bytes| parse_jpeg_dims(bytes).map(|(w, h)| (bytes, w, h)));
-        if let Some((_, jw, jh)) = jpeg_info {
-            let draw_w = (content_w * 0.22).min(64.0);
-            let draw_h = (draw_w * jh as f64 / jw.max(1) as f64).min(56.0);
-            let img_y = y - draw_h;
-            pages[0].push_str(&format!(
-                "q {draw_w:.2} 0 0 {draw_h:.2} {ml:.2} {img_y:.2} cm /Im0 Do Q\n"
-            ));
-            if spec.letterhead_lines.is_empty() {
-                y = img_y - 10.0;
+        // Optional embedded JPEG/PNG letterhead image on page 1
+        let image_info = spec.letterhead_image.as_ref().and_then(|img| match img {
+            PdfLetterheadImage::Jpeg { bytes } => {
+                parse_jpeg_dims(bytes).map(|(w, h)| (w as u32, h as u32, bytes.as_slice(), true))
+            }
+            PdfLetterheadImage::RgbFlate {
+                width,
+                height,
+                zlib_bytes,
+            } => Some((*width, *height, zlib_bytes.as_slice(), false)),
+        });
+        let draw_rule = |buf: &mut String, yy: f64| {
+            if spec.rule_style == "none" {
+                return 0.0;
+            }
+            let (rr, rg, rb) = parse_hex_rgb(&spec.rule_color);
+            let thick = pt(spec.rule_thickness_mm.clamp(0.2, 4.0));
+            buf.push_str(&format!("{rr:.3} {rg:.3} {rb:.3} RG\n"));
+            match spec.rule_style.as_str() {
+                "single" => {
+                    buf.push_str(&format!(
+                        "{thick:.2} w {ml:.2} {yy:.2} m {:.2} {yy:.2} l S\n",
+                        ml + content_w
+                    ));
+                }
+                "thick_thin" => {
+                    buf.push_str(&format!(
+                        "{:.2} w {ml:.2} {yy:.2} m {:.2} {yy:.2} l S\n",
+                        thick * 1.5,
+                        ml + content_w
+                    ));
+                    buf.push_str(&format!(
+                        "{:.2} w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
+                        (thick * 0.5).max(0.5),
+                        yy - thick * 1.8 - 1.5,
+                        ml + content_w,
+                        yy - thick * 1.8 - 1.5
+                    ));
+                }
+                _ => {
+                    buf.push_str(&format!(
+                        "{:.2} w {ml:.2} {yy:.2} m {:.2} {yy:.2} l S\n",
+                        thick.max(0.75),
+                        ml + content_w
+                    ));
+                    buf.push_str(&format!(
+                        "{:.2} w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
+                        thick.max(0.75),
+                        yy - 3.0,
+                        ml + content_w,
+                        yy - 3.0
+                    ));
+                }
+            }
+            16.0
+        };
+        let mut logo_bottom_y = y;
+        let mut drew_banner = false;
+        if let Some((_, jw, jh)) = image_info.map(|(w, h, _, _)| ((), w, h)) {
+            if spec.letterhead_is_banner {
+                let target_w = spec
+                    .letterhead_width_mm
+                    .map(|mm| pt(mm.clamp(50.0, 300.0)).min(content_w))
+                    .unwrap_or(content_w);
+                let natural_h = target_w * jh as f64 / jw.max(1) as f64;
+                let max_h = spec
+                    .letterhead_height_mm
+                    .map(|mm| pt(mm.clamp(10.0, 100.0)))
+                    .unwrap_or(pt(45.0));
+                let draw_h = natural_h.min(max_h);
+                let draw_w = if natural_h > max_h {
+                    draw_h * jw.max(1) as f64 / jh.max(1) as f64
+                } else {
+                    target_w
+                };
+                let img_x = ml + ((content_w - draw_w) / 2.0).max(0.0);
+                let img_y = y - draw_h;
+                pages[0].push_str(&format!(
+                    "q {draw_w:.2} 0 0 {draw_h:.2} {img_x:.2} {img_y:.2} cm /Im0 Do Q\n"
+                ));
+                y = img_y - 4.0;
+                logo_bottom_y = img_y;
+                drew_banner = true;
+            } else {
+                let draw_w = (content_w * 0.22).min(64.0);
+                let draw_h = (draw_w * jh as f64 / jw.max(1) as f64).min(56.0);
+                let img_y = y - draw_h;
+                pages[0].push_str(&format!(
+                    "q {draw_w:.2} 0 0 {draw_h:.2} {ml:.2} {img_y:.2} cm /Im0 Do Q\n"
+                ));
+                logo_bottom_y = img_y;
+                if spec.letterhead_lines.is_empty() {
+                    y = img_y - 6.0;
+                }
             }
         }
 
         // 1. Letterhead on page 1
-        if !spec.letterhead_lines.is_empty() {
+        if !spec.letterhead_lines.is_empty() && !drew_banner {
             let head_rgb = parse_hex_rgb(&spec.letterhead_color);
             for (text, size, bold) in &spec.letterhead_lines {
                 let font = if *bold { "F2" } else { "F1" };
@@ -297,51 +473,10 @@ impl DocumentPdfQrEngine {
                 draw_text(&mut pages[0], font, *size, x, y - *size, text, head_rgb);
                 y -= step;
             }
-            y -= 4.0;
-            if spec.rule_style != "none" {
-                let (rr, rg, rb) = parse_hex_rgb(&spec.rule_color);
-                let thick = pt(spec.rule_thickness_mm.clamp(0.2, 4.0));
-                let buf = &mut pages[0];
-                buf.push_str(&format!("{rr:.3} {rg:.3} {rb:.3} RG\n"));
-                match spec.rule_style.as_str() {
-                    "single" => {
-                        buf.push_str(&format!(
-                            "{thick:.2} w {ml:.2} {y:.2} m {:.2} {y:.2} l S\n",
-                            ml + content_w
-                        ));
-                    }
-                    "thick_thin" => {
-                        buf.push_str(&format!(
-                            "{:.2} w {ml:.2} {y:.2} m {:.2} {y:.2} l S\n",
-                            thick * 1.5,
-                            ml + content_w
-                        ));
-                        buf.push_str(&format!(
-                            "{:.2} w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
-                            (thick * 0.5).max(0.5),
-                            y - thick * 1.8 - 1.5,
-                            ml + content_w,
-                            y - thick * 1.8 - 1.5
-                        ));
-                    }
-                    _ => {
-                        // double
-                        buf.push_str(&format!(
-                            "{:.2} w {ml:.2} {y:.2} m {:.2} {y:.2} l S\n",
-                            thick.max(0.75),
-                            ml + content_w
-                        ));
-                        buf.push_str(&format!(
-                            "{:.2} w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
-                            thick.max(0.75),
-                            y - 3.0,
-                            ml + content_w,
-                            y - 3.0
-                        ));
-                    }
-                }
-                y -= 16.0;
-            }
+            y = y.min(logo_bottom_y) - 4.0;
+            y -= draw_rule(&mut pages[0], y);
+        } else if drew_banner || image_info.is_some() {
+            y -= draw_rule(&mut pages[0], y);
         }
 
         let black = (0.0, 0.0, 0.0);
@@ -558,20 +693,31 @@ impl DocumentPdfQrEngine {
             let qr = QrCode::with_error_correction_level(url, ec)
                 .map_err(|e| AppError::Internal(format!("QR encode failed: {e}")))?;
             let qr_pt = pt(spec.qr.size_mm.clamp(14.0, 55.0));
-            let needed = qr_pt + 30.0;
-            if y - needed < y_min {
-                new_page(&mut pages, &mut y);
-            }
-            let qr_x = match spec.qr.position.as_str() {
-                "center" => ml + (content_w - qr_pt) / 2.0,
-                "right" => ml + content_w - qr_pt,
-                _ => ml,
+            let (target_page, qr_x, qr_top) = if spec.qr.free_position
+                && let (Some(x_mm), Some(y_mm)) = (spec.qr.x_mm, spec.qr.y_mm)
+            {
+                let max_x = (page_w - mr - qr_pt).max(ml);
+                let x = (ml + pt(x_mm.max(0.0))).clamp(ml, max_x);
+                let max_top = y_start;
+                let min_top = (y_min + qr_pt).min(max_top);
+                let top = (y_start - pt(y_mm.max(0.0))).clamp(min_top, max_top);
+                (0usize, x, top)
+            } else {
+                let needed = qr_pt + 30.0;
+                if y - needed < y_min {
+                    new_page(&mut pages, &mut y);
+                }
+                let x = match spec.qr.position.as_str() {
+                    "center" => ml + (content_w - qr_pt) / 2.0,
+                    "right" => ml + content_w - qr_pt,
+                    _ => ml,
+                };
+                (pages.len() - 1, x, y - 6.0)
             };
-            let qr_top = y - 6.0;
             let width = qr.width();
             let scale = qr_pt / width as f64;
             let (qr_r, qr_g, qr_b) = parse_hex_rgb(&spec.qr.color);
-            let buf = pages.last_mut().unwrap();
+            let buf = &mut pages[target_page];
             buf.push_str(&format!("{qr_r:.3} {qr_g:.3} {qr_b:.3} rg\n"));
             for (r, modules) in qr.to_colors().chunks(width).enumerate() {
                 for (c, color) in modules.iter().enumerate() {
@@ -610,6 +756,20 @@ impl DocumentPdfQrEngine {
         // 8. Stamp running header, footer, and page numbers onto every page
         let total = pages.len();
         let gray = (0.35, 0.35, 0.35);
+        let fit_text = |raw: &str, size: f64, max_w: f64| -> String {
+            let clean = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+            if approx_width(&clean, size, false) <= max_w {
+                return clean;
+            }
+            let max_chars = ((max_w / (size * 0.50)).floor() as usize).max(4);
+            if clean.chars().count() <= max_chars {
+                clean
+            } else {
+                let mut s: String = clean.chars().take(max_chars.saturating_sub(3)).collect();
+                s.push_str("...");
+                s
+            }
+        };
         for (idx, buf) in pages.iter_mut().enumerate() {
             if let Some(hdr) = spec
                 .header_text
@@ -617,34 +777,59 @@ impl DocumentPdfQrEngine {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                let tw = approx_width(hdr, 8.0, false);
+                let fitted = fit_text(hdr, 8.0, content_w);
+                let tw = approx_width(&fitted, 8.0, false);
                 draw_text(
                     buf,
                     "F1",
                     8.0,
                     ml + ((content_w - tw) / 2.0).max(0.0),
-                    page_h - mt * 0.6,
-                    hdr,
+                    header_y,
+                    &fitted,
                     gray,
                 );
+                buf.push_str(&format!(
+                    "0.82 0.85 0.88 RG 0.4 w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
+                    header_y - 4.0,
+                    ml + content_w,
+                    header_y - 4.0
+                ));
             }
-            let footer_y = mb * 0.55;
-            if let Some(ftr) = spec
+            let pn_text = spec
+                .show_page_numbers
+                .then(|| format!("Halaman {} dari {total}", idx + 1));
+            let pn_w = pn_text
+                .as_deref()
+                .map(|p| approx_width(p, 8.0, false))
+                .unwrap_or(0.0);
+            let ftr_opt = spec
                 .footer_text
                 .as_deref()
                 .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                draw_text(buf, "F1", 8.0, ml, footer_y, ftr, gray);
+                .filter(|s| !s.is_empty());
+            if ftr_opt.is_some() || pn_text.is_some() {
+                buf.push_str(&format!(
+                    "0.82 0.85 0.88 RG 0.4 w {ml:.2} {:.2} m {:.2} {:.2} l S\n",
+                    footer_y + 10.0,
+                    ml + content_w,
+                    footer_y + 10.0
+                ));
             }
-            if spec.show_page_numbers {
-                let pn = format!("Halaman {} dari {total}", idx + 1);
-                let tw = approx_width(&pn, 8.0, false);
+            if let Some(ftr) = ftr_opt {
+                let avail_w = if pn_text.is_some() {
+                    (content_w - pn_w - 12.0).max(40.0)
+                } else {
+                    content_w
+                };
+                let fitted = fit_text(ftr, 8.0, avail_w);
+                draw_text(buf, "F1", 8.0, ml, footer_y, &fitted, gray);
+            }
+            if let Some(pn) = pn_text {
                 draw_text(
                     buf,
                     "F1",
                     8.0,
-                    ml + (content_w - tw).max(0.0),
+                    ml + (content_w - pn_w).max(0.0),
                     footer_y,
                     &pn,
                     gray,
@@ -679,7 +864,7 @@ impl DocumentPdfQrEngine {
         objects.push(format!("<< /Type /Font /Subtype /Type1 /BaseFont /{f1} >>").into_bytes());
         objects.push(format!("<< /Type /Font /Subtype /Type1 /BaseFont /{f2} >>").into_bytes());
 
-        let img_obj_num = jpeg_info.map(|_| 5 + pages.len() * 2);
+        let img_obj_num = image_info.map(|_| 5 + pages.len() * 2);
         for (i, content) in pages.iter().enumerate() {
             let content_obj_num = 6 + i * 2;
             let xobj = if i == 0
@@ -700,13 +885,18 @@ impl DocumentPdfQrEngine {
             stream.extend_from_slice(b"\nendstream");
             objects.push(stream);
         }
-        if let Some((jpeg_bytes, jw, jh)) = jpeg_info {
+        if let Some((jw, jh, img_bytes, is_jpeg)) = image_info {
+            let filter = if is_jpeg {
+                "/DCTDecode"
+            } else {
+                "/FlateDecode"
+            };
             let mut img_obj = format!(
-                "<< /Type /XObject /Subtype /Image /Width {jw} /Height {jh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
-                jpeg_bytes.len()
+                "<< /Type /XObject /Subtype /Image /Width {jw} /Height {jh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter {filter} /Length {} >>\nstream\n",
+                img_bytes.len()
             )
             .into_bytes();
-            img_obj.extend_from_slice(jpeg_bytes);
+            img_obj.extend_from_slice(img_bytes);
             img_obj.extend_from_slice(b"\nendstream");
             objects.push(img_obj);
         }
@@ -1058,7 +1248,10 @@ mod tests {
             font_family: "times_new_roman".into(),
             font_size_pt: 11.0,
             line_height: 1.4,
-            letterhead_jpeg: None,
+            letterhead_image: None,
+            letterhead_is_banner: false,
+            letterhead_width_mm: None,
+            letterhead_height_mm: None,
             letterhead_lines: vec![
                 ("YAYASAN EDUTREN".into(), 14.0, true),
                 ("Jl. Pendidikan No. 1".into(), 9.0, false),
@@ -1107,6 +1300,9 @@ mod tests {
                 show: true,
                 size_mm: 24.0,
                 position: "left".into(),
+                free_position: false,
+                x_mm: None,
+                y_mm: None,
                 error_correction: "H".into(),
                 color: "#0B6B4E".into(),
                 label: Some("Pindai verifikasi".into()),
@@ -1118,6 +1314,8 @@ mod tests {
         let text = String::from_utf8_lossy(&pdf);
         assert!(text.starts_with("%PDF-1.4"));
         assert!(text.contains("/Count 2"));
+        assert!(text.contains("Dokumen Resmi"));
+        assert!(text.contains("Arsip Yayasan"));
         assert!(text.contains("Halaman 1 dari 2"));
         assert!(text.contains("Halaman 2 dari 2"));
         assert!(text.contains("Pindai verifikasi"));
@@ -1129,5 +1327,58 @@ mod tests {
             .and_then(|value| value.parse().ok())
             .expect("startxref must be numeric");
         assert!(pdf[offset..].starts_with(b"xref"));
+    }
+
+    #[test]
+    fn embeds_png_banner_and_clamps_header_footer_with_small_margins() {
+        let png = crate::encode_rgb_png(2, 2, &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255])
+            .expect("sample png");
+        let img = decode_png_to_pdf_rgb(&png).expect("png decode");
+        let spec = LetterPdfSpec {
+            width_mm: 210.0,
+            height_mm: 297.0,
+            margin_top_mm: 0.0,
+            margin_right_mm: 15.0,
+            margin_bottom_mm: 0.0,
+            margin_left_mm: 15.0,
+            font_family: "arial".into(),
+            font_size_pt: 11.0,
+            line_height: 1.4,
+            letterhead_image: Some(img),
+            letterhead_is_banner: true,
+            letterhead_width_mm: Some(180.0),
+            letterhead_height_mm: Some(30.0),
+            letterhead_lines: vec![],
+            letterhead_align: "center".into(),
+            letterhead_color: "#000000".into(),
+            rule_style: "double".into(),
+            rule_thickness_mm: 0.6,
+            rule_color: "#000000".into(),
+            header_text: Some("Header Atas Resmi".into()),
+            footer_text: Some(
+                "Footer panjang sekali yang harus dipotong rapi agar tidak bertumpuk dengan nomor halaman".into(),
+            ),
+            show_page_numbers: true,
+            place: Some("Bandung".into()),
+            letter_date: "22 Desember 2026".into(),
+            letter_number: "001/TEST/2026".into(),
+            attachment: None,
+            subject: "Uji Kop PNG".into(),
+            recipient: None,
+            recipient_role: None,
+            recipient_address: None,
+            body_lines: vec!["Isi uji.".into()],
+            signers: vec![],
+            signer_layout: "side_by_side".into(),
+            qr: LetterPdfQrConfig::default(),
+            sha256_hex: None,
+            verification_url: None,
+        };
+        let pdf = DocumentPdfQrEngine::build_letter_pdf(&spec).expect("PDF builds");
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Filter /FlateDecode"));
+        assert!(text.contains("Header Atas Resmi"));
+        assert!(text.contains("Footer panjang sekali"));
+        assert!(text.contains("Halaman 1 dari 1"));
     }
 }

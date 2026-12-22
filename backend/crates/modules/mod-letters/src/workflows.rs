@@ -2,17 +2,18 @@
 
 use axum::{
     Json, Router,
-    extract::{Query, State},
-    routing::get,
+    extract::{Path, Query, State},
+    routing::{get, post},
 };
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
-    permissions::{Permission, require_any_permission, require_permission},
+    people,
+    permissions::{Permission, auth_grants, require_any_permission},
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -81,6 +82,7 @@ pub struct RequestRow {
     pub request_number: Option<String>,
     pub template_id: Uuid,
     pub requester_kind: String,
+    pub requester_user_id: Option<Uuid>,
     pub requester_name: String,
     pub purpose: String,
     pub needed_by: Option<NaiveDate>,
@@ -91,10 +93,17 @@ pub struct RequestRow {
 pub struct CreateLetterRequest {
     pub template_id: Uuid,
     pub requester_kind: String,
-    pub requester_name: String,
+    #[serde(default)]
+    pub requester_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub requester_name: Option<String>,
+    #[serde(default)]
     pub student_id: Option<Uuid>,
     pub purpose: String,
+    #[serde(default)]
     pub needed_by: Option<NaiveDate>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -103,21 +112,42 @@ pub struct IncomingRow {
     pub agenda_number: Option<String>,
     pub received_on: NaiveDate,
     pub letter_number: String,
+    pub letter_date: Option<NaiveDate>,
     pub sender: String,
     pub subject: String,
     pub nature: String,
+    pub attachment_key: Option<String>,
     pub status: String,
 }
 
 #[derive(Debug, Deserialize)]
+pub struct InlineDispositionInput {
+    pub to_employee_id: Uuid,
+    pub instruction: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub due_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct CreateIncomingRequest {
+    #[serde(default)]
     pub agenda_number: Option<String>,
     pub received_on: NaiveDate,
     pub letter_number: String,
+    #[serde(default)]
     pub letter_date: Option<NaiveDate>,
     pub sender: String,
     pub subject: String,
+    #[serde(default)]
     pub nature: Option<String>,
+    #[serde(default)]
+    pub attachment_key: Option<String>,
+    #[serde(default)]
+    pub needs_disposition: Option<bool>,
+    #[serde(default)]
+    pub disposition: Option<InlineDispositionInput>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -129,6 +159,7 @@ pub struct DispositionRow {
     pub note: Option<String>,
     pub due_on: Option<NaiveDate>,
     pub status: String,
+    pub response: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,8 +167,17 @@ pub struct CreateDispositionRequest {
     pub incoming_id: Uuid,
     pub to_employee_id: Uuid,
     pub instruction: String,
+    #[serde(default)]
     pub note: Option<String>,
+    #[serde(default)]
     pub due_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DispositionStatusRequest {
+    pub status: String,
+    #[serde(default)]
+    pub response: Option<String>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -148,6 +188,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/dispositions",
             get(list_dispositions).post(create_disposition),
+        )
+        .route(
+            "/dispositions/{id}/status",
+            post(transition_disposition_status),
         )
 }
 
@@ -288,7 +332,7 @@ async fn list_requests(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, RequestRow>(
-        "SELECT id, request_number, template_id, requester_kind, requester_name,
+        "SELECT id, request_number, template_id, requester_kind, requester_user_id, requester_name,
                 purpose, needed_by, status
          FROM m_letters.ltr_requests
          WHERE scope_type = $1 AND scope_id = $2
@@ -314,28 +358,73 @@ async fn create_request(
     auth: AuthContext,
     Json(req): Json<CreateLetterRequest>,
 ) -> Result<Json<ApiResponse<RequestRow>>, AppError> {
-    require_permission(&auth, Permission::SelfService)?;
+    require_any_permission(
+        &auth,
+        &[
+            Permission::LetterProcess,
+            Permission::HrWrite,
+            Permission::SelfService,
+        ],
+    )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let id = Uuid::now_v7();
+    let can_pick_other = auth.is_superadmin
+        || auth_grants(&auth, Permission::LetterProcess)
+        || auth_grants(&auth, Permission::HrWrite);
+    let requester_user_id = if can_pick_other {
+        req.requester_user_id.unwrap_or(auth.user_id)
+    } else {
+        auth.user_id
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // Resolve requester_name from the single core_users table when omitted.
+    let user_name: Option<String> = sqlx::query_scalar(
+        "SELECT u.full_name
+         FROM core_context_memberships m
+         JOIN core_users u ON u.id = m.user_id
+         WHERE u.id = $1 AND m.is_active = TRUE AND u.is_active = TRUE
+           AND m.scope_type = $2
+           AND (($2 = 'FOUNDATION' AND m.foundation_id = $3)
+                OR ($2 = 'INSTITUTION' AND m.institution_id = $3))
+         LIMIT 1",
+    )
+    .bind(requester_user_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(resolved_user_name) = user_name else {
+        return Err(AppError::bad_request(
+            "REQUESTER_USER_INVALID",
+            "Akun pemohon tidak aktif atau bukan anggota ruang kerja ini.",
+        ));
+    };
+    let requester_name = req
+        .requester_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(resolved_user_name);
+    let id = Uuid::now_v7();
     let row = sqlx::query_as::<_, RequestRow>(
         "INSERT INTO m_letters.ltr_requests
             (id, scope_type, scope_id, template_id, requester_kind, requester_name,
-             requester_user_id, student_id, purpose, needed_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, request_number, template_id, requester_kind, requester_name,
-                   purpose, needed_by, status",
+             requester_user_id, student_id, purpose, needed_by, note, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'SUBMITTED')
+         RETURNING id, request_number, template_id, requester_kind, requester_user_id,
+                   requester_name, purpose, needed_by, status",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.template_id)
     .bind(req.requester_kind.trim().to_ascii_uppercase())
-    .bind(req.requester_name.trim())
-    .bind(auth.user_id)
+    .bind(&requester_name)
+    .bind(requester_user_id)
     .bind(req.student_id)
     .bind(req.purpose.trim())
     .bind(req.needed_by)
+    .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -352,7 +441,8 @@ async fn list_incoming(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, IncomingRow>(
-        "SELECT id, agenda_number, received_on, letter_number, sender, subject, nature, status
+        "SELECT id, agenda_number, received_on, letter_number, letter_date, sender,
+                subject, nature, attachment_key, status
          FROM m_letters.ltr_incoming
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (received_on, id) < (SELECT received_on, id FROM m_letters.ltr_incoming WHERE id = $3))
@@ -370,26 +460,70 @@ async fn list_incoming(
     })))
 }
 
+const VALID_INSTRUCTIONS: &[&str] = &[
+    "TINDAK_LANJUTI",
+    "PELAJARI",
+    "HADIRI",
+    "ARSIPKAN",
+    "SIAPKAN_JAWABAN",
+];
+
+fn normalize_instruction(raw: &str) -> Result<String, AppError> {
+    let val = raw.trim().to_ascii_uppercase();
+    if !VALID_INSTRUCTIONS.contains(&val.as_str()) {
+        return Err(AppError::bad_request(
+            "INVALID_INSTRUCTION",
+            "Instruksi disposisi tidak dikenal.",
+        ));
+    }
+    Ok(val)
+}
+
 async fn create_incoming(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<CreateIncomingRequest>,
 ) -> Result<Json<ApiResponse<IncomingRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrWrite])?;
+    let wants_disp = req.needs_disposition.unwrap_or(false) || req.disposition.is_some();
+    let inline_disp = if wants_disp {
+        let d = req.disposition.as_ref().ok_or_else(|| {
+            AppError::bad_request(
+                "DISPOSITION_INCOMPLETE",
+                "Lengkapi tujuan pegawai dan instruksi disposisi.",
+            )
+        })?;
+        let instruction = normalize_instruction(&d.instruction)?;
+        Some((d.to_employee_id, instruction, d.note.as_deref(), d.due_on))
+    } else {
+        None
+    };
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    let initial_status = if inline_disp.is_some() {
+        "DISPOSED"
+    } else {
+        "NEW"
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, IncomingRow>(
         "INSERT INTO m_letters.ltr_incoming
             (id, scope_type, scope_id, agenda_number, received_on, letter_number,
-             letter_date, sender, subject, nature)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, agenda_number, received_on, letter_number, sender, subject, nature, status",
+             letter_date, sender, subject, nature, attachment_key, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id, agenda_number, received_on, letter_number, letter_date, sender,
+                   subject, nature, attachment_key, status",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.agenda_number.as_deref())
+    .bind(
+        req.agenda_number
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.received_on)
     .bind(req.letter_number.trim())
     .bind(req.letter_date)
@@ -400,8 +534,61 @@ async fn create_incoming(
             .unwrap_or_else(|| "BIASA".into())
             .to_ascii_uppercase(),
     )
+    .bind(
+        req.attachment_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(initial_status)
     .fetch_one(&mut *tx)
     .await?;
+
+    if let Some((to_emp, instruction, note, due_on)) = inline_disp {
+        let emp_ok = people::employee_in_scope(&mut *tx, scope_type, scope_id, to_emp).await?;
+        if !emp_ok {
+            return Err(AppError::bad_request(
+                "EMPLOYEE_NOT_FOUND",
+                "Pegawai penerima disposisi tidak ditemukan pada ruang kerja ini.",
+            ));
+        }
+        let disp_id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO m_letters.ltr_dispositions
+                (id, scope_type, scope_id, incoming_id, to_employee_id, instruction, note, due_on, status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SENT')",
+        )
+        .bind(disp_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(id)
+        .bind(to_emp)
+        .bind(&instruction)
+        .bind(note.map(str::trim).filter(|s| !s.is_empty()))
+        .bind(due_on)
+        .execute(&mut *tx)
+        .await?;
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "ltr_dispositions",
+                entity_id: disp_id,
+                action: "DISPOSITION_CREATED",
+                before_state: None,
+                after_state: Some(serde_json::json!({
+                    "incoming_id": id,
+                    "to_employee_id": to_emp,
+                    "instruction": instruction,
+                    "status": "SENT",
+                })),
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -416,7 +603,7 @@ async fn list_dispositions(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, DispositionRow>(
-        "SELECT id, incoming_id, to_employee_id, instruction, note, due_on, status
+        "SELECT id, incoming_id, to_employee_id, instruction, note, due_on, status, response
          FROM m_letters.ltr_dispositions
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_letters.ltr_dispositions WHERE id = $3))
@@ -440,25 +627,175 @@ async fn create_disposition(
     Json(req): Json<CreateDispositionRequest>,
 ) -> Result<Json<ApiResponse<DispositionRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::Approve])?;
+    let instruction = normalize_instruction(&req.instruction)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let incoming_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_letters.ltr_incoming WHERE id = $1 AND scope_type = $2 AND scope_id = $3)",
+    )
+    .bind(req.incoming_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !incoming_ok {
+        return Err(AppError::not_found(
+            "INCOMING_LETTER_NOT_FOUND",
+            "Surat masuk tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let emp_ok =
+        people::employee_in_scope(&mut *tx, scope_type, scope_id, req.to_employee_id).await?;
+    if !emp_ok {
+        return Err(AppError::bad_request(
+            "EMPLOYEE_NOT_FOUND",
+            "Pegawai penerima disposisi tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    // System always initializes new dispositions as SENT.
     let row = sqlx::query_as::<_, DispositionRow>(
         "INSERT INTO m_letters.ltr_dispositions
-            (id, scope_type, scope_id, incoming_id, to_employee_id, instruction, note, due_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, incoming_id, to_employee_id, instruction, note, due_on, status",
+            (id, scope_type, scope_id, incoming_id, to_employee_id, instruction, note, due_on, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SENT')
+         RETURNING id, incoming_id, to_employee_id, instruction, note, due_on, status, response",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.incoming_id)
     .bind(req.to_employee_id)
-    .bind(req.instruction.trim().to_ascii_uppercase())
-    .bind(req.note.as_deref())
+    .bind(&instruction)
+    .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(req.due_on)
     .fetch_one(&mut *tx)
     .await?;
+    // Move parent incoming letter from NEW -> DISPOSED automatically.
+    sqlx::query(
+        "UPDATE m_letters.ltr_incoming
+         SET status = 'DISPOSED', updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'NEW'",
+    )
+    .bind(req.incoming_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// System-managed disposition workflow transitions: `SENT -> READ` and `SENT|READ -> DONE`.
+async fn transition_disposition_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DispositionStatusRequest>,
+) -> Result<Json<ApiResponse<DispositionRow>>, AppError> {
+    require_any_permission(
+        &auth,
+        &[
+            Permission::LetterProcess,
+            Permission::Approve,
+            Permission::HrWrite,
+        ],
+    )?;
+    let target = req.status.trim().to_ascii_uppercase();
+    if !matches!(target.as_str(), "READ" | "DONE") {
+        return Err(AppError::bad_request(
+            "INVALID_STATUS",
+            "Status disposisi hanya dapat diubah sistem ke Dibaca atau Selesai.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let current = sqlx::query_as::<_, DispositionRow>(
+        "SELECT id, incoming_id, to_employee_id, instruction, note, due_on, status, response
+         FROM m_letters.ltr_dispositions
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("DISPOSITION_NOT_FOUND", "Disposisi tidak ditemukan."))?;
+    let allowed = matches!(
+        (current.status.as_str(), target.as_str()),
+        ("SENT", "READ") | ("SENT", "DONE") | ("READ", "DONE")
+    );
+    if !allowed {
+        return Err(AppError::conflict(
+            "INVALID_TRANSITION",
+            None,
+            format!(
+                "Perubahan status disposisi dari {} ke {} tidak diizinkan.",
+                current.status, target
+            ),
+        ));
+    }
+    let clean_response = req
+        .response
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let updated = sqlx::query_as::<_, DispositionRow>(
+        "UPDATE m_letters.ltr_dispositions
+         SET status = $1,
+             response = COALESCE($2, response),
+             updated_at = NOW()
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5
+         RETURNING id, incoming_id, to_employee_id, instruction, note, due_on, status, response",
+    )
+    .bind(&target)
+    .bind(clean_response)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    // Once every disposition for an incoming letter is DONE, mark the letter DONE automatically.
+    if target == "DONE" {
+        let pending_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM m_letters.ltr_dispositions
+             WHERE incoming_id = $1 AND scope_type = $2 AND scope_id = $3 AND status <> 'DONE'",
+        )
+        .bind(updated.incoming_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if pending_count == 0 {
+            sqlx::query(
+                "UPDATE m_letters.ltr_incoming
+                 SET status = 'DONE', updated_at = NOW()
+                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status <> 'ARCHIVED'",
+            )
+            .bind(updated.incoming_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "ltr_dispositions",
+            entity_id: id,
+            action: "DISPOSITION_STATUS_CHANGED",
+            before_state: Some(serde_json::json!({ "status": current.status })),
+            after_state: Some(serde_json::json!({ "status": target })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(updated)))
 }

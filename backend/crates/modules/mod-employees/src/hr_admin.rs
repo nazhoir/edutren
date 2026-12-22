@@ -377,6 +377,111 @@ pub(crate) fn optional_date(
     }
 }
 
+fn format_sk_enum_options(allowed: &[(&str, &str)]) -> String {
+    allowed
+        .iter()
+        .map(|(code, label)| format!("{label} ({code})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+const SK_PURPOSE_LABELS: &[(&str, &str)] = &[
+    ("APPOINTMENT", "Pengangkatan"),
+    ("ASSIGNMENT", "Penugasan"),
+    ("TRANSFER", "Mutasi"),
+    ("PROMOTION", "Promosi"),
+    ("TERMINATION", "Pemberhentian"),
+    ("OTHER", "Lainnya"),
+];
+
+const DECREE_KIND_LABELS: &[(&str, &str)] = &[
+    ("SK_YAYASAN", "SK Yayasan"),
+    ("SK_LEMBAGA", "SK Lembaga"),
+    ("SK_PNS", "SK PNS"),
+    ("SK_KEMENAG", "SK Kemenag"),
+    ("SK_DINAS", "SK Dinas"),
+    ("SK_PT", "SK Perguruan Tinggi"),
+    ("LAINNYA", "Lainnya"),
+];
+
+const ISSUER_TYPE_LABELS: &[(&str, &str)] = &[
+    ("FOUNDATION", "Yayasan"),
+    ("INSTITUTION", "Lembaga"),
+    ("EXTERNAL", "Instansi eksternal"),
+];
+
+fn check_sk_enum(
+    value: &str,
+    allowed: &[&str],
+    labels: &[(&str, &str)],
+    code: &'static str,
+    field: &str,
+    field_label: &str,
+) -> Result<String, AppError> {
+    let normalized = upper(value);
+    if allowed.contains(&normalized.as_str()) {
+        return Ok(normalized);
+    }
+    let options = format_sk_enum_options(labels);
+    let message = if normalized.is_empty() {
+        format!(
+            "{field_label} wajib dipilih pada tahap pencatatan draf SK. Pilih salah satu: {options}."
+        )
+    } else {
+        format!(
+            "{field_label} \"{}\" tidak dikenali. Pilih salah satu: {options}.",
+            value.trim()
+        )
+    };
+    let issue = if normalized.is_empty() {
+        format!("Wajib dipilih. Pilihan: {options}.")
+    } else {
+        format!("Nilai tidak valid. Pilihan: {options}.")
+    };
+    Err(AppError::validation(
+        code,
+        None,
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue,
+        }],
+    ))
+}
+
+pub fn validate_sk_purpose(value: &str) -> Result<String, AppError> {
+    check_sk_enum(
+        value,
+        SK_PURPOSES,
+        SK_PURPOSE_LABELS,
+        "INVALID_SK_PURPOSE",
+        "purpose",
+        "Tujuan SK",
+    )
+}
+
+pub fn validate_decree_kind(value: &str) -> Result<String, AppError> {
+    check_sk_enum(
+        value,
+        DECREE_KINDS,
+        DECREE_KIND_LABELS,
+        "INVALID_DECREE_KIND",
+        "decree_kind",
+        "Jenis SK",
+    )
+}
+
+pub fn validate_issuer_type(value: &str) -> Result<String, AppError> {
+    check_sk_enum(
+        value,
+        ISSUER_TYPES,
+        ISSUER_TYPE_LABELS,
+        "INVALID_ISSUER_TYPE",
+        "issuer_type",
+        "Jenis penerbit SK",
+    )
+}
+
 fn check_enum(
     value: &str,
     allowed: &[&str],
@@ -672,36 +777,18 @@ async fn create_sk_impl(
 ) -> Result<Response, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let purpose = check_enum(
-        &req.purpose,
-        SK_PURPOSES,
-        "INVALID_SK_PURPOSE",
-        "purpose",
-        "Tujuan SK tidak dikenali.",
-    )?;
-    let decree_kind = check_enum(
-        &req.decree_kind,
-        DECREE_KINDS,
-        "INVALID_DECREE_KIND",
-        "decree_kind",
-        "Jenis SK tidak dikenali.",
-    )?;
-    let issuer_type = check_enum(
-        &req.issuer_type,
-        ISSUER_TYPES,
-        "INVALID_ISSUER_TYPE",
-        "issuer_type",
-        "Jenis penerbit SK tidak dikenali.",
-    )?;
+    let purpose = validate_sk_purpose(&req.purpose)?;
+    let decree_kind = validate_decree_kind(&req.decree_kind)?;
+    let issuer_type = validate_issuer_type(&req.issuer_type)?;
     let title = clean(&req.title);
     if title.is_empty() || title.chars().count() > 200 {
         return Err(AppError::validation(
             "DECREE_TITLE_REQUIRED",
             None,
-            "Judul SK wajib 1–200 karakter.",
+            "Judul SK wajib diisi (1-200 karakter) pada tahap pencatatan draf SK, misalnya \"SK Pengangkatan Guru Tetap 2026\".",
             vec![FieldError {
                 field: "title".to_string(),
-                issue: "Isi judul SK.".to_string(),
+                issue: "Isi judul SK (1-200 karakter).".to_string(),
             }],
         ));
     }
@@ -709,10 +796,10 @@ async fn create_sk_impl(
         return Err(AppError::validation(
             "DECREE_ISSUER_NAME_REQUIRED",
             None,
-            "SK dari instansi eksternal wajib menyebut nama penerbit.",
+            "SK dari instansi eksternal wajib mencantumkan nama instansi penerbit sebelum dapat disimpan atau diterbitkan.",
             vec![FieldError {
                 field: "issuer_name".to_string(),
-                issue: "Isi nama instansi penerbit.".to_string(),
+                issue: "Isi nama instansi penerbit eksternal.".to_string(),
             }],
         ));
     }
@@ -863,42 +950,24 @@ pub async fn update_sk_document(
         return Err(AppError::validation(
             "DECREE_NOT_EDITABLE",
             None,
-            "SK yang sudah terbit tidak dapat diubah; buat SK baru atau cabut.",
+            "SK yang sudah terbit, digantikan, atau dicabut tidak dapat diubah langsung. Gunakan aksi Ganti untuk membuat SK pengganti atau Cabut untuk membatalkan SK terbit.",
             vec![FieldError {
                 field: "status".to_string(),
-                issue: "Gunakan aksi Ganti/Cabut.".to_string(),
+                issue: "Gunakan aksi Ganti atau Cabut pada baris SK.".to_string(),
             }],
         ));
     }
 
     let purpose = match req.purpose.as_deref() {
-        Some(value) => Some(check_enum(
-            value,
-            SK_PURPOSES,
-            "INVALID_SK_PURPOSE",
-            "purpose",
-            "Tujuan SK tidak dikenali.",
-        )?),
+        Some(value) => Some(validate_sk_purpose(value)?),
         None => None,
     };
     let decree_kind = match req.decree_kind.as_deref() {
-        Some(value) => Some(check_enum(
-            value,
-            DECREE_KINDS,
-            "INVALID_DECREE_KIND",
-            "decree_kind",
-            "Jenis SK tidak dikenali.",
-        )?),
+        Some(value) => Some(validate_decree_kind(value)?),
         None => None,
     };
     let issuer_type = match req.issuer_type.as_deref() {
-        Some(value) => Some(check_enum(
-            value,
-            ISSUER_TYPES,
-            "INVALID_ISSUER_TYPE",
-            "issuer_type",
-            "Jenis penerbit SK tidak dikenali.",
-        )?),
+        Some(value) => Some(validate_issuer_type(value)?),
         None => None,
     };
     let issuer_name: Option<String> = match &req.issuer_name {
@@ -911,10 +980,10 @@ pub async fn update_sk_document(
         return Err(AppError::validation(
             "DECREE_ISSUER_NAME_REQUIRED",
             None,
-            "SK dari instansi eksternal wajib menyebut nama penerbit.",
+            "SK dari instansi eksternal wajib mencantumkan nama instansi penerbit sebelum dapat disimpan atau diterbitkan.",
             vec![FieldError {
                 field: "issuer_name".to_string(),
-                issue: "Isi nama instansi penerbit.".to_string(),
+                issue: "Isi nama instansi penerbit eksternal.".to_string(),
             }],
         ));
     }
@@ -925,10 +994,10 @@ pub async fn update_sk_document(
                 return Err(AppError::validation(
                     "DECREE_TITLE_REQUIRED",
                     None,
-                    "Judul SK wajib 1–200 karakter.",
+                    "Judul SK wajib diisi (1-200 karakter), misalnya \"SK Pengangkatan Guru Tetap 2026\".",
                     vec![FieldError {
                         field: "title".to_string(),
-                        issue: "Isi judul SK.".to_string(),
+                        issue: "Isi judul SK (1-200 karakter).".to_string(),
                     }],
                 ));
             }
@@ -1126,10 +1195,14 @@ async fn issue_sk_tx(
         return Err(AppError::validation(
             "DECREE_NOT_ISSUABLE",
             None,
-            "SK pada status ini tidak dapat diterbitkan.",
+            format!(
+                "SK berstatus {} tidak dapat diterbitkan. Hanya SK berstatus Draf, Diajukan, atau Disetujui yang bisa diterbitkan; gunakan aksi Ganti untuk membuat draf SK baru.",
+                row.status
+            ),
             vec![FieldError {
                 field: "status".to_string(),
-                issue: "Buat SK baru bila perlu.".to_string(),
+                issue: "Buat draf SK baru atau gunakan aksi Ganti bila SK sudah terbit."
+                    .to_string(),
             }],
         ));
     }
@@ -1143,10 +1216,10 @@ async fn issue_sk_tx(
         return Err(AppError::validation(
             "DECREE_NUMBER_REQUIRED",
             None,
-            "SK terbit wajib memiliki nomor.",
+            "SK belum dapat diterbitkan karena nomor SK belum diisi. Klik Ubah draf untuk melengkapi nomor SK dan tanggal penetapan, lalu klik Terbitkan.",
             vec![FieldError {
                 field: "number".to_string(),
-                issue: "Isi nomor SK.".to_string(),
+                issue: "Isi nomor SK pada draf terlebih dahulu.".to_string(),
             }],
         ));
     }
@@ -1154,10 +1227,10 @@ async fn issue_sk_tx(
         return Err(AppError::validation(
             "DECREE_ISSUED_ON_REQUIRED",
             None,
-            "SK terbit wajib memiliki tanggal penetapan.",
+            "SK belum dapat diterbitkan karena tanggal penetapan SK belum diisi. Klik Ubah draf untuk melengkapi tanggal penetapan SK, lalu klik Terbitkan.",
             vec![FieldError {
                 field: "issued_on".to_string(),
-                issue: "Isi tanggal SK.".to_string(),
+                issue: "Isi tanggal penetapan SK pada draf terlebih dahulu.".to_string(),
             }],
         ));
     }
@@ -1172,10 +1245,10 @@ async fn issue_sk_tx(
         return Err(AppError::validation(
             "DECREE_ISSUER_NAME_REQUIRED",
             None,
-            "SK dari instansi eksternal wajib menyebut nama penerbit.",
+            "SK dari instansi eksternal belum dapat diterbitkan karena nama instansi penerbit belum diisi. Klik Ubah draf untuk melengkapinya, lalu klik Terbitkan.",
             vec![FieldError {
                 field: "issuer_name".to_string(),
-                issue: "Isi nama instansi penerbit.".to_string(),
+                issue: "Isi nama instansi penerbit eksternal pada draf.".to_string(),
             }],
         ));
     }
@@ -2195,6 +2268,30 @@ mod tests {
         assert!(!management_decision_purpose("ASSIGNMENT"));
         assert!(requires_sk_approval(Some("managED")));
         assert!(!requires_sk_approval(Some("STANDALONE")));
+    }
+
+    #[test]
+    fn sk_enum_errors_explain_missing_and_invalid_values() {
+        let unpack = |err: AppError| match err {
+            AppError::Unprocessable { code, message, .. } => (code, message),
+            other => panic!("expected unprocessable error, got {other:?}"),
+        };
+
+        let (code, msg) = unpack(validate_sk_purpose(" ").unwrap_err());
+        assert_eq!(code, "INVALID_SK_PURPOSE");
+        assert!(msg.contains("wajib dipilih"));
+        assert!(msg.contains("Pengangkatan (APPOINTMENT)"));
+
+        let (code, msg) = unpack(validate_sk_purpose("UNKNOWN").unwrap_err());
+        assert_eq!(code, "INVALID_SK_PURPOSE");
+        assert!(msg.contains("UNKNOWN"));
+        assert!(msg.contains("tidak dikenali"));
+
+        assert_eq!(validate_decree_kind("sk_yayasan").unwrap(), "SK_YAYASAN");
+        let (_, kind_msg) = unpack(validate_decree_kind("").unwrap_err());
+        assert!(kind_msg.contains("Jenis SK wajib dipilih"));
+        let (_, issuer_msg) = unpack(validate_issuer_type("").unwrap_err());
+        assert!(issuer_msg.contains("Instansi eksternal (EXTERNAL)"));
     }
 
     #[test]

@@ -1,15 +1,26 @@
 <script lang="ts">
 // Crisp SVG QR code renderer for letters using qrcode-generator.
-// Supports size (mm), error correction (L/M/Q/H), color, optional center logo, and label.
+// Supports size (mm), error correction (L/M/Q/H), color, optional center logo, label,
+// and free drag-and-drop placement on the letter sheet when `draggable` is enabled.
 import qrcode from "qrcode-generator";
 import type { LetterQrConfig } from "./LetterStudioTypes";
 
 const {
 	config,
 	payload,
+	draggable = false,
+	boundsWidthMm = 165,
+	boundsHeightMm = 257,
+	onMove,
+	onMoveEnd,
 }: {
 	config: LetterQrConfig;
 	payload: string;
+	draggable?: boolean;
+	boundsWidthMm?: number;
+	boundsHeightMm?: number;
+	onMove?: (xMm: number, yMm: number) => void;
+	onMoveEnd?: () => void;
 } = $props();
 
 const encoded = $derived.by(() => {
@@ -34,11 +45,129 @@ const justify = $derived(
 			? "flex-end"
 			: "flex-start",
 );
+const isFree = $derived(Boolean(config.free_position));
+
+let cardEl = $state<HTMLDivElement | null>(null);
+let dragging = $state(false);
+let dragStart = {
+	clientX: 0,
+	clientY: 0,
+	startXmm: 0,
+	startYmm: 0,
+	pxPerMm: 1,
+};
+
+function clampCoord(xMm: number, yMm: number): [number, number] {
+	const maxX = Math.max(0, boundsWidthMm - config.size_mm);
+	const maxY = Math.max(0, boundsHeightMm - config.size_mm);
+	const x = Math.round(Math.max(0, Math.min(maxX, xMm)) * 2) / 2;
+	const y = Math.round(Math.max(0, Math.min(maxY, yMm)) * 2) / 2;
+	return [x, y];
+}
+
+function handlePointerDown(event: PointerEvent) {
+	if (!draggable || event.button !== 0 || !cardEl) return;
+	const container = cardEl.closest(".letter") as HTMLElement | null;
+	if (!container) return;
+	event.preventDefault();
+	event.stopPropagation();
+
+	const containerRect = container.getBoundingClientRect();
+	const cardRect = cardEl.getBoundingClientRect();
+	const pxPerMm = containerRect.width / Math.max(1, boundsWidthMm);
+	const startXmm = isFree
+		? (config.x_mm ?? 0)
+		: (cardRect.left - containerRect.left) / pxPerMm;
+	const startYmm = isFree
+		? (config.y_mm ?? 0)
+		: (cardRect.top - containerRect.top) / pxPerMm;
+
+	dragStart = {
+		clientX: event.clientX,
+		clientY: event.clientY,
+		startXmm,
+		startYmm,
+		pxPerMm,
+	};
+	dragging = true;
+	(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+
+function handlePointerMove(event: PointerEvent) {
+	if (!dragging || !onMove) return;
+	event.preventDefault();
+	const dxMm = (event.clientX - dragStart.clientX) / dragStart.pxPerMm;
+	const dyMm = (event.clientY - dragStart.clientY) / dragStart.pxPerMm;
+	const [x, y] = clampCoord(dragStart.startXmm + dxMm, dragStart.startYmm + dyMm);
+	onMove(x, y);
+}
+
+function handlePointerUp(event: PointerEvent) {
+	if (!dragging) return;
+	dragging = false;
+	try {
+		(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+	} catch {
+		// ignore if capture was already released
+	}
+	onMoveEnd?.();
+}
+
+function handleKeyDown(event: KeyboardEvent) {
+	if (!draggable || !onMove || !cardEl) return;
+	const step = event.shiftKey ? 5 : 1;
+	let dx = 0;
+	let dy = 0;
+	if (event.key === "ArrowLeft") dx = -step;
+	else if (event.key === "ArrowRight") dx = step;
+	else if (event.key === "ArrowUp") dy = -step;
+	else if (event.key === "ArrowDown") dy = step;
+	else return;
+
+	event.preventDefault();
+	let baseX = config.x_mm ?? 0;
+	let baseY = config.y_mm ?? 0;
+	if (!isFree) {
+		const container = cardEl.closest(".letter") as HTMLElement | null;
+		if (container) {
+			const cRect = container.getBoundingClientRect();
+			const qRect = cardEl.getBoundingClientRect();
+			const pxPerMm = cRect.width / Math.max(1, boundsWidthMm);
+			baseX = (qRect.left - cRect.left) / pxPerMm;
+			baseY = (qRect.top - cRect.top) / pxPerMm;
+		}
+	}
+	const [x, y] = clampCoord(baseX + dx, baseY + dy);
+	onMove(x, y);
+	onMoveEnd?.();
+}
 </script>
 
 {#if config.show}
-	<div class="qr-wrap" style:justify-content={justify}>
-		<div class="qr-card">
+	<div
+		class="qr-wrap"
+		class:free={isFree}
+		style:justify-content={isFree ? undefined : justify}
+		style:left={isFree ? `${config.x_mm ?? 0}mm` : undefined}
+		style:top={isFree ? `${config.y_mm ?? 0}mm` : undefined}
+	>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			bind:this={cardEl}
+			class="qr-card"
+			class:draggable
+			class:dragging
+			role={draggable ? "application" : undefined}
+			tabindex={draggable ? 0 : undefined}
+			aria-label={draggable ? "Blok QR (geser dengan mouse atau tombol panah)" : undefined}
+			title={draggable ? "Tarik untuk memindahkan QR ke mana saja" : undefined}
+			onpointerdown={handlePointerDown}
+			onpointermove={handlePointerMove}
+			onpointerup={handlePointerUp}
+			onpointercancel={handlePointerUp}
+			onkeydown={handleKeyDown}
+		>
 			<div
 				class="qr-box"
 				style:width="{config.size_mm}mm"
@@ -71,11 +200,45 @@ const justify = $derived(
 		margin-top: 5mm;
 		break-inside: avoid;
 	}
+	.qr-wrap.free {
+		position: absolute;
+		margin-top: 0;
+		z-index: 15;
+		display: inline-flex;
+	}
 	.qr-card {
 		display: inline-flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 1mm;
+		user-select: none;
+	}
+	.qr-card.draggable {
+		cursor: grab;
+		touch-action: none;
+		padding: 0.8mm;
+		border-radius: 1.2mm;
+		outline: 0.35mm dashed rgba(15, 118, 110, 0.55);
+		outline-offset: 0.5mm;
+		background: rgba(255, 255, 255, 0.9);
+	}
+	.qr-card.draggable:hover,
+	.qr-card.draggable:focus-visible {
+		outline: 0.5mm solid #0f766e;
+		outline-offset: 0.8mm;
+	}
+	.qr-card.dragging {
+		cursor: grabbing;
+		outline: 0.55mm solid #0f766e;
+		box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+	}
+	@media print {
+		.qr-card.draggable {
+			outline: none;
+			box-shadow: none;
+			padding: 0;
+			background: transparent;
+		}
 	}
 	.qr-box {
 		position: relative;
@@ -83,6 +246,7 @@ const justify = $derived(
 		background: #fff;
 		border: 0.2mm solid #d1d5db;
 		box-sizing: border-box;
+		pointer-events: none;
 	}
 	.qr-svg {
 		display: block;
@@ -100,6 +264,7 @@ const justify = $derived(
 		background: #fff;
 		padding: 0.4mm;
 		border-radius: 1mm;
+		pointer-events: none;
 	}
 	.qr-label {
 		font-size: 6.5pt;
@@ -107,5 +272,6 @@ const justify = $derived(
 		text-align: center;
 		max-width: 40mm;
 		line-height: 1.2;
+		pointer-events: none;
 	}
 </style>

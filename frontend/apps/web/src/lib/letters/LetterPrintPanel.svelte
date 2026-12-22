@@ -14,8 +14,9 @@ import {
 	type PrintProfile,
 	resolveLayout,
 } from "../print/profile";
+import { dateTimeShortId } from "../shared/core/format";
 import type { Row } from "../shared/core/index";
-import { Banner, Button } from "../shared/ui/index";
+import { Banner, Button, StatusBadge } from "../shared/ui/index";
 import LetterDocument from "./LetterDocument.svelte";
 import {
 	defaultDesign,
@@ -27,6 +28,7 @@ import {
 	LETTER_STATUS_LABELS,
 	normalizeSigners,
 	type SignerBlock,
+	type SignerStatusRecord,
 } from "./LetterStudioTypes";
 import { loadLetterMeta } from "./meta";
 
@@ -86,8 +88,54 @@ const verifyUrl = $derived(
 		? `${window.location.origin}/verify/token/${letter.verification_token}`
 		: "",
 );
-const statusLabel = $derived(LETTER_STATUS_LABELS[letter?.status ?? String(row.status ?? "DRAFT")] ?? String(row.status ?? "DRAFT"));
-const isDraft = $derived((letter?.status ?? String(row.status ?? "DRAFT")) === "DRAFT" && !letter?.sign_document_id && !row.sign_document_id);
+const signersStatus = $derived<SignerStatusRecord[]>(
+	letter?.signers_status ?? [],
+);
+const currentUserId = $derived(session.userId ?? null);
+const hasDeclinedSigner = $derived(
+	signersStatus.some((s) => s.status === "DECLINED"),
+);
+const minPendingStep = $derived.by(() => {
+	const pending = signersStatus.filter((s) => s.status === "PENDING");
+	return pending.length ? Math.min(...pending.map((s) => s.step_order)) : null;
+});
+function canSignSlot(s: SignerStatusRecord): boolean {
+	if (s.status !== "PENDING" || hasDeclinedSigner) return false;
+	if (minPendingStep !== null && s.step_order > minPendingStep) return false;
+	return s.signer_user_id === currentUserId;
+}
+async function processSlot(signerId: string, decision: "SIGNED" | "DECLINED") {
+	if (!letter?.sign_document_id) return;
+	busy = true;
+	error = null;
+	try {
+		await session.client.apiWrite(
+			`/sign/${encodeURIComponent(letter.sign_document_id)}/sign`,
+			{
+				method: "POST",
+				body: JSON.stringify({ signer_id: signerId, decision }),
+			},
+		);
+		letter = await session.client.api<LetterRecord>(
+			`/letters/${encodeURIComponent(letter.id)}`,
+		);
+		notice =
+			decision === "SIGNED"
+				? "Tanda tangan Anda berhasil dicatat."
+				: "Penolakan tanda tangan berhasil dicatat.";
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memproses tanda tangan.";
+	} finally {
+		busy = false;
+	}
+}
+const statusValue = $derived(letter?.status ?? String(row.status ?? "DRAFT"));
+const statusLabel = $derived(LETTER_STATUS_LABELS[statusValue] ?? statusValue);
+const isDraft = $derived(statusValue === "DRAFT" && !letter?.sign_document_id && !row.sign_document_id);
+const docxLocked = $derived(
+	Boolean(letter?.sign_document_id || row.sign_document_id) ||
+		["SIGNED", "PUBLISHED", "REVOKED"].includes(statusValue),
+);
 
 onMount(async () => {
 	const workspace = session.activeContext?.id ?? "";
@@ -186,7 +234,9 @@ async function copyVerifyLink() {
 			{/if}
 			<Button icon="copy" onclick={() => cloneAction("duplicate")} disabled={busy}>Duplikasi</Button>
 			<Button icon="download" onclick={() => downloadBinary("pdf")} disabled={busy}>PDF</Button>
-			<Button icon="file-text" onclick={() => downloadBinary("docx")} disabled={busy}>DOCX</Button>
+			{#if !docxLocked}
+				<Button icon="file-text" onclick={() => downloadBinary("docx")} disabled={busy}>DOCX</Button>
+			{/if}
 			{#if verifyUrl}
 				<Button icon="shield-check" onclick={copyVerifyLink}>Salin QR URL</Button>
 			{/if}
@@ -194,8 +244,43 @@ async function copyVerifyLink() {
 		</div>
 	</div>
 
+	{#if docxLocked}
+		<p class="text-xs text-slate-600">Surat yang sudah diajukan atau ditandatangani hanya dapat diunduh sebagai PDF agar segel dan QR verifikasi tetap sah.</p>
+	{/if}
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
+
+	{#if signersStatus.length > 0}
+		<div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+			<p class="mb-2 text-xs font-semibold text-slate-800">Status penandatangan</p>
+			<ul class="divide-y divide-slate-200/70">
+				{#each signersStatus as s (s.id)}
+					<li class="flex flex-wrap items-center justify-between gap-2 py-2 text-xs first:pt-0 last:pb-0">
+						<div>
+							<span class="font-semibold text-slate-900">#{s.step_order} · {s.signer_name}</span>
+							{#if s.signer_role}<span class="text-slate-600"> ({s.signer_role})</span>{/if}
+							{#if s.signed_at}<span class="ml-2 text-slate-500">{dateTimeShortId(s.signed_at)}</span>{/if}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<StatusBadge value={s.status} />
+							{#if canSignSlot(s)}
+								<Button size="sm" variant="primary" disabled={busy} onclick={() => void processSlot(s.id, "SIGNED")}>Tanda tangani</Button>
+								<Button size="sm" variant="danger" disabled={busy} onclick={() => void processSlot(s.id, "DECLINED")}>Tolak</Button>
+							{:else if s.status === "PENDING"}
+								<span class="text-[11px] text-slate-600">
+									{hasDeclinedSigner
+										? "Dihentikan"
+										: minPendingStep !== null && s.step_order > minPendingStep
+											? `Menunggu tahap #${minPendingStep}`
+											: `Menunggu ${s.signer_name}`}
+								</span>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 
 	<PrintSheet
 		{layout}

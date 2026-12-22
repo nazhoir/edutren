@@ -64,21 +64,6 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 		titleFields: ["student_id", "reason", "destination_institution_id"],
 		related: [{ key: "siswa", label: "Daftar siswa" }],
 	},
-	"academic/setup": {
-		mode: "workspace",
-		title: "Pengaturan tahun akademik",
-		description: "Atur tahun ajaran aktif beserta kesiapan struktur akademik ruang kerja.",
-		icon: "settings",
-		statusField: "status",
-		dateField: "starts_on",
-		titleFields: ["name", "code", "label"],
-		related: [
-			{ key: "periode", label: "Semester / periode" },
-			{ key: "rombel", label: "Rombongan belajar" },
-			{ key: "mapel", label: "Mata pelajaran" },
-			{ key: "ruang", label: "Ruang kelas" },
-		],
-	},
 	"academic/workload": {
 		mode: "workspace",
 		title: "Beban mengajar pendidik",

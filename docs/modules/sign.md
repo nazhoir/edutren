@@ -163,7 +163,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SignVerificationPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SignVerificationPanel.svelte`, `frontend/apps/web/src/lib/app/screens/SignDocumentsScreen.svelte`, `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte` |
 | Jumlah endpoint / tabel | 12 / 2 |
 
 ### A.2 Endpoint
@@ -205,6 +205,11 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 |---|---|---|---|
 | `title` | `String` | ya | — |
 | `pdf_base64` | `String` | ya | Base64 PDF payload (with or without `data:application/pdf;base64,` prefix). |
+| `signers` | `Option<Vec<ExternalSignerSpec>>` | tidak | — |
+| `qr_placement` | `Option<QrPlacement>` | tidak | — |
+| `paper` | `Option<String>` | tidak | — |
+| `orientation` | `Option<String>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
 | `document_meta_json` | `Option<serde_json::Value>` | tidak | — |
 
 **`RevokeRequest`** — dipakai `POST /sign/{id}/revoke`
@@ -232,7 +237,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 
 ### A.4 DTO response
 
-- **`DocumentRow`**: `id`, `title`, `sha256_hex`, `verification_url`, `status`, `signed_at`
+- **`DocumentRow`**: `id`, `title`, `sha256_hex`, `verification_url`, `status`, `signed_at`, `document_meta_json`
 - **`SignerRow`**: `id`, `document_id`, `signer_user_id`?, `signer_name`, `signer_role`?, `step_order`, `status`, `signed_at`?, `note`?
 
 ### A.5 Tabel dan kolom
@@ -299,15 +304,18 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/token/{token}; GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/token/{token}/check-file; POST /public/verify/{id}/check-file; POST /sign/{id}/signers |
 | `DOCUMENT_NOT_REVOCABLE` | — | Dokumen tidak ditemukan atau sudah dicabut. | POST /sign/{id}/revoke |
 | `DOCUMENT_NOT_SIGNABLE` | — | Dokumen sudah dicabut sehingga penanda tangan baru tidak dapat ditambahkan. | POST /sign/{id}/signers |
+| `DOCUMENT_SIGN_DECLINED` | — | Dokumen ini sudah ditolak oleh salah satu penanda tangan. | POST /sign/{id}/sign |
 | `INVALID_SIGN_DECISION` | — | Keputusan tanda tangan harus SIGNED atau DECLINED. | POST /sign/{id}/sign |
 | `PDF_INVALID` | — | Isi PDF base64 tidak valid. | POST /sign/upload-pdf |
 | `PDF_INVALID_MAGIC` | — | Berkas yang diunggah bukan dokumen PDF yang valid. | POST /sign/upload-pdf |
 | `PDF_INVALID_SIZE` | — | Ukuran PDF harus antara 1 byte sampai 5 MB. | POST /sign/upload-pdf |
 | `REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi untuk Berita Acara. | POST /sign/{id}/revoke |
-| `SIGNER_NAME_INVALID` | — | Nama penanda tangan wajib diisi (maksimal 160 karakter). | POST /sign/{id}/signers |
+| `SIGNER_LIMIT_EXCEEDED` | — | Maksimal 12 penanda tangan per dokumen. | POST /sign/upload-pdf |
+| `SIGNER_NAME_INVALID` | — | Nama penanda tangan wajib diisi (maksimal 160 karakter). | POST /sign/upload-pdf; POST /sign/{id}/signers |
 | `SIGNER_NOT_AUTHORIZED` | — | Anda tidak memiliki slot tanda tangan tertunda pada dokumen ini. | POST /sign/{id}/sign |
 | `SIGNER_NOT_FOUND` | — | Daftar penanda tangan belum diatur untuk dokumen ini. | POST /sign/{id}/sign |
 | `SIGNER_OUT_OF_ORDER` | — | Penanda tangan tahap sebelumnya belum menyelesaikan tanda tangan. | POST /sign/{id}/sign |
+| `SIGNER_USER_INVALID` | — | Akun penanda tangan untuk '{name}' tidak aktif atau bukan anggota ruang kerja ini. | POST /sign/upload-pdf |
 
 ### A.8 Konfigurasi UI web generik
 

@@ -15,6 +15,7 @@ import ActionDialog from "./ActionDialog.svelte";
 import { actionsFor, actionsForRow, type RowAction } from "./actions";
 import {
 	httpApiAdapter,
+	nestedEndpointForTable,
 	readEndpointForTable,
 	UnmappedTableError,
 } from "./adapter";
@@ -163,7 +164,7 @@ async function loadRow() {
 async function loadChild(child: ChildConfig, module = view?.module) {
 	const seq = (childSeqs[child.table] ?? 0) + 1;
 	childSeqs[child.table] = seq;
-	const base = readEndpointForTable(child.table, module);
+	const base = nestedEndpointForTable(child.table, module);
 	if (!base || !routeAllows(base, "get")) {
 		childRows = { ...childRows, [child.table]: [] };
 		return;

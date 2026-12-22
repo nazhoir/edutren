@@ -835,6 +835,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /letters/dispositions/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/incoming": {
     "role": "ROLE",
     "audit": true
@@ -860,6 +864,10 @@
     "audit": true
   },
   "POST /letters/{id}/duplicate": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /letters/{id}/request-signing": {
     "role": "ROLE",
     "audit": true
   },

@@ -179,6 +179,13 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+pub fn system_router() -> Router<AppState> {
+    Router::new().route(
+        "/sso",
+        get(get_edutren_sso_config).put(put_edutren_sso_config),
+    )
+}
+
 /// Public OIDC routes (no Bearer): discovery, JWKS, token, userinfo.
 pub fn public_router() -> Router<AppState> {
     Router::new()
@@ -1407,7 +1414,11 @@ impl Upstream {
 
     /// (authorize, token, jwks). `EDUTREN_SSO_UPSTREAM_BASE_URL` redirects
     /// all three to one test server so CI can run without internet.
-    fn endpoints(self, config: &crate::config::AppConfig) -> (String, String, String) {
+    fn endpoints_with_issuer(
+        self,
+        config: &crate::config::AppConfig,
+        edutren_issuer_override: Option<&str>,
+    ) -> (String, String, String) {
         if let Some(base) = config.sso_upstream_base_url.as_deref() {
             let base = base.trim_end_matches('/');
             let slug = self.code().to_ascii_lowercase();
@@ -1420,11 +1431,10 @@ impl Upstream {
         let tenant = config.sso_microsoft_tenant.as_str();
         match self {
             Self::Edutren => {
-                let origin = config
-                    .license_activate_url
-                    .as_deref()
-                    .and_then(crate::license_console::console_api_origin)
-                    .unwrap_or_else(|| "https://api.edutren.com".to_string());
+                let origin = edutren_issuer_override
+                    .map(|v| v.trim().trim_end_matches('/').to_string())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| default_edutren_sso_issuer(config));
                 (
                     format!("{origin}/oidc/authorize"),
                     format!("{origin}/oidc/token"),
@@ -1446,7 +1456,11 @@ impl Upstream {
 
     /// The expected `iss`. Microsoft puts the tenant ID inside `iss`, so
     /// only Google can be matched exactly when tenant = `common`.
-    fn expected_issuer(self, config: &crate::config::AppConfig) -> Option<String> {
+    fn expected_issuer_with_override(
+        self,
+        config: &crate::config::AppConfig,
+        edutren_issuer_override: Option<&str>,
+    ) -> Option<String> {
         if let Some(base) = config.sso_upstream_base_url.as_deref() {
             return Some(format!(
                 "{}/{}",
@@ -1455,11 +1469,13 @@ impl Upstream {
             ));
         }
         match self {
-            Self::Edutren => config
-                .license_activate_url
-                .as_deref()
-                .and_then(crate::license_console::console_api_origin)
-                .or_else(|| Some("https://api.edutren.com".to_string())),
+            Self::Edutren => {
+                let origin = edutren_issuer_override
+                    .map(|v| v.trim().trim_end_matches('/').to_string())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| default_edutren_sso_issuer(config));
+                Some(origin)
+            }
             Self::Google => Some("https://accounts.google.com".to_string()),
             Self::Microsoft
                 if config.sso_microsoft_tenant != "common"
@@ -1598,6 +1614,7 @@ pub struct UpstreamPolicyDto {
     pub allowed_domains: Vec<String>,
     pub auto_provision: bool,
     pub is_enabled: bool,
+    pub default_role_code: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1608,6 +1625,59 @@ pub struct UpstreamPolicyRequest {
     pub auto_provision: bool,
     #[serde(default = "default_true")]
     pub is_enabled: bool,
+    /// Optional least-privilege role for newly auto-provisioned accounts.
+    /// Allowed: STUDENT, GUARDIAN, TEACHER, STAFF (empty string clears to NULL).
+    /// When omitted on INSTITUTION with auto_provision=true, defaults to STUDENT.
+    #[serde(default)]
+    pub default_role_code: Option<String>,
+}
+
+const SSO_ALLOWED_DEFAULT_ROLES: &[&str] = &["STUDENT", "GUARDIAN", "TEACHER", "STAFF"];
+
+fn normalize_default_role_code(
+    scope_type: &str,
+    auto_provision: bool,
+    raw: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    match raw {
+        None => {
+            if auto_provision && scope_type == "INSTITUTION" {
+                Ok(Some("STUDENT".to_string()))
+            } else {
+                Ok(None)
+            }
+        }
+        Some(value) if value.trim().is_empty() => Ok(None),
+        Some(value) => {
+            let role = value.trim().to_ascii_uppercase();
+            if !SSO_ALLOWED_DEFAULT_ROLES.contains(&role.as_str()) {
+                return Err(AppError::validation(
+                    "SSO_DEFAULT_ROLE_FORBIDDEN",
+                    None,
+                    "Peran default SSO hanya boleh STUDENT, GUARDIAN, TEACHER, atau STAFF. Peran istimewa seperti ADMIN, PRINCIPAL, TREASURER, atau HR harus ditetapkan manual oleh admin.",
+                    vec![edutren_shared::FieldError {
+                        field: "default_role_code".to_string(),
+                        issue:
+                            "Pilih salah satu: STUDENT, GUARDIAN, TEACHER, STAFF, atau kosongkan."
+                                .to_string(),
+                    }],
+                ));
+            }
+            if scope_type == "FOUNDATION" && matches!(role.as_str(), "STUDENT" | "GUARDIAN") {
+                return Err(AppError::validation(
+                    "SSO_DEFAULT_ROLE_SCOPE_INVALID",
+                    None,
+                    "Peran portal (STUDENT/GUARDIAN) hanya berlaku untuk ruang kerja lembaga (INSTITUTION), bukan yayasan (FOUNDATION). Gunakan TEACHER, STAFF, atau kosongkan.",
+                    vec![edutren_shared::FieldError {
+                        field: "default_role_code".to_string(),
+                        issue: "Gunakan TEACHER, STAFF, atau kosongkan untuk ruang kerja yayasan."
+                            .to_string(),
+                    }],
+                ));
+            }
+            Ok(Some(role))
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -1676,6 +1746,328 @@ async fn scope_from_host(state: &AppState, host: Option<&str>) -> Result<(String
     Ok((binding.scope_type, binding.scope_id))
 }
 
+const CONFIG_KEY_EDUTREN_SSO: &str = "sso_edutren";
+const EDUTREN_SSO_SECRET_LABEL: &[u8] = b"edutren-sso-cfg:";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct StoredEdutrenSso {
+    #[serde(default)]
+    issuer: String,
+    #[serde(default)]
+    client_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EdutrenSsoPublicConfig {
+    pub issuer: String,
+    pub issuer_override: String,
+    pub default_issuer: String,
+    pub client_id: String,
+    pub has_client_secret: bool,
+    /// `database`, `env`, or `none`.
+    pub source: String,
+    pub callback_url: String,
+    pub configured: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateEdutrenSsoRequest {
+    #[serde(default)]
+    pub issuer: Option<String>,
+    #[serde(default)]
+    pub client_id: Option<String>,
+    #[serde(default)]
+    pub client_secret: Option<String>,
+    #[serde(default)]
+    pub clear: bool,
+}
+
+struct ResolvedEdutrenSso {
+    issuer: String,
+    issuer_override: String,
+    credentials: Option<UpstreamCredentials>,
+    source: &'static str,
+}
+
+fn default_edutren_sso_issuer(config: &crate::config::AppConfig) -> String {
+    config
+        .license_activate_url
+        .as_deref()
+        .and_then(crate::license_console::console_api_origin)
+        .unwrap_or_else(|| "https://api.edutren.com".to_string())
+}
+
+fn validate_sso_issuer(raw: &str) -> Result<String, AppError> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.chars().any(char::is_whitespace) || trimmed.contains('?') || trimmed.contains('#') {
+        return Err(AppError::bad_request(
+            "SSO_ISSUER_INVALID",
+            "Alamat SSO tidak boleh mengandung spasi, query, atau fragmen.",
+        ));
+    }
+    let is_https = trimmed.starts_with("https://");
+    let is_local_http = trimmed.starts_with("http://localhost")
+        || trimmed.starts_with("http://127.0.0.1")
+        || trimmed.starts_with("http://[::1]");
+    if !is_https && !is_local_http {
+        return Err(AppError::bad_request(
+            "SSO_ISSUER_INVALID",
+            "Alamat SSO wajib menggunakan https:// (http:// hanya untuk localhost).",
+        ));
+    }
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or("");
+    if rest.is_empty() {
+        return Err(AppError::bad_request(
+            "SSO_ISSUER_INVALID",
+            "Alamat SSO harus mencantumkan nama host yang valid.",
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+async fn load_edutren_sso_db(
+    state: &AppState,
+) -> Result<Option<(StoredEdutrenSso, Option<String>)>, AppError> {
+    let row: Option<(Value, Option<String>)> =
+        sqlx::query_as("SELECT value, secret_enc FROM core_platform_config WHERE key = $1")
+            .bind(CONFIG_KEY_EDUTREN_SSO)
+            .fetch_optional(&state.pool)
+            .await?;
+    let Some((val, secret_enc)) = row else {
+        return Ok(None);
+    };
+    let stored: StoredEdutrenSso = serde_json::from_value(val).unwrap_or_default();
+    let secret = secret_enc.as_deref().and_then(|enc| {
+        crate::storage_bridge::decrypt_secret(
+            &state.config.jwt_access_secret,
+            EDUTREN_SSO_SECRET_LABEL,
+            enc,
+        )
+        .ok()
+    });
+    Ok(Some((stored, secret)))
+}
+
+async fn resolve_edutren_sso(state: &AppState) -> ResolvedEdutrenSso {
+    let default_issuer = default_edutren_sso_issuer(&state.config);
+    let db = load_edutren_sso_db(state).await.ok().flatten();
+    let issuer_override = db
+        .as_ref()
+        .map(|(s, _)| s.issuer.trim().trim_end_matches('/').to_string())
+        .unwrap_or_default();
+    let issuer = if issuer_override.is_empty() {
+        default_issuer
+    } else {
+        issuer_override.clone()
+    };
+
+    if let Some((stored, Some(secret))) = db {
+        let client_id = stored.client_id.trim();
+        if !client_id.is_empty() && !secret.trim().is_empty() {
+            return ResolvedEdutrenSso {
+                issuer,
+                issuer_override,
+                credentials: Some(UpstreamCredentials {
+                    client_id: client_id.to_string(),
+                    client_secret: secret,
+                }),
+                source: "database",
+            };
+        }
+    }
+
+    let env_creds = upstream_credentials(&state.config, Upstream::Edutren);
+    let source = if env_creds.is_some() { "env" } else { "none" };
+    ResolvedEdutrenSso {
+        issuer,
+        issuer_override,
+        credentials: env_creds,
+        source,
+    }
+}
+
+fn public_edutren_sso_dto(
+    config: &crate::config::AppConfig,
+    resolved: ResolvedEdutrenSso,
+) -> EdutrenSsoPublicConfig {
+    let configured = resolved.credentials.is_some();
+    let client_id = resolved
+        .credentials
+        .as_ref()
+        .map(|c| c.client_id.clone())
+        .unwrap_or_default();
+    EdutrenSsoPublicConfig {
+        issuer: resolved.issuer,
+        issuer_override: resolved.issuer_override,
+        default_issuer: default_edutren_sso_issuer(config),
+        client_id,
+        has_client_secret: configured,
+        source: resolved.source.to_string(),
+        callback_url: upstream_redirect_uri(config, Upstream::Edutren),
+        configured,
+    }
+}
+
+async fn get_edutren_sso_config(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<EdutrenSsoPublicConfig>>, AppError> {
+    auth.require_superadmin()?;
+    let resolved = resolve_edutren_sso(&state).await;
+    Ok(Json(ApiResponse::new(public_edutren_sso_dto(
+        &state.config,
+        resolved,
+    ))))
+}
+
+async fn put_edutren_sso_config(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<UpdateEdutrenSsoRequest>,
+) -> Result<Json<ApiResponse<EdutrenSsoPublicConfig>>, AppError> {
+    auth.require_superadmin()?;
+    let existing = load_edutren_sso_db(&state).await?;
+
+    if req.clear {
+        let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+        sqlx::query("DELETE FROM core_platform_config WHERE key = $1")
+            .bind(CONFIG_KEY_EDUTREN_SSO)
+            .execute(&mut *tx)
+            .await?;
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "core_platform_config",
+                entity_id: Uuid::nil(),
+                action: "SSO_EDUTREN_CONFIG_CLEARED",
+                before_state: existing.as_ref().map(|(s, secret)| {
+                    json!({
+                        "issuer": s.issuer,
+                        "client_id": s.client_id,
+                        "has_client_secret": secret.is_some(),
+                    })
+                }),
+                after_state: None,
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        let resolved = resolve_edutren_sso(&state).await;
+        return Ok(Json(ApiResponse::new(public_edutren_sso_dto(
+            &state.config,
+            resolved,
+        ))));
+    }
+
+    let issuer_override = validate_sso_issuer(req.issuer.as_deref().unwrap_or(""))?;
+    let client_id = req
+        .client_id
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    if client_id.is_empty() || client_id.len() > 200 || client_id.chars().any(char::is_whitespace) {
+        return Err(AppError::bad_request(
+            "SSO_CLIENT_ID_INVALID",
+            "Client ID SSO Edutren wajib diisi (tanpa spasi, maksimal 200 karakter).",
+        ));
+    }
+
+    let old_secret = existing.as_ref().and_then(|(_, s)| s.clone());
+    let env_fallback = match (
+        state.config.sso_edutren_client_id.as_deref().map(str::trim),
+        state.config.sso_edutren_client_secret.as_deref(),
+    ) {
+        (Some(env_id), Some(env_secret))
+            if env_id == client_id && !env_secret.trim().is_empty() =>
+        {
+            Some(env_secret.to_string())
+        }
+        _ => None,
+    };
+    let next_secret = match req
+        .client_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(s) => Some(s.to_string()),
+        None => old_secret.or(env_fallback),
+    };
+    let Some(plain_secret) = next_secret else {
+        return Err(AppError::bad_request(
+            "SSO_CLIENT_SECRET_REQUIRED",
+            "Client secret SSO Edutren wajib diisi.",
+        ));
+    };
+
+    let secret_enc = crate::storage_bridge::encrypt_secret(
+        &state.config.jwt_access_secret,
+        EDUTREN_SSO_SECRET_LABEL,
+        &plain_secret,
+    )?;
+    let stored = StoredEdutrenSso {
+        issuer: issuer_override.clone(),
+        client_id: client_id.clone(),
+    };
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    sqlx::query(
+        "INSERT INTO core_platform_config (key, value, secret_enc, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (key) DO UPDATE SET
+            value = EXCLUDED.value,
+            secret_enc = EXCLUDED.secret_enc,
+            updated_at = NOW()",
+    )
+    .bind(CONFIG_KEY_EDUTREN_SSO)
+    .bind(serde_json::to_value(&stored).unwrap_or_else(|_| json!({})))
+    .bind(secret_enc)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_platform_config",
+            entity_id: Uuid::nil(),
+            action: "SSO_EDUTREN_CONFIG_UPDATED",
+            before_state: existing.as_ref().map(|(s, secret)| {
+                json!({
+                    "issuer": s.issuer,
+                    "client_id": s.client_id,
+                    "has_client_secret": secret.is_some(),
+                })
+            }),
+            after_state: Some(json!({
+                "issuer": stored.issuer,
+                "client_id": stored.client_id,
+                "has_client_secret": true,
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    let resolved = resolve_edutren_sso(&state).await;
+    Ok(Json(ApiResponse::new(public_edutren_sso_dto(
+        &state.config,
+        resolved,
+    ))))
+}
+
 /// Providers enabled for the workspace that owns the Host (for login buttons).
 #[utoipa::path(
     get,
@@ -1703,10 +2095,17 @@ pub async fn upstream_providers(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    let edutren_sso = resolve_edutren_sso(&state).await;
     let list = providers
         .into_iter()
         .filter_map(|code| Upstream::parse(&code))
-        .filter(|provider| upstream_credentials(&state.config, *provider).is_some())
+        .filter(|provider| {
+            if *provider == Upstream::Edutren {
+                edutren_sso.credentials.is_some()
+            } else {
+                upstream_credentials(&state.config, *provider).is_some()
+            }
+        })
         .map(|provider| UpstreamProviderDto {
             provider: provider.code().to_string(),
             label: provider.label().to_string(),
@@ -1733,7 +2132,17 @@ pub async fn upstream_start(
 ) -> Result<Json<ApiResponse<UpstreamStartDto>>, AppError> {
     let provider = Upstream::parse(&provider)
         .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
-    let credentials = upstream_credentials(&state.config, provider).ok_or_else(|| {
+    let edutren_sso = if provider == Upstream::Edutren {
+        Some(resolve_edutren_sso(&state).await)
+    } else {
+        None
+    };
+    let credentials = if let Some(resolved) = &edutren_sso {
+        resolved.credentials.clone()
+    } else {
+        upstream_credentials(&state.config, provider)
+    }
+    .ok_or_else(|| {
         AppError::bad_request(
             "SSO_PROVIDER_NOT_CONFIGURED",
             "Kredensial OAuth provider ini belum diisi operator.",
@@ -1769,7 +2178,10 @@ pub async fn upstream_start(
             exp: (Utc::now() + Duration::seconds(UPSTREAM_STATE_TTL_SECS)).timestamp(),
         },
     )?;
-    let (authorize_url, _, _) = provider.endpoints(&state.config);
+    let (authorize_url, _, _) = provider.endpoints_with_issuer(
+        &state.config,
+        edutren_sso.as_ref().map(|r| r.issuer.as_str()),
+    );
     let mut url = format!(
         "{}?client_id={}&redirect_uri={}&response_type=code&response_mode=query&scope={}&state={}",
         authorize_url,
@@ -1810,8 +2222,16 @@ async fn verify_upstream_id_token(
     provider: Upstream,
     client_id: &str,
     id_token: &str,
+    edutren_issuer_override: Option<&str>,
 ) -> Result<UpstreamIdTokenClaims, AppError> {
-    verify_upstream_id_token_audiences(config, provider, &[client_id], id_token).await
+    verify_upstream_id_token_audiences(
+        config,
+        provider,
+        &[client_id],
+        id_token,
+        edutren_issuer_override,
+    )
+    .await
 }
 
 async fn verify_upstream_id_token_audiences(
@@ -1819,8 +2239,9 @@ async fn verify_upstream_id_token_audiences(
     provider: Upstream,
     audiences: &[&str],
     id_token: &str,
+    edutren_issuer_override: Option<&str>,
 ) -> Result<UpstreamIdTokenClaims, AppError> {
-    let (_, _, jwks_url) = provider.endpoints(config);
+    let (_, _, jwks_url) = provider.endpoints_with_issuer(config, edutren_issuer_override);
     let jwks: Value = reqwest::Client::new()
         .get(jwks_url)
         .timeout(std::time::Duration::from_secs(8))
@@ -1860,7 +2281,8 @@ async fn verify_upstream_id_token_audiences(
     })?;
     let mut validation = Validation::new(header.alg);
     validation.set_audience(audiences);
-    if let Some(expected) = provider.expected_issuer(config) {
+    if let Some(expected) = provider.expected_issuer_with_override(config, edutren_issuer_override)
+    {
         validation.set_issuer(&[expected]);
     }
     let claims = decode::<UpstreamIdTokenClaims>(id_token, &decoding, &validation)
@@ -1874,18 +2296,32 @@ async fn verify_upstream_id_token_audiences(
     Ok(claims)
 }
 
-fn accepted_edutren_audiences(config: &crate::config::AppConfig) -> Vec<String> {
+fn accepted_edutren_audiences_with(
+    config: &crate::config::AppConfig,
+    override_client_id: Option<&str>,
+) -> Vec<String> {
     let mut list = vec!["edutren-mobile".to_string()];
-    if let Some(cid) = config
-        .sso_edutren_client_id
-        .as_deref()
+    let candidate = override_client_id
         .map(str::trim)
         .filter(|v| !v.is_empty())
+        .or_else(|| {
+            config
+                .sso_edutren_client_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+        });
+    if let Some(cid) = candidate
         && !list.iter().any(|existing| existing == cid)
     {
         list.push(cid.to_string());
     }
     list
+}
+
+#[cfg(test)]
+fn accepted_edutren_audiences(config: &crate::config::AppConfig) -> Vec<String> {
+    accepted_edutren_audiences_with(config, None)
 }
 
 /// Browser callback from the provider: exchange the code, verify the identity, then
@@ -1904,7 +2340,17 @@ pub async fn upstream_callback(
 ) -> Result<Response, AppError> {
     let provider = Upstream::parse(&provider)
         .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
-    let credentials = upstream_credentials(&state.config, provider).ok_or_else(|| {
+    let edutren_sso = if provider == Upstream::Edutren {
+        Some(resolve_edutren_sso(&state).await)
+    } else {
+        None
+    };
+    let credentials = if let Some(resolved) = &edutren_sso {
+        resolved.credentials.clone()
+    } else {
+        upstream_credentials(&state.config, provider)
+    }
+    .ok_or_else(|| {
         AppError::bad_request(
             "SSO_PROVIDER_NOT_CONFIGURED",
             "Kredensial OAuth provider ini belum diisi operator.",
@@ -1926,7 +2372,10 @@ pub async fn upstream_callback(
         ));
     }
 
-    let (_, token_url, _) = provider.endpoints(&state.config);
+    let (_, token_url, _) = provider.endpoints_with_issuer(
+        &state.config,
+        edutren_sso.as_ref().map(|r| r.issuer.as_str()),
+    );
     let token_response = reqwest::Client::new()
         .post(token_url)
         .form(&[
@@ -1956,8 +2405,14 @@ pub async fn upstream_callback(
                 "Penyedia tidak mengembalikan id_token.",
             )
         })?;
-    let claims =
-        verify_upstream_id_token(&state.config, provider, &credentials.client_id, id_token).await?;
+    let claims = verify_upstream_id_token(
+        &state.config,
+        provider,
+        &credentials.client_id,
+        id_token,
+        edutren_sso.as_ref().map(|r| r.issuer.as_str()),
+    )
+    .await?;
     let email = claims
         .email
         .or(claims.preferred_username)
@@ -1977,8 +2432,8 @@ pub async fn upstream_callback(
         ));
     }
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
-    let policy: Option<(Vec<String>, bool)> = sqlx::query_as(
-        "SELECT allowed_domains, auto_provision FROM core_sso_upstream_policies
+    let policy: Option<(Vec<String>, bool, Option<String>)> = sqlx::query_as(
+        "SELECT allowed_domains, auto_provision, default_role_code FROM core_sso_upstream_policies
          WHERE scope_type = $1 AND scope_id = $2 AND provider = $3 AND is_enabled",
     )
     .bind(&previous.scope_type)
@@ -1986,7 +2441,7 @@ pub async fn upstream_callback(
     .bind(provider.code())
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((allowed_domains, auto_provision)) = policy else {
+    let Some((allowed_domains, auto_provision, default_role_code)) = policy else {
         return Err(AppError::forbidden(
             "SSO_PROVIDER_DISABLED",
             None,
@@ -2005,6 +2460,7 @@ pub async fn upstream_callback(
             .bind(&email)
             .fetch_optional(&mut *tx)
             .await?;
+    let mut provisioned_role: Option<String> = None;
     let user_id = match existing {
         Some(id) => id,
         None if auto_provision => {
@@ -2020,6 +2476,44 @@ pub async fn upstream_callback(
             .bind(password)
             .execute(&mut *tx)
             .await?;
+            if let Some(ref role) = default_role_code
+                && SSO_ALLOWED_DEFAULT_ROLES.contains(&role.as_str())
+                && !(previous.scope_type == "FOUNDATION"
+                    && matches!(role.as_str(), "STUDENT" | "GUARDIAN"))
+            {
+                let (membership_scope, foundation_id, institution_id) =
+                    if previous.scope_type == "FOUNDATION" {
+                        (previous.scope_type.as_str(), Some(previous.scope_id), None)
+                    } else {
+                        let fid: Option<Uuid> = sqlx::query_scalar(
+                            "SELECT foundation_id FROM core_institutions WHERE id = $1",
+                        )
+                        .bind(previous.scope_id)
+                        .fetch_optional(&mut *tx)
+                        .await?
+                        .flatten();
+                        let scope = if matches!(role.as_str(), "STUDENT" | "GUARDIAN") {
+                            role.as_str()
+                        } else {
+                            previous.scope_type.as_str()
+                        };
+                        (scope, fid, Some(previous.scope_id))
+                    };
+                sqlx::query(
+                    "INSERT INTO core_context_memberships
+                         (id, user_id, scope_type, foundation_id, institution_id, role_code)
+                     VALUES ($1, $2, $3, $4, $5, $6)",
+                )
+                .bind(Uuid::now_v7())
+                .bind(id)
+                .bind(membership_scope)
+                .bind(foundation_id)
+                .bind(institution_id)
+                .bind(role)
+                .execute(&mut *tx)
+                .await?;
+                provisioned_role = Some(role.clone());
+            }
             id
         }
         None => {
@@ -2059,6 +2553,7 @@ pub async fn upstream_callback(
                 "provider": provider.code(),
                 "email": email,
                 "auto_provision": existing.is_none(),
+                "default_role_code": provisioned_role,
             })),
             ip_address: None,
         },
@@ -2089,8 +2584,9 @@ pub async fn list_upstream_policies(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx =
         crate::db::begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows: Vec<(String, Vec<String>, bool, bool)> = sqlx::query_as(
-        "SELECT provider, allowed_domains, auto_provision, is_enabled
+    type UpstreamPolicyRow = (String, Vec<String>, bool, bool, Option<String>);
+    let rows: Vec<UpstreamPolicyRow> = sqlx::query_as(
+        "SELECT provider, allowed_domains, auto_provision, is_enabled, default_role_code
          FROM core_sso_upstream_policies
          WHERE scope_type = $1 AND scope_id = $2
          ORDER BY provider",
@@ -2103,11 +2599,14 @@ pub async fn list_upstream_policies(
     Ok(Json(ApiResponse::new(
         rows.into_iter()
             .map(
-                |(provider, allowed_domains, auto_provision, is_enabled)| UpstreamPolicyDto {
-                    provider,
-                    allowed_domains,
-                    auto_provision,
-                    is_enabled,
+                |(provider, allowed_domains, auto_provision, is_enabled, default_role_code)| {
+                    UpstreamPolicyDto {
+                        provider,
+                        allowed_domains,
+                        auto_provision,
+                        is_enabled,
+                        default_role_code,
+                    }
                 },
             )
             .collect(),
@@ -2133,6 +2632,11 @@ pub async fn upsert_upstream_policy(
     let provider = Upstream::parse(&provider)
         .ok_or_else(|| AppError::not_found("SSO_PROVIDER_UNKNOWN", "Provider tidak dikenal."))?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let default_role_code = normalize_default_role_code(
+        scope_type.as_str(),
+        payload.auto_provision,
+        payload.default_role_code.as_deref(),
+    )?;
     // The domain is normalized: drop a leading `@`, lowercase.
     let domains: Vec<String> = payload
         .allowed_domains
@@ -2145,12 +2649,13 @@ pub async fn upsert_upstream_policy(
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO core_sso_upstream_policies
-         (id, scope_type, scope_id, provider, allowed_domains, auto_provision, is_enabled)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (id, scope_type, scope_id, provider, allowed_domains, auto_provision, is_enabled, default_role_code)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (scope_type, scope_id, provider) DO UPDATE
          SET allowed_domains = EXCLUDED.allowed_domains,
              auto_provision = EXCLUDED.auto_provision,
              is_enabled = EXCLUDED.is_enabled,
+             default_role_code = EXCLUDED.default_role_code,
              updated_at = NOW()",
     )
     .bind(id)
@@ -2160,6 +2665,7 @@ pub async fn upsert_upstream_policy(
     .bind(&domains)
     .bind(payload.auto_provision)
     .bind(payload.is_enabled)
+    .bind(default_role_code.as_deref())
     .execute(&mut *tx)
     .await?;
     AuditRecorder::record(
@@ -2177,6 +2683,7 @@ pub async fn upsert_upstream_policy(
                 "allowed_domains": domains,
                 "auto_provision": payload.auto_provision,
                 "is_enabled": payload.is_enabled,
+                "default_role_code": default_role_code,
             })),
             ip_address: auth.client_ip.as_deref(),
         },
@@ -2188,6 +2695,7 @@ pub async fn upsert_upstream_policy(
         allowed_domains: domains,
         auto_provision: payload.auto_provision,
         is_enabled: payload.is_enabled,
+        default_role_code,
     })))
 }
 
@@ -2267,11 +2775,23 @@ pub async fn exchange_edutren_sso(
             "id_token SSO Edutren wajib diisi.",
         ));
     }
-    let auds = accepted_edutren_audiences(&state.config);
+    let edutren_sso = resolve_edutren_sso(&state).await;
+    let auds = accepted_edutren_audiences_with(
+        &state.config,
+        edutren_sso
+            .credentials
+            .as_ref()
+            .map(|c| c.client_id.as_str()),
+    );
     let aud_refs: Vec<&str> = auds.iter().map(String::as_str).collect();
-    let claims =
-        verify_upstream_id_token_audiences(&state.config, Upstream::Edutren, &aud_refs, raw_token)
-            .await?;
+    let claims = verify_upstream_id_token_audiences(
+        &state.config,
+        Upstream::Edutren,
+        &aud_refs,
+        raw_token,
+        Some(edutren_sso.issuer.as_str()),
+    )
+    .await?;
     let email = claims
         .email
         .or(claims.preferred_username)
@@ -2763,5 +3283,58 @@ mod tests {
         assert_eq!(map_edutren_sso_role(Some("KEPALA_SEKOLAH")), "admin");
         assert_eq!(map_edutren_sso_role(Some("GURU")), "member");
         assert_eq!(map_edutren_sso_role(None), "member");
+    }
+
+    #[test]
+    fn validasi_alamat_sso_edutren() {
+        assert_eq!(validate_sso_issuer("").unwrap(), "");
+        assert_eq!(
+            validate_sso_issuer("https://api.edutren.com/").unwrap(),
+            "https://api.edutren.com"
+        );
+        assert_eq!(
+            validate_sso_issuer("http://localhost:8787/").unwrap(),
+            "http://localhost:8787"
+        );
+        assert!(validate_sso_issuer("http://contoh.test").is_err());
+        assert!(validate_sso_issuer("ftp://api.edutren.com").is_err());
+        assert!(validate_sso_issuer("https://api.edutren.com?foo=1").is_err());
+        assert!(validate_sso_issuer("https://api.edutren.com/ada spasi").is_err());
+    }
+
+    #[test]
+    fn validasi_default_role_code_sso() {
+        assert_eq!(
+            normalize_default_role_code("INSTITUTION", true, None).unwrap(),
+            Some("STUDENT".to_string())
+        );
+        assert_eq!(
+            normalize_default_role_code("INSTITUTION", false, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            normalize_default_role_code("FOUNDATION", true, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            normalize_default_role_code("INSTITUTION", true, Some("  ")).unwrap(),
+            None
+        );
+        assert_eq!(
+            normalize_default_role_code("INSTITUTION", true, Some("teacher")).unwrap(),
+            Some("TEACHER".to_string())
+        );
+        assert_eq!(
+            normalize_default_role_code("FOUNDATION", true, Some("staff")).unwrap(),
+            Some("STAFF".to_string())
+        );
+        assert!(normalize_default_role_code("FOUNDATION", true, Some("STUDENT")).is_err());
+        assert!(normalize_default_role_code("INSTITUTION", true, Some("GUARDIAN")).is_ok());
+        for forbidden in ["ADMIN", "SUPERADMIN", "PRINCIPAL", "TREASURER", "HR"] {
+            assert!(
+                normalize_default_role_code("INSTITUTION", true, Some(forbidden)).is_err(),
+                "role {forbidden} should be forbidden"
+            );
+        }
     }
 }

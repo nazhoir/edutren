@@ -35,6 +35,7 @@ export const CUSTOM_SCREENS: Record<
 	"id_cards/designer": () => import("../id-cards/CardDesigner.svelte"),
 	"id_cards/print": () => import("../id-cards/CardPrintSheet.svelte"),
 	"website/cms": () => import("../website/WebsiteCmsPanel.svelte"),
+	"sign/documents": () => import("./screens/SignDocumentsScreen.svelte"),
 	"approvals/inbox": () => import("./screens/ApprovalInbox.svelte"),
 	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
 	"pos/cashier": () => import("./screens/PosCashier.svelte"),
@@ -67,7 +68,7 @@ export const CUSTOM_SCREENS: Record<
 
 	// Operational / workspace views
 	"students/transfer": smartScreen,
-	"academic/setup": smartScreen,
+	"academic/setup": () => import("./screens/AcademicSetup.svelte"),
 	"academic/workload": smartScreen,
 	"academic/grading-policy": smartScreen,
 	"academic/assessment": smartScreen,
@@ -130,6 +131,7 @@ export function detailPanel(key: string | undefined) {
  */
 export const SUMMARY_SCREENS: ReadonlySet<string> = new Set([
 	"academic/khs",
+	"academic/setup",
 	"accounting/reports",
 	"attendance/recap",
 	"boarding/occupancy",

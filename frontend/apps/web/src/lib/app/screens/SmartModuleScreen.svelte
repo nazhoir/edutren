@@ -157,7 +157,7 @@ const displayCols = $derived.by(() => {
 	const extras = [statusField, groupField, dateField, amountField].filter(
 		(k): k is string => Boolean(k) && !preferred.includes(k as string),
 	);
-	const merged = [...preferred, ...extras];
+	const merged = [...new Set([...preferred, ...extras])];
 	if (merged.length >= 2) return merged.slice(0, 6);
 	const fallback = [...availableKeys]
 		.filter(

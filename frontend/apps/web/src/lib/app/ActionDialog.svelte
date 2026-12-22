@@ -96,10 +96,30 @@ function submit(event: SubmitEvent) {
 <Dialog
 	open={Boolean(action)}
 	title={action?.label ?? ""}
-	description={action ? `${title} — ${action.label.toLowerCase()}` : undefined}
+	description={action ? `${title} · ${action.label.toLowerCase()}` : undefined}
 	onClose={onClose}
 >
 	<form id="live-action-form" onsubmit={submit} novalidate class="space-y-4">
+		{#if action?.steps?.length}
+			<div class="rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-3 text-xs text-teal-950">
+				<p class="font-semibold text-teal-900">Tahapan proses</p>
+				<ol class="mt-1.5 list-decimal space-y-1 pl-4 leading-relaxed text-teal-900">
+					{#each action.steps as step (step)}
+						<li>{step}</li>
+					{/each}
+				</ol>
+				{#if action.detailLink && row}
+					<a
+						href={action.detailLink.href(row)}
+						class="mt-2 inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950 focus-visible:outline-2 focus-visible:outline-teal-700"
+					>
+						<span>{action.detailLink.label}</span>
+						<Icon name="external-link" size={12} />
+					</a>
+				{/if}
+			</div>
+		{/if}
+
 		{#if action?.confirm}
 			<div
 				class="flex gap-2 rounded-lg border px-3 py-2.5 text-sm {action.tone === 'danger'
@@ -108,6 +128,16 @@ function submit(event: SubmitEvent) {
 			>
 				<Icon name="alert" size={16} />
 				<span>{action.confirm}</span>
+			</div>
+		{/if}
+
+		{#if error}
+			<div
+				class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"
+				role="alert"
+			>
+				<Icon name="alert" size={16} class="mt-0.5 shrink-0 text-rose-700" />
+				<span>{error}</span>
 			</div>
 		{/if}
 
@@ -126,12 +156,6 @@ function submit(event: SubmitEvent) {
 		{:else if !action?.confirm}
 			<p class="text-sm text-slate-700">
 				Lanjutkan aksi <strong>{action?.label}</strong> untuk data ini?
-			</p>
-		{/if}
-
-		{#if error}
-			<p class="flex items-center gap-1.5 text-sm font-medium text-rose-700" role="alert">
-				<Icon name="alert" size={14} /> {error}
 			</p>
 		{/if}
 	</form>

@@ -82,6 +82,37 @@ pub async fn list_references(
     axum::extract::Path(name): axum::extract::Path<String>,
     axum::extract::Query(query): axum::extract::Query<edutren_shared::ListQuery>,
 ) -> Result<Json<ApiResponse<Vec<ReferenceRow>>>, AppError> {
+    if name == "users" {
+        let (scope_type, scope_id) = auth.active_module_scope()?;
+        let needle = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+        let rows = sqlx::query(
+            "SELECT DISTINCT ON (u.full_name, u.id) u.id, u.full_name AS label, m.role_code AS hint
+             FROM core_context_memberships m
+             JOIN core_users u ON u.id = m.user_id
+             WHERE m.is_active = TRUE
+               AND u.is_active = TRUE
+               AND m.scope_type = $1
+               AND (($1 = 'FOUNDATION' AND m.foundation_id = $2)
+                    OR ($1 = 'INSTITUTION' AND m.institution_id = $2))
+               AND ($3::text IS NULL OR u.full_name ILIKE $3)
+             ORDER BY u.full_name ASC, u.id ASC
+             LIMIT $4",
+        )
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(needle.map(|q| format!("%{q}%")))
+        .bind(query.clamped_limit())
+        .fetch_all(&state.pool)
+        .await?
+        .into_iter()
+        .map(|row| ReferenceRow {
+            id: row.get::<Value, _>("id"),
+            label: row.get::<Option<String>, _>("label").unwrap_or_default(),
+            hint: row.get::<Option<String>, _>("hint"),
+        })
+        .collect();
+        return Ok(Json(ApiResponse::new(rows)));
+    }
     let (table, label, hint) = reference_table(&name).ok_or_else(|| {
         AppError::not_found("REFERENCE_UNKNOWN", "Daftar rujukan ini tidak dikenal.")
     })?;
@@ -123,6 +154,32 @@ pub async fn get_reference(
     auth: AuthContext,
     axum::extract::Path((name, id)): axum::extract::Path<(String, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<ReferenceRow>>, AppError> {
+    if name == "users" {
+        let (scope_type, scope_id) = auth.active_module_scope()?;
+        let row = sqlx::query(
+            "SELECT u.id, u.full_name AS label, m.role_code AS hint
+             FROM core_context_memberships m
+             JOIN core_users u ON u.id = m.user_id
+             WHERE u.id = $1
+               AND m.is_active = TRUE
+               AND u.is_active = TRUE
+               AND m.scope_type = $2
+               AND (($2 = 'FOUNDATION' AND m.foundation_id = $3)
+                    OR ($2 = 'INSTITUTION' AND m.institution_id = $3))
+             LIMIT 1",
+        )
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("REFERENCE_NOT_FOUND", "Rujukan tidak ditemukan."))?;
+        return Ok(Json(ApiResponse::new(ReferenceRow {
+            id: row.get::<Value, _>("id"),
+            label: row.get::<Option<String>, _>("label").unwrap_or_default(),
+            hint: row.get::<Option<String>, _>("hint"),
+        })));
+    }
     let (table, label, hint) = reference_table(&name).ok_or_else(|| {
         AppError::not_found("REFERENCE_UNKNOWN", "Daftar rujukan ini tidak dikenal.")
     })?;

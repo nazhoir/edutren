@@ -5,6 +5,7 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { gotoLogin } from "../../lib/app/navigation";
+import EdutrenSsoSettingsCard from "../../lib/app/EdutrenSsoSettingsCard.svelte";
 import SecuritySettingsCard from "../../lib/app/SecuritySettingsCard.svelte";
 import StorageEmailSettingsCard from "../../lib/app/StorageEmailSettingsCard.svelte";
 import VersionUpdateCard from "../../lib/app/VersionUpdateCard.svelte";
@@ -221,6 +222,7 @@ onMount(() => {
 		</section>
 		<VersionUpdateCard />
 		<StorageEmailSettingsCard />
+		<EdutrenSsoSettingsCard />
 		<SecuritySettingsCard />
 	{:else if readinessForbidden}
 		<Banner tone="info" title="Kesiapan server hanya untuk superadmin">

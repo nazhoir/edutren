@@ -59,6 +59,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
     let pool = create_pg_pool(&url, 8).await.expect("test database");
     common::migrate(&url).await;
     mod_approvals::register_ports();
+    mod_letters::register_ports();
     let state = AppState::new(pool.clone(), AppConfig::from_env().expect("test config"));
     Some((state, pool))
 }
@@ -440,4 +441,112 @@ async fn letter_pending_transition_enqueues_approval_request() {
     })
     .await;
     assert_eq!(module_code, "letters");
+}
+
+/// `mod-sign` reports the signing outcome through `SignedDocumentPort`; the linked letter
+/// follows it, and a letter of another workspace never does.
+#[tokio::test]
+async fn signing_outcome_updates_only_the_linked_letter() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    for (decision, expected) in [("SIGNED", "SIGNED"), ("DECLINED", "CANCELLED")] {
+        let scope = Uuid::now_v7();
+        let other_scope = Uuid::now_v7();
+        let user_id = Uuid::now_v7();
+        seed_user(&pool, user_id, "Kepala Sekolah").await;
+        let admin = auth(user_id, scope, "ADMIN");
+        let t = tenant_for(scope);
+        let doc_id = tenant::scope(
+            t,
+            mod_sign::issue_document(&state, &admin, "Surat Uji Port", "Isi surat"),
+        )
+        .await
+        .expect("issue doc");
+        let _ = tenant::scope(
+            t,
+            mod_sign::add_signer(
+                State(state.clone()),
+                admin.clone(),
+                Path(doc_id),
+                Json(mod_sign::AddSignerRequest {
+                    signer_user_id: Some(user_id),
+                    signer_name: "Kepala Sekolah".into(),
+                    signer_role: None,
+                    step_order: Some(1),
+                }),
+            ),
+        )
+        .await
+        .expect("add signer");
+
+        let mut letters = Vec::new();
+        for owner in [scope, other_scope] {
+            let letter = tenant::scope(
+                tenant_for(owner),
+                mod_letters::create(
+                    State(state.clone()),
+                    auth(user_id, owner, "ADMIN"),
+                    Json(
+                        serde_json::from_value(json!({
+                            "title": "Surat Uji Port",
+                            "body": "<p>Isi</p>",
+                            "kind": "TUGAS"
+                        }))
+                        .unwrap(),
+                    ),
+                ),
+            )
+            .await
+            .expect("create letter")
+            .0
+            .data;
+            tenant::scope(
+                bypass(),
+                sqlx::query(
+                    "UPDATE m_letters.mod_letters
+                     SET status = 'PENDING', sign_document_id = $2 WHERE id = $1",
+                )
+                .bind(letter.id)
+                .bind(doc_id)
+                .execute(&pool),
+            )
+            .await
+            .expect("link letter");
+            letters.push(letter.id);
+        }
+
+        let _ = tenant::scope(
+            t,
+            mod_sign::co_sign(
+                State(state.clone()),
+                admin,
+                Path(doc_id),
+                Json(mod_sign::CoSignRequest {
+                    signer_id: None,
+                    decision: Some(decision.into()),
+                    note: Some("Catatan uji".into()),
+                }),
+            ),
+        )
+        .await
+        .expect("co sign");
+
+        for (letter_id, status) in [(letters[0], expected), (letters[1], "PENDING")] {
+            let (actual, reason): (String, Option<String>) = tenant::scope(
+                bypass(),
+                sqlx::query_as(
+                    "SELECT status, cancellation_reason FROM m_letters.mod_letters WHERE id = $1",
+                )
+                .bind(letter_id)
+                .fetch_one(&pool),
+            )
+            .await
+            .expect("letter status");
+            assert_eq!(actual, status, "{decision}");
+            if status == "CANCELLED" {
+                assert_eq!(reason.as_deref(), Some("Catatan uji"));
+            }
+        }
+    }
 }

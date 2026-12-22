@@ -301,6 +301,7 @@ const REFERENCE_SLUG: Record<string, string> = {
 	lib_catalog_books: "books",
 	mod_inventory_warehouses: "warehouses",
 	core_institutions: "institutions",
+	core_users: "users",
 };
 
 export function referenceEndpointForTable(table: string): string | null {
@@ -355,11 +356,8 @@ export function writeEndpointForTable(
 	method: "post" | "patch" | "delete" = "patch",
 ): string | null {
 	const direct = endpointForTable(table);
-	if (direct) {
-		// Nested routes (`students/{id}/guardians`) already hold their parent key; do not
-		// append `/{id}` again because that URL does not exist.
-		const needed =
-			method === "post" || direct.includes("{id}") ? direct : `${direct}/{id}`;
+	if (direct && !direct.includes("{id}")) {
+		const needed = method === "post" ? direct : `${direct}/{id}`;
 		if (routeAllows(needed, method)) return direct;
 	}
 	const module = GENERIC_WRITABLE_TABLES[table];
@@ -429,17 +427,37 @@ function requireEndpoint(table: string): string {
 }
 
 /**
- * Read endpoint: the module's direct path, otherwise the generic path `/api/v1/rows`.
- * Used by lists & details so master data tables without a dedicated route can still be read.
+ * Read endpoint for a collection or single row: the module's direct path when it is not a
+ * nested `{id}` template, otherwise the generic path `/api/v1/rows/{module}/{table}`.
+ * Nested `{id}` routes must only be fetched through `nestedEndpointForTable` where a parent
+ * record ID is available to substitute `{id}`.
  */
 export function readEndpointForTable(
 	table: string,
 	moduleCode?: string,
 ): string | null {
 	const direct = endpointForTable(table);
-	if (direct) return direct;
+	if (direct && !direct.includes("{id}")) return direct;
+	if (direct?.includes("{id}")) {
+		const genericModule = GENERIC_READABLE_TABLES[table];
+		return genericModule ? `/api/v1/rows/${genericModule}/${table}` : null;
+	}
 	const module = GENERIC_READABLE_TABLES[table] ?? moduleCode;
 	return module ? `/api/v1/rows/${module}/${table}` : null;
+}
+
+/**
+ * Endpoint for loading child rows under a parent record detail screen. Preserves nested
+ * `{id}` route templates (for example `/api/v1/website/websites/{id}/pages`) so the caller
+ * can substitute the parent ID, and otherwise behaves like `readEndpointForTable`.
+ */
+export function nestedEndpointForTable(
+	table: string,
+	moduleCode?: string,
+): string | null {
+	const direct = endpointForTable(table);
+	if (direct?.includes("{id}")) return direct;
+	return readEndpointForTable(table, moduleCode);
 }
 
 function requireWriteEndpoint(

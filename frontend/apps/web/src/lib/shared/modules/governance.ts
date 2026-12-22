@@ -270,6 +270,8 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				table: "ltr_templates",
 				label: "Templat surat",
 				singular: "Templat",
+				description:
+					"Buat kerangka surat agar tidak mengetik ulang dari nol. Isi kode klasifikasi, jabatan penandatangan, dan kerangka teks; untuk mengatur kop, margin, multi-penandatangan, dan posisi QR gunakan Studio Surat.",
 				icon: "layout",
 				group: "Surat keluar",
 				columns: [
@@ -284,15 +286,62 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				search: ["name"],
 				read: "LETTER_PROCESS",
 				write: "LETTER_PROCESS",
+				form: [
+					{
+						title: "Identitas templat",
+						description:
+							"Templat aktif muncul saat membuat surat di Studio Surat dan (bila diizinkan) saat pengguna mengajukan surat.",
+						fields: [
+							"name",
+							"category",
+							"classification_code",
+							"signer_role",
+							"body",
+							"requestable",
+							"requires_approval",
+							"status",
+						],
+					},
+				],
 				fields: {
+					name: {
+						label: "Nama templat",
+						placeholder: "Contoh: Surat Keterangan Siswa Aktif",
+						hint: "Nama singkat yang mudah dikenali saat memilih templat.",
+					},
+					category: {
+						label: "Kategori surat",
+						hint: "Menentukan jenis surat dan pola penomoran otomatis bila diatur.",
+					},
+					classification_code: {
+						label: "Kode klasifikasi arsip",
+						placeholder: "Contoh: KET, UND, SK, atau 421.2",
+						hint: "Kode pendek arsip yang dipakai pada nomor surat.",
+					},
+					signer_role: {
+						label: "Jabatan penandatangan",
+						placeholder: "Contoh: Kepala Sekolah",
+						hint: "Jabatan utama yang menandatangani surat dari templat ini.",
+					},
 					body: {
 						kind: "textarea",
 						rows: 10,
 						label: "Isi templat",
-						hint: "Gunakan kolom gabung {{nama}}, {{nomor_induk}}, {{kelas}}, {{tahun_ajaran}}, {{keperluan}}, {{tanggal}}.",
+						placeholder:
+							"Contoh: Yang bertanda tangan di bawah ini menerangkan bahwa {nama_penerima}...",
+						hint: "Variabel yang didukung: {nama_penerima}, {jabatan_penerima}, {alamat_penerima}, {nomor_surat}, {tanggal_surat}, {perihal}, {lampiran}, {kode_surat}, {nama_organisasi}, {nama_penandatangan}.",
 					},
-					requestable: { label: "Bisa diajukan dari portal" },
-					classification_code: { label: "Kode klasifikasi arsip" },
+					requestable: {
+						label: "Bisa diajukan dari portal",
+						hint: "Aktifkan bila siswa, wali, atau pegawai boleh mengajukan surat ini.",
+					},
+					requires_approval: {
+						label: "Perlu persetujuan",
+						hint: "Aktifkan bila ajuan wajib disetujui pejabat sebelum diterbitkan.",
+					},
+					status: {
+						hint: "Hanya templat Aktif yang muncul di Studio Surat dan Ajuan surat.",
+					},
 				},
 				detailPanel: "letters/template-preview",
 				createLabel: "Tambah templat",
@@ -302,6 +351,8 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				table: "ltr_requests",
 				label: "Ajuan surat",
 				singular: "Ajuan",
+				description:
+					"Catat permohonan surat dari pengguna terdaftar. Nama pemohon diisi otomatis dari akun yang dipilih dan status awal diatur sistem sebagai Diajukan.",
 				icon: "inbox",
 				group: "Layanan",
 				columns: [
@@ -319,7 +370,39 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				sort: { field: "created_at", dir: "desc" },
 				read: "LETTER_PROCESS",
 				write: "LETTER_PROCESS",
-				fields: { student_id: { kind: "person", ref: "mod_students" } },
+				form: [
+					{
+						title: "Ajuan surat",
+						description:
+							"Pilih satu akun pemohon; nama pemohon diambil otomatis dari akun tersebut.",
+						fields: [
+							"template_id",
+							"requester_kind",
+							"requester_user_id",
+							"purpose",
+							"needed_by",
+							"note",
+						],
+					},
+				],
+				fields: {
+					request_number: { hidden: true },
+					requester_user_id: {
+						kind: "entity",
+						ref: "core_users",
+						required: true,
+						label: "Akun pemohon",
+						hint: "Pilih satu akun pengguna; nama pemohon diisi otomatis oleh sistem.",
+					},
+					requester_name: { hidden: true },
+					student_id: { hidden: true },
+					letter_id: { hidden: true },
+					status: { hidden: true },
+					purpose: {
+						label: "Keperluan",
+						placeholder: "Contoh: Persyaratan beasiswa semester genap",
+					},
+				},
 				createLabel: "Catat ajuan",
 			},
 			{
@@ -327,6 +410,8 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				table: "ltr_incoming",
 				label: "Surat masuk",
 				singular: "Surat masuk",
+				description:
+					"Catat surat dari pihak luar. Bila surat perlu segera diteruskan, aktifkan pilihan disposisi di bawah formulir agar tidak perlu berpindah halaman.",
 				icon: "mail",
 				group: "Agenda",
 				columns: [
@@ -342,12 +427,47 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				sort: { field: "received_on", dir: "desc" },
 				read: "LETTER_PROCESS",
 				write: "LETTER_PROCESS",
+				form: [
+					{
+						title: "Surat masuk",
+						fields: [
+							"agenda_number",
+							"received_on",
+							"letter_number",
+							"letter_date",
+							"sender",
+							"subject",
+							"nature",
+							"attachment_key",
+						],
+					},
+				],
 				fields: {
+					agenda_number: {
+						label: "Nomor agenda",
+						placeholder: "Contoh: 012/SM/XII/2026",
+					},
+					letter_number: {
+						hidden: false,
+						required: true,
+						label: "Nomor surat pengirim",
+						placeholder: "Contoh: 045/DISDIK/XII/2026",
+					},
+					sender: {
+						label: "Pengirim",
+						placeholder: "Contoh: Dinas Pendidikan Kota",
+					},
+					subject: {
+						label: "Perihal",
+						placeholder: "Contoh: Undangan rapat koordinasi komite",
+						hint: "Ringkasan isi atau perihal utama surat masuk.",
+					},
 					attachment_key: {
 						kind: "file",
 						accept: "application/pdf,image/*",
 						label: "Scan surat",
 					},
+					status: { hidden: true },
 				},
 				children: [
 					{
@@ -365,6 +485,8 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				table: "ltr_dispositions",
 				label: "Disposisi",
 				singular: "Disposisi",
+				description:
+					"Status disposisi dikelola otomatis oleh sistem: dimulai dari Terkirim saat dibuat, lalu diperbarui lewat tombol Perbarui status menjadi Dibaca atau Selesai.",
 				icon: "send",
 				group: "Agenda",
 				columns: [
@@ -378,12 +500,28 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				sort: { field: "due_on", dir: "asc" },
 				read: "LETTER_PROCESS",
 				write: "LETTER_PROCESS",
+				form: [
+					{
+						title: "Disposisi",
+						description:
+							"Status awal diatur otomatis sebagai Terkirim oleh sistem.",
+						fields: [
+							"incoming_id",
+							"to_employee_id",
+							"instruction",
+							"due_on",
+							"note",
+						],
+					},
+				],
 				fields: {
 					to_employee_id: {
 						kind: "person",
 						ref: "mod_employees",
 						label: "Diteruskan kepada",
 					},
+					status: { hidden: true },
+					response: { hidden: true },
 				},
 			},
 		],
@@ -424,6 +562,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 					},
 				},
 				detailPanel: "sign/verification",
+				custom: "sign/documents",
 				editBlocked: () =>
 					"Dokumen tersegel tidak dapat diubah; cabut lalu terbitkan ulang.",
 				createLabel: "Tandatangani dokumen",

@@ -83,4 +83,17 @@ describe("layar kustom yang belum dibuat", () => {
 		expect(fallback.label).toBe("Buku nilai");
 		expect(fallback.editBlocked?.({ status: "FINAL" })).toContain("terkunci");
 	});
+
+	test("pengaturan akademik berupa ringkasan tanpa duplikasi form tahun ajaran", () => {
+		const academic = MODULES.find((module) => module.code === "academic");
+		const setup = academic?.views.find((view) => view.key === "pengaturan");
+		expect(setup).toBeDefined();
+		if (!academic || !setup) return;
+		expect(SUMMARY_SCREENS.has("academic/setup")).toBe(true);
+		expect(CUSTOM_SCREENS["academic/setup"]).toBeDefined();
+		expect(isSummaryScreen(setup)).toBe(true);
+		expect(fallbackView(setup, twinOf(academic.views, setup)).readonly).toBe(
+			true,
+		);
+	});
 });

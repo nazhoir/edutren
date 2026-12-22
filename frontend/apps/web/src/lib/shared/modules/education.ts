@@ -412,6 +412,8 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				table: "edu_academic_years",
 				label: "Pengaturan akademik",
 				singular: "Pengaturan",
+				description:
+					"Ringkasan tahun ajaran aktif, semester aktif, dan kesiapan struktur akademik beserta tautan ke halaman pengelolaannya.",
 				icon: "settings",
 				group: "Pengaturan akademik",
 				custom: "academic/setup",
@@ -451,21 +453,14 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				singular: "Semester",
 				icon: "calendar",
 				group: "Pengaturan akademik",
-				columns: [
-					"name",
-					"academic_year_id",
-					"semester",
-					"starts_on",
-					"ends_on",
-					"is_active",
-				],
+				columns: ["name", "starts_on", "ends_on", "is_active"],
 				sort: { field: "starts_on", dir: "desc" },
 				...ACADEMIC_FOUNDATION_MANAGED,
 				form: [
 					{
 						title: "Semester",
 						description:
-							"Nama dibentuk otomatis dari tahun ajaran dan semester.",
+							"Pilih tahun ajaran dan semester (Ganjil atau Genap). Nama semester dibuat otomatis tanpa perlu diisi ulang.",
 						fields: ["academic_year_id", "semester", "starts_on", "ends_on"],
 					},
 				],
@@ -777,9 +772,20 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				filters: ["framework_type"],
 				...ACADEMIC_FOUNDATION_MANAGED,
 				fields: {
+					framework_type: {
+						label: "Kerangka kurikulum",
+						hint: "Standar acuan sistem (misalnya Kurikulum Merdeka, K13, atau Pesantren KMI).",
+					},
+					name: {
+						label: "Nama kurikulum",
+						placeholder: "Mis. Kurikulum Merdeka 2026",
+						hint: "Label khusus ruang kerja agar beberapa kurikulum dengan kerangka sama mudah dibedakan.",
+					},
 					grading_scale_config: {
-						kind: "json",
-						label: "Skala penilaian (JSON)",
+						kind: "grading_scale",
+						label: "Skala penilaian",
+						span: 2,
+						hint: "Opsional. Atur rentang nilai, huruf, dan predikat, atau biarkan kosong.",
 					},
 				},
 			},

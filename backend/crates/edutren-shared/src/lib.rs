@@ -49,7 +49,10 @@ pub use numbering::{
     PatternContext, SequenceNumberEngine, default_pattern, normalize_kind, render_pattern,
     subject_for_kind,
 };
-pub use pdf_qr::{DocumentPdfQrEngine, LetterPdfQrConfig, LetterPdfSigner, LetterPdfSpec};
+pub use pdf_qr::{
+    DocumentPdfQrEngine, LetterPdfQrConfig, LetterPdfSigner, LetterPdfSpec, PdfLetterheadImage,
+    decode_png_to_pdf_rgb,
+};
 pub use png_qr::{encode_qr_png, encode_rgb_png};
 pub use response::{
     ApiResponse, BulkResultDto, BulkRowErrorDto, KeysetPageMeta, KeysetQuery, ListQuery,

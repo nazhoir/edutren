@@ -14,6 +14,7 @@ import {
 } from "../shared/core/index";
 import { StatusBadge } from "../shared/ui/index";
 import type { TypedField } from "./form";
+import { formatGradingScaleSummary } from "./gradingScale";
 import { relationLabel } from "./relationLabels.svelte";
 
 interface Props {
@@ -86,6 +87,8 @@ const columnKind = $derived((field.column.kind as ColumnDef["kind"]) ?? "text");
 	<span class="whitespace-nowrap">{dateId(value)}</span>
 {:else if columnKind === "datetime"}
 	<span class="whitespace-nowrap">{dateTimeId(value)}</span>
+{:else if field.kind === "grading_scale"}
+	<span class="text-slate-800">{formatGradingScaleSummary(value)}</span>
 {:else if typeof value === "object"}
 	<code class="break-all text-xs text-slate-700">{JSON.stringify(value)}</code>
 {:else}

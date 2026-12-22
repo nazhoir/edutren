@@ -1,6 +1,9 @@
 pub mod builders;
 pub mod export;
+mod ports;
 pub mod workflows;
+
+pub use ports::register_ports;
 
 use axum::{
     Json, Router,
@@ -130,6 +133,9 @@ pub struct LetterRow {
     pub cancelled_at: Option<chrono::DateTime<chrono::Utc>>,
     pub cancellation_reason: Option<String>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
+    #[sqlx(skip)]
+    #[serde(default)]
+    pub signers_status: Vec<mod_sign::SignerRow>,
 }
 
 const LETTER_COLUMNS: &str = "id, letter_number, title, body, sign_document_id, created_at, \
@@ -160,6 +166,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
         .route("/{id}", get(get_letter).patch(update_letter))
+        .route("/{id}/request-signing", post(request_signing))
         .route("/{id}/sign", post(sign_letter))
         .merge(export::router())
         .merge(builders::router())
@@ -527,7 +534,13 @@ pub async fn get_letter(
 ) -> Result<Json<ApiResponse<LetterRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let row = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
+    let mut row = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
+    if let Some(doc_id) = row.sign_document_id {
+        row.signers_status =
+            mod_sign::list_signers_for_document(&state, scope_type.as_str(), scope_id, doc_id)
+                .await
+                .unwrap_or_default();
+    }
     Ok(Json(ApiResponse::new(row)))
 }
 
@@ -685,28 +698,302 @@ pub async fn update_letter(
     Ok(Json(ApiResponse::new(row)))
 }
 
-pub async fn sign_letter(
+#[derive(Debug, Deserialize, Default)]
+pub struct LetterSignRequest {
+    #[serde(default)]
+    pub signer_id: Option<Uuid>,
+    #[serde(default)]
+    pub decision: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+struct ParsedSignerSlot {
+    user_id: Uuid,
+    full_name: String,
+    role_title: Option<String>,
+    step_order: i32,
+}
+
+fn parse_signer_slots(signers_json: &Value) -> Result<Vec<ParsedSignerSlot>, AppError> {
+    let Some(list) = signers_json.as_array() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for (idx, item) in list.iter().enumerate() {
+        let name = item
+            .get("full_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        let role = item
+            .get("role_title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if name.is_empty() && role.is_none() {
+            continue;
+        }
+        let user_id_raw = item
+            .get("user_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                AppError::bad_request(
+                    "SIGNER_USER_REQUIRED",
+                    "Pilih akun pengguna untuk setiap penanda tangan agar proses hanya dapat dilakukan oleh yang bersangkutan.",
+                )
+            })?;
+        let user_id = Uuid::parse_str(user_id_raw).map_err(|_| {
+            AppError::bad_request(
+                "SIGNER_USER_INVALID",
+                "Akun pengguna penanda tangan tidak valid.",
+            )
+        })?;
+        let step_order = item
+            .get("step_order")
+            .and_then(Value::as_i64)
+            .map(|v| v.max(1) as i32)
+            .unwrap_or((idx + 1) as i32);
+        out.push(ParsedSignerSlot {
+            user_id,
+            full_name: if name.is_empty() {
+                role.unwrap_or("Penanda tangan").to_string()
+            } else {
+                name.to_string()
+            },
+            role_title: role.map(str::to_string),
+            step_order,
+        });
+    }
+    Ok(out)
+}
+
+async fn validate_signer_users_in_scope(
+    state: &AppState,
+    scope_type: &str,
+    scope_id: Uuid,
+    slots: &[ParsedSignerSlot],
+) -> Result<(), AppError> {
+    for slot in slots {
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM core_context_memberships m
+                JOIN core_users u ON u.id = m.user_id
+                WHERE m.user_id = $1 AND m.is_active = TRUE AND u.is_active = TRUE
+                  AND m.scope_type = $2
+                  AND (($2 = 'FOUNDATION' AND m.foundation_id = $3)
+                       OR ($2 = 'INSTITUTION' AND m.institution_id = $3))
+            )",
+        )
+        .bind(slot.user_id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .fetch_one(&state.pool)
+        .await?;
+        if !valid {
+            return Err(AppError::bad_request(
+                "SIGNER_USER_INVALID",
+                format!(
+                    "Akun penanda tangan untuk '{}' tidak aktif atau bukan anggota ruang kerja ini.",
+                    slot.full_name
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Seals a letter and submits it into the sequential multi-signer workflow (`PENDING`).
+/// Each designated signer must then sign their own slot using their own account.
+pub async fn request_signing(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    require_permission(&auth, Permission::Approve)?;
+    require_any_permission(
+        &auth,
+        &[
+            Permission::LetterProcess,
+            Permission::HrWrite,
+            Permission::Approve,
+        ],
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let letter = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
+    if letter.sign_document_id.is_some() {
+        return Err(AppError::conflict(
+            "LETTER_ALREADY_SUBMITTED",
+            None,
+            "Surat ini sudah diajukan untuk tanda tangan.",
+        ));
+    }
+    if matches!(letter.status.as_str(), "CANCELLED" | "REVOKED" | "SIGNED") {
+        return Err(AppError::conflict(
+            "LETTER_NOT_SIGNABLE",
+            None,
+            "Surat ini tidak dapat diajukan untuk tanda tangan.",
+        ));
+    }
+    let slots = parse_signer_slots(&letter.signers_json)?;
+    if slots.is_empty() {
+        return Err(AppError::bad_request(
+            "SIGNER_REQUIRED",
+            "Tambahkan minimal satu penanda tangan beserta akun penggunanya terlebih dahulu.",
+        ));
+    }
+    validate_signer_users_in_scope(&state, scope_type.as_str(), scope_id, &slots).await?;
+
+    let token = letter
+        .verification_token
+        .clone()
+        .unwrap_or_else(mod_sign::generate_verification_token);
+    let verify_url = mod_sign::token_verification_url(&export::public_app_url(), &token);
+    let hash = edutren_shared::DocumentPdfQrEngine::sha256_hex(letter.body.as_bytes());
+    let (pdf_bytes, signer_names, issuer_name) = export::build_pdf_for_letter(
+        &state,
+        scope_type.as_str(),
+        scope_id,
+        &letter,
+        &verify_url,
+        Some(&hash),
+    )
+    .await?;
+    let meta = serde_json::json!({
+        "letter_number": letter.letter_number,
+        "category": letter.classification_code,
+        "letter_date": letter.letter_date.map(|d| d.to_string()),
+        "subject": letter.title,
+        "signer_names": signer_names,
+        "issuer_name": issuer_name,
+    });
+
+    let document_id = mod_sign::issue_document_with_options(
+        &state,
+        &auth,
+        &letter.title,
+        &letter.body,
+        mod_sign::SignDocumentOptions {
+            verification_token: Some(token.clone()),
+            verification_url: Some(verify_url.clone()),
+            pdf_bytes: Some(pdf_bytes),
+            document_meta_json: Some(meta),
+        },
+    )
+    .await?;
+
+    let signers = mod_sign::create_signers_for_document(
+        &state,
+        &auth,
+        document_id,
+        slots
+            .into_iter()
+            .map(|slot| mod_sign::NewSignerSpec {
+                signer_user_id: Some(slot.user_id),
+                signer_name: slot.full_name,
+                signer_role: slot.role_title,
+                step_order: slot.step_order,
+                initial_status: "PENDING",
+            })
+            .collect(),
+    )
+    .await?;
+
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        "UPDATE m_letters.mod_letters
+         SET sign_document_id = $1, status = 'PENDING', verification_token = $2, updated_at = NOW()
+         WHERE id = $3 AND scope_type = $4 AND scope_id = $5",
+    )
+    .bind(document_id)
+    .bind(&token)
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_letters",
+            entity_id: id,
+            action: "LETTER_SIGNING_REQUESTED",
+            before_state: Some(serde_json::json!({ "status": letter.status })),
+            after_state: Some(serde_json::json!({
+                "status": "PENDING",
+                "sign_document_id": document_id,
+                "signer_count": signers.len(),
+            })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "status": "PENDING",
+        "sign_document_id": document_id,
+        "verification_token": token,
+        "verification_url": verify_url,
+        "signers": signers,
+    }))))
+}
+
+pub async fn sign_letter(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    body: Option<Json<LetterSignRequest>>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let letter = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
 
-    if letter.sign_document_id.is_some() {
-        return Err(AppError::conflict(
-            "LETTER_ALREADY_SIGNED",
-            None,
-            "Surat ini sudah ditandatangani.",
-        ));
+    // Already submitted into multi-signer workflow: process only the caller's own slot.
+    if let Some(doc_id) = letter.sign_document_id {
+        if letter.status == "SIGNED" {
+            return Err(AppError::conflict(
+                "LETTER_ALREADY_SIGNED",
+                None,
+                "Surat ini sudah selesai ditandatangani.",
+            ));
+        }
+        let req = body.map(|Json(v)| v).unwrap_or_default();
+        let res = mod_sign::execute_co_sign(
+            &state,
+            &auth,
+            doc_id,
+            req.signer_id,
+            req.decision.as_deref().unwrap_or("SIGNED"),
+            req.note.as_deref(),
+        )
+        .await?;
+        return Ok(Json(ApiResponse::new(res)));
     }
+
     if matches!(letter.status.as_str(), "CANCELLED" | "REVOKED") {
         return Err(AppError::conflict(
             "LETTER_NOT_SIGNABLE",
             None,
             "Surat yang sudah dibatalkan atau dicabut tidak dapat ditandatangani.",
         ));
+    }
+
+    let slots = parse_signer_slots(&letter.signers_json)?;
+    if !slots.is_empty() {
+        validate_signer_users_in_scope(&state, scope_type.as_str(), scope_id, &slots).await?;
+        if slots.len() > 1 || slots[0].user_id != auth.user_id {
+            return Err(AppError::conflict(
+                "MULTI_SIGNER_REQUIRES_REQUEST",
+                None,
+                "Surat ini melibatkan penanda tangan lain atau lebih dari satu penanda tangan. Gunakan tombol Ajukan TTD agar setiap penanda tangan memproses gilirannya.",
+            ));
+        }
+    } else {
+        require_permission(&auth, Permission::Approve)?;
     }
 
     let token = letter
@@ -746,6 +1033,22 @@ pub async fn sign_letter(
         },
     )
     .await?;
+
+    if let Some(slot) = slots.into_iter().next() {
+        let _ = mod_sign::create_signers_for_document(
+            &state,
+            &auth,
+            document_id,
+            vec![mod_sign::NewSignerSpec {
+                signer_user_id: Some(slot.user_id),
+                signer_name: slot.full_name,
+                signer_role: slot.role_title,
+                step_order: 1,
+                initial_status: "SIGNED",
+            }],
+        )
+        .await?;
+    }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(

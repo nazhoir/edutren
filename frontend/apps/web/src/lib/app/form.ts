@@ -272,6 +272,8 @@ export interface TypedField {
 	required: boolean;
 	readonly: boolean;
 	hidden: boolean;
+	/** Explicitly opted into the form via `hidden: false` despite being in `AUTO_COLUMNS`. */
+	overrideWritable?: boolean;
 	options: { value: string; label: string }[];
 	ref?: string;
 	placeholder?: string;
@@ -299,6 +301,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 			override.required ?? (column.required && !AUTO_COLUMNS.has(column.name)),
 		readonly: Boolean(override.readonly),
 		hidden: Boolean(override.hidden),
+		overrideWritable: override.hidden === false,
 		options,
 		ref: override.ref ?? refOf(column),
 		placeholder: override.placeholder,
@@ -427,11 +430,27 @@ export function detailColumns(
 export function coerceValue(field: TypedField, raw: unknown): unknown {
 	// `null` from a list row (a column the endpoint does not send) must stay
 	// empty, not become the text "null" when sent back through PATCH.
-	if (raw === "" || raw === undefined || raw === null) return null;
+	if (raw === "" || raw === undefined || raw === null) {
+		return field.kind === "grading_scale" ? {} : null;
+	}
 	const kind = field.kind;
 	const columnKind = field.column.kind as ColumnKind;
 	if (kind === "money")
 		return typeof raw === "number" ? raw : Math.round(Number(raw));
+	if (kind === "grading_scale") {
+		if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+		if (typeof raw === "string") {
+			try {
+				const parsed = JSON.parse(raw);
+				if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+					return parsed;
+				}
+			} catch {
+				return {};
+			}
+		}
+		return {};
+	}
 	if (kind === "number" || kind === "decimal") return Number(raw);
 	if (kind === "switch" || kind === "checkbox") return Boolean(raw);
 	if (kind === "tags" || columnKind === "json") {
@@ -472,7 +491,7 @@ export function toPayload(
 		if (
 			field.readonly ||
 			SYSTEM_COLUMNS.has(field.name) ||
-			AUTO_COLUMNS.has(field.name)
+			(AUTO_COLUMNS.has(field.name) && !field.overrideWritable)
 		)
 			continue;
 		if (!(field.name in values)) continue;

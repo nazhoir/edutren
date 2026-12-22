@@ -10,6 +10,7 @@ use edutren_core::permissions::{Permission, require_read_permission};
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::{ADMIN_ROLES, AuthContext, HR_ROLES, require_roles},
+    ports::SignedDocumentOutcome,
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine};
@@ -37,6 +38,7 @@ pub struct DocumentRow {
     pub verification_url: String,
     pub status: String,
     pub signed_at: chrono::DateTime<chrono::Utc>,
+    pub document_meta_json: serde_json::Value,
 }
 
 pub fn router() -> Router<AppState> {
@@ -83,13 +85,149 @@ pub struct CoSignRequest {
     pub note: Option<String>,
 }
 
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SignerBlockPlacement {
+    #[serde(default = "default_page")]
+    pub page: usize,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    #[serde(default = "default_sig_width_mm")]
+    pub width_mm: f64,
+    #[serde(default = "default_sig_height_mm")]
+    pub height_mm: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct ExternalSignerSpec {
+    pub signer_user_id: Uuid,
+    pub signer_name: String,
+    #[serde(default)]
+    pub signer_role: Option<String>,
+    #[serde(default)]
+    pub step_order: Option<i32>,
+    #[serde(default)]
+    pub placement: Option<SignerBlockPlacement>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct QrPlacement {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_page")]
+    pub page: usize,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    #[serde(default = "default_size_mm")]
+    pub size_mm: f64,
+    #[serde(default)]
+    pub paper: Option<String>,
+    #[serde(default)]
+    pub orientation: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_page() -> usize {
+    1
+}
+
+fn default_size_mm() -> f64 {
+    24.0
+}
+
+fn default_sig_width_mm() -> f64 {
+    52.0
+}
+
+fn default_sig_height_mm() -> f64 {
+    24.0
+}
+
 #[derive(Debug, Deserialize)]
 pub struct UploadExternalPdfRequest {
     pub title: String,
     /// Base64 PDF payload (with or without `data:application/pdf;base64,` prefix).
     pub pdf_base64: String,
     #[serde(default)]
+    pub signers: Option<Vec<ExternalSignerSpec>>,
+    #[serde(default)]
+    pub qr_placement: Option<QrPlacement>,
+    #[serde(default)]
+    pub paper: Option<String>,
+    #[serde(default)]
+    pub orientation: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
     pub document_meta_json: Option<serde_json::Value>,
+}
+
+fn normalize_paper(raw: Option<&str>) -> String {
+    raw.map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| matches!(s.as_str(), "A4" | "F4" | "LETTER" | "LEGAL" | "A5"))
+        .unwrap_or_else(|| "A4".to_string())
+}
+
+fn normalize_orientation(raw: Option<&str>) -> &'static str {
+    match raw {
+        Some("landscape") => "landscape",
+        _ => "portrait",
+    }
+}
+
+fn normalize_qr_placement(
+    raw: Option<QrPlacement>,
+    fallback_paper: &str,
+    fallback_orientation: &str,
+) -> Option<serde_json::Value> {
+    let p = raw?;
+    if !p.enabled {
+        return None;
+    }
+    let page = p.page.clamp(1, 500);
+    let size_mm = p.size_mm.clamp(14.0, 55.0);
+    let x_mm = p.x_mm.clamp(0.0, 550.0);
+    let y_mm = p.y_mm.clamp(0.0, 550.0);
+    let paper = p
+        .paper
+        .as_deref()
+        .map(|s| normalize_paper(Some(s)))
+        .unwrap_or_else(|| fallback_paper.to_string());
+    let orientation = p
+        .orientation
+        .as_deref()
+        .map(|s| normalize_orientation(Some(s)))
+        .unwrap_or(fallback_orientation);
+    let label = p
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(80).collect::<String>());
+    Some(serde_json::json!({
+        "page": page,
+        "x_mm": (x_mm * 2.0).round() / 2.0,
+        "y_mm": (y_mm * 2.0).round() / 2.0,
+        "size_mm": (size_mm * 2.0).round() / 2.0,
+        "paper": paper,
+        "orientation": orientation,
+        "label": label,
+    }))
+}
+
+fn normalize_signer_placement(raw: Option<&SignerBlockPlacement>) -> Option<serde_json::Value> {
+    let p = raw?;
+    Some(serde_json::json!({
+        "page": p.page.clamp(1, 500),
+        "x_mm": (p.x_mm.clamp(0.0, 550.0) * 2.0).round() / 2.0,
+        "y_mm": (p.y_mm.clamp(0.0, 550.0) * 2.0).round() / 2.0,
+        "width_mm": (p.width_mm.clamp(25.0, 120.0) * 2.0).round() / 2.0,
+        "height_mm": (p.height_mm.clamp(12.0, 60.0) * 2.0).round() / 2.0,
+    }))
 }
 
 const MAX_EXTERNAL_PDF_BYTES: usize = 5 * 1024 * 1024;
@@ -114,7 +252,8 @@ pub async fn sealed_pdf_bytes(
     .ok_or_else(|| AppError::not_found("DOCUMENT_NOT_FOUND", "Dokumen tersegel tidak ditemukan."))
 }
 
-/// Seals an externally uploaded PDF (validates `%PDF-` magic bytes and max size 5 MB).
+/// Seals an externally uploaded PDF (validates `%PDF-` magic bytes and max size 5 MB),
+/// records requested sequential signer slots, and stores signature/QR placement metadata.
 pub async fn upload_external_pdf(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -147,6 +286,113 @@ pub async fn upload_external_pdf(
             "Berkas yang diunggah bukan dokumen PDF yang valid.",
         ));
     }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let ref_paper = normalize_paper(req.paper.as_deref());
+    let ref_orientation = normalize_orientation(req.orientation.as_deref());
+    let mut signature_blocks: Vec<serde_json::Value> = Vec::new();
+    let signer_specs: Vec<NewSignerSpec> = match req.signers {
+        Some(list) if !list.is_empty() => {
+            if list.len() > 12 {
+                return Err(AppError::bad_request(
+                    "SIGNER_LIMIT_EXCEEDED",
+                    "Maksimal 12 penanda tangan per dokumen.",
+                ));
+            }
+            let mut out = Vec::with_capacity(list.len());
+            for (idx, item) in list.into_iter().enumerate() {
+                let name = item.signer_name.trim().to_string();
+                if name.is_empty() || name.chars().count() > 160 {
+                    return Err(AppError::bad_request(
+                        "SIGNER_NAME_INVALID",
+                        "Nama penanda tangan wajib diisi (maksimal 160 karakter).",
+                    ));
+                }
+                let valid_user: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                        SELECT 1 FROM core_context_memberships m
+                        JOIN core_users u ON u.id = m.user_id
+                        WHERE m.user_id = $1 AND m.is_active = TRUE AND u.is_active = TRUE
+                          AND m.scope_type = $2
+                          AND (($2 = 'FOUNDATION' AND m.foundation_id = $3)
+                               OR ($2 = 'INSTITUTION' AND m.institution_id = $3))
+                    )",
+                )
+                .bind(item.signer_user_id)
+                .bind(scope_type.as_str())
+                .bind(scope_id)
+                .fetch_one(&state.pool)
+                .await?;
+                if !valid_user {
+                    return Err(AppError::bad_request(
+                        "SIGNER_USER_INVALID",
+                        format!(
+                            "Akun penanda tangan untuk '{name}' tidak aktif atau bukan anggota ruang kerja ini."
+                        ),
+                    ));
+                }
+                let step_order = item.step_order.unwrap_or((idx + 1) as i32).max(1);
+                let role_clean = item
+                    .signer_role
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                if let Some(placed) = normalize_signer_placement(item.placement.as_ref()) {
+                    signature_blocks.push(serde_json::json!({
+                        "step_order": step_order,
+                        "signer_name": name,
+                        "signer_role": role_clean,
+                        "page": placed["page"],
+                        "x_mm": placed["x_mm"],
+                        "y_mm": placed["y_mm"],
+                        "width_mm": placed["width_mm"],
+                        "height_mm": placed["height_mm"],
+                    }));
+                }
+                out.push(NewSignerSpec {
+                    signer_user_id: Some(item.signer_user_id),
+                    signer_name: name,
+                    signer_role: role_clean,
+                    step_order,
+                    initial_status: "PENDING",
+                });
+            }
+            out
+        }
+        _ => Vec::new(),
+    };
+
+    let mut meta = match req.document_meta_json {
+        Some(serde_json::Value::Object(map)) => serde_json::Value::Object(map),
+        _ => serde_json::json!({}),
+    };
+    if let Some(obj) = meta.as_object_mut() {
+        obj.insert("paper".into(), serde_json::Value::String(ref_paper.clone()));
+        obj.insert(
+            "orientation".into(),
+            serde_json::Value::String(ref_orientation.to_string()),
+        );
+        if let Some(qr) = normalize_qr_placement(req.qr_placement, &ref_paper, ref_orientation) {
+            obj.insert("qr_placement".into(), qr);
+        }
+        if !signature_blocks.is_empty() {
+            obj.insert(
+                "signature_blocks".into(),
+                serde_json::Value::Array(signature_blocks),
+            );
+        }
+        if let Some(note) = req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            obj.insert(
+                "note".into(),
+                serde_json::Value::String(note.chars().take(500).collect()),
+            );
+        }
+        if !signer_specs.is_empty() {
+            let names: Vec<String> = signer_specs.iter().map(|s| s.signer_name.clone()).collect();
+            obj.insert("signer_names".into(), serde_json::json!(names));
+        }
+    }
+
     let token = generate_verification_token();
     let verify_url = token_verification_url(&public_base_url_for(&state), &token);
     let id = issue_document_with_options(
@@ -158,14 +404,17 @@ pub async fn upload_external_pdf(
             verification_token: Some(token),
             verification_url: Some(verify_url),
             pdf_bytes: Some(pdf_bytes),
-            document_meta_json: req.document_meta_json,
+            document_meta_json: Some(meta),
         },
     )
     .await?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if !signer_specs.is_empty() {
+        let _ = create_signers_for_document(&state, &auth, id, signer_specs).await?;
+    }
     let row = sqlx::query_as::<_, DocumentRow>(
         r#"
-        SELECT id, title, sha256_hex, verification_url, status, signed_at
+        SELECT id, title, sha256_hex, verification_url, status, signed_at,
+               COALESCE(document_meta_json, '{}'::jsonb) AS document_meta_json
         FROM m_sign.mod_sign_documents WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -344,7 +593,8 @@ pub async fn list(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, DocumentRow>(
         r#"
-        SELECT id, title, sha256_hex, verification_url, status, signed_at
+        SELECT id, title, sha256_hex, verification_url, status, signed_at,
+               COALESCE(document_meta_json, '{}'::jsonb) AS document_meta_json
         FROM m_sign.mod_sign_documents
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (signed_at, id) < (SELECT signed_at, id FROM m_sign.mod_sign_documents WHERE id = $3))
@@ -372,7 +622,8 @@ pub async fn create(
     let id = issue_document(&state, &auth, &req.title, &req.content).await?;
     let row = sqlx::query_as::<_, DocumentRow>(
         r#"
-        SELECT id, title, sha256_hex, verification_url, status, signed_at
+        SELECT id, title, sha256_hex, verification_url, status, signed_at,
+               COALESCE(document_meta_json, '{}'::jsonb) AS document_meta_json
         FROM m_sign.mod_sign_documents WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -655,18 +906,105 @@ pub async fn add_signer(
     Ok(Json(ApiResponse::new(row)))
 }
 
-pub async fn co_sign(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-    Json(req): Json<CoSignRequest>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    let decision = req
-        .decision
-        .as_deref()
-        .unwrap_or("SIGNED")
-        .trim()
-        .to_ascii_uppercase();
+#[derive(Debug, Clone)]
+pub struct NewSignerSpec {
+    pub signer_user_id: Option<Uuid>,
+    pub signer_name: String,
+    pub signer_role: Option<String>,
+    pub step_order: i32,
+    pub initial_status: &'static str,
+}
+
+/// Inserts co-signer slots for a newly sealed document (reused by `mod-letters`).
+pub async fn create_signers_for_document(
+    state: &AppState,
+    auth: &AuthContext,
+    document_id: Uuid,
+    specs: Vec<NewSignerSpec>,
+) -> Result<Vec<SignerRow>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let mut out = Vec::with_capacity(specs.len());
+    for spec in specs {
+        let signer_id = Uuid::now_v7();
+        let signed_at = if spec.initial_status == "SIGNED" {
+            Some(chrono::Utc::now())
+        } else {
+            None
+        };
+        let row = sqlx::query_as::<_, SignerRow>(
+            "INSERT INTO m_sign.mod_sign_signers
+                (id, scope_type, scope_id, document_id, signer_user_id, signer_name,
+                 signer_role, step_order, status, signed_at, ip_address, user_agent)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             RETURNING id, document_id, signer_user_id, signer_name, signer_role,
+                       step_order, status, signed_at, note",
+        )
+        .bind(signer_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(document_id)
+        .bind(spec.signer_user_id)
+        .bind(spec.signer_name.trim())
+        .bind(
+            spec.signer_role
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+        )
+        .bind(spec.step_order.max(1))
+        .bind(spec.initial_status)
+        .bind(signed_at)
+        .bind(
+            (spec.initial_status == "SIGNED")
+                .then_some(auth.client_ip.as_deref())
+                .flatten(),
+        )
+        .bind(
+            (spec.initial_status == "SIGNED")
+                .then_some(auth.user_agent.as_deref())
+                .flatten(),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        out.push(row);
+    }
+    tx.commit().await?;
+    Ok(out)
+}
+
+/// Fetches ordered signer slots for a document within the caller's workspace.
+pub async fn list_signers_for_document(
+    state: &AppState,
+    scope_type: &str,
+    scope_id: Uuid,
+    document_id: Uuid,
+) -> Result<Vec<SignerRow>, AppError> {
+    let rows = sqlx::query_as::<_, SignerRow>(
+        "SELECT id, document_id, signer_user_id, signer_name, signer_role,
+                step_order, status, signed_at, note
+         FROM m_sign.mod_sign_signers
+         WHERE document_id = $1 AND scope_type = $2 AND scope_id = $3
+         ORDER BY step_order, created_at",
+    )
+    .bind(document_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Executes a signer's own decision (`SIGNED` or `DECLINED`) in strict `step_order`.
+pub async fn execute_co_sign(
+    state: &AppState,
+    auth: &AuthContext,
+    document_id: Uuid,
+    signer_id: Option<Uuid>,
+    decision: &str,
+    note: Option<&str>,
+) -> Result<serde_json::Value, AppError> {
+    let decision = decision.trim().to_ascii_uppercase();
     if decision != "SIGNED" && decision != "DECLINED" {
         return Err(AppError::bad_request(
             "INVALID_SIGN_DECISION",
@@ -680,9 +1018,10 @@ pub async fn co_sign(
                 step_order, status, signed_at, note
          FROM m_sign.mod_sign_signers
          WHERE document_id = $1 AND scope_type = $2 AND scope_id = $3
-         ORDER BY step_order, created_at",
+         ORDER BY step_order, created_at
+         FOR UPDATE",
     )
-    .bind(id)
+    .bind(document_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .fetch_all(&mut *tx)
@@ -693,11 +1032,18 @@ pub async fn co_sign(
             "Daftar penanda tangan belum diatur untuk dokumen ini.",
         ));
     }
+    if signers.iter().any(|s| s.status == "DECLINED") {
+        return Err(AppError::conflict(
+            "DOCUMENT_SIGN_DECLINED",
+            None,
+            "Dokumen ini sudah ditolak oleh salah satu penanda tangan.",
+        ));
+    }
     let target = signers
         .iter()
         .find(|s| {
             s.status == "PENDING"
-                && match req.signer_id {
+                && match signer_id {
                     Some(sid) => s.id == sid,
                     None => s.signer_user_id == Some(auth.user_id),
                 }
@@ -713,11 +1059,11 @@ pub async fn co_sign(
         return Err(AppError::forbidden(
             "SIGNER_NOT_AUTHORIZED",
             None,
-            "Slot tanda tangan ini ditugaskan ke pengguna lain.",
+            "Slot tanda tangan ini hanya dapat diproses oleh penanda tangan yang bersangkutan.",
         ));
     }
     if target.signer_user_id.is_none() {
-        require_roles(&auth, HR_ROLES)?;
+        require_roles(auth, HR_ROLES)?;
     }
     let has_earlier_pending = signers
         .iter()
@@ -730,7 +1076,7 @@ pub async fn co_sign(
         ));
     }
     let target_id = target.id;
-    let note = req.note.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let clean_note = note.map(str::trim).filter(|s| !s.is_empty());
     sqlx::query(
         "UPDATE m_sign.mod_sign_signers
          SET status = $1, signed_at = NOW(), signer_user_id = COALESCE(signer_user_id, $2),
@@ -741,7 +1087,7 @@ pub async fn co_sign(
     .bind(auth.user_id)
     .bind(auth.client_ip.as_deref())
     .bind(auth.user_agent.as_deref())
-    .bind(note)
+    .bind(clean_note)
     .bind(target_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -751,11 +1097,28 @@ pub async fn co_sign(
         "SELECT COUNT(*) FROM m_sign.mod_sign_signers
          WHERE document_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING'",
     )
-    .bind(id)
+    .bind(document_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .fetch_one(&mut *tx)
     .await?;
+    let all_signed = remaining == 0 && decision == "SIGNED";
+    if let Some(port) = edutren_core::ports::signed_document_port() {
+        let outcome = if all_signed {
+            Some(SignedDocumentOutcome::Completed)
+        } else if decision == "DECLINED" {
+            Some(SignedDocumentOutcome::Declined {
+                reason: clean_note.unwrap_or("Ditolak oleh penanda tangan"),
+                actor: auth.user_id,
+            })
+        } else {
+            None
+        };
+        if let Some(outcome) = outcome {
+            port.document_settled(&mut tx, scope_type.as_str(), scope_id, document_id, outcome)
+                .await?;
+        }
+    }
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -771,7 +1134,7 @@ pub async fn co_sign(
             },
             before_state: Some(serde_json::json!({ "status": "PENDING" })),
             after_state: Some(serde_json::json!({
-                "document_id": id,
+                "document_id": document_id,
                 "status": decision,
                 "remaining_pending": remaining
             })),
@@ -780,13 +1143,31 @@ pub async fn co_sign(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "document_id": id,
+    Ok(serde_json::json!({
+        "document_id": document_id,
         "signer_id": target_id,
         "status": decision,
-        "all_signed": remaining == 0 && decision == "SIGNED",
+        "all_signed": all_signed,
         "remaining_pending": remaining,
-    }))))
+    }))
+}
+
+pub async fn co_sign(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CoSignRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    let result = execute_co_sign(
+        &state,
+        &auth,
+        id,
+        req.signer_id,
+        req.decision.as_deref().unwrap_or("SIGNED"),
+        req.note.as_deref(),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(result)))
 }
 
 fn public_view(doc: &PublicDocument, signers: &[SignerRow]) -> serde_json::Value {
@@ -907,5 +1288,62 @@ mod tests {
         let a = DocumentPdfQrEngine::sha256_hex(b"%PDF-1.4 sealed");
         let b = DocumentPdfQrEngine::sha256_hex(b"%PDF-1.4 sealed.");
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn normalizes_qr_and_signer_placements_separately() {
+        let qr = normalize_qr_placement(
+            Some(QrPlacement {
+                enabled: true,
+                page: 0,
+                x_mm: -5.0,
+                y_mm: 245.2,
+                size_mm: 10.0,
+                paper: Some("f4".into()),
+                orientation: Some("portrait".into()),
+                label: Some("  Pindai verifikasi  ".into()),
+            }),
+            "A4",
+            "portrait",
+        )
+        .expect("qr placement");
+        assert_eq!(qr["page"], 1);
+        assert_eq!(qr["x_mm"], 0.0);
+        assert_eq!(qr["y_mm"], 245.0);
+        assert_eq!(qr["size_mm"], 14.0);
+        assert_eq!(qr["paper"], "F4");
+        assert_eq!(qr["label"], "Pindai verifikasi");
+
+        assert!(
+            normalize_qr_placement(
+                Some(QrPlacement {
+                    enabled: false,
+                    page: 1,
+                    x_mm: 10.0,
+                    y_mm: 10.0,
+                    size_mm: 24.0,
+                    paper: None,
+                    orientation: None,
+                    label: None,
+                }),
+                "A4",
+                "portrait",
+            )
+            .is_none()
+        );
+
+        let sig = normalize_signer_placement(Some(&SignerBlockPlacement {
+            page: 2,
+            x_mm: 135.3,
+            y_mm: 220.7,
+            width_mm: 10.0,
+            height_mm: 99.0,
+        }))
+        .expect("signer placement");
+        assert_eq!(sig["page"], 2);
+        assert_eq!(sig["x_mm"], 135.5);
+        assert_eq!(sig["y_mm"], 220.5);
+        assert_eq!(sig["width_mm"], 25.0);
+        assert_eq!(sig["height_mm"], 60.0);
     }
 }

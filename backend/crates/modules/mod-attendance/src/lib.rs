@@ -267,26 +267,28 @@ pub async fn create(
                 ));
             }
         };
-        let geo: Option<(f64, f64, i32)> = sqlx::query_as(
-            r#"
-            SELECT latitude, longitude, geofence_radius_m
-            FROM core_institutions WHERE id = $1 AND latitude IS NOT NULL AND longitude IS NOT NULL
-            "#,
-        )
-        .bind(auth.institution_id.unwrap_or_default())
-        .fetch_optional(&state.pool)
-        .await?;
-        if let Some((inst_lat, inst_lon, radius)) = geo {
-            let distance = distance_meters(inst_lat, inst_lon, lat, lon);
-            if distance > radius as f64 {
-                return Err(AppError::forbidden(
-                    "OUTSIDE_GEOFENCE",
-                    Some("BR-ATT-01"),
-                    format!(
-                        "Lokasi Anda {:.0} m dari lembaga, batas {radius} m.",
-                        distance
-                    ),
-                ));
+        if let Some(institution_id) = auth.institution_id {
+            let geo: Option<(f64, f64, i32)> = sqlx::query_as(
+                r#"
+                SELECT latitude, longitude, geofence_radius_m
+                FROM core_institutions WHERE id = $1 AND latitude IS NOT NULL AND longitude IS NOT NULL
+                "#,
+            )
+            .bind(institution_id)
+            .fetch_optional(&state.pool)
+            .await?;
+            if let Some((inst_lat, inst_lon, radius)) = geo {
+                let distance = distance_meters(inst_lat, inst_lon, lat, lon);
+                if distance > radius as f64 {
+                    return Err(AppError::forbidden(
+                        "OUTSIDE_GEOFENCE",
+                        Some("BR-ATT-01"),
+                        format!(
+                            "Lokasi Anda {:.0} m dari lembaga, batas {radius} m.",
+                            distance
+                        ),
+                    ));
+                }
             }
         }
     }

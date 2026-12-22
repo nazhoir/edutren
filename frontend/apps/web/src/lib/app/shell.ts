@@ -33,7 +33,8 @@ export function hasOwnShell(path: string): boolean {
 		path === "/student" ||
 		path.startsWith("/student/") ||
 		path === "/guardian" ||
-		path.startsWith("/guardian/")
+		path.startsWith("/guardian/") ||
+		path === "/modules/letters/editor"
 	);
 }
 

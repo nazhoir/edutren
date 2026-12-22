@@ -21,7 +21,7 @@ use edutren_core::{
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine, DocxImage,
     DocxLetterSpec, DocxSigner, LetterPdfQrConfig, LetterPdfSigner, LetterPdfSpec,
-    build_letter_docx, pdf_qr::body_text_lines,
+    PdfLetterheadImage, build_letter_docx, decode_png_to_pdf_rgb, pdf_qr::body_text_lines,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -115,15 +115,18 @@ fn decode_docx_image(data_url: Option<&str>, width_mm: f64, height_mm: f64) -> O
     })
 }
 
-fn decode_jpeg_bytes(data_url: Option<&str>) -> Option<Vec<u8>> {
+fn decode_pdf_letterhead_image(data_url: Option<&str>) -> Option<PdfLetterheadImage> {
     let raw = data_url?.trim();
     let (head, payload) = raw.split_once(";base64,")?;
-    if head.strip_prefix("data:")? != "image/jpeg" {
-        return None;
-    }
-    base64::engine::general_purpose::STANDARD
+    let mime = head.strip_prefix("data:")?;
+    let bytes = base64::engine::general_purpose::STANDARD
         .decode(payload.trim())
-        .ok()
+        .ok()?;
+    match mime {
+        "image/jpeg" | "image/jpg" => Some(PdfLetterheadImage::Jpeg { bytes }),
+        "image/png" => decode_png_to_pdf_rgb(&bytes),
+        _ => None,
+    }
 }
 
 fn csv_cell(raw: &str) -> String {
@@ -471,6 +474,15 @@ fn extract_qr_config(qr_json: &Value) -> LetterPdfQrConfig {
     if let Some(pos) = qr_json.get("position").and_then(Value::as_str) {
         cfg.position = pos.to_string();
     }
+    if let Some(free) = qr_json.get("free_position").and_then(Value::as_bool) {
+        cfg.free_position = free;
+    }
+    if let Some(x) = qr_json.get("x_mm").and_then(Value::as_f64) {
+        cfg.x_mm = Some(x);
+    }
+    if let Some(y) = qr_json.get("y_mm").and_then(Value::as_f64) {
+        cfg.y_mm = Some(y);
+    }
     if let Some(ec) = qr_json.get("error_correction").and_then(Value::as_str) {
         cfg.error_correction = ec.to_string();
     }
@@ -483,12 +495,34 @@ fn extract_qr_config(qr_json: &Value) -> LetterPdfQrConfig {
     cfg
 }
 
+async fn load_workspace_name(state: &AppState, scope_type: &str, scope_id: Uuid) -> String {
+    let sql = if scope_type == "FOUNDATION" {
+        "SELECT name FROM core_foundations WHERE id = $1"
+    } else {
+        "SELECT name FROM core_institutions WHERE id = $1"
+    };
+    sqlx::query_scalar::<_, String>(sql)
+        .bind(scope_id)
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Edutren".to_string())
+}
+
 async fn load_letterhead_config(
     state: &AppState,
     scope_type: &str,
     scope_id: Uuid,
     letterhead_id: Option<Uuid>,
+    show_letterhead: bool,
+    workspace_name: &str,
 ) -> Option<Value> {
+    if !show_letterhead {
+        return None;
+    }
     if let Some(id) = letterhead_id
         && let Ok(Some(cfg)) = sqlx::query_scalar::<_, Value>(
             "SELECT config_json FROM m_letters.ltr_letterheads
@@ -502,7 +536,7 @@ async fn load_letterhead_config(
     {
         return Some(cfg);
     }
-    sqlx::query_scalar::<_, Value>(
+    if let Ok(Some(cfg)) = sqlx::query_scalar::<_, Value>(
         "SELECT config_json FROM m_letters.ltr_letterheads
          WHERE scope_type = $1 AND scope_id = $2 AND is_default = TRUE
          LIMIT 1",
@@ -511,8 +545,39 @@ async fn load_letterhead_config(
     .bind(scope_id)
     .fetch_optional(&state.pool)
     .await
-    .ok()
-    .flatten()
+    {
+        return Some(cfg);
+    }
+    // Fall back to the workspace print profile configured under /print-settings so
+    // PDF/DOCX exports match the web preview even when no ltr_letterheads row exists.
+    if let Ok(Some(profile)) = sqlx::query_scalar::<_, Value>(
+        "SELECT value FROM core_settings
+         WHERE scope_type = $1 AND scope_id = $2 AND setting_key = 'print_profile'",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await
+        && let Some(lh) = profile.get("letterhead").cloned()
+    {
+        if lh.get("enabled").and_then(Value::as_bool) == Some(false) {
+            return None;
+        }
+        return Some(lh);
+    }
+    // Match defaultProfile(workspace_name) in the web preview.
+    if !workspace_name.trim().is_empty() && workspace_name != "Edutren" {
+        return Some(serde_json::json!({
+            "enabled": true,
+            "mode": "manual",
+            "align": "center",
+            "rule": "double",
+            "lines": [
+                { "text": workspace_name.to_uppercase(), "size": "lg", "bold": true }
+            ]
+        }));
+    }
+    None
 }
 
 fn extract_letterhead_lines(cfg: Option<&Value>) -> Vec<(String, f64, bool)> {
@@ -568,12 +633,26 @@ pub async fn build_pdf_for_letter(
     verification_url: &str,
     sha256_hex: Option<&str>,
 ) -> Result<(Vec<u8>, Vec<String>, String), AppError> {
-    let lh_cfg = load_letterhead_config(state, scope_type, scope_id, letter.letterhead_id).await;
+    let show_letterhead = letter
+        .design_json
+        .get("show_letterhead")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let workspace_name = load_workspace_name(state, scope_type, scope_id).await;
+    let lh_cfg = load_letterhead_config(
+        state,
+        scope_type,
+        scope_id,
+        letter.letterhead_id,
+        show_letterhead,
+        &workspace_name,
+    )
+    .await;
     let lh_lines = extract_letterhead_lines(lh_cfg.as_ref());
     let org_name = lh_lines
         .first()
         .map(|(t, _, _)| t.clone())
-        .unwrap_or_else(|| "Edutren".to_string());
+        .unwrap_or_else(|| workspace_name.clone());
     let signers = extract_signers(&letter.signers_json);
     let signer_names: Vec<String> = signers.iter().map(|s| s.full_name.clone()).collect();
     let first_signer = signer_names.first().map(String::as_str).unwrap_or("");
@@ -654,9 +733,31 @@ pub async fn build_pdf_for_letter(
         .and_then(Value::as_str)
         .unwrap_or("times_new_roman")
         .to_string();
-    let letterhead_jpeg = lh_cfg.as_ref().and_then(|c| {
-        decode_jpeg_bytes(c.get("header_image").and_then(Value::as_str))
-            .or_else(|| decode_jpeg_bytes(c.get("logo").and_then(Value::as_str)))
+    let letterhead_is_banner = lh_cfg.as_ref().is_some_and(|c| {
+        matches!(
+            c.get("mode").and_then(Value::as_str),
+            Some("image" | "IMAGE")
+        ) && c
+            .get("header_image")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    });
+    let letterhead_width_mm = lh_cfg
+        .as_ref()
+        .and_then(|c| c.get("header_width_mm"))
+        .and_then(Value::as_f64);
+    let letterhead_height_mm = lh_cfg
+        .as_ref()
+        .and_then(|c| c.get("header_height_mm"))
+        .and_then(Value::as_f64);
+    let letterhead_image = lh_cfg.as_ref().and_then(|c| {
+        if letterhead_is_banner {
+            decode_pdf_letterhead_image(c.get("header_image").and_then(Value::as_str))
+        } else {
+            decode_pdf_letterhead_image(c.get("logo").and_then(Value::as_str)).or_else(|| {
+                decode_pdf_letterhead_image(c.get("header_image").and_then(Value::as_str))
+            })
+        }
     });
 
     let spec = LetterPdfSpec {
@@ -669,7 +770,10 @@ pub async fn build_pdf_for_letter(
         font_family,
         font_size_pt,
         line_height,
-        letterhead_jpeg,
+        letterhead_image,
+        letterhead_is_banner,
+        letterhead_width_mm,
+        letterhead_height_mm,
         letterhead_lines: lh_lines,
         letterhead_align: lh_align,
         letterhead_color: lh_color,
@@ -770,8 +874,30 @@ async fn download_docx(
     require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let letter = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
-    let lh_cfg =
-        load_letterhead_config(&state, scope_type.as_str(), scope_id, letter.letterhead_id).await;
+    if letter.sign_document_id.is_some()
+        || matches!(letter.status.as_str(), "SIGNED" | "PUBLISHED" | "REVOKED")
+    {
+        return Err(AppError::conflict(
+            "LETTER_DOCX_LOCKED_AFTER_SIGN",
+            None,
+            "Surat yang sudah diajukan atau ditandatangani tidak dapat diunduh sebagai DOCX. Unduh sebagai PDF.",
+        ));
+    }
+    let show_letterhead = letter
+        .design_json
+        .get("show_letterhead")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let workspace_name = load_workspace_name(&state, scope_type.as_str(), scope_id).await;
+    let lh_cfg = load_letterhead_config(
+        &state,
+        scope_type.as_str(),
+        scope_id,
+        letter.letterhead_id,
+        show_letterhead,
+        &workspace_name,
+    )
+    .await;
     let lh_lines: Vec<String> = extract_letterhead_lines(lh_cfg.as_ref())
         .into_iter()
         .map(|(t, _, _)| t)
@@ -779,7 +905,7 @@ async fn download_docx(
     let org_name = lh_lines
         .first()
         .cloned()
-        .unwrap_or_else(|| "Edutren".to_string());
+        .unwrap_or_else(|| workspace_name.clone());
     let raw_signers = letter.signers_json.as_array();
     let signers: Vec<DocxSigner> = extract_signers(&letter.signers_json)
         .into_iter()

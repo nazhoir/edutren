@@ -30,6 +30,12 @@ export interface RowAction {
 	statusAction: boolean;
 	tone: "primary" | "danger" | "neutral";
 	confirm?: string;
+	/** Optional ordered workflow stages shown above the form in ActionDialog. */
+	steps?: string[];
+	/** Optional link to the dedicated management screen for this row. */
+	detailLink?: { label: string; href: (row: Row) => string };
+	/** Optional custom success message shown after a non-pending action finishes. */
+	successMessage?: string;
 	fields: ActionField[];
 	/** Source statuses that allow the action; empty = all statuses. */
 	from?: string[];
@@ -260,7 +266,28 @@ const ACTIONS: Record<string, RowAction[]> = {
 			tone: "neutral",
 			from: ["ACTIVE"],
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "savings_id",
+					label: "ID kantong tabungan",
+					kind: "text",
+					required: true,
+					placeholder: "UUID kantong tabungan",
+					hint: "Salin ID kantong tabungan yang didapat saat membuka tabungan pada dompet ini.",
+				},
+				{
+					name: "direction",
+					label: "Arah pemindahan",
+					kind: "radio",
+					required: true,
+					options: [
+						{ value: "TO_SAVINGS", label: "Ke tabungan" },
+						{ value: "TO_SPENDING", label: "Ke dompet utama" },
+					],
+					initial: () => "TO_SAVINGS",
+				},
+				money("amount_minor", "Jumlah"),
+			],
 		},
 		{
 			table: "mod_wallets",
@@ -447,7 +474,33 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "neutral",
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "study_group_id",
+					label: "Rombel",
+					kind: "entity",
+					ref: "edu_study_groups",
+					required: true,
+				},
+				{
+					name: "room",
+					label: "Ruangan",
+					kind: "text",
+					required: false,
+					placeholder: "Contoh: Lab Komputer 1",
+				},
+				{
+					name: "mode",
+					label: "Mode ujian",
+					kind: "radio",
+					required: true,
+					options: [
+						{ value: "ONLINE", label: "Daring (Online)" },
+						{ value: "LAN_SYNC", label: "LAN Sync" },
+					],
+					initial: () => "ONLINE",
+				},
+			],
 		},
 	],
 	cbt_question_banks: [
@@ -458,7 +511,52 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "neutral",
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "question_type",
+					label: "Jenis soal",
+					kind: "select",
+					required: true,
+					options: [
+						{ value: "SINGLE_CHOICE", label: "Pilihan ganda tunggal" },
+						{ value: "MULTIPLE_CHOICE", label: "Pilihan ganda jamak" },
+						{ value: "MATCHING", label: "Menjodohkan" },
+						{ value: "SHORT_ANSWER", label: "Isian singkat" },
+						{ value: "ESSAY", label: "Esai" },
+					],
+					initial: () => "SINGLE_CHOICE",
+				},
+				{
+					name: "media_key",
+					label: "Kunci media",
+					kind: "text",
+					required: false,
+					hint: "Opsional bila soal menyertakan lampiran media.",
+				},
+				{
+					name: "prompt",
+					label: "Pertanyaan",
+					kind: "textarea",
+					required: true,
+					placeholder: "Tulis teks pertanyaan...",
+				},
+				{
+					name: "options",
+					label: "Pilihan jawaban (JSON)",
+					kind: "json",
+					required: false,
+					hint: "Opsional untuk esai/isian singkat. Format array/objek JSON.",
+					initial: () => [],
+				},
+				{
+					name: "answer_key",
+					label: "Kunci jawaban (JSON)",
+					kind: "json",
+					required: false,
+					hint: "Format objek/array JSON kunci jawaban.",
+					initial: () => ({}),
+				},
+			],
 		},
 	],
 	cbt_exam_sessions: [
@@ -667,8 +765,19 @@ const ACTIONS: Record<string, RowAction[]> = {
 			label: "Tandai dibaca",
 			statusAction: false,
 			tone: "neutral",
+			confirm:
+				"Hanya akun peserta didik pemilik data yang dapat mencatat riwayat baca e-book ini.",
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "student_id",
+					label: "Peserta didik",
+					kind: "entity",
+					ref: "mod_students",
+					required: true,
+					hint: "Pilih peserta didik yang sesuai dengan akun login saat ini.",
+				},
+			],
 		},
 	],
 	lms_courses: [
@@ -765,7 +874,22 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "neutral",
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "borrower",
+					label: "Peminjam",
+					kind: "text",
+					required: true,
+					placeholder: "Nama pegawai atau unit peminjam",
+				},
+				{
+					name: "due_at",
+					label: "Jatuh tempo kembali",
+					kind: "date",
+					required: true,
+					hint: "Wajib diisi (format YYYY-MM-DD).",
+				},
+			],
 		},
 		{
 			table: "mod_assets",
@@ -774,18 +898,138 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "neutral",
 			statusColumn: "status",
-			fields: [],
+			fields: [
+				{
+					name: "note",
+					label: "Catatan kerusakan",
+					kind: "textarea",
+					required: true,
+					placeholder: "Jelaskan kondisi atau lokasi kerusakan aset...",
+				},
+			],
 		},
 	],
 	mod_employees: [
 		{
 			table: "mod_employees",
 			key: "sk",
-			label: "Terbitkan SK",
+			label: "Catat Draf SK",
 			statusAction: false,
 			tone: "neutral",
 			statusColumn: "status",
-			fields: [],
+			steps: [
+				"Catat draf SK: lengkapi tujuan, jenis, penerbit, dan judul SK. Nomor dan tanggal penetapan boleh diisi sekarang atau dilengkapi nanti.",
+				"Persetujuan (bila berlaku): aktifkan opsi pengajuan persetujuan jika ruang kerja memerlukan tinjauan. Pada mode tata kelola MANAGED, SK Pengangkatan, Promosi, dan Pemberhentian otomatis masuk antrean persetujuan.",
+				"Terbitkan SK: buka detail pegawai pada tab SK untuk melampirkan berkas, melengkapi nomor dan tanggal penetapan, lalu klik Terbitkan.",
+			],
+			detailLink: {
+				label: "Buka detail & tab SK pegawai",
+				href: (row) => `/employees/${encodeURIComponent(String(row.id ?? ""))}`,
+			},
+			successMessage:
+				"Draf SK tersimpan. Buka halaman detail pegawai (tab SK) untuk melengkapi nomor/tanggal penetapan, mengunggah berkas, lalu menerbitkan SK.",
+			fields: [
+				{
+					name: "purpose",
+					label: "Tujuan SK",
+					kind: "select",
+					required: true,
+					options: [
+						{ value: "APPOINTMENT", label: "Pengangkatan" },
+						{ value: "ASSIGNMENT", label: "Penugasan" },
+						{ value: "TRANSFER", label: "Mutasi" },
+						{ value: "PROMOTION", label: "Promosi" },
+						{ value: "TERMINATION", label: "Pemberhentian" },
+						{ value: "OTHER", label: "Lainnya" },
+					],
+					initial: () => "ASSIGNMENT",
+				},
+				{
+					name: "decree_kind",
+					label: "Jenis SK",
+					kind: "select",
+					required: true,
+					options: [
+						{ value: "SK_YAYASAN", label: "SK Yayasan" },
+						{ value: "SK_LEMBAGA", label: "SK Lembaga" },
+						{ value: "SK_PNS", label: "SK PNS" },
+						{ value: "SK_KEMENAG", label: "SK Kemenag" },
+						{ value: "SK_DINAS", label: "SK Dinas" },
+						{ value: "SK_PT", label: "SK Perguruan Tinggi" },
+						{ value: "LAINNYA", label: "Lainnya" },
+					],
+					initial: () => "SK_YAYASAN",
+				},
+				{
+					name: "issuer_type",
+					label: "Penerbit SK",
+					kind: "select",
+					required: true,
+					options: [
+						{ value: "FOUNDATION", label: "Yayasan" },
+						{ value: "INSTITUTION", label: "Lembaga" },
+						{ value: "EXTERNAL", label: "Instansi eksternal" },
+					],
+					initial: () => "FOUNDATION",
+				},
+				{
+					name: "issuer_name",
+					label: "Nama instansi penerbit",
+					kind: "text",
+					required: false,
+					placeholder: "Contoh: Dinas Pendidikan Kab. Bandung",
+					hint: "Wajib diisi jika penerbit adalah Instansi eksternal.",
+				},
+				{
+					name: "title",
+					label: "Judul SK",
+					kind: "text",
+					required: true,
+					placeholder: "Contoh: SK Pengangkatan Guru Tetap 2026",
+				},
+				{
+					name: "number",
+					label: "Nomor SK",
+					kind: "text",
+					required: false,
+					placeholder: "Contoh: 001/SK/YYS/2026",
+					hint: "Boleh dikosongkan saat draf, wajib sebelum SK diterbitkan.",
+				},
+				{
+					name: "issued_on",
+					label: "Tanggal penetapan SK",
+					kind: "date",
+					required: false,
+					hint: "Boleh dikosongkan saat draf, wajib sebelum SK diterbitkan.",
+				},
+				{
+					name: "effective_on",
+					label: "Berlaku sejak",
+					kind: "date",
+					required: false,
+				},
+				{
+					name: "ends_on",
+					label: "Berakhir",
+					kind: "date",
+					required: false,
+					hint: "Kosongkan bila berlaku seterusnya.",
+				},
+				{
+					name: "notes",
+					label: "Catatan",
+					kind: "textarea",
+					required: false,
+					placeholder: "Catatan tambahan (opsional).",
+				},
+				{
+					name: "submit_for_approval",
+					label: "Ajukan persetujuan setelah dicatat",
+					kind: "switch",
+					required: false,
+					hint: "Bila aktif dan ruang kerja memakai mode MANAGED untuk SK Pengangkatan/Promosi/Pemberhentian, draf langsung dikirim ke antrean persetujuan.",
+				},
+			],
 		},
 		{
 			table: "mod_employees",
@@ -866,8 +1110,33 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: true,
 			tone: "primary",
 			from: ["APPROVED"],
+			confirm:
+				"Untuk surat satu penanda tangan atau giliran aktif Anda. Bila surat melibatkan beberapa penanda tangan, gunakan tombol Ajukan TTD di Studio Surat.",
 			statusColumn: "status",
 			fields: [],
+		},
+	],
+	ltr_dispositions: [
+		{
+			table: "ltr_dispositions",
+			key: "status",
+			label: "Perbarui status",
+			statusAction: true,
+			tone: "primary",
+			from: ["SENT", "READ"],
+			statusColumn: "status",
+			fields: [
+				statusFieldOf("status", "Status baru", ["READ", "DONE"], (r) =>
+					r.status === "SENT" ? "READ" : "DONE",
+				),
+				{
+					name: "response",
+					label: "Tanggapan / hasil tindak lanjut",
+					kind: "textarea",
+					required: false,
+					placeholder: "Ringkas hasil tindak lanjut bila menyelesaikan disposisi",
+				},
+			],
 		},
 	],
 	mod_sign_documents: [

@@ -251,7 +251,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cbt-lan-node"
-version = "0.1.1"
+version = "0.2.0"
 
 [[package]]
 name = "cc"
@@ -486,7 +486,7 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "edutren-agent"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-authz-tests"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "edutren-core",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-license"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-module-host"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-server"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-shared"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "edutren-tenant-tests"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "face-recognition"
-version = "0.1.1"
+version = "0.2.0"
 
 [[package]]
 name = "fastrand"
@@ -1531,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "mod-academic"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1546,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "mod-accounting"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "mod-appraisals"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "mod-approvals"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1588,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "mod-assets"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1602,7 +1602,7 @@ dependencies = [
 
 [[package]]
 name = "mod-attendance"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "mod-boarding"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "mod-cbt"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "mod-counseling"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "mod-courses"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "mod-discipline"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "mod-elearning"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "mod-employees"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "mod-evote"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "mod-expenses"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "mod-higher-ed"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "mod-id-cards"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1778,7 +1778,7 @@ dependencies = [
 
 [[package]]
 name = "mod-industry"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1792,7 +1792,7 @@ dependencies = [
 
 [[package]]
 name = "mod-integrations"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "edutren-core",
@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "mod-inventory"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1819,7 +1819,7 @@ dependencies = [
 
 [[package]]
 name = "mod-invoicing"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "mod-journal"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "mod-letters"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1866,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "mod-library"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1880,7 +1880,7 @@ dependencies = [
 
 [[package]]
 name = "mod-payroll"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "mod-pddikti"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -1916,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "mod-pos"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "mod-qa"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1947,7 +1947,7 @@ dependencies = [
 
 [[package]]
 name = "mod-recruitment"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "mod-repository"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "mod-services"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1994,7 +1994,7 @@ dependencies = [
 
 [[package]]
 name = "mod-sign"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2009,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "mod-student-affairs"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2023,7 +2023,7 @@ dependencies = [
 
 [[package]]
 name = "mod-students"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "mod-teaching-modules"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2053,7 +2053,7 @@ dependencies = [
 
 [[package]]
 name = "mod-time-off"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2069,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "mod-wallet"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "mod-website"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "neofeeder-bridge"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
@@ -2395,7 +2395,7 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "pos-hardware-bridge"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "edutren-shared",
  "sha2",

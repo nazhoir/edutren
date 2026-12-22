@@ -14,7 +14,9 @@ import { moduleByCode } from "../shared/modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { titleOf } from "../shared/schema/titles";
 import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { controlClass } from "../shared/ui/form/control";
 import ActionDialog from "./ActionDialog.svelte";
+import EntityPicker from "./EntityPicker.svelte";
 import {
 	actionsFor,
 	actionsForRow,
@@ -57,6 +59,7 @@ import {
 	invalidateRelationLabels,
 } from "./relationLabels.svelte";
 import { customScreen, fallbackView } from "./customScreens";
+import { parseGradingScale, validateGradingScale } from "./gradingScale";
 import ServerModuleView from "./ServerModuleView.svelte";
 import TypedCell from "./TypedCell.svelte";
 import TypedInput from "./TypedInput.svelte";
@@ -99,7 +102,8 @@ const canAct = $derived(
 	roleCan("APPROVE") ||
 		roleCan("FINANCE_WRITE") ||
 		roleCan("ACADEMIC_WRITE") ||
-		roleCan("HR_WRITE"),
+		roleCan("HR_WRITE") ||
+		roleCan("LETTER_PROCESS"),
 );
 const views = $derived(
 	(mod?.views ?? []).filter(
@@ -354,6 +358,12 @@ let formValues = $state<Record<string, unknown>>({});
 let fieldErrors = $state<Record<string, string>>({});
 /** Child array rows per payload key (e.g. `educations`). */
 let repeaterRows = $state<Record<string, Record<string, unknown>[]>>({});
+/** Optional inline disposition attached when creating an incoming letter. */
+let needsDisposition = $state(false);
+let dispEmployeeId = $state("");
+let dispInstruction = $state("TINDAK_LANJUTI");
+let dispDueOn = $state("");
+let dispNote = $state("");
 
 let detailRow = $state<Row | null>(null);
 let detailLoading = $state(false);
@@ -395,17 +405,6 @@ const filteredRows = $derived.by(() => {
 		),
 	);
 });
-
-function fieldByName(name: string): TypedField | undefined {
-	return allFields.find((field) => field.name === name);
-}
-
-function labelOf(column: string): string {
-	return (
-		fieldByName(column)?.label ??
-		column.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-	);
-}
 
 function rowLink(row: Row): string | null {
 	if (!activeView || !canDetail || row.id == null) return null;
@@ -555,6 +554,11 @@ function openCreate() {
 	editingId = null;
 	formValues = initialValues(sections);
 	fieldErrors = {};
+	needsDisposition = false;
+	dispEmployeeId = "";
+	dispInstruction = "TINDAK_LANJUTI";
+	dispDueOn = "";
+	dispNote = "";
 	repeaterRows = Object.fromEntries(
 		repeaterSections.map((section) => {
 			const repeater = section.repeater as RepeaterConfig;
@@ -634,6 +638,11 @@ function closeForm() {
 	formOpen = false;
 	editingId = null;
 	fieldErrors = {};
+	needsDisposition = false;
+	dispEmployeeId = "";
+	dispInstruction = "TINDAK_LANJUTI";
+	dispDueOn = "";
+	dispNote = "";
 }
 
 async function handleSubmit(event: SubmitEvent) {
@@ -677,7 +686,41 @@ async function handleSubmit(event: SubmitEvent) {
 			error = "Lengkapi bagian yang ditandai sebelum menyimpan.";
 			return;
 		}
+		const scaleErrors: Record<string, string> = {};
+		for (const field of allFields) {
+			if (field.kind !== "grading_scale") continue;
+			const issue = validateGradingScale(
+				parseGradingScale(formValues[field.name]).ranges,
+			);
+			if (issue) scaleErrors[field.name] = issue;
+		}
+		if (Object.keys(scaleErrors).length > 0) {
+			fieldErrors = scaleErrors;
+			error = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			return;
+		}
 		const base = { ...toPayload(allFields, formValues), ...repeaterPayload };
+		if (activeView.table === "ltr_incoming" && !editingId && needsDisposition) {
+			const dispErrors: Record<string, string> = {};
+			if (!dispEmployeeId) {
+				dispErrors.disposition_to_employee_id = "Pilih pegawai penerima disposisi.";
+			}
+			if (!dispInstruction) {
+				dispErrors.disposition_instruction = "Pilih instruksi disposisi.";
+			}
+			if (Object.keys(dispErrors).length > 0) {
+				fieldErrors = dispErrors;
+				error = "Lengkapi data disposisi sebelum menyimpan.";
+				return;
+			}
+			base.needs_disposition = true;
+			base.disposition = {
+				to_employee_id: dispEmployeeId,
+				instruction: dispInstruction,
+				due_on: dispDueOn || null,
+				note: dispNote.trim() || null,
+			};
+		}
 		const payload = approval
 			? {
 					feature_key: `${code}/${activeView.key}`,
@@ -770,7 +813,10 @@ async function submitAction(values: Record<string, unknown>) {
 			actionDialog.action.key,
 			values,
 		);
-		notice = result.message;
+		notice =
+			!result.pending && actionDialog.action.successMessage
+				? actionDialog.action.successMessage
+				: result.message;
 		if (detailRow) detailRow = null;
 		actionDialog = null;
 		await loadView();
@@ -938,6 +984,81 @@ $effect(() => {
 						</div>
 					</section>
 				{/each}
+
+				{#if activeView.table === "ltr_templates"}
+					<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2.5 text-xs text-teal-900">
+						<span>Perlu mengatur kop, margin, multi-penandatangan, dan posisi QR? Rancang di Studio Surat lalu klik Simpan sebagai templat.</span>
+						<Button size="sm" icon="edit" href="/modules/letters/editor">Buka Studio Surat</Button>
+					</div>
+				{/if}
+
+				{#if activeView.table === "ltr_incoming" && !editingId}
+					<section class="mb-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+						<label class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+							<div>
+								<span class="block text-sm font-semibold text-slate-900">Perlu didisposisikan sekarang?</span>
+								<span class="block text-xs text-slate-600">Isi disposisi langsung di sini agar tidak perlu berpindah halaman.</span>
+							</div>
+							<input
+								id="inline-needs-disposition"
+								type="checkbox"
+								class="peer sr-only"
+								bind:checked={needsDisposition}
+							/>
+							<span
+								class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition-colors peer-checked:bg-teal-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-700 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
+								aria-hidden="true"
+							></span>
+						</label>
+						{#if needsDisposition}
+							<div class="grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+								<div>
+									<label for="disp-to-employee" class="mb-1.5 block text-sm font-medium text-slate-800">
+										Diteruskan kepada <span class="text-rose-600">*</span>
+									</label>
+									<EntityPicker
+										id="disp-to-employee"
+										table="mod_employees"
+										value={dispEmployeeId}
+										placeholder="Cari pegawai..."
+										invalid={Boolean(fieldErrors.disposition_to_employee_id)}
+										onChange={(val) => (dispEmployeeId = val ?? "")}
+									/>
+									{#if fieldErrors.disposition_to_employee_id}
+										<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_to_employee_id}</p>
+									{/if}
+								</div>
+								<div>
+									<label for="disp-instruction" class="mb-1.5 block text-sm font-medium text-slate-800">
+										Instruksi <span class="text-rose-600">*</span>
+									</label>
+									<select id="disp-instruction" class={controlClass} bind:value={dispInstruction}>
+										<option value="TINDAK_LANJUTI">Tindak lanjuti</option>
+										<option value="PELAJARI">Pelajari</option>
+										<option value="HADIRI">Hadiri</option>
+										<option value="ARSIPKAN">Arsipkan</option>
+										<option value="SIAPKAN_JAWABAN">Siapkan jawaban</option>
+									</select>
+									{#if fieldErrors.disposition_instruction}
+										<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_instruction}</p>
+									{/if}
+								</div>
+								<div>
+									<label for="disp-due-on" class="mb-1.5 block text-sm font-medium text-slate-800">
+										Jatuh tempo
+									</label>
+									<input id="disp-due-on" type="date" class={controlClass} bind:value={dispDueOn} />
+								</div>
+								<div class="sm:col-span-2 lg:col-span-3">
+									<label for="disp-note" class="mb-1.5 block text-sm font-medium text-slate-800">
+										Catatan disposisi
+									</label>
+									<textarea id="disp-note" rows="2" class="{controlClass} py-2" placeholder="Arahan singkat untuk penerima disposisi..." bind:value={dispNote}></textarea>
+								</div>
+							</div>
+						{/if}
+					</section>
+				{/if}
 
 				{#if !editingId}
 					{#each repeaterSections as section (section.title)}
@@ -1111,7 +1232,7 @@ $effect(() => {
 					<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 						<tr>
 							{#each tableColumns as column (column.name)}
-								<th class="px-4 py-3">{labelOf(column.name)}</th>
+								<th class="px-4 py-3">{column.label}</th>
 							{/each}
 							{#if hasRowActions}
 								<th class="px-4 py-3">Aksi</th>

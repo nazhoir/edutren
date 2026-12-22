@@ -20,6 +20,8 @@ export default defineConfig({
           "style-src": ["self", "unsafe-inline"],
           "img-src": ["self", "data:", "https:"],
           "font-src": ["self", "data:"],
+          "frame-src": ["self", "blob:"],
+          "worker-src": ["self"],
           "connect-src": ["self"],
           "object-src": ["none"],
           "base-uri": ["self"],

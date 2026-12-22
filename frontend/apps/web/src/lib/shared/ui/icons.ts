@@ -146,6 +146,10 @@ export const ICONS: Record<string, string> = {
 	palette:
 		"M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-4 3.5h-2a2 2 0 0 0-1.5 3.3c.5.6.3 2.2-1.5 2.2M7.5 11.5v.01M10 7.5v.01M15 7.5v.01",
 	layout: "M3 4h18v16H3zM3 9h18M9 9v11",
+	"panel-left": "M3 4h18v16H3zM9 4v16",
+	"panel-right": "M3 4h18v16H3zM15 4v16",
+	"rotate-ccw": "M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4",
+	"rotate-cw": "M20.5 12a8.5 8.5 0 1 1-2.5-6M20.5 4v4h-4",
 	inbox: "M3 13.5h5l1.5 2.5h5l1.5-2.5h5M5.5 5h13L21 13.5V19H3v-5.5z",
 	eyeglass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18",
 	table: "M3 4.5h18v15H3zM3 9.5h18M3 14.5h18M9 4.5v15",

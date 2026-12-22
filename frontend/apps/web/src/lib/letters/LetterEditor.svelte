@@ -29,7 +29,8 @@ import {
 	sanitizeLetterHtml,
 } from "../print/sanitize";
 import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../shared/ui/form/control";
-import { Banner, Button, Dialog, Icon, PageHeader } from "../shared/ui/index";
+import { Banner, Button, Dialog, Icon, StatusBadge } from "../shared/ui/index";
+import { dateTimeShortId } from "../shared/core/format";
 import LetterDocument from "./LetterDocument.svelte";
 import {
 	defaultDesign,
@@ -48,7 +49,14 @@ import {
 	OPENING_PHRASE_PRESETS,
 	type SignerBlock,
 	type SignerProfileRecord,
+	type SignerStatusRecord,
 } from "./LetterStudioTypes";
+
+interface RefUser {
+	id: string;
+	label: string;
+	hint?: string | null;
+}
 
 const { code = "letters" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
 
@@ -62,6 +70,8 @@ let baseProfile = $state<PrintProfile>(defaultProfile());
 let templates = $state<LetterTemplateRecord[]>([]);
 let letterheads = $state<LetterheadRecord[]>([]);
 let signerProfiles = $state<SignerProfileRecord[]>([]);
+let workspaceUsers = $state<RefUser[]>([]);
+let signersStatus = $state<SignerStatusRecord[]>([]);
 let assets = $state<LetterAssetRecord[]>([]);
 let revisions = $state<LetterRevisionRecord[]>([]);
 
@@ -75,6 +85,8 @@ let leftTab = $state<"kop" | "variabel" | "ttd" | "qr" | "templat" | "aset" | "r
 let inspectorTab = $state<"dokumen" | "halaman" | "ttd" | "qr">("dokumen");
 let mobilePane = $state<"panel" | "editor" | "preview">("editor");
 let viewMode = $state<"split" | "edit" | "preview">("split");
+let showLeftPanel = $state(true);
+let showRightPanel = $state(true);
 let zoom = $state(1);
 let activeSignerIdx = $state(0);
 let lastSavedAt = $state<string>("");
@@ -124,6 +136,9 @@ let tplDefault = $state(false);
 let tplError = $state("");
 let cancelDialog = $state(false);
 let cancelReason = $state("");
+let declineDialog = $state(false);
+let declineTargetId = $state<string | null>(null);
+let declineNote = $state("");
 let bulkDialog = $state(false);
 let bulkText = $state("");
 let bulkBusy = $state(false);
@@ -133,7 +148,49 @@ let templateFilterCat = $state("ALL");
 let assetUploadKind = $state<LetterAssetRecord["kind"]>("SIGNATURE");
 
 // Derived flags & layout
-const locked = $derived((status !== "DRAFT" || Boolean(signDocumentId)) || !canWrite);
+const locked = $derived(status !== "DRAFT" || Boolean(signDocumentId) || !canWrite);
+const docxLocked = $derived(
+	Boolean(signDocumentId) || ["SIGNED", "PUBLISHED", "REVOKED"].includes(status),
+);
+const currentUserId = $derived(session.userId ?? null);
+const hasDeclinedSigner = $derived(signersStatus.some((s) => s.status === "DECLINED"));
+const minPendingStep = $derived.by(() => {
+	const pending = signersStatus.filter((s) => s.status === "PENDING");
+	return pending.length ? Math.min(...pending.map((s) => s.step_order)) : null;
+});
+function canActOnSigner(s: SignerStatusRecord): boolean {
+	if (s.status !== "PENDING" || hasDeclinedSigner) return false;
+	if (minPendingStep !== null && s.step_order > minPendingStep) return false;
+	return Boolean(currentUserId) && s.signer_user_id === currentUserId;
+}
+const myActiveSlot = $derived(signersStatus.find((s) => canActOnSigner(s)) ?? null);
+const currentTurnSigner = $derived(
+	signersStatus.find((s) => s.status === "PENDING" && s.step_order === minPendingStep) ?? null,
+);
+const isMultiOrOtherSigner = $derived(
+	signers.length > 1 ||
+		(signers.length === 1 && Boolean(signers[0].user_id) && signers[0].user_id !== currentUserId),
+);
+const canRequestSigning = $derived(
+	canWrite && !signDocumentId && status === "DRAFT" && signers.length > 0,
+);
+const canDirectSign = $derived(
+	canApprove &&
+		Boolean(letterId) &&
+		!signDocumentId &&
+		status === "DRAFT" &&
+		!isMultiOrOtherSigner &&
+		(signers.length === 0 || !signers[0].user_id || signers[0].user_id === currentUserId),
+);
+const studioGridClass = $derived(
+	showLeftPanel && showRightPanel
+		? "xl:grid-cols-[17rem_minmax(0,1fr)_19rem]"
+		: showLeftPanel
+			? "xl:grid-cols-[17rem_minmax(0,1fr)]"
+			: showRightPanel
+				? "xl:grid-cols-[minmax(0,1fr)_19rem]"
+				: "xl:grid-cols-[minmax(0,1fr)]",
+);
 const institution = $derived(session.activeContext?.workspace_name ?? "");
 const selectedLetterhead = $derived(
 	letterheads.find((lh) => lh.id === letterheadId) ??
@@ -158,6 +215,12 @@ const resolvedLayout = $derived.by(() => {
 	};
 	return resolveLayout(merged, "letters");
 });
+const contentWidthMm = $derived(
+	Math.max(40, resolvedLayout.widthMm - resolvedLayout.margin.left - resolvedLayout.margin.right),
+);
+const contentHeightMm = $derived(
+	Math.max(40, resolvedLayout.heightMm - resolvedLayout.margin.top - resolvedLayout.margin.bottom),
+);
 const activeSigner = $derived(signers[activeSignerIdx] ?? signers[0] ?? null);
 const verifyUrl = $derived(
 	verificationToken && typeof window !== "undefined"
@@ -239,12 +302,13 @@ onDestroy(() => {
 
 onMount(async () => {
 	try {
-		const [loadedProfile, tplRes, lhRes, spRes, assetRes] = await Promise.all([
+		const [loadedProfile, tplRes, lhRes, spRes, assetRes, userRes] = await Promise.all([
 			loadPrintProfile(),
 			session.client.apiList<{ data: LetterTemplateRecord[] }>("/letters/templates", "limit=100").then((r) => r.data ?? []).catch(() => [] as LetterTemplateRecord[]),
 			session.client.api<LetterheadRecord[]>("/letters/letterheads").catch(() => [] as LetterheadRecord[]),
 			session.client.api<SignerProfileRecord[]>("/letters/signer-profiles").catch(() => [] as SignerProfileRecord[]),
 			session.client.api<LetterAssetRecord[]>("/letters/assets").catch(() => [] as LetterAssetRecord[]),
+			session.client.apiList<{ data?: RefUser[] }>("/refs/users", "limit=200").then((r) => (Array.isArray(r?.data) ? r.data : [])).catch(() => [] as RefUser[]),
 		]);
 		baseProfile = loadedProfile;
 		design = {
@@ -260,6 +324,7 @@ onMount(async () => {
 		templates = tplRes.filter((t) => t.status !== "ARCHIVED");
 		letterheads = lhRes ?? [];
 		signerProfiles = spRes ?? [];
+		workspaceUsers = userRes;
 		assets = assetRes ?? [];
 		const defLh = letterheads.find((lh) => lh.is_default);
 		if (defLh) letterheadId = defLh.id;
@@ -286,10 +351,11 @@ async function loadLetter(id: string) {
 	letterId = rec.id;
 	letterNumber = rec.letter_number;
 	manualNumber = Boolean(rec.number_manual);
-	status = rec.sign_document_id ? "SIGNED" : rec.status;
+	status = rec.status;
 	versionNo = rec.version_no ?? 1;
 	verificationToken = rec.verification_token ?? null;
 	signDocumentId = rec.sign_document_id;
+	signersStatus = Array.isArray(rec.signers_status) ? rec.signers_status : [];
 	templateId = rec.template_id ?? "";
 	letterheadId = rec.letterhead_id ?? "";
 	title = rec.title;
@@ -370,10 +436,10 @@ function applyTemplate(tpl: LetterTemplateRecord, confirmReplace = true) {
 	pushUndo();
 }
 
-async function saveLetter(saveRevision = true, silent = false) {
+async function saveLetter(saveRevision = true, silent = false): Promise<boolean> {
 	if (!title.trim() || !body.replace(/<[^>]*>/g, "").trim()) {
 		if (!silent) error = "Perihal dan isi surat wajib diisi.";
-		return;
+		return false;
 	}
 	if (silent) autosaving = true;
 	else saving = true;
@@ -393,8 +459,8 @@ async function saveLetter(saveRevision = true, silent = false) {
 		design_json: design,
 		signers_json: signers,
 		qr_config_json: qrConfig,
-		header_text: headerText.trim() || null,
-		footer_text: footerText.trim() || null,
+		header_text: headerText.trim(),
+		footer_text: footerText.trim(),
 	};
 	try {
 		let saved: LetterRecord;
@@ -430,8 +496,10 @@ async function saveLetter(saveRevision = true, silent = false) {
 			notice = `Tersimpan (${saved.letter_number}, versi ${versionNo}).`;
 			revisions = await session.client.api<LetterRevisionRecord[]>(`/letters/${encodeURIComponent(saved.id)}/revisions`).catch(() => revisions);
 		}
+		return true;
 	} catch (e) {
 		if (!silent) error = e instanceof Error ? e.message : "Gagal menyimpan surat.";
+		return false;
 	} finally {
 		saving = false;
 		autosaving = false;
@@ -458,12 +526,85 @@ async function changeStatus(next: string, reason?: string) {
 	}
 }
 
+async function requestSigning() {
+	if (!signers.length) {
+		error = "Tambahkan minimal satu penanda tangan terlebih dahulu.";
+		inspectorTab = "ttd";
+		return;
+	}
+	const missingUser = signers.find((s) => !s.user_id?.trim());
+	if (missingUser) {
+		error = `Pilih akun pengguna untuk penanda tangan "${missingUser.full_name || missingUser.role_title || "Pejabat"}" di panel TTD.`;
+		activeSignerIdx = signers.indexOf(missingUser);
+		inspectorTab = "ttd";
+		return;
+	}
+	if (!confirm(`Ajukan surat ke ${signers.length} penanda tangan berurutan? Isi surat akan dikunci dan setiap penanda tangan harus memproses gilirannya sendiri.`)) return;
+
+	if (!locked) {
+		const ok = await saveLetter(true, false);
+		if (!ok || !letterId) return;
+	}
+	if (!letterId) return;
+
+	saving = true;
+	error = null;
+	try {
+		const res = await session.client.apiWrite<{
+			status: string;
+			sign_document_id: string;
+			verification_token: string;
+			signers: SignerStatusRecord[];
+		}>(`/letters/${encodeURIComponent(letterId)}/request-signing`, {
+			method: "POST",
+			body: JSON.stringify({}),
+		});
+		signDocumentId = res.data.sign_document_id;
+		verificationToken = res.data.verification_token;
+		status = res.data.status || "PENDING";
+		signersStatus = Array.isArray(res.data.signers) ? res.data.signers : [];
+		notice = "Surat diajukan untuk tanda tangan. Setiap penanda tangan harus memproses gilirannya dari akun masing-masing.";
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal mengajukan surat untuk tanda tangan.";
+	} finally {
+		saving = false;
+	}
+}
+
+async function processMySignSlot(signerId: string, decision: "SIGNED" | "DECLINED", note?: string) {
+	if (!signDocumentId || !letterId) return;
+	if (decision === "SIGNED" && !confirm("Tanda tangani slot giliran Anda pada surat ini?")) return;
+	saving = true;
+	error = null;
+	try {
+		await session.client.apiWrite(`/sign/${encodeURIComponent(signDocumentId)}/sign`, {
+			method: "POST",
+			body: JSON.stringify({ signer_id: signerId, decision, note: note?.trim() || undefined }),
+		});
+		declineDialog = false;
+		declineTargetId = null;
+		declineNote = "";
+		await loadLetter(letterId);
+		notice = decision === "SIGNED"
+			? "Tanda tangan Anda berhasil dicatat."
+			: "Penolakan tanda tangan berhasil dicatat.";
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memproses tanda tangan.";
+	} finally {
+		saving = false;
+	}
+}
+
 async function signCurrent() {
 	if (!letterId) {
 		error = "Simpan surat terlebih dahulu sebelum menandatangani.";
 		return;
 	}
-	if (!confirm("Tanda tangani & segel surat ini? Setelah ditandatangani, isi tidak dapat diubah langsung.")) return;
+	if (!confirm("Tanda tangani dan segel surat ini? Setelah ditandatangani, isi tidak dapat diubah langsung.")) return;
+	if (!locked) {
+		const ok = await saveLetter(true, false);
+		if (!ok) return;
+	}
 	saving = true;
 	error = null;
 	try {
@@ -473,8 +614,8 @@ async function signCurrent() {
 		);
 		signDocumentId = res.data.sign_document_id;
 		verificationToken = res.data.verification_token;
-		status = "SIGNED";
-		notice = "Surat berhasil ditandatangani & disegel dengan QR verifikasi.";
+		await loadLetter(letterId);
+		notice = "Surat berhasil ditandatangani dan disegel dengan QR verifikasi.";
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal menandatangani surat.";
 	} finally {
@@ -504,8 +645,18 @@ async function exportBinary(kind: "pdf" | "docx" | "csv") {
 		error = "Simpan surat terlebih dahulu sebelum mengekspor.";
 		return;
 	}
+	if (kind === "docx" && docxLocked) {
+		error = "Surat yang sudah diajukan atau ditandatangani tidak dapat diunduh sebagai DOCX. Unduh sebagai PDF.";
+		return;
+	}
 	error = null;
 	try {
+		// Persist any unsaved draft edits (header, footer, letterhead, QR, body)
+		// before requesting the server-rendered PDF or DOCX.
+		if (kind !== "csv" && !locked && canWrite && letterId) {
+			const ok = await saveLetter(false, true);
+			if (!ok) return;
+		}
 		const blob =
 			kind === "pdf"
 				? await session.client.downloadLetterPdf(letterId!)
@@ -641,8 +792,9 @@ function moveSigner(idx: number, dir: -1 | 1) {
 	const next = [...signers];
 	const [item] = next.splice(idx, 1);
 	next.splice(to, 0, item);
-	signers = next;
+	signers = next.map((s, i) => ({ ...s, step_order: i + 1 }));
 	activeSignerIdx = to;
+	pushUndo();
 }
 
 async function saveCurrentSignerProfile() {
@@ -676,7 +828,7 @@ function applySignerProfile(sp: SignerProfileRecord) {
 	const sigAsset = assets.find((a) => a.id === sp.signature_asset_id);
 	const stpAsset = assets.find((a) => a.id === sp.stamp_asset_id);
 	const block: SignerBlock = {
-		...newSignerBlock(sp.role_title, sp.full_name),
+		...newSignerBlock(sp.role_title, sp.full_name, signers.length + 1),
 		opening_phrase: sp.opening_phrase ?? "",
 		identity_label: sp.identity_label ?? "NIP",
 		identity_number: sp.identity_number ?? "",
@@ -687,6 +839,7 @@ function applySignerProfile(sp: SignerProfileRecord) {
 	};
 	signers = [...signers, block];
 	activeSignerIdx = signers.length - 1;
+	pushUndo();
 }
 
 function openTemplateDialog() {
@@ -782,6 +935,10 @@ function newLetter() {
 	versionNo = 1;
 	verificationToken = null;
 	signDocumentId = null;
+	signersStatus = [];
+	signers = [newSignerBlock("Kepala Lembaga", "", 1)];
+	qrConfig = defaultQrConfig();
+	activeSignerIdx = 0;
 	title = "";
 	recipient = "";
 	recipientRole = "";
@@ -792,61 +949,111 @@ function newLetter() {
 	setEditorHtml("");
 	replaceState("?", {});
 }
+
+function userNameById(uid?: string): string {
+	if (!uid) return "";
+	return workspaceUsers.find((u) => u.id === uid)?.label ?? "";
+}
 </script>
 
-<div class="space-y-3">
-	<PageHeader
-		title={letterId ? `Studio Surat · ${letterNumber}` : "Studio Builder Surat"}
-		description="Rancang surat resmi lengkap dengan kop, penomoran otomatis, multi-penandatangan, stempel, QR verifikasi, ekspor PDF & DOCX."
-		icon="edit"
-		crumbs={[
-			{ label: "Admin", href: "/" },
-			{ label: "Surat & Persuratan", href: `/modules/${code}` },
-			{ label: "Studio Surat" },
-		]}
-	>
-		{#snippet actions()}
-			<span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-				{LETTER_STATUS_LABELS[status] ?? status} · v{versionNo}
-				{#if autosaving} · Menyimpan...{:else if lastSavedAt} · {lastSavedAt}{/if}
+<div class="flex min-h-svh flex-col bg-slate-100 xl:h-svh xl:overflow-hidden">
+	<header class="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 xl:shrink-0">
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
+			<Button size="sm" variant="ghost" icon="arrow-left" href={`/modules/${code}`} label="Kembali ke daftar surat">Kembali</Button>
+			<div class="min-w-0">
+				<h1 class="truncate text-sm font-semibold text-slate-900 sm:text-base">
+					{letterId && letterNumber ? `Studio Surat · ${letterNumber}` : "Studio Surat"}
+				</h1>
+			</div>
+			<span class="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+				{LETTER_STATUS_LABELS[status] ?? status} · v{versionNo}{#if autosaving} · Menyimpan...{:else if lastSavedAt} · {lastSavedAt}{/if}
 			</span>
+		</div>
+
+		<div class="flex flex-wrap items-center gap-1.5">
+			<button
+				type="button"
+				class="hidden min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 xl:inline-flex {showLeftPanel ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
+				aria-pressed={showLeftPanel}
+				aria-controls="letter-left-panel"
+				onclick={() => (showLeftPanel = !showLeftPanel)}
+			>
+				<Icon name="panel-left" size={14} />
+				<span>Panel kiri</span>
+			</button>
+			<button
+				type="button"
+				class="hidden min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 xl:inline-flex {showRightPanel ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
+				aria-pressed={showRightPanel}
+				aria-controls="letter-right-panel"
+				onclick={() => (showRightPanel = !showRightPanel)}
+			>
+				<Icon name="panel-right" size={14} />
+				<span>Panel kanan</span>
+			</button>
 			{#if letterId}<Button size="sm" icon="plus" onclick={newLetter}>Baru</Button>{/if}
-			<Button size="sm" icon="rotate-ccw" onclick={undo} disabled={locked || !undoStack.length}>Urungkan</Button>
-			<Button size="sm" icon="rotate-cw" onclick={redo} disabled={locked || !redoStack.length}>Ulangi</Button>
+			<Button size="sm" icon="rotate-ccw" onclick={undo} disabled={locked || !undoStack.length} label="Urungkan">Urungkan</Button>
+			<Button size="sm" icon="rotate-cw" onclick={redo} disabled={locked || !redoStack.length} label="Ulangi">Ulangi</Button>
 			<Button size="sm" icon="download" onclick={() => exportBinary("pdf")} disabled={!letterId}>PDF</Button>
-			<Button size="sm" icon="file-text" onclick={() => exportBinary("docx")} disabled={!letterId}>DOCX</Button>
+			{#if !docxLocked}
+				<Button size="sm" icon="file-text" onclick={() => exportBinary("docx")} disabled={!letterId}>DOCX</Button>
+			{/if}
 			<Button size="sm" icon="table" onclick={() => exportBinary("csv")}>CSV</Button>
 			{#if canWrite}
 				<Button size="sm" icon="users" onclick={() => { bulkError = ""; bulkDialog = true; }} disabled={!templateId}>Massal</Button>
 			{/if}
 			<Button size="sm" icon="printer" onclick={() => window.print()} disabled={loading}>Cetak</Button>
-			{#if canApprove && letterId && !signDocumentId && status !== "CANCELLED" && status !== "REVOKED"}
+			{#if myActiveSlot}
+				<Button size="sm" variant="primary" icon="shield-check" onclick={() => void processMySignSlot(myActiveSlot.id, "SIGNED")} disabled={saving}>Tanda tangani</Button>
+				<Button size="sm" variant="danger" icon="x-circle" onclick={() => { declineTargetId = myActiveSlot.id; declineNote = ""; declineDialog = true; }} disabled={saving}>Tolak</Button>
+			{:else if canRequestSigning && isMultiOrOtherSigner}
+				<Button size="sm" variant="primary" icon="send" onclick={requestSigning} loading={saving} disabled={loading}>Ajukan TTD</Button>
+			{:else if canDirectSign}
 				<Button size="sm" icon="shield-check" onclick={signCurrent} disabled={saving}>Tanda tangani</Button>
+			{/if}
+			{#if canRequestSigning && !isMultiOrOtherSigner && letterId}
+				<Button size="sm" icon="send" onclick={requestSigning} disabled={saving || loading}>Ajukan TTD</Button>
 			{/if}
 			{#if canWrite && !locked}
 				<Button size="sm" variant="primary" icon="check" onclick={() => saveLetter(true, false)} loading={saving} disabled={loading}>
 					{letterId ? "Simpan" : "Simpan draf"}
 				</Button>
 			{/if}
-		{/snippet}
-	</PageHeader>
+		</div>
+	</header>
 
-	{#if !canWrite}
-		<Banner tone="info">Peran Anda hanya dapat melihat, mencetak, dan mengunduh surat.</Banner>
-	{:else if locked}
-		<Banner tone="info">
-			Surat berstatus {LETTER_STATUS_LABELS[status] ?? status} sehingga terkunci. Gunakan Buat revisi untuk menyusun versi baru dengan jejak revisi.
-			<div class="mt-2 flex flex-wrap gap-2">
-				<Button size="sm" icon="edit" onclick={() => cloneLetter("revise")}>Buat revisi</Button>
-				<Button size="sm" icon="copy" onclick={() => cloneLetter("duplicate")}>Duplikasi</Button>
-			</div>
-		</Banner>
+	{#if !canWrite || locked || notice || error}
+		<div class="space-y-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+			{#if !canWrite}
+				<Banner tone="info">Peran Anda hanya dapat melihat, mencetak, dan mengunduh surat.</Banner>
+			{:else if status === "PENDING" && signDocumentId}
+				<Banner tone={myActiveSlot ? "warning" : "info"}>
+					{#if myActiveSlot}
+						Giliran Anda untuk menandatangani surat ini (Tahap #{myActiveSlot.step_order}). Periksa pratinjau surat, lalu gunakan tombol Tanda tangani atau Tolak.
+					{:else if hasDeclinedSigner}
+						Proses tanda tangan dihentikan karena salah satu penanda tangan menolak.
+					{:else if currentTurnSigner}
+						Surat sedang dalam proses tanda tangan berurutan. Menunggu giliran tahap #{currentTurnSigner.step_order} ({currentTurnSigner.signer_name}).
+					{:else}
+						Surat sedang menunggu proses tanda tangan.
+					{/if}
+				</Banner>
+			{:else if locked}
+				<Banner tone="info">
+					Surat berstatus {LETTER_STATUS_LABELS[status] ?? status} sehingga terkunci. Gunakan Buat revisi untuk menyusun versi baru dengan jejak revisi.
+					<div class="mt-2 flex flex-wrap gap-2">
+						<Button size="sm" icon="edit" onclick={() => cloneLetter("revise")}>Buat revisi</Button>
+						<Button size="sm" icon="copy" onclick={() => cloneLetter("duplicate")}>Duplikasi</Button>
+					</div>
+				</Banner>
+			{/if}
+			{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+			{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
+		</div>
 	{/if}
-	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
-	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
 
 	<!-- Mobile pane switch -->
-	<div class="flex gap-1 rounded-lg border border-slate-200 bg-white p-1 xl:hidden" role="tablist" aria-label="Panel studio">
+	<div class="mx-3 mt-2 flex gap-1 rounded-lg border border-slate-200 bg-white p-1 xl:hidden" role="tablist" aria-label="Panel studio">
 		{#each [["panel", "Panel"], ["editor", "Editor"], ["preview", "Pratinjau"]] as [k, lbl] (k)}
 			<button
 				type="button"
@@ -858,9 +1065,13 @@ function newLetter() {
 		{/each}
 	</div>
 
-	<div class="grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_19rem]">
+	<div class="grid min-h-0 flex-1 gap-3 p-3 {studioGridClass}">
 		<!-- LEFT PANE -->
-		<aside class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 {mobilePane === 'panel' ? '' : 'hidden'} xl:block">
+		<aside
+			id="letter-left-panel"
+			aria-label="Pustaka surat"
+			class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 xl:h-full xl:overflow-y-auto {mobilePane === 'panel' ? '' : 'hidden'} {showLeftPanel ? 'xl:block' : 'xl:hidden'}"
+		>
 			<div class="grid grid-cols-4 gap-1" role="tablist" aria-label="Pustaka surat">
 				{#each [["templat", "Templat"], ["kop", "Kop"], ["variabel", "Variabel"], ["ttd", "TTD"], ["qr", "QR"], ["aset", "Aset"], ["riwayat", "Riwayat"]] as [k, lbl] (k)}
 					<button
@@ -908,7 +1119,7 @@ function newLetter() {
 				<div class="space-y-2">
 					<p class="text-xs text-slate-600">Pilih kop surat tersimpan atau kelola detail kop di Kop &amp; cetak.</p>
 					<label class="flex min-h-9 items-center gap-2 text-xs text-slate-800">
-						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={design.show_letterhead} disabled={locked} />
+						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={design.show_letterhead} disabled={locked} onchange={pushUndo} />
 						Tampilkan kop pada surat
 					</label>
 					<ul class="space-y-1.5">
@@ -944,20 +1155,25 @@ function newLetter() {
 				<div class="space-y-2">
 					<div class="flex items-center justify-between">
 						<span class="text-xs font-semibold text-slate-800">Blok tanda tangan</span>
-						<Button size="sm" icon="plus" disabled={locked} onclick={() => { signers = [...signers, newSignerBlock("Sekretaris", "")]; activeSignerIdx = signers.length - 1; inspectorTab = "ttd"; }}>Tambah</Button>
+						<Button size="sm" icon="plus" disabled={locked} onclick={() => { signers = [...signers, newSignerBlock("Sekretaris", "", signers.length + 1)]; activeSignerIdx = signers.length - 1; inspectorTab = "ttd"; pushUndo(); }}>Tambah</Button>
 					</div>
 					<ul class="space-y-1.5">
 						{#each signers as sg, idx (sg.id)}
 							<li class="flex items-center gap-1 rounded-lg border p-2 text-xs {activeSignerIdx === idx ? 'border-teal-800 bg-teal-50' : 'border-slate-200'}">
 								<button type="button" class="min-w-0 flex-1 text-left" onclick={() => { activeSignerIdx = idx; inspectorTab = "ttd"; }}>
-									<div class="truncate font-medium text-slate-900">{sg.role_title || "Pejabat"}</div>
+									<div class="truncate font-medium text-slate-900">#{sg.step_order ?? idx + 1} · {sg.role_title || "Pejabat"}</div>
 									<div class="truncate text-[11px] text-slate-600">{sg.full_name || "(belum diisi)"}</div>
+									{#if sg.user_id}
+										<div class="truncate text-[10px] text-teal-800">{userNameById(sg.user_id) || "Akun ditetapkan"}</div>
+									{:else}
+										<div class="truncate text-[10px] font-medium text-amber-700">Akun belum dipilih</div>
+									{/if}
 								</button>
 								{#if !locked}
 									<button type="button" class="rounded p-1 hover:bg-white" aria-label="Geser atas" onclick={() => moveSigner(idx, -1)}>↑</button>
 									<button type="button" class="rounded p-1 hover:bg-white" aria-label="Geser bawah" onclick={() => moveSigner(idx, 1)}>↓</button>
 									{#if signers.length > 1}
-										<button type="button" class="rounded p-1 text-red-600 hover:bg-red-50" aria-label="Hapus penandatangan" onclick={() => { signers = signers.filter((_, i) => i !== idx); activeSignerIdx = Math.max(0, idx - 1); }}>×</button>
+										<button type="button" class="rounded p-1 text-red-600 hover:bg-red-50" aria-label="Hapus penandatangan" onclick={() => { signers = signers.filter((_, i) => i !== idx).map((s, i) => ({ ...s, step_order: i + 1 })); activeSignerIdx = Math.max(0, idx - 1); pushUndo(); }}>×</button>
 									{/if}
 								{/if}
 							</li>
@@ -976,7 +1192,10 @@ function newLetter() {
 				</div>
 			{:else if leftTab === "qr"}
 				<div class="space-y-2 text-xs">
-					<p class="text-slate-600">Atur tampilan QR verifikasi publik. Token acak unik dibuat otomatis di server dan tidak menyimpan data rahasia.</p>
+					<p class="text-slate-600">Atur tampilan QR verifikasi publik. Tarik langsung blok QR pada pratinjau surat untuk memindahkannya ke mana saja.</p>
+					<div class="rounded-md bg-slate-50 p-2 text-[11px] text-slate-700">
+						Mode: <span class="font-semibold">{qrConfig.free_position ? `Posisi bebas (${qrConfig.x_mm ?? 0} mm, ${qrConfig.y_mm ?? 0} mm)` : `Otomatis di bawah (${qrConfig.position})`}</span>
+					</div>
 					<Button size="sm" full icon="settings" onclick={() => (inspectorTab = "qr")}>Buka pengaturan QR</Button>
 					{#if verificationToken}
 						<div class="rounded-md bg-slate-50 p-2 font-mono text-[10px] break-all text-slate-700">{verifyUrl}</div>
@@ -1051,7 +1270,7 @@ function newLetter() {
 		</aside>
 
 		<!-- CENTER PANE: Editor + Live Preview -->
-		<main class="min-w-0 space-y-3 {mobilePane === 'panel' ? 'hidden' : ''} xl:block">
+		<main class="min-w-0 space-y-3 xl:h-full xl:overflow-y-auto {mobilePane === 'panel' ? 'hidden' : ''} xl:block">
 			<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
 				<div class="hidden gap-1 sm:flex" role="group" aria-label="Mode tampilan">
 					{#each [["split", "Belah layar"], ["edit", "Editor saja"], ["preview", "Pratinjau saja"]] as [k, lbl] (k)}
@@ -1134,6 +1353,13 @@ function newLetter() {
 								signerGapMm={design.signer_gap_mm}
 								{qrConfig}
 								{verifyUrl}
+								qrDraggable={!locked}
+								{contentWidthMm}
+								{contentHeightMm}
+								onQrMove={(x, y) => {
+									qrConfig = { ...qrConfig, free_position: true, x_mm: x, y_mm: y };
+								}}
+								onQrMoveEnd={pushUndo}
 							/>
 						</PrintSheet>
 					</div>
@@ -1142,7 +1368,11 @@ function newLetter() {
 		</main>
 
 		<!-- RIGHT PANE: Contextual Inspector -->
-		<aside class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 {mobilePane === 'panel' ? '' : 'hidden'} xl:block">
+		<aside
+			id="letter-right-panel"
+			aria-label="Properti surat"
+			class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 xl:h-full xl:overflow-y-auto {mobilePane === 'panel' ? '' : 'hidden'} {showRightPanel ? 'xl:block' : 'xl:hidden'}"
+		>
 			<div class="grid grid-cols-4 gap-1" role="tablist" aria-label="Properti surat">
 				{#each [["dokumen", "Info"], ["halaman", "Kertas"], ["ttd", "TTD"], ["qr", "QR"]] as [k, lbl] (k)}
 					<button
@@ -1266,20 +1496,54 @@ function newLetter() {
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Header halaman</span>
-						<input class={controlClass} bind:value={headerText} placeholder="Opsional" disabled={locked} />
+						<input class={controlClass} bind:value={headerText} placeholder="Opsional" disabled={locked} oninput={pushUndo} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Footer halaman</span>
-						<input class={controlClass} bind:value={footerText} placeholder="Opsional" disabled={locked} />
+						<input class={controlClass} bind:value={footerText} placeholder="Opsional" disabled={locked} oninput={pushUndo} />
 					</label>
 					<label class="flex min-h-9 items-center gap-2 text-xs text-slate-800">
-						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={design.show_page_numbers} disabled={locked} />
+						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={design.show_page_numbers} disabled={locked} onchange={pushUndo} />
 						Nomor halaman otomatis
 					</label>
 				</div>
 			{:else if inspectorTab === "ttd" && activeSigner}
 				<div class="space-y-2.5">
-					<div class="grid grid-cols-2 gap-2">
+					{#if signersStatus.length > 0}
+						<div class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+							<div class="font-semibold text-slate-900">Status penandatangan</div>
+							<ul class="divide-y divide-slate-200/80">
+								{#each signersStatus as s (s.id)}
+									<li class="space-y-1.5 py-2 first:pt-0 last:pb-0">
+										<div class="flex items-start justify-between gap-2">
+											<div class="min-w-0">
+												<div class="truncate font-semibold text-slate-900">#{s.step_order} · {s.signer_name}</div>
+												{#if s.signer_role}<div class="truncate text-[11px] text-slate-600">{s.signer_role}</div>{/if}
+												{#if s.signed_at}<div class="text-[10px] text-slate-500">{dateTimeShortId(s.signed_at)}</div>{/if}
+												{#if s.note}<div class="text-[10px] text-slate-600">Catatan: {s.note}</div>{/if}
+											</div>
+											<StatusBadge value={s.status} />
+										</div>
+										{#if canActOnSigner(s)}
+											<div class="flex flex-wrap gap-1.5">
+												<Button size="sm" variant="primary" disabled={saving} onclick={() => void processMySignSlot(s.id, "SIGNED")}>Tanda tangani</Button>
+												<Button size="sm" variant="danger" disabled={saving} onclick={() => { declineTargetId = s.id; declineNote = ""; declineDialog = true; }}>Tolak</Button>
+											</div>
+										{:else if s.status === "PENDING"}
+											<div class="text-[11px] text-slate-600">
+												{hasDeclinedSigner
+													? "Dihentikan karena penolakan"
+													: minPendingStep !== null && s.step_order > minPendingStep
+														? `Menunggu tahap #${minPendingStep}`
+														: `Menunggu ${s.signer_name}`}
+											</div>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+					<div class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] gap-2">
 						<label class={fieldLabelClass}>
 							<span class="text-xs text-slate-600">Tata letak</span>
 							<select class={controlClass} bind:value={design.signer_layout} disabled={locked}>
@@ -1292,6 +1556,39 @@ function newLetter() {
 							<input class={controlClass} type="number" min="2" max="40" bind:value={design.signer_gap_mm} disabled={locked} />
 						</label>
 					</div>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Akun penanda tangan</span>
+						<select
+							class={controlClass}
+							value={activeSigner.user_id ?? ""}
+							disabled={locked}
+							onchange={(e) => {
+								const uid = e.currentTarget.value;
+								const found = workspaceUsers.find((u) => u.id === uid);
+								updateSigner(activeSignerIdx, {
+									user_id: uid,
+									...(found && !activeSigner.full_name.trim() ? { full_name: found.label } : {}),
+								});
+							}}
+						>
+							<option value="">Pilih akun pengguna...</option>
+							{#each workspaceUsers as u (u.id)}
+								<option value={u.id}>{u.label}{u.hint ? ` (${u.hint})` : ""}</option>
+							{/each}
+						</select>
+						<span class="text-[11px] text-slate-500">Hanya akun yang dipilih yang dapat memproses tanda tangan ini.</span>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class="text-xs text-slate-600">Tahap / urutan</span>
+						<input
+							class={controlClass}
+							type="number"
+							min="1"
+							value={activeSigner.step_order ?? activeSignerIdx + 1}
+							disabled={locked}
+							oninput={(e) => updateSigner(activeSignerIdx, { step_order: Math.max(1, Number(e.currentTarget.value) || 1) })}
+						/>
+					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Kalimat pembuka</span>
 						<select class={controlClass} value={activeSigner.opening_phrase} disabled={locked} onchange={(e) => updateSigner(activeSignerIdx, { opening_phrase: e.currentTarget.value })}>
@@ -1359,21 +1656,72 @@ function newLetter() {
 			{:else if inspectorTab === "qr"}
 				<div class="space-y-2.5">
 					<label class="flex min-h-9 items-center gap-2 text-xs text-slate-800">
-						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={qrConfig.show} disabled={locked} />
+						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={qrConfig.show} disabled={locked} onchange={pushUndo} />
 						Tampilkan kode QR verifikasi
 					</label>
+					<div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
+						<div class="font-medium text-slate-900">
+							Mode posisi: {qrConfig.free_position ? "Posisi bebas" : "Otomatis di bawah"}
+						</div>
+						<p class="mt-0.5 text-[11px] text-slate-600">
+							Tarik langsung blok QR pada pratinjau surat untuk memindahkannya ke mana saja.
+						</p>
+						{#if qrConfig.free_position}
+							<div class="mt-2 grid grid-cols-2 gap-2">
+								<label class={fieldLabelClass}>
+									<span class="text-[11px] text-slate-600">X (mm)</span>
+									<input
+										class={controlClass}
+										type="number"
+										min="0"
+										max={Math.max(0, Math.round(contentWidthMm - qrConfig.size_mm))}
+										step="0.5"
+										value={qrConfig.x_mm ?? 0}
+										disabled={locked}
+										oninput={(e) => {
+											qrConfig = { ...qrConfig, free_position: true, x_mm: Math.max(0, Number(e.currentTarget.value) || 0) };
+											pushUndo();
+										}}
+									/>
+								</label>
+								<label class={fieldLabelClass}>
+									<span class="text-[11px] text-slate-600">Y (mm)</span>
+									<input
+										class={controlClass}
+										type="number"
+										min="0"
+										max={Math.max(0, Math.round(contentHeightMm - qrConfig.size_mm))}
+										step="0.5"
+										value={qrConfig.y_mm ?? 0}
+										disabled={locked}
+										oninput={(e) => {
+											qrConfig = { ...qrConfig, free_position: true, y_mm: Math.max(0, Number(e.currentTarget.value) || 0) };
+											pushUndo();
+										}}
+									/>
+								</label>
+							</div>
+							{#if !locked}
+								<Button size="sm" full class="mt-2" onclick={() => { qrConfig = { ...qrConfig, free_position: false, x_mm: 0, y_mm: 0 }; pushUndo(); }}>
+									Kembalikan ke bawah
+								</Button>
+							{/if}
+						{/if}
+					</div>
 					<label class={fieldLabelClass}>
 						<span class="text-xs text-slate-600">Ukuran QR (mm)</span>
-						<input class={controlClass} type="number" min="14" max="55" bind:value={qrConfig.size_mm} disabled={locked} />
+						<input class={controlClass} type="number" min="14" max="55" bind:value={qrConfig.size_mm} disabled={locked} onchange={pushUndo} />
 					</label>
-					<label class={fieldLabelClass}>
-						<span class="text-xs text-slate-600">Posisi QR</span>
-						<select class={controlClass} bind:value={qrConfig.position} disabled={locked}>
-							<option value="left">Kiri</option>
-							<option value="center">Tengah</option>
-							<option value="right">Kanan</option>
-						</select>
-					</label>
+					{#if !qrConfig.free_position}
+						<label class={fieldLabelClass}>
+							<span class="text-xs text-slate-600">Posisi QR otomatis</span>
+							<select class={controlClass} bind:value={qrConfig.position} disabled={locked} onchange={pushUndo}>
+								<option value="left">Kiri</option>
+								<option value="center">Tengah</option>
+								<option value="right">Kanan</option>
+							</select>
+						</label>
+					{/if}
 					<label class={fieldLabelClass}>
 						<span class="text-xs text-slate-600">Koreksi kesalahan (ECC)</span>
 						<select class={controlClass} bind:value={qrConfig.error_correction} disabled={locked}>
@@ -1431,6 +1779,24 @@ function newLetter() {
 	{#snippet footer()}
 		<Button onclick={() => (cancelDialog = false)}>Tutup</Button>
 		<Button variant="danger" onclick={() => changeStatus("CANCELLED", cancelReason)} disabled={!cancelReason.trim()}>Batalkan surat</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={declineDialog} title="Tolak tanda tangan" description="Proses tanda tangan surat akan dihentikan dan status surat berubah menjadi dibatalkan." onClose={() => (declineDialog = false)}>
+	<label class={fieldLabelClass}>
+		<span class={fieldLabelTextClass}>Alasan penolakan</span>
+		<textarea class="{controlClass} py-2" rows="3" bind:value={declineNote} placeholder="Tuliskan alasan penolakan..."></textarea>
+	</label>
+	{#snippet footer()}
+		<Button onclick={() => (declineDialog = false)}>Tutup</Button>
+		<Button
+			variant="danger"
+			loading={saving}
+			disabled={!declineNote.trim() || !declineTargetId}
+			onclick={() => declineTargetId && void processMySignSlot(declineTargetId, "DECLINED", declineNote)}
+		>
+			Tolak surat
+		</Button>
 	{/snippet}
 </Dialog>
 

@@ -447,11 +447,12 @@ HIGHER_ED_ONLY = {
 
 #: Extra fit rules per module (document 08 §3.3).
 #: K-51: institution operational modules that may not be enabled in a foundation
-#: workspace (only `institution`). Basic data/user and summary finance modules
-#: (`invoicing`, `accounting`, `approvals`, `federation`, `website`, `sign`,
-#: `letters`, `employees`, `students`, ...) still apply at both scales.
+#: workspace (only `institution`). Shared cross-institution modules (including
+#: `wallet`, `cashless_card`, `id_cards`, `attendance`, HR modules) and basic data /
+#: summary finance modules (`invoicing`, `accounting`, `approvals`, `website`, `sign`,
+#: `letters`, `employees`, `students`, ...) apply at both scales and propagate from
+#: foundation to child institutions via `SHARED_FOUNDATION_MODULES` in `registry.rs`.
 INSTITUTION_ONLY = {
-    "attendance",
     "boarding",
     "cbt",
     "discipline",
@@ -466,7 +467,6 @@ INSTITUTION_ONLY = {
     "inventory",
     "assets",
     "industry",
-    "id_cards",
     # 63 modules: operational services of one institution.
     "alumni",
     "parent_shop",

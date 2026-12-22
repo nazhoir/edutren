@@ -908,18 +908,18 @@ Unik: `UNIQUE (scope_id, nik)`
 | `ASSIGNMENT_OVERLAP` | — | Pegawai sudah memegang jabatan ini secara aktif pada rentang tersebut. | POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `DECREE_DATE_ORDER` | — | Tanggal berakhir tidak boleh sebelum tanggal berlaku. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_FILE_NOT_FOUND` | — | SK ini tidak memiliki berkas unggahan. | GET /employees/{id}/sk/{sk_id}/file |
-| `DECREE_ISSUED_ON_REQUIRED` | — | SK terbit wajib memiliki tanggal penetapan. | POST /employees/{id}/sk/{sk_id}/issue |
-| `DECREE_ISSUER_NAME_REQUIRED` | — | SK dari instansi eksternal wajib menyebut nama penerbit. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/supersede |
-| `DECREE_NOT_EDITABLE` | — | SK yang sudah terbit tidak dapat diubah; buat SK baru atau cabut. | PATCH /employees/{id}/sk/{sk_id} |
+| `DECREE_ISSUED_ON_REQUIRED` | — | SK belum dapat diterbitkan karena tanggal penetapan SK belum diisi. Klik Ubah draf untuk melengkapi tanggal penetapan SK, lalu klik Terbitkan. | POST /employees/{id}/sk/{sk_id}/issue |
+| `DECREE_ISSUER_NAME_REQUIRED` | — | SK dari instansi eksternal wajib mencantumkan nama instansi penerbit sebelum dapat disimpan atau diterbitkan. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/supersede |
+| `DECREE_NOT_EDITABLE` | — | SK yang sudah terbit, digantikan, atau dicabut tidak dapat diubah langsung. Gunakan aksi Ganti untuk membuat SK pengganti atau Cabut untuk membatalkan SK terbit. | PATCH /employees/{id}/sk/{sk_id} |
 | `DECREE_NOT_FOUND` | — | SK tidak ditemukan. | GET /employees/{id}/sk/{sk_id}/file; PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/sk/{sk_id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk/{sk_id}/issue; POST /employees/{id}/sk/{sk_id}/revoke; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
-| `DECREE_NOT_ISSUABLE` | — | SK pada status ini tidak dapat diterbitkan. | POST /employees/{id}/sk/{sk_id}/issue |
+| `DECREE_NOT_ISSUABLE` | — | SK berstatus {} tidak dapat diterbitkan. Hanya SK berstatus Draf, Diajukan, atau Disetujui yang bisa diterbitkan; gunakan aksi Ganti untuk membuat draf SK baru. | POST /employees/{id}/sk/{sk_id}/issue |
 | `DECREE_NOT_ISSUED` | — | Penugasan hanya dapat merujuk SK yang sudah terbit. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `DECREE_NOT_REVOCABLE` | — | Hanya SK terbit yang dapat dicabut. | POST /employees/{id}/sk/{sk_id}/revoke |
 | `DECREE_NOT_SUPERSEDABLE` | — | Hanya SK terbit yang dapat digantikan. | POST /employees/{id}/sk/{sk_id}/supersede |
-| `DECREE_NUMBER_REQUIRED` | — | SK terbit wajib memiliki nomor. | POST /employees/{id}/sk/{sk_id}/issue |
+| `DECREE_NUMBER_REQUIRED` | — | SK belum dapat diterbitkan karena nomor SK belum diisi. Klik Ubah draf untuk melengkapi nomor SK dan tanggal penetapan, lalu klik Terbitkan. | POST /employees/{id}/sk/{sk_id}/issue |
 | `DECREE_REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi. | POST /employees/{id}/sk/{sk_id}/revoke |
 | `DECREE_SUPERSEDES_NOT_FOUND` | — | SK yang digantikan tidak ditemukan pada pegawai ini. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `DECREE_TITLE_REQUIRED` | — | Judul SK wajib 1–200 karakter. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
+| `DECREE_TITLE_REQUIRED` | — | Judul SK wajib diisi (1-200 karakter) pada tahap pencatatan draf SK, misalnya \ | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/position-assignments; GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
 | `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /employees/{id} |
 | `FILE_METADATA_REQUIRED` | — | Nama dan tipe berkas wajib diisi. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |

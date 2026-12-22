@@ -34,9 +34,11 @@ pub fn run_services(services: &[&'static str]) {
         )
         .init();
 
-    // Cross-module ports: `mod-invoicing` credit notes use wallet; `mod-letters` uses approvals.
+    // Cross-module ports: `mod-invoicing` credit notes use wallet; `mod-letters` uses approvals;
+    // `mod-sign` reports signing outcomes to letters.
     mod_wallet::register_ports();
     mod_approvals::register_ports();
+    mod_letters::register_ports();
 
     let label = services.join(",");
     let runtime = match tokio::runtime::Builder::new_multi_thread()

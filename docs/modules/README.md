@@ -72,7 +72,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 24 | Penilaian Kinerja | `appraisals` | Plugin | SDM | 5 | 2 | ya | [appraisals.md](./appraisals.md) |
 | 25 | Rekrutmen | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
 | 26 | Kartu Identitas | `id_cards` | Plugin | Tata Kelola | 19 | 3 | ya | [id_cards.md](./id_cards.md) |
-| 27 | Persuratan & Perizinan | `letters` | Plugin | Tata Kelola | 39 | 9 | ya | [letters.md](./letters.md) |
+| 27 | Persuratan & Perizinan | `letters` | Plugin | Tata Kelola | 41 | 9 | ya | [letters.md](./letters.md) |
 | 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 12 | 2 | ya | [sign.md](./sign.md) |
 | 29 | Bank Soal & Konten Belajar | `question_bank` | Plugin | Web & Pembelajaran | 4 | 0 | ya | [question_bank.md](./question_bank.md) |
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |

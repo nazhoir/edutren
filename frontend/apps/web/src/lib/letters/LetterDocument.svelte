@@ -30,6 +30,11 @@ const {
 	signerGapMm = 8,
 	qrConfig = null,
 	verifyUrl = "",
+	qrDraggable = false,
+	contentWidthMm = 165,
+	contentHeightMm = 257,
+	onQrMove,
+	onQrMoveEnd,
 	extraFields = {},
 }: {
 	letter: LetterView;
@@ -42,6 +47,11 @@ const {
 	signerGapMm?: number;
 	qrConfig?: LetterQrConfig | null;
 	verifyUrl?: string;
+	qrDraggable?: boolean;
+	contentWidthMm?: number;
+	contentHeightMm?: number;
+	onQrMove?: (xMm: number, yMm: number) => void;
+	onQrMoveEnd?: () => void;
 	extraFields?: Record<string, string>;
 } = $props();
 
@@ -109,7 +119,10 @@ function alignJustify(align: "left" | "center" | "right"): string {
 }
 </script>
 
-<div class="letter">
+<div
+	class="letter"
+	style:min-height={qrDraggable ? `${contentHeightMm}mm` : undefined}
+>
 	<div class="letter-date">{place ? `${place}, ` : ""}{dateText}</div>
 	<table class="letter-meta">
 		<tbody>
@@ -177,11 +190,22 @@ function alignJustify(align: "left" | "center" | "right"): string {
 	</div>
 
 	{#if qrConfig && qrConfig.show && verifyUrl}
-		<LetterQrCode config={qrConfig} payload={verifyUrl} />
+		<LetterQrCode
+			config={qrConfig}
+			payload={verifyUrl}
+			draggable={qrDraggable}
+			boundsWidthMm={contentWidthMm}
+			boundsHeightMm={contentHeightMm}
+			onMove={onQrMove}
+			onMoveEnd={onQrMoveEnd}
+		/>
 	{/if}
 </div>
 
 <style>
+	.letter {
+		position: relative;
+	}
 	.letter-date {
 		text-align: right;
 		margin-bottom: 0.8em;

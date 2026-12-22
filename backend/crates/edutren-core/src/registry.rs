@@ -528,6 +528,18 @@ impl ModuleRegistry {
 
         self.changed(scope_type, scope_id).await;
 
+        let installed_employees = plan.steps.iter().any(|m| m == "employees");
+        if installed_employees {
+            let mut sys_tx = crate::db::begin_system_tx(&self.pool).await?;
+            crate::org::ensure_workspace_admin_employees(
+                &mut sys_tx,
+                scope_type.as_str(),
+                scope_id,
+            )
+            .await?;
+            sys_tx.commit().await?;
+        }
+
         // Shared cross-institution modules enabled at the Foundation level (cashless card,
         // wallet, ID cards, and HR modules) are propagated to every active child institution
         // so one activation serves the whole foundation immediately.
@@ -603,6 +615,16 @@ impl ModuleRegistry {
                     .bind(actor_user_id)
                     .execute(&mut *sys_tx)
                     .await?;
+                }
+                if installed_employees {
+                    for (child_id, _) in &children {
+                        crate::org::ensure_workspace_admin_employees(
+                            &mut sys_tx,
+                            "INSTITUTION",
+                            *child_id,
+                        )
+                        .await?;
+                    }
                 }
                 sys_tx.commit().await?;
                 for child_id in touched_children {

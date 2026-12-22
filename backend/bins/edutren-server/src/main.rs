@@ -436,6 +436,7 @@ async fn main() -> anyhow::Result<()> {
     {
         mod_wallet::register_ports();
         mod_approvals::register_ports();
+        mod_letters::register_ports();
     }
     // Module catalog/versions/instances are derived from the manifest on every start.
     if let Err(err) = state.modules.sync_catalog().await {

@@ -231,7 +231,6 @@ function balancePortalNav(
  * `moduleNav.test.ts` test ensures this list matches the manifest `applies_to.scopes`.
  */
 export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
-	"attendance",
 	"boarding",
 	"cbt",
 	"counseling",
@@ -245,7 +244,6 @@ export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([
 	"inventory",
 	"assets",
 	"industry",
-	"id_cards",
 	// 63 modules: facets of institution parent modules and institution operational services.
 	"tahfidz",
 	"permits",

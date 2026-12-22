@@ -8,6 +8,7 @@ import MoneyInput from "../shared/ui/form/MoneyInput.svelte";
 import { Icon } from "../shared/ui/index";
 import EntityPicker from "./EntityPicker.svelte";
 import type { TypedField } from "./form";
+import GradingScaleEditor from "./GradingScaleEditor.svelte";
 
 interface Props {
 	field: TypedField;
@@ -56,14 +57,24 @@ function fromClock(text: string): unknown {
 }
 
 const wide = $derived(
-	field.span === 2 || field.kind === "textarea" || field.kind === "richtext",
+	field.span === 2 ||
+		field.kind === "textarea" ||
+		field.kind === "richtext" ||
+		field.kind === "grading_scale",
+);
+const spanClass = $derived(
+	field.kind === "grading_scale"
+		? "sm:col-span-2 lg:col-span-3"
+		: wide
+			? "sm:col-span-2"
+			: "",
 );
 const textValue = $derived(
 	value === null || value === undefined ? "" : String(value),
 );
 </script>
 
-<div class={wide ? "sm:col-span-2" : ""}>
+<div class={spanClass}>
 	{#if field.kind === "switch" || field.kind === "checkbox"}
 		<label
 			class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-3 py-2"
@@ -234,6 +245,15 @@ const textValue = $derived(
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
 				oninput={(e) => onChange(fromClock((e.currentTarget as HTMLInputElement).value))}
+			/>
+		{:else if field.kind === "grading_scale"}
+			<GradingScaleEditor
+				{id}
+				{value}
+				readonly={field.readonly}
+				{describedBy}
+				suppressError={Boolean(error)}
+				onChange={(next) => onChange(next)}
 			/>
 		{:else if field.kind === "json"}
 			<textarea

@@ -575,7 +575,7 @@ onMount(() => {
 
 	{#if session.activeContext?.scope_type === "FOUNDATION"}
 		<p class="mt-2 text-xs text-slate-500">
-			Konteks Yayasan menampilkan modul skala yayasan (termasuk <strong>Kartu Non-Tunai, Uang Saku &amp; Tabungan</strong> serta <strong>modul SDM</strong> yang otomatis aktif di seluruh lembaga saat diaktifkan). Modul operasional khusus lembaga dipantau pada panel di bawah.
+			Konteks Yayasan menampilkan modul skala yayasan (termasuk <strong>Kartu Identitas</strong>, <strong>Kartu Non-Tunai, Uang Saku &amp; Tabungan</strong>, serta <strong>modul SDM &amp; Presensi</strong> yang otomatis aktif di seluruh lembaga saat diaktifkan). Modul operasional khusus lembaga dipantau pada panel di bawah.
 		</p>
 		{#if foundationOverview && foundationOverview.institutions.length > 0}
 			<details class="mt-3 rounded-lg border border-slate-200 bg-white p-3">

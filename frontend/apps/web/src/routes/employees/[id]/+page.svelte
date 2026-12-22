@@ -188,14 +188,29 @@ const SK_PURPOSES = [
 	{ value: "OTHER", label: "Lainnya" },
 ];
 const DECREE_KINDS = [
-	"SK_YAYASAN",
-	"SK_LEMBAGA",
-	"SK_PNS",
-	"SK_KEMENAG",
-	"SK_DINAS",
-	"SK_PT",
-	"LAINNYA",
+	{ value: "SK_YAYASAN", label: "SK Yayasan" },
+	{ value: "SK_LEMBAGA", label: "SK Lembaga" },
+	{ value: "SK_PNS", label: "SK PNS" },
+	{ value: "SK_KEMENAG", label: "SK Kemenag" },
+	{ value: "SK_DINAS", label: "SK Dinas" },
+	{ value: "SK_PT", label: "SK Perguruan Tinggi" },
+	{ value: "LAINNYA", label: "Lainnya" },
 ];
+function skPurposeLabel(code: string): string {
+	return SK_PURPOSES.find((item) => item.value === code)?.label ?? code;
+}
+function decreeKindLabel(code: string): string {
+	return DECREE_KINDS.find((item) => item.value === code)?.label ?? code;
+}
+function missingForIssue(row: SkDocument): string[] {
+	const missing: string[] = [];
+	if (!row.number?.trim()) missing.push("Nomor SK");
+	if (!row.issued_on) missing.push("Tanggal penetapan");
+	if (row.issuer_type === "EXTERNAL" && !row.issuer_name?.trim()) {
+		missing.push("Nama instansi penerbit");
+	}
+	return missing;
+}
 const ISSUER_TYPES = [
 	{ value: "FOUNDATION", label: "Yayasan" },
 	{ value: "INSTITUTION", label: "Lembaga" },
@@ -577,11 +592,13 @@ function blankSk(): SkForm {
 }
 
 let skForm = $state<SkForm>(blankSk());
+let skFormMode = $state<"create" | "edit" | "supersede">("create");
 let skFormOpen = $state(false);
 let revokeSkId = $state<string | null>(null);
 let revokeReason = $state("");
 
-function openSkForm(base?: SkDocument) {
+function openSkForm(mode: "create" | "edit" | "supersede" = "create", base?: SkDocument) {
+	skFormMode = mode;
 	skForm = base
 		? {
 				id: base.id,
@@ -589,12 +606,12 @@ function openSkForm(base?: SkDocument) {
 				decree_kind: base.decree_kind,
 				issuer_type: base.issuer_type,
 				issuer_name: base.issuer_name ?? "",
-				number: "",
-				issued_on: "",
+				number: mode === "edit" ? (base.number ?? "") : "",
+				issued_on: mode === "edit" ? (base.issued_on ?? "") : "",
 				effective_on: base.effective_on ?? "",
 				ends_on: base.ends_on ?? "",
 				title: base.title,
-				notes: "",
+				notes: mode === "edit" ? (base.notes ?? "") : "",
 				file_key: "",
 				file_name: "",
 				mime_type: "",
@@ -662,13 +679,31 @@ async function saveSk() {
 			payload.mime_type = skForm.mime_type;
 			payload.size_bytes = skForm.size_bytes;
 		}
-		if (skForm.id) {
+		if (skForm.id && skFormMode === "edit") {
+			for (const key of [
+				"issuer_name",
+				"number",
+				"issued_on",
+				"effective_on",
+				"ends_on",
+				"notes",
+			] as const) {
+				payload[key] = skForm[key] || null;
+			}
+			payload.title = skForm.title;
+			await apiSend<SkDocument>(
+				`/employees/${encodeURIComponent(id)}/sk/${skForm.id}`,
+				"PATCH",
+				payload,
+			);
+			notice = "Draf SK diperbarui. Jika nomor dan tanggal penetapan sudah lengkap, klik Terbitkan.";
+		} else if (skForm.id && skFormMode === "supersede") {
 			await apiSend<SkDocument>(
 				`/employees/${encodeURIComponent(id)}/sk/${skForm.id}/supersede`,
 				"POST",
 				payload,
 			);
-			notice = "Draf SK pengganti dibuat; terbitkan setelah diperiksa.";
+			notice = "Draf SK pengganti dibuat; lengkapi nomor/tanggal lalu klik Terbitkan setelah diperiksa.";
 		} else {
 			payload.submit_for_approval = skForm.submit_for_approval;
 			await apiSend<SkDocument | { pending: boolean }>(
@@ -678,7 +713,7 @@ async function saveSk() {
 			);
 			notice = skForm.submit_for_approval
 				? "SK diajukan dan menunggu persetujuan."
-				: "Draf SK dicatat.";
+				: "Draf SK dicatat. Lengkapi nomor dan tanggal penetapan, lalu klik Terbitkan.";
 		}
 		skFormOpen = false;
 		await load();
@@ -1209,8 +1244,16 @@ const issuedAssignments = $derived(
 					</p>
 				</div>
 				{#if canWrite}
-					<Button size="sm" icon="plus" onclick={() => openSkForm()}>Catat SK</Button>
+					<Button size="sm" icon="plus" onclick={() => openSkForm("create")}>Catat Draf SK</Button>
 				{/if}
+			</div>
+			<div class="border-b border-slate-200 bg-teal-50/60 px-5 py-3 text-xs text-teal-950">
+				<p class="font-semibold text-teal-900">Tahapan SK</p>
+				<ol class="mt-1 grid gap-1.5 sm:grid-cols-3">
+					<li><strong>1. Catat draf:</strong> isi tujuan, jenis, penerbit, dan judul SK.</li>
+					<li><strong>2. Persetujuan (bila berlaku):</strong> aktifkan opsi pengajuan atau otomatis pada mode MANAGED.</li>
+					<li><strong>3. Terbitkan:</strong> lengkapi nomor &amp; tanggal penetapan (klik <em>Ubah draf</em> bila belum lengkap), lalu klik <em>Terbitkan</em>.</li>
+				</ol>
 			</div>
 			{#if skFormOpen}
 				<form
@@ -1220,10 +1263,16 @@ const issuedAssignments = $derived(
 						void saveSk();
 					}}
 				>
-					{#if skForm.id}
+					{#if skFormMode === "supersede" && skForm.id}
 						<div class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
 							<Banner tone="info" title="SK pengganti">
 								Draf baru akan menggantikan SK terpilih saat diterbitkan.
+							</Banner>
+						</div>
+					{:else if skFormMode === "edit" && skForm.id}
+						<div class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
+							<Banner tone="info" title="Ubah draf SK">
+								Lengkapi nomor SK, tanggal penetapan, atau berkas sebelum menekan Terbitkan.
 							</Banner>
 						</div>
 					{/if}
@@ -1238,8 +1287,8 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis SK</span>
 						<select class={controlClass} bind:value={skForm.decree_kind}>
-							{#each DECREE_KINDS as kind (kind)}
-								<option value={kind}>{kind}</option>
+							{#each DECREE_KINDS as kind (kind.value)}
+								<option value={kind.value}>{kind.label}</option>
 							{/each}
 						</select>
 					</label>
@@ -1252,15 +1301,15 @@ const issuedAssignments = $derived(
 						</select>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nama penerbit</span>
+						<span class={fieldLabelTextClass}>Nama penerbit <span class="text-xs font-normal text-slate-500">(wajib jika eksternal)</span></span>
 						<input class={controlClass} bind:value={skForm.issuer_name} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nomor SK</span>
-						<input class={controlClass} bind:value={skForm.number} />
+						<span class={fieldLabelTextClass}>Nomor SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
+						<input class={controlClass} bind:value={skForm.number} placeholder="Contoh: 001/SK/YYS/2026" />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Tanggal SK</span>
+						<span class={fieldLabelTextClass}>Tanggal penetapan SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
 						<input type="date" class={controlClass} bind:value={skForm.issued_on} />
 					</label>
 					<label class={fieldLabelClass}>
@@ -1299,7 +1348,11 @@ const issuedAssignments = $derived(
 					{/if}
 					<div class="flex gap-2 sm:col-span-2 lg:col-span-3">
 						<Button variant="primary" type="submit" loading={busy} icon="save">
-							{skForm.id ? "Buat draf pengganti" : "Simpan SK"}
+							{skFormMode === "supersede"
+								? "Buat draf pengganti"
+								: skFormMode === "edit"
+									? "Simpan perubahan draf"
+									: "Simpan draf SK"}
 						</Button>
 						<Button variant="secondary" onclick={() => (skFormOpen = false)}>Batal</Button>
 					</div>
@@ -1335,7 +1388,7 @@ const issuedAssignments = $derived(
 									<StatusBadge value={row.status} />
 								</div>
 								<p class="mt-0.5 text-xs text-slate-600">
-									{row.purpose} · {row.decree_kind}
+									{skPurposeLabel(row.purpose)} · {decreeKindLabel(row.decree_kind)}
 									{row.issuer_name ? ` · ${row.issuer_name}` : ""}
 									{row.number ? ` · No. ${row.number}` : ""}
 								</p>
@@ -1343,6 +1396,11 @@ const issuedAssignments = $derived(
 									SK {fmtDate(row.issued_on)} · berlaku {fmtDate(row.effective_on)}
 									{#if row.ends_on} · berakhir {fmtDate(row.ends_on)}{/if}
 								</p>
+								{#if (row.status === "DRAFT" || row.status === "SUBMITTED" || row.status === "APPROVED") && missingForIssue(row).length > 0}
+									<p class="mt-1 text-xs font-medium text-amber-800">
+										Belum siap diterbitkan. Lengkapi: {missingForIssue(row).join(", ")}.
+									</p>
+								{/if}
 								{#if row.revocation_reason}
 									<p class="mt-1 text-xs text-rose-700">Dicabut: {row.revocation_reason}</p>
 								{/if}
@@ -1356,11 +1414,14 @@ const issuedAssignments = $derived(
 										Berkas
 									</Button>
 								{/if}
+								{#if canWrite && (row.status === "DRAFT" || row.status === "SUBMITTED")}
+									<Button size="sm" variant="secondary" onclick={() => openSkForm("edit", row)}>Ubah draf</Button>
+								{/if}
 								{#if canWrite && (row.status === "DRAFT" || row.status === "SUBMITTED" || row.status === "APPROVED")}
 									<Button size="sm" variant="primary" onclick={() => void issueSk(row)}>Terbitkan</Button>
 								{/if}
 								{#if canWrite && row.status === "ISSUED"}
-									<Button size="sm" variant="secondary" onclick={() => openSkForm(row)}>Ganti</Button>
+									<Button size="sm" variant="secondary" onclick={() => openSkForm("supersede", row)}>Ganti</Button>
 									<Button size="sm" variant="danger" onclick={() => (revokeSkId = row.id)}>Cabut</Button>
 								{/if}
 							</div>

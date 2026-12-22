@@ -434,22 +434,24 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 				code,
 			).toBe(false);
 		}
-		// Basic data / summary finance modules still show.
+		// Basic data / summary finance / shared cross-institution modules still show.
 		expect(hrefs.some((h) => h.startsWith("/modules/invoicing"))).toBe(true);
 		expect(hrefs.some((h) => h.startsWith("/modules/students"))).toBe(true);
 		expect(hrefs.some((h) => h.startsWith("/modules/approvals"))).toBe(true);
+		expect(hrefs.some((h) => h.startsWith("/modules/id_cards"))).toBe(true);
+		expect(hrefs.some((h) => h.startsWith("/modules/attendance"))).toBe(true);
 		// Institution-level tools do not show in foundations.
 		expect(hrefs).not.toContain("/reports");
 		expect(hrefs).not.toContain("/operations");
-		// K-51/K-60: 29 active modules in the dev DB → basic data & summary finance menus
-		// (institution operational modules do not show; academics only has basic data screens).
+		// K-51/K-60: 29 active modules in the dev DB → basic data, summary finance, and shared
+		// foundation menus (id_cards & attendance included; academics only has basic data screens).
 		expect(hrefs.length).toBeLessThanOrEqual(95);
 		const moduleRoots = new Set(
 			hrefs
 				.filter((h) => h.startsWith("/modules/"))
 				.map((h) => h.split("/").slice(0, 3).join("/")),
 		);
-		expect(moduleRoots.size).toBeLessThanOrEqual(17);
+		expect(moduleRoots.size).toBeLessThanOrEqual(18);
 	});
 
 	test("yayasan dengan 0 modul: tautan inti tanpa isi disembunyikan", () => {

@@ -97,6 +97,7 @@ export type InputKind =
 	| "file"
 	| "tags"
 	| "json"
+	| "grading_scale"
 	| "email"
 	| "tel"
 	| "url"

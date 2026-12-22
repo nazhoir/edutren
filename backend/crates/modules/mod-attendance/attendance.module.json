@@ -15,6 +15,7 @@
   "category": "education",
   "applies_to": {
     "scopes": [
+      "foundation",
       "institution"
     ],
     "categories": [

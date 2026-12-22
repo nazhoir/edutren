@@ -2173,6 +2173,7 @@
     "category": "education",
     "applies_to": {
       "scopes": [
+        "foundation",
         "institution"
       ],
       "categories": [
@@ -5642,6 +5643,7 @@
     "category": "governance",
     "applies_to": {
       "scopes": [
+        "foundation",
         "institution"
       ],
       "categories": [

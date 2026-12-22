@@ -181,7 +181,7 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
     let router = app(&state);
     let tok = token(&state, fx.user, Some(fx.foundation), None);
 
-    for module in ["pos", "cbt", "library", "attendance", "evote"] {
+    for module in ["pos", "cbt", "library", "evote"] {
         let (status, body) = call(
             &router,
             Method::POST,
@@ -196,8 +196,15 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
         );
     }
 
-    // Basic data & summary finance modules may still be installed in a foundation.
-    for module in ["invoicing", "approvals", "employees", "academic"] {
+    // Shared cross-institution, basic data, & summary finance modules may be installed in a foundation.
+    for module in [
+        "invoicing",
+        "approvals",
+        "employees",
+        "academic",
+        "id_cards",
+        "attendance",
+    ] {
         let (status, body) = call(
             &router,
             Method::POST,
@@ -220,6 +227,8 @@ async fn yayasan_menolak_aktivasi_modul_khusus_lembaga() {
     // K-60: academics is now a basic data module that also applies to foundations.
     assert!(codes.contains(&"academic"), "{codes:?}");
     assert!(codes.contains(&"invoicing"), "{codes:?}");
+    assert!(codes.contains(&"id_cards"), "{codes:?}");
+    assert!(codes.contains(&"attendance"), "{codes:?}");
     // Installing institution-only modules is still rejected.
     let (status, body) = call(&router, Method::POST, "/api/v1/apps/pos/install", &tok).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
@@ -301,7 +310,7 @@ async fn manifest_setiap_modul_mendeklarasikan_skala_sah() {
             institution_only.push(manifest.id.clone());
         }
     }
-    for id in ["cbt", "counseling", "pos", "library", "attendance"] {
+    for id in ["cbt", "counseling", "pos", "library"] {
         assert!(
             institution_only.contains(&id.to_string()),
             "{id} not institution-only: {institution_only:?}"
@@ -314,6 +323,8 @@ async fn manifest_setiap_modul_mendeklarasikan_skala_sah() {
         "approvals",
         "website",
         "students",
+        "id_cards",
+        "attendance",
     ] {
         assert!(
             !institution_only.contains(&id.to_string()),

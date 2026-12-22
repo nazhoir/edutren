@@ -89,3 +89,38 @@ pub fn register_approval_port(port: Arc<dyn ApprovalPort>) {
 pub fn approval_port() -> Option<&'static Arc<dyn ApprovalPort>> {
     APPROVAL_PORT.get()
 }
+
+/// Final outcome of a multi-signer document.
+#[derive(Debug, Clone, Copy)]
+pub enum SignedDocumentOutcome<'a> {
+    /// Every signer has signed.
+    Completed,
+    /// One signer declined, which ends the signing process.
+    Declined { reason: &'a str, actor: Uuid },
+}
+
+/// Lets the module that owns a signed document (`mod-letters`) follow the signing outcome
+/// recorded by `mod-sign`, which `mod-letters` already depends on as a crate.
+pub trait SignedDocumentPort: Send + Sync {
+    /// Runs inside the signer's transaction. Documents the module does not own are ignored.
+    fn document_settled<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        document_id: Uuid,
+        outcome: SignedDocumentOutcome<'a>,
+    ) -> PortFuture<'a, ()>;
+}
+
+static SIGNED_DOCUMENT_PORT: OnceLock<Arc<dyn SignedDocumentPort>> = OnceLock::new();
+
+/// Registers the owner of signed documents.
+pub fn register_signed_document_port(port: Arc<dyn SignedDocumentPort>) {
+    let _ = SIGNED_DOCUMENT_PORT.set(port);
+}
+
+/// Gets the registered owner, if linked into this process.
+pub fn signed_document_port() -> Option<&'static Arc<dyn SignedDocumentPort>> {
+    SIGNED_DOCUMENT_PORT.get()
+}

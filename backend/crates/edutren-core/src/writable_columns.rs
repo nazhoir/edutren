@@ -679,7 +679,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_sso_sessions",
         &["ip_address", "user_agent", "user_id"],
     ),
-    ("core_sso_upstream_policies", &["is_enabled", "provider"]),
+    (
+        "core_sso_upstream_policies",
+        &["default_role_code", "is_enabled", "provider"],
+    ),
     (
         "core_tenant_archives",
         &["checksum", "content", "format", "module_code", "rows_total"],

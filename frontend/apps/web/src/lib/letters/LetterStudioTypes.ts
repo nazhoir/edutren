@@ -39,6 +39,8 @@ export const LETTER_STATUS_LABELS: Record<string, string> = {
 
 export interface SignerBlock {
 	id: string;
+	user_id?: string;
+	step_order?: number;
 	opening_phrase: string;
 	role_title: string;
 	full_name: string;
@@ -55,10 +57,26 @@ export interface SignerBlock {
 	align: "left" | "center" | "right";
 }
 
+export interface SignerStatusRecord {
+	id: string;
+	document_id: string;
+	signer_user_id?: string | null;
+	signer_name: string;
+	signer_role?: string | null;
+	step_order: number;
+	status: string;
+	signed_at?: string | null;
+	note?: string | null;
+}
+
 export interface LetterQrConfig {
 	show: boolean;
 	size_mm: number;
 	position: "left" | "center" | "right";
+	/** When true, QR is rendered freely at `(x_mm, y_mm)` from top-left of content area. */
+	free_position?: boolean;
+	x_mm?: number;
+	y_mm?: number;
 	error_correction: "L" | "M" | "Q" | "H";
 	color: string;
 	logo_url: string;
@@ -173,6 +191,7 @@ export interface LetterRecord {
 	version_no?: number;
 	revised_from_id?: string | null;
 	sign_document_id: string | null;
+	signers_status?: SignerStatusRecord[];
 	cancellation_reason?: string | null;
 	created_at: string;
 }
@@ -200,6 +219,9 @@ export function defaultQrConfig(): LetterQrConfig {
 		show: true,
 		size_mm: 24,
 		position: "left",
+		free_position: false,
+		x_mm: 0,
+		y_mm: 0,
 		error_correction: "M",
 		color: "#000000",
 		logo_url: "",
@@ -207,9 +229,15 @@ export function defaultQrConfig(): LetterQrConfig {
 	};
 }
 
-export function newSignerBlock(role = "Kepala Lembaga", name = ""): SignerBlock {
+export function newSignerBlock(
+	role = "Kepala Lembaga",
+	name = "",
+	stepOrder = 1,
+): SignerBlock {
 	return {
 		id: `sg${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+		user_id: "",
+		step_order: stepOrder,
 		opening_phrase: "Hormat kami,",
 		role_title: role,
 		full_name: name,
@@ -231,8 +259,13 @@ export function normalizeSigners(raw: unknown): SignerBlock[] {
 	if (!Array.isArray(raw)) return [];
 	return raw
 		.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-		.map((item) => ({
+		.map((item, idx) => ({
 			id: typeof item.id === "string" && item.id ? item.id : newSignerBlock().id,
+			user_id: typeof item.user_id === "string" ? item.user_id : "",
+			step_order:
+				typeof item.step_order === "number" && Number.isFinite(item.step_order)
+					? Math.max(1, Math.round(item.step_order))
+					: idx + 1,
 			opening_phrase: typeof item.opening_phrase === "string" ? item.opening_phrase : "",
 			role_title: typeof item.role_title === "string" ? item.role_title : "",
 			full_name: typeof item.full_name === "string" ? item.full_name : "",

@@ -585,7 +585,7 @@ pub async fn foundation_license_institutions(
 
 /// Records the creating admin user in `m_employees.mod_employees` so the first
 /// admin is tracked as an employee from the start (idempotent by `(scope_id, nik)`).
-async fn ensure_admin_employee(
+pub(crate) async fn ensure_admin_employee(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
     scope_id: Uuid,
@@ -608,17 +608,26 @@ async fn ensure_admin_employee(
     if !employees_enabled {
         return Ok(());
     }
-    let row: Option<(String, Option<String>, Option<Uuid>)> =
-        sqlx::query_as("SELECT full_name, nik, person_id FROM core_users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&mut **tx)
-            .await?;
-    let Some((full_name, nik, person_id)) = row else {
+    type AdminUserRow = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<Uuid>,
+    );
+    let row: Option<AdminUserRow> = sqlx::query_as(
+        "SELECT full_name, nik, email::text, phone, person_id FROM core_users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((full_name, nik, email, phone, person_id)) = row else {
         return Ok(());
     };
     let Some(nik) = nik.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
         return Ok(());
     };
+    let email = email.map(|e| e.chars().take(160).collect::<String>());
     let birth_date = if let Some(pid) = person_id {
         sqlx::query_scalar::<_, chrono::NaiveDate>(
             "SELECT birth_date FROM core_persons WHERE id = $1",
@@ -639,10 +648,10 @@ async fn ensure_admin_employee(
         r#"
         INSERT INTO m_employees.mod_employees (
             id, scope_type, scope_id, nik, full_name, birth_date, position,
-            status, person_id, gtk_type, workforce_category, employee_class,
+            email, phone, status, person_id, gtk_type, workforce_category, employee_class,
             satminkal_type, satminkal_id, satminkal_name
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, 'TENDIK', 'TENAGA_KEPENDIDIKAN', $9, $2, $3, $10)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'ACTIVE', $10, 'TENDIK', 'TENAGA_KEPENDIDIKAN', $11, $2, $3, $12)
         ON CONFLICT (scope_id, nik) DO NOTHING
         "#,
     )
@@ -653,11 +662,86 @@ async fn ensure_admin_employee(
     .bind(&full_name)
     .bind(birth_date)
     .bind(position)
+    .bind(email)
+    .bind(phone)
     .bind(person_id)
     .bind(employee_class)
     .bind(workspace_name)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// Ensures every active `FOUNDATION_ADMIN` / `INSTITUTION_ADMIN` user in a workspace
+/// has a matching `m_employees.mod_employees` row once the `employees` module is enabled.
+/// Runs inside a system transaction (`begin_system_tx`) because it reads memberships and users.
+pub(crate) async fn ensure_workspace_admin_employees(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<(), AppError> {
+    let (workspace_name, role_code, position): (Option<String>, &str, &str) = match scope_type {
+        "FOUNDATION" => (
+            sqlx::query_scalar(
+                "SELECT name FROM core_foundations WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(scope_id)
+            .fetch_optional(&mut **tx)
+            .await?,
+            "FOUNDATION_ADMIN",
+            "Admin Yayasan",
+        ),
+        "INSTITUTION" => (
+            sqlx::query_scalar(
+                "SELECT name FROM core_institutions WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(scope_id)
+            .fetch_optional(&mut **tx)
+            .await?,
+            "INSTITUTION_ADMIN",
+            "Admin Lembaga",
+        ),
+        _ => return Ok(()),
+    };
+    let Some(workspace_name) = workspace_name else {
+        return Ok(());
+    };
+    let admin_user_ids: Vec<Uuid> = if scope_type == "FOUNDATION" {
+        sqlx::query_scalar(
+            "SELECT DISTINCT m.user_id
+             FROM core_context_memberships m
+             JOIN core_users u ON u.id = m.user_id
+             WHERE m.scope_type = 'FOUNDATION'
+               AND m.foundation_id = $1
+               AND m.role_code = $2
+               AND m.is_active = TRUE
+               AND u.is_active = TRUE
+               AND u.nik IS NOT NULL AND btrim(u.nik) <> ''",
+        )
+        .bind(scope_id)
+        .bind(role_code)
+        .fetch_all(&mut **tx)
+        .await?
+    } else {
+        sqlx::query_scalar(
+            "SELECT DISTINCT m.user_id
+             FROM core_context_memberships m
+             JOIN core_users u ON u.id = m.user_id
+             WHERE m.scope_type = 'INSTITUTION'
+               AND m.institution_id = $1
+               AND m.role_code = $2
+               AND m.is_active = TRUE
+               AND u.is_active = TRUE
+               AND u.nik IS NOT NULL AND btrim(u.nik) <> ''",
+        )
+        .bind(scope_id)
+        .bind(role_code)
+        .fetch_all(&mut **tx)
+        .await?
+    };
+    for user_id in admin_user_ids {
+        ensure_admin_employee(tx, scope_type, scope_id, user_id, position, &workspace_name).await?;
+    }
     Ok(())
 }
 

@@ -68,6 +68,7 @@ describe("kerangka halaman (sidebar)", () => {
 			"/news/berita",
 			"/sites/contoh",
 			"/teacher/my-attendance",
+			"/modules/letters/editor",
 		]) {
 			expect(hasOwnShell(path)).toBe(true);
 			expect(

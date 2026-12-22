@@ -3,6 +3,7 @@
 // Module configuration only stores tables, not actions: actions are derived from dataset tables
 // and real POST routes (`capabilities.ts`). Buttons only show when the endpoint exists, and
 // action forms use the same typed fields as the add form (see `form.ts`).
+import { type ActiveRole, mayWrite } from "../shared/core/foundationPolicy";
 import type { InputKind, Row } from "../shared/core/index";
 import { enumLabel } from "../shared/core/index";
 import type { ViewConfig } from "../shared/modules/index";
@@ -1436,14 +1437,19 @@ const ACTIONS: Record<string, RowAction[]> = {
 };
 
 /** Actions for a table, filtered to endpoints that really exist. */
-export function actionsFor(table: string, moduleCode?: string): RowAction[] {
+export function actionsFor(
+	table: string,
+	moduleCode?: string,
+	role?: ActiveRole | null,
+): RowAction[] {
 	// Actions always attach to the module's direct route; the generic `/rows` path only
 	// provides GET/PATCH/DELETE, so it never has workflow actions.
 	const base = readEndpointForTable(table, moduleCode);
 	if (!base) return [];
-	return (ACTIONS[table] ?? []).filter((action) =>
-		routeAllows(`${base}/{id}/${action.key}`, "post"),
-	);
+	return (ACTIONS[table] ?? []).filter((action) => {
+		const path = `${base}/{id}/${action.key}`;
+		return routeAllows(path, "post") && mayWrite(role, moduleCode, "post", path);
+	});
 }
 
 /**

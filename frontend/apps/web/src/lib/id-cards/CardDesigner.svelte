@@ -55,7 +55,8 @@ interface CardAsset {
 
 const MM = 96 / 25.4;
 const canWrite = $derived(
-	session.isSuperadmin || session.permissions.length === 0 || session.permissions.includes("HR_WRITE"),
+	!session.viewOnly("id_cards") &&
+		(session.isSuperadmin || session.permissions.length === 0 || session.permissions.includes("HR_WRITE")),
 );
 
 let templates = $state<Template[]>([]);

@@ -743,6 +743,23 @@ Prinsip pemilihan, berurutan:
 - **Rujukan**: `docs/modules/teaching_modules.md` F-07 dan manifest "AI Generator".
 - **Celah yang diterima**: belum ada kebijakan pemrosesan oleh penyedia AI.
 
+---
+
+## H. Peran yayasan dan pendaftaran lembaga
+
+### K-73 — Admin Yayasan mengawasi, petugas lembaga mengisi
+- **Status**: DISETUJUI pemilik (2026-12-22).
+- **Isi**:
+  1. Modul lembaga (siswa, akademik, keuangan harian, LPPM, mutu, dan modul lain tanpa baris khusus): lihat saja, ditambah keputusan atas yang diajukan (`DECISIONS` di `foundation_policy.rs`).
+  2. Milik yayasan (pegawai, akuntansi, surat, tanda tangan, persetujuan, ZISWAF, situs, blog, kartu identitas, koperasi, WhatsApp, AI, open API): penuh di ruang kerja yayasan, lihat saja di dalam lembaga.
+  3. Konseling dan kesehatan: tertutup.
+  4. Yayasan yang mengurus keuangan atau SDM secara terpusat memberi peran tambahan Bendahara atau SDM.
+  5. Aturan berlaku juga untuk pemilik instans selama peran aktifnya Admin Yayasan.
+  6. Di bawah Yayasan berlisensi, lembaga dibuat dengan kode unik dari dashboard Edutren. Nama resmi, jenis, dan nomor induk diambil dari sana. Hanya Admin Yayasan di ruang kerja yayasan yang boleh membuatnya.
+- **Alasan**: data harian punya satu penanggung jawab, dan catatan rahasia siswa tidak terbuka untuk pengurus yayasan.
+- **Rujukan**: `backend/crates/edutren-core/src/foundation_policy.rs`, `backend/crates/edutren-core/src/org/mod.rs` (`registered_institution`), [1797952076](../1797952076_KODE_UNIK_ADMIN_YAYASAN_MEREK.md).
+- **Celah yang diterima**: pembuat lembaga tetap mendapat peran Admin Lembaga di lembaga itu, supaya lembaga baru bisa disiapkan. Peran itu bisa dicabut setelah admin lembaga ditunjuk.
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

@@ -127,7 +127,8 @@ type OrgUnit = {
 
 const id = $derived(page.params.id ?? "");
 const canWrite = $derived(
-	session.isSuperadmin || session.permissions.includes("HR_WRITE"),
+	session.featureAccess("employees", undefined, "edit") !== false &&
+		(session.isSuperadmin || session.permissions.includes("HR_WRITE")),
 );
 
 let tab = $state("biodata");

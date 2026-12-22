@@ -175,14 +175,30 @@ pub fn roles_router() -> Router<AppState> {
     responses((status = 200, body = ApiResponse<Vec<edutren_shared::roles::RoleSpec>>))
 )]
 pub async fn list_roles(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<edutren_shared::roles::RoleSpec>>>, AppError> {
     require_roles(&auth, ADMIN_ROLES)?;
-    let (scope_type, _scope_id) = auth.active_module_scope()?;
-    Ok(Json(ApiResponse::new(
-        edutren_shared::roles::core_roles_for_scope(scope_type.as_str()),
-    )))
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut roles = edutren_shared::roles::core_roles_for_scope(scope_type.as_str());
+    // Inside an institution the role means supervision (`foundation_policy`), so it only makes
+    // sense when a Foundation owns the institution.
+    if roles
+        .iter()
+        .any(|role| role.code == crate::foundation_policy::FOUNDATION_ADMIN)
+        && scope_type == crate::registry::ScopeType::Institution
+    {
+        let managed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM core_institutions WHERE id = $1 AND foundation_id IS NOT NULL)",
+        )
+        .bind(scope_id)
+        .fetch_one(&state.pool)
+        .await?;
+        if !managed {
+            roles.retain(|role| role.code != crate::foundation_policy::FOUNDATION_ADMIN);
+        }
+    }
+    Ok(Json(ApiResponse::new(roles)))
 }
 
 /// Validates the role of an invitation/role change.

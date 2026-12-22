@@ -132,9 +132,10 @@ export const ROLES: RoleDef[] = [
 		],
 		area: "admin",
 		description:
-			"Mengelola yayasan dan semua lembaga di bawahnya; satu-satunya yang melihat tampilan seluruh yayasan.",
+			"Mengelola milik yayasan (pegawai, akuntansi, surat, situs, pengguna); melihat data harian lembaga dan memutuskan yang diajukan. Untuk mengisi data lembaga, tambahkan peran Bendahara atau SDM.",
 		duties: [
-			"Membuat/menghubungkan lembaga",
+			"Menambah lembaga dengan kode unik dari dashboard Edutren",
+			"Menyetujui pengeluaran, penggajian, cuti, dan rekrutmen",
 			"Menyetujui mutasi antar lembaga",
 			"Mengatur format nomor induk yayasan",
 		],

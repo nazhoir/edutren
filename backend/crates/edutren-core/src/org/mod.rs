@@ -38,9 +38,14 @@ pub struct FoundationDto {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateInstitutionRequest {
+    /// Unique code. Under a Foundation it must match an institution on the Edutren dashboard.
     pub code: String,
+    /// Read from the Edutren dashboard for an institution under a Foundation.
+    #[serde(default)]
     pub name: String,
-    /// FORMAL | PESANTREN | DINIYAH | NON_FORMAL | HIGHER_ED
+    /// FORMAL | PESANTREN | DINIYAH | NON_FORMAL | HIGHER_ED. Derived from the dashboard's
+    /// level when empty.
+    #[serde(default)]
     pub category: String,
     pub sub_type: Option<String>,
     pub reg_number: Option<String>,
@@ -120,6 +125,10 @@ pub struct WorkspaceOptionsDto {
     /// null when not configured yet.
     #[serde(default)]
     pub license_console_url: Option<String>,
+    /// The dashboard can be asked for institutions, so a unique code is enough to add one.
+    /// False without an activation URL or a Foundation token: the full form is used.
+    #[serde(default)]
+    pub institution_by_code: bool,
 }
 
 /// `https://dash.edutren.com/tokens` → `https://dash.edutren.com`.
@@ -207,7 +216,27 @@ pub async fn workspace_options(
             .license_dashboard_url
             .as_deref()
             .and_then(console_origin),
+        institution_by_code: console_configured(&state) && foundation_has_token(&state).await?,
     })))
+}
+
+/// Signed licenses are on and the license service address is known.
+fn console_configured(state: &AppState) -> bool {
+    crate::license::enforced(&state.config)
+        && crate::license::activation_url(&state.config).is_some()
+}
+
+/// One installation holds one Foundation (K-67).
+async fn foundation_has_token(state: &AppState) -> Result<bool, AppError> {
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let found = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_foundations
+         WHERE deleted_at IS NULL AND btrim(coalesce(edutren_license_token, '')) <> '')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(found)
 }
 
 /// License state for admins: status of each workspace token, development mode, report
@@ -544,12 +573,23 @@ pub async fn inspect_license(
     })))
 }
 
+/// Institution registered on the Edutren dashboard, with the values this installation would use.
+#[derive(Debug, Serialize)]
+pub struct LicenseInstitutionDto {
+    #[serde(flatten)]
+    pub institution: crate::license_console::ConsoleChildInstitution,
+    #[serde(flatten)]
+    pub kind: crate::license_console::InstitutionKind,
+    /// The code already exists as an institution in this installation.
+    pub added: bool,
+}
+
 /// `GET /api/v1/foundation/license-institutions`: list institutions registered under
 /// the active foundation on `edutren-website`.
 pub async fn foundation_license_institutions(
     State(state): State<AppState>,
     auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<crate::license_console::ConsoleChildInstitution>>>, AppError> {
+) -> Result<Json<ApiResponse<Vec<LicenseInstitutionDto>>>, AppError> {
     if auth.ctx_type != Some(crate::middleware::ContextScopeType::Foundation) {
         return Err(AppError::forbidden(
             "FOUNDATION_CONTEXT_REQUIRED",
@@ -571,6 +611,12 @@ pub async fn foundation_license_institutions(
     .fetch_optional(&mut *tx)
     .await?
     .flatten();
+    let used_codes: Vec<String> = sqlx::query_scalar(
+        "SELECT upper(code) FROM core_institutions WHERE foundation_id = $1 AND deleted_at IS NULL",
+    )
+    .bind(foundation_id)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let Some(token) = token.filter(|t| !t.trim().is_empty()) else {
         return Ok(Json(ApiResponse::new(Vec::new())));
@@ -579,7 +625,17 @@ pub async fn foundation_license_institutions(
     let list = report
         .entity
         .map(|entity| entity.institutions)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .map(|institution| LicenseInstitutionDto {
+            kind: institution.platform_kind(),
+            added: institution
+                .code
+                .as_deref()
+                .is_some_and(|code| used_codes.contains(&code.trim().to_uppercase())),
+            institution,
+        })
+        .collect();
     Ok(Json(ApiResponse::new(list)))
 }
 
@@ -898,6 +954,78 @@ pub async fn create_foundation(
     ))
 }
 
+/// Finds the institution with this unique code under the Foundation on the Edutren dashboard.
+///
+/// `None` when the installation runs without signed licenses, so there is no dashboard to ask.
+/// An unknown code is an error: institutions are registered on the dashboard first.
+async fn registered_institution(
+    state: &AppState,
+    foundation_id: Uuid,
+    code: &str,
+) -> Result<Option<crate::license_console::ConsoleChildInstitution>, AppError> {
+    if !console_configured(state) {
+        return Ok(None);
+    }
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let token: Option<String> = sqlx::query_scalar(
+        "SELECT edutren_license_token FROM core_foundations WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(foundation_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    tx.commit().await?;
+    let Some(token) = token.filter(|t| !t.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let report = fetch_console_inspection(state, &token).await?;
+    report
+        .entity
+        .map(|entity| entity.institutions)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|item| {
+            item.code
+                .as_deref()
+                .is_some_and(|c| c.trim().eq_ignore_ascii_case(code.trim()))
+        })
+        .map(Some)
+        .ok_or_else(|| {
+            AppError::forbidden(
+                "INSTITUTION_NOT_REGISTERED_ON_CONSOLE",
+                None,
+                "Kode unik ini tidak ditemukan di bawah Yayasan Anda pada dashboard Edutren. Periksa kodenya, atau daftarkan lembaga itu di dashboard terlebih dahulu.",
+            )
+        })
+}
+
+/// The dashboard decides the official name. The type and registration numbers are taken from
+/// it unless the request sets them.
+fn apply_registered_institution(
+    req: &mut CreateInstitutionRequest,
+    registered: crate::license_console::ConsoleChildInstitution,
+) {
+    let kind = registered.platform_kind();
+    if req.category.trim().is_empty() {
+        req.category = kind.category.to_string();
+    }
+    if req.sub_type.is_none() && req.category.trim().eq_ignore_ascii_case(kind.category) {
+        req.sub_type = kind.sub_type.map(str::to_string);
+    }
+    for (field, number_kind) in [
+        (&mut req.npsn, "npsn"),
+        (&mut req.nsm, "nsm"),
+        (&mut req.nspp, "nspp"),
+        (&mut req.nsmd, "nsmd"),
+        (&mut req.reg_number, "pt_code"),
+    ] {
+        if field.as_deref().is_none_or(|v| v.trim().is_empty()) {
+            *field = registered.number_of(number_kind);
+        }
+    }
+    req.name = registered.name;
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/institutions",
@@ -909,8 +1037,29 @@ pub async fn create_foundation(
 pub async fn create_institution(
     State(state): State<AppState>,
     auth: AuthContext,
-    Json(req): Json<CreateInstitutionRequest>,
+    Json(mut req): Json<CreateInstitutionRequest>,
 ) -> Result<(axum::http::StatusCode, Json<ApiResponse<InstitutionDto>>), AppError> {
+    if let Some(foundation_id) = auth.foundation_id {
+        if !auth.is_superadmin {
+            if auth.ctx_type != Some(crate::middleware::ContextScopeType::Foundation) {
+                return Err(AppError::forbidden(
+                    "FOUNDATION_CONTEXT_REQUIRED",
+                    None,
+                    "Lembaga hanya dapat ditambahkan dari ruang kerja yayasan.",
+                ));
+            }
+            crate::permissions::require_permission(&auth, crate::permissions::Permission::Manage)?;
+        }
+        if let Some(registered) = registered_institution(&state, foundation_id, &req.code).await? {
+            apply_registered_institution(&mut req, registered);
+        }
+    }
+    if req.name.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "INSTITUTION_NAME_REQUIRED",
+            "Nama lembaga wajib diisi.",
+        ));
+    }
     let category = req.category.trim().to_uppercase();
     if !matches!(
         category.as_str(),
@@ -1029,43 +1178,6 @@ pub async fn create_institution(
     } else {
         (None, None)
     };
-
-    // Foundations must register child institutions in `edutren-website` first when
-    // license enforcement and the license service URL are active.
-    if let Some(fid) = foundation_id
-        && crate::license::enforced(&state.config)
-        && crate::license::activation_url(&state.config).is_some()
-    {
-        let mut sys_tx = begin_system_tx(&state.pool).await?;
-        let f_token: Option<String> = sqlx::query_scalar(
-            "SELECT edutren_license_token FROM core_foundations WHERE id = $1 AND deleted_at IS NULL",
-        )
-        .bind(fid)
-        .fetch_optional(&mut *sys_tx)
-        .await?
-        .flatten();
-        sys_tx.commit().await?;
-        if let Some(token) = f_token.filter(|t| !t.trim().is_empty()) {
-            let report = fetch_console_inspection(&state, &token).await?;
-            let registered = report
-                .entity
-                .map(|entity| entity.institutions)
-                .unwrap_or_default();
-            let req_code = req.code.trim().to_uppercase();
-            let matched = registered.iter().any(|item| {
-                item.code
-                    .as_deref()
-                    .is_some_and(|c| c.trim().eq_ignore_ascii_case(&req_code))
-            });
-            if !matched {
-                return Err(AppError::forbidden(
-                    "INSTITUTION_NOT_REGISTERED_ON_CONSOLE",
-                    None,
-                    "Lembaga ini belum terdaftar di bawah Yayasan pada dashboard Edutren. Daftarkan lembaga terlebih dahulu di dash.edutren.com.",
-                ));
-            }
-        }
-    }
 
     let institution_id = Uuid::now_v7();
     let is_dev = if standalone {

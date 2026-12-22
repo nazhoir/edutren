@@ -151,11 +151,14 @@ pub fn core_roles_for_scope(scope_type: &str) -> Vec<RoleSpec> {
         .collect()
 }
 
-/// Core roles are limited to workspaces of the same type: Foundation roles may not
-/// be assigned in an institution workspace, and vice versa.
+/// The institution role stays in institutions. The Foundation role may also be assigned in an
+/// institution, where it gives a Foundation admin view-and-approve access to that institution.
 fn core_role_scope_matches(code: &str, scope_type: &str) -> bool {
     match code {
-        "FOUNDATION_ADMIN" => scope_type.eq_ignore_ascii_case("FOUNDATION"),
+        "FOUNDATION_ADMIN" => {
+            scope_type.eq_ignore_ascii_case("FOUNDATION")
+                || scope_type.eq_ignore_ascii_case("INSTITUTION")
+        }
         "INSTITUTION_ADMIN" => scope_type.eq_ignore_ascii_case("INSTITUTION"),
         _ => false,
     }
@@ -199,7 +202,7 @@ mod tests {
             .iter()
             .map(|r| r.code)
             .collect();
-        assert_eq!(institution, vec!["INSTITUTION_ADMIN"]);
+        assert_eq!(institution, vec!["INSTITUTION_ADMIN", "FOUNDATION_ADMIN"]);
         assert!(core_roles_for_scope("").is_empty());
     }
 }

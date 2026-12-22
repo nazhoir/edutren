@@ -93,7 +93,8 @@ const STEPS = [
 ];
 
 const canWrite = $derived(
-	session.isSuperadmin || session.permissions.includes("HR_WRITE"),
+	session.featureAccess("employees", undefined, "edit") !== false &&
+		(session.isSuperadmin || session.permissions.includes("HR_WRITE")),
 );
 
 let step = $state(0);

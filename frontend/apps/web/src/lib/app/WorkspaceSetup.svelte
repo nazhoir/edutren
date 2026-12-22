@@ -65,7 +65,11 @@ const DINIYAH_TYPES = [
 
 let options = $state<WorkspaceOptions | null>(null);
 let units = $state<InstitutionDto[]>([]);
-let registeredUnits = $state<LicenseChildInstitution[]>([]);
+let unitCode = $state("");
+let foundUnit = $state<LicenseChildInstitution | null>(null);
+let lookupBusy = $state(false);
+let lookupError = $state<string | null>(null);
+let unitNotRegistered = $state(false);
 let inspectBusy = $state(false);
 let inspectNotice = $state<string | null>(null);
 let loading = $state(true);
@@ -85,6 +89,7 @@ let subType = $state("");
 let capabilities = $state<string[]>([]);
 let types = $state<InstitutionTypeDto[]>([]);
 let typeLoadFailed = $state(false);
+let regNumber = $state("");
 let npsn = $state("");
 let nsm = $state("");
 let nspp = $state("");
@@ -131,6 +136,10 @@ const consoleRegisterUrl = $derived(
 		? `${options.license_console_url.replace(/\/$/, "")}/register`
 		: null,
 );
+// With signed licenses the dashboard holds the institution data, so its unique code is enough.
+const byUniqueCode = $derived(
+	underFoundation && options?.institution_by_code === true,
+);
 const showDummyChoice = $derived(
 	licenseIsDev ||
 		(variant === "profile" &&
@@ -159,20 +168,86 @@ function applyRegistrationNumber(numberKind?: string | null, registrationNumber?
 	if (kind === "nsm") nsm = registrationNumber;
 	else if (kind === "nspp") nspp = registrationNumber;
 	else if (kind === "nsmd") nsmd = registrationNumber;
+	else if (kind === "pt_code") regNumber = registrationNumber;
 	else npsn = registrationNumber;
 }
 
-function selectRegisteredUnit(item: LicenseChildInstitution) {
-	code = (item.code ?? "").toUpperCase();
+function clearFoundUnit() {
+	foundUnit = null;
+	lookupError = null;
+	unitNotRegistered = false;
+}
+
+/** Asks the Edutren dashboard for the institution with this unique code. */
+async function lookupUnit() {
+	clearFoundUnit();
+	errorMessage = null;
+	const wanted = unitCode.trim().toUpperCase();
+	if (!/^[A-Z0-9_-]{2,32}$/.test(wanted)) {
+		lookupError =
+			"Kode unik berisi 2-32 karakter: huruf, angka, tanda - atau _.";
+		return;
+	}
+	unitCode = wanted;
+	lookupBusy = true;
+	try {
+		const list = await session.client.listFoundationLicenseInstitutions();
+		const item = list.find((u) => u.code?.trim().toUpperCase() === wanted);
+		if (!item) {
+			unitNotRegistered = true;
+			lookupError = `Kode ${wanted} tidak ditemukan di bawah yayasan Anda.`;
+		} else if (item.added) {
+			lookupError = `${item.name} sudah ditambahkan di aplikasi ini.`;
+		} else {
+			applyRegisteredUnit(item, wanted);
+		}
+	} catch (err) {
+		lookupError =
+			err instanceof EdutrenApiError
+				? licenseErrorText(err.body.code, err.message)
+				: "Kode belum bisa diperiksa ke dashboard Edutren. Coba lagi.";
+	} finally {
+		lookupBusy = false;
+	}
+}
+
+function applyRegisteredUnit(item: LicenseChildInstitution, wanted: string) {
+	code = wanted;
 	name = item.name;
-	onCategoryChange(mapLevelToCategory(item.level));
+	onCategoryChange(item.category);
+	subType = item.sub_type ?? "";
+	regNumber = "";
 	npsn = "";
 	nsm = "";
 	nspp = "";
 	nsmd = "";
 	applyRegistrationNumber(item.number_kind, item.registration_number);
-	inspectNotice = `Data "${item.name}" diambil dari dashboard Edutren.`;
+	foundUnit = item;
 }
+
+const foundUnitDetails = $derived.by(() => {
+	const unit = foundUnit;
+	if (!unit) return [];
+	const type = types.find((t) => t.code === unit.sub_type)?.label;
+	const numberLabel: Record<string, string> = {
+		nsm: "NSM",
+		nspp: "NSPP",
+		pt_code: "Kode PT",
+	};
+	return [
+		{ label: "Jenis", value: type ?? enumLabel(unit.category) },
+		{
+			label: numberLabel[unit.number_kind ?? ""] ?? "NPSN",
+			value: unit.registration_number || "Belum diisi di dashboard",
+		},
+		{
+			label: "Alamat",
+			value:
+				[unit.address, unit.regency, unit.province].filter(Boolean).join(", ") ||
+				"Belum diisi di dashboard",
+		},
+	];
+});
 
 async function fetchFromLicense() {
 	errorMessage = null;
@@ -265,15 +340,9 @@ async function load() {
 		if (!hasWorkspace) {
 			mode = options.can_create_foundation ? "FOUNDATION" : "INSTITUTION";
 		}
-		if (foundationId) {
-			units = await session.client.listFoundationInstitutions(foundationId);
-			registeredUnits = await session.client
-				.listFoundationLicenseInstitutions()
-				.catch(() => []);
-		} else {
-			units = [];
-			registeredUnits = [];
-		}
+		units = foundationId
+			? await session.client.listFoundationInstitutions(foundationId)
+			: [];
 		if (variant === "profile" && hasWorkspace && canManage) {
 			const status = await session.client.licenseStatus().catch(() => null);
 			workspaceIsDev = Boolean(status?.licenses.some((l) => l.development));
@@ -311,6 +380,7 @@ function resetForm() {
 	calendar = "MASEHI";
 	subType = "";
 	capabilities = [];
+	regNumber = "";
 	npsn = "";
 	nsm = "";
 	nspp = "";
@@ -319,12 +389,20 @@ function resetForm() {
 	licenseIsDev = false;
 	useDummyData = false;
 	inspectNotice = null;
+	unitCode = "";
+	clearFoundUnit();
 }
 
 function onLicenseTokenInput() {
 	licenseIsDev = false;
 	useDummyData = false;
 	inspectNotice = null;
+}
+
+function closeAddDialog() {
+	adding = false;
+	resetForm();
+	errorMessage = null;
 }
 
 async function handleSeedDummy() {
@@ -359,6 +437,11 @@ async function handleSubmit(event: SubmitEvent) {
 	event.preventDefault();
 	errorMessage = null;
 	notice = null;
+
+	if (byUniqueCode && !foundUnit) {
+		await lookupUnit();
+		return;
+	}
 
 	if (
 		mode === "INSTITUTION" &&
@@ -404,6 +487,7 @@ async function handleSubmit(event: SubmitEvent) {
 				category,
 				sub_type: subType || undefined,
 				capabilities,
+				reg_number: regNumber || undefined,
 				...identityPayload(
 					{ category, subType, diniyahType },
 					{ npsn, nsm, nspp, nsmd },
@@ -459,6 +543,145 @@ async function handleSubmit(event: SubmitEvent) {
 	<title>{variant === "wizard" ? "Buat ruang kerja" : "Profil ruang kerja &amp; unit"} · Edutren</title>
 </svelte:head>
 
+{#snippet typeFields()}
+	<label class="block text-sm">
+		<span class="mb-1 block font-medium text-slate-800">Jenis lembaga</span>
+		<select
+			value={category}
+			onchange={(e) => onCategoryChange((e.currentTarget as HTMLSelectElement).value as InstitutionCategory)}
+			class={controlClass}
+		>
+			{#each CATEGORIES as c (c.value)}
+				<option value={c.value}>{c.label}</option>
+			{/each}
+		</select>
+	</label>
+
+	{#if typeLoadFailed}
+		<p class="text-xs text-amber-700 sm:col-span-2">
+			Daftar bentuk lembaga belum dapat dimuat. Kategori tetap dapat dipilih dan bentuk lembaga dapat dilengkapi kemudian.
+		</p>
+	{/if}
+
+	{#if categoryTypes.length > 0}
+		<label class="block text-sm">
+			<span class="mb-1 block font-medium text-slate-800">
+				Bentuk lembaga <span class="font-normal text-slate-500">(opsional)</span>
+			</span>
+			<select bind:value={subType} class={controlClass}>
+				<option value="">Pilih bentuk lembaga</option>
+				{#each categoryTypes as t (t.code)}
+					<option value={t.code}>{t.label}</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
+
+	{#if category === "DINIYAH"}
+		<label class="block text-sm">
+			<span class="mb-1 block font-medium text-slate-800">Jenis pendidikan diniyah</span>
+			<select bind:value={diniyahType} class={controlClass}>
+				{#each DINIYAH_TYPES as dt (dt.value)}
+					<option value={dt.value}>{dt.label}</option>
+				{/each}
+			</select>
+		</label>
+
+		<label class="block text-sm">
+			<span class="mb-1 block font-medium text-slate-800">
+				Pondok pesantren induk {diniyahType === "PDF" || diniyahType === "SPM" ? "(wajib)" : "(opsional)"}
+			</span>
+			<select bind:value={parentInstitutionId} class={controlClass}>
+				<option value="">{diniyahType === "MDT" ? "Mandiri (tidak di pesantren)" : "Pilih pondok pesantren"}</option>
+				{#each pesantrenUnits as p (p.id)}
+					<option value={p.id}>{p.name}</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
+
+	{#each identifiers as field (field.key)}
+		<label class="block text-sm">
+			<span class="mb-1 block font-medium text-slate-800">
+				{field.label} <span class="font-normal text-slate-500">(opsional)</span>
+			</span>
+			{#if field.key === "npsn"}
+				<input type="text" bind:value={npsn} placeholder={field.placeholder} class={controlMonoClass} />
+			{:else if field.key === "nsm"}
+				<input type="text" bind:value={nsm} placeholder={field.placeholder} class={controlMonoClass} />
+			{:else if field.key === "nspp"}
+				<input type="text" bind:value={nspp} placeholder={field.placeholder} class={controlMonoClass} />
+			{:else}
+				<input type="text" bind:value={nsmd} placeholder={field.placeholder} class={controlMonoClass} />
+			{/if}
+		</label>
+	{/each}
+
+	<label class="block text-sm">
+		<span class="mb-1 block font-medium text-slate-800">Kalender bulan &amp; tahun</span>
+		<select bind:value={calendar} class={controlClass}>
+			<option value="MASEHI">Masehi</option>
+			<option value="HIJRI">Hijriah</option>
+		</select>
+	</label>
+
+	<fieldset class="block text-sm sm:col-span-2">
+		<legend class="mb-1 font-medium text-slate-800">Kapabilitas lembaga (opsional)</legend>
+		<div class="grid gap-2 sm:grid-cols-2">
+			{#each CAPABILITY_OPTIONS as c (c.value)}
+				<label class="flex items-center gap-2">
+					<input
+						type="checkbox"
+						value={c.value}
+						bind:group={capabilities}
+						class="size-4 accent-teal-700"
+					/>
+					{c.label}
+				</label>
+			{/each}
+		</div>
+		<p class="mt-1 text-xs text-slate-500">Menentukan modul yang ditawarkan (mis. asrama, PKL). Dapat diubah admin kemudian.</p>
+	</fieldset>
+{/snippet}
+
+{#snippet dummyChoice()}
+	{#if showDummyChoice}
+		<fieldset class="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm sm:col-span-2">
+			<legend class="px-1 text-xs font-semibold text-amber-900">
+				Lisensi mode pengembangan terdeteksi: data awal
+			</legend>
+			<div class="grid gap-2 sm:grid-cols-2">
+				<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
+					<input
+						type="radio"
+						name="dev-dummy-data"
+						checked={useDummyData}
+						onchange={() => (useDummyData = true)}
+						class="mt-0.5 size-4 accent-teal-700"
+					/>
+					<span>
+						<span class="block font-medium text-slate-900">Gunakan data dummy contoh</span>
+						<span class="block text-xs text-slate-600">Aktifkan modul awal, format penomoran, profil contoh, pegawai, dan peserta didik.</span>
+					</span>
+				</label>
+				<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {!useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
+					<input
+						type="radio"
+						name="dev-dummy-data"
+						checked={!useDummyData}
+						onchange={() => (useDummyData = false)}
+						class="mt-0.5 size-4 accent-teal-700"
+					/>
+					<span>
+						<span class="block font-medium text-slate-900">Mulai kosong</span>
+						<span class="block text-xs text-slate-600">Buat ruang kerja bersih tanpa data contoh. Data dummy dapat diisi nanti dari halaman ini.</span>
+					</span>
+				</label>
+			</div>
+		</fieldset>
+	{/if}
+{/snippet}
+
 {#snippet institutionFields()}
 	<div class="grid gap-4 sm:grid-cols-2">
 		<label class="block text-sm">
@@ -483,104 +706,7 @@ async function handleSubmit(event: SubmitEvent) {
 		</label>
 
 		{#if mode === "INSTITUTION"}
-			<label class="block text-sm">
-				<span class="mb-1 block font-medium text-slate-800">Jenis lembaga</span>
-				<select
-					value={category}
-					onchange={(e) => onCategoryChange((e.currentTarget as HTMLSelectElement).value as InstitutionCategory)}
-					class={controlClass}
-				>
-					{#each CATEGORIES as c (c.value)}
-						<option value={c.value}>{c.label}</option>
-					{/each}
-				</select>
-			</label>
-
-			{#if typeLoadFailed}
-				<p class="text-xs text-amber-700 sm:col-span-2">
-					Daftar bentuk lembaga belum dapat dimuat. Kategori tetap dapat dipilih dan bentuk lembaga dapat dilengkapi kemudian.
-				</p>
-			{/if}
-
-			{#if categoryTypes.length > 0}
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">
-						Bentuk lembaga <span class="font-normal text-slate-500">(opsional)</span>
-					</span>
-					<select bind:value={subType} class={controlClass}>
-						<option value="">Pilih bentuk lembaga</option>
-						{#each categoryTypes as t (t.code)}
-							<option value={t.code}>{t.label}</option>
-						{/each}
-					</select>
-				</label>
-			{/if}
-
-			{#if category === "DINIYAH"}
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Jenis pendidikan diniyah</span>
-					<select bind:value={diniyahType} class={controlClass}>
-						{#each DINIYAH_TYPES as dt (dt.value)}
-							<option value={dt.value}>{dt.label}</option>
-						{/each}
-					</select>
-				</label>
-
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">
-						Pondok pesantren induk {diniyahType === "PDF" || diniyahType === "SPM" ? "(wajib)" : "(opsional)"}
-					</span>
-					<select bind:value={parentInstitutionId} class={controlClass}>
-						<option value="">{diniyahType === "MDT" ? "Mandiri (tidak di pesantren)" : "Pilih pondok pesantren"}</option>
-						{#each pesantrenUnits as p (p.id)}
-							<option value={p.id}>{p.name}</option>
-						{/each}
-					</select>
-				</label>
-			{/if}
-
-			{#each identifiers as field (field.key)}
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">
-						{field.label} <span class="font-normal text-slate-500">(opsional)</span>
-					</span>
-					{#if field.key === "npsn"}
-						<input type="text" bind:value={npsn} placeholder={field.placeholder} class={controlMonoClass} />
-					{:else if field.key === "nsm"}
-						<input type="text" bind:value={nsm} placeholder={field.placeholder} class={controlMonoClass} />
-					{:else if field.key === "nspp"}
-						<input type="text" bind:value={nspp} placeholder={field.placeholder} class={controlMonoClass} />
-					{:else}
-						<input type="text" bind:value={nsmd} placeholder={field.placeholder} class={controlMonoClass} />
-					{/if}
-				</label>
-			{/each}
-
-			<label class="block text-sm">
-				<span class="mb-1 block font-medium text-slate-800">Kalender bulan &amp; tahun</span>
-				<select bind:value={calendar} class={controlClass}>
-					<option value="MASEHI">Masehi</option>
-					<option value="HIJRI">Hijriah</option>
-				</select>
-			</label>
-
-			<fieldset class="block text-sm sm:col-span-2">
-				<legend class="mb-1 font-medium text-slate-800">Kapabilitas lembaga (opsional)</legend>
-				<div class="grid gap-2 sm:grid-cols-2">
-					{#each CAPABILITY_OPTIONS as c (c.value)}
-						<label class="flex items-center gap-2">
-							<input
-								type="checkbox"
-								value={c.value}
-								bind:group={capabilities}
-								class="size-4 accent-teal-700"
-							/>
-							{c.label}
-						</label>
-					{/each}
-				</div>
-				<p class="mt-1 text-xs text-slate-500">Menentukan modul yang ditawarkan (mis. asrama, PKL). Dapat diubah admin kemudian.</p>
-			</fieldset>
+			{@render typeFields()}
 		{/if}
 
 		{#if mode === "FOUNDATION"}
@@ -663,41 +789,7 @@ async function handleSubmit(event: SubmitEvent) {
 				{/if}
 			</div>
 		{/if}
-		{#if showDummyChoice}
-			<fieldset class="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm sm:col-span-2">
-				<legend class="px-1 text-xs font-semibold text-amber-900">
-					Lisensi mode pengembangan terdeteksi: data awal
-				</legend>
-				<div class="grid gap-2 sm:grid-cols-2">
-					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
-						<input
-							type="radio"
-							name="dev-dummy-data"
-							checked={useDummyData}
-							onchange={() => (useDummyData = true)}
-							class="mt-0.5 size-4 accent-teal-700"
-						/>
-						<span>
-							<span class="block font-medium text-slate-900">Gunakan data dummy contoh</span>
-							<span class="block text-xs text-slate-600">Aktifkan modul awal, format penomoran, profil contoh, pegawai, dan peserta didik.</span>
-						</span>
-					</label>
-					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {!useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
-						<input
-							type="radio"
-							name="dev-dummy-data"
-							checked={!useDummyData}
-							onchange={() => (useDummyData = false)}
-							class="mt-0.5 size-4 accent-teal-700"
-						/>
-						<span>
-							<span class="block font-medium text-slate-900">Mulai kosong</span>
-							<span class="block text-xs text-slate-600">Buat ruang kerja bersih tanpa data contoh. Data dummy dapat diisi nanti dari halaman ini.</span>
-						</span>
-					</label>
-				</div>
-			</fieldset>
-		{/if}
+		{@render dummyChoice()}
 	</div>
 	<div class="mt-3">
 		<Banner tone="info">
@@ -850,57 +942,82 @@ async function handleSubmit(event: SubmitEvent) {
 	<Dialog
 		open={adding}
 		title="Tambah lembaga di bawah Yayasan"
-		description="Lembaga harus didaftarkan terlebih dahulu di dashboard Edutren, lalu disinkronkan di sini."
-		size="lg"
-		onClose={() => (adding = false)}
+		description={byUniqueCode
+			? "Masukkan kode unik lembaga dari dashboard Edutren. Data lembaga diambil otomatis."
+			: "Isi data lembaga yang akan dikelola yayasan."}
+		size={byUniqueCode ? "md" : "lg"}
+		onClose={closeAddDialog}
 	>
-		{#if registeredUnits.length > 0}
-			<div class="mb-4 rounded-lg border border-teal-200 bg-teal-50/50 p-3">
-				<p class="text-xs font-semibold text-teal-900">Pilih lembaga yang sudah terdaftar di dashboard Edutren:</p>
-				<div class="mt-2 flex flex-wrap gap-2">
-					{#each registeredUnits as item (item.id)}
-						<button
-							type="button"
-							onclick={() => selectRegisteredUnit(item)}
-							class="rounded-md border border-teal-300 bg-white px-2.5 py-1.5 text-left text-xs text-slate-800 hover:bg-teal-50"
-						>
-							<span class="font-semibold">{item.name}</span>
-							{#if item.code}
-								<span class="ml-1 font-mono text-slate-500">({item.code})</span>
-							{/if}
-						</button>
-					{/each}
-				</div>
-			</div>
-		{:else if consoleInstitutionUrl}
-			<div class="mb-4">
-				<Banner tone="info" title="Daftarkan lembaga di Dashboard Edutren terlebih dahulu">
-					<p>Penambahan lembaga di bawah Yayasan dilakukan lewat dashboard Edutren agar kode unik dan data legal tersinkron.</p>
-					<div class="mt-2">
-						<a
-							href={consoleInstitutionUrl}
-							target="_blank"
-							rel="noopener noreferrer"
-							class="text-xs font-semibold text-teal-800 underline"
-						>
-							Buka Dashboard Edutren untuk mendaftarkan lembaga
-						</a>
-					</div>
-				</Banner>
-			</div>
-		{/if}
-		{#if inspectNotice}
-			<div class="mb-3"><Banner tone="success">{inspectNotice}</Banner></div>
-		{/if}
 		{#if errorMessage}
 			<div class="mb-3"><Banner tone="danger">{errorMessage}</Banner></div>
 		{/if}
-		<form id="add-unit-form" onsubmit={handleSubmit}>
-			{@render institutionFields()}
+		<form id="add-unit-form" onsubmit={handleSubmit} class="space-y-4">
+			{#if byUniqueCode}
+				<div>
+					<label for="unit-code" class="mb-1 block text-sm font-medium text-slate-800">Kode unik lembaga</label>
+					<div class="flex gap-2">
+						<input
+							id="unit-code"
+							type="text"
+							bind:value={unitCode}
+							oninput={clearFoundUnit}
+							required
+							maxlength={32}
+							autocomplete="off"
+							autocapitalize="characters"
+							spellcheck="false"
+							placeholder="SMP-ALHIKMAH-01"
+							aria-invalid={lookupError ? true : undefined}
+							aria-describedby="unit-code-help"
+							class="{controlMonoClass} min-w-0 flex-1 uppercase"
+						/>
+						<Button variant="secondary" loading={lookupBusy} onclick={() => void lookupUnit()}>Periksa</Button>
+					</div>
+					<div id="unit-code-help" aria-live="polite" class="mt-1.5 text-xs">
+						{#if lookupError}
+							<p class="font-medium text-rose-700">{lookupError}</p>
+							{#if unitNotRegistered}
+								<p class="mt-1 text-slate-600">
+									{workspaceIsDev
+										? "Lisensi ini mode pengembangan. Minta admin Edutren menambahkan lembaga uji pada lisensinya."
+										: "Periksa kembali kodenya, atau daftarkan lembaga di dashboard."}
+									{#if consoleInstitutionUrl && !workspaceIsDev}
+										<a href={consoleInstitutionUrl} target="_blank" rel="noopener noreferrer" class="font-semibold text-teal-800 underline">Buka dashboard Edutren</a>
+									{/if}
+								</p>
+							{/if}
+						{:else if !foundUnit}
+							<p class="text-slate-500">Kode ada di menu Lembaga pada dashboard Edutren.</p>
+						{/if}
+					</div>
+				</div>
+
+				{#if foundUnit}
+					<section class="rounded-lg border border-teal-200 bg-teal-50/50 p-4" aria-label="Data lembaga dari dashboard">
+						<p class="font-semibold text-slate-900">{foundUnit.name}</p>
+						<dl class="mt-2 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+							{#each foundUnitDetails as item (item.label)}
+								<dt class="text-slate-500">{item.label}</dt>
+								<dd class="text-slate-800">{item.value}</dd>
+							{/each}
+						</dl>
+						<p class="mt-2 text-xs text-slate-500">Ada yang keliru? Perbaiki di dashboard Edutren, lalu periksa lagi kodenya.</p>
+					</section>
+					{@render dummyChoice()}
+					<details open={category === "DINIYAH"} class="rounded-lg border border-slate-200 p-3">
+						<summary class="cursor-pointer text-sm font-medium text-slate-800">Pengaturan lain (opsional)</summary>
+						<div class="mt-3 grid gap-4 sm:grid-cols-2">
+							{@render typeFields()}
+						</div>
+					</details>
+				{/if}
+			{:else}
+				{@render institutionFields()}
+			{/if}
 		</form>
 		{#snippet footer()}
-			<Button onclick={() => (adding = false)}>Batal</Button>
-			<Button type="submit" variant="primary" loading={submitting} onclick={() => (document.getElementById("add-unit-form") as HTMLFormElement | null)?.requestSubmit()}>
+			<Button onclick={closeAddDialog}>Batal</Button>
+			<Button type="submit" variant="primary" loading={submitting} disabled={byUniqueCode && !foundUnit} onclick={() => (document.getElementById("add-unit-form") as HTMLFormElement | null)?.requestSubmit()}>
 				Simpan lembaga
 			</Button>
 		{/snippet}

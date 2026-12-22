@@ -210,6 +210,63 @@ pub struct ConsoleChildInstitution {
     pub reviewed_admin: bool,
 }
 
+/// Platform category and type of a console institution.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct InstitutionKind {
+    /// `core_institutions.category`.
+    pub category: &'static str,
+    /// `core_institution_types.code`, when the level or name decides it.
+    pub sub_type: Option<&'static str>,
+}
+
+impl ConsoleChildInstitution {
+    /// Maps the registration level (`requirements.json` in `edutren-website`) to the platform's
+    /// category and type. A university's type is read from its official name.
+    pub fn platform_kind(&self) -> InstitutionKind {
+        let kind = |category, sub_type| InstitutionKind { category, sub_type };
+        match self.level.as_deref().unwrap_or_default() {
+            "paud" => kind("FORMAL", Some("PAUD")),
+            "tk" => kind("FORMAL", Some("TK")),
+            "sd" => kind("FORMAL", Some("SD")),
+            "smp" => kind("FORMAL", Some("SMP")),
+            "sma" => kind("FORMAL", Some("SMA")),
+            "smk" => kind("FORMAL", Some("SMK")),
+            "mi" => kind("FORMAL", Some("MI")),
+            "mts" => kind("FORMAL", Some("MTS")),
+            "ma" => kind("FORMAL", Some("MA")),
+            "pesantren" => kind("PESANTREN", None),
+            "diniyah" | "pdf" | "mdt" | "spm" => kind("DINIYAH", None),
+            "lkp" => kind("NON_FORMAL", Some("LKP_KURSUS")),
+            "pkbm" => kind("NON_FORMAL", Some("PKBM")),
+            "pt" => {
+                let name = self.name.to_lowercase();
+                let sub_type = [
+                    ("universitas", "UNIVERSITAS"),
+                    ("institut", "INSTITUT"),
+                    ("sekolah tinggi", "SEKOLAH_TINGGI"),
+                    ("politeknik", "POLITEKNIK"),
+                    ("akademi", "AKADEMI"),
+                    ("ma'had aly", "MAHAD_ALY"),
+                    ("mahad aly", "MAHAD_ALY"),
+                ]
+                .into_iter()
+                .find(|(prefix, _)| name.starts_with(prefix))
+                .map(|(_, code)| code);
+                kind("HIGHER_ED", sub_type)
+            }
+            // `ra` and `slb` have no row in `core_institution_types`.
+            _ => kind("FORMAL", None),
+        }
+    }
+
+    /// Registration number when it is of the given kind (`npsn`, `nsm`, `nspp`, `pt_code`).
+    pub fn number_of(&self, kind: &str) -> Option<String> {
+        (self.number_kind.as_deref() == Some(kind))
+            .then(|| self.registration_number.clone())
+            .flatten()
+    }
+}
+
 /// Token owner as reported by the console.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConsoleEntity {
@@ -800,5 +857,29 @@ mod tests {
             Some("https://api.edutren.com/v1/licenses/heartbeat")
         );
         assert_eq!(heartbeat_url("https://api.edutren.com/v1/lain"), None);
+    }
+
+    #[test]
+    fn jenis_lembaga_dari_jenjang_dashboard() {
+        let kind = |level: &str, name: &str| {
+            let item: ConsoleChildInstitution = serde_json::from_value(
+                serde_json::json!({ "id": "x", "name": name, "level": level }),
+            )
+            .unwrap();
+            let kind = item.platform_kind();
+            (kind.category, kind.sub_type)
+        };
+        assert_eq!(kind("mts", "MTs Uji"), ("FORMAL", Some("MTS")));
+        assert_eq!(kind("ra", "RA Uji"), ("FORMAL", None));
+        assert_eq!(kind("slb", "SLB Uji"), ("FORMAL", None));
+        assert_eq!(kind("mdt", "MDT Uji"), ("DINIYAH", None));
+        assert_eq!(kind("pesantren", "PP Uji"), ("PESANTREN", None));
+        assert_eq!(kind("pkbm", "PKBM Uji"), ("NON_FORMAL", Some("PKBM")));
+        assert_eq!(
+            kind("pt", "Institut Agama Islam Uji"),
+            ("HIGHER_ED", Some("INSTITUT"))
+        );
+        assert_eq!(kind("pt", "STAI Uji"), ("HIGHER_ED", None));
+        assert_eq!(kind("lainnya", "Uji"), ("FORMAL", None));
     }
 }

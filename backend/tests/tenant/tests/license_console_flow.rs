@@ -4,6 +4,8 @@
 //! - a `v4.public` token is verified offline, then activation sends an `installation_id`
 //!   that is created once and stored; the organization name and type are taken from `entity`;
 //! - an institution token is rejected when creating a Foundation (`LICENSE_ORG_TYPE_MISMATCH`);
+//! - an institution under a Foundation needs only its unique code: the rest comes from the
+//!   dashboard, and an unknown code or a non-admin caller is rejected;
 //! - the heartbeat stores the status, `lock_after`, development mode, and package entitlements, then
 //!   replaces the extended token (`new_token`) in the workspace.
 //!
@@ -13,10 +15,19 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use axum::{Json, Router, extract::State as AxumState, routing::post};
+use axum::{
+    Json, Router,
+    extract::{State, State as AxumState},
+    routing::post,
+};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
+use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
+use edutren_core::org::{
+    CreateInstitutionRequest, create_institution, foundation_license_institutions,
+    workspace_options,
+};
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -75,6 +86,8 @@ struct FakeConsole {
     kind: Arc<Mutex<String>>,
     /// Token the heartbeat answers as `new_token`.
     renewed: Arc<Mutex<Option<String>>>,
+    /// Institutions registered under the Foundation.
+    institutions: Arc<Mutex<Vec<Value>>>,
 }
 
 fn answer(console: &FakeConsole) -> Value {
@@ -125,12 +138,28 @@ async fn heartbeat(
     Json(value)
 }
 
+/// `POST /v1/licenses/inspect`: the Foundation with its registered institutions.
+async fn inspect(
+    AxumState(console): AxumState<FakeConsole>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    console
+        .calls
+        .lock()
+        .unwrap()
+        .push(("inspect".to_string(), body));
+    let mut value = answer(&console);
+    value["entity"]["institutions"] = json!(*console.institutions.lock().unwrap());
+    Json(value)
+}
+
 async fn start_console() -> (FakeConsole, String) {
     let console = FakeConsole::default();
     *console.kind.lock().unwrap() = "foundation".to_string();
     let app = Router::new()
         .route("/v1/licenses/activate", post(activate))
         .route("/v1/licenses/heartbeat", post(heartbeat))
+        .route("/v1/licenses/inspect", post(inspect))
         .with_state(console.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -359,4 +388,166 @@ async fn installation_id_sama_saat_aktivasi_bersamaan() {
     }
     ids.dedup();
     assert_eq!(ids.len(), 1, "installation_id berbeda: {ids:?}");
+}
+
+fn foundation_auth(user: Uuid, foundation: Uuid, ctx: ContextScopeType) -> AuthContext {
+    AuthContext {
+        user_id: user,
+        ctx_type: Some(ctx),
+        ctx_id: Some(foundation),
+        foundation_id: Some(foundation),
+        institution_id: None,
+        role_code: Some("FOUNDATION_ADMIN".into()),
+        permissions: None,
+        is_superadmin: false,
+        token_version: 0,
+        client_platform: ClientPlatform::Web,
+        brand_app_id: None,
+        client_ip: None,
+        user_agent: None,
+    }
+}
+
+fn code_only(code: &str) -> Json<CreateInstitutionRequest> {
+    Json(serde_json::from_value(json!({ "code": code })).expect("kode saja sudah cukup"))
+}
+
+#[tokio::test]
+async fn lembaga_yayasan_dibuat_cukup_dengan_kode_unik() {
+    let (console, activate_url) = start_console().await;
+    let Some((state, pool)) = setup(&activate_url).await else {
+        return;
+    };
+    let foundation = Uuid::now_v7();
+    let user = Uuid::now_v7();
+    let suffix = foundation.simple().to_string()[20..].to_uppercase();
+    let code = format!("MTS-{suffix}");
+    *console.institutions.lock().unwrap() = vec![json!({
+        "id": "lembaga-uji", "code": code, "name": "MTs Uji Kode Unik", "level": "mts",
+        "number_kind": "nsm", "registration_number": "121235090001"
+    })];
+    let token = console_token(&Uuid::now_v7().to_string(), None);
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO core_foundations (id, code, name, edutren_license_token)
+             VALUES ($1, $2, 'Yayasan Uji Kode', $3)",
+        )
+        .bind(foundation)
+        .bind(format!("KU{suffix}"))
+        .bind(&token)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO core_users (id, email, full_name, password_hash)
+             VALUES ($1, $2, 'Admin Uji', 'uji')",
+        )
+        .bind(user)
+        .bind(format!("kode-{user}@example.test"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    })
+    .await;
+    let admin = foundation_auth(user, foundation, ContextScopeType::Foundation);
+
+    let listed = foundation_license_institutions(State(state.clone()), admin.clone())
+        .await
+        .expect("daftar lembaga dari dashboard");
+    let listed = serde_json::to_value(&listed.0).unwrap();
+    assert_eq!(listed["data"][0]["category"], "FORMAL");
+    assert_eq!(listed["data"][0]["sub_type"], "MTS");
+    assert_eq!(listed["data"][0]["added"], false);
+
+    let options = workspace_options(State(state.clone()), admin.clone())
+        .await
+        .unwrap();
+    assert!(options.0.data.institution_by_code);
+    // Without the license service the client must offer the full form.
+    let mut config = state.config.clone();
+    config.license_activate_url = None;
+    let offline = AppState::new(pool.clone(), config);
+    let options = workspace_options(State(offline), admin.clone())
+        .await
+        .unwrap();
+    assert!(!options.0.data.institution_by_code);
+
+    let err = create_institution(State(state.clone()), admin.clone(), code_only("TIDAK-ADA"))
+        .await
+        .expect_err("kode yang tidak terdaftar ditolak");
+    assert!(
+        format!("{err:?}").contains("INSTITUTION_NOT_REGISTERED_ON_CONSOLE"),
+        "{err:?}"
+    );
+
+    let mut teacher = admin.clone();
+    teacher.role_code = Some("TEACHER".into());
+    create_institution(State(state.clone()), teacher, code_only(&code))
+        .await
+        .expect_err("guru tidak boleh membuat lembaga");
+    let err = create_institution(
+        State(state.clone()),
+        foundation_auth(user, foundation, ContextScopeType::Institution),
+        code_only(&code),
+    )
+    .await
+    .expect_err("hanya dari ruang kerja yayasan");
+    assert!(format!("{err:?}").contains("FOUNDATION_CONTEXT_REQUIRED"));
+
+    // Lower case is accepted: the code is compared without regard to case.
+    let created = create_institution(
+        State(state.clone()),
+        admin.clone(),
+        code_only(&code.to_lowercase()),
+    )
+    .await
+    .expect("lembaga dibuat dari kode unik");
+    let created = serde_json::to_value(&created.1.0).unwrap();
+    let institution: Uuid = created["data"]["id"].as_str().unwrap().parse().unwrap();
+
+    let row: (String, String, String, Option<String>, Option<String>) =
+        tenant::scope(bypass(), async {
+            sqlx::query_as(
+                "SELECT code, name, category, sub_type, nsm FROM core_institutions WHERE id = $1",
+            )
+            .bind(institution)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        })
+        .await;
+    assert_eq!(
+        row,
+        (
+            code.clone(),
+            "MTs Uji Kode Unik".to_string(),
+            "FORMAL".to_string(),
+            Some("MTS".to_string()),
+            Some("121235090001".to_string())
+        )
+    );
+
+    let listed = foundation_license_institutions(State(state.clone()), admin.clone())
+        .await
+        .unwrap();
+    let listed = serde_json::to_value(&listed.0).unwrap();
+    assert_eq!(listed["data"][0]["added"], true);
+    create_institution(State(state.clone()), admin, code_only(&code))
+        .await
+        .expect_err("kode yang sama tidak bisa dipakai dua kali");
+
+    // Soft delete: other tests in this file count active foundations.
+    tenant::scope(bypass(), async {
+        for sql in [
+            "UPDATE core_institutions SET deleted_at = NOW() WHERE foundation_id = $1",
+            "UPDATE core_foundations SET deleted_at = NOW() WHERE id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(foundation)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    })
+    .await;
 }

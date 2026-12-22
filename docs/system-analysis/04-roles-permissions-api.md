@@ -22,6 +22,7 @@ Otorisasi berlapis:
    - `module_guard`: modul aktif pada ruang kerja, peran staf (`RouteAudience::Staff`), dan pembatasan `PPDB_APPLICANT`. Tidak memasang dependensi (H-04 tertutup).
    - `require_permission(&auth, Permission::X)` membaca `ROLE_GRANTS` di `edutren-core/src/permissions.rs`; tabel kanonik role → permission ada di §4.0 dan diuji agar identik dengan kode.
    - Konteks **wali** dan **siswa** ditolak `require_permission` untuk semua izin selain `PORTAL_SELF`, dan ditolak seluruh rute staf oleh `module_guard(... RouteAudience::Staff)`. Role string `GUARDIAN`/`STUDENT` dipetakan di `auth/mod.rs:1313-1314`.
+   - **Admin Yayasan** (`FOUNDATION_ADMIN`) dibatasi per modul oleh `edutren-core/src/foundation_policy.rs`, diperiksa di `module_guard`, dispatcher sidecar, dan jalur generik `/rows`. Tiga tingkat: `Own` (penuh di ruang kerja yayasan, lihat saja di dalam lembaga), `View` (baca ditambah keputusan pada daftar `DECISIONS`; bawaan untuk modul tanpa baris), dan `Closed` (konseling dan kesehatan). Galat: `FOUNDATION_ADMIN_READ_ONLY`, `FOUNDATION_ADMIN_NO_ACCESS`. Aturan berlaku juga untuk pemilik instans selama peran aktifnya Admin Yayasan. Cermin antarmuka: `lib/shared/core/foundationPolicy.ts` (uji paritas). Lihat K-73.
 5. **RLS PostgreSQL**: pembatas data per scope (`edutren_scope_allowed`), independen dari role.
 
 ### 1.1 Temuan otorisasi [AKTUAL]

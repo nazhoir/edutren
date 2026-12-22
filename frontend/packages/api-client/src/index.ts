@@ -155,6 +155,11 @@ export interface LicenseChildInstitution {
 	email?: string | null;
 	site?: string | null;
 	reviewed_admin?: boolean;
+	/** Category and type this installation derives from the level. */
+	category: "FORMAL" | "PESANTREN" | "DINIYAH" | "NON_FORMAL" | "HIGHER_ED";
+	sub_type?: string | null;
+	/** The institution already exists in this installation. */
+	added: boolean;
 }
 
 export interface LicenseEntityInfo {
@@ -194,6 +199,8 @@ export interface WorkspaceOptions {
 	license_signed?: boolean;
 	/** Origin of the Edutren dashboard where license tokens are created. */
 	license_console_url?: string | null;
+	/** The unique code is enough to add an institution under the Foundation. */
+	institution_by_code?: boolean;
 }
 
 /** Status of one workspace license token (`GET /license-status`, admin only). */

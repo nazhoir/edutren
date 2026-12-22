@@ -62,7 +62,9 @@ const { code = "letters" }: { code?: string; viewKey?: string; portal?: boolean 
 
 const roleCan = (needed: string) =>
 	session.isSuperadmin || session.permissions.length === 0 || session.permissions.includes(needed);
-const canWrite = $derived(roleCan("LETTER_PROCESS") || roleCan("HR_WRITE"));
+const canWrite = $derived(
+	!session.viewOnly("letters") && (roleCan("LETTER_PROCESS") || roleCan("HR_WRITE")),
+);
 const canApprove = $derived(roleCan("APPROVE"));
 
 // Studio data from DB

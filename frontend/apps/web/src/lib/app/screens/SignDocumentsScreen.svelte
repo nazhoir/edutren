@@ -176,16 +176,18 @@ let qrPlacement = $state<QrPlacementState>(defaultQrPlacement());
 let signers = $state<SignerDraft[]>([newSigner(1)]);
 
 const canWrite = $derived(
-	session.isSuperadmin ||
-		session.permissions.length === 0 ||
-		session.permissions.includes("HR_WRITE") ||
-		session.permissions.includes("LETTER_PROCESS") ||
-		session.permissions.includes("APPROVE"),
+	!session.viewOnly("sign") &&
+		(session.isSuperadmin ||
+			session.permissions.length === 0 ||
+			session.permissions.includes("HR_WRITE") ||
+			session.permissions.includes("LETTER_PROCESS") ||
+			session.permissions.includes("APPROVE")),
 );
 const canRevoke = $derived(
-	session.isSuperadmin ||
-		session.permissions.includes("MANAGE") ||
-		session.permissions.includes("APPROVE"),
+	!session.viewOnly("sign") &&
+		(session.isSuperadmin ||
+			session.permissions.includes("MANAGE") ||
+			session.permissions.includes("APPROVE")),
 );
 
 const pageDims = $derived.by(() => {

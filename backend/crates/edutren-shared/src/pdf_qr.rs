@@ -51,7 +51,7 @@ pub fn decode_png_to_pdf_rgb(bytes: &[u8]) -> Option<PdfLetterheadImage> {
             if pixels.len() < expected_px * 4 {
                 return None;
             }
-            for chunk in pixels[..expected_px * 4].chunks_exact(4) {
+            for chunk in pixels[..expected_px * 4].as_chunks::<4>().0 {
                 let a = chunk[3] as u16;
                 let inv = 255 - a;
                 rgb.push(((chunk[0] as u16 * a + 255 * inv + 127) / 255) as u8);
@@ -71,7 +71,7 @@ pub fn decode_png_to_pdf_rgb(bytes: &[u8]) -> Option<PdfLetterheadImage> {
             if pixels.len() < expected_px * 2 {
                 return None;
             }
-            for chunk in pixels[..expected_px * 2].chunks_exact(2) {
+            for chunk in pixels[..expected_px * 2].as_chunks::<2>().0 {
                 let a = chunk[1] as u16;
                 let inv = 255 - a;
                 let v = ((chunk[0] as u16 * a + 255 * inv + 127) / 255) as u8;

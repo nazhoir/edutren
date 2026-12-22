@@ -3,6 +3,7 @@
 import type { ModuleUi } from "@edutren/api-client";
 import { getTerminology, type InstitutionCategory } from "@edutren/i18n-terms";
 import type { NavLink, NavSection } from "../shared/core/errors";
+import { moduleAccess } from "../shared/core/foundationPolicy";
 import {
 	canManageWorkspace,
 	type FeatureGrant,
@@ -394,6 +395,13 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 					(m) =>
 						// A module/group domain only shows its members.
 						hostsModule(input.hostModules, m.code) &&
+						moduleAccess(
+							{
+								role_code: input.roleCode ?? "",
+								scope_type: input.scopeType ?? "",
+							},
+							m.code,
+						) !== "closed" &&
 						// K-51: foundations do not show institution operational modules.
 						moduleAllowedForScope(m.code, input.scopeType) &&
 						moduleAllowedInContext(

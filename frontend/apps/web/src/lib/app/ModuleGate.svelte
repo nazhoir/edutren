@@ -6,7 +6,7 @@
 import type { Snippet } from "svelte";
 import { session } from "#lib";
 import { moduleByCode } from "../shared/modules/index";
-import { Button, EmptyState } from "../shared/ui/index";
+import { Banner, Button, EmptyState } from "../shared/ui/index";
 
 interface Props {
 	/** Module code; a list means any one active is enough. */
@@ -28,9 +28,31 @@ const names = $derived(
 const canOpenCatalog = $derived(
 	!portal && (session.isSuperadmin || session.permissions.includes("MANAGE")),
 );
+// Foundation admins supervise: confidential modules stay closed, the rest is view-and-decide.
+const closed = $derived(
+	!portal &&
+		codes.length > 0 &&
+		codes.every((c) => session.featureAccess(c, undefined, "view") === false),
+);
+const viewOnly = $derived(!portal && codes.some((c) => session.viewOnly(c)));
 </script>
 
-{#if enabled}
+{#if enabled && closed}
+	<div class="mx-auto max-w-2xl px-4 py-16">
+		<EmptyState
+			icon="lock"
+			title="Tidak dibuka untuk admin yayasan"
+			description={`Catatan ${names} bersifat rahasia dan hanya dapat dibuka petugas lembaga.`}
+		/>
+	</div>
+{:else if enabled}
+	{#if viewOnly}
+		<div class="mb-4">
+			<Banner tone="info" title="Mode lihat dan setujui">
+				Sebagai admin yayasan, Anda dapat melihat data {names} dan memutuskan pengajuan. Pengisian data dilakukan petugas, misalnya Admin Lembaga, Bendahara, atau SDM.
+			</Banner>
+		</div>
+	{/if}
 	{@render children()}
 {:else if !session.hydrated}
 	<p class="py-16 text-center text-sm text-slate-500">Memeriksa modul…</p>

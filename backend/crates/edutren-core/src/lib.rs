@@ -15,6 +15,7 @@ pub mod email_bridge;
 pub mod export;
 pub mod files;
 pub mod foundation_basic;
+pub mod foundation_policy;
 pub mod generic_crud;
 pub mod idempotency;
 pub mod license;

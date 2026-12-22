@@ -68,7 +68,7 @@ const fields = $derived(
 		? detailColumns(columns, category).map((column) => typedField(view, column))
 		: [],
 );
-const actions = $derived(view ? actionsFor(view.table, code) : []);
+const actions = $derived(view ? actionsFor(view.table, code, session.activeContext) : []);
 const label = $derived(view ? liveViewLabel(view, category) : "Data");
 const listHref = $derived(portal ? home : viewHref(code, viewKey));
 const crumbList = $derived(
@@ -368,7 +368,11 @@ $effect(() => {
 					{/each}
 				</dl>
 			</section>
-			{@const panelLoader = detailPanel(view.detailPanel)}
+			<!-- The site panels are editors, so a view-only role gets the record data alone. -->
+			{@const panelLoader =
+				code === "website" && session.viewOnly(code)
+					? undefined
+					: detailPanel(view.detailPanel)}
 			{#if panelLoader}
 				{#await panelLoader() then panel}
 					<panel.default {code} {viewKey} row={record} />

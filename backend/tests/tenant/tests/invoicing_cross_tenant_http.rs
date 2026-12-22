@@ -69,14 +69,14 @@ fn app(state: &AppState) -> Router {
         .with_state(state.clone())
 }
 
-fn foundation_token(state: &AppState, user: Uuid, foundation: Uuid) -> String {
+fn role_token(state: &AppState, user: Uuid, foundation: Uuid, role: &str) -> String {
     let claims = JwtClaims {
         sub: user,
         ctx_type: None,
         ctx_id: None,
         foundation_id: Some(foundation),
         institution_id: None,
-        role_code: Some("FOUNDATION_ADMIN".into()),
+        role_code: Some(role.into()),
         is_superadmin: false,
         token_version: 0,
         permissions: None,
@@ -204,7 +204,7 @@ async fn tagihan_yayasan_lain_tidak_dapat_dibayar() {
     };
     let fx = seed(&pool, false).await;
     let app = app(&state);
-    let token = foundation_token(&state, fx.user, fx.foundation_a);
+    let token = role_token(&state, fx.user, fx.foundation_a, "TREASURER");
     let uri = format!("/api/v1/invoicing/parent-invoices/{}/pay", fx.invoice_b);
     let (status, body) = post_json(
         &app,
@@ -228,7 +228,7 @@ async fn tagihan_yayasan_lain_tidak_dapat_ditagihkan_ke_gateway() {
     };
     let fx = seed(&pool, true).await;
     let app = app(&state);
-    let token = foundation_token(&state, fx.user, fx.foundation_a);
+    let token = role_token(&state, fx.user, fx.foundation_a, "TREASURER");
     let uri = format!("/api/v1/invoicing/{}/gateway-charge", fx.invoice_b);
     let (status, body) = post_json(&app, &token, &uri, json!({ "channel": "VA" })).await;
 
@@ -236,4 +236,26 @@ async fn tagihan_yayasan_lain_tidak_dapat_ditagihkan_ke_gateway() {
     assert!(body.contains("INVOICE_NOT_FOUND"), "respons: {body}");
     let (_, status_db) = invoice_state(&pool, fx.invoice_b).await;
     assert_eq!(status_db, "UNPAID", "tagihan yayasan B tidak boleh berubah");
+}
+
+#[tokio::test]
+async fn admin_yayasan_tidak_mengisi_pembayaran() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let fx = seed(&pool, false).await;
+    let token = role_token(&state, fx.user, fx.foundation_a, "FOUNDATION_ADMIN");
+    let uri = format!("/api/v1/invoicing/parent-invoices/{}/pay", fx.invoice_b);
+    let (status, body) = post_json(
+        &app(&state),
+        &token,
+        &uri,
+        json!({ "channel": "CASH", "amount_minor": 1000 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "respons: {body}");
+    assert!(
+        body.contains("FOUNDATION_ADMIN_READ_ONLY"),
+        "respons: {body}"
+    );
 }

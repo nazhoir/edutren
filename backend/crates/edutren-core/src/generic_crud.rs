@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{Method, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -548,10 +548,14 @@ async fn authorize_table_module(
     auth: &AuthContext,
     module: &str,
     table: &str,
+    method: Method,
 ) -> Result<(), AppError> {
     authorize_module(state, auth, RouteAudience::Staff, module).await?;
+    // Generic rows never carry a decision route, so writes only depend on the module.
+    crate::foundation_policy::authorize(auth, module, &method, "rows")?;
     if let Some(facet) = edutren_shared::facets::facet_for_table(module, table) {
         authorize_module(state, auth, RouteAudience::Staff, facet.as_str()).await?;
+        crate::foundation_policy::authorize(auth, facet.as_str(), &method, "rows")?;
     }
     Ok(())
 }
@@ -569,7 +573,7 @@ async fn create_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
-    authorize_table_module(&state, &auth, &module, &table).await?;
+    authorize_table_module(&state, &auth, &module, &table, Method::POST).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Create).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
@@ -775,7 +779,7 @@ async fn list_rows_generic(
     require_permission(&auth, Permission::Manage)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
-    authorize_table_module(&state, &auth, &module, &table).await?;
+    authorize_table_module(&state, &auth, &module, &table, Method::GET).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = match table_of(&module, &table) {
         Ok(name) => name,
@@ -1037,7 +1041,7 @@ async fn get_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
-    authorize_table_module(&state, &auth, &module, &table).await?;
+    authorize_table_module(&state, &auth, &module, &table, Method::GET).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = table_of(&module, &table)?;
     let qualified = qualified_table(&module, table_name);
@@ -1073,7 +1077,7 @@ async fn update_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
-    authorize_table_module(&state, &auth, &module, &table).await?;
+    authorize_table_module(&state, &auth, &module, &table, Method::PATCH).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
@@ -1209,7 +1213,7 @@ async fn delete_row_generic(
     require_permission(&auth, Permission::Manage)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
-    authorize_table_module(&state, &auth, &module, &table).await?;
+    authorize_table_module(&state, &auth, &module, &table, Method::DELETE).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Delete).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;

@@ -26,6 +26,21 @@ const smartScreen: Loader<CustomScreenProps & Record<string, unknown>> = () =>
 const smartPanel: Loader<DetailPanelProps & Record<string, unknown>> = () =>
 	import("./panels/SmartDetailPanel.svelte");
 
+/** Screens made for entering or editing data; a view-only role gets the plain list instead. */
+const ENTRY_SCREENS = new Set([
+	"wallet/counter",
+	"pos/cashier",
+	"library/circulation",
+	"invoicing/bulk-billing",
+	"website/cms",
+	"id_cards/designer",
+	"id_cards/print",
+]);
+
+export function isEntryScreen(key: string | undefined): boolean {
+	return key !== undefined && ENTRY_SCREENS.has(key);
+}
+
 export const CUSTOM_SCREENS: Record<
 	string,
 	Loader<CustomScreenProps & Record<string, unknown>>

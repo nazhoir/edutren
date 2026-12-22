@@ -155,6 +155,11 @@ export interface LicenseChildInstitution {
 	email?: string | null;
 	site?: string | null;
 	reviewed_admin?: boolean;
+	/** Category and type this installation derives from the level. */
+	category: "FORMAL" | "PESANTREN" | "DINIYAH" | "NON_FORMAL" | "HIGHER_ED";
+	sub_type?: string | null;
+	/** The institution already exists in this installation. */
+	added: boolean;
 }
 
 export interface LicenseEntityInfo {

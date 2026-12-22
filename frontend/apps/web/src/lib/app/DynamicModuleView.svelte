@@ -58,7 +58,7 @@ import {
 	ensureRelationLabels,
 	invalidateRelationLabels,
 } from "./relationLabels.svelte";
-import { customScreen, fallbackView } from "./customScreens";
+import { customScreen, fallbackView, isEntryScreen } from "./customScreens";
 import { parseGradingScale, validateGradingScale } from "./gradingScale";
 import ServerModuleView from "./ServerModuleView.svelte";
 import TypedCell from "./TypedCell.svelte";
@@ -123,7 +123,10 @@ const customView = $derived(
 		: undefined,
 );
 const customLoader = $derived(
-	skipCustom ? undefined : customScreen(customView?.custom),
+	skipCustom ||
+		(session.viewOnly(code) && isEntryScreen(customView?.custom))
+		? undefined
+		: customScreen(customView?.custom),
 );
 const fullView = $derived(
 	customView ? views.find((v) => v.table === customView.table) : undefined,
@@ -229,7 +232,11 @@ const canDelete = $derived(
 	),
 );
 const canImport = $derived(
-	Boolean(postBase && routeAllows(`${postBase}/import`, "post")),
+	Boolean(
+		postBase &&
+			routeAllows(`${postBase}/import`, "post") &&
+			featureCreate !== false,
+	),
 );
 // CSV export is available when the `.../export` route really exists.
 const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
@@ -265,7 +272,7 @@ const actions = $derived(
 	readonly || !canAct
 		? []
 		: activeView
-			? actionsFor(activeView.table, code)
+			? actionsFor(activeView.table, code, session.activeContext)
 			: [],
 );
 const statusColumn = $derived(

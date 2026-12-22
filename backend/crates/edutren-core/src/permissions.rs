@@ -104,7 +104,8 @@ impl FromStr for Permission {
 }
 
 /// Role tokens that satisfy each permission. Matching uses `contains` like
-/// `require_roles`, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` satisfy `ADMIN`.
+/// `require_roles`, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` satisfy `ADMIN`. What a
+/// `FOUNDATION_ADMIN` may write in module data is narrowed by [`crate::foundation_policy`].
 pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
     (
         "ADMIN",

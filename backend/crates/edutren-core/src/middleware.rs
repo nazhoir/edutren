@@ -415,6 +415,7 @@ impl OptionalFromRequestParts<AppState> for AuthContext {
 
 /// Role tokens for sensitive actions (FR-CORE-01). A role code matches when it contains
 /// any listed token, so `INSTITUTION_ADMIN` and `FOUNDATION_ADMIN` both satisfy `ADMIN`.
+/// Module data is narrowed further for `FOUNDATION_ADMIN` (see `foundation_policy`).
 /// Whether the `allowed` list is one of the canonical role groups (compared whole,
 /// not as a substring, because every group also contains the `ADMIN` token).
 fn same_roles(allowed: &[&str], group: &[&str]) -> bool {
@@ -631,6 +632,8 @@ pub async fn module_guard(
     next: Next,
 ) -> Result<Response, AppError> {
     authorize_module(&state, &auth, audience, module.as_str()).await?;
+    let staff = matches!(audience, RouteAudience::Staff);
+    let method = req.method().clone();
     // Features split into their own modules (facets) are still served by the parent crate; facet
     // routes also need the facet to be active. The original path is used because the nested router
     // has already stripped the parent prefix from `uri()`.
@@ -639,8 +642,14 @@ pub async fn module_guard(
         .get::<axum::extract::OriginalUri>()
         .map(|original| original.0.path().to_string())
         .unwrap_or_else(|| req.uri().path().to_string());
+    if staff {
+        crate::foundation_policy::authorize(&auth, module.as_str(), &method, &path)?;
+    }
     if let Some(facet) = edutren_shared::facets::facet_for_path(module, &path) {
         authorize_module(&state, &auth, audience, facet.as_str()).await?;
+        if staff {
+            crate::foundation_policy::authorize(&auth, facet.as_str(), &method, &path)?;
+        }
     }
     let mut req = req;
     req.extensions_mut().insert(auth.clone());

@@ -728,6 +728,9 @@ pub async fn staff_fallback(
     {
         return err.into_response();
     }
+    if let Err(err) = crate::foundation_policy::authorize(&auth, &guard, req.method(), path) {
+        return err.into_response();
+    }
     // Facet routes (parent features split into their own modules) also need the facet
     // to be active, the same as `module_guard` in embedded mode.
     if let Some(facet) = edutren_shared::ModuleCode::parse(&guard)
@@ -735,6 +738,9 @@ pub async fn staff_fallback(
         && let Err(err) =
             crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, facet.as_str())
                 .await
+                .and_then(|()| {
+                    crate::foundation_policy::authorize(&auth, facet.as_str(), req.method(), path)
+                })
     {
         return err.into_response();
     }

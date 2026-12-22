@@ -14,7 +14,7 @@ const {
 	name,
 	size = 18,
 	class: className = "",
-	strokeWidth = 1.75,
+	strokeWidth = 2,
 	label,
 }: Props = $props();
 // `mod:<code>` draws the Edutren module icon (green line + gold accent).

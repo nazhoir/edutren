@@ -62,4 +62,5 @@ Pemakaian dan kontrak komponen: [`frontend/packages/ui/README.md`](./frontend/pa
 
 - Logo: `frontend/apps/web/src/lib/shared/ui/Logo.svelte` (horizontal dan simbol dari `logo.json`, sama dengan edutren-website). Warna bagian logo mengikuti `--logo-g`, `--logo-a`, `--logo-t`, jadi ikut tema.
 - Favicon, ikon aplikasi, dan manifest web ada di `frontend/apps/web/static/`; PNG logo untuk kop dan pratinjau di `static/brand/`.
+- Ikon umum: `lib/shared/ui/icons.ts`, garis 2px. Bentuk ikon yang juga ada di edutren-website disamakan dengan `icon-paths.ts` di sana.
 - Ikon modul: 63 ikon garis hijau dengan satu aksen emas, sumbernya `frontend/packages/ui/assets/module-icons/`, dibangkitkan ke `moduleIcons.generated.ts` oleh `tools/analysis/gen_module_icons.py`. Pakai `<Icon name="mod:<kode>" />`; registri modul mengisinya otomatis.

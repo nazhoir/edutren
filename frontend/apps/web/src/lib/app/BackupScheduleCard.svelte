@@ -30,6 +30,8 @@ interface BackupConfig {
 
 interface PaidBackupStatus {
 	active: boolean;
+	monthly_runs?: number | null;
+	runs_used_this_month?: number | null;
 	quota_gb: number | null;
 	valid_until: string | null;
 	upload_url: string | null;
@@ -276,10 +278,10 @@ onMount(() => void load());
 					<h2 class="text-sm font-semibold text-slate-900">Mode tujuan backup</h2>
 					{#if paid.active}
 						<p class="mt-1 text-xs text-slate-600">
-							Paket backup berbayar <strong>aktif</strong>
-							{#if paid.quota_gb} (kuota {paid.quota_gb} GB){/if}
-							{#if paid.valid_until} sampai {formatDateTimeWib(paid.valid_until)}{/if}.
-							Backup otomatis maupun manual diunggah ke <strong>bucket khusus backup</strong>
+							Backup Cloud <strong>aktif</strong>
+							{#if paid.monthly_runs} ({paid.runs_used_this_month ?? 0}/{paid.monthly_runs} kali bulan ini){/if}
+							{#if paid.quota_gb} · maks {paid.quota_gb} GB/arsip{/if}.
+							Backup otomatis maupun manual diunggah ke <strong>penyimpanan backup cloud terpisah</strong>
 							{#if paid.bucket_name}
 								(<span class="font-mono">{paid.bucket_name}</span>)
 							{/if}.
@@ -320,12 +322,19 @@ onMount(() => void load());
 						</div>
 					{/if}
 					{#if usage.email}
-						<Progress
-							label={`Email hari ini (${usage.email.used_today ?? 0}/${usage.email.limit_today ?? 20})`}
-							value={usage.email.used_today ?? 0}
-							max={Math.max(1, usage.email.limit_today ?? 20)}
-							showValue
-						/>
+						{#if (usage.email.limit_today ?? 100) > 0}
+							<Progress
+								label={`Email hari ini (${usage.email.used_today ?? 0}/${usage.email.limit_today ?? 100})`}
+								value={usage.email.used_today ?? 0}
+								max={Math.max(1, usage.email.limit_today ?? 100)}
+								showValue
+							/>
+						{:else}
+							<div class="flex flex-col justify-center">
+								<span class="font-medium text-slate-800">Email hari ini: {usage.email.used_today ?? 0}</span>
+								<span class="text-slate-600">Tanpa batas harian</span>
+							</div>
+						{/if}
 						<Progress
 							label={`Email bulan ini (${usage.email.used_month ?? 0}/${usage.email.limit_month ?? 500})`}
 							value={usage.email.used_month ?? 0}

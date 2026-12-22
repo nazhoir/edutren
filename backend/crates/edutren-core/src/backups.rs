@@ -147,6 +147,8 @@ pub struct BackupConfigDto {
 #[derive(Debug, Clone, Serialize)]
 pub struct PaidBackupStatus {
     pub active: bool,
+    pub monthly_runs: Option<i64>,
+    pub runs_used_this_month: Option<i64>,
     pub quota_gb: Option<i64>,
     pub valid_until: Option<String>,
     pub upload_url: Option<String>,
@@ -339,6 +341,8 @@ async fn resolve_paid_backup_status(
         return Ok((
             PaidBackupStatus {
                 active: false,
+                monthly_runs: None,
+                runs_used_this_month: None,
                 quota_gb: None,
                 valid_until: None,
                 upload_url: None,
@@ -360,6 +364,8 @@ async fn resolve_paid_backup_status(
         return Ok((
             PaidBackupStatus {
                 active: false,
+                monthly_runs: None,
+                runs_used_this_month: None,
                 quota_gb: None,
                 valid_until: None,
                 upload_url: None,
@@ -379,6 +385,8 @@ async fn resolve_paid_backup_status(
         .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
         .is_none_or(|dt| dt.with_timezone(&Utc) > Utc::now());
     let active = status == "VALID" && backup["active"].as_bool() == Some(true) && not_expired;
+    let monthly_runs = backup["monthly_runs"].as_i64();
+    let runs_used_this_month = backup["runs_used_this_month"].as_i64();
     let quota_gb = backup["quota"].as_i64();
     let upload_url = backup["upload_url"].as_str().map(str::to_string);
 
@@ -413,6 +421,8 @@ async fn resolve_paid_backup_status(
     Ok((
         PaidBackupStatus {
             active,
+            monthly_runs,
+            runs_used_this_month,
             quota_gb,
             valid_until: valid_until_str,
             upload_url,

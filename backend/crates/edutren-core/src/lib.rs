@@ -165,6 +165,8 @@ impl Modify for BearerSecurityAddon {
         sso::upstream_start,
         sso::upstream_callback,
         sso::redeem_login_ticket,
+        sso::exchange_edutren_sso,
+        sso::sync_edutren_sso_members,
         service_accounts::list,
         service_accounts::create,
         service_accounts::rotate,

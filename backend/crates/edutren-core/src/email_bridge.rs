@@ -1,6 +1,6 @@
-//! Email delivery configuration & bridge client (default: `edutren-website` AWS SES bridge
-//! with free quota 20/day and 500/month), per-Foundation & per-Institution custom sender domains,
-//! and Option B live demo sandbox provisioning endpoint (HMAC-guarded).
+//! Email delivery configuration & bridge client (default: `edutren-website` email bridge
+//! with free quota 100/day and 500/month, or 3,000/month on Paid), per-Foundation & per-Institution
+//! custom sender domains, and Option B live demo sandbox provisioning endpoint (HMAC-guarded).
 
 use axum::{
     Json, Router,
@@ -149,7 +149,7 @@ pub struct BridgeEmailMessage<'a> {
     pub html: Option<&'a str>,
 }
 
-/// Sends an email via the `edutren-website` AWS SES bridge (free tier 20/day, 500/month).
+/// Sends an email via the `edutren-website` email bridge (quota follows active registrant plan).
 pub async fn send_email_via_bridge(
     state: &AppState,
     msg: BridgeEmailMessage<'_>,

@@ -76,7 +76,17 @@ export function licenseNotices(
 					: `Edutren ${item.latest_version} sudah tersedia. Pengelola server dapat memperbarui kapan saja.`,
 			});
 		}
-		if (item.warning_code === "managed_quota_exceeded") {
+		if (item.warning_code === "free_user_limit_exceeded") {
+			const detail =
+				item.warning_total != null && item.warning_quota != null
+					? ` (${item.warning_total} dari batas ${item.warning_quota})`
+					: "";
+			notices.push({
+				tone: "warning",
+				title: "Batas pengguna Paket Gratis terlampaui",
+				body: `Akumulasi pengguna aktif${detail} melebihi batas Paket Gratis. Upgrade ke Paket Berbayar atau gunakan Self-Hosted melalui dashboard Edutren.`,
+			});
+		} else if (item.warning_code === "managed_quota_exceeded") {
 			const detail =
 				item.warning_total != null && item.warning_quota != null
 					? ` (${item.warning_total} dari kuota ${item.warning_quota})`
@@ -84,7 +94,7 @@ export function licenseNotices(
 			notices.push({
 				tone: "warning",
 				title: "Pengguna melebihi kuota",
-				body: `Jumlah pengguna${detail} melebihi kuota paket managed. Tambah kuota di dashboard Edutren.`,
+				body: `Akumulasi pengguna aktif${detail} melebihi kuota Paket Berbayar. Tambah kuota pengguna di dashboard Edutren.`,
 			});
 		}
 		if (item.development) {

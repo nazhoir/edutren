@@ -98,4 +98,20 @@ describe("pemberitahuan lisensi", () => {
 		expect(notices[0]?.body).toContain("120 dari batas 100");
 		expect(notices[0]?.body).not.toContain("koneksi internet");
 	});
+
+	test("batas pengguna Paket Gratis memberi peringatan untuk upgrade", () => {
+		const notices = licenseNotices({
+			enforced: true,
+			licenses: [
+				item({
+					warning_code: "free_user_limit_exceeded",
+					warning_total: 235,
+					warning_quota: 200,
+				}),
+			],
+		});
+		expect(notices[0]?.tone).toBe("warning");
+		expect(notices[0]?.title).toBe("Batas pengguna Paket Gratis terlampaui");
+		expect(notices[0]?.body).toContain("235 dari batas 200");
+	});
 });

@@ -855,6 +855,122 @@ pub struct LicenseStatusItem {
     pub warning_code: Option<String>,
     pub warning_total: Option<i64>,
     pub warning_quota: Option<i64>,
+    /// Active paid add-on module codes reported in `entitlements.addon_modules`.
+    pub addon_modules: Vec<String>,
+    /// Number of active third-party partner permissions reported in `entitlements.partner_permissions`.
+    pub partner_permission_count: usize,
+}
+
+/// Verified partner permission match returned when checking a vendor `etm_...` API key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartnerPermissionMatch {
+    pub permission_id: Option<String>,
+    pub app: String,
+    pub scopes: Vec<String>,
+}
+
+/// Extracts active add-on module codes from `entitlements.addon_modules`.
+pub fn extract_addon_modules(
+    entitlements: Option<&serde_json::Value>,
+    now: DateTime<Utc>,
+) -> Vec<String> {
+    let Some(items) = entitlements
+        .and_then(|v| v.get("addon_modules"))
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut codes = Vec::new();
+    for item in items {
+        let Some(code) = item
+            .get("code")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let active = match item.get("valid_until").and_then(serde_json::Value::as_str) {
+            Some(raw) => DateTime::parse_from_rfc3339(raw)
+                .map(|dt| dt.with_timezone(&Utc) > now)
+                .unwrap_or(false),
+            None => true,
+        };
+        if active && !codes.iter().any(|existing| existing == code) {
+            codes.push(code.to_string());
+        }
+    }
+    codes
+}
+
+/// Checks whether a specific paid add-on module code is active in `entitlements`.
+pub fn has_addon_module(
+    entitlements: Option<&serde_json::Value>,
+    module_code: &str,
+    now: DateTime<Utc>,
+) -> bool {
+    let target = module_code.trim();
+    extract_addon_modules(entitlements, now)
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case(target))
+}
+
+fn constant_eq_bytes(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+/// Verifies a partner vendor API key (`etm_...`) against SHA-256 hashes stored in
+/// `entitlements.partner_permissions`, returning the granted scopes on match.
+pub fn verify_partner_key(
+    entitlements: Option<&serde_json::Value>,
+    raw_key: &str,
+) -> Option<PartnerPermissionMatch> {
+    let trimmed = raw_key.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let key_sha = token_hash(trimmed);
+    let items = entitlements
+        .and_then(|v| v.get("partner_permissions"))
+        .and_then(serde_json::Value::as_array)?;
+    for item in items {
+        let Some(expected_hash) = item
+            .get("key_sha256")
+            .and_then(serde_json::Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase())
+        else {
+            continue;
+        };
+        if constant_eq_bytes(key_sha.as_bytes(), expected_hash.as_bytes()) {
+            let scopes = item
+                .get("scope")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            return Some(PartnerPermissionMatch {
+                permission_id: item
+                    .get("permission_id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string),
+                app: item
+                    .get("app")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                scopes,
+            });
+        }
+    }
+    None
 }
 
 /// Whether a stored license state locks the installation at `now`.
@@ -899,6 +1015,7 @@ pub async fn status_items(
         Option<i64>,
         Option<serde_json::Value>,
         Option<serde_json::Value>,
+        Option<serde_json::Value>,
     );
     let tokens = active_tokens(pool).await?;
     let hashes: Vec<String> = tokens.iter().map(|token| token_hash(token)).collect();
@@ -907,7 +1024,7 @@ pub async fn status_items(
         r#"
         SELECT h.token_hash, s.org_name, s.org_type, s.status, s.environment,
                s.checked_at, s.last_attempt_at, s.lock_after, s.last_error,
-               s.warn_after_hours, s.update_info, s.warning
+               s.warn_after_hours, s.update_info, s.warning, s.entitlements
         FROM unnest($1::text[]) AS h(token_hash)
         LEFT JOIN core_license_status s ON s.token_hash = h.token_hash
         ORDER BY s.org_name NULLS LAST
@@ -933,6 +1050,7 @@ pub async fn status_items(
                 warn_after_hours,
                 update,
                 warning,
+                entitlements,
             )| {
                 let status = status.unwrap_or_else(|| "PENDING".to_string());
                 let flag = |value: &Option<serde_json::Value>, key: &str| {
@@ -942,6 +1060,13 @@ pub async fn status_items(
                         .and_then(serde_json::Value::as_bool)
                         .unwrap_or(false)
                 };
+                let addon_modules = extract_addon_modules(entitlements.as_ref(), now);
+                let partner_permission_count = entitlements
+                    .as_ref()
+                    .and_then(|value| value.get("partner_permissions"))
+                    .and_then(serde_json::Value::as_array)
+                    .map(|arr| arr.len())
+                    .unwrap_or(0);
                 LicenseStatusItem {
                     org_name,
                     org_type,
@@ -974,6 +1099,8 @@ pub async fn status_items(
                         .as_ref()
                         .and_then(|value| value.pointer("/params/quota"))
                         .and_then(serde_json::Value::as_i64),
+                    addon_modules,
+                    partner_permission_count,
                 }
             },
         )
@@ -1021,5 +1148,27 @@ mod status_tests {
             None,
             now
         ));
+    }
+
+    #[test]
+    fn membaca_modul_tambahan_dan_kunci_mitra() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 21, 0, 0, 0).unwrap();
+        let raw_key = "etm_secret_test_key_123";
+        let key_hash = super::token_hash(raw_key);
+        let ent = serde_json::json!({
+            "addon_modules": [
+                { "code": "cbt", "valid_until": "2027-01-01T00:00:00Z" },
+                { "code": "e-vote", "valid_until": "2026-01-01T00:00:00Z" }
+            ],
+            "partner_permissions": [
+                { "permission_id": "p1", "app": "Kantin", "scope": ["student_data"], "key_sha256": key_hash }
+            ]
+        });
+        assert!(super::has_addon_module(Some(&ent), "cbt", now));
+        assert!(!super::has_addon_module(Some(&ent), "e-vote", now));
+        let matched = super::verify_partner_key(Some(&ent), raw_key).expect("key matches");
+        assert_eq!(matched.app, "Kantin");
+        assert_eq!(matched.scopes, vec!["student_data"]);
+        assert!(super::verify_partner_key(Some(&ent), "etm_wrong").is_none());
     }
 }

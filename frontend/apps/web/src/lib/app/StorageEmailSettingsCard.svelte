@@ -59,6 +59,14 @@ let storageUsage = $state<StorageUsage | null>(null);
 let email = $state<EmailCfg>({ mode: "edutren_bridge", from_name: "", reply_to: "" });
 let emailUsage = $state<EmailUsage | null>(null);
 let testTo = $state("");
+let ssoSendInvite = $state(false);
+let ssoSyncResult = $state<{
+	total_users: number;
+	synced: number;
+	invited: number;
+	skipped: string[];
+	invite_errors: string[];
+} | null>(null);
 let busy = $state(false);
 let loading = $state(true);
 let notice = $state<string | null>(null);
@@ -175,10 +183,43 @@ async function sendTestEmail() {
 				body: JSON.stringify({ to: testTo.trim() }),
 			},
 		);
-		notice = `Email uji diproses melalui ${res.data?.provider ?? "bridge"} (${res.data?.used_today ?? "?"}/${res.data?.limit_today ?? 20} hari ini).`;
+		const limitToday = res.data?.limit_today;
+		const quotaText =
+			limitToday === 0
+				? `${res.data?.used_today ?? "?"} terkirim hari ini (tanpa batas harian)`
+				: `${res.data?.used_today ?? "?"}/${limitToday ?? 100} hari ini`;
+		notice = `Email uji diproses melalui ${res.data?.provider ?? "Layanan Email Edutren"} (${quotaText}).`;
 		await loadUsage();
 	} catch (err) {
 		error = err instanceof Error ? err.message : "Gagal mengirim email uji.";
+	} finally {
+		busy = false;
+	}
+}
+
+async function syncSsoMembers() {
+	busy = true;
+	error = null;
+	notice = null;
+	ssoSyncResult = null;
+	try {
+		const res = await session.client.apiWrite<{
+			total_users: number;
+			synced: number;
+			invited: number;
+			skipped: string[];
+			invite_errors: string[];
+		}>("/sso/sync-edutren", {
+			method: "POST",
+			body: JSON.stringify({ send_invite: ssoSendInvite }),
+		});
+		ssoSyncResult = res.data ?? null;
+		if (res.data) {
+			notice = `Sinkronisasi SSO selesai: ${res.data.synced}/${res.data.total_users} akun disinkronkan${res.data.invited > 0 ? `, ${res.data.invited} undangan email dikirim` : ""}.`;
+		}
+		await loadUsage();
+	} catch (err) {
+		error = err instanceof Error ? err.message : "Gagal menyinkronkan anggota SSO.";
 	} finally {
 		busy = false;
 	}
@@ -279,7 +320,7 @@ onMount(() => void load());
 		<div>
 			<h2 class="text-sm font-semibold text-slate-900">Layanan Email</h2>
 			<p class="mt-1 text-xs text-slate-600">
-				Secara bawaan email dikirim melalui Layanan Email Edutren dengan kuota gratis 20 email/hari dan 500 email/bulan. Domain pengirim kustom yayasan dan lembaga dapat diatur di menu Pengaturan.
+				Secara bawaan email dikirim melalui Layanan Email Edutren dengan kuota bawaan 100 email/hari dan 500 email/bulan (atau 3.000/bulan tanpa batas harian pada Paket Berbayar). Domain pengirim kustom yayasan dan lembaga dapat diatur di menu Pengaturan.
 			</p>
 		</div>
 
@@ -304,12 +345,19 @@ onMount(() => void load());
 
 			{#if emailUsage && emailUsage.limit_today !== undefined}
 				<div class="grid gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-2">
-					<Progress
-						label={`Kuota harian (${emailUsage.used_today ?? 0}/${emailUsage.limit_today}, sisa ${Math.max(0, emailUsage.limit_today - (emailUsage.used_today ?? 0))})`}
-						value={emailUsage.used_today ?? 0}
-						max={Math.max(1, emailUsage.limit_today)}
-						showValue
-					/>
+					{#if emailUsage.limit_today > 0}
+						<Progress
+							label={`Kuota harian (${emailUsage.used_today ?? 0}/${emailUsage.limit_today}, sisa ${Math.max(0, emailUsage.limit_today - (emailUsage.used_today ?? 0))})`}
+							value={emailUsage.used_today ?? 0}
+							max={Math.max(1, emailUsage.limit_today)}
+							showValue
+						/>
+					{:else}
+						<div class="flex flex-col justify-center">
+							<span class="font-medium text-slate-800">Kuota harian: tanpa batas harian</span>
+							<span class="text-slate-600">Terkirim hari ini: {emailUsage.used_today ?? 0} email</span>
+						</div>
+					{/if}
 					<Progress
 						label={`Kuota bulanan (${emailUsage.used_month ?? 0}/${emailUsage.limit_month ?? 500}, sisa ${Math.max(0, (emailUsage.limit_month ?? 500) - (emailUsage.used_month ?? 0))})`}
 						value={emailUsage.used_month ?? 0}
@@ -329,5 +377,39 @@ onMount(() => void load());
 				</div>
 			</div>
 		</form>
+	</section>
+
+	<section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+		<div>
+			<h2 class="text-sm font-semibold text-slate-900">Sinkronisasi Anggota SSO Edutren</h2>
+			<p class="mt-1 text-xs text-slate-600">
+				SSO Edutren gratis tanpa batas untuk seluruh paket dan dipakai untuk login aplikasi web serta aplikasi mobile standar. Bila opsi undangan diaktifkan, email aktivasi untuk akun yang belum terverifikasi akan memotong kuota Layanan Email lembaga.
+			</p>
+		</div>
+
+		<label class="flex items-start gap-2.5 text-xs text-slate-700">
+			<input type="checkbox" class="mt-0.5" bind:checked={ssoSendInvite} />
+			<span>Kirim email undangan aktivasi untuk anggota yang belum terverifikasi (memakai kuota Layanan Email lembaga)</span>
+		</label>
+
+		{#if ssoSyncResult}
+			<div class="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+				<p class="font-medium text-slate-900">
+					Total pengguna beremail: {ssoSyncResult.total_users} | Disinkronkan: {ssoSyncResult.synced} | Undangan terkirim: {ssoSyncResult.invited}
+				</p>
+				{#if ssoSyncResult.skipped.length > 0}
+					<p class="mt-1 text-slate-600">Dilewati: {ssoSyncResult.skipped.slice(0, 5).join("; ")}</p>
+				{/if}
+				{#if ssoSyncResult.invite_errors.length > 0}
+					<p class="mt-1 text-red-700">Gagal kirim undangan: {ssoSyncResult.invite_errors.slice(0, 3).join("; ")}</p>
+				{/if}
+			</div>
+		{/if}
+
+		<div>
+			<Button type="button" size="sm" variant="secondary" disabled={loading} loading={busy} onclick={() => void syncSsoMembers()}>
+				Sinkronkan ke SSO Edutren
+			</Button>
+		</div>
 	</section>
 </div>

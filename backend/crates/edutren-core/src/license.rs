@@ -583,6 +583,11 @@ pub async fn console_heartbeat(state: &AppState, now: DateTime<Utc>) -> Result<u
     }
     // A successful report may lift (or set) the installation lock.
     crate::license_lock::invalidate();
+    if updated > 0
+        && let Err(error) = crate::branding::sync(state).await
+    {
+        tracing::warn!(%error, "sinkronisasi merek dari laporan lisensi gagal");
+    }
     Ok(updated)
 }
 

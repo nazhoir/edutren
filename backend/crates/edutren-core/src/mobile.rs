@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::terminology_for,
-    db::begin_tenant_tx,
+    db::{begin_system_tx, begin_tenant_tx},
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     state::AppState,
@@ -334,6 +334,8 @@ pub struct BrandDto {
     pub slug: String,
     pub display_name: String,
     pub primary_color: String,
+    /// Path under the API base (`/public/brand-assets/…`); null without a logo.
+    pub logo_path: Option<String>,
     pub latest_android_version: Option<String>,
     pub latest_ios_version: Option<String>,
 }
@@ -554,14 +556,18 @@ pub async fn bootstrap(
         .map(|module| module.as_str().to_string())
         .collect();
 
+    let requested_brand = query
+        .brand
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let mut sys_tx = begin_system_tx(&state.pool).await?;
+    let brand =
+        crate::branding::workspace_brand(&mut sys_tx, scope_type, scope_id, requested_brand)
+            .await?;
+    sys_tx.commit().await?;
+
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let brand = load_brand(
-        &mut tx,
-        scope_type.as_str(),
-        scope_id,
-        query.brand.as_deref(),
-    )
-    .await?;
     let brand_slug = query
         .brand
         .as_deref()
@@ -690,13 +696,17 @@ pub async fn bootstrap(
     .to_string();
     let signed = crate::sso::sign_jws(&state.config, &manifest_payload)?;
 
-    let latest_version = brand.as_ref().map(|brand| {
-        if platform == "ios" {
-            brand.latest_ios_version.clone()
-        } else {
-            brand.latest_android_version.clone()
-        }
-    });
+    // Store versions belong to the institution's own app, not to the official app.
+    let latest_version = brand
+        .as_ref()
+        .filter(|_| requested_brand.is_some())
+        .map(|brand| {
+            if platform == "ios" {
+                brand.latest_ios_version.clone()
+            } else {
+                brand.latest_android_version.clone()
+            }
+        });
     let latest_version = latest_version.flatten();
     let update = match ota {
         Some(row) => {
@@ -738,7 +748,14 @@ pub async fn bootstrap(
         platform,
         channel,
         locale: query.locale,
-        brand,
+        brand: brand.map(|brand| BrandDto {
+            slug: brand.slug,
+            display_name: brand.display_name,
+            primary_color: brand.primary_color,
+            logo_path: brand.logo_path,
+            latest_android_version: brand.latest_android_version,
+            latest_ios_version: brand.latest_ios_version,
+        }),
         theme: ThemeDto {
             primary_color,
             background_color: "#F8FAFC".to_string(),
@@ -806,36 +823,6 @@ pub async fn bootstrap(
         HeaderValue::from_static("private, max-age=300"),
     );
     Ok(response)
-}
-
-async fn load_brand(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    scope_type: &str,
-    scope_id: Uuid,
-    slug: Option<&str>,
-) -> Result<Option<BrandDto>, AppError> {
-    let slug = slug.map(str::trim).filter(|value| !value.is_empty());
-    let row = sqlx::query(
-        "SELECT brand_slug, app_display_name, primary_color_hex,
-                latest_android_version, latest_ios_version
-         FROM core_mobile_brand_configs
-         WHERE scope_type = $1 AND scope_id = $2
-           AND ($3::text IS NULL OR lower(brand_slug) = lower($3))
-         ORDER BY brand_slug
-         LIMIT 1",
-    )
-    .bind(scope_type)
-    .bind(scope_id)
-    .bind(slug)
-    .fetch_optional(&mut **tx)
-    .await?;
-    Ok(row.map(|row| BrandDto {
-        slug: row.get("brand_slug"),
-        display_name: row.get("app_display_name"),
-        primary_color: row.get("primary_color_hex"),
-        latest_android_version: row.get("latest_android_version"),
-        latest_ios_version: row.get("latest_ios_version"),
-    }))
 }
 
 // ---------------------------------------------------------------------------

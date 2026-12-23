@@ -147,8 +147,9 @@ async fn seed(pool: &PgPool) -> Fixture {
             let id = Uuid::now_v7();
             sqlx::query(
                 "INSERT INTO core_mobile_brand_configs
-                     (id, scope_type, scope_id, brand_slug, app_display_name, primary_color_hex)
-                 VALUES ($1, $2, $3, $4, 'Aplikasi Uji', '#123456')",
+                     (id, scope_type, scope_id, brand_slug, app_display_name, primary_color_hex,
+                      store_app)
+                 VALUES ($1, $2, $3, $4, 'Aplikasi Uji', '#123456', TRUE)",
             )
             .bind(id)
             .bind(scope)

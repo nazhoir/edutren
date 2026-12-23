@@ -171,14 +171,6 @@ pub struct HostContextQuery {
     pub path: String,
 }
 
-/// Per-domain branding: the display name and accent color of the workspace
-/// that owns the Host. Used by the login page and shell before the session loads.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct HostBrandDto {
-    pub display_name: String,
-    pub primary_color: String,
-}
-
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HostContextDto {
     /// `WORKSPACE`, `GROUP`, or `MODULE`; null when the Host is not bound to a domain.
@@ -187,7 +179,9 @@ pub struct HostContextDto {
     pub path_prefix: Option<String>,
     /// Modules shown in this domain's menu; empty = no restriction.
     pub modules: Vec<String>,
-    pub brand: Option<HostBrandDto>,
+    /// Name, color, and images of the workspace; also set on an unbound Host when the
+    /// installation has a single organization.
+    pub brand: Option<crate::branding::WorkspaceBrand>,
     /// Name of the workspace that owns the Host, for the public page header.
     #[serde(default)]
     pub workspace_name: Option<String>,
@@ -482,7 +476,7 @@ pub async fn host_context(
     } else {
         "/".to_string()
     };
-    let unresolvable = ApiResponse::new(HostContextDto {
+    let mut unresolvable = ApiResponse::new(HostContextDto {
         target_type: None,
         target_code: None,
         path_prefix: None,
@@ -496,23 +490,22 @@ pub async fn host_context(
         return Ok(Json(unresolvable));
     }
     let Some(binding) = resolve(&state, &host, &path).await? else {
+        let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
+        unresolvable.data.brand = crate::branding::sole_workspace_brand(&mut sys_tx).await?;
+        sys_tx.commit().await?;
         return Ok(Json(unresolvable));
     };
     let modules = host_modules(&state.pool, &binding).await?;
     // The host context runs without a token: reading the brand uses a system transaction (F1.04).
     let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
-    let brand = sqlx::query_as::<_, (String, String)>(
-        "SELECT app_display_name, primary_color_hex FROM core_mobile_brand_configs
-         WHERE scope_type = $1 AND scope_id = $2",
-    )
-    .bind(&binding.scope_type)
-    .bind(binding.scope_id)
-    .fetch_optional(&mut *sys_tx)
-    .await?
-    .map(|(display_name, primary_color)| HostBrandDto {
-        display_name,
-        primary_color,
-    });
+    let brand = match crate::public_site::scope_type_of(&binding.scope_type) {
+        Some(scope_type) => {
+            crate::branding::workspace_brand(&mut sys_tx, scope_type, binding.scope_id, None)
+                .await?
+        }
+        None => None,
+    };
+    sys_tx.commit().await?;
     let tenant = crate::public_site::scope_type_of(&binding.scope_type).map(|scope_type| {
         crate::public_site::PublicTenant {
             scope_type,

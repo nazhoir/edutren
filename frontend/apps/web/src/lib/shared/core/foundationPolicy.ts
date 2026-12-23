@@ -47,6 +47,31 @@ export const DECISIONS: readonly (readonly [method: string, path: string])[] = [
 	["POST", "time_off/requests/{}/decide"],
 ];
 
+/** Basic academic data the Foundation sets; written only in its own workspace. */
+export const FOUNDATION_DATA: readonly (readonly [method: string, path: string])[] = [
+	["POST", "academic/years"],
+	["POST", "academic/years/{}/activate"],
+	["POST", "academic/periods"],
+	["PATCH", "academic/periods/{}"],
+	["POST", "academic/periods/{}/activate"],
+	["POST", "academic/subjects"],
+	["POST", "academic/grade-levels"],
+	["POST", "academic/specializations"],
+	["POST", "academic/curricula"],
+	["POST", "academic/calendar-events"],
+];
+
+/** Mirror of `FOUNDATION_BASIC_TABLES` in `foundation_basic.rs`. */
+export const FOUNDATION_BASIC_TABLES: ReadonlySet<string> = new Set([
+	"edu_academic_years",
+	"edu_academic_periods",
+	"edu_subjects",
+	"edu_grade_levels",
+	"edu_specializations",
+	"edu_calendar_events",
+	"cur_curricula",
+]);
+
 export interface ActiveRole {
 	role_code: string;
 	scope_type: string;
@@ -65,6 +90,21 @@ export function moduleAccess(
 	return access;
 }
 
+function listed(
+	routes: readonly (readonly [method: string, path: string])[],
+	method: string,
+	segments: string[],
+): boolean {
+	return routes.some(([verb, pattern]) => {
+		const wanted = pattern.split("/");
+		return (
+			verb === method.toUpperCase() &&
+			wanted.length === segments.length &&
+			wanted.every((part, i) => part === "{}" || part === segments[i])
+		);
+	});
+}
+
 /** May the active role call this write route of the module? */
 export function mayWrite(
 	role: ActiveRole | null | undefined,
@@ -78,12 +118,24 @@ export function mayWrite(
 		.replace(/^\/?(api\/v1\/)?/, "")
 		.split("/")
 		.filter(Boolean);
-	return DECISIONS.some(([verb, pattern]) => {
-		const wanted = pattern.split("/");
-		return (
-			verb === method.toUpperCase() &&
-			wanted.length === segments.length &&
-			wanted.every((part, i) => part === "{}" || part === segments[i])
-		);
-	});
+	return (
+		listed(DECISIONS, method, segments) ||
+		(role?.scope_type === "FOUNDATION" &&
+			listed(FOUNDATION_DATA, method, segments))
+	);
+}
+
+/** May the active role add, edit, or delete rows of this table? */
+export function mayWriteTable(
+	role: ActiveRole | null | undefined,
+	module: string | undefined,
+	table: string | undefined,
+): boolean {
+	const access = moduleAccess(role, module);
+	return (
+		access === "full" ||
+		(access === "view" &&
+			role?.scope_type === "FOUNDATION" &&
+			FOUNDATION_BASIC_TABLES.has(table ?? ""))
+	);
 }

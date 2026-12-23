@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import { page } from "$app/state";
-import type { HostSite } from "../public";
+import { brandImageUrl, type HostSite, textOn } from "../public";
 import { Icon } from "../shared/ui/index";
 import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
@@ -27,12 +27,23 @@ const tagline = $derived(
 	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
 		<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
 			<a href="/" class="flex min-w-0 items-center gap-2.5">
-				<span
-					class="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white"
-					style:background-color={site.brand?.primary_color}
-				>
-					{initial}
-				</span>
+				{#if site.brand?.logo_path}
+					<img
+						src={brandImageUrl(site.brand.logo_path)}
+						alt=""
+						width="36"
+						height="36"
+						class="size-9 shrink-0 object-contain"
+					/>
+				{:else}
+					<span
+						class="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white"
+						style:background-color={site.brand?.primary_color}
+						style:color={site.brand ? textOn(site.brand.primary_color) : undefined}
+					>
+						{initial}
+					</span>
+				{/if}
 				<span class="min-w-0 leading-tight">
 					<span class="block truncate font-semibold text-slate-900">{name}</span>
 					<span class="block text-xs text-slate-500">{tagline}</span>

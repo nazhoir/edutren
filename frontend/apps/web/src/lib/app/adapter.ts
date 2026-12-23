@@ -58,16 +58,6 @@ export interface DataAdapter {
 		id: string,
 		archived: boolean,
 	): Row | Promise<Row>;
-	importRows(
-		view: ViewConfig,
-		records: Record<string, unknown>[],
-		options?: { dryRun?: boolean },
-	): Promise<{
-		valid: number;
-		failed: number;
-		queued: number;
-		errors: { row: number; message: string }[];
-	}>;
 	/** Run a workflow action `POST /{id}/{action}` on one row. */
 	runAction(
 		view: ViewConfig,
@@ -295,6 +285,7 @@ const REFERENCE_SLUG: Record<string, string> = {
 	edu_study_groups: "study-groups",
 	edu_teaching_assignments: "teaching-assignments",
 	edu_subjects: "subjects",
+	pt_study_programs: "study-programs",
 	edu_academic_periods: "periods",
 	edu_rooms: "rooms",
 	jrn_journals: "journals",
@@ -567,27 +558,6 @@ export const httpApiAdapter: DataAdapter = {
 			body: JSON.stringify({ _archived: archived }),
 		});
 		return data;
-	},
-	async importRows(view, records, options) {
-		const base = requireEndpoint(view.table);
-		const { data } = await httpJson<{
-			valid: number;
-			failed: number;
-			queued?: number;
-			errors: { row: number; message: string }[];
-		}>(`${base}/import`, {
-			method: "POST",
-			body: JSON.stringify({
-				dry_run: options?.dryRun ?? false,
-				rows: records,
-			}),
-		});
-		return {
-			valid: data.valid ?? 0,
-			failed: data.failed ?? 0,
-			queued: data.queued ?? 0,
-			errors: data.errors ?? [],
-		};
 	},
 	async runAction(view, id, action, values) {
 		const base = requireEndpoint(view.table);

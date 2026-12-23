@@ -12,6 +12,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use edutren_core::{
+    bulk_import::{ImportIssue, check_batch_size, row_issues},
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission, require_read_permission},
@@ -19,7 +20,7 @@ use edutren_core::{
 };
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{Acquire, FromRow};
 use uuid::Uuid;
 
 use crate::{hr_admin, mask_nik};
@@ -248,17 +249,28 @@ pub struct ImportQuery {
 #[derive(Debug, Deserialize)]
 pub struct ImportRequest {
     /// CSV text whose first line holds the column names.
-    pub csv: String,
+    #[serde(default)]
+    pub csv: Option<String>,
+    /// Rows keyed by field name (the spreadsheet import); wins over `csv`.
+    #[serde(default)]
+    pub rows: Option<Vec<ImportRow>>,
 }
 
-#[derive(Debug, Default, Clone)]
-struct ImportRow {
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct ImportRow {
+    #[serde(skip)]
     line: usize,
     nik: String,
     full_name: String,
     birth_date: String,
     birth_place: Option<String>,
     gender: String,
+    marital_status: Option<String>,
+    spouse_name: Option<String>,
+    gtk_type: Option<String>,
+    employment_type: Option<String>,
+    functional_position: Option<String>,
     education: Option<String>,
     position: Option<String>,
     employee_class: Option<String>,
@@ -275,13 +287,6 @@ struct ImportRow {
     satminkal_name: Option<String>,
     phone: Option<String>,
     email: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ImportIssue {
-    pub line: usize,
-    pub field: String,
-    pub message: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -416,6 +421,11 @@ fn build_rows(csv: &str) -> Result<Vec<ImportRow>, AppError> {
             birth_date: get("birth_date").unwrap_or_default(),
             birth_place: get("birth_place"),
             gender: get("gender").unwrap_or_default(),
+            marital_status: get("marital_status"),
+            spouse_name: get("spouse_name"),
+            gtk_type: get("gtk_type"),
+            employment_type: get("employment_type"),
+            functional_position: get("functional_position"),
             education: get("education"),
             position: get("position"),
             employee_class: get("employee_class"),
@@ -437,7 +447,142 @@ fn build_rows(csv: &str) -> Result<Vec<ImportRow>, AppError> {
     Ok(rows)
 }
 
-/// `POST /employees/import?dry_run=true`: validasi/impor CSV pegawai.
+/// Store one checked import row. Imported people wait for a data review.
+async fn insert_import_row(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    row: &ImportRow,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let birth_date = NaiveDate::parse_from_str(row.birth_date.trim(), "%Y-%m-%d")
+        .map_err(|_| AppError::bad_request("INVALID_BIRTH_DATE", "Tanggal lahir tidak sah."))?;
+    let started_on = hr_admin::optional_date(&row.started_on, "started_on")?;
+    let appointed_on = hr_admin::optional_date(&row.appointed_on, "appointed_on")?;
+    let mut employment_status = row.employment_status.clone();
+    if let Some(value) = employment_status.as_deref() {
+        employment_status = Some(
+            hr_admin::validate_employment_status(tx, scope_type.as_str(), scope_id, value).await?,
+        );
+    }
+    let mut employee_class = row.employee_class.clone();
+    if let Some(value) = employee_class.as_deref() {
+        employee_class = Some(hr_admin::validate_employee_class(value)?);
+    }
+    let mut workforce_category = row.workforce_category.clone();
+    if let Some(value) = workforce_category.as_deref() {
+        workforce_category = Some(hr_admin::validate_workforce_category(value)?);
+    }
+    let functional_role = row
+        .functional_role
+        .as_deref()
+        .map(|value| value.trim().to_ascii_uppercase())
+        .filter(|value| !value.is_empty());
+    sqlx::query(
+        r#"
+        INSERT INTO m_employees.mod_employees
+            (id, scope_type, scope_id, nik, full_name, birth_date, birth_place,
+             gender, education, position, status, nip, nuptk, nidn, nidk, nup,
+             employee_class, workforce_category, employment_status, functional_role,
+             started_on, appointed_on, satminkal_type, satminkal_name, phone, email,
+             marital_status, spouse_name, gtk_type, employment_type, functional_position,
+             data_verification_status)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'ACTIVE',$11,$12,$13,$14,$15,
+                $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,'NEEDS_REVIEW')
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(row.nik.trim())
+    .bind(row.full_name.trim())
+    .bind(birth_date)
+    .bind(row.birth_place.as_deref())
+    .bind(row.gender.trim())
+    .bind(row.education.as_deref())
+    .bind(row.position.as_deref())
+    .bind(row.nip.as_deref())
+    .bind(row.nuptk.as_deref())
+    .bind(row.nidn.as_deref())
+    .bind(row.nidk.as_deref())
+    .bind(row.nup.as_deref())
+    .bind(employee_class.as_deref())
+    .bind(workforce_category.as_deref())
+    .bind(employment_status.as_deref())
+    .bind(functional_role.as_deref())
+    .bind(started_on)
+    .bind(appointed_on)
+    .bind(row.satminkal_name.as_ref().map(|_| "EXTERNAL"))
+    .bind(row.satminkal_name.as_deref())
+    .bind(row.phone.as_deref())
+    .bind(row.email.as_deref())
+    .bind(row.marital_status.as_deref().map(str::to_uppercase))
+    .bind(row.spouse_name.as_deref())
+    .bind(row.gtk_type.as_deref().map(str::to_uppercase))
+    .bind(row.employment_type.as_deref().map(str::to_uppercase))
+    .bind(row.functional_position.as_deref())
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO m_employees.hr_employment_status_history
+            (id, scope_type, scope_id, employee_id, status, effective_on, reason,
+             created_by)
+        VALUES ($1, $2, $3, $4, 'ACTIVE', COALESCE($5::date, CURRENT_DATE),
+                'Impor data pegawai', $6)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(started_on)
+    .bind(auth.user_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Rows sent as JSON: numbered from 1, blank text treated as "not filled".
+fn json_rows(rows: Vec<ImportRow>) -> Result<Vec<ImportRow>, AppError> {
+    check_batch_size(rows.len())?;
+    Ok(rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut row)| {
+            row.line = index + 1;
+            for value in [
+                &mut row.birth_place,
+                &mut row.marital_status,
+                &mut row.spouse_name,
+                &mut row.gtk_type,
+                &mut row.employment_type,
+                &mut row.functional_position,
+                &mut row.education,
+                &mut row.position,
+                &mut row.employee_class,
+                &mut row.workforce_category,
+                &mut row.employment_status,
+                &mut row.functional_role,
+                &mut row.nip,
+                &mut row.nuptk,
+                &mut row.nidn,
+                &mut row.nidk,
+                &mut row.nup,
+                &mut row.started_on,
+                &mut row.appointed_on,
+                &mut row.satminkal_name,
+                &mut row.phone,
+                &mut row.email,
+            ] {
+                *value = trimmed(value.as_ref());
+            }
+            row
+        })
+        .collect())
+}
+
+/// `POST /employees/import?dry_run=true`: check or store employees from JSON rows or CSV.
 pub async fn import(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -446,7 +591,10 @@ pub async fn import(
 ) -> Result<Json<ApiResponse<ImportResponse>>, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut rows = build_rows(&req.csv)?;
+    let mut rows = match req.rows {
+        Some(rows) => json_rows(rows)?,
+        None => build_rows(req.csv.as_deref().unwrap_or_default())?,
+    };
     let mut issues = Vec::new();
     let mut seen_nik: HashSet<String> = HashSet::new();
 
@@ -456,11 +604,7 @@ pub async fn import(
         // body while `row` is also changed.
         macro_rules! issue {
             ($field:expr, $message:expr) => {
-                issues.push(ImportIssue {
-                    line: row.line,
-                    field: $field.to_string(),
-                    message: $message.to_string(),
-                })
+                issues.push(ImportIssue::new(row.line, $field, $message))
             };
         }
         let nik = row.nik.trim().to_string();
@@ -482,6 +626,9 @@ pub async fn import(
             issue!("gender", "Jenis kelamin harus L atau P.");
         }
         row.gender = gender;
+        if !crate::valid_gtk_type(row.gtk_type.as_deref()) {
+            issue!("gtk_type", "Jenis GTK harus GURU atau TENDIK.");
+        }
         if let Some(value) = row.employee_class.as_deref()
             && hr_admin::validate_employee_class(value).is_err()
         {
@@ -531,6 +678,26 @@ pub async fn import(
         }
     }
 
+    let mut inserted = 0usize;
+    for row in &rows {
+        if issues.iter().any(|issue| issue.line == row.line) {
+            continue;
+        }
+        // A savepoint per row: the dry run meets the same database constraints, and one
+        // rejected row does not hide the problems of the rows after it.
+        let mut savepoint = tx.begin().await?;
+        match insert_import_row(&mut savepoint, &auth, row).await {
+            Ok(()) => {
+                savepoint.commit().await?;
+                inserted += 1;
+            }
+            Err(error) => {
+                savepoint.rollback().await?;
+                issues.extend(row_issues(row.line, error)?);
+            }
+        }
+    }
+
     let valid_rows = rows
         .iter()
         .filter(|row| !issues.iter().any(|issue| issue.line == row.line))
@@ -560,95 +727,6 @@ pub async fn import(
             issues,
             preview,
         })));
-    }
-
-    let mut inserted = 0usize;
-    for row in &rows {
-        if issues.iter().any(|issue| issue.line == row.line) {
-            continue;
-        }
-        let id = Uuid::now_v7();
-        let birth_date = NaiveDate::parse_from_str(row.birth_date.trim(), "%Y-%m-%d")
-            .map_err(|_| AppError::bad_request("INVALID_BIRTH_DATE", "Tanggal lahir tidak sah."))?;
-        let started_on = hr_admin::optional_date(&row.started_on, "started_on")?;
-        let appointed_on = hr_admin::optional_date(&row.appointed_on, "appointed_on")?;
-        let mut employment_status = row.employment_status.clone();
-        if let Some(value) = employment_status.as_deref() {
-            employment_status = Some(
-                hr_admin::validate_employment_status(&mut tx, scope_type.as_str(), scope_id, value)
-                    .await?,
-            );
-        }
-        let mut employee_class = row.employee_class.clone();
-        if let Some(value) = employee_class.as_deref() {
-            employee_class = Some(hr_admin::validate_employee_class(value)?);
-        }
-        let mut workforce_category = row.workforce_category.clone();
-        if let Some(value) = workforce_category.as_deref() {
-            workforce_category = Some(hr_admin::validate_workforce_category(value)?);
-        }
-        let functional_role = row
-            .functional_role
-            .as_deref()
-            .map(|value| value.trim().to_ascii_uppercase())
-            .filter(|value| !value.is_empty());
-        sqlx::query(
-            r#"
-            INSERT INTO m_employees.mod_employees
-                (id, scope_type, scope_id, nik, full_name, birth_date, birth_place,
-                 gender, education, position, status, nip, nuptk, nidn, nidk, nup,
-                 employee_class, workforce_category, employment_status, functional_role,
-                 started_on, appointed_on, satminkal_type, satminkal_name, phone, email,
-                 data_verification_status)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'ACTIVE',$11,$12,$13,$14,$15,
-                    $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,'NEEDS_REVIEW')
-            "#,
-        )
-        .bind(id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(row.nik.trim())
-        .bind(row.full_name.trim())
-        .bind(birth_date)
-        .bind(row.birth_place.as_deref())
-        .bind(row.gender.trim())
-        .bind(row.education.as_deref())
-        .bind(row.position.as_deref())
-        .bind(row.nip.as_deref())
-        .bind(row.nuptk.as_deref())
-        .bind(row.nidn.as_deref())
-        .bind(row.nidk.as_deref())
-        .bind(row.nup.as_deref())
-        .bind(employee_class.as_deref())
-        .bind(workforce_category.as_deref())
-        .bind(employment_status.as_deref())
-        .bind(functional_role.as_deref())
-        .bind(started_on)
-        .bind(appointed_on)
-        .bind(row.satminkal_name.as_ref().map(|_| "EXTERNAL"))
-        .bind(row.satminkal_name.as_deref())
-        .bind(row.phone.as_deref())
-        .bind(row.email.as_deref())
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            r#"
-            INSERT INTO m_employees.hr_employment_status_history
-                (id, scope_type, scope_id, employee_id, status, effective_on, reason,
-                 created_by)
-            VALUES ($1, $2, $3, $4, 'ACTIVE', COALESCE($5::date, CURRENT_DATE),
-                    'Impor data pegawai', $6)
-            "#,
-        )
-        .bind(Uuid::now_v7())
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(id)
-        .bind(started_on)
-        .bind(auth.user_id)
-        .execute(&mut *tx)
-        .await?;
-        inserted += 1;
     }
 
     AuditRecorder::record(
@@ -695,6 +773,20 @@ mod tests {
     fn headers_are_normalized() {
         assert_eq!(normalize_header("\u{feff}Full Name "), "full_name");
         assert_eq!(normalize_header("EMPLOYEE-CLASS"), "employee_class");
+    }
+
+    #[test]
+    fn json_rows_are_numbered_and_blank_text_is_dropped() {
+        let rows: Vec<ImportRow> = serde_json::from_value(serde_json::json!([
+            { "nik": "1", "full_name": "Budi", "email": "  " },
+            { "nik": "2", "phone": " 0812 " },
+        ]))
+        .unwrap();
+        let rows = json_rows(rows).unwrap();
+        assert_eq!((rows[0].line, rows[1].line), (1, 2));
+        assert_eq!(rows[0].email, None);
+        assert_eq!(rows[1].phone.as_deref(), Some("0812"));
+        assert!(json_rows(Vec::new()).is_err());
     }
 
     #[test]

@@ -53,6 +53,11 @@ pub struct CreateProductRequest {
     pub cost_minor: Option<i64>,
     pub price_minor: i64,
     pub stock_qty: Option<i32>,
+    pub category_id: Option<Uuid>,
+    pub barcode: Option<String>,
+    pub unit: Option<String>,
+    pub min_stock: Option<i32>,
+    pub is_consignment: Option<bool>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -157,9 +162,36 @@ async fn create_product(
     require_permission(&auth, Permission::StoreManage)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let known: (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM m_pos.pos_outlets
+                         WHERE id = $1 AND scope_type = $3 AND scope_id = $4),
+                $2::uuid IS NULL OR EXISTS (SELECT 1 FROM m_pos.pos_categories
+                         WHERE id = $2 AND scope_type = $3 AND scope_id = $4)",
+    )
+    .bind(req.outlet_id)
+    .bind(req.category_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !known.0 || !known.1 {
+        return Err(AppError::not_found(
+            "NOT_FOUND",
+            "Gerai atau kategori tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let unit = req
+        .unit
+        .as_deref()
+        .map(str::trim)
+        .filter(|unit| !unit.is_empty())
+        .unwrap_or("PCS")
+        .to_ascii_uppercase();
     let row = sqlx::query_as::<_, ProductRow>(
-        "INSERT INTO m_pos.pos_products (id, scope_type, scope_id, outlet_id, sku, name, cost_minor, price_minor, stock_qty)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        "INSERT INTO m_pos.pos_products
+            (id, scope_type, scope_id, outlet_id, sku, name, cost_minor, price_minor, stock_qty,
+             category_id, barcode, unit, min_stock, is_consignment)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status",
     )
     .bind(Uuid::now_v7())
@@ -171,6 +203,16 @@ async fn create_product(
     .bind(req.cost_minor.unwrap_or(0))
     .bind(req.price_minor)
     .bind(req.stock_qty.unwrap_or(0))
+    .bind(req.category_id)
+    .bind(
+        req.barcode
+            .as_deref()
+            .map(str::trim)
+            .filter(|barcode| !barcode.is_empty()),
+    )
+    .bind(unit)
+    .bind(req.min_stock.unwrap_or(5))
+    .bind(req.is_consignment.unwrap_or(false))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

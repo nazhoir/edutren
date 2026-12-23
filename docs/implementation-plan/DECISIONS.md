@@ -77,6 +77,7 @@ Prinsip pemilihan, berurutan:
 | K-53 | Penomoran satu sumber, settings berdaftar putih, skala modul Yayasan | DITERAPKAN | F4.08 |
 | K-54 | Helper bersama, satu jalur tulis per tabel berinvarian, satu pintu per layar | DITERAPKAN | F3.03 |
 | K-56 | Nomor statistik per jenis lembaga dan warisan modul Yayasan | DITERAPKAN | F4.02 |
+| K-74 | Merek aplikasi diatur di dashboard dan diterima lewat lisensi | DISETUJUI (pemilik) | F2.09 |
 | K-60 | Data dasar akademik dikelola Yayasan dan diturunkan ke lembaga | DITERAPKAN | F4.02 |
 | K-61 | Lembaga di bawah Yayasan hanya membaca data dasar akademik | DITERAPKAN | F4.02 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
@@ -167,7 +168,7 @@ Prinsip pemilihan, berurutan:
 - **Status**: DITERAPKAN (delegasi; butir 1 diputuskan pemilik lewat K-67).
 - **Isi**:
   1. **Aplikasi mobile resmi gratis** untuk semua instalasi, tanpa langganan dan tanpa gerbang fitur. Klien tanpa header merek diperlakukan sebagai aplikasi resmi.
-  2. **White-label berbayar**: aplikasi bermerek lembaga mengirim `x-tenant-brand-id`/`x-brand-app-id`. Nilainya harus cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif; lembaga `MANAGED` mewarisi merek Yayasan. Ketidakcocokan dijawab `403 BRAND_TENANT_MISMATCH`. Cache merek di `AppState.brand_slugs` (TTL 60 detik).
+  2. **White-label berbayar**: aplikasi bermerek lembaga mengirim `x-tenant-brand-id`/`x-brand-app-id`. Nilainya harus cocok dengan `core_mobile_brand_configs.brand_slug` ruang kerja aktif pada baris `store_app` (K-74); lembaga `MANAGED` mewarisi merek Yayasan. Ketidakcocokan dijawab `403 BRAND_TENANT_MISMATCH`. Cache merek di `AppState.brand_slugs` (TTL 60 detik).
   3. **SDUI deklaratif**: fitur tambahan dikirim sebagai JSON yang hanya merangkai komponen yang sudah ada di biner. Manifest ditandatangani JWS EdDSA, diverifikasi klien terhadap JWKS, aksi dibatasi allowlist dan tetap diotorisasi server, cache berversi + ETag + fallback luring. Aplikasi tidak mengunduh kode eksekusi.
   4. OTA `expo-updates` hanya untuk perbaikan dalam lingkup fitur yang sudah ditinjau toko.
   5. **Tidak ada pembelian di dalam aplikasi** dan tidak ada harga atau tautan pembelian. White-label dijual ke lembaga di luar aplikasi.
@@ -751,6 +752,7 @@ Prinsip pemilihan, berurutan:
 - **Status**: DISETUJUI pemilik (2026-12-22).
 - **Isi**:
   1. Modul lembaga (siswa, akademik, keuangan harian, LPPM, mutu, dan modul lain tanpa baris khusus): lihat saja, ditambah keputusan atas yang diajukan (`DECISIONS` di `foundation_policy.rs`).
+     Pengecualian (keputusan pemilik 2026-12-23): di ruang kerja yayasan, Admin Yayasan mengisi data dasar akademik K-60, yaitu tahun ajaran, periode, mata pelajaran, tingkat, peminatan, kurikulum, dan kalender (`FOUNDATION_DATA`). Di dalam lembaga tetap lihat saja.
   2. Milik yayasan (pegawai, akuntansi, surat, tanda tangan, persetujuan, ZISWAF, situs, blog, kartu identitas, koperasi, WhatsApp, AI, open API): penuh di ruang kerja yayasan, lihat saja di dalam lembaga.
   3. Konseling dan kesehatan: tertutup.
   4. Yayasan yang mengurus keuangan atau SDM secara terpusat memberi peran tambahan Bendahara atau SDM.
@@ -759,6 +761,19 @@ Prinsip pemilihan, berurutan:
 - **Alasan**: data harian punya satu penanggung jawab, dan catatan rahasia siswa tidak terbuka untuk pengurus yayasan.
 - **Rujukan**: `backend/crates/edutren-core/src/foundation_policy.rs`, `backend/crates/edutren-core/src/org/mod.rs` (`registered_institution`), [1797952076](../1797952076_KODE_UNIK_ADMIN_YAYASAN_MEREK.md).
 - **Celah yang diterima**: pembuat lembaga tetap mendapat peran Admin Lembaga di lembaga itu, supaya lembaga baru bisa disiapkan. Peran itu bisa dicabut setelah admin lembaga ditunjuk.
+
+### K-74 — Merek aplikasi diatur di dashboard dan diterima lewat lisensi
+- **Status**: DISETUJUI pemilik (2026-12-23).
+- **Isi**:
+  1. Nama aplikasi, warna, logo, ikon, pemesanan, pembayaran, dan status pembuatan aplikasi ada di dashboard Edutren (menu **Merek aplikasi**). Instalasi hanya membaca hasilnya dari `entity.brand` di jawaban lisensi. `PUT /settings/mobile-branding` dihapus.
+  2. **Merek di aplikasi resmi**: sudah termasuk di semua paket. Setelah masuk, aplikasi mobile menampilkan nama, logo, dan warna lembaga; halaman masuk web juga. Tanpa build terpisah.
+  3. **PWA bermerek** (`pwa`): layanan tambahan. Aplikasi web dipasang dengan nama dan ikon lembaga. Harga belum ditetapkan; selama 0, dashboard tidak menjualnya.
+  4. **Aplikasi sendiri di Play Store** (`store_app`): layanan tambahan seperti sebelumnya. Hanya merek dengan `store_app` yang mengunci aplikasi ke ruang kerja (BR-MOD-05).
+  5. Lembaga `MANAGED` tanpa merek memakai merek Yayasan. Pesanan PWA dan aplikasi Play Store milik Yayasan berlaku untuk lembaga di bawahnya. Lembaga dengan merek sendiri tetap bisa dibuka aplikasi Yayasan.
+  6. Gambar diunduh dari dashboard, dicocokkan dengan SHA-256, lalu disimpan di database instalasi (`core_brand_assets`).
+- **Alasan**: fitur berbayar tidak bisa dinyalakan sendiri dari server pelanggan, dan lembaga mendapat tampilan sendiri tanpa biaya build.
+- **Rujukan**: `backend/crates/edutren-core/src/branding.rs`, `edutren-website/docs/LICENSE-API.md` (Merek aplikasi), [1797959438](../1797959438_MEREK_APLIKASI.md).
+- **Celah yang diterima**: pemilik server yang mengubah kode atau databasenya sendiri tetap bisa memalsukan merek; jawaban lisensi tidak ditandatangani per merek. Lisensi pengembangan tidak membawa merek. Lembaga di server terpisah tidak mewarisi merek Yayasan.
 
 ## Riwayat konsolidasi
 
@@ -783,6 +798,7 @@ Konsolidasi ini menyusul K-67 dan penghapusan kode lama di F0.01.
 **Isi yang digantikan, dihapus dari entri yang tetap**:
 - D-03 butir 3 (SaaS).
 - D-08 butir 1 (lisensi mobile per fitur).
+- D-08 butir 2, bagian pengisian merek dari instalasi: digantikan K-74.
 - Federasi di D-09 dan K-23.
 - Tautan yayasan–lembaga di K-37.
 - `/demo` di K-48.

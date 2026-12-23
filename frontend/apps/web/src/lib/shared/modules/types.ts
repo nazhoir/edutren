@@ -77,7 +77,6 @@ export interface ViewConfig {
 	/** Read permission (any one is enough when it is an array). */
 	read?: Permission | Permission[];
 	write?: Permission;
-	importable?: boolean;
 	exportable?: boolean;
 	children?: ChildConfig[] | false;
 	/** Custom component that replaces the generic list. */

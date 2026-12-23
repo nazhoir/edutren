@@ -551,11 +551,11 @@ async fn authorize_table_module(
     method: Method,
 ) -> Result<(), AppError> {
     authorize_module(state, auth, RouteAudience::Staff, module).await?;
-    // Generic rows never carry a decision route, so writes only depend on the module.
-    crate::foundation_policy::authorize(auth, module, &method, "rows")?;
+    let path = format!("rows/{module}/{table}");
+    crate::foundation_policy::authorize(auth, module, &method, &path)?;
     if let Some(facet) = edutren_shared::facets::facet_for_table(module, table) {
         authorize_module(state, auth, RouteAudience::Staff, facet.as_str()).await?;
-        crate::foundation_policy::authorize(auth, facet.as_str(), &method, "rows")?;
+        crate::foundation_policy::authorize(auth, facet.as_str(), &method, &path)?;
     }
     Ok(())
 }

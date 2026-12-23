@@ -20,7 +20,7 @@ Acuan tugas: F0.05 (dokumen ini), F1 (keamanan), F4 (kelengkapan), F5 (web dan m
 
 - **NFR-SEC-02 — Penegakan modul dan merek di middleware.** Panggilan ke endpoint modul yang tidak terpasang pada ruang kerja aktif ditolak dengan `403 MODULE_NOT_ENABLED`. Panggilan dari aplikasi white-label (`X-Client-Platform: ios | android` dan `X-Brand-App-Id`) harus cocok dengan merek ruang kerja (`BRAND_TENANT_MISMATCH`).
   - Ukur: uji tenant untuk modul nonaktif; uji merek salah harus menghasilkan `BRAND_TENANT_MISMATCH`.
-  - Status: `DITEGAKKAN` untuk kode galat di `backend/crates/edutren-core/src/middleware.rs`. Cache merek TTL 60 detik belum diinvalidasi saat konfigurasi berubah.
+  - Status: `DITEGAKKAN` untuk kode galat di `backend/crates/edutren-core/src/middleware.rs`. Cache merek dibersihkan setiap kali laporan lisensi diterima (`branding.rs`).
   - Penegak: F1.08 (invalidasi cache), F2.09 (white-label ujung-ke-ujung).
 
 - **NFR-SEC-03 — Kriptografi kredensial dan sesi.**

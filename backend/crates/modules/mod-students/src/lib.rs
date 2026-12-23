@@ -8,11 +8,18 @@ use axum::{
 use edutren_core::permissions::{
     Permission, auth_grants, require_permission, require_read_permission,
 };
-use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_core::{
+    bulk_import::{ImportIssue, ImportReport, check_batch_size, row_issues},
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    refs::reference_in_scope,
+    state::AppState,
+};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{Acquire, FromRow};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -55,6 +62,13 @@ pub struct StudentInput {
 #[derive(Debug, Deserialize)]
 pub struct ImportRequest {
     pub rows: Vec<StudentInput>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ImportQuery {
+    /// Check everything and store nothing.
+    #[serde(default)]
+    pub dry_run: bool,
 }
 
 /// `PATCH /api/v1/students/{id}`: school attributes that may be changed.
@@ -230,6 +244,10 @@ pub struct GuardianInput {
     pub guardian_person_id: Option<Uuid>,
     pub nik: Option<String>,
     pub full_name: Option<String>,
+    /// Required with `nik` when that person is not registered yet.
+    pub birth_date: Option<chrono::NaiveDate>,
+    /// `L` or `P`; only used for a person who is not registered yet.
+    pub gender: Option<String>,
 }
 
 /// Link a guardian to a student. The guardian and student must be in the same institution.
@@ -275,12 +293,47 @@ pub async fn link_guardian(
                 ));
             }
             let full_name = req.full_name.as_deref().map(str::trim).unwrap_or_default();
-            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, NULL, '', '')")
+            let gender = req.gender.as_deref().map(str::trim).unwrap_or_default();
+            let mut missing = Vec::new();
+            let registered: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM core_persons WHERE nik = $1 AND deleted_at IS NULL)",
+            )
+            .bind(nik)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !registered {
+                if full_name.is_empty() || full_name.chars().count() > 200 {
+                    missing.push(("full_name", "Nama wali wajib diisi, maksimal 200 karakter."));
+                }
+                if req.birth_date.is_none() {
+                    missing.push(("birth_date", "Tanggal lahir wali wajib diisi."));
+                }
+                if !matches!(gender, "" | "L" | "P") {
+                    missing.push(("gender", "Jenis kelamin diisi L atau P."));
+                }
+            }
+            if !missing.is_empty() {
+                return Err(AppError::validation(
+                    "GUARDIAN_DATA_INCOMPLETE",
+                    None,
+                    "Wali belum terdaftar. Lengkapi nama dan tanggal lahirnya.",
+                    missing
+                        .into_iter()
+                        .map(|(field, issue)| FieldError {
+                            field: field.to_string(),
+                            issue: issue.to_string(),
+                        })
+                        .collect(),
+                ));
+            }
+            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, '', $7)")
                 .bind(Uuid::now_v7())
                 .bind(auth.foundation_id)
                 .bind(auth.institution_id)
                 .bind(nik)
                 .bind(full_name)
+                .bind(req.birth_date)
+                .bind(gender)
                 .fetch_one(&mut *tx)
                 .await?
         }
@@ -603,19 +656,93 @@ pub async fn export_students(
     .await
 }
 
-pub async fn create(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<StudentInput>,
-) -> Result<Json<ApiResponse<StudentRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    let birth_date = validate(&req)?;
-    let full_name = person_name(&state.pool, &req.nik, &req.full_name).await?;
+fn nik_already_used() -> AppError {
+    AppError::conflict(
+        "NIK_ALREADY_USED",
+        None,
+        "NIK sudah terdaftar pada ruang kerja ini.",
+    )
+}
+
+/// Relations chosen by the client must belong to this workspace: foreign keys do not
+/// check that, so another institution's class or employee id would be accepted.
+async fn check_relations(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    study_group_id: Option<Uuid>,
+    study_program_id: Option<Uuid>,
+    advisor_employee_id: Option<Uuid>,
+) -> Result<(), AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let grade = grade_name(&mut tx, scope_type.as_str(), scope_id, req.grade.as_deref()).await?;
-    let enrolled_on = parse_date(req.enrolled_on.as_deref());
+    let mut errors = Vec::new();
+    for (id, list, field, issue) in [
+        (
+            study_group_id,
+            "study-groups",
+            "study_group_id",
+            "Kelas/rombel tidak ditemukan pada ruang kerja ini.",
+        ),
+        (
+            study_program_id,
+            "study-programs",
+            "study_program_id",
+            "Program studi tidak ditemukan pada ruang kerja ini.",
+        ),
+        (
+            advisor_employee_id,
+            "employees",
+            "advisor_employee_id",
+            "Pegawai pembimbing tidak ditemukan pada ruang kerja ini.",
+        ),
+    ] {
+        let Some(id) = id else { continue };
+        let known = reference_in_scope(
+            &mut **tx,
+            list,
+            scope_type,
+            scope_id,
+            auth.foundation_id,
+            id,
+        )
+        .await?;
+        if !known {
+            errors.push(FieldError {
+                field: field.to_string(),
+                issue: issue.to_string(),
+            });
+        }
+    }
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(AppError::validation(
+        "STUDENT_REFERENCE_UNKNOWN",
+        None,
+        "Data rujukan tidak ditemukan pada ruang kerja ini.",
+        errors,
+    ))
+}
+
+/// Store one student and link it to its `core_persons` row (BR-IDN-01: students and
+/// employees with the same NIK share one). `None` = the NIK is already registered here.
+async fn insert_student(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    req: &StudentInput,
+    full_name: &str,
+    birth_date: chrono::NaiveDate,
+) -> Result<Option<Uuid>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    check_relations(
+        tx,
+        auth,
+        req.study_group_id,
+        req.study_program_id,
+        req.advisor_employee_id,
+    )
+    .await?;
+    let grade = grade_name(tx, scope_type.as_str(), scope_id, req.grade.as_deref()).await?;
     let gender = cleaned(req.gender.as_deref()).map(|value| value.to_uppercase());
     let result = sqlx::query(
         r#"
@@ -631,7 +758,7 @@ pub async fn create(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.nik.trim())
-    .bind(&full_name)
+    .bind(full_name)
     .bind(birth_date)
     .bind(grade.as_deref())
     .bind(cleaned(req.nis.as_deref()))
@@ -641,41 +768,56 @@ pub async fn create(
     .bind(cleaned(req.religion.as_deref()))
     .bind(cleaned(req.address.as_deref()))
     .bind(req.study_group_id)
-    .bind(enrolled_on)
+    .bind(parse_date(req.enrolled_on.as_deref()))
     .bind(cleaned(req.boarding_status.as_deref()))
     .bind(req.study_program_id)
     .bind(req.entry_year)
     .bind(req.advisor_employee_id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     if result.rows_affected() == 0 {
-        return Err(AppError::conflict(
-            "NIK_ALREADY_USED",
-            None,
-            "NIK sudah terdaftar pada ruang kerja ini.",
-        ));
+        return Ok(None);
     }
 
-    // BR-IDN-01: students and employees with the same NIK share one core_persons row.
     let person_id: Option<Uuid> =
         sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(Uuid::now_v7())
             .bind(auth.foundation_id)
             .bind(auth.institution_id)
             .bind(req.nik.trim())
-            .bind(&full_name)
+            .bind(full_name)
             .bind(birth_date)
             .bind(cleaned(req.birth_place.as_deref()).unwrap_or_default())
-            .bind(gender.clone().unwrap_or_default())
-            .fetch_one(&mut *tx)
+            .bind(gender.unwrap_or_default())
+            .fetch_one(&mut **tx)
             .await?;
     sqlx::query("UPDATE m_students.mod_students SET person_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
         .bind(person_id)
         .bind(id)
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
+    Ok(Some(id))
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<StudentInput>,
+) -> Result<Json<ApiResponse<StudentRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let birth_date = validate(&req)?;
+    let full_name = person_name(&state.pool, &req.nik, &req.full_name).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    if insert_student(&mut tx, &auth, id, &req, &full_name, birth_date)
+        .await?
+        .is_none()
+    {
+        return Err(nik_already_used());
+    }
 
     let row = sqlx::query_as::<_, StudentRow>(
         r#"
@@ -813,6 +955,19 @@ pub async fn update(
             }],
         ));
     }
+
+    // Only a changed relation is checked, so old rows stay editable.
+    let changed = |sent: Option<Option<Uuid>>, stored: Option<Uuid>| {
+        sent.flatten().filter(|id| Some(*id) != stored)
+    };
+    check_relations(
+        &mut tx,
+        &auth,
+        changed(req.study_group_id, existing.study_group_id),
+        changed(req.study_program_id, existing.study_program_id),
+        changed(req.advisor_employee_id, existing.advisor_employee_id),
+    )
+    .await?;
 
     let mut sets = Vec::new();
     let mut values: Vec<Option<String>> = Vec::new();
@@ -1072,98 +1227,129 @@ pub async fn change_status(
     Ok(Json(ApiResponse::new(after)))
 }
 
+/// Problems of one import row that can be found without the database.
+fn input_issues(line: usize, row: &StudentInput) -> Vec<ImportIssue> {
+    let mut issues = Vec::new();
+    let nik = row.nik.trim();
+    if nik.len() != 16 || !nik.bytes().all(|b| b.is_ascii_digit()) {
+        issues.push(ImportIssue::new(line, "nik", "NIK harus 16 digit angka."));
+    }
+    if parse_date(Some(&row.birth_date)).is_none() {
+        issues.push(ImportIssue::new(
+            line,
+            "birth_date",
+            "Tanggal lahir harus YYYY-MM-DD.",
+        ));
+    }
+    if let Some(gender) = cleaned(row.gender.as_deref())
+        && !matches!(gender.to_uppercase().as_str(), "L" | "P")
+    {
+        issues.push(ImportIssue::new(
+            line,
+            "gender",
+            "Jenis kelamin harus L atau P.",
+        ));
+    }
+    if cleaned(row.enrolled_on.as_deref()).is_some()
+        && parse_date(row.enrolled_on.as_deref()).is_none()
+    {
+        issues.push(ImportIssue::new(
+            line,
+            "enrolled_on",
+            "Tanggal terdaftar harus YYYY-MM-DD.",
+        ));
+    }
+    issues
+}
+
+/// `POST /students/import?dry_run=`: check and store a batch of students.
+///
+/// Every row is written in a savepoint and all problems are reported by row number. One
+/// bad row stores nothing; the caller resends the batch without it.
 pub async fn import_students(
     State(state): State<AppState>,
     auth: AuthContext,
+    Query(query): Query<ImportQuery>,
     Json(req): Json<ImportRequest>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+) -> Result<Json<ApiResponse<ImportReport>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    if req.rows.is_empty() {
-        return Err(AppError::bad_request(
-            "EMPTY_IMPORT",
-            "Tidak ada baris untuk diimpor.",
-        ));
-    }
-    for row in &req.rows {
-        validate(row)?;
-    }
-    let mut names = Vec::with_capacity(req.rows.len());
-    for row in &req.rows {
-        names.push(person_name(&state.pool, &row.nik, &row.full_name).await?);
-    }
+    check_batch_size(req.rows.len())?;
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let mut inserted = 0i64;
-    for (row, full_name) in req.rows.iter().zip(&names) {
-        let id = Uuid::now_v7();
-        let birth_date = chrono::NaiveDate::parse_from_str(row.birth_date.trim(), "%Y-%m-%d")
-            .expect("validate() already parsed the date");
-        let grade =
-            grade_name(&mut tx, scope_type.as_str(), scope_id, row.grade.as_deref()).await?;
-        let enrolled_on = parse_date(row.enrolled_on.as_deref());
-        let gender = cleaned(row.gender.as_deref()).map(|value| value.to_uppercase());
-        let result = sqlx::query(
-            r#"
-            INSERT INTO m_students.mod_students
-                (id, scope_type, scope_id, nik, full_name, birth_date, grade, nis, nisn,
-                 gender, birth_place, religion, address, study_group_id, enrolled_on,
-                 boarding_status, study_program_id, entry_year, advisor_employee_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-            ON CONFLICT (scope_id, nik) DO NOTHING
-            "#,
-        )
-        .bind(id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(row.nik.trim())
-        .bind(full_name)
-        .bind(birth_date)
-        .bind(grade.as_deref())
-        .bind(cleaned(row.nis.as_deref()))
-        .bind(cleaned(row.nisn.as_deref()))
-        .bind(gender.as_deref())
-        .bind(cleaned(row.birth_place.as_deref()))
-        .bind(cleaned(row.religion.as_deref()))
-        .bind(cleaned(row.address.as_deref()))
-        .bind(row.study_group_id)
-        .bind(enrolled_on)
-        .bind(cleaned(row.boarding_status.as_deref()))
-        .bind(row.study_program_id)
-        .bind(row.entry_year)
-        .bind(row.advisor_employee_id)
-        .execute(&mut *tx)
-        .await?;
-        if result.rows_affected() == 0 {
+    let mut issues = Vec::new();
+    let mut seen = HashSet::new();
+    let mut inserted = 0usize;
+    for (index, row) in req.rows.iter().enumerate() {
+        let line = index + 1;
+        let found = input_issues(line, row);
+        if !found.is_empty() {
+            issues.extend(found);
             continue;
         }
-        inserted += 1;
-        let person_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, $7, $8)")
-                .bind(Uuid::now_v7())
-                .bind(auth.foundation_id)
-                .bind(auth.institution_id)
-                .bind(row.nik.trim())
-                .bind(full_name)
-                .bind(birth_date)
-                .bind(cleaned(row.birth_place.as_deref()).unwrap_or_default())
-                .bind(gender.clone().unwrap_or_default())
-                .fetch_one(&mut *tx)
-                .await?;
-        sqlx::query("UPDATE m_students.mod_students SET person_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
-            .bind(person_id)
-            .bind(id)
-            .bind(scope_type.as_str())
-            .bind(scope_id)
-            .execute(&mut *tx)
-            .await?;
+        if !seen.insert(row.nik.trim().to_string()) {
+            issues.push(ImportIssue::new(line, "nik", "NIK ganda di dalam berkas."));
+            continue;
+        }
+        let mut savepoint = tx.begin().await?;
+        let stored = match import_row(&state, &mut savepoint, &auth, row).await {
+            Ok(Some(_)) => {
+                savepoint.commit().await?;
+                inserted += 1;
+                continue;
+            }
+            Ok(None) => Ok(vec![ImportIssue::new(
+                line,
+                "nik",
+                "NIK sudah terdaftar pada ruang kerja ini.",
+            )]),
+            Err(error) => row_issues(line, error),
+        };
+        savepoint.rollback().await?;
+        issues.extend(stored?);
     }
-    tx.commit().await?;
 
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "submitted": req.rows.len(),
-        "inserted": inserted
-    }))))
+    if query.dry_run || !issues.is_empty() {
+        tx.rollback().await?;
+        return Ok(Json(ApiResponse::new(ImportReport::new(
+            query.dry_run,
+            req.rows.len(),
+            0,
+            issues,
+        ))));
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_students",
+            entity_id: Uuid::now_v7(),
+            action: "STUDENTS_IMPORTED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "inserted": inserted })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(ImportReport::new(
+        false,
+        req.rows.len(),
+        inserted,
+        issues,
+    ))))
+}
+
+async fn import_row(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    row: &StudentInput,
+) -> Result<Option<Uuid>, AppError> {
+    let birth_date = validate(row)?;
+    let full_name = person_name(&state.pool, &row.nik, &row.full_name).await?;
+    insert_student(tx, auth, Uuid::now_v7(), row, &full_name, birth_date).await
 }
 
 #[cfg(test)]
@@ -1178,6 +1364,22 @@ mod tests {
             grade: Some("VII A".to_string()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn import_reports_every_problem_of_a_row() {
+        let mut bad = input("123");
+        bad.birth_date = "31/12/2010".into();
+        bad.gender = Some("X".into());
+        let fields: Vec<String> = input_issues(4, &bad)
+            .into_iter()
+            .map(|issue| {
+                assert_eq!(issue.line, 4);
+                issue.field
+            })
+            .collect();
+        assert_eq!(fields, ["nik", "birth_date", "gender"]);
+        assert!(input_issues(1, &input("3174012308900001")).is_empty());
     }
 
     #[test]

@@ -23,6 +23,7 @@ import {
 	type SettingDefaults,
 	settingDefaults,
 } from "../../lib/app/settings";
+import BrandCard from "../../lib/app/BrandCard.svelte";
 import BackupScheduleCard from "../../lib/app/BackupScheduleCard.svelte";
 import EmailDomainsCard from "../../lib/app/EmailDomainsCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
@@ -310,6 +311,7 @@ onMount(() => {
 <Tabs
 	tabs={[
 		{ key: "setelan", label: "Setelan ruang kerja" },
+		{ key: "merek", label: "Merek aplikasi" },
 		{ key: "cadangan", label: "Cadangan & jadwal" },
 		{ key: "domain-email", label: "Domain email" },
 		{ key: "keamanan", label: "Keamanan akun" },
@@ -376,27 +378,29 @@ onMount(() => {
 			<ul class="mt-3 grid gap-1.5 text-xs sm:grid-cols-2">
 				<li>
 					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/onboarding">Identitas lembaga &amp; unit</a>
-					<span class="text-slate-500"> — Profil &amp; lembaga</span>
+					<span class="text-slate-500">(Profil &amp; lembaga)</span>
 				</li>
 				<li>
 					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/numbering">Format penomoran dokumen</a>
-					<span class="text-slate-500"> — Nomor induk</span>
+					<span class="text-slate-500">(Nomor induk)</span>
 				</li>
 				<li>
 					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/print-settings">Kop surat, ukuran kertas, dan huruf cetak</a>
-					<span class="text-slate-500"> — Kop &amp; cetak</span>
+					<span class="text-slate-500">(Kop &amp; cetak)</span>
 				</li>
 				<li>
-					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/mobile">Merek aplikasi mobile</a>
-					<span class="text-slate-500"> — Aplikasi mobile</span>
+					<a class="font-medium text-teal-800 underline-offset-2 hover:underline" href="/mobile">Fitur aplikasi mobile per peran</a>
+					<span class="text-slate-500">(Aplikasi mobile)</span>
 				</li>
 				<li>
 					<span class="font-medium text-slate-800">Pembayaran &amp; kanal tagihan</span>
-					<span class="text-slate-500"> — modul Tagihan (Invoicing)</span>
+					<span class="text-slate-500">(modul Tagihan)</span>
 				</li>
 			</ul>
 		</section>
 	</div>
+{:else if tab === "merek"}
+	<BrandCard />
 {:else if tab === "cadangan"}
 	<BackupScheduleCard />
 {:else if tab === "domain-email"}

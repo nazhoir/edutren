@@ -595,6 +595,15 @@ export class EdutrenClient {
 		return json?.data as T;
 	}
 
+	getBranding<T>() {
+		return this.request<T>("/settings/branding");
+	}
+
+	/** Sends the license report now and returns the brand it brought. */
+	refreshBranding<T>() {
+		return this.request<T>("/settings/branding/refresh", { method: "POST" });
+	}
+
 	listSettings() {
 		return this.request<SettingRow[]>("/settings");
 	}
@@ -1683,16 +1692,6 @@ export class EdutrenClient {
 			{
 				method: "POST",
 				body: payload ? JSON.stringify(payload) : undefined,
-			},
-		);
-	}
-
-	importModule(code: string, rows: Record<string, string>[]) {
-		return this.request<{ submitted: number; inserted: number }>(
-			`/${encodeURIComponent(code)}/import`,
-			{
-				method: "POST",
-				body: JSON.stringify({ rows }),
 			},
 		);
 	}

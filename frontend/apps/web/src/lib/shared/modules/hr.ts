@@ -234,7 +234,6 @@ export const HR_MODULES: ModuleUi[] = [
 				},
 				read: "HR_READ",
 				write: "HR_WRITE",
-				importable: true,
 				archivable: true,
 				deleteBlocked: () =>
 					"Pegawai tidak dihapus; gunakan Nonaktifkan, Pensiunkan, atau Berhentikan.",
@@ -690,7 +689,6 @@ export const HR_MODULES: ModuleUi[] = [
 				filters: ["leave_type", "period"],
 				read: "HR_READ",
 				write: "HR_WRITE",
-				importable: true,
 			},
 			{
 				key: "pengganti",

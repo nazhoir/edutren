@@ -164,12 +164,13 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `wave_id` | `Uuid` | ya | — |
-| `registration_number` | `String` | ya | — |
+| `registration_number` | `Option<String>` | tidak | Numbered automatically when empty. |
 | `nik` | `String` | ya | — |
 | `full_name` | `String` | ya | — |
 | `birth_date` | `NaiveDate` | ya | — |
 | `gender` | `Option<String>` | tidak | — |
 | `origin_school` | `Option<String>` | tidak | — |
+| `study_program_id` | `Option<Uuid>` | tidak | — |
 | `guardian_name` | `Option<String>` | tidak | — |
 | `guardian_phone` | `Option<String>` | tidak | — |
 
@@ -198,6 +199,7 @@ _Tidak ada FK._
 |---|---|---|---|
 | `INVALID_DATE_RANGE` | — | Tanggal tutup harus setelah atau sama dengan tanggal buka. | POST /students/ppdb-waves |
 | `NOT_FOUND` | — | Pendaftaran PPDB tidak ditemukan. | PATCH /students/ppdb-applications/{id} |
+| `STUDENT_REFERENCE_UNKNOWN` | — | — | POST /students/ppdb-applications |
 
 ### A.8 Konfigurasi UI web generik
 

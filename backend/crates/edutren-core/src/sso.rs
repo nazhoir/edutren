@@ -1412,6 +1412,14 @@ impl Upstream {
         }
     }
 
+    fn password_url(self, edutren_issuer: &str) -> String {
+        match self {
+            Self::Edutren => format!("{edutren_issuer}/oidc/forgot-password"),
+            Self::Google => "https://accounts.google.com/signin/recovery".into(),
+            Self::Microsoft => "https://passwordreset.microsoftonline.com/".into(),
+        }
+    }
+
     /// (authorize, token, jwks). `EDUTREN_SSO_UPSTREAM_BASE_URL` redirects
     /// all three to one test server so CI can run without internet.
     fn endpoints_with_issuer(
@@ -1601,6 +1609,8 @@ fn email_domain_allowed(email: &str, allowed: &[String]) -> bool {
 pub struct UpstreamProviderDto {
     pub provider: String,
     pub label: String,
+    /// Where a forgotten password of this provider is reset.
+    pub password_url: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1892,6 +1902,16 @@ async fn resolve_edutren_sso(state: &AppState) -> ResolvedEdutrenSso {
     }
 }
 
+/// Name and password page of the provider an account signs in with.
+pub(crate) async fn password_page(
+    state: &AppState,
+    provider: &str,
+) -> Option<(&'static str, String)> {
+    let provider = Upstream::parse(provider)?;
+    let issuer = resolve_edutren_sso(state).await.issuer;
+    Some((provider.label(), provider.password_url(&issuer)))
+}
+
 fn public_edutren_sso_dto(
     config: &crate::config::AppConfig,
     resolved: ResolvedEdutrenSso,
@@ -2109,6 +2129,7 @@ pub async fn upstream_providers(
         .map(|provider| UpstreamProviderDto {
             provider: provider.code().to_string(),
             label: provider.label().to_string(),
+            password_url: provider.password_url(&edutren_sso.issuer),
         })
         .collect();
     Ok(Json(ApiResponse::new(list)))
@@ -2467,13 +2488,14 @@ pub async fn upstream_callback(
             let id = Uuid::now_v7();
             let password = crate::auth::hash_password(&Uuid::new_v4().simple().to_string())?;
             sqlx::query(
-                "INSERT INTO core_users (id, email, full_name, password_hash)
-                 VALUES ($1, $2, $3, $4)",
+                "INSERT INTO core_users (id, email, full_name, password_hash, sso_provider)
+                 VALUES ($1, $2, $3, $4, $5)",
             )
             .bind(id)
             .bind(&email)
             .bind(claims.name.clone().unwrap_or_else(|| email.clone()))
             .bind(password)
+            .bind(provider.code())
             .execute(&mut *tx)
             .await?;
             if let Some(ref role) = default_role_code

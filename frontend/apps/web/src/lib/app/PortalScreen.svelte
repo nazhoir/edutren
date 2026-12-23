@@ -10,6 +10,7 @@ import { EmptyState } from "../shared/ui/index";
 import DynamicModuleView from "./DynamicModuleView.svelte";
 import ExamRoom from "./exams/ExamRoom.svelte";
 import MyExams from "./exams/MyExams.svelte";
+import GoogleAccountsCard from "./GoogleAccountsCard.svelte";
 import LiveNotifications from "./LiveNotifications.svelte";
 import ModuleGate from "./ModuleGate.svelte";
 import PortalList from "./PortalList.svelte";
@@ -89,6 +90,7 @@ const roleLabel = $derived(
 				<dd class="font-medium text-slate-900">{workspace}</dd>
 			</div>
 		</dl>
+		{#if home !== "/guardian" && session.enabledModules.includes("google_workspace")}<GoogleAccountsCard />{/if}
 	</div>
 {:else if moduleTarget && mod}
 	<ModuleGate code={moduleTarget.code} portal>

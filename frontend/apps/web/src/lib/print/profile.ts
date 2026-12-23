@@ -151,6 +151,18 @@ export const MAX_HEADER_IMAGE_BYTES = 512 * 1024;
 export const MAX_LINES = 6;
 export const MAX_LINE_CHARS = 160;
 
+/** Shown in the letterhead form as an example; never printed. */
+const SAMPLE_LINES = ["Alamat lembaga, kota, kode pos", "Telepon · email · situs web"];
+
+/** The profile as it goes on paper: letterhead lines nobody filled in are left out. */
+export const printable = (profile: PrintProfile): PrintProfile => ({
+	...profile,
+	letterhead: {
+		...profile.letterhead,
+		lines: profile.letterhead.lines.filter((line) => !SAMPLE_LINES.includes(line.text.trim())),
+	},
+});
+
 export function defaultProfile(institutionName = ""): PrintProfile {
 	return {
 		paper: "A4",
@@ -166,8 +178,7 @@ export function defaultProfile(institutionName = ""): PrintProfile {
 			lines: institutionName
 				? [
 						{ text: institutionName.toUpperCase(), size: "lg", bold: true },
-						{ text: "Alamat lembaga, kota, kode pos", size: "sm" },
-						{ text: "Telepon · email · situs web", size: "sm" },
+						...SAMPLE_LINES.map((text) => ({ text, size: "sm" as const })),
 					]
 				: [],
 			align: "center",

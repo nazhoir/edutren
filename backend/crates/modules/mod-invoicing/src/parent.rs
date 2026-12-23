@@ -344,11 +344,19 @@ pub async fn pay_parent_invoice(
     }
 
     let payment_id = Uuid::now_v7();
+    let receipt_number = super::receipts::next_receipt_number(
+        &mut tx,
+        "FOUNDATION",
+        foundation_id,
+        Some(foundation_id),
+    )
+    .await?;
     sqlx::query(
         r#"
         INSERT INTO m_invoicing.mod_invoice_payments
-            (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id,
+             receipt_number)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
     )
     .bind(payment_id)
@@ -358,6 +366,7 @@ pub async fn pay_parent_invoice(
     .bind(req.reference.as_deref())
     .bind(&key)
     .bind(auth.user_id)
+    .bind(&receipt_number)
     .execute(&mut *tx)
     .await?;
     let new_paid = invoice.paid_minor + req.amount_minor;
@@ -419,12 +428,19 @@ pub async fn pay_parent_invoice(
             .chars()
             .take(120)
             .collect();
+        let child_receipt = super::receipts::next_receipt_number(
+            &mut tx,
+            "INSTITUTION",
+            institution_id,
+            Some(foundation_id),
+        )
+        .await?;
         sqlx::query(
             r#"
             INSERT INTO m_invoicing.mod_invoice_payments
                 (id, invoice_id, amount_minor, channel, reference, idempotency_key,
-                 paid_by_user_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+                 paid_by_user_id, receipt_number)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
         )
         .bind(child_payment_id)
@@ -434,6 +450,7 @@ pub async fn pay_parent_invoice(
         .bind(format!("PARENT:{payment_id}"))
         .bind(&child_key)
         .bind(auth.user_id)
+        .bind(&child_receipt)
         .execute(&mut *tx)
         .await?;
         let child_new_paid = child_paid + applied;
@@ -502,6 +519,7 @@ pub async fn pay_parent_invoice(
                 "channel": channel,
                 "amount_minor": req.amount_minor,
                 "reference": req.reference,
+                "receipt_number": receipt_number,
             })),
             ip_address: auth.client_ip.as_deref(),
         },

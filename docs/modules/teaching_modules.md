@@ -16,7 +16,7 @@
 | Rute web | `/modules/teaching_modules` (target) |
 | Menu | Plugin › Pendidikan › Modul Ajar |
 | Prasyarat (informasi) | `academic`, `elearning` |
-| Status implementasi | Backend: modul ajar per rombel/mapel (opsional jadwal), alur DRAFT → SUBMITTED → APPROVED → PUBLISHED, terbit ke kelas LMS (mapel harus sama). UI web: **belum ada**. |
+| Status implementasi | Backend: modul ajar per rombel/mapel (opsional jadwal), alur DRAFT → SUBMITTED → APPROVED → PUBLISHED, terbit ke kelas LMS (mapel harus sama). UI web generik tersedia (daftar, form, detail). |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -138,7 +138,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI belum ada. | Modul tidak dapat dipakai guru. | P1 | T-111 |
+| G-01 | UI masih generik; halaman khusus di bagian 5 belum dibuat. | Pemakaian lebih banyak langkah. | P1 | T-111 |
 | G-02 | Kembalikan untuk revisi & ubah draf belum ada. | Modul yang ditolak tidak dapat diperbaiki. | P1 | — |
 | G-03 | Terbitkan butuh `ContentPublish` yang tidak dimiliki peran guru. | Guru tidak dapat menerbitkan modulnya sendiri. | P2 | keputusan pemilik |
 | G-04 | Templat per kurikulum & generator AI belum ada. | — | P3 | — |

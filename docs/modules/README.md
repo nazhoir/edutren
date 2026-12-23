@@ -1,6 +1,6 @@
 # Spesifikasi Modul Edutren
 
-Spesifikasi fungsional dan UI untuk **63 modul** (`ModuleCode`: 5 Inti + 58 Plugin; ditambah 4 manifest `platform` internal di `module_manifests.json` sehingga total 67 manifest). Setiap dokumen menetapkan
+Spesifikasi fungsional dan UI untuk **64 modul** (`ModuleCode`: 5 Inti + 59 Plugin; ditambah 4 manifest `platform` internal di `module_manifests.json` sehingga total 68 manifest). Setiap dokumen menetapkan
 ketentuan halaman, UI, form, input, tombol, relasi, fitur, operasi massal, dan CRUD, lalu
 menandai statusnya terhadap kode (Ada / Sebagian / Belum).
 
@@ -46,7 +46,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
-| 1 | Tagihan | `invoicing` | Inti | Keuangan | 20 | 8 | ya | [invoicing.md](./invoicing.md) |
+| 1 | Tagihan | `invoicing` | Inti | Keuangan | 25 | 8 | ya | [invoicing.md](./invoicing.md) |
 | 2 | GTK | `employees` | Inti | SDM | 29 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 13 | 4 | ya | [students.md](./students.md) |
@@ -85,7 +85,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 37 | BK | `counseling` | Plugin | Pendidikan | 46 | 12 | ya | [counseling.md](./counseling.md) |
 | 38 | E-Vote | `evote` | Plugin | Pendidikan | 7 | 3 | ya | [evote.md](./evote.md) |
 | 39 | Industri/DU-DI | `industry` | Plugin | Pendidikan | 10 | 4 | ya | [industry.md](./industry.md) |
-| 40 | Jadwal Pelajaran | `timetable` | Plugin | Pendidikan | 14 | 0 | ya | [timetable.md](./timetable.md) |
+| 40 | Jadwal Pelajaran | `timetable` | Plugin | Pendidikan | 15 | 0 | ya | [timetable.md](./timetable.md) |
 | 41 | Kesehatan Santri | `health` | Plugin | Pendidikan | 2 | 0 | ya | [health.md](./health.md) |
 | 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 4 | 2 | ya | [student_affairs.md](./student_affairs.md) |
 | 43 | Kursus/LKP | `courses` | Plugin | Pendidikan | 24 | 10 | ya | [courses.md](./courses.md) |
@@ -107,14 +107,15 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 59 | Tugas Akhir & Wisuda | `thesis` | Plugin | Perguruan Tinggi | 7 | 0 | ya | [thesis.md](./thesis.md) |
 | 60 | API & Webhook | `open_api` | Plugin | Integration | 5 | 2 | ya | [open_api.md](./open_api.md) |
 | 61 | Asisten AI | `ai_assistant` | Plugin | Integration | 4 | 1 | ya | [ai_assistant.md](./ai_assistant.md) |
-| 62 | Konektor Dapodik & EMIS | `dapodik_emis` | Plugin | Integration | 4 | 1 | ya | [dapodik_emis.md](./dapodik_emis.md) |
-| 63 | Notifikasi WhatsApp | `whatsapp` | Plugin | Integration | 6 | 2 | ya | [whatsapp.md](./whatsapp.md) |
+| 62 | Google Workspace | `google_workspace` | Plugin | Integration | 35 | 7 | ya | [google_workspace.md](./google_workspace.md) |
+| 63 | Konektor Dapodik & EMIS | `dapodik_emis` | Plugin | Integration | 4 | 1 | ya | [dapodik_emis.md](./dapodik_emis.md) |
+| 64 | Notifikasi WhatsApp | `whatsapp` | Plugin | Integration | 6 | 2 | ya | [whatsapp.md](./whatsapp.md) |
 
 <!-- INDEX:END -->
 
 ## Peta Produk (Menu ke Modul)
 
-Peta ini menghubungkan 63 item menu produk dengan **63 modul** yang sudah terdaftar di kode (`ModuleCode`,
+Peta ini menghubungkan menu produk dengan **64 modul** yang sudah terdaftar di kode (`ModuleCode`,
 diverifikasi terhadap `backend/crates/modules/*/*.module.json`). Keputusan K-67 (satu instalasi, semua modul
 gratis) tetap berlaku.
 
@@ -212,7 +213,7 @@ gratis) tetap berlaku.
 | BKD Dosen | `lecturer_workload` | Modul |
 | Konektor Neo Feeder | `pddikti_connector` | Modul |
 
-### Integrasi (4)
+### Integrasi (5)
 
 | Menu | Modul di kode | Status |
 |---|---|---|
@@ -220,7 +221,8 @@ gratis) tetap berlaku.
 | Notifikasi WhatsApp | `whatsapp` | Modul |
 | API & Webhook | `open_api` (`webhooks` platform) | Modul |
 | Asisten AI | `ai_assistant` | Modul |
+| Google Workspace | `google_workspace` | Modul |
 
 ### Status kelengkapan
 
-Seluruh 62 item aktif di atas (63 kode modul, karena `Blog/Situs` mencakup `blog` dan `website`) sudah memiliki manifest dan spesifikasi modul (`docs/modules/<kode>.md`). Item `Federasi` dihapus permanen sesuai K-39. Rincian gap implementasi per modul ada di bagian 14 tiap dokumen modul.
+Seluruh item aktif di atas (64 kode modul) sudah memiliki manifest dan spesifikasi modul (`docs/modules/<kode>.md`). Item `Federasi` dihapus permanen sesuai K-39. Daftar kode, nama, dan kategori yang dipakai bersama situs ada di [catalog.json](./catalog.json) (dibangkitkan `tools/analysis/gen_module_catalog.py`; repo edutren-website menyalin dan membandingkannya lewat uji). Rincian gap implementasi per modul ada di bagian 14 tiap dokumen modul.

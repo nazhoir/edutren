@@ -128,6 +128,21 @@ export interface VerifyResult {
 	issuer_name?: string | null;
 }
 
+/** A payment receipt as anyone holding the paper may see it. */
+export interface ReceiptVerifyResult {
+	id: string;
+	receipt_number: string;
+	issuer_name: string;
+	paid_at: string;
+	amount_minor: number;
+	remaining_minor: number;
+	channel: string;
+	invoice_number: string;
+	invoice_title: string | null;
+	payer_masked: string;
+	credited_minor: number;
+}
+
 export interface CardVerifyResult {
 	holder_name: string;
 	role: string;

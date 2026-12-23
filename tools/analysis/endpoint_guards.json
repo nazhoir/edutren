@@ -71,6 +71,22 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /google_workspace/accounts/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /google_workspace/connection": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /google_workspace/groups/{id}/members/{member_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /google_workspace/institutions/{id}/share": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /higher_ed/academic-leaves/{id}": {
     "role": "ROLE",
     "audit": true
@@ -228,6 +244,10 @@
     "audit": true
   },
   "PATCH /employees/{id}/sk/{sk_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /google_workspace/accounts/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -875,6 +895,58 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /google_workspace/accounts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/accounts/link": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/accounts/{id}/reset": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/accounts/{id}/restore": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/accounts/{id}/suspend": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/connection/check": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/groups": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/groups/link": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/groups/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/groups/{id}/remove": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/org-units": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/requests/{id}/approve": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /google_workspace/requests/{id}/reject": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /guest_house/bookings": {
     "role": "ROLE",
     "audit": true
@@ -1355,6 +1427,18 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/google_workspace/accounts/{id}/reset": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/google_workspace/claims": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/google_workspace/requests/{id}/cancel": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/letters/requests": {
     "role": "ROLE",
     "audit": true
@@ -1747,7 +1831,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "PUT /academic/timetable/teachers/{id}/code": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PUT /academic/timetable/teachers/{id}/days": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /google_workspace/connection": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /google_workspace/institutions/{id}/share": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /google_workspace/settings": {
     "role": "ROLE",
     "audit": true
   },

@@ -87,6 +87,8 @@ fn test_state() -> AppState {
             sso_edutren_client_id: None,
             sso_edutren_client_secret: None,
             sso_upstream_base_url: None,
+            google_api_base_url: None,
+            module_secret_key: None,
             license_public_key: None,
             license_issuer: None,
             license_activate_url: None,

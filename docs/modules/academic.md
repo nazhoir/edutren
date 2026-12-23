@@ -1346,6 +1346,7 @@ Unik: `UNIQUE (assignment_id, student_id)`
 | `teacher_days` | `JSONB` | ya | '{}' | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `teacher_codes` | `JSONB` | ya | '{}' | — | — |
 
 Unik: `UNIQUE (scope_type, scope_id)`
 

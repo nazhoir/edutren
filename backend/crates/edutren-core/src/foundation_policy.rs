@@ -42,6 +42,7 @@ pub const MODULE_ACCESS: &[(&str, FoundationAccess)] = &[
     ("cooperative", FoundationAccess::Own),
     ("counseling", FoundationAccess::Closed),
     ("employees", FoundationAccess::Own),
+    ("google_workspace", FoundationAccess::Own),
     ("health", FoundationAccess::Closed),
     ("id_cards", FoundationAccess::Own),
     ("letters", FoundationAccess::Own),

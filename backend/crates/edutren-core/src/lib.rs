@@ -30,6 +30,7 @@ pub mod license_console;
 /// Write lock while the console license is not active (`lock_after`).
 pub mod license_lock;
 pub mod lifecycle;
+pub mod mailer;
 pub mod mfa;
 pub mod middleware;
 pub mod migrate;
@@ -63,6 +64,7 @@ pub mod refs;
 pub mod registry;
 pub mod runner;
 pub mod scheduler;
+pub mod secret_box;
 pub mod security;
 pub mod service_accounts;
 pub mod settings;
@@ -113,6 +115,10 @@ impl Modify for BearerSecurityAddon {
         auth::setup,
         auth::activate,
         auth::change_password,
+        auth::password_reset::forgot_password,
+        auth::password_reset::check_reset_token,
+        auth::password_reset::reset_password,
+        auth::password_reset::admin_reset,
         auth::login,
         auth::refresh_token,
         auth::switch_context,

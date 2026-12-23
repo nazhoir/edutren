@@ -523,6 +523,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "sort_order",
         ],
     ),
+    ("core_password_resets", &["client_ip", "user_id"]),
     (
         "core_person_documents",
         &[
@@ -712,6 +713,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "nik",
             "person_id",
             "phone",
+            "sso_provider",
         ],
     ),
     ("core_workspace_groups", &["group_code"]),
@@ -1001,6 +1003,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "starts_minute",
         ],
     ),
+    ("edu_timetable_settings", &["teacher_codes"]),
     (
         "fo_visitors",
         &[
@@ -1065,6 +1068,72 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("gst_rooms", &["capacity", "name", "note", "rate_minor"]),
+    (
+        "gws_accounts",
+        &[
+            "connection_id",
+            "email",
+            "full_name",
+            "google_user_id",
+            "kind",
+            "org_unit_path",
+            "origin",
+            "person_id",
+        ],
+    ),
+    (
+        "gws_connections",
+        &[
+            "admin_email",
+            "client_email",
+            "credentials_ciphertext",
+            "customer_id",
+            "last_error",
+        ],
+    ),
+    ("gws_domains", &["connection_id", "domain"]),
+    (
+        "gws_groups",
+        &[
+            "connection_id",
+            "description",
+            "email",
+            "google_group_id",
+            "name",
+        ],
+    ),
+    (
+        "gws_requests",
+        &[
+            "account_id",
+            "email",
+            "full_name",
+            "kind",
+            "note",
+            "person_id",
+            "person_kind",
+            "user_id",
+        ],
+    ),
+    (
+        "gws_settings",
+        &[
+            "auto_suspend",
+            "claims_enabled",
+            "foundation_can_view",
+            "reset_needs_approval",
+            "staff_domain",
+            "staff_org_unit",
+            "staff_pattern",
+            "student_domain",
+            "student_org_unit",
+            "student_pattern",
+        ],
+    ),
+    (
+        "gws_shares",
+        &["connection_id", "domain", "institution_id", "org_unit_path"],
+    ),
     (
         "hr_employment_status_history",
         &["effective_on", "employee_id", "ends_on", "reason", "sk_id"],
@@ -1685,7 +1754,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "mod_invoice_payments",
-        &["channel", "idempotency_key", "invoice_id", "reference"],
+        &[
+            "channel",
+            "idempotency_key",
+            "invoice_id",
+            "receipt_number",
+            "reference",
+        ],
     ),
     (
         "mod_invoices",

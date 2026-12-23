@@ -4,6 +4,7 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 // Profil saya.
 import ChangePasswordCard from "../../lib/app/ChangePasswordCard.svelte";
+import GoogleAccountsCard from "../../lib/app/GoogleAccountsCard.svelte";
 import { gotoLogin } from "../../lib/app/navigation";
 import PersonDocumentsCard from "../../lib/app/PersonDocumentsCard.svelte";
 import { scopeLabel } from "../../lib/app/terms";
@@ -145,6 +146,10 @@ async function handleLogout() {
 		</ul>
 	</section>
 </div>
+
+{#if session.enabledModules.includes("google_workspace")}
+	{#key session.activeContext?.id}<div class="mt-4"><GoogleAccountsCard /></div>{/key}
+{/if}
 
 {#if personId}
 	<div class="mt-4">

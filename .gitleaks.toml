@@ -20,3 +20,9 @@ description = "Kode mapel di katalog kurikulum"
 condition = "AND"
 paths = ['''^backend/crates/modules/mod-academic/catalog/subjects\.json$''']
 regexes = ['''^(merdeka|k13)\.(sd|smp|sma|smk)\.[a-z0-9_-]+$''']
+
+[[rules.allowlists]]
+description = "Kata sandi contoh di uji reset kata sandi"
+condition = "AND"
+paths = ['''^backend/tests/tenant/tests/password_reset\.rs$''']
+regexes = ['''^Sandi-Baru-2026$''']

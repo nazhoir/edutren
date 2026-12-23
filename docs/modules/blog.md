@@ -16,7 +16,7 @@
 | Rute web | Admin `/modules/blog` (target); publik `/situs/{slug}/{post}` (Ada, lewat `website`) |
 | Menu | Plugin › Web & Pembelajaran › Berita |
 | Prasyarat (informasi) | `website` |
-| Status implementasi | Backend: kategori, artikel (DRAFT/PUBLISHED/ARCHIVED), filter per website/status. UI admin: **belum ada**. |
+| Status implementasi | Backend: kategori, artikel (DRAFT/PUBLISHED/ARCHIVED), filter per website/status. UI admin generik tersedia (daftar, form, detail). |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -120,7 +120,7 @@ Tulis `ContentPublish` (ADMIN, HUMAS, PUBLISHER). Baca admin: login (target `Con
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI admin & editor artikel belum ada. | Berita hanya lewat API. | P1 | T-111 |
+| G-01 | UI masih generik; halaman khusus di bagian 5 belum dibuat. | Pemakaian lebih banyak langkah. | P1 | T-111 |
 | G-02 | Ubah artikel/kategori belum ada. | Salah ketik tidak dapat diperbaiki. | P1 | — |
 | G-03 | Sampul, SEO, jadwal terbit belum ada. | — | P3 | WP-3.5 |
 

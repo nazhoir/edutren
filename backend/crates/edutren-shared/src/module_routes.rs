@@ -82,6 +82,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     // `mod-qa` and `mod-website`). Added at the end so old port offsets stay the same.
     "mod-services",
     "mod-integrations",
+    "mod-google-workspace",
 ];
 
 pub const MODULE_ROUTES: &[ModuleRoute] = &[
@@ -210,14 +211,22 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
         ModuleCode::AiAssistant,
         false,
     ),
+    route(
+        "google_workspace",
+        "mod-google-workspace",
+        ModuleCode::GoogleWorkspace,
+        false,
+    ),
     public("websites", "mod-website"),
     public("repository", "mod-repository"),
     // Verification of signed documents from QR codes (`/verify/{id}` and `/verify/token/{token}`), without login.
     public("verify", "mod-sign"),
-    // Verification of ID cards from QR codes (`/verify/card/{token}`), without login.
+    // Verification of ID cards from QR codes (`/id-cards/verify/{token}`), without login.
     public("id-cards", "mod-id-cards"),
     // Public `/journals` page (Phase 4 of the navigation audit).
     public("journals", "mod-journal"),
+    // Payment provider webhook and receipt verification from QR codes.
+    public("payments", "mod-invoicing"),
 ];
 
 /// Modules served by a service (one binary can hold several modules).

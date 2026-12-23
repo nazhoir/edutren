@@ -42,6 +42,7 @@ members = [
     "crates/modules/mod-discipline",
     "crates/modules/mod-services",
     "crates/modules/mod-integrations",
+    "crates/modules/mod-google-workspace",
     "services/pos-hardware-bridge",
     "services/cbt-lan-node",
     "services/face-recognition",
@@ -67,6 +68,7 @@ chrono = { version = "0.4.46", features = ["serde"] }
 cron = "0.17.0"
 dotenvy = "0.15.7"
 flate2 = "1.1"
+futures-util = { version = "0.3", default-features = false }
 jsonwebtoken = "9.3"
 base64 = "0.22"
 hex = "0.4"

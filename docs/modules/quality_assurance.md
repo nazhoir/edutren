@@ -16,7 +16,7 @@
 | Rute web | `/modules/quality_assurance` (target) |
 | Menu | Plugin › Perguruan Tinggi › Penjaminan Mutu |
 | Prasyarat (informasi) | `academic` |
-| Status implementasi | Backend: dokumen SPMI (kebijakan/manual/standar), siklus AMI, temuan KTS/OB, tindakan koreksi (PTK) + verifikasi, notulen RTM, akreditasi (BAN-PT/LAM) + status, snapshot LKPS (hitungan baris per sumber). UI web: **belum ada**. |
+| Status implementasi | Backend: dokumen SPMI (kebijakan/manual/standar), siklus AMI, temuan KTS/OB, tindakan koreksi (PTK) + verifikasi, notulen RTM, akreditasi (BAN-PT/LAM) + status, snapshot LKPS (hitungan baris per sumber). UI web generik tersedia (daftar, form, detail). |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -198,7 +198,7 @@ Audit gateway pada semua tulis. Notifikasi (target): auditee — temuan baru & t
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI belum ada. | Modul tidak dapat dipakai dari web. | P2 | T-111 |
+| G-01 | UI masih generik; halaman khusus di bagian 5 belum dibuat. | Pemakaian lebih banyak langkah. | P2 | T-111 |
 | G-02 | Status siklus/temuan/akreditasi tanpa aturan transisi; temuan dapat ditutup tanpa PTK terverifikasi. | Siklus PPEPP dapat dilompati; laporan mutu tidak andal. | P2 | — |
 | G-03 | `verified_by` teks bebas dari body. | Verifikator tidak dapat dibuktikan. | P2 | GUIDELINE §5 |
 | G-04 | LKPS hanya `count`; snapshot tidak dapat dibaca ulang; ledger/skor tanpa endpoint. | Belum siap untuk pengisian akreditasi. | P3 | — |

@@ -87,7 +87,7 @@ CATEGORY = {
     "Integration": "integration",
 }
 
-CONNECTORS = {"pddikti_connector", "dapodik_emis", "whatsapp", "ai_assistant"}
+CONNECTORS = {"pddikti_connector", "dapodik_emis", "whatsapp", "ai_assistant", "google_workspace"}
 
 #: Datasets shared between workspaces. The core gateway
 #: (`edutren-core/src/sharing.rs`) only serves the ids listed here.
@@ -186,6 +186,7 @@ GUARDED_ROUTES = [
     ("dapodik_emis", "mod-integrations", "dapodik_emis", False),
     ("whatsapp", "mod-integrations", "whatsapp", False),
     ("ai_assistant", "mod-integrations", "ai_assistant", False),
+    ("google_workspace", "mod-google-workspace", "google_workspace", False),
 ]
 
 PUBLIC_ROUTES = [
@@ -195,6 +196,7 @@ PUBLIC_ROUTES = [
     ("verify", "mod-sign", "sign"),
     ("id-cards", "mod-id-cards", "id_cards"),
     ("journals", "mod-journal", "journal"),
+    ("payments", "mod-invoicing", "invoicing"),
 ]
 
 
@@ -251,6 +253,7 @@ CAPABILITIES_REQUIRED = {
     "payments": [{"capability": "payments.gateway", "optional": True}],
     "open_api": [{"capability": "integration.webhooks", "optional": True}],
     "whatsapp": [{"capability": "notifications.send", "optional": True}],
+    "google_workspace": [{"capability": "notifications.send", "optional": True}],
 }
 
 #: Platform modules: the capabilities they provide, without routes/tables of their own.
@@ -334,6 +337,8 @@ PERSONAL_COLUMNS = {
     "photo_url",
 }
 LEDGER_HINTS = ("journal", "payment", "payslip", "wallet", "savings")
+#: Sealed credentials stay on the server: never in a module archive, never removed by an import.
+CREDENTIAL_TABLES = {"gws_connections", "gws_domains"}
 AUDIT_HINTS = ("audit", "log", "_logs")
 
 
@@ -678,7 +683,11 @@ def manifest_of(module: str, facts: dict) -> dict:
             if (ref := column.get("references")) in CORE_REFS
         }
     )
-    protected = [t["name"] for t in tables if any(h in t["name"] for h in LEDGER_HINTS)]
+    protected = [
+        t["name"]
+        for t in tables
+        if t["name"] in CREDENTIAL_TABLES or any(h in t["name"] for h in LEDGER_HINTS)
+    ]
     idempotent = [r["path"] for r in facts["routes"] if r.get("idempotency")]
     data: dict = {
         "schema": f"m_{module}"[:42],

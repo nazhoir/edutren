@@ -90,6 +90,11 @@ Prinsip pemilihan, berurutan:
 | K-82 | Shift kasir ditutup dengan hitungan laci; nilai punya izin sendiri di server | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
 | K-83 | Penitip dibayar dari layar toko; struk kasir; pembatalan setelah tutup shift dicatat | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
 | K-84 | Uang diterima dan kembalian di kasir; utang titipan lama dicatat manual; logo dan tinggi kerangka seragam | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
+| K-85 | Kuitansi bernomor per pembayaran dengan QR verifikasi; cetak jadwal satu lembaga, per kelas, dan per guru | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.07 |
+| K-86 | Lupa kata sandi lewat email; admin mereset lewat link sekali pakai | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F1.07 |
+| K-87 | Google Workspace per yayasan dan per lembaga | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12 |
+| K-88 | Daftar modul aplikasi dan situs sama, dijaga uji | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
+| K-89 | Cadangan ruang kerja memuat semua modul, dijaga uji | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -922,6 +927,63 @@ Prinsip pemilihan, berurutan:
 - **Alasan**: kembalian yang dihitung sendiri mudah keliru, dan penitip lama tetap perlu dibayar dari layar yang sama.
 - **Rujukan**: `mod-pos/src/{lib,consignment}.rs`, `AppFooter.svelte`, `PublicShell.svelte`, migrasi `20261224000146`, [1798056008](../1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md).
 - **Celah yang diterima**: kasir belum memindai barcode.
+
+### K-85 — Kuitansi pembayaran dan cetak jadwal
+- **Status**: BERLAKU (2026-12-24). Pemilik menetapkan isi dan ukuran cetaknya; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Setiap pembayaran punya nomor kuitansi**, termasuk cicilan dan pembayaran lama yang diberi nomor oleh migrasi. Nomor yang pernah dipakai tidak dipakai ulang; penomoran melewatinya.
+  2. **Kuitansi tagihan anak mencantumkan "Bagian dari"** tagihan induknya, supaya jumlah yang dibayar per unit tetap terbaca.
+  3. **QR membuka halaman verifikasi tanpa masuk.** Nama pada halaman itu disamarkan; nomor, tanggal, dan jumlah tampil penuh.
+  4. **Bendahara mencetak, wali mengunduh** dari portal untuk anaknya sendiri. Ukuran A4 dan A5 berkop, serta struk 58 dan 80 mm.
+  5. **Kode guru dibuat dari nama** dan unik per lembaga. Admin dapat mengubahnya; kode yang sudah diubah tidak ditimpa.
+  6. **Jadwal satu lembaga** punya dua bentuk: nama mapel dan guru, atau kode dengan tabel daftar kode.
+- **Rujukan**: `mod-invoicing/src/receipts.rs`, `mod-academic/src/timetable.rs`, migrasi `20261224000147` dan `20261224000148`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+
+### K-86 — Lupa kata sandi
+- **Status**: BERLAKU (2026-12-24). Pemilik menetapkan masa berlaku, batas permintaan, dan rutenya; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Link berlaku 2 jam dan sekali pakai.** Batasnya 3 kali per 15 menit per akun dan 5 kali per jaringan. Hanya hash token yang disimpan.
+  2. **Pesan selalu sama**, baik akunnya ada, tidak ada, tanpa email, maupun kena batas.
+  3. **Kata sandi baru mengeluarkan semua sesi** akun itu.
+  4. **Akun yang dibuat lewat SSO** dikirimi alamat halaman kata sandi penyedia SSO-nya, bukan link reset.
+  5. **Email memakai kuota lembaga** lewat Layanan Email. Bila kuotanya habis atau pengiriman gagal, admin lembaga menerima notifikasi.
+  6. **Admin mereset lewat link sekali pakai** yang berlaku 24 jam di halaman pengguna, sehingga admin tidak mengetahui kata sandinya. Admin lembaga tidak dapat mereset akun yang juga admin di luar ruang kerjanya.
+- **Rujukan**: `edutren-core/src/auth/password_reset.rs`, `edutren-core/src/mailer.rs`, migrasi `20261224000149`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+
+### K-87 — Google Workspace
+- **Status**: BERLAKU (2026-12-24). Pemilik menetapkan kepemilikan, klaim, dan reset; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Koneksi milik sendiri selalu didahulukan.** Lembaga tanpa koneksi memakai milik yayasan bila diizinkan, dibatasi satu domain dan satu unit organisasi yang tidak bertumpuk dengan lembaga lain.
+  2. **Satu domain hanya punya satu pemilik.** Yayasan melihat ringkasan; daftar akun baru terbuka bila lembaga memberi izin.
+  3. **Kunci akun layanan terenkripsi AES-256-GCM** dengan kunci turunan per modul dan per pemilik. Tidak ada endpoint yang mengembalikannya, tidak ikut cadangan ke edutren-website, dan alamat layanan Google tetap (isian `token_uri` di berkas kunci diabaikan).
+  4. **Klaim email disetujui admin.** Kata sandi pertama diambil sendiri oleh pemilik akun.
+  5. **Reset oleh pemilik langsung berlaku** setelah memasukkan kata sandi Edutren. Bila "perlu persetujuan admin" dinyalakan, persetujuannya berlaku 24 jam untuk satu kali reset.
+  6. **Akun admin Google tidak tersentuh** dari Edutren.
+  7. **Akun orang yang keluar ditangguhkan otomatis** setelah 7 hari. Bawaannya menyala, dapat dimatikan, dan ada pengecualian per akun.
+  8. **Memutus koneksi menghapus kunci dan tautan**; akun di Google tidak berubah.
+  9. **Datanya ikut cadangan otomatis** ruang kerja, kecuali kunci akun layanan. Setelah pemulihan, kunci diunggah ulang.
+- **Celah yang diterima**: baru diuji dengan tiruan layanan Google, belum dengan Workspace sungguhan. Mengganti `JWT_ACCESS_SECRET` membuat kunci akun layanan harus diunggah ulang.
+- **Rujukan**: `mod-google-workspace`, `edutren-core/src/secret_box.rs`, migrasi `20261224000150`, [google_workspace.md](../modules/google_workspace.md), [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+
+### K-88 — Daftar modul aplikasi dan situs
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta daftar dan kode disamakan serta dijaga uji; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Aplikasi menjadi sumber.** Kunci modul di situs sama dengan kode aplikasi dengan `-` sebagai ganti `_`; nama dan bidangnya juga sama.
+  2. **`docs/modules/catalog.json` dibangkitkan dari manifes** dan disalin ke edutren-website. Uji di situs membandingkan salinan itu dengan cabang `main` repo ini, lalu membandingkan daftar, nama, bidang, dan ikon situs dengan salinannya.
+  3. **Kode lama tetap dibaca** (`e-vote`, `research`, `qa`, `pddikti`) karena lisensi yang sudah terbit memuatnya.
+  4. **Tanda "segera hadir" diatur di situs**, tidak ikut katalog.
+- **Rujukan**: `tools/analysis/gen_module_catalog.py`, `edutren-shared/src/modules.rs`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+
+### K-89 — Isi cadangan ruang kerja
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta isinya dilengkapi; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Semua modul ikut tanpa didaftarkan.** Modul yang belum punya kelompok masuk "Persuratan, TTE & modul lain". Tabel rincian ikut lewat rujukan wajib ke tabel modul yang memiliki `scope_type` dan `scope_id`.
+  2. **Tabel inti didaftarkan** di `CORE_TABLES`. Uji `every_table_is_backed_up_or_left_out_on_purpose` gagal bila ada tabel baru yang tidak ikut dan tidak dikecualikan.
+  3. **Yang sengaja tidak ikut**: sandi, token, sesi, kunci, antrean, notifikasi, dan data milik server. Kolom yang dibuang dicatat di `redacted_columns` pada `manifest.json`.
+  4. **Cadangan yayasan tidak memuat data lembaganya**; tiap lembaga punya cadangan sendiri.
+  5. **Batas 250 MB dihitung dari ukuran ZIP**, bukan data mentah.
+- **Celah yang diterima**: belum ada pemulihan dari ZIP ini lewat aplikasi. Pemulihan penuh server memakai `pg_dump` sesuai [runbook](../07-deployment/backup-restore-runbook.md).
+- **Rujukan**: `edutren-core/src/backups.rs`, `tests/tenant/tests/backups.rs`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ## Riwayat konsolidasi
 

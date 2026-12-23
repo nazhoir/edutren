@@ -3,6 +3,7 @@ import {
 	defaultProfile,
 	normalizeProfile,
 	pageRule,
+	printable,
 	profileForSave,
 	profileProblem,
 	resolveLayout,
@@ -43,6 +44,14 @@ describe("print profile", () => {
 		expect(
 			profileProblem({ ...p, overrides: { letters: { margin_mm: { top: 60, right: 0, bottom: 0, left: 0 } } } }),
 		).toContain("Margin");
+	});
+
+	test("sample letterhead lines never reach paper", () => {
+		const form = defaultProfile("MA Contoh");
+		expect(form.letterhead.lines).toHaveLength(3);
+		expect(printable(form).letterhead.lines.map((l) => l.text)).toEqual(["MA CONTOH"]);
+		form.letterhead.lines[1].text = "Jl. Melati 1, Kudus";
+		expect(printable(form).letterhead.lines).toHaveLength(2);
 	});
 
 	test("save drops empty lines and empty overrides", () => {

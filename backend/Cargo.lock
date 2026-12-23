@@ -531,8 +531,10 @@ dependencies = [
  "cron",
  "dotenvy",
  "edutren-shared",
+ "futures-util",
  "hex",
  "jsonwebtoken",
+ "lettre",
  "libc",
  "moka",
  "rand 0.8.8",
@@ -581,6 +583,7 @@ dependencies = [
  "mod-employees",
  "mod-evote",
  "mod-expenses",
+ "mod-google-workspace",
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
@@ -617,7 +620,6 @@ dependencies = [
  "axum",
  "edutren-core",
  "edutren-shared",
- "lettre",
  "mimalloc",
  "mod-academic",
  "mod-accounting",
@@ -634,6 +636,7 @@ dependencies = [
  "mod-employees",
  "mod-evote",
  "mod-expenses",
+ "mod-google-workspace",
  "mod-higher-ed",
  "mod-id-cards",
  "mod-industry",
@@ -718,6 +721,7 @@ dependencies = [
  "mod-employees",
  "mod-evote",
  "mod-expenses",
+ "mod-google-workspace",
  "mod-higher-ed",
  "mod-id-cards",
  "mod-inventory",
@@ -1793,6 +1797,27 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "mod-google-workspace"
+version = "0.1.2"
+dependencies = [
+ "axum",
+ "chrono",
+ "edutren-core",
+ "edutren-shared",
+ "hex",
+ "jsonwebtoken",
+ "rand 0.8.8",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

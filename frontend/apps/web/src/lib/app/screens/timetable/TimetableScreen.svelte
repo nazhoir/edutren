@@ -164,6 +164,9 @@ onMount(() => {
 			onDays={(id, days) => {
 				if (board) board.teacher_days = { ...board.teacher_days, [id]: days };
 			}}
+			onCode={(id, code) => {
+				if (board) board.teacher_codes = { ...board.teacher_codes, [id]: code };
+			}}
 		/>
 	{:else}
 		<WeekBoard

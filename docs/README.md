@@ -15,9 +15,9 @@ Pusat dokumentasi rekayasa **Edutren**: platform ERP modular untuk Yayasan pendi
 - **Domain**: satu domain untuk semua, atau domain/subdomain per modul (mis. `cbt.domain.example`).
 - **Bahasa**: UI dan teks untuk pengguna berbahasa Indonesia; URL, identifier kode, dan kode galat berbahasa Inggris.
 
-## Katalog Modul (63 kode modul + 4 platform)
+## Katalog Modul (64 kode modul + 4 platform)
 
-Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (63 modul aplikasi: 5 Inti + 58 Plugin) dan `backend/crates/edutren-core/src/module_manifests.json` (67 entri termasuk 4 platform: `files`, `notifications`, `payments_gateway`, `webhooks`).
+Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikasi: 5 Inti + 59 Plugin) dan `backend/crates/edutren-core/src/module_manifests.json` (68 entri termasuk 4 platform: `files`, `notifications`, `payments_gateway`, `webhooks`).
 
 | Kategori | Jumlah | Modul (kode) |
 |---|---:|---|
@@ -28,7 +28,7 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (63 modul aplikas
 | Web & Pembelajaran | 6 | `blog`, `cbt`, `elearning`, `library`, `question_bank`, `website` |
 | SDM | 5 | `appraisals`, `employees`, `payroll`, `recruitment`, `time_off` |
 | Tata Kelola | 4 | `approvals`, `id_cards`, `letters`, `sign` |
-| Integrasi | 4 | `ai_assistant`, `dapodik_emis`, `open_api`, `whatsapp` |
+| Integrasi | 5 | `ai_assistant`, `dapodik_emis`, `google_workspace`, `open_api`, `whatsapp` |
 | Platform (internal) | 4 | `files`, `notifications`, `payments_gateway`, `webhooks` |
 
 ## Mulai di Sini (Pengembang dan AI Agent)
@@ -70,7 +70,7 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (63 modul aplikas
 - [infrastructure.md](./07-deployment/infrastructure.md), [deployment-guide.md](./07-deployment/deployment-guide.md), [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md), [backup-restore-runbook.md](./07-deployment/backup-restore-runbook.md), [mobile-ota-pipeline.md](./07-deployment/mobile-ota-pipeline.md), [mobile-security-review.md](./07-deployment/mobile-security-review.md).
 
 ### Spesifikasi modul (`modules`)
-- [modules/README.md](./modules/README.md): indeks 63 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
+- [modules/README.md](./modules/README.md): indeks 64 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
 
 ### Task file (`docs/<UNIX>_<NAMA>.md`)
 

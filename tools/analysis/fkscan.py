@@ -33,6 +33,7 @@ def owner(t):
         "kop_": "cooperative", "shp_": "parent_shop", "gst_": "guest_house", "ksk_": "kiosk",
         "trn_": "transport", "fo_": "front_office", "obe_": "obe", "oapi_": "open_api",
         "dpd_": "dapodik_emis", "wa_": "whatsapp", "ai_": "ai_assistant",
+        "gws_": "google_workspace",
     }
     for k in sorted(m, key=len, reverse=True):
         if t.startswith(k):

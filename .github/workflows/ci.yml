@@ -157,6 +157,8 @@ jobs:
         run: python tools/analysis/gen_module_specs.py --check
       - name: Module icons are up to date
         run: python tools/analysis/gen_module_icons.py --check
+      - name: Module catalog shared with the site is up to date
+        run: python tools/analysis/gen_module_catalog.py --check
       - name: Generated UI artifacts are up to date
         run: |
           python tools/analysis/gen_writable_columns.py

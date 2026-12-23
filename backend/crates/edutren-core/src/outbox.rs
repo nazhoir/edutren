@@ -32,13 +32,12 @@ pub fn retry_delay_secs(attempts: i32) -> i64 {
 }
 
 /// Takes one event ready to process. `attempts` is already incremented on claim so
-/// workers that die midway are still counted.
+/// workers that die midway are still counted. The pick is materialized: a plain subquery can run
+/// again per joined row and lock events that are never returned.
 pub async fn claim(pool: &PgPool) -> Result<Option<OutboxJob>, AppError> {
     let row = sqlx::query(
         r#"
-        UPDATE core_integration_outbox o
-        SET locked_at = NOW(), attempts = o.attempts + 1
-        FROM (
+        WITH pick AS MATERIALIZED (
             SELECT id FROM core_integration_outbox
             WHERE status = 'PENDING'
               AND next_attempt_at <= NOW()
@@ -47,7 +46,10 @@ pub async fn claim(pool: &PgPool) -> Result<Option<OutboxJob>, AppError> {
             ORDER BY next_attempt_at, created_at
             LIMIT 1
             FOR UPDATE SKIP LOCKED
-        ) pick
+        )
+        UPDATE core_integration_outbox o
+        SET locked_at = NOW(), attempts = o.attempts + 1
+        FROM pick
         WHERE o.id = pick.id
         RETURNING o.id, o.target, o.payload, o.attempts
         "#,

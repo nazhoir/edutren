@@ -61,6 +61,17 @@ export const CUSTOM_SCREENS: Record<
 	"accounting/mappings": () =>
 		import("./screens/finance/JournalAccounts.svelte"),
 
+	"google_workspace/accounts": () =>
+		import("./screens/google-workspace/AccountsScreen.svelte"),
+	"google_workspace/requests": () =>
+		import("./screens/google-workspace/RequestsScreen.svelte"),
+	"google_workspace/groups": () =>
+		import("./screens/google-workspace/GroupsScreen.svelte"),
+	"google_workspace/institutions": () =>
+		import("./screens/google-workspace/InstitutionsScreen.svelte"),
+	"google_workspace/connection": () =>
+		import("./screens/google-workspace/ConnectionScreen.svelte"),
+
 	// Board / pipeline views
 	"courses/board": smartScreen,
 	"recruitment/pipeline": smartScreen,

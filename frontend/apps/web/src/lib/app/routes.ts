@@ -27,6 +27,8 @@ export interface ContextLike {
 export const ROUTE_RULES: readonly (readonly [string, RouteAccess])[] = [
 	["/login", "guest"],
 	["/activate", "guest"],
+	["/forgot-password", "guest"],
+	["/reset-password", "guest"],
 	["/setup", "guest"],
 	// K-53 P2-3: wizard step 2 (create the first workspace) is only for users
 	// who are already signed in — after `/setup` creates the instance admin account.
@@ -268,7 +270,8 @@ export function loginHref(path: string, search = ""): string {
 /**
  * Guest pages that still open with a session: SSO ticket exchange
  * (`/login?ticket=`) and activation links (`/activate?token=`) — the invited account can
- * differ from the signed-in account; the page offers to sign out first.
+ * differ from the signed-in account; the page offers to sign out first. Someone signed in who
+ * forgot the password asks for a link from the profile page.
  */
 export function bypassGuestRedirect(url: {
 	pathname: string;
@@ -276,6 +279,11 @@ export function bypassGuestRedirect(url: {
 }): boolean {
 	if (url.pathname === "/login" && url.searchParams.has("ticket")) return true;
 	if (url.pathname === "/activate" && url.searchParams.has("token"))
+		return true;
+	if (
+		url.pathname === "/forgot-password" ||
+		url.pathname.startsWith("/reset-password/")
+	)
 		return true;
 	return false;
 }

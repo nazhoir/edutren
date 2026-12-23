@@ -1,7 +1,6 @@
 <script lang="ts">
 // The weekly board. Click a subject then an hour, click an empty hour then a subject,
 // or drag. Hours that would clash say why before anything is saved.
-import { tick } from "svelte";
 import { session } from "#lib";
 import { controlClass } from "../../../shared/ui/form/control";
 import {
@@ -13,7 +12,6 @@ import {
 } from "../../../shared/ui/index";
 import ClassPicker from "./ClassPicker.svelte";
 import EntryDialog from "./EntryDialog.svelte";
-import PrintSheet from "./PrintSheet.svelte";
 import {
 	type Assignment,
 	type Board,
@@ -38,6 +36,7 @@ import {
 	weeksLabel,
 	weeksOf,
 } from "./timetable";
+import TimetablePrint from "./TimetablePrint.svelte";
 
 let {
 	board = $bindable(),
@@ -75,9 +74,6 @@ let auto = $state<"class" | "all" | null>(null);
 let copyOpen = $state(false);
 let copyFrom = $state("");
 let printOpen = $state(false);
-let printing = $state<
-	{ title: string; entries: Entry[]; by: "class" | "teacher" }[]
->([]);
 
 const days = $derived(board.school_days);
 const shownDay = $derived(
@@ -404,24 +400,6 @@ async function copyPeriod() {
 				: "");
 	}, "Jadwal gagal disalin.");
 	copyOpen = false;
-}
-
-async function print(all: boolean) {
-	printing =
-		view === "teacher"
-			? (all ? teaching : shownTeacher ? [shownTeacher] : []).map((t) => ({
-					title: t.name,
-					by: "teacher" as const,
-					entries: board.entries.filter((e) => e.employee_id === t.id),
-				}))
-			: (all ? board.groups : group ? [group] : []).map((g) => ({
-					title: g.name,
-					by: "class" as const,
-					entries: board.entries.filter((e) => e.group_id === g.id),
-				}));
-	printOpen = false;
-	await tick();
-	window.print();
 }
 
 const steps = $derived([
@@ -767,10 +745,6 @@ const pickEntry = (id: string) => {
 	{/if}
 </div>
 
-{#each printing as sheet, i (i)}
-	<PrintSheet {...sheet} {board} {periodName} first={i === 0} />
-{/each}
-
 <Dialog open={Boolean(choose)} size="sm" title={choose ? `${dayName(choose.day)}, ${choose.slot.label}` : ""} description={choose ? `${group?.name} · ${clockRange(choose.slot.starts_minute, choose.slot.ends_minute)}` : undefined} onClose={() => (choose = null)}>
 	{#if choices.length === 0}
 		<p class="text-sm text-slate-600">{group?.name} belum punya guru dan jam mengajar.</p>
@@ -862,9 +836,13 @@ const pickEntry = (id: string) => {
 	{/snippet}
 </Dialog>
 
-<Dialog open={printOpen} size="sm" title="Cetak jadwal" description="Satu halaman untuk setiap {view === 'class' ? 'kelas' : 'guru'}." onClose={() => (printOpen = false)}>
-	<div class="grid gap-2">
-		<Button full onclick={() => void print(false)}>{view === "class" ? group?.name : shownTeacher?.name}</Button>
-		<Button full onclick={() => void print(true)}>{view === "class" ? `Semua kelas (${board.groups.length})` : `Semua guru (${teaching.length})`}</Button>
-	</div>
-</Dialog>
+{#if printOpen}
+	<TimetablePrint
+		{board}
+		{periodName}
+		start={view}
+		{groupId}
+		teacherId={shownTeacher?.id ?? ""}
+		onClose={() => (printOpen = false)}
+	/>
+{/if}

@@ -488,8 +488,9 @@ async fn core_jobs_act_on_their_due_data() {
         // The full payment is already recorded, but the bill status lagged behind.
         sqlx::query(
             "INSERT INTO mod_invoice_payments
-                (id, invoice_id, amount_minor, channel, idempotency_key, paid_by_user_id, paid_at)
-             VALUES ($1, $2, 10_000, 'CASH', $3, $4, $5)",
+                (id, invoice_id, amount_minor, channel, idempotency_key, paid_by_user_id, paid_at,
+                 receipt_number)
+             VALUES ($1, $2, 10_000, 'CASH', $3, $4, $5, 'KW/UJI/1')",
         )
         .bind(Uuid::now_v7())
         .bind(invoice_id)

@@ -11,7 +11,9 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
+import GoogleAccountsPanel from "../../../lib/app/screens/google-workspace/GoogleAccountsPanel.svelte";
 import { gotoLogin } from "../../../lib/app/navigation";
+import OneTimeLink from "../../../lib/app/OneTimeLink.svelte";
 import PersonDocumentsCard from "../../../lib/app/PersonDocumentsCard.svelte";
 import { maskNik } from "../../../lib/shared/core/format";
 import { roleByCode } from "../../../lib/shared/core/permissions";
@@ -37,7 +39,9 @@ let photoUrl = $state<string | null>(null);
 let loading = $state(true);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
-let activationLink = $state<string | null>(null);
+let oneTimeLink = $state<{ url: string; label: string } | null>(null);
+let askingReset = $state(false);
+let creatingReset = $state(false);
 let roleToAdd = $state("");
 let addingRole = $state(false);
 let busyMembership = $state<string | null>(null);
@@ -75,7 +79,7 @@ async function load() {
 	error = null;
 	try {
 		const [uList, rList, customs] = await Promise.all([
-			session.client.listUsers(),
+			session.client.listUsers({ portal: true }),
 			session.client.listRoles(),
 			session.client.listCustomRoles().catch(() => null),
 		]);
@@ -173,15 +177,48 @@ async function removeRole() {
 	}
 }
 
+const SSO_LABELS = {
+	GOOGLE: "Google",
+	MICROSOFT: "Microsoft",
+	EDUTREN: "SSO Edutren",
+} as const;
+
+async function createReset() {
+	if (!user) return;
+	error = null;
+	notice = null;
+	oneTimeLink = null;
+	creatingReset = true;
+	try {
+		const res = await session.client.createPasswordReset(user.user_id);
+		oneTimeLink = {
+			url: `${window.location.origin}/reset-password/${encodeURIComponent(res.reset_token)}`,
+			label: "Link kata sandi baru",
+		};
+		notice = `Link kata sandi baru untuk ${user.full_name} berlaku 24 jam.`;
+	} catch (err) {
+		error =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal membuat link kata sandi.";
+	} finally {
+		creatingReset = false;
+		askingReset = false;
+	}
+}
+
 async function resendActivation() {
 	if (!user) return;
 	error = null;
 	notice = null;
+	oneTimeLink = null;
 	try {
 		const res = await session.client.reissueActivation(user.user_id);
-		const origin = typeof window === "undefined" ? "" : window.location.origin;
-		activationLink = `${origin}/activate?token=${encodeURIComponent(res.activation_token)}`;
-		notice = "Tautan aktivasi baru diterbitkan (berlaku 7 hari).";
+		oneTimeLink = {
+			url: `${window.location.origin}/activate?token=${encodeURIComponent(res.activation_token)}`,
+			label: "Link aktivasi",
+		};
+		notice = "Link aktivasi baru berlaku 7 hari.";
 		await load();
 	} catch (err) {
 		error =
@@ -214,6 +251,8 @@ onMount(() => {
 		<Button href="/users" icon="arrow-left">Kembali</Button>
 		{#if user && !user.is_active}
 			<Button variant="primary" icon="send" onclick={() => void resendActivation()}>Kirim ulang undangan</Button>
+		{:else if user && user.user_id !== session.userId}
+			<Button icon="key" onclick={() => (askingReset = true)}>Atur ulang kata sandi</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -225,8 +264,8 @@ onMount(() => {
 	<div class="mb-4">
 		<Banner tone="success">
 			<p>{notice}</p>
-			{#if activationLink}
-				<code class="mt-2 block overflow-x-auto rounded bg-white px-3 py-2 font-mono text-xs">{activationLink}</code>
+			{#if oneTimeLink}
+				<div class="mt-3"><OneTimeLink {...oneTimeLink} /></div>
 			{/if}
 		</Banner>
 	</div>
@@ -284,7 +323,7 @@ onMount(() => {
 							<div class="flex flex-wrap items-end gap-2">
 								<label class="block min-w-0 flex-1 text-sm">
 									<span class="mb-1 block font-medium text-slate-800">Peran {index + 1}</span>
-									{#if moduleLabel}
+									{#if moduleLabel || membership.is_portal}
 										<select value={membership.role_code} disabled class={controlClass}>
 											<option value={membership.role_code}>
 												{roleLabel(membership.role_code)}
@@ -303,16 +342,20 @@ onMount(() => {
 										</select>
 									{/if}
 								</label>
-								<Button
-									size="sm"
-									variant="ghost"
-									icon="trash"
-									disabled={busyMembership === membership.membership_id}
-									onclick={() => (removingMembership = membership)}
-								>Lepas peran</Button>
+								{#if !membership.is_portal}
+									<Button
+										size="sm"
+										variant="ghost"
+										icon="trash"
+										disabled={busyMembership === membership.membership_id}
+										onclick={() => (removingMembership = membership)}
+									>Lepas peran</Button>
+								{/if}
 							</div>
 							<p class="mt-2 text-xs text-slate-600">{roleByCode(membership.role_code).description}</p>
-							{#if moduleLabel}
+							{#if membership.is_portal}
+								<p class="mt-1 text-xs text-slate-600">Akun portal; aksesnya mengikuti data siswa dan wali.</p>
+							{:else if moduleLabel}
 								<p class="mt-1 text-xs text-amber-700">
 									Peran ini dikelola modul {moduleLabel}; ubah penugasannya di layar modul tersebut.
 								</p>
@@ -353,11 +396,35 @@ onMount(() => {
 		</section>
 	</div>
 
+	{#if session.enabledModules.includes("google_workspace")}
+		<div class="mt-4"><GoogleAccountsPanel {userId} /></div>
+	{/if}
+
 	{#if personId}
 		<div class="mt-4">
 			<PersonDocumentsCard {personId} canVerify={true} onPhotoChange={(url) => (photoUrl = url)} />
 		</div>
 	{/if}
+
+	<Dialog
+		open={askingReset}
+		title="Atur ulang kata sandi"
+		size="sm"
+		description="Buat link untuk {user.full_name}. Anda tidak melihat kata sandinya; pemilik akun memilihnya sendiri."
+		onClose={() => (askingReset = false)}
+	>
+		<ul class="list-disc space-y-1 pl-5 text-sm text-slate-600">
+			<li>Link berlaku 24 jam dan sekali pakai. Link yang dikirim sebelumnya tidak berlaku lagi.</li>
+			<li>Setelah kata sandi diganti, semua perangkat pemilik akun dikeluarkan.</li>
+			{#if user.sso_provider}
+				<li>Akun ini biasa masuk lewat {SSO_LABELS[user.sso_provider]}. Kata sandi baru ini hanya untuk Edutren.</li>
+			{/if}
+		</ul>
+		{#snippet footer()}
+			<Button onclick={() => (askingReset = false)}>Batal</Button>
+			<Button variant="primary" loading={creatingReset} onclick={() => void createReset()}>Buat link</Button>
+		{/snippet}
+	</Dialog>
 
 	<Dialog
 		open={!!removingMembership}

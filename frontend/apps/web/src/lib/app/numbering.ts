@@ -43,6 +43,11 @@ export const NUMBER_SUBJECTS: { code: string; label: string; hint: string }[] =
 			hint: "Bawaan: INV/{TAHUN}/{BULAN}/{SEQ:5}",
 		},
 		{
+			code: "RECEIPT",
+			label: "Nomor kuitansi pembayaran",
+			hint: "Bawaan: KW/{TAHUN}/{BULAN}/{SEQ:5}",
+		},
+		{
 			code: "JOURNAL",
 			label: "Nomor jurnal akuntansi",
 			hint: "Bawaan: JRN/{TAHUN}/{BULAN}/{SEQ:5}",

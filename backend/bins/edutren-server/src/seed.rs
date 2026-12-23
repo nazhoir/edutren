@@ -1,7 +1,7 @@
 //! Idempotent database seeder (`APP_MODE=seed` or `edutren-server seed`).
 //! Fills realistic sample data for every institution category (Formal, Pesantren,
 //! Diniyah PDF/SPM/MDT with the Hijri calendar, Higher Education, and Courses/LKP)
-//! along with all 63 active modules, login accounts (dev password: `edutren123`),
+//! along with all 64 active modules, login accounts (dev password: `edutren123`),
 //! numbering formats, multi-level approval policies, students, employees, academics,
 //! shop/POS, and course programs.
 
@@ -231,7 +231,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     }
 
-    // 3. Enable all 63 modules on every seeded institution + foundation
+    // 3. Enable all 64 modules on every seeded institution + foundation
     for scope_id in [
         fdn_id, sma_id, smp_id, ponpes_id, pdf_id, spm_id, madin_id, stai_id, lkp_id,
     ] {
@@ -778,7 +778,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     .await?;
 
     tracing::info!(
-        "Seeded 1 foundation, 8 institutions, 63 modules, 9 accounts (password: edutren123), students, employees, academic, report periods, POS, courses, announcements, and notifications."
+        "Seeded 1 foundation, 8 institutions, 64 modules, 9 accounts (password: edutren123), students, employees, academic, report periods, POS, courses, announcements, and notifications."
     );
     Ok(())
 }

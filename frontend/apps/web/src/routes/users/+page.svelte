@@ -7,6 +7,7 @@ import {
 } from "@edutren/api-client";
 import { inviteUserSchema } from "@edutren/schemas";
 import { session } from "#lib";
+import OneTimeLink from "../../lib/app/OneTimeLink.svelte";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
 import Avatar from "../../lib/shared/ui/Avatar.svelte";
@@ -48,6 +49,7 @@ interface PersonRow {
 	email?: string | null;
 	nik?: string | null;
 	is_active: boolean;
+	is_portal: boolean;
 	memberships: ManagedUser[];
 }
 
@@ -59,6 +61,8 @@ const people = $derived.by(() => {
 		const person = grouped.get(user.user_id);
 		if (person) {
 			person.memberships.push(user);
+			// Someone who also works here belongs with the staff.
+			person.is_portal &&= Boolean(user.is_portal);
 		} else {
 			grouped.set(user.user_id, {
 				user_id: user.user_id,
@@ -66,14 +70,20 @@ const people = $derived.by(() => {
 				email: user.email,
 				nik: user.nik,
 				is_active: user.is_active,
+				is_portal: Boolean(user.is_portal),
 				memberships: [user],
 			});
 		}
 	}
 	return [...grouped.values()];
 });
-const activeCount = $derived(people.filter((p) => p.is_active).length);
+const staff = $derived(people.filter((p) => !p.is_portal));
+const portalCount = $derived(people.length - staff.length);
+const activeCount = $derived(staff.filter((p) => p.is_active).length);
 const invitedCount = $derived(people.filter((p) => !p.is_active).length);
+/// A school can have thousands of parent accounts; the page draws them in steps.
+const PAGE = 100;
+let shown = $state(PAGE);
 /// Role labels from the workspace catalog (including custom roles) so raw codes
 /// are never shown to users.
 const roleLabels = $derived(
@@ -93,8 +103,10 @@ const roleFilterOptions = $derived.by(() => {
 const filteredPeople = $derived.by(() => {
 	const q = search.trim().toLowerCase();
 	return people.filter((person) => {
-		if (tab === "ACTIVE" && !person.is_active) return false;
+		if (tab === "ACTIVE" && (!person.is_active || person.is_portal))
+			return false;
 		if (tab === "INVITED" && person.is_active) return false;
+		if (tab === "PORTAL" && !person.is_portal) return false;
 		if (
 			roleFilter &&
 			!person.memberships.some((m) => m.role_code === roleFilter)
@@ -121,7 +133,7 @@ async function load() {
 	try {
 		const [rList, uList, customs] = await Promise.all([
 			session.client.listRoles(),
-			session.client.listUsers(),
+			session.client.listUsers({ portal: true }),
 			session.client.listCustomRoles().catch(() => null),
 		]);
 		let mergedRoles = [...rList];
@@ -245,7 +257,7 @@ async function handleResend(person: PersonRow) {
 		<Banner tone="success" title="Berhasil">
 			<p>{notice}</p>
 			{#if activationLink}
-				<code class="mt-2 block overflow-x-auto rounded bg-white px-3 py-2 font-mono text-xs text-slate-900">{activationLink}</code>
+				<div class="mt-3"><OneTimeLink url={activationLink} label="Link aktivasi" /></div>
 			{/if}
 		</Banner>
 	</div>
@@ -254,11 +266,17 @@ async function handleResend(person: PersonRow) {
 <Tabs
 	tabs={[
 		{ key: "", label: "Semua", count: people.length },
-		{ key: "ACTIVE", label: "Aktif", count: activeCount },
+		{ key: "ACTIVE", label: "Pegawai aktif", count: activeCount },
+		...(portalCount > 0
+			? [{ key: "PORTAL", label: "Wali & siswa", count: portalCount }]
+			: []),
 		{ key: "INVITED", label: "Diundang", count: invitedCount },
 	]}
 	active={tab}
-	onChange={(k) => (tab = k)}
+	onChange={(k) => {
+		tab = k;
+		shown = PAGE;
+	}}
 />
 
 <div class="mb-3 flex flex-wrap gap-2">
@@ -293,7 +311,7 @@ async function handleResend(person: PersonRow) {
 	<EmptyState icon="users" title="Tidak ada pengguna" description="Tidak ada pengguna yang cocok dengan filter atau pencarian saat ini." />
 {:else}
 	<ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-		{#each filteredPeople as person (person.user_id)}
+		{#each filteredPeople.slice(0, shown) as person (person.user_id)}
 			<li class="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
 				<Avatar name={person.full_name} size="sm" />
 				<a href="/users/{person.user_id}" class="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
@@ -322,6 +340,12 @@ async function handleResend(person: PersonRow) {
 			</li>
 		{/each}
 	</ul>
+	{#if filteredPeople.length > shown}
+		<div class="mt-3 text-center">
+			<Button onclick={() => (shown += PAGE)}>Tampilkan {Math.min(PAGE, filteredPeople.length - shown)} lagi</Button>
+			<p class="mt-1 text-xs text-slate-600">{shown} dari {filteredPeople.length} pengguna</p>
+		</div>
+	{/if}
 {/if}
 
 <Dialog

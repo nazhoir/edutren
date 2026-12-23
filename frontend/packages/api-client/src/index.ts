@@ -131,6 +131,10 @@ export interface ManagedUser {
 	role_code: string;
 	is_active: boolean;
 	has_pending_activation: boolean;
+	/** A parent or student account. */
+	is_portal?: boolean;
+	/** Provider the account signs in with when it has no password here. */
+	sso_provider?: "GOOGLE" | "MICROSOFT" | "EDUTREN" | null;
 }
 
 export interface RoleSpec {
@@ -1163,7 +1167,9 @@ export class EdutrenClient {
 	}
 
 	publicSsoUpstreams(host: string) {
-		return this.request<{ provider: string; label: string }[]>(
+		return this.request<
+			{ provider: string; label: string; password_url: string }[]
+		>(
 			`/public/sso/upstreams?host=${encodeURIComponent(host)}`,
 		);
 	}
@@ -1243,6 +1249,28 @@ export class EdutrenClient {
 		);
 	}
 
+	/** The answer is the same whether or not the account exists. */
+	forgotPassword(payload: { identifier: string; host?: string }) {
+		return this.request<{ message: string }>("/auth/password/forgot", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	checkResetToken(token: string) {
+		return this.request<{ valid: boolean }>("/auth/password/reset/check", {
+			method: "POST",
+			body: JSON.stringify({ token }),
+		});
+	}
+
+	resetPassword(payload: { token: string; password: string }) {
+		return this.request<{ changed: boolean; sessions_revoked: number }>(
+			"/auth/password/reset",
+			{ method: "POST", body: JSON.stringify(payload) },
+		);
+	}
+
 	securitySettings() {
 		return this.request<SecuritySettingsDto>("/system/security-settings");
 	}
@@ -1290,8 +1318,19 @@ export class EdutrenClient {
 		});
 	}
 
-	listUsers() {
-		return this.request<ManagedUser[]>("/auth/users");
+	/** `portal`: also list parent and student accounts of the institution. */
+	listUsers(options: { portal?: boolean } = {}) {
+		return this.request<ManagedUser[]>(
+			`/auth/users${options.portal ? "?portal=true" : ""}`,
+		);
+	}
+
+	/** One-time link an admin hands over to someone who cannot open their email. */
+	createPasswordReset(userId: string) {
+		return this.request<{ reset_token: string; expires_at: string }>(
+			`/auth/users/${encodeURIComponent(userId)}/password-reset`,
+			{ method: "POST" },
+		);
 	}
 
 	/** Roles whose module is active in the active workspace. */

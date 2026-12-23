@@ -382,6 +382,36 @@
         ]
       }
     },
+    "/api/v1/academic/timetable/teachers/{id}/code": {
+      "put": {
+        "operationId": "put_timetable_set_teacher_code",
+        "summary": "set teacher code",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/academic/timetable/teachers/{id}/days": {
       "put": {
         "operationId": "put_timetable_set_teacher_days",

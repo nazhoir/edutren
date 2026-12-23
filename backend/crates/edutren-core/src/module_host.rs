@@ -142,7 +142,25 @@ fn sidecar_env(
             gateway_uid().to_string(),
         ));
     }
-    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"] {
+    if crate::secret_box::SEALING_SERVICES.contains(&service) {
+        env.push((
+            crate::secret_box::KEY_ENV.to_string(),
+            crate::secret_box::module_key(config, service),
+        ));
+    }
+    // Only the invoicing process verifies payment provider callbacks.
+    let gateway_keys: &[&str] = if service == "mod-invoicing" {
+        &[
+            "EDUTREN_PAYMENT_GATEWAY_PROVIDER",
+            "EDUTREN_PAYMENT_GATEWAY_SECRET",
+        ]
+    } else {
+        &[]
+    };
+    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"]
+        .iter()
+        .chain(gateway_keys)
+    {
         if let Ok(value) = std::env::var(key) {
             env.push((key.to_string(), value));
         }
@@ -702,7 +720,9 @@ fn proxy_client() -> reqwest::Client {
 /// Guarded module route dispatcher (sidecar mode): the prefix is looked up in the runtime
 /// table read from the manifests, so new package modules are served immediately
 /// and uninstalled ones return 404 immediately without a gateway restart.
-pub async fn staff_fallback(
+/// `/portal/{prefix}` goes to the same service and also admits guardians and students, who
+/// reach only their own data there. Package modules have no portal routes.
+pub async fn module_fallback(
     State(state): State<AppState>,
     auth: AuthContext,
     OriginalUri(uri): OriginalUri,
@@ -712,6 +732,11 @@ pub async fn staff_fallback(
     let Some(rest) = path.strip_prefix("/api/v1/") else {
         return not_found();
     };
+    let (audience, rest) = match rest.strip_prefix("portal/") {
+        Some(own) => (RouteAudience::Portal, own),
+        None => (RouteAudience::Staff, rest),
+    };
+    let staff = matches!(audience, RouteAudience::Staff);
     let prefix = rest.split('/').next().unwrap_or_default();
     let runtime = match state.runtime().await {
         Ok(runtime) => runtime,
@@ -723,12 +748,15 @@ pub async fn staff_fallback(
     let Some(guard) = route.guard.clone() else {
         return not_found();
     };
-    if let Err(err) =
-        crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, &guard).await
-    {
+    if !staff && edutren_shared::ModuleCode::parse(&guard).is_none() {
+        return not_found();
+    }
+    if let Err(err) = crate::middleware::authorize_module(&state, &auth, audience, &guard).await {
         return err.into_response();
     }
-    if let Err(err) = crate::foundation_policy::authorize(&auth, &guard, req.method(), path) {
+    if staff
+        && let Err(err) = crate::foundation_policy::authorize(&auth, &guard, req.method(), path)
+    {
         return err.into_response();
     }
     // Facet routes (parent features split into their own modules) also need the facet
@@ -736,10 +764,19 @@ pub async fn staff_fallback(
     if let Some(facet) = edutren_shared::ModuleCode::parse(&guard)
         .and_then(|host| edutren_shared::facets::facet_for_path(host, path))
         && let Err(err) =
-            crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, facet.as_str())
+            crate::middleware::authorize_module(&state, &auth, audience, facet.as_str())
                 .await
                 .and_then(|()| {
-                    crate::foundation_policy::authorize(&auth, facet.as_str(), req.method(), path)
+                    if staff {
+                        crate::foundation_policy::authorize(
+                            &auth,
+                            facet.as_str(),
+                            req.method(),
+                            path,
+                        )
+                    } else {
+                        Ok(())
+                    }
                 })
     {
         return err.into_response();
@@ -747,7 +784,8 @@ pub async fn staff_fallback(
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
     let service = route.service.clone();
-    let idempotent = route.idempotent;
+    // Portal routes take no `Idempotency-Key`, the same as in embedded mode.
+    let idempotent = staff && route.idempotent;
 
     let next_state = state.clone();
     let next_runtime = runtime.clone();
@@ -982,6 +1020,8 @@ mod tests {
             sso_edutren_client_id: None,
             sso_edutren_client_secret: None,
             sso_upstream_base_url: None,
+            google_api_base_url: None,
+            module_secret_key: None,
             license_public_key: None,
             license_issuer: None,
             license_activate_url: None,
@@ -1070,6 +1110,11 @@ mod tests {
             !env.iter().any(|(key, _)| key.starts_with("JWT_")),
             "modul tidak boleh mewarisi rahasia JWT gateway"
         );
+        assert!(!env.iter().any(|(key, _)| key == crate::secret_box::KEY_ENV));
+        let sealing = sidecar_env(&cfg, 8100, None, true, "mod-google-workspace").expect("env");
+        assert!(sealing.iter().any(|(key, value)| {
+            key == crate::secret_box::KEY_ENV && !value.contains(&cfg.jwt_access_secret)
+        }));
         assert!(env.iter().any(|(key, _)| key == "DATABASE_URL"));
         let api_only = sidecar_env(&cfg, 8100, None, false, "academic").expect("env");
         assert!(!api_only.iter().any(|(key, _)| key == "DATABASE_URL"));

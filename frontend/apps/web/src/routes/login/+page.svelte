@@ -490,8 +490,8 @@ async function handleSubmit(event: SubmitEvent) {
 				</p>
 			</form>
 		{/if}
-		<footer class="mt-6 text-center">
-			<PoweredByEdutren />
+		<footer class="mt-4">
+			<PoweredByEdutren class="justify-center" />
 		</footer>
 	</div>
 </div>

@@ -6,6 +6,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
+import BrandedPage from "../../../lib/app/BrandedPage.svelte";
 
 let message = $state("Menghubungkan ke aplikasi…");
 let failed = $state(false);
@@ -18,7 +19,7 @@ onMount(async () => {
 	const redirectUri = params.get("redirect_uri") ?? "";
 	if (!NATIVE.test(redirectUri)) {
 		failed = true;
-		message = "redirect_uri tidak sah.";
+		message = "Alamat tujuan aplikasi tidak dikenali.";
 		return;
 	}
 	const query = new URLSearchParams();
@@ -64,3 +65,13 @@ onMount(async () => {
 	}
 });
 </script>
+
+<svelte:head>
+	<title>Masuk ke aplikasi · Edutren</title>
+</svelte:head>
+
+<BrandedPage>
+	<h1 class="text-lg font-semibold text-slate-900">{failed ? "Aplikasi belum terhubung" : "Masuk ke aplikasi"}</h1>
+	<p class="max-w-sm text-sm text-slate-600" role={failed ? "alert" : "status"}>{message}</p>
+	{#if failed}<p class="max-w-sm text-sm text-slate-600">Tutup halaman ini, lalu ulangi masuk dari aplikasi.</p>{/if}
+</BrandedPage>

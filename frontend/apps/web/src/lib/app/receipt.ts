@@ -8,6 +8,8 @@ export interface SaleDetail {
 	sale_number: string;
 	payment_method: string;
 	total_minor: number;
+	/** Cash handed over; empty when it was the exact amount or not cash. */
+	cash_received_minor: number | null;
 	status: string;
 	created_at: string;
 	outlet_name: string | null;
@@ -54,6 +56,8 @@ export interface ReceiptText {
 	lines: { name: string; count: string; amount: string }[];
 	total: string;
 	paidWith: string;
+	/** Cash handed over and given back, when the cashier filled it in. */
+	cash: { received: string; change: string } | null;
 	/** Set once the sale was voided, so an old receipt is not taken for a valid one. */
 	voided: string | null;
 }
@@ -77,6 +81,13 @@ export function receiptText(sale: SaleDetail): ReceiptText {
 		})),
 		total: rupiah(sale.total_minor),
 		paidWith: enumLabel(sale.payment_method),
+		cash:
+			sale.cash_received_minor === null
+				? null
+				: {
+						received: rupiah(sale.cash_received_minor),
+						change: rupiah(sale.cash_received_minor - sale.total_minor),
+					},
 		voided:
 			sale.status === "VOIDED"
 				? `Dibatalkan ${dateId(sale.voided_at ?? sale.created_at)}`

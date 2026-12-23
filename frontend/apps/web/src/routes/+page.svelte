@@ -10,6 +10,7 @@ import { page } from "$app/state";
 import { auditSubject } from "../lib/app/auditSubject";
 import PublicHome from "../lib/app/PublicHome.svelte";
 import PublicShell from "../lib/app/PublicShell.svelte";
+import AppFooter from "../lib/shared/ui/AppFooter.svelte";
 import { buildLiveNav, menuHrefs } from "../lib/app/liveNav";
 import { homeFor } from "../lib/app/routes";
 import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
@@ -615,9 +616,9 @@ $effect(() => {
 		/>
 	</PublicShell>
 {:else}
-	<div class="min-h-svh bg-slate-50 text-slate-900">
+	<div class="flex min-h-svh flex-col bg-slate-50 text-slate-900">
 		<header class="border-b border-slate-200 bg-white">
-			<div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+			<div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
 				<a href="/" class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-8 w-auto" /></a>
 				<nav class="flex items-center gap-2 text-sm" aria-label="Akses cepat">
 					<ThemeToggle />
@@ -628,7 +629,7 @@ $effect(() => {
 			</div>
 		</header>
 
-		<main class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
+		<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
 			<p class="text-sm font-semibold text-teal-800">Edutren · Platform ERP Pendidikan Modular</p>
 			<h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
 				Operasional Yayasan, Sekolah, Pesantren, Diniyah, Kursus, dan Perguruan Tinggi
@@ -712,5 +713,6 @@ $effect(() => {
 				</li>
 			</ul>
 		</main>
+		<AppFooter name="Platform pendidikan terpadu" width="max-w-6xl" />
 	</div>
 {/if}

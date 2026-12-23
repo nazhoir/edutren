@@ -39,7 +39,7 @@ penjualan, retur/pembatalan, rekap shift.
 | F-03 | Offline-first | `client_nonce` unik per transaksi → antrean dapat dikirim ulang tanpa ganda (`DUPLICATE_SALE`). | Ada | NFR offline |
 | F-04 | Potong stok & harga master | `product_id` dari produk toko: harga dari master, stok dipotong dalam transaksi yang sama. Produk tanpa hitungan stok dijual tanpa batas. Barang `inventory` (`item_id`) dipakai hanya bila toko belum punya produk. | Ada | K-80 |
 | F-05 | Pembayaran dompet | Debit dompet dengan otorisasi kartu/sidik jari/PIN. | Ada | — |
-| F-06 | Layar kasir | Grid barang, cari, keranjang, metode bayar. Uang kembali belum. | Sebagian | K-80 |
+| F-06 | Layar kasir | Grid barang, cari, keranjang, metode bayar, uang diterima dan kembalian. Pindai barcode belum. | Sebagian | K-80, K-84 |
 | F-07 | Struk | Cetak lewat dialog cetak peramban, kertas 58 mm atau 80 mm, dari layar kasir dan riwayat. Kirim struk belum. | Ada | K-83 |
 | F-08 | Retur/batal | `POST /pos/{id}/void` membuat `mod_pos_void_requests` + approval kategori `pos` (`POS_VOID`); saat disetujui (`apply_void_decision`) stok kembali, saldo dompet dikembalikan, jurnal dibalik atomik. Kasir dan pengelola toko boleh mengajukan. | Ada | T-046, BR-FIN-01, K-83 |
 | F-09 | Shift kasir | Buka shift, hitung laci dan tutup, setoran, selisih, verifikasi oleh orang lain. | Ada | K-82 |
@@ -56,7 +56,7 @@ penjualan, retur/pembatalan, rekap shift.
 | Penjualan | `mod_pos_sales` | unik `(scope_id, client_nonce)`; `sale_number` | metode 4 nilai; `synced_at`, `status`, `wallet_id`, `voided_at`, `void_reason` |
 | Item penjualan | `mod_pos_sale_items` | - | `item_id` → `mod_inventory_items` (opsional), `item_name` bila tanpa inventory |
 | Permintaan void | `mod_pos_void_requests` | unik pending per penjualan | `PENDING`, `APPLIED`, `REJECTED`; tautan `approval_id` |
-| Utang titipan | `pos_consignment_dues` | — | satu baris per barang per penjualan; `quantity` negatif = dibatalkan setelah dibayar; `payout_id` kosong = belum dibayar |
+| Utang titipan | `pos_consignment_dues` | — | satu baris per barang per penjualan; `quantity` negatif = dibatalkan setelah dibayar; `payout_id` kosong = belum dibayar; `sale_id` kosong = dicatat manual |
 | Pembayaran titipan | `pos_consignment_payouts` | unik `payout_number` per ruang kerja | `PAID`, `CANCELLED`; `items` menyimpan rincian saat dibayar |
 
 ```mermaid
@@ -163,6 +163,8 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 - Selisih wajib diberi sebab saat ditutup, dan baru dijurnal setelah diverifikasi.
 - Penjualan yang dibatalkan setelah shift ditutup tidak mengubah hitungan laci. Jumlahnya dicatat terpisah (`voided_total_minor`, `voided_cash_minor`), dan setoran paling banyak uang dihitung dikurangi tunai yang dikembalikan (K-83).
 
+Uang diterima (`cash_received_minor`) hanya untuk tunai dan boleh kosong bila uangnya pas. Jumlah yang kurang dari total ditolak (`POS_CASH_SHORT`). Kembalian = uang diterima dikurangi total, tidak disimpan (K-84).
+
 ### 7.2 Pemasok dan pembelian
 
 Baca `FinanceRead` atau `StoreManage`, tulis `StoreManage`.
@@ -180,13 +182,15 @@ Baca `FinanceRead` atau `StoreManage`, tulis `StoreManage`.
 | Barang pembelian: daftar, detail | `GET /pos/purchase-items`, `GET /pos/purchase-items/{id}` | filter pembelian, produk | Ada |
 | Barang pembelian: tambah, ubah, hapus | `POST /pos/purchase-items`, `PATCH /pos/purchase-items/{id}`, `DELETE /pos/purchase-items/{id}` | hanya draf; total dihitung ulang server | Ada |
 
-### 7.3 Barang titipan (K-83)
+### 7.3 Barang titipan (K-83, K-84)
 
 Baca `FinanceRead` atau `StoreManage`, tulis `StoreManage`.
 
 | Aksi | Endpoint | Ketentuan | Status |
 |---|---|---|---|
 | Utang per penitip | `GET /pos/consignment` | barang tanpa penitip tampil terpisah | Ada |
+| Catat utang lama | `POST /pos/consignment/entries` | barang harus titipan (`POS_PRODUCT_NOT_CONSIGNED`); `POS_QUANTITY_INVALID`, `POS_COST_INVALID` | Ada |
+| Hapus catatan utang lama | `DELETE /pos/consignment/entries/{id}` | hanya yang dicatat manual (`POS_CONSIGNMENT_FROM_SALE`) dan belum dibayar (`STATUS_FINAL`); jurnalnya dibalik | Ada |
 | Bayar penitip | `POST /pos/consignment-payouts` | melunasi semua yang belum dibayar; `POS_CONSIGNMENT_CHANGED` bila jumlahnya sudah berubah, `POS_CONSIGNMENT_NOTHING_DUE` | Ada |
 | Pembayaran: daftar, detail | `GET /pos/consignment-payouts`, `GET /pos/consignment-payouts/{id}` | filter penitip | Ada |
 | Batalkan pembayaran | `POST /pos/consignment-payouts/{id}/cancel` | barangnya kembali menjadi utang; `STATUS_FINAL` | Ada |
@@ -242,14 +246,14 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 ## 13. Integrasi, Audit, dan Notifikasi
 
 - **Inventory:** hanya bila toko belum punya produk: potong stok transaksional + harga master (`item_price_tx`), kembalikan saat void (`restore_stock_tx`). **Wallet:** debit dompet, refund `REVERSAL` saat void. **Hardware bridge:** RFID & sidik jari.
-- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`). Juga `pos_sale_cost`, `pos_sale_consignment`, `pos_purchase`, `pos_purchase_payment` (tanpa barang titipan, yang baru menjadi utang saat terjual), `pos_stock_correction` (K-80), dan `pos_consignment_payout` (utang pada kas, K-83).
+- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`). Juga `pos_sale_cost`, `pos_sale_consignment`, `pos_purchase`, `pos_purchase_payment` (tanpa barang titipan, yang baru menjadi utang saat terjual), `pos_stock_correction` (K-80), `pos_consignment_payout` (utang pada kas, K-83), dan `pos_consignment_entry` (harga pokok pada utang, untuk utang lama, K-84).
 - **Approvals:** kategori `pos` (`POS_VOID`, peran `INSTITUTION_ADMIN`); efek lewat outbox handler `"pos"` → `apply_void_decision`. **Audit:** gateway + domain void.
 
 ## 14. Gap dan Prioritas
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Layar kasir belum menghitung uang kembali dan belum memindai barcode. | Kasir menghitung kembalian sendiri. | P2 | T-111 |
+| G-01 | Layar kasir belum memindai barcode. Uang kembali selesai (K-84). | Barang dicari menurut nama atau SKU. | P2 | T-111 |
 | G-02 | ~~Struk belum ada.~~ | Selesai | P2 | K-83 |
 | G-04 | ~~Pembelian belum membuat jurnal akuntansi.~~ | Selesai | P2 | K-80 |
 | G-05 | ~~Penjualan memotong stok `inventory`, sedangkan pembelian menambah stok `pos_products`.~~ | Selesai | P1 | K-80 |
@@ -275,8 +279,8 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing`, `inventory` |
 | Peran terkait | `CASHIER` (Kasir Toko), `STORE_MANAGER` (Pengelola Toko) |
 | UI web generik `/modules/pos` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/shop/CloseShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/ConsignmentDues.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OpenShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/PayConsignor.svelte`, `frontend/apps/web/src/lib/app/screens/shop/SetConsignor.svelte`, `frontend/apps/web/src/routes/store/+page.svelte` |
-| Jumlah endpoint / tabel | 49 / 13 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/shop/CloseShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/ConsignmentDues.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OlderDebt.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OpenShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/PayConsignor.svelte`, `frontend/apps/web/src/lib/app/screens/shop/SetConsignor.svelte`, `frontend/apps/web/src/routes/store/+page.svelte` |
+| Jumlah endpoint / tabel | 51 / 13 |
 
 ### A.2 Endpoint
 
@@ -327,6 +331,8 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | PATCH | `/pos/purchase-items/{id}` | `update_purchase_item` | staff | StoreManage | PurchaseItemRequest | `Value` | gateway | — |
 | DELETE | `/pos/purchase-items/{id}` | `delete_purchase_item` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
 | GET | `/pos/consignment` | `list_dues` | staff | terautentikasi (tanpa izin khusus) | — | daftar `ConsignorDue` | — | — |
+| POST | `/pos/consignment/entries` | `create_entry` | staff | StoreManage | EntryRequest | `Value` | gateway | — |
+| DELETE | `/pos/consignment/entries/{id}` | `delete_entry` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
 | GET | `/pos/consignment-payouts` | `list_payouts` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
 | POST | `/pos/consignment-payouts` | `create_payout` | staff | StoreManage | PayoutRequest | `Value` | gateway | — |
 | GET | `/pos/consignment-payouts/{id}` | `show_payout` | staff | terautentikasi (tanpa izin khusus) | path:Uuid | `Value` | — | — |
@@ -353,6 +359,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | `card_uid` | `Option<String>` | tidak | — |
 | `fingerprint_template` | `Option<String>` | tidak | — |
 | `pin` | `Option<String>` | tidak | — |
+| `cash_received_minor` | `Option<i64>` | tidak | Cash the buyer handed over; left out when it was the exact amount. |
 
 **`VoidRequest`** — dipakai `POST /pos/{id}/void`
 
@@ -513,6 +520,15 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | `quantity` | `i32` | ya | — |
 | `cost_minor` | `Option<i64>` | tidak | Without one, the product's current cost is used. |
 
+**`EntryRequest`** — dipakai `POST /pos/consignment/entries`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `supplier_id` | `Uuid` | ya | — |
+| `product_id` | `Uuid` | ya | — |
+| `quantity` | `i64` | ya | — |
+| `cost_minor` | `i64` | ya | What the consignor gets for one of them. |
+
 **`PayoutRequest`** — dipakai `POST /pos/consignment-payouts`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -524,7 +540,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 
 ### A.4 DTO response
 
-- **`SaleRow`**: `id`, `sale_number`, `payment_method`, `total_minor`, `client_nonce`, `status`, `created_at`, `outlet_id`?, `buyer_name`?, `synced_at`?, `shift_id`?
+- **`SaleRow`**: `id`, `sale_number`, `payment_method`, `total_minor`, `client_nonce`, `status`, `created_at`, `outlet_id`?, `buyer_name`?, `synced_at`?, `shift_id`?, `cash_received_minor`?
 - **`SaleDetail`**: `sale`, `outlet_name`?, `outlet_location`?, `cashier_name`?, `voided_at`?, `void_reason`?, `items`
 - **`OutletRow`**: `id`, `name`, `kind`, `location`?, `status`, `manager_employee_id`?, `opening_hours`?
 - **`ProductRow`**: `id`, `outlet_id`, `sku`, `name`, `cost_minor`, `price_minor`, `stock_qty`, `status`, `category_id`?, `barcode`?, `unit`, `min_stock`, `is_consignment`, `consignor_id`?, `track_stock`
@@ -565,6 +581,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | `wallet_id` | `UUID` | tidak | — | — | — |
 | `voided_at` | `TIMESTAMPTZ` | tidak | — | — | — |
 | `void_reason` | `TEXT` | tidak | — | — | — |
+| `cash_received_minor` | `BIGINT` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_id, client_nonce)`
 
@@ -801,17 +818,21 @@ Unik: `UNIQUE (scope_id, sku)`
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `ITEM_REQUIRED` | — | item_id wajib diisi saat Inventory aktif. | POST /pos |
 | `NONCE_REQUIRED` | — | client_nonce wajib diisi untuk antrean offline. | POST /pos |
+| `POS_CASH_SHORT` | — | Uang yang diterima kurang dari total belanja. | POST /pos |
 | `POS_CONSIGNMENT_CHANGED` | — | Utang ke penitip ini baru saja berubah. Muat ulang, lalu periksa jumlahnya lagi. | POST /pos/consignment-payouts |
 | `POS_CONSIGNMENT_FIXED` | — | Barang ini sudah ada di pembelian, jadi pilihan barang titipan tidak dapat diubah. Buat barang baru dengan kode lain. | PATCH /pos/products/{id} |
+| `POS_CONSIGNMENT_FROM_SALE` | — | Utang ini berasal dari penjualan. Batalkan penjualannya bila keliru. | DELETE /pos/consignment/entries/{id} |
 | `POS_CONSIGNMENT_NOTHING_DUE` | — | Tidak ada yang perlu dibayar ke penitip ini. | POST /pos/consignment-payouts |
 | `POS_CONSIGNOR_NOT_NEEDED` | — | Penitip hanya diisi untuk barang titipan. | PATCH /pos/products/{id}; POST /pos/products |
+| `POS_COST_INVALID` | — | Isi harga pokok lebih dari Rp 0. | POST /pos/consignment/entries |
 | `POS_DEPOSIT_INVALID` | — | Setoran harus lebih dari 0 dan tidak melebihi uang di laci setelah dikurangi penjualan yang dibatalkan. | POST /pos/shifts/{id}/close; POST /pos/shifts/{id}/deposit |
 | `POS_ITEM_MOVED` | — | Barang tidak dapat dipindah ke pembelian lain. | PATCH /pos/purchase-items/{id} |
 | `POS_OTHER_CONSIGNOR` | — | {product} adalah barang titipan {consignor}. Buat barang sendiri untuk pemasok ini, atau ganti penitipnya di data barang. | POST /pos/purchases/{id}/status |
 | `POS_OUTLET_CLOSED` | — | Outlet ini sedang ditutup. Pilih outlet yang dibuka. | POST /pos/shifts |
+| `POS_PRODUCT_NOT_CONSIGNED` | — | Pilih produk yang bertanda Barang titipan. | POST /pos/consignment/entries |
 | `POS_PURCHASE_EMPTY` | — | Tambahkan barang yang dibeli dulu. | POST /pos/purchases/{id}/status |
 | `POS_PURCHASE_HAS_ITEMS` | — | Barang di pembelian ini milik outlet sebelumnya. Hapus barangnya dulu. | PATCH /pos/purchases/{id} |
-| `POS_QUANTITY_INVALID` | — | Jumlah terlalu besar. | POST /pos/products/{id}/stock |
+| `POS_QUANTITY_INVALID` | — | Jumlah terlalu besar. | POST /pos/consignment/entries; POST /pos/products/{id}/stock |
 | `POS_RECEIVED_BEFORE_ORDER` | — | Tanggal terima tidak boleh sebelum tanggal pesan. | POST /pos/purchases/{id}/status |
 | `POS_SHIFT_ALREADY_OPEN` | — | — | POST /pos/shifts |
 | `POS_SHIFT_NOTE_REQUIRED` | — | Uang di laci kurang dari catatan penjualan. Hitung ulang, atau tulis sebabnya di sini. | POST /pos/shifts/{id}/close |
@@ -822,7 +843,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `ROW_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | DELETE /pos/purchase-items/{id}; PATCH /pos/purchase-items/{id} |
 | `SALE_NOT_FOUND` | — | Penjualan tidak ditemukan. | GET /pos/{id}; POST /pos/{id}/void |
 | `SALE_NOT_VOIDABLE` | — | Penjualan ini tidak dapat dibatalkan. | POST /pos/{id}/void |
-| `STATUS_FINAL` | — | — | POST /pos/purchases/{id}/status |
+| `STATUS_FINAL` | — | Utang ini sudah dibayar. Batalkan pembayarannya dulu bila keliru. | DELETE /pos/consignment/entries/{id}; POST /pos/purchases/{id}/status |
 | `VOID_PENDING` | — | Penjualan ini masih punya permintaan pembatalan yang menunggu keputusan. | POST /pos/{id}/void |
 | `WALLET_REQUIRED` | — | Pembayaran dompet memerlukan wallet_id. | POST /pos |
 

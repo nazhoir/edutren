@@ -631,7 +631,7 @@ const pickEntry = (id: string) => {
 		</div>
 
 		{#if view === "class"}
-			<div class="sticky top-[61px] z-20 mt-3 rounded-lg border border-slate-200 bg-white p-3">
+			<div class="sticky top-16 z-20 mt-3 rounded-lg border border-slate-200 bg-white p-3">
 				{#if pick && !dragging}
 					<div class="flex flex-wrap items-center gap-2 text-sm">
 						<Icon name="map-pin" size={16} class="text-teal-800" />

@@ -50,7 +50,7 @@ Ringkasan: **63/63 modul lulus**.
 | [payroll](./payroll.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [pddikti_connector](./pddikti_connector.md) | 3 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [permits](./permits.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [pos](./pos.md) | 13 | 49 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [pos](./pos.md) | 13 | 51 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

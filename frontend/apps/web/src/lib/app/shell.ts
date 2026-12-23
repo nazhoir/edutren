@@ -26,6 +26,7 @@ export function hasOwnShell(path: string): boolean {
 		path === "/login" ||
 		path === "/activate" ||
 		path === "/setup" ||
+		path === "/sso/authorize" ||
 		isPublicPage(path) ||
 		path.startsWith("/sites/") ||
 		path === "/teacher" ||

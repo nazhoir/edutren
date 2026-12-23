@@ -482,6 +482,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	supervision_note: "Catatan supervisi",
 	surah: "Surah",
 	synced_at: "Tersinkron",
+	cash_received_minor: "Uang diterima",
 	table_code: "Tabel LKPS",
 	target_minor: "Target",
 	teaching_hours: "Jam mengajar",

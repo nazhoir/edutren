@@ -14,7 +14,7 @@ const published = $derived(
 	{/if}
 </svelte:head>
 
-<main class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
+<div class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
 <article class="rounded-xl border border-slate-200 bg-white p-6">
 	<a class="text-sm font-medium text-teal-800 hover:text-teal-900" href="/sites/{data.siteSlug}">
 		&larr; Kembali
@@ -25,4 +25,4 @@ const published = $derived(
 	{/if}
 	<p class="mt-6 whitespace-pre-wrap text-base leading-relaxed text-slate-700">{data.post.body}</p>
 </article>
-</main>
+</div>

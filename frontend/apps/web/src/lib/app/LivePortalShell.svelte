@@ -1,6 +1,6 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
-import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
+import AppFooter from "../shared/ui/AppFooter.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Student/guardian/teaching room portal frame of the real app — the same
 // mobile-first layout (bottom bar with 5 menus + "Lainnya"),
@@ -56,10 +56,10 @@ $effect(() => {
 });
 </script>
 
-<div class="min-h-svh bg-slate-50 pb-20 text-slate-900 md:pb-0">
+<div class="flex min-h-svh flex-col bg-slate-50 pb-14 text-slate-900 md:pb-0">
 	<a href="#konten" class="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Lewati ke konten</a>
 	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
-		<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
+		<div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-slate-600 sm:inline">{areaLabel}</span>
 			<div class="min-w-0 flex-1">{#if topExtra}{@render topExtra()}{/if}</div>
@@ -67,18 +67,16 @@ $effect(() => {
 			<a href={notificationsHref} class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100" aria-label="Notifikasi{notificationCount ? ` (${notificationCount} baru)` : ''}"><Icon name="bell" />{#if notificationCount}<span class="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{notificationCount}</span>{/if}</a>
 			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100" aria-label="Profil {user.name}"><Avatar name={user.name} size="sm" /><span class="hidden text-left lg:block"><span class="block text-sm font-medium">{user.name}</span><span class="block text-xs text-slate-500">{user.sub}</span></span></a>
 		</div>
-		<nav class="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 pb-2 md:flex lg:flex-wrap" aria-label="Navigasi {areaLabel}">
+		<nav class="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6 md:flex lg:flex-wrap" aria-label="Navigasi {areaLabel}">
 			{#each [...primary, ...more] as item (item.href)}
 				<a href={item.href} class="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm {active(item) ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-100'}" aria-current={active(item) ? "page" : undefined}><Icon name={item.icon} size={15} />{item.label}{#if item.badge}<span class="rounded-full bg-rose-600 px-1.5 text-[10px] text-white">{item.badge}</span>{/if}</a>
 			{/each}
 		</nav>
 	</header>
-	<main id="konten" class="mx-auto w-full max-w-6xl px-4 py-5">
+	<main id="konten" class="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-10 sm:px-6">
 		{@render children()}
-		<footer class="mt-10 border-t border-slate-200 pt-4 text-center print:hidden">
-			<PoweredByEdutren />
-		</footer>
 	</main>
+	<AppFooter name={areaLabel} width="max-w-6xl" />
 	<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white md:hidden print:hidden" aria-label="Navigasi utama">
 		<ul class="grid grid-cols-5">
 			{#each primary.slice(0, 4) as item (item.href)}

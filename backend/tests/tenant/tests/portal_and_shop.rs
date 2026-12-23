@@ -730,6 +730,44 @@ async fn consignors_are_paid_for_what_was_sold() {
     assert_eq!(dues().await[1]["items"][0]["quantity"], 5);
     assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -4800);
 
+    // What the shop owed before it kept track is entered by hand, and can be taken out again.
+    let entries = "/pos/consignment/entries";
+    let older = |product: &str, quantity: i64| {
+        json!({ "supplier_id": suppliers[0], "product_id": product,
+                "quantity": quantity, "cost_minor": 700 })
+    };
+    let plain = add("PENSIL", json!({ "is_consignment": false })).await;
+    for (who, body, code) in [
+        (&w.cashier, older(&chips, 4), "PERMISSION_DENIED"),
+        (&w.shop, older(&chips, 0), "POS_QUANTITY_INVALID"),
+        (&w.shop, older(&plain, 4), "POS_PRODUCT_NOT_CONSIGNED"),
+    ] {
+        assert_eq!(w.refused(who, "POST", entries, body).await, code);
+    }
+    let entry = w.ok(&w.shop, "POST", entries, older(&chips, 4)).await;
+    let lines = dues().await[1]["items"].clone();
+    assert_eq!(lines.as_array().unwrap().len(), 2);
+    assert!(lines[0]["entry_id"].is_null());
+    assert_eq!(lines[1]["entry_id"], entry["id"]);
+    assert_eq!(lines[1]["amount_minor"], 2800);
+    assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -7600);
+    let entry = format!("{entries}/{}", id(&entry));
+    w.ok(&w.shop, "DELETE", &entry, Value::Null).await;
+    assert_eq!(owed().await[1], (json!("Bu Ani"), 4000));
+    assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -4800);
+    let sold: Uuid = sqlx::query_scalar(
+        "SELECT id FROM m_pos.pos_consignment_dues WHERE product_id = $1::uuid LIMIT 1",
+    )
+    .bind(&chips)
+    .fetch_one(&w.state.pool)
+    .await
+    .unwrap();
+    let sold = format!("{entries}/{sold}");
+    assert_eq!(
+        w.refused(&w.shop, "DELETE", &sold, Value::Null).await,
+        "POS_CONSIGNMENT_FROM_SALE"
+    );
+
     // The receipt: goods, outlet, and cashier, open to the cashier.
     let receipt = format!("/pos/{}", id(&first));
     let receipt = w.ok(&w.cashier, "GET", &receipt, Value::Null).await;
@@ -957,8 +995,24 @@ async fn a_cashier_shift_ends_with_a_count_someone_else_agrees_with() {
     );
 
     // Only cash lands in the drawer.
-    let cash_sale = w.ok(&w.cashier, "POST", "/pos", sell("CASH")).await;
-    let qris_sale = w.ok(&w.cashier, "POST", "/pos", sell("QRIS")).await;
+    let handed = |method: &str, cash: i64| {
+        let mut body = sell(method);
+        body["cash_received_minor"] = json!(cash);
+        body
+    };
+    assert_eq!(
+        w.refused(&w.cashier, "POST", "/pos", handed("CASH", 2_900))
+            .await,
+        "POS_CASH_SHORT"
+    );
+    let cash_sale = w
+        .ok(&w.cashier, "POST", "/pos", handed("CASH", 5_000))
+        .await;
+    assert_eq!(cash_sale["cash_received_minor"], 5_000);
+    let qris_sale = w
+        .ok(&w.cashier, "POST", "/pos", handed("QRIS", 5_000))
+        .await;
+    assert!(qris_sale["cash_received_minor"].is_null());
     let open = w.ok(&w.cashier, "GET", current, Value::Null).await;
     assert_eq!(
         (&open["sales_total_minor"], &open["expected_cash_minor"]),

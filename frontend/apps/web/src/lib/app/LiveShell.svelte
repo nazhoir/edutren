@@ -1,6 +1,6 @@
 <script lang="ts">
 import Logo from "../shared/ui/Logo.svelte";
-import PoweredByEdutren from "../shared/ui/PoweredByEdutren.svelte";
+import AppFooter from "../shared/ui/AppFooter.svelte";
 import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // Staff frame (Admin & Teacher Room) of the real app — identical in look and structure
 // (collapsible module submenus, count badges,
@@ -231,7 +231,8 @@ $effect(() => {
 
 {#snippet sidebar()}
 	<div class="flex h-full flex-col">
-		<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+		<!-- As tall as the page header, so their bottom lines meet. -->
+		<div class="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 px-4">
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 		</div>
@@ -302,8 +303,8 @@ $effect(() => {
 				</ul>
 			{/each}
 		</nav>
-		<div class="border-t border-slate-200 p-3">
-			<div class="flex items-center justify-between gap-1">
+		<div class="flex h-16 shrink-0 items-center border-t border-slate-200 px-3">
+			<div class="flex w-full min-w-0 items-center justify-between gap-1">
 				<a href={profileHref} class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-slate-100">
 					<Avatar name={userName} size="sm" />
 					<span class="min-w-0">
@@ -348,9 +349,9 @@ $effect(() => {
 			</aside>
 		</div>
 	{/if}
-	<div class="min-w-0">
+	<div class="flex min-h-svh min-w-0 flex-col print:block">
 		<header
-			class="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur sm:px-6 print:hidden"
+			class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 print:hidden"
 		>
 			<button
 				type="button"
@@ -407,16 +408,14 @@ $effect(() => {
 				<span class="sr-only">Profil {userName}</span>
 			</a>
 		</header>
-		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6 print:max-w-none print:p-0">
+		<main id="konten" class="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-10 sm:px-6 print:max-w-none print:p-0">
 			<!-- License status for admins (revoked, locked, development mode, updates). -->
 			<LicenseNotices />
 			{#key session.activeContext?.id ?? "none"}
 				{@render children()}
 			{/key}
-			<footer class="mt-10 border-t border-slate-200 pt-4 text-center print:hidden">
-				<PoweredByEdutren />
-			</footer>
 		</main>
+		<AppFooter name={workspaceName} />
 	</div>
 </div>
 

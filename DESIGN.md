@@ -29,6 +29,7 @@ Ukuran mengikuti skala kecil: 14px untuk isi formulir dan kartu, 20px untuk judu
 ## Komposisi
 
 - Shell: header tetap, konten di dalam `main`, satu keputusan utama per layar. Alasan: pengguna tahu di mana navigasi dan di mana pekerjaan.
+- Header sidebar, header halaman, blok pengguna di sidebar, dan footer (`AppFooter.svelte`) sama-sama 64px. Alasan: garisnya bersambung dari sidebar ke halaman.
 - Kartu modul memakai satu bentuk yang konsisten. Alasan: RHYTHM 1 berarti keseragaman memang disengaja, bukan hasil templat yang tidak dipikirkan.
 - Ruang kerja, peran, dan modul aktif ditampilkan sebagai pasangan label dan nilai. Alasan: itu fakta yang perlu dibaca cepat, bukan metrik yang perlu dipamerkan.
 - Navigasi hanya menuju halaman yang benar-benar ada. Alasan: tautan mati merusak kepercayaan.
@@ -60,7 +61,7 @@ Pemakaian dan kontrak komponen: [`frontend/packages/ui/README.md`](./frontend/pa
 
 ## Aset
 
-- Logo: `frontend/apps/web/src/lib/shared/ui/Logo.svelte` (horizontal dan simbol dari `logo.json`, sama dengan edutren-website). Warna bagian logo mengikuti `--logo-g`, `--logo-a`, `--logo-t`, jadi ikut tema.
+- Logo: `frontend/apps/web/src/lib/shared/ui/Logo.svelte` (horizontal dan simbol dari `logo.json`, sama dengan edutren-website). Warna bagian logo mengikuti `--logo-g`, `--logo-a`, `--logo-t`, jadi ikut tema. Halaman di luar kerangka memakai `BrandedPage.svelte`; halaman publik lembaga memakai logo lembaga.
 - Favicon, ikon aplikasi, dan manifest web ada di `frontend/apps/web/static/`; PNG logo untuk kop dan pratinjau di `static/brand/`.
 - Ikon umum: `lib/shared/ui/icons.ts`, garis 2px. Bentuk ikon yang juga ada di edutren-website disamakan dengan `icon-paths.ts` di sana.
 - Ikon modul: 63 ikon garis hijau dengan satu aksen emas, sumbernya `frontend/packages/ui/assets/module-icons/`, dibangkitkan ke `moduleIcons.generated.ts` oleh `tools/analysis/gen_module_icons.py`. Pakai `<Icon name="mod:<kode>" />`; registri modul mengisinya otomatis.

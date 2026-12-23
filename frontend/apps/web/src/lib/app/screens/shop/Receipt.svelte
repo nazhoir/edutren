@@ -107,6 +107,10 @@ onMount(() => {
 					<div class="block">
 						<div class="pair total"><span>Total</span><span class="value">{text.total}</span></div>
 						<div class="pair"><span>Dibayar dengan</span><span class="value">{text.paidWith}</span></div>
+						{#if text.cash}
+							<div class="pair"><span>Uang diterima</span><span class="value">{text.cash.received}</span></div>
+							<div class="pair"><span>Kembalian</span><span class="value">{text.cash.change}</span></div>
+						{/if}
 					</div>
 					{#if !text.voided}<div class="thanks">Terima kasih.</div>{/if}
 				</div>

@@ -6722,6 +6722,10 @@
           "prefix": "invoicing",
           "guard": "invoicing",
           "idempotent": true
+        },
+        {
+          "prefix": "payments",
+          "public": true
         }
       ],
       "isolation": "none",

@@ -196,6 +196,7 @@ PUBLIC_ROUTES = [
     ("verify", "mod-sign", "sign"),
     ("id-cards", "mod-id-cards", "id_cards"),
     ("journals", "mod-journal", "journal"),
+    ("payments", "mod-invoicing", "invoicing"),
 ]
 
 

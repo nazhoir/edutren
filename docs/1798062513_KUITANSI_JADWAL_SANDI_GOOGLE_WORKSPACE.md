@@ -45,6 +45,8 @@
 
 - Cadangan otomatis dilengkapi (K-89): semua skema modul, tabel rincian tanpa `scope_id` lewat induknya, dan tabel inti menurut daftar `CORE_TABLES`. Isinya dialirkan ke ZIP; batas 250 MB berlaku pada ukuran ZIP.
 
+- Tindak lanjut tinjauan PR #27: di mode sidecar, `/api/v1/portal/<modul>` (22 modul, termasuk Google Workspace) dan rute publik `payments` (webhook pembayaran dan verifikasi kuitansi) kini diteruskan ke proses modulnya. Layanan `mod-id-cards` juga bisa dijalankan lagi, dan rahasia gateway pembayaran hanya diteruskan ke `mod-invoicing`. Uji di `module-host` menjaga agar rute sidecar sama dengan server tertanam.
+
 ### Belum Dikerjakan
 - Pemulihan dari ZIP cadangan ruang kerja lewat aplikasi; pemulihan penuh server tetap memakai `pg_dump`.
 - Uji dengan Google Workspace sungguhan.

@@ -148,7 +148,19 @@ fn sidecar_env(
             crate::secret_box::module_key(config, service),
         ));
     }
-    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"] {
+    // Only the invoicing process verifies payment provider callbacks.
+    let gateway_keys: &[&str] = if service == "mod-invoicing" {
+        &[
+            "EDUTREN_PAYMENT_GATEWAY_PROVIDER",
+            "EDUTREN_PAYMENT_GATEWAY_SECRET",
+        ]
+    } else {
+        &[]
+    };
+    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"]
+        .iter()
+        .chain(gateway_keys)
+    {
         if let Ok(value) = std::env::var(key) {
             env.push((key.to_string(), value));
         }
@@ -708,7 +720,9 @@ fn proxy_client() -> reqwest::Client {
 /// Guarded module route dispatcher (sidecar mode): the prefix is looked up in the runtime
 /// table read from the manifests, so new package modules are served immediately
 /// and uninstalled ones return 404 immediately without a gateway restart.
-pub async fn staff_fallback(
+/// `/portal/{prefix}` goes to the same service and also admits guardians and students, who
+/// reach only their own data there. Package modules have no portal routes.
+pub async fn module_fallback(
     State(state): State<AppState>,
     auth: AuthContext,
     OriginalUri(uri): OriginalUri,
@@ -718,6 +732,11 @@ pub async fn staff_fallback(
     let Some(rest) = path.strip_prefix("/api/v1/") else {
         return not_found();
     };
+    let (audience, rest) = match rest.strip_prefix("portal/") {
+        Some(own) => (RouteAudience::Portal, own),
+        None => (RouteAudience::Staff, rest),
+    };
+    let staff = matches!(audience, RouteAudience::Staff);
     let prefix = rest.split('/').next().unwrap_or_default();
     let runtime = match state.runtime().await {
         Ok(runtime) => runtime,
@@ -729,12 +748,15 @@ pub async fn staff_fallback(
     let Some(guard) = route.guard.clone() else {
         return not_found();
     };
-    if let Err(err) =
-        crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, &guard).await
-    {
+    if !staff && edutren_shared::ModuleCode::parse(&guard).is_none() {
+        return not_found();
+    }
+    if let Err(err) = crate::middleware::authorize_module(&state, &auth, audience, &guard).await {
         return err.into_response();
     }
-    if let Err(err) = crate::foundation_policy::authorize(&auth, &guard, req.method(), path) {
+    if staff
+        && let Err(err) = crate::foundation_policy::authorize(&auth, &guard, req.method(), path)
+    {
         return err.into_response();
     }
     // Facet routes (parent features split into their own modules) also need the facet
@@ -742,10 +764,19 @@ pub async fn staff_fallback(
     if let Some(facet) = edutren_shared::ModuleCode::parse(&guard)
         .and_then(|host| edutren_shared::facets::facet_for_path(host, path))
         && let Err(err) =
-            crate::middleware::authorize_module(&state, &auth, RouteAudience::Staff, facet.as_str())
+            crate::middleware::authorize_module(&state, &auth, audience, facet.as_str())
                 .await
                 .and_then(|()| {
-                    crate::foundation_policy::authorize(&auth, facet.as_str(), req.method(), path)
+                    if staff {
+                        crate::foundation_policy::authorize(
+                            &auth,
+                            facet.as_str(),
+                            req.method(),
+                            path,
+                        )
+                    } else {
+                        Ok(())
+                    }
                 })
     {
         return err.into_response();
@@ -753,7 +784,8 @@ pub async fn staff_fallback(
     let mut req = req;
     req.extensions_mut().insert(auth.clone());
     let service = route.service.clone();
-    let idempotent = route.idempotent;
+    // Portal routes take no `Idempotency-Key`, the same as in embedded mode.
+    let idempotent = staff && route.idempotent;
 
     let next_state = state.clone();
     let next_runtime = runtime.clone();

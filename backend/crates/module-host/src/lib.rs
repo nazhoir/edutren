@@ -117,6 +117,11 @@ async fn serve(services: &[&'static str]) -> anyhow::Result<()> {
             router
         };
         app = app.nest(&mount, router);
+        if route.guard.is_some()
+            && let Some(portal) = portal_router(route.prefix)
+        {
+            app = app.nest(&format!("/api/v1/portal/{}", route.prefix), portal);
+        }
     }
 
     // RLS: the sidecar receives the same token from the core; the tenant context is taken
@@ -204,8 +209,9 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         return match prefix {
             "websites" => Some(mod_website::public_router()),
             "repository" => Some(mod_repository::public_router()),
-            "invoicing" => Some(mod_invoicing::public_router()),
+            "payments" => Some(mod_invoicing::public_router()),
             "verify" => Some(mod_sign::public_router()),
+            "id-cards" => Some(mod_id_cards::public_router()),
             "journals" => Some(mod_journal::public_router()),
             _ => None,
         };
@@ -268,10 +274,88 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
     })
 }
 
+/// Routes under `/portal/{prefix}` where guardians, students, and staff reach their own data.
+fn portal_router(prefix: &str) -> Option<Router<AppState>> {
+    Some(match prefix {
+        "employees" => mod_employees::portal_router(),
+        "cbt" => mod_cbt::portal_router(),
+        "discipline" => mod_discipline::portal_router(),
+        "evote" => mod_evote::portal_router(),
+        "parent_shop" => mod_services::parent_shop_portal_router(),
+        "counseling" => mod_counseling::portal_router(),
+        "academic" => mod_academic::portal_router(),
+        "boarding" => mod_boarding::portal_router(),
+        "payroll" => mod_payroll::portal_router(),
+        "courses" => mod_courses::portal_router(),
+        "invoicing" => mod_invoicing::portal_router(),
+        "attendance" => mod_attendance::portal_router(),
+        "time_off" => mod_time_off::portal_router(),
+        "expenses" => mod_expenses::portal_router(),
+        "google_workspace" => mod_google_workspace::portal_router(),
+        "appraisals" => mod_appraisals::portal_router(),
+        "letters" => mod_letters::portal_router(),
+        "id_cards" => mod_id_cards::portal_router(),
+        "wallet" => mod_wallet::portal_router(),
+        "elearning" => mod_elearning::portal_router(),
+        "industry" => mod_industry::portal_router(),
+        "library" => mod_library::portal_router(),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_services;
+    use std::collections::BTreeSet;
+
+    use super::{parse_services, portal_router, router};
     use edutren_shared::MODULE_ROUTES;
+
+    /// A route without a router stops its whole service at start.
+    #[test]
+    fn every_route_has_a_router() {
+        for route in MODULE_ROUTES {
+            assert!(
+                router(route.prefix, route.guard.is_none()).is_some(),
+                "rute '{}' tidak punya router",
+                route.prefix
+            );
+        }
+    }
+
+    #[test]
+    fn portal_routes_match_the_embedded_server() {
+        let server = include_str!("../../../bins/edutren-server/src/main.rs");
+        let embedded: BTreeSet<&str> = server
+            .split("\"/portal/")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        let served: BTreeSet<&str> = MODULE_ROUTES
+            .iter()
+            .filter(|route| route.guard.is_some() && portal_router(route.prefix).is_some())
+            .map(|route| route.prefix)
+            .collect();
+        assert!(embedded.contains("google_workspace"));
+        assert_eq!(served, embedded);
+    }
+
+    #[test]
+    fn public_routes_match_the_embedded_server() {
+        let server = include_str!("../../../bins/edutren-server/src/main.rs");
+        let embedded: BTreeSet<String> = server
+            .split("::public_router()")
+            .filter_map(|before| before.rsplit("merge(").next())
+            .filter(|name| name.starts_with("mod_"))
+            .map(|name| name.replace('_', "-"))
+            .collect();
+        let served: BTreeSet<String> = MODULE_ROUTES
+            .iter()
+            .filter(|route| route.guard.is_none())
+            .map(|route| route.service.to_string())
+            .collect();
+        assert!(embedded.contains("mod-invoicing"));
+        assert_eq!(served, embedded);
+    }
 
     #[test]
     fn layanan_gabungan_dibaca_dan_diduplikasi_dibuang() {

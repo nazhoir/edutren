@@ -221,10 +221,12 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     public("repository", "mod-repository"),
     // Verification of signed documents from QR codes (`/verify/{id}` and `/verify/token/{token}`), without login.
     public("verify", "mod-sign"),
-    // Verification of ID cards from QR codes (`/verify/card/{token}`), without login.
+    // Verification of ID cards from QR codes (`/id-cards/verify/{token}`), without login.
     public("id-cards", "mod-id-cards"),
     // Public `/journals` page (Phase 4 of the navigation audit).
     public("journals", "mod-journal"),
+    // Payment provider webhook and receipt verification from QR codes.
+    public("payments", "mod-invoicing"),
 ];
 
 /// Modules served by a service (one binary can hold several modules).

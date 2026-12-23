@@ -35,7 +35,7 @@ fn test_app(state: &AppState) -> Router {
         .layer(from_fn(edutren_core::middleware::public_scope));
     let api = edutren_core::api_v1_router()
         .nest("/public", public)
-        .fallback(edutren_core::module_host::staff_fallback);
+        .fallback(edutren_core::module_host::module_fallback);
     Router::new()
         .nest("/api/v1", api)
         .layer(from_fn_with_state(
@@ -522,6 +522,19 @@ async fn pasang_paket_dilayani_tanpa_restart_lalu_copot_404() {
     );
     assert_eq!(reply.body["data"]["query"], "x=1");
     assert_eq!(reply.body["data"]["has_auth"], true);
+    assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
+
+    // Package modules have no portal routes.
+    let reply = send(
+        &app,
+        Some(&member),
+        Method::GET,
+        &format!("/api/v1/portal/{prefix}/items"),
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND, "{}", reply.body);
     assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
 
     // Public routes are served without a token.
@@ -1069,4 +1082,129 @@ async fn rotasi_dan_pencabutan_kunci_paket() {
     )
     .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+}
+
+fn student_token(state: &AppState, institution: Uuid) -> String {
+    let claims = JwtClaims {
+        sub: Uuid::now_v7(),
+        ctx_type: Some(ContextScopeType::Student),
+        ctx_id: Some(Uuid::now_v7()),
+        foundation_id: None,
+        institution_id: Some(institution),
+        role_code: Some("STUDENT".into()),
+        is_superadmin: false,
+        token_version: 0,
+        permissions: None,
+        exp: 4_000_000_000,
+        iat: 0,
+    };
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
+    )
+    .expect("token uji")
+}
+
+/// In sidecar mode, `/portal/{module}` reaches the module service for guardians and students,
+/// and the public payment routes reach invoicing. Staff routes stay closed to them.
+#[tokio::test]
+async fn portal_and_payment_routes_reach_the_sidecar() {
+    let _catalog = CATALOG_LOCK.lock().await;
+    let Some((state, pool, actor, _keypair)) = setup().await else {
+        return;
+    };
+    let app = test_app(&state);
+    let superadmin = token(&state, actor, true, None, "SUPERADMIN");
+    let services = ["mod-google-workspace", "mod-invoicing"];
+    let (upstream_url, upstream) = spawn_upstream().await;
+    let placements: Vec<Value> = services
+        .iter()
+        .map(|service| json!({ "service": service, "base_url": upstream_url, "runner": "REMOTE" }))
+        .collect();
+    let reply = send(
+        &app,
+        Some(&superadmin),
+        Method::PUT,
+        "/api/v1/system/placements",
+        &[("content-type", "application/json".into())],
+        json!({ "placements": placements }).to_string().into_bytes(),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+
+    let institution = Uuid::now_v7();
+    tenant::scope(
+        bypass(),
+        sqlx::query(
+            "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code)
+             VALUES ($1, 'INSTITUTION', $2, 'google_workspace')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(institution)
+        .execute(&pool),
+    )
+    .await
+    .expect("modul aktif uji");
+    let student = student_token(&state, institution);
+    let outsider = student_token(&state, Uuid::now_v7());
+
+    let portal = "/api/v1/portal/google_workspace/accounts";
+    let mut results = Vec::new();
+    for (token, method, uri) in [
+        (Some(&student), Method::GET, portal),
+        (Some(&student), Method::POST, portal),
+        (
+            Some(&student),
+            Method::GET,
+            "/api/v1/google_workspace/accounts",
+        ),
+        (Some(&outsider), Method::GET, portal),
+        (Some(&student), Method::GET, "/api/v1/portal/tidak_ada/me"),
+        (None, Method::GET, portal),
+        (None, Method::POST, "/api/v1/public/payments/webhook"),
+    ] {
+        let reply = send(
+            &app,
+            token.map(String::as_str),
+            method,
+            uri,
+            &[],
+            Vec::new(),
+        )
+        .await;
+        let detail = reply.body["data"]["path"]
+            .as_str()
+            .or(reply.body["error"]["code"].as_str())
+            .unwrap_or_default()
+            .to_string();
+        results.push((reply.status.as_u16(), detail));
+    }
+    let hits = upstream.hits.load(Ordering::SeqCst);
+
+    // Placements are global; put them back before any assertion can stop the test.
+    for service in services {
+        sqlx::query("DELETE FROM core_module_placements WHERE service = $1")
+            .bind(service)
+            .execute(&pool)
+            .await
+            .expect("penempatan bersih");
+    }
+
+    let expected = [
+        (200, portal),
+        (200, portal),
+        (403, "ROLE_NOT_ALLOWED"),
+        (403, "MODULE_NOT_ENABLED"),
+        (404, "ROUTE_NOT_FOUND"),
+    ];
+    for (index, (status, detail)) in expected.iter().enumerate() {
+        assert_eq!(results[index], (*status, detail.to_string()), "#{index}");
+    }
+    assert_eq!(results[5].0, 401, "{results:?}");
+    assert_eq!(
+        results[6],
+        (200, "/api/v1/public/payments/webhook".to_string())
+    );
+    assert_eq!(hits, 3);
 }

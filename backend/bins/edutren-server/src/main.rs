@@ -517,7 +517,7 @@ async fn main() -> anyhow::Result<()> {
         api = embedded_module_routes(&state, api);
     }
     if config.modules_mode == ModulesMode::Sidecar {
-        api = api.fallback(edutren_core::module_host::staff_fallback);
+        api = api.fallback(edutren_core::module_host::module_fallback);
     }
 
     // API documentation is only for development/demo; production does not mount it.

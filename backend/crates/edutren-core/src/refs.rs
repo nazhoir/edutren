@@ -11,7 +11,9 @@ use sqlx::{FromRow, PgExecutor};
 use uuid::Uuid;
 
 use crate::{
-    foundation_basic::FOUNDATION_BASIC_TABLES, middleware::AuthContext, registry::ScopeType,
+    foundation_basic::{FOUNDATION_BASIC_TABLES, VISIBLE_SUBJECT_FILTER},
+    middleware::AuthContext,
+    registry::ScopeType,
     state::AppState,
 };
 
@@ -93,6 +95,9 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 fn scope_filter(table: &str) -> &'static str {
     if GLOBAL_TABLES.contains(&table) {
         return "(($1 = 'INSTITUTION' AND id = $2) OR ($1 = 'FOUNDATION' AND foundation_id = $2))";
+    }
+    if table == "m_academic.edu_subjects" {
+        return VISIBLE_SUBJECT_FILTER;
     }
     // Basic academic data set by the Foundation is used by its institutions (K-61).
     let inherited = FOUNDATION_BASIC_TABLES

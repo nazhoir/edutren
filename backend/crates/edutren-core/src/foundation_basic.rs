@@ -1,8 +1,11 @@
 //! K-61: basic academic data is set by the Foundation.
 //!
 //! Institutions under a Foundation only read the academic years, semesters,
-//! subjects, grade levels, specializations, curricula, and academic calendar
+//! grade levels, specializations, curricula, and academic calendar
 //! created by the Foundation. Standalone institutions still write their own basic data.
+//!
+//! Subjects are the exception (K-75): the Foundation chooses which of its subjects each
+//! institution shows, and an institution may add subjects of its own next to them.
 //!
 //! This rule is applied at two doors: the `mod-academic` write endpoints and the generic
 //! `/rows` path (an important addition, because some basic data tables can indeed
@@ -23,6 +26,18 @@ pub const FOUNDATION_BASIC_TABLES: &[(&str, &str)] = &[
     ("academic", "cur_curricula"),
 ];
 
+/// Basic data an institution under a Foundation may add to with rows of its own scope.
+const INSTITUTION_EXTENDABLE_TABLES: &[(&str, &str)] = &[("academic", "edu_subjects")];
+
+/// Subjects a workspace sees: its own, plus the Foundation's subjects shown to it (K-75).
+/// `$1` scope_type, `$2` scope_id, `$3` the caller's foundation (may be NULL). The query must
+/// read `m_academic.edu_subjects` without an alias.
+pub const VISIBLE_SUBJECT_FILTER: &str = "((edu_subjects.scope_type = $1 AND edu_subjects.scope_id = $2) \
+     OR (edu_subjects.scope_type = 'FOUNDATION' AND edu_subjects.scope_id = $3 \
+         AND (edu_subjects.shown_in = 'ALL' OR EXISTS ( \
+             SELECT 1 FROM m_academic.edu_subject_adoptions a \
+             WHERE a.subject_id = edu_subjects.id AND a.institution_id = $2))))";
+
 pub fn is_foundation_basic_table(module: &str, table: &str) -> bool {
     FOUNDATION_BASIC_TABLES
         .iter()
@@ -37,13 +52,16 @@ pub fn ensure_foundation_basic_writable(
     module: &str,
     table: &str,
 ) -> Result<(), AppError> {
-    if !is_foundation_basic_table(module, table) || !auth.is_foundation_managed_institution() {
+    if !is_foundation_basic_table(module, table)
+        || INSTITUTION_EXTENDABLE_TABLES.contains(&(module, table))
+        || !auth.is_foundation_managed_institution()
+    {
         return Ok(());
     }
     Err(AppError::forbidden(
         "ACADEMIC_BASIC_DATA_MANAGED_BY_FOUNDATION",
         None,
-        "Data dasar akademik (tahun ajaran, semester, mata pelajaran, tingkat, peminatan, kurikulum, kalender) dikelola Yayasan. Lembaga hanya dapat membaca dan memakainya; hubungi admin Yayasan untuk perubahan.",
+        "Data dasar akademik (tahun ajaran, semester, tingkat, peminatan, kurikulum, kalender) dikelola Yayasan. Lembaga hanya dapat membaca dan memakainya; hubungi admin Yayasan untuk perubahan.",
     ))
 }
 
@@ -84,6 +102,8 @@ mod tests {
         assert_eq!(code, "ACADEMIC_BASIC_DATA_MANAGED_BY_FOUNDATION");
         // Operational screens (rooms) may still be written by the foundation's institutions.
         assert!(ensure_foundation_basic_writable(&auth, "academic", "edu_rooms").is_ok());
+        // An institution may add its own subjects next to the Foundation's.
+        assert!(ensure_foundation_basic_writable(&auth, "academic", "edu_subjects").is_ok());
     }
 
     #[test]

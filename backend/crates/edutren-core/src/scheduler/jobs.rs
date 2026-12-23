@@ -39,6 +39,16 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: "invoicing.billing_items",
+            name: "Penerbitan otomatis item tagihan",
+            module_code: Some("invoicing"),
+            cron: "5 * * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move { crate::billing::run_due(&state, Utc::now()).await })
+                    as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "invoicing.reconcile",
             name: "Rekonsiliasi status tagihan dengan pembayaran",
             module_code: Some("invoicing"),

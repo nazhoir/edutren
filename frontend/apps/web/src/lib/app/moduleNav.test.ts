@@ -364,7 +364,6 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		const managed = [
 			"tahun-ajaran",
 			"periode",
-			"mapel",
 			"tingkat",
 			"peminatan",
 			"kurikulum",
@@ -382,6 +381,10 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 				false,
 			);
 		}
+		// Institutions may add subjects of their own next to the ones the Foundation chose (K-75).
+		expect(
+			foundationManagedInContext(viewOf("mapel"), "INSTITUTION", "fid"),
+		).toBe(false);
 		// Operational academic screens can still be written by institutions under a foundation.
 		const operational = viewOf("rombel");
 		expect(foundationManagedInContext(operational, "INSTITUTION", "fid")).toBe(
@@ -445,7 +448,7 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		expect(hrefs).not.toContain("/operations");
 		// K-51/K-60: 29 active modules in the dev DB → basic data, summary finance, and shared
 		// foundation menus (id_cards & attendance included; academics only has basic data screens).
-		expect(hrefs.length).toBeLessThanOrEqual(95);
+		expect(hrefs.length).toBeLessThanOrEqual(96);
 		const moduleRoots = new Set(
 			hrefs
 				.filter((h) => h.startsWith("/modules/"))

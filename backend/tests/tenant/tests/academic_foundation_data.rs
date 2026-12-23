@@ -314,7 +314,7 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
     let inst = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
     let found = token(&state, fx.user, Some(fx.foundation), None);
 
-    // Academic years, semesters, subjects, and grade levels are rejected with a code the
+    // Academic years, semesters, and grade levels are rejected with a code the
     // UI can show ("managed by the Foundation").
     for (uri, body) in [
         (
@@ -324,10 +324,6 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
         (
             "/api/v1/academic/periods",
             json!({ "name": "Uji Ganjil", "starts_on": "2031-07-01", "ends_on": "2031-12-31" }),
-        ),
-        (
-            "/api/v1/academic/subjects",
-            json!({ "code": "UJI-K61", "name": "Mapel Uji", "category": "UMUM" }),
         ),
         (
             "/api/v1/academic/grade-levels",
@@ -353,6 +349,18 @@ async fn lembaga_turunan_yayasan_tidak_dapat_menulis_data_dasar() {
             "{uri}: {body}"
         );
     }
+
+    // Subjects are the exception (K-75): the row belongs to the institution itself.
+    let (status, body) = call(
+        &router,
+        Method::POST,
+        "/api/v1/academic/subjects",
+        &inst,
+        Some(json!({ "code": "UJI-K75", "name": "Mapel Uji", "category": "MULOK" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["scope_type"], "INSTITUTION", "{body}");
 
     // Even the institution's own rows are not changed/activated from an institution under a foundation.
     let (status, body) = call(

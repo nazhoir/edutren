@@ -116,7 +116,7 @@ Memerlukan kapabilitas payment gateway yang dikonfigurasi admin. Audit gateway m
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing` |
 | Peran terkait | — |
 | UI web generik `/modules/payments` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/BulkBilling.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/BillingItemForm.svelte`, `frontend/apps/web/src/lib/app/screens/BillingItems.svelte` |
 | Jumlah endpoint / tabel | 2 / 0 |
 
 ### A.2 Endpoint

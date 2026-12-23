@@ -427,7 +427,13 @@ describe("modul prioritas", () => {
 		"boarding",
 	];
 	// Kertas suara e-vote sengaja tidak punya tampilan data (rahasia pemilih).
-	const NO_UI = new Set(["saf_evote_ballots"]);
+	const NO_UI = new Set([
+		"saf_evote_ballots",
+		// Shown by their own screens: the subject catalog and billing items.
+		"edu_subject_adoptions",
+		"mod_billing_items",
+		"mod_billing_runs",
+	]);
 	// Statuses set by special server flows, not list forms/actions:
 	// report cards are issued by the report period process, CBT is graded/timed out on the server,
 	// LMS submissions are graded through `PATCH /submissions/{id}/grade`.

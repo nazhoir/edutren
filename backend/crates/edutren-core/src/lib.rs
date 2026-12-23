@@ -4,6 +4,7 @@ pub mod archive;
 pub mod artifact_trust;
 pub mod auth;
 pub mod backups;
+pub mod billing;
 pub mod binding;
 pub mod branding;
 pub mod bulk_import;

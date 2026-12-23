@@ -36,7 +36,8 @@ const closed = $derived(
 );
 const viewOnly = $derived(!portal && codes.some((c) => session.viewOnly(c)));
 const setsBasicData = $derived(
-	codes.includes("academic") && session.mayWriteTable("academic", "edu_subjects"),
+	codes.includes("academic") &&
+		session.mayWriteTable("academic", "edu_subjects"),
 );
 </script>
 
@@ -52,7 +53,7 @@ const setsBasicData = $derived(
 	{#if viewOnly && setsBasicData}
 		<div class="mb-4">
 			<Banner tone="info" title="Data dasar akademik diisi yayasan">
-				Tahun ajaran, semester, mata pelajaran, tingkat, peminatan, kurikulum, dan kalender yang Anda isi di sini dipakai semua lembaga. Rombel, jadwal, dan nilai diisi petugas lembaga.
+				Tahun ajaran, semester, tingkat, peminatan, kurikulum, dan kalender yang Anda isi di sini dipakai semua lembaga. Mata pelajaran tampil di lembaga yang Anda pilih di Katalog mapel. Rombel, jadwal, dan nilai diisi petugas lembaga.
 			</Banner>
 		</div>
 	{:else if viewOnly}

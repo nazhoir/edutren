@@ -135,7 +135,8 @@ erDiagram
 | Tahun ajaran | `edu_academic_years` | `PLANNED → ACTIVE → ARCHIVED` | — |
 | Kalender akademik | `edu_calendar_events` | `kind`: LIBUR, UJIAN, KEGIATAN, RAPAT, RAPOR, MPLS; `audience`: SEMUA, SISWA, GURU, WALI; `is_effective_day` | — |
 | Ruang | `edu_rooms` | `kind`: KELAS, LAB, AULA, MASJID, LAPANGAN, PERPUSTAKAAN, KAMAR; `ACTIVE`/`MAINTENANCE` | — |
-| Mata pelajaran | `edu_subjects` | `category`: UMUM, PILIHAN, MULOK, KEJURUAN, DINIYAH, KITAB; KKTP bawaan, `report_order` | — |
+| Mata pelajaran | `edu_subjects` | `category`: UMUM, PILIHAN, MULOK, KEJURUAN, DINIYAH, KITAB; kurikulum, jenjang, rumpun, kelompok, fase; KKTP bawaan, `report_order` | — |
+| Lembaga penampil mapel | `edu_subject_adoptions` | Mapel Yayasan dengan `shown_in = SELECTED` hanya tampil di lembaga yang tercatat di sini | `edu_subjects`, `core_institutions` |
 | Jam pelajaran | `edu_time_slots` | `day_group`: REGULER/JUMAT; `kind`: PELAJARAN, ISTIRAHAT, UPACARA, SHOLAT, NGAJI | — |
 | Penugasan mengajar | `edu_teaching_assignments` | `ACTIVE`/`ENDED`; jam per minggu, SK, `group_label` opsional (pembagian kelompok mapel) | `edu_academic_periods`, `mod_employees`, `edu_subjects`, `edu_study_groups` |
 | Siswa kelompok penugasan | `edu_teaching_group_members` | keanggotaan siswa per guru pengampu dalam 1 mapel & rombel induk (unik per `(period_id, study_group_id, subject_id)`) | `edu_teaching_assignments`, `mod_students` (logis) |
@@ -317,7 +318,11 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | create year | `AcademicWrite` | `POST /academic/years` | `ACADEMIC_YEAR_NAME_INVALID`, `INVALID_DATE_RANGE`, `ACADEMIC_YEAR_DUPLICATE` | Ada (API) |
 | activate year | `AcademicWrite` | `POST /academic/years/{id}/activate` | `ACADEMIC_YEAR_NOT_FOUND` | Ada (API) |
 | list subjects | `AcademicRead` | `GET /academic/subjects` | — | Ada (API) |
-| create subject | `AcademicWrite` | `POST /academic/subjects` | — | Ada (API) |
+| create subject | `AcademicWrite` | `POST /academic/subjects` | `SUBJECT_CODE_TAKEN`, `SUBJECT_PHASE_INVALID` | Ada |
+| katalog mapel nasional | `AcademicRead` | `GET /academic/subject-catalog` | — | Ada |
+| ambil mapel dari katalog | `AcademicWrite` | `POST /academic/subject-catalog/adopt` | `SUBJECT_CATALOG_MANAGED_BY_FOUNDATION`, `SUBJECT_INSTITUTIONS_EMPTY` | Ada |
+| mapel Yayasan dan lembaganya | `AcademicRead` | `GET /academic/subjects/distribution` | `FOUNDATION_SCOPE_REQUIRED` | Ada |
+| atur lembaga penampil | `AcademicWrite` | `PUT /academic/subjects/{id}/institutions` | `SUBJECT_IN_USE`, `INSTITUTION_OUTSIDE_FOUNDATION` | Ada |
 | list rooms | `AcademicRead` | `GET /academic/rooms` | — | Ada (API) |
 | create room | `AcademicWrite` | `POST /academic/rooms` | — | Ada (API) |
 | list events | `AcademicRead` | `GET /academic/calendar-events` | — | Ada (API) |
@@ -411,6 +416,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | R-11 | Satu KRS per mahasiswa per periode; satu TA dan satu yudisium per mahasiswa. | UNIQUE | Ada |
 | R-12 | Transisi KRS/TA mengikuti alur 10. | target `INVALID_STATUS_TRANSITION` | Belum |
 | R-13 | Nilai bertipe angka pecahan di API (`f64`) disimpan `NUMERIC`. | — | Ada (catatan: pertahankan maks 2 desimal) |
+| R-14 | Mapel katalog dipilih Yayasan untuk lembaganya, atau oleh lembaga mandiri. Lembaga di bawah Yayasan boleh menambah mapelnya sendiri. Lembaga yang sudah memakai mapel di penugasan atau jadwal tidak dapat dilepas. | K-75; `SUBJECT_IN_USE` | Ada |
 
 ## 12. Hak Akses
 
@@ -466,8 +472,8 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Prasyarat (informasi, tidak ditegakkan) | `students`, `employees` |
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 61 / 46 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/app/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Jumlah endpoint / tabel | 65 / 47 |
 
 ### A.2 Endpoint
 
@@ -503,13 +509,17 @@ status apa pun tanpa memeriksa status asal (G-03).
 | POST | `/academic/years` | `create_year` | staff | AcademicWrite | CreateAcademicYearRequest | `AcademicYearRow` | gateway | — |
 | POST | `/academic/years/{id}/activate` | `activate_year` | staff | AcademicWrite | path:Uuid | `AcademicYearRow` | gateway | — |
 | GET | `/academic/subjects` | `list_subjects` | staff | AcademicRead | — | daftar `SubjectRow` | — | — |
-| POST | `/academic/subjects` | `create_subject` | staff | AcademicWrite | CreateSubjectRequest | `SubjectRow` | gateway | — |
+| POST | `/academic/subjects` | `create_subject` | staff | AcademicWrite | CreateSubjectRequest | `SubjectRow` | domain + gateway | — |
 | GET | `/academic/rooms` | `list_rooms` | staff | AcademicRead | — | daftar `RoomRow` | — | — |
 | POST | `/academic/rooms` | `create_room` | staff | AcademicWrite | CreateRoomRequest | `RoomRow` | gateway | — |
 | GET | `/academic/calendar-events` | `list_events` | staff | AcademicRead | — | daftar `CalendarEventRow` | — | — |
 | POST | `/academic/calendar-events` | `create_event` | staff | AcademicWrite | CreateCalendarEventRequest | `CalendarEventRow` | gateway | — |
 | GET | `/academic/promotions` | `list_promotions` | staff | AcademicRead | — | daftar `PromotionBatchRow` | — | — |
 | POST | `/academic/promotions` | `create_promotion` | staff | AcademicWrite | CreatePromotionBatchRequest | `PromotionBatchRow` | gateway | — |
+| GET | `/academic/subject-catalog` | `list_catalog` | staff | AcademicRead | — | daftar `CatalogItem` | — | — |
+| POST | `/academic/subject-catalog/adopt` | `adopt` | staff | AcademicWrite | AdoptRequest | `AdoptResult` | domain + gateway | — |
+| GET | `/academic/subjects/distribution` | `distribution` | staff | AcademicRead | — | `Distribution` | — | — |
+| PUT | `/academic/subjects/{id}/institutions` | `set_institutions` | staff | AcademicWrite | InstitutionsRequest | daftar `Uuid` | domain + gateway | — |
 | GET | `/portal/academic/grades` | `portal_grades` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `ScoreRow` | — | — |
 | GET | `/portal/academic/semesters` | `portal_semesters` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/academic/classes` | `portal_classes` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
@@ -699,6 +709,11 @@ status apa pun tanpa memeriksa status asal (G-03).
 | `category` | `String` | ya | — |
 | `weekly_hours` | `Option<i32>` | tidak | — |
 | `kktp_default` | `Option<i32>` | tidak | — |
+| `framework_type` | `Option<String>` | tidak | — |
+| `stage` | `Option<String>` | tidak | — |
+| `cluster` | `Option<String>` | tidak | — |
+| `subject_group` | `Option<String>` | tidak | — |
+| `phases` | `Option<String>` | tidak | — |
 
 **`CreateRoomRequest`** — dipakai `POST /academic/rooms`
 
@@ -728,6 +743,14 @@ status apa pun tanpa memeriksa status asal (G-03).
 | `kind` | `String` | ya | — |
 | `period_from_id` | `Uuid` | ya | — |
 | `academic_year_to` | `String` | ya | — |
+
+**`AdoptRequest`** — dipakai `POST /academic/subject-catalog/adopt`
+
+_Struktur tidak ditemukan di crate (tipe bersama atau alias)._
+
+**`InstitutionsRequest`** — dipakai `PUT /academic/subjects/{id}/institutions`
+
+_Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
 **`CreateFacultyRequest`** — dipakai `POST /higher_ed/faculties`
 
@@ -877,7 +900,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 - **`TeachingGroupMemberRow`**: `id`, `assignment_id`, `student_id`, `full_name`, `nis`?, `created_at`
 - **`ReportTemplateRow`**: `id`, `name`, `format`, `layout`, `created_at`
 - **`AcademicYearRow`**: `id`, `name`, `starts_on`, `ends_on`, `status`, `scope_type`
-- **`SubjectRow`**: `id`, `code`, `name`, `category`, `weekly_hours`, `kktp_default`, `status`, `scope_type`
+- **`SubjectRow`**: `id`, `code`, `name`, `category`, `weekly_hours`, `kktp_default`, `status`, `scope_type`, `framework_type`?, `stage`?, `cluster`?, `subject_group`?, `phases`?, `grade_hours`?, `shown_in`
 - **`RoomRow`**: `id`, `code`, `name`, `kind`, `capacity`?, `building`?, `status`, `scope_type`
 - **`CalendarEventRow`**: `id`, `title`, `kind`, `starts_on`, `ends_on`, `audience`, `scope_type`
 - **`PromotionBatchRow`**: `id`, `name`, `kind`, `period_from_id`, `academic_year_to`, `status`
@@ -1123,6 +1146,19 @@ Unik: `UNIQUE (study_group_id, student_id)`
 
 Unik: `UNIQUE (period_id, name)`
 
+**`edu_subject_adoptions`** — migrasi `20261223000129_subject_catalog.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | — | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `subject_id` | `UUID` | ya | — | — | `edu_subjects` |
+| `institution_id` | `UUID` | ya | — | — | `core_institutions` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (subject_id, institution_id)`
+
 **`edu_subjects`** — migrasi `20261210000036_academic_setup_tables.sql`; RLS: ya
 
 | Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
@@ -1140,6 +1176,14 @@ Unik: `UNIQUE (period_id, name)`
 | `status` | `VARCHAR(16)` | ya | 'ACTIVE' | `ACTIVE`, `INACTIVE` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `framework_type` | `VARCHAR(30)` | tidak | — | — | — |
+| `stage` | `VARCHAR(10)` | tidak | — | — | — |
+| `cluster` | `VARCHAR(60)` | tidak | — | — | — |
+| `subject_group` | `VARCHAR(60)` | tidak | — | — | — |
+| `phases` | `VARCHAR(20)` | tidak | — | — | — |
+| `grade_hours` | `JSONB` | tidak | — | — | — |
+| `catalog_key` | `VARCHAR(60)` | tidak | — | — | — |
+| `shown_in` | `VARCHAR(10)` | ya | 'ALL' | — | — |
 
 Unik: `UNIQUE (scope_id, code)`
 
@@ -1702,6 +1746,8 @@ Unik: `UNIQUE (scope_id, name)`
 | `edu_study_groups.homeroom_employee_id` | `mod_employees` | `employees` | ya |
 | `edu_study_groups.curriculum_id` | `cur_curricula` | `academic` | tidak |
 | `edu_study_groups.person_id` | `core_persons` | `core` | tidak |
+| `edu_subject_adoptions.subject_id` | `edu_subjects` | `academic` | tidak |
+| `edu_subject_adoptions.institution_id` | `core_institutions` | `core` | tidak |
 | `edu_teaching_assignments.period_id` | `edu_academic_periods` | `academic` | tidak |
 | `edu_teaching_assignments.employee_id` | `mod_employees` | `employees` | ya |
 | `edu_teaching_assignments.subject_id` | `edu_subjects` | `academic` | tidak |
@@ -1824,6 +1870,8 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_YEAR_NAME_INVALID` | — | Nama tahun ajaran wajib diisi, maksimal 40 karakter. | POST /academic/years |
 | `ACADEMIC_YEAR_NOT_FOUND` | FR-EDU-04 | Tahun ajaran tidak ditemukan pada ruang kerja ini. | PATCH /academic/periods/{id}; POST /academic/periods; POST /academic/years/{id}/activate |
 | `ACADEMIC_YEAR_REQUIRED` | FR-EDU-04 | Pilih tahun ajaran lebih dulu untuk semester ini. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `FOUNDATION_SCOPE_REQUIRED` | — | Pembagian mata pelajaran ke lembaga diatur dari ruang kerja Yayasan. | GET /academic/subjects/distribution; PUT /academic/subjects/{id}/institutions |
+| `INSTITUTION_OUTSIDE_FOUNDATION` | — | Pilihan memuat lembaga di luar Yayasan ini. | POST /academic/subject-catalog/adopt; PUT /academic/subjects/{id}/institutions |
 | `INVALID_CREDITS` | — | SKS harus antara 1 sampai 12. | POST /higher_ed/courses |
 | `INVALID_DATE_RANGE` | — | Tanggal selesai harus setelah tanggal mulai. | POST /academic/years |
 | `PT_ACTIVITY_INVALID` | FR-EDU-01 | Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter. | POST /higher_ed/kkn/logs; POST /higher_ed/mbkm |
@@ -1841,6 +1889,16 @@ Unik: `UNIQUE (scope_id, name)`
 | `PT_SKS_INVALID` | FR-EDU-01 | SKS konversi harus 1-30. | POST /higher_ed/mbkm |
 | `PT_TOPIC_INVALID` | FR-EDU-01 | Topik perkuliahan wajib diisi, maksimal 300 karakter. | POST /higher_ed/bap |
 | `PT_VILLAGE_INVALID` | FR-EDU-01 | Desa posko wajib diisi, maksimal 160 karakter. | POST /higher_ed/kkn/groups |
+| `SUBJECT_CATALOG_KEY_UNKNOWN` | — | Mapel {key} tidak ada di katalog. | POST /academic/subject-catalog/adopt |
+| `SUBJECT_CATALOG_MANAGED_BY_FOUNDATION` | — | Mapel dari katalog dipilih Yayasan. Lembaga tetap dapat menambah mapelnya sendiri di daftar Mata pelajaran. | POST /academic/subject-catalog/adopt |
+| `SUBJECT_CHOICE_INVALID` | — | — | POST /academic/subjects |
+| `SUBJECT_CODE_TAKEN` | — | Kode {code} sudah dipakai mata pelajaran lain. | POST /academic/subjects |
+| `SUBJECT_FIELD_TOO_LONG` | — | {label} paling banyak {max} karakter. | POST /academic/subjects |
+| `SUBJECT_INSTITUTIONS_EMPTY` | — | Pilih minimal satu lembaga yang akan menampilkan mapel ini. | POST /academic/subject-catalog/adopt |
+| `SUBJECT_IN_USE` | — | Mapel ini sudah dipakai di penugasan atau jadwal {}. Lembaga itu tidak dapat dilepas. | PUT /academic/subjects/{id}/institutions |
+| `SUBJECT_NOT_FOUND` | — | Mata pelajaran tidak ditemukan. | PUT /academic/subjects/{id}/institutions |
+| `SUBJECT_PHASE_INVALID` | — | Fase diisi huruf A sampai F, pisahkan dengan koma. Contoh: E,F. | POST /academic/subjects |
+| `SUBJECT_SELECTION_EMPTY` | — | Pilih minimal satu mata pelajaran. | POST /academic/subject-catalog/adopt |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -1851,6 +1909,7 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `pengaturan` | Pengaturan akademik | `edu_academic_years` | ya |
 | `tahun-ajaran` | Tahun ajaran | `edu_academic_years` | ya |
 | `periode` | Semester & periode | `edu_academic_periods` | ya |
+| `katalog-mapel` | Katalog mapel | `edu_subjects` | ya |
 | `mapel` | Mata pelajaran | `edu_subjects` | ya |
 | `penugasan` | Penugasan mengajar | `edu_teaching_assignments` | ya |
 | `anggota-penugasan` | Siswa kelompok penugasan | `edu_teaching_group_members` | tidak (tab anak/tautan) |

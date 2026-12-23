@@ -47,6 +47,11 @@ export function enumOptions(column: ColumnDef): TypedField["options"] {
 
 /** Columns filled by the system/actions, not typed by the user in the add/edit form. */
 export const AUTO_COLUMNS = new Set([
+	"billing_item_id",
+	"billing_period",
+	"catalog_key",
+	"grade_hours",
+	"shown_in",
 	"invoice_number",
 	"journal_number",
 	"sale_number",

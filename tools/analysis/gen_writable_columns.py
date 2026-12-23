@@ -27,6 +27,10 @@ DENY_NAMES = {
     'published_at', 'is_default', 'is_primary', 'is_verified', 'locked',
     # Marks a BK session's origin from a Violation Point referral; only set by the outbox worker.
     'source_ref',
+    # Subject catalog link and distribution; only set by the catalog and distribution endpoints.
+    'catalog_key', 'shown_in', 'grade_hours',
+    # Which billing item and period a bill came from; only set when bills are issued.
+    'billing_item_id', 'billing_period',
 }
 # K-53 P2-4: archive/historical and platform-internal tables that must not have a generic write path.
 LEGACY_TABLES = {

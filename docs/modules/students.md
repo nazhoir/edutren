@@ -212,7 +212,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | B-03 | Ubah status massal | Luluskan satu angkatan, mutasi kelompok. | Belum |
 | B-04 | Pindah rombel / naik kelas | Diteruskan ke `academic` (keanggotaan rombel). | Belum |
 | B-05 | Cetak kartu massal | Diteruskan ke `id_cards`. | Belum |
-| B-06 | Tagihan massal | Diteruskan ke `invoicing`. | Belum |
+| B-06 | Tagihan banyak siswa | Lewat **Item tagihan** di modul `invoicing`. | Ada |
 
 ## 9. Matriks CRUD
 

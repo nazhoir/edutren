@@ -85,6 +85,8 @@ pub const FOUNDATION_DATA: &[(&str, &str)] = &[
     ("PATCH", "academic/periods/{}"),
     ("POST", "academic/periods/{}/activate"),
     ("POST", "academic/subjects"),
+    ("PUT", "academic/subjects/{}/institutions"),
+    ("POST", "academic/subject-catalog/adopt"),
     ("POST", "academic/grade-levels"),
     ("POST", "academic/specializations"),
     ("POST", "academic/curricula"),

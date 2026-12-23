@@ -298,7 +298,7 @@ pub async fn pay_parent_invoice(
     let invoice: Option<InvoiceRow> = sqlx::query_as(
         r#"
         SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor,
-               paid_minor, status, channel, created_at
+               paid_minor, status, channel, created_at, title, due_on
         FROM m_invoicing.mod_invoices
         WHERE id = $1 AND scope_type = 'FOUNDATION' AND scope_id = $2
         FOR UPDATE

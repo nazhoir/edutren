@@ -31,7 +31,6 @@ const ENTRY_SCREENS = new Set([
 	"wallet/counter",
 	"pos/cashier",
 	"library/circulation",
-	"invoicing/bulk-billing",
 	"website/cms",
 	"id_cards/designer",
 	"id_cards/print",
@@ -55,7 +54,7 @@ export const CUSTOM_SCREENS: Record<
 	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
 	"pos/cashier": () => import("./screens/PosCashier.svelte"),
 	"library/circulation": () => import("./screens/LibraryCirculation.svelte"),
-	"invoicing/bulk-billing": () => import("./screens/BulkBilling.svelte"),
+	"invoicing/billing-items": () => import("./screens/BillingItems.svelte"),
 
 	// Board / pipeline views
 	"courses/board": smartScreen,
@@ -84,6 +83,7 @@ export const CUSTOM_SCREENS: Record<
 	// Operational / workspace views
 	"students/transfer": smartScreen,
 	"academic/setup": () => import("./screens/AcademicSetup.svelte"),
+	"academic/subject-catalog": () => import("./screens/SubjectCatalog.svelte"),
 	"academic/workload": smartScreen,
 	"academic/grading-policy": smartScreen,
 	"academic/assessment": smartScreen,

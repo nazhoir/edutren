@@ -181,6 +181,7 @@ const KEY_SLUG: Record<string, string> = {
 	loket: "counter",
 	luaran: "outputs",
 	mandat: "mandates",
+	"katalog-mapel": "subject-catalog",
 	mapel: "subjects",
 	"mata-kuliah": "courses",
 	materi: "lessons",

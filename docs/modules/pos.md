@@ -222,7 +222,7 @@ target butuh supervisor.
 ## 13. Integrasi, Audit, dan Notifikasi
 
 - **Inventory:** hanya bila toko belum punya produk: potong stok transaksional + harga master (`item_price_tx`), kembalikan saat void (`restore_stock_tx`). **Wallet:** debit dompet, refund `REVERSAL` saat void. **Hardware bridge:** RFID & sidik jari.
-- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`). Juga `pos_sale_cost`, `pos_sale_consignment`, `pos_purchase`, `pos_purchase_payment`, dan `pos_stock_correction` (K-80).
+- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`). Juga `pos_sale_cost`, `pos_sale_consignment`, `pos_purchase`, `pos_purchase_payment` (tanpa barang titipan, yang baru menjadi utang saat terjual), dan `pos_stock_correction` (K-80).
 - **Approvals:** kategori `pos` (`POS_VOID`, peran `INSTITUTION_ADMIN`); efek lewat outbox handler `"pos"` → `apply_void_decision`. **Audit:** gateway + domain void.
 
 ## 14. Gap dan Prioritas
@@ -719,6 +719,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `ITEM_REQUIRED` | — | item_id wajib diisi saat Inventory aktif. | POST /pos |
 | `NONCE_REQUIRED` | — | client_nonce wajib diisi untuk antrean offline. | POST /pos |
+| `POS_CONSIGNMENT_FIXED` | — | Barang ini sudah ada di pembelian, jadi pilihan barang titipan tidak dapat diubah. Buat barang baru dengan kode lain. | PATCH /pos/products/{id} |
 | `POS_DEPOSIT_INVALID` | — | Setoran harus lebih dari 0 dan tidak melebihi uang yang dihitung di laci. | POST /pos/shifts/{id}/close; POST /pos/shifts/{id}/deposit |
 | `POS_ITEM_MOVED` | — | Barang tidak dapat dipindah ke pembelian lain. | PATCH /pos/purchase-items/{id} |
 | `POS_OUTLET_CLOSED` | — | Outlet ini sedang ditutup. Pilih outlet yang dibuka. | POST /pos/shifts |

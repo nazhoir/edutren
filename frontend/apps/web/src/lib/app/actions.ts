@@ -2173,7 +2173,7 @@ const ACTIONS: Record<string, RowAction[]> = {
 			tone: "neutral",
 			from: ["ORDERED", "RECEIVED"],
 			hideWhen: (row) => row.payment_status === "PAID",
-			confirm: "Pembelian ini ditandai sudah dibayar lunas ke pemasok dan kas berkurang di jurnal.",
+			confirm: "Pembelian ini ditandai lunas dan kas berkurang di jurnal. Barang titipan tidak ikut dihitung, karena baru menjadi utang setelah terjual.",
 			statusColumn: "status",
 			permission: "STORE_MANAGE",
 			successMessage: "Pembelian ditandai lunas.",

@@ -511,6 +511,30 @@ async fn create_product(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// Goods of the shop and goods on consignment are booked differently from the order on, so the kind
+/// is fixed once the product was ordered.
+async fn ensure_never_bought(
+    tx: &mut Transaction<'_, Postgres>,
+    product_id: Uuid,
+) -> Result<(), AppError> {
+    let bought: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_pos.pos_purchase_items i
+                        JOIN m_pos.pos_purchases p ON p.id = i.purchase_id
+                        WHERE i.product_id = $1 AND p.status IN ('ORDERED', 'RECEIVED'))",
+    )
+    .bind(product_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if bought {
+        return Err(AppError::conflict(
+            "POS_CONSIGNMENT_FIXED",
+            None,
+            "Barang ini sudah ada di pembelian, jadi pilihan barang titipan tidak dapat diubah. Buat barang baru dengan kode lain.",
+        ));
+    }
+    Ok(())
+}
+
 async fn update_product(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -522,6 +546,12 @@ async fn update_product(
     let before = PRODUCTS.lock(&mut tx, &auth, id).await?;
     let values = req.values()?;
     check_places(&mut tx, &auth, &values).await?;
+    if values
+        .is_consignment
+        .is_some_and(|consigned| before["is_consignment"] != consigned)
+    {
+        ensure_never_bought(&mut tx, id).await?;
+    }
     let row = PRODUCTS.update(&mut tx, &auth, &before, &values).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))

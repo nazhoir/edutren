@@ -5,6 +5,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
+use edutren_core::change_log::{Change, record_change};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::registry::ScopeType;
 use edutren_core::{
@@ -12,6 +13,7 @@ use edutren_core::{
 };
 use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -116,6 +118,11 @@ async fn roster(
     })
 }
 
+fn member_ids(roster: &ClassRoster) -> Vec<Uuid> {
+    let inside = roster.students.iter().filter(|s| s.member);
+    inside.map(|s| s.student_id).collect()
+}
+
 pub async fn show_class_roster(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -171,12 +178,25 @@ pub async fn save_class_members(
     }
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let class = classes::lock(&mut tx, scope_type, scope_id, class_id).await?;
+    let before = roster(&mut tx, scope_type, scope_id, &class).await?;
     // Seats are freed before new students take them.
     classes::leave(&mut tx, scope_type, scope_id, class.id, &req.remove).await?;
     for (student_id, moving) in joining {
         classes::join(&mut tx, scope_type, scope_id, &class, student_id, moving).await?;
     }
-    let roster = roster(&mut tx, scope_type, scope_id, &class).await?;
+    let after = roster(&mut tx, scope_type, scope_id, &class).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "CLASS_MEMBERS_CHANGED",
+            table: "edu_study_group_memberships",
+            id: class.id,
+            before: Some(json!({ "members": member_ids(&before) })),
+            after: Some(json!({ "members": member_ids(&after) })),
+        },
+    )
+    .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(roster)))
+    Ok(Json(ApiResponse::new(after)))
 }

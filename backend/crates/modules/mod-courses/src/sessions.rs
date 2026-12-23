@@ -6,6 +6,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use edutren_core::{
+    change_log::{Change, record_change},
     input::{field_error, one_of, optional_text, required_text},
     middleware::AuthContext,
     people,
@@ -17,7 +18,7 @@ use edutren_core::{
 };
 use edutren_shared::{ApiResponse, AppError, ListQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -450,7 +451,19 @@ async fn save_attendance_sheet(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    let sheet = attendance_sheet(&mut tx, &auth, id).await?;
+    let saved = attendance_sheet(&mut tx, &auth, id).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "SESSION_ATTENDANCE_SAVED",
+            table: "crs_session_attendance",
+            id,
+            before: Some(json!(sheet)),
+            after: Some(json!(saved)),
+        },
+    )
+    .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(sheet)))
+    Ok(Json(ApiResponse::new(saved)))
 }

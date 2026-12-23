@@ -6,6 +6,7 @@ use axum::{
     routing::get,
 };
 use edutren_core::{
+    change_log::{Change, record_change},
     classes,
     input::{field_error, one_of, optional_text, required_text},
     middleware::AuthContext,
@@ -18,7 +19,7 @@ use edutren_core::{
 };
 use edutren_shared::{ApiResponse, AppError, ListQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -372,10 +373,22 @@ async fn save_cocurricular_sheet(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    let (_, sheet) =
+    let (_, saved) =
         cocurricular_sheet(&mut tx, &auth, req.study_group_id, &theme, dimension).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "COCURRICULAR_SHEET_SAVED",
+            table: "rpt_cocurricular",
+            id: req.study_group_id,
+            before: Some(json!(sheet)),
+            after: Some(json!(saved)),
+        },
+    )
+    .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(sheet)))
+    Ok(Json(ApiResponse::new(saved)))
 }
 
 // Extracurricular activities
@@ -645,8 +658,20 @@ async fn save_extracurricular_sheet(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    let (_, sheet) =
+    let (_, saved) =
         extracurricular_sheet(&mut tx, &auth, req.study_group_id, req.extracurricular_id).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "EXTRACURRICULAR_SHEET_SAVED",
+            table: "rpt_extracurricular_grades",
+            id: req.study_group_id,
+            before: Some(json!(sheet)),
+            after: Some(json!(saved)),
+        },
+    )
+    .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(sheet)))
+    Ok(Json(ApiResponse::new(saved)))
 }

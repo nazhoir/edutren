@@ -8,6 +8,7 @@ pub mod billing;
 pub mod binding;
 pub mod branding;
 pub mod bulk_import;
+pub mod change_log;
 pub mod classes;
 pub mod config;
 pub mod config_file;

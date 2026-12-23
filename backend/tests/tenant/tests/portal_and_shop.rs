@@ -577,6 +577,81 @@ async fn the_shop_sells_its_own_stock_and_books_it() {
     );
 }
 
+/// Goods on consignment are not owed until they are sold, so paying a purchase leaves them out.
+#[tokio::test]
+async fn paying_a_purchase_leaves_out_goods_on_consignment() {
+    let Some(w) = world().await else { return };
+    let standard = "/accounting/mappings/standard";
+    w.ok(&w.treasurer, "POST", standard, json!({})).await;
+    let outlet = w
+        .seed("m_pos.pos_outlets", "name, kind", "'Koperasi', 'KOPERASI'")
+        .await;
+    let product = |sku: &str, consigned: bool| {
+        json!({ "outlet_id": outlet, "sku": sku, "name": sku, "cost_minor": 1000,
+                "price_minor": 1500, "is_consignment": consigned })
+    };
+    let mut ids = Vec::new();
+    for (sku, consigned) in [("BUKU", false), ("KERIPIK", true)] {
+        let row = w
+            .ok(&w.shop, "POST", "/pos/products", product(sku, consigned))
+            .await;
+        ids.push(row["id"].as_str().unwrap().to_string());
+    }
+    let supplier = json!({ "name": "Bu Ani", "kind": "KONSINYASI" });
+    let supplier = w.ok(&w.shop, "POST", "/pos/suppliers", supplier).await["id"].clone();
+    let order = async |items: Value| {
+        let body = json!({ "outlet_id": outlet, "supplier_id": supplier,
+                           "ordered_on": "2026-01-10", "items": items });
+        let row = w.ok(&w.shop, "POST", "/pos/purchases", body).await;
+        let path = format!("/pos/purchases/{}", row["id"].as_str().unwrap());
+        let ordered = json!({ "status": "ORDERED" });
+        w.ok(&w.shop, "POST", &format!("{path}/status"), ordered)
+            .await;
+        path
+    };
+    let books = async || {
+        let mut found = Vec::new();
+        for account in ["INVENTORY", "ACCOUNTS_PAYABLE", "CASH"] {
+            found.push(w.balance(account).await);
+        }
+        found
+    };
+    let paid = json!({ "payment_status": "PAID" });
+    let received = json!({ "status": "RECEIVED" });
+
+    let mixed = order(json!([
+        { "product_id": ids[0], "quantity": 10, "cost_minor": 1200 },
+        { "product_id": ids[1], "quantity": 5, "cost_minor": 800 },
+    ]))
+    .await;
+    // Paid before the goods arrive: the debt is negative only by what the shop will own.
+    w.ok(&w.shop, "POST", &format!("{mixed}/payment"), paid.clone())
+        .await;
+    assert_eq!(books().await, [0, 12_000, -12_000]);
+    w.ok(&w.shop, "POST", &format!("{mixed}/status"), received)
+        .await;
+    assert_eq!(books().await, [12_000, 0, -12_000]);
+
+    let consigned = order(json!([
+        { "product_id": ids[1], "quantity": 5, "cost_minor": 800 },
+    ]))
+    .await;
+    w.ok(&w.shop, "POST", &format!("{consigned}/payment"), paid)
+        .await;
+    assert_eq!(books().await, [12_000, 0, -12_000], "semua barang titipan");
+
+    // The kind decides how the goods are booked, so it stays once they were ordered.
+    let path = format!("/pos/products/{}", ids[1]);
+    assert_eq!(
+        w.refused(&w.shop, "PATCH", &path, product("KERIPIK", false))
+            .await,
+        "POS_CONSIGNMENT_FIXED"
+    );
+    let mut dearer = product("KERIPIK", true);
+    dearer["price_minor"] = json!(2000);
+    w.ok(&w.shop, "PATCH", &path, dearer).await;
+}
+
 /// Questions and answers stay with teachers (K-82); the office still sees which exams run.
 #[tokio::test]
 async fn exam_questions_and_answers_are_for_teachers() {

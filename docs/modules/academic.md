@@ -453,7 +453,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 - **Teaching Modules, E-Learning, CBT:** merujuk jadwal/rombel; nilai CBT ke buku nilai (T-053, target).
 - **Invoicing:** dispensasi rapor untuk siswa bertunggakan (BR-ACA, target cek otomatis).
 - **PDDIKTI:** KRS, BAP, yudisium menjadi sumber sinkron Neo Feeder (`pddikti_connector`).
-- **Audit:** gateway; log remedial sebagai jejak domain nilai.
+- **Audit:** gateway; log remedial sebagai jejak domain nilai. Papan jadwal, anggota rombel, pembagian kelompok, dan lembar nilai sekelas juga mencatat keadaan sebelum dan sesudah di dalam transaksinya (`edutren-core/src/change_log.rs`).
 - **Notifikasi (target):** wali kelas — siswa baru di rombel; guru — tugas pengganti; mahasiswa — KRS disetujui/ditolak; wali — rapor terbit.
 
 ## 14. Gap dan Prioritas

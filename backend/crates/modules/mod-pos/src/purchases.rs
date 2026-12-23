@@ -557,6 +557,23 @@ async fn receive(
     Ok(())
 }
 
+/// What the shop owes for the goods it buys outright. Goods on consignment become a debt when they
+/// are sold, so paying them here would clear a debt that is not there yet.
+async fn owned_total(
+    tx: &mut Transaction<'_, Postgres>,
+    purchase_id: Uuid,
+) -> Result<i64, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(i.quantity::bigint * i.cost_minor), 0)::bigint
+         FROM m_pos.pos_purchase_items i
+         JOIN m_pos.pos_products p ON p.id = i.product_id
+         WHERE i.purchase_id = $1 AND NOT p.is_consignment",
+    )
+    .bind(purchase_id)
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 /// Book the payment to the supplier, or take that booking back.
 async fn book_payment(
     tx: &mut Transaction<'_, Postgres>,
@@ -569,7 +586,7 @@ async fn book_payment(
     let id = id_of(purchase);
     let number = text_in(purchase, "purchase_number");
     if paid {
-        let total = purchase["total_minor"].as_i64().unwrap_or_default();
+        let total = owned_total(tx, id).await?;
         post_journal_in_tx(
             tx,
             scope_type.as_str(),

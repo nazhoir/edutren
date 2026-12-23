@@ -8,11 +8,13 @@ use axum::{
     Json,
     extract::{Path, State},
 };
+use edutren_core::change_log::{Change, record_change};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::registry::ScopeType;
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, people, state::AppState};
 use edutren_shared::{ApiResponse, AppError, FieldError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -241,15 +243,20 @@ pub async fn save_group_roster(
     }
 
     // Emptied first: a student may move from one group to the other.
-    sqlx::query(
+    let before: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "DELETE FROM m_academic.edu_teaching_group_members
-         WHERE assignment_id = ANY($1) AND scope_type = $2 AND scope_id = $3",
+         WHERE assignment_id = ANY($1) AND scope_type = $2 AND scope_id = $3
+         RETURNING assignment_id, student_id",
     )
     .bind(&ids)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    let mut old_groups: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for (id, student) in before {
+        old_groups.entry(id).or_default().push(student);
+    }
     for (id, students) in &by_group {
         apply_teaching_group_members(
             &mut tx,
@@ -283,7 +290,20 @@ pub async fn save_group_roster(
         other => other?,
     };
 
+    let split_class = split.study_group_id;
     let roster = roster_of(&mut tx, scope_type, scope_id, split).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "TEACHING_GROUPS_SET",
+            table: "edu_teaching_group_members",
+            id: split_class,
+            before: Some(json!({ "groups": old_groups })),
+            after: Some(json!({ "groups": by_group })),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(roster)))
 }

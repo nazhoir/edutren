@@ -9,6 +9,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use edutren_core::{
+    change_log::{Change, record_change},
     input::{field_error, not_in_future, one_of, optional_text, today},
     middleware::AuthContext,
     people,
@@ -20,7 +21,7 @@ use edutren_core::{
 };
 use edutren_shared::{ApiResponse, AppError, ListQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -867,8 +868,8 @@ async fn save_halaqah_members(
     let mut tx = HALAQAH_MEMBERS
         .begin_sheet(&state, &auth, !req.add.is_empty(), !req.remove.is_empty())
         .await?;
-    let roster = halaqah_roster(&mut tx, &auth, id).await?;
-    let known: HashSet<Uuid> = roster.students.iter().map(|s| s.student_id).collect();
+    let before = halaqah_roster(&mut tx, &auth, id).await?;
+    let known: HashSet<Uuid> = before.students.iter().map(|s| s.student_id).collect();
     if !req.add.iter().all(|student| known.contains(student)) {
         return Err(field_error(
             "add",
@@ -903,6 +904,22 @@ async fn save_halaqah_members(
     .execute(&mut *tx)
     .await?;
     let roster = halaqah_roster(&mut tx, &auth, id).await?;
+    let members = |roster: &HalaqahRoster| -> Value {
+        let inside = roster.students.iter().filter(|s| s.member);
+        inside.map(|s| json!(s.student_id)).collect()
+    };
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "HALAQAH_MEMBERS_CHANGED",
+            table: "pst_halaqah_members",
+            id,
+            before: Some(json!({ "members": members(&before) })),
+            after: Some(json!({ "members": members(&roster) })),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(roster)))
 }

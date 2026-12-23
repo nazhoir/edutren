@@ -858,14 +858,14 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. **Toko menjual produk toko.** Kasir memakai `pos_products`; penjualan, pembatalan, penerimaan, dan koreksi mengubah satu angka dan meninggalkan mutasi. `inventory` adalah barang gudang. Kasir memakainya hanya bila toko belum punya produk.
   2. **Stok boleh tidak dihitung.** Produk tanpa hitungan, misalnya makanan siap saji, dijual tanpa batas. Hitungan mulai berlaku setelah stok awal diisi, barang diterima, atau stok dihitung.
-  3. **Jurnal toko.** Penerimaan: persediaan pada utang. Pelunasan: utang pada kas. Penjualan: pendapatan, lalu harga pokok pada persediaan di jurnal terpisah. Barang titipan baru menjadi utang saat terjual. Barang rusak atau kurang menjadi beban operasional.
+  3. **Jurnal toko.** Penerimaan: persediaan pada utang. Pelunasan: utang pada kas. Penjualan: pendapatan, lalu harga pokok pada persediaan di jurnal terpisah. Barang titipan baru menjadi utang saat terjual, jadi pelunasan pembelian tidak menghitungnya; pembayaran ke penitip dicatat bendahara lewat jurnal manual (utang pada kas). Jenis titipan tidak dapat diubah setelah barangnya dipesan. Barang rusak atau kurang menjadi beban operasional.
   4. **Akun kosong tidak menahan transaksi.** Transaksinya tersimpan tanpa jurnal dan tidak disusulkan. Layar Akun jurnal otomatis menyebut akun yang kosong dan dapat mengisinya dengan akun standar.
   5. **Ajuan surat dari portal.** Pemohon diambil dari token; wali hanya untuk anaknya; hanya templat aktif yang ditandai dapat diajukan. Petugas menjawab dengan status dan pesan; penolakan wajib beralasan; pemohon diberi notifikasi.
   6. **Ujian di web.** Token wajib dan acak. Tenggat dihitung server; jawaban disimpan berkala dan diantrekan di peramban saat koneksi putus. Percobaan yang lewat tenggat dikumpulkan server saat dibaca atau saat sesi ditutup.
   7. **Nilai ujian.** Tiap soal 0–100 dan nilai akhir rata-ratanya. Poin guru mengalahkan penilaian otomatis. Lembar jawaban memuat kunci, jadi butuh `AcademicWrite`.
 - **Alasan**: kasir dan bagian pembelian memegang barang yang sama. Dua angka stok membuat keduanya salah.
 - **Rujukan**: `mod-pos/src/stock.rs`, `mod-letters/src/requests.rs`, `mod-cbt/src/{exam_room,grading}.rs`, migrasi `…140` sampai `…142`, [1798036168](../1798036168_STOK_JURNAL_SURAT_UJIAN.md).
-- **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
+- **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Pelunasan ke penitip belum punya layar sendiri. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
 
 ### K-81 — Area toko sendiri dan menu menurut pekerjaan
 - **Status**: BERLAKU (2026-12-23). Pemilik meminta tampilan toko dipisah dan menu guru tidak tampil bagi yang bukan guru; rincian di bawah dipilih pelaksana.

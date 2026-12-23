@@ -304,6 +304,28 @@ impl World {
     }
 }
 
+impl World {
+    /// Audit entries of this workspace with this action, oldest first: (entity, before, after).
+    async fn audit(&self, action: &str) -> Vec<(Uuid, Value, Value)> {
+        let bypass = TenantContext {
+            bypass: true,
+            ..TenantContext::default()
+        };
+        tenant::scope(bypass, async {
+            sqlx::query_as(
+                "SELECT entity_id, COALESCE(before_state, 'null'), COALESCE(after_state, 'null')
+                 FROM core_audit_logs WHERE institution_id = $1 AND action = $2 ORDER BY id",
+            )
+            .bind(self.scope)
+            .bind(action)
+            .fetch_all(&self.pool)
+            .await
+            .expect("jejak audit")
+        })
+        .await
+    }
+}
+
 /// No teacher and no class has two entries at the same time.
 fn assert_no_clash(board: &Value) {
     let mut taken = HashSet::new();
@@ -474,6 +496,76 @@ async fn entries_are_placed_moved_swapped_and_explained() {
         "ACADEMIC_SCHEDULE_NOT_FOUND",
     )
     .await;
+}
+
+/// Every change to the timetable leaves who, what was there, and what came of it (AGENTS.md).
+#[tokio::test]
+async fn every_change_leaves_what_was_there_before() {
+    let Some(w) = world().await else { return };
+    for starts in [420, 430] {
+        let hours = w.hours(starts, 40).await;
+        w.ok("PUT", "/hours", hours).await;
+    }
+    let hours = w.audit("TIMETABLE_HOURS_SET").await;
+    assert_eq!(hours.len(), 2);
+    assert_eq!(hours[1].1["slots"], hours[0].2["slots"]);
+    assert_eq!(hours[1].2["slots"][0]["starts_minute"], 430);
+
+    let days = format!("/teachers/{}/days", w.budi);
+    for list in [json!([1, 2]), json!([])] {
+        w.ok("PUT", &days, json!({ "days": list })).await;
+    }
+    let presence = w.audit("TEACHER_DAYS_SET").await;
+    assert_eq!(presence[1].0, w.budi);
+    assert_eq!(presence[1].1["days"], json!([1, 2]));
+    assert_eq!(presence[1].2["days"], json!([]));
+
+    let math = json!([{"subject_id": w.math, "employee_id": w.budi, "weekly_hours": 2}]);
+    w.teach(w.class_a, math).await;
+    let math = w.assignment(w.class_a, w.math).await;
+    let entry = w.place(&math, 1, 430).await;
+    let id: Uuid = entry["id"].as_str().unwrap().parse().unwrap();
+    let path = format!("/entries/{id}");
+    w.ok("PATCH", &path, json!({ "day_of_week": 2 })).await;
+    let moved = w.audit("SCHEDULE_UPDATED").await;
+    assert_eq!(moved.len(), 1);
+    assert_eq!(moved[0].0, id);
+    assert_eq!(moved[0].1[0]["day_of_week"], 1);
+    assert_eq!(moved[0].2[0]["day_of_week"], 2);
+    w.ok("DELETE", &path, Value::Null).await;
+    assert_eq!(w.audit("SCHEDULE_CREATED").await[0].0, id);
+    assert_eq!(w.audit("SCHEDULE_DELETED").await[0].1[0]["id"], json!(id));
+
+    // A refused change leaves nothing behind.
+    let (status, _) = w.call(&w.token, "DELETE", &path, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(w.audit("SCHEDULE_DELETED").await.len(), 1);
+
+    let period = json!({ "period_id": w.odd });
+    let copy = json!({ "from_period_id": w.odd, "to_period_id": w.even });
+    w.ok("POST", "/generate", period.clone()).await;
+    w.ok("POST", "/copy", copy).await;
+    w.ok("POST", "/clear", period.clone()).await;
+    w.ok("POST", "/clear", period).await;
+    let filled = w.audit("TIMETABLE_FILLED").await;
+    assert_eq!(filled[0].2["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        w.audit("TIMETABLE_COPIED").await[0].2["result"]["entries"],
+        2
+    );
+    let cleared = w.audit("TIMETABLE_CLEARED").await;
+    assert_eq!(cleared.len(), 1, "tidak ada yang dihapus, tidak ada jejak");
+    assert_eq!(cleared[0].1["entries"].as_array().unwrap().len(), 2);
+
+    w.ok("POST", "/generate", json!({ "period_id": w.odd }))
+        .await;
+    w.teach(w.class_a, json!([])).await;
+    let ended = w.audit("TEACHING_HOURS_SET").await;
+    let (class, before, after) = ended.last().unwrap();
+    assert_eq!(*class, w.class_a);
+    assert_eq!(before["assignments"][0]["subject"], "Matematika");
+    assert_eq!(before["removed_entries"].as_array().unwrap().len(), 2);
+    assert_eq!(after["assignments"], json!([]));
 }
 
 #[tokio::test]
@@ -1007,6 +1099,15 @@ async fn a_class_is_divided_over_its_teachers_at_once() {
     let swapped = place(&[(2, &boys), (1, &boys), (0, &girls), (3, &girls)]);
     let saved = w.ok("PUT", &path, swapped).await;
     assert_eq!(saved["students"][0]["assignment_id"], girls["id"]);
+    let divided = w.audit("TEACHING_GROUPS_SET").await;
+    assert_eq!(divided.len(), 2, "pembagian yang ditolak tidak tercatat");
+    let girls_id = girls["id"].as_str().unwrap();
+    let had = |state: &Value, n: usize| {
+        let group = state["groups"][girls_id].as_array().unwrap();
+        group.contains(&json!(pupils[n]))
+    };
+    assert!(had(&divided[1].1, 2) && !had(&divided[1].1, 0));
+    assert!(had(&divided[1].2, 0) && !had(&divided[1].2, 2));
     let boys = w.assignment(w.class_a, w.math).await;
     assert_eq!(boys["member_count"], 2);
 

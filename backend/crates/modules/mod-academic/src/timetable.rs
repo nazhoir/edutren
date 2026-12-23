@@ -16,6 +16,7 @@ use axum::{
 };
 use chrono::{Datelike, NaiveDate};
 use edutren_core::{
+    change_log::{Change, record_change},
     db::begin_tenant_tx,
     foundation_basic::VISIBLE_SUBJECT_FILTER,
     middleware::AuthContext,
@@ -160,6 +161,23 @@ const ENTRY_SQL: &str = "
     JOIN m_academic.edu_study_groups g ON g.id = s.study_group_id
     LEFT JOIN m_academic.edu_teaching_assignments a ON a.id = s.assignment_id
     WHERE s.scope_type = $1 AND s.scope_id = $2";
+
+/// What the audit log keeps of entries: enough to put each one back by hand.
+fn traced(entries: &[EntryRow]) -> Value {
+    entries
+        .iter()
+        .map(|e| {
+            json!({
+                "id": e.id, "group": e.group_name, "assignment_id": e.assignment_id,
+                "subject": e.subject, "employee_id": e.employee_id, "day_of_week": e.day_of_week,
+                "starts_minute": e.starts_minute, "ends_minute": e.ends_minute, "room": e.room,
+                "room_shared": e.room_shared, "schedule_mode": e.schedule_mode,
+                "cycle_length": e.cycle_length, "active_weeks": e.active_weeks,
+                "cycle_anchor_date": e.cycle_anchor_date, "specific_dates": e.specific_dates,
+            })
+        })
+        .collect()
+}
 
 const ASSIGNMENT_SQL: &str = "
     SELECT a.id, a.study_group_id AS group_id, a.subject_id, sb.name AS subject, a.employee_id,
@@ -593,6 +611,7 @@ async fn set_hours(
     lock_scope(&mut tx, scope_id).await?;
 
     let old = load_slots(&mut tx, scope, scope_id).await?;
+    let old_days = load_settings(&mut tx, scope, scope_id).await?.school_days;
     let entries: Vec<EntryRow> = sqlx::query_as(&format!(
         "{ENTRY_SQL} AND s.period_id IN (SELECT id FROM m_academic.edu_academic_periods
                                          WHERE ends_on >= CURRENT_DATE)
@@ -708,6 +727,18 @@ async fn set_hours(
     .bind(&school_days)
     .execute(&mut *tx)
     .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "TIMETABLE_HOURS_SET",
+            table: "edu_time_slots",
+            id: scope_id,
+            before: Some(json!({ "school_days": old_days, "slots": old })),
+            after: Some(json!({ "school_days": school_days, "slots": slots, "moved": ids })),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(HoursResult { moved: ids.len() })))
 }
@@ -761,6 +792,12 @@ async fn set_teacher_days(
     if !people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id).await? {
         return Err(teacher_missing());
     }
+    lock_scope(&mut tx, scope_id).await?;
+    let before = load_settings(&mut tx, scope, scope_id)
+        .await?
+        .teacher_days
+        .remove(&employee_id)
+        .unwrap_or_default();
     let key = employee_id.to_string();
     sqlx::query(
         "INSERT INTO m_academic.edu_timetable_settings (id, scope_type, scope_id, teacher_days)
@@ -779,6 +816,18 @@ async fn set_teacher_days(
         json!(days)
     })
     .execute(&mut *tx)
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "TEACHER_DAYS_SET",
+            table: "edu_timetable_settings",
+            id: employee_id,
+            before: Some(json!({ "days": before })),
+            after: Some(json!({ "days": days })),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(days)))
@@ -1005,6 +1054,30 @@ async fn set_assignments(
     .bind(scope_id)
     .bind(&ended)
     .execute(&mut *tx)
+    .await?;
+    let removed: Vec<EntryRow> = entries
+        .into_iter()
+        .filter(|e| e.assignment_id.is_some_and(|id| ended.contains(&id)))
+        .collect();
+    let now: Vec<AssignmentRow> = sqlx::query_as(&format!(
+        "{ASSIGNMENT_SQL} AND a.study_group_id = $3 ORDER BY a.id"
+    ))
+    .bind(scope)
+    .bind(scope_id)
+    .bind(group_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "TEACHING_HOURS_SET",
+            table: "edu_teaching_assignments",
+            id: group_id,
+            before: Some(json!({ "assignments": current, "removed_entries": traced(&removed) })),
+            after: Some(json!({ "assignments": now })),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(AssignmentsResult {
@@ -1308,6 +1381,18 @@ async fn create_entry(
     ensure_free(&mut tx, scope, scope_id, &entry, &[]).await?;
     insert_entry(&mut tx, scope, scope_id, &entry).await?;
     let rows = load_entries(&mut tx, scope, scope_id, &[entry.id]).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "SCHEDULE_CREATED",
+            table: "edu_schedules",
+            id: entry.id,
+            before: None,
+            after: Some(traced(&rows)),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(rows)))
 }
@@ -1359,8 +1444,8 @@ async fn update_entry(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let mut ids = vec![id];
     ids.extend(req.swap_with.filter(|other| *other != id));
-    let rows = load_entries(&mut tx, scope, scope_id, &ids).await?;
-    let find = |wanted: Uuid| rows.iter().find(|r| r.id == wanted).cloned();
+    let before = load_entries(&mut tx, scope, scope_id, &ids).await?;
+    let find = |wanted: Uuid| before.iter().find(|r| r.id == wanted).cloned();
     let mut entry = find(id).ok_or_else(entry_missing)?;
     if ids.len() == 2 {
         let mut other = find(ids[1]).ok_or_else(entry_missing)?;
@@ -1385,7 +1470,7 @@ async fn update_entry(
         save_entry(&mut tx, scope, scope_id, &entry).await?;
         save_entry(&mut tx, scope, scope_id, &other).await?;
     } else {
-        let before = entry.clone();
+        let old = entry.clone();
         entry.day_of_week = req.day_of_week.unwrap_or(entry.day_of_week);
         entry.starts_minute = req.starts_minute.unwrap_or(entry.starts_minute);
         entry.ends_minute = req.ends_minute.unwrap_or(entry.ends_minute);
@@ -1396,17 +1481,29 @@ async fn update_entry(
             weeks.apply(&mut entry);
         }
         // Sharing was agreed for one room and hour; anywhere else the room is checked again.
-        let unmoved = entry.day_of_week == before.day_of_week
-            && entry.starts_minute == before.starts_minute
-            && entry.ends_minute == before.ends_minute
-            && entry.active_weeks.0 == before.active_weeks.0
-            && entry.room == before.room;
+        let unmoved = entry.day_of_week == old.day_of_week
+            && entry.starts_minute == old.starts_minute
+            && entry.ends_minute == old.ends_minute
+            && entry.active_weeks.0 == old.active_weeks.0
+            && entry.room == old.room;
         entry.room_shared = req.share_room || (entry.room_shared && unmoved);
         check_time(&entry)?;
         ensure_free(&mut tx, scope, scope_id, &entry, &ids).await?;
         save_entry(&mut tx, scope, scope_id, &entry).await?;
     }
     let rows = load_entries(&mut tx, scope, scope_id, &ids).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "SCHEDULE_UPDATED",
+            table: "edu_schedules",
+            id,
+            before: Some(traced(&before)),
+            after: Some(traced(&rows)),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(rows)))
 }
@@ -1424,13 +1521,15 @@ async fn delete_entry(
     require_permission(&auth, Permission::AcademicWrite)?;
     require_scheduler(&auth)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let scope = scope_type.as_str();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before = load_entries(&mut tx, scope, scope_id, &[id]).await?;
     let removed = sqlx::query(
         "DELETE FROM m_academic.edu_schedules
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
-    .bind(scope_type.as_str())
+    .bind(scope)
     .bind(scope_id)
     .execute(&mut *tx)
     .await?
@@ -1438,6 +1537,18 @@ async fn delete_entry(
     if removed == 0 {
         return Err(entry_missing());
     }
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "SCHEDULE_DELETED",
+            table: "edu_schedules",
+            id,
+            before: Some(traced(&before)),
+            after: None,
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(Removed { removed })))
 }
@@ -1529,7 +1640,7 @@ async fn generate(
             )
         })?;
 
-    let mut entry_ids = Vec::new();
+    let mut added = Vec::new();
     for placement in &solution.placements {
         let (day, lessons) = &days[placement.day];
         let (starts, ends) = lessons[placement.lesson];
@@ -1542,8 +1653,25 @@ async fn generate(
                 ends as i16,
             );
             insert_entry(&mut tx, scope, scope_id, &entry).await?;
-            entry_ids.push(entry.id);
+            added.push(entry);
         }
+    }
+    let entry_ids: Vec<Uuid> = added.iter().map(|e| e.id).collect();
+    if !added.is_empty() {
+        record_change(
+            &mut tx,
+            &auth,
+            Change {
+                action: "TIMETABLE_FILLED",
+                table: "edu_schedules",
+                id: period.id,
+                before: None,
+                after: Some(
+                    json!({ "study_group_id": req.study_group_id, "entries": traced(&added) }),
+                ),
+            },
+        )
+        .await?;
     }
     tx.commit().await?;
 
@@ -1727,22 +1855,49 @@ async fn clear(
     require_permission(&auth, Permission::AcademicWrite)?;
     require_scheduler(&auth)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let scope = scope_type.as_str();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     lock_scope(&mut tx, scope_id).await?;
-    let removed = sqlx::query(
-        "DELETE FROM m_academic.edu_schedules
-         WHERE scope_type = $1 AND scope_id = $2 AND period_id = $3
-           AND ($4::uuid IS NULL OR study_group_id = $4)
-           AND ($5::uuid[] IS NULL OR id = ANY($5))",
-    )
-    .bind(scope_type.as_str())
+    let entries: Vec<EntryRow> = sqlx::query_as(&format!(
+        "{ENTRY_SQL} AND s.period_id = $3
+           AND ($4::uuid IS NULL OR s.study_group_id = $4)
+           AND ($5::uuid[] IS NULL OR s.id = ANY($5))
+         ORDER BY s.id FOR UPDATE OF s"
+    ))
+    .bind(scope)
     .bind(scope_id)
     .bind(req.period_id)
     .bind(req.study_group_id)
     .bind(req.entry_ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let ids: Vec<Uuid> = entries.iter().map(|e| e.id).collect();
+    let removed = sqlx::query(
+        "DELETE FROM m_academic.edu_schedules
+         WHERE id = ANY($3) AND scope_type = $1 AND scope_id = $2",
+    )
+    .bind(scope)
+    .bind(scope_id)
+    .bind(&ids)
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    if removed > 0 {
+        record_change(
+            &mut tx,
+            &auth,
+            Change {
+                action: "TIMETABLE_CLEARED",
+                table: "edu_schedules",
+                id: req.period_id,
+                before: Some(
+                    json!({ "study_group_id": req.study_group_id, "entries": traced(&entries) }),
+                ),
+                after: None,
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(Removed { removed })))
 }
@@ -1906,6 +2061,20 @@ async fn copy_period(
                 Err(err) => return Err(err),
             }
         }
+    }
+    if result.groups > 0 {
+        record_change(
+            &mut tx,
+            &auth,
+            Change {
+                action: "TIMETABLE_COPIED",
+                table: "edu_schedules",
+                id: to.id,
+                before: None,
+                after: Some(json!({ "from_period_id": from.id, "result": result })),
+            },
+        )
+        .await?;
     }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(result)))

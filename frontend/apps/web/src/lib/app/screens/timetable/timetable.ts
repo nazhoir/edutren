@@ -88,6 +88,8 @@ export interface Board {
 	subjects: Subject[];
 	teachers: Teacher[];
 	teacher_days: Record<string, number[]>;
+	/** Short code per teacher for the printed timetable; missing until they teach something. */
+	teacher_codes: Record<string, string>;
 	rooms: Room[];
 	assignments: Assignment[];
 	entries: Entry[];

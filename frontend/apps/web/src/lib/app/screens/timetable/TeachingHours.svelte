@@ -29,6 +29,7 @@ const {
 	onDirty,
 	onSaved,
 	onDays,
+	onCode,
 }: {
 	board: Board;
 	canWrite: boolean;
@@ -37,6 +38,7 @@ const {
 	onDirty: (dirty: boolean) => void;
 	onSaved: (message: string) => Promise<void>;
 	onDays: (teacherId: string, days: number[]) => void;
+	onCode: (teacherId: string, code: string) => void;
 } = $props();
 
 let nextKey = 0;
@@ -67,6 +69,7 @@ let copyFrom = $state("");
 let search = $state("");
 let savingDays = $state<string | null>(null);
 let daysError = $state<string | null>(null);
+let savingCode = $state<string | null>(null);
 
 const group = $derived(board.groups.find((g) => g.id === groupId));
 const total = $derived(
@@ -235,6 +238,31 @@ async function toggleDay(teacherId: string, day: number) {
 		savingDays = null;
 	}
 }
+
+/** Leaving the field saves it; an empty one asks the server for the next free number. */
+async function saveCode(teacherId: string, input: HTMLInputElement) {
+	const current = board.teacher_codes[teacherId] ?? "";
+	const code = input.value.trim().toUpperCase();
+	if (code === current) {
+		input.value = current;
+		return;
+	}
+	savingCode = teacherId;
+	daysError = null;
+	try {
+		const res = await session.client.apiWrite<string>(
+			`/academic/timetable/teachers/${encodeURIComponent(teacherId)}/code`,
+			{ method: "PUT", body: JSON.stringify({ code }) },
+		);
+		onCode(teacherId, res.data);
+		input.value = res.data;
+	} catch (e) {
+		input.value = current;
+		daysError = e instanceof Error ? e.message : "Kode guru gagal disimpan.";
+	} finally {
+		savingCode = null;
+	}
+}
 </script>
 
 {#if board.groups.length === 0}
@@ -319,8 +347,8 @@ async function toggleDay(teacherId: string, day: number) {
 	<section class="mt-5 rounded-lg border border-slate-200 bg-white">
 		<div class="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
 			<div class="min-w-0 flex-1 basis-64">
-				<h2 class="text-sm font-semibold text-slate-900">Hari hadir guru</h2>
-				<p class="text-sm text-slate-600">Matikan hari saat guru tidak masuk. Langsung tersimpan dan dipatuhi saat menyusun jadwal.</p>
+				<h2 class="text-sm font-semibold text-slate-900">Kode dan hari hadir guru</h2>
+				<p class="text-sm text-slate-600">Kode dipakai pada cetakan jadwal satu lembaga. Matikan hari saat guru tidak masuk. Keduanya langsung tersimpan.</p>
 			</div>
 			<input type="search" class="{controlClass} sm:w-56" aria-label="Cari guru" placeholder="Cari guru…" bind:value={search} />
 		</div>
@@ -328,6 +356,16 @@ async function toggleDay(teacherId: string, day: number) {
 		<ul class="divide-y divide-slate-100">
 			{#each listedTeachers as teacher (teacher.id)}
 				<li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+					<input
+						class="{controlClass} w-24! text-center"
+						aria-label="Kode {teacher.name}"
+						placeholder="Kode"
+						maxlength="8"
+						autocomplete="off"
+						disabled={!canWrite || savingCode === teacher.id}
+						value={board.teacher_codes[teacher.id] ?? ""}
+						onchange={(e) => void saveCode(teacher.id, e.currentTarget)}
+					/>
 					<div class="min-w-0 flex-1 basis-48">
 						<p class="truncate text-sm font-medium text-slate-900">{teacher.name}</p>
 						<p class="text-xs text-slate-600 tabular-nums">{loads.get(teacher.id) ?? 0} jam per pekan</p>

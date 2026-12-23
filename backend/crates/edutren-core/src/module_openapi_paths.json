@@ -9904,6 +9904,1047 @@
     }
    }
   },
+  "google_workspace": {
+   "prefix": "google_workspace",
+   "paths": {
+    "/api/v1/google_workspace/accounts": {
+     "get": {
+      "operationId": "get_google_workspace_list_accounts",
+      "summary": "list accounts",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_google_workspace_create_accounts",
+      "summary": "create accounts",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/accounts/link": {
+     "post": {
+      "operationId": "post_google_workspace_link_accounts",
+      "summary": "link accounts",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/accounts/{id}": {
+     "patch": {
+      "operationId": "patch_google_workspace_move_account",
+      "summary": "move account",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "delete": {
+      "operationId": "delete_google_workspace_unlink_account",
+      "summary": "unlink account",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "204": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/accounts/{id}/reset": {
+     "post": {
+      "operationId": "post_google_workspace_reset_account",
+      "summary": "reset account",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/accounts/{id}/restore": {
+     "post": {
+      "operationId": "post_google_workspace_restore_account",
+      "summary": "restore account",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/accounts/{id}/suspend": {
+     "post": {
+      "operationId": "post_google_workspace_suspend_account",
+      "summary": "suspend account",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/candidates": {
+     "get": {
+      "operationId": "get_google_workspace_candidates",
+      "summary": "candidates",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/connection": {
+     "put": {
+      "operationId": "put_google_workspace_connect",
+      "summary": "connect",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "delete": {
+      "operationId": "delete_google_workspace_disconnect",
+      "summary": "disconnect",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "204": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/connection/check": {
+     "post": {
+      "operationId": "post_google_workspace_check_connection",
+      "summary": "check connection",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/directory": {
+     "get": {
+      "operationId": "get_google_workspace_directory_search",
+      "summary": "directory search",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/groups": {
+     "get": {
+      "operationId": "get_google_workspace_list_groups",
+      "summary": "list groups",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_google_workspace_create_group",
+      "summary": "create group",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/groups/link": {
+     "post": {
+      "operationId": "post_google_workspace_link_group",
+      "summary": "link group",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/groups/{id}/members": {
+     "get": {
+      "operationId": "get_google_workspace_list_members",
+      "summary": "list members",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_google_workspace_add_members",
+      "summary": "add members",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/groups/{id}/members/{member_id}": {
+     "delete": {
+      "operationId": "delete_google_workspace_remove_member",
+      "summary": "remove member",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "204": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/groups/{id}/remove": {
+     "post": {
+      "operationId": "post_google_workspace_remove_group",
+      "summary": "remove group",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/institutions": {
+     "get": {
+      "operationId": "get_google_workspace_institutions",
+      "summary": "institutions",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/institutions/{id}/accounts": {
+     "get": {
+      "operationId": "get_google_workspace_institution_accounts",
+      "summary": "institution accounts",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/institutions/{id}/share": {
+     "put": {
+      "operationId": "put_google_workspace_share_with_institution",
+      "summary": "share with institution",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "delete": {
+      "operationId": "delete_google_workspace_stop_sharing",
+      "summary": "stop sharing",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "204": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/org-units": {
+     "get": {
+      "operationId": "get_google_workspace_list_org_units",
+      "summary": "list org units",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_google_workspace_create_org_unit",
+      "summary": "create org unit",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/overview": {
+     "get": {
+      "operationId": "get_google_workspace_overview",
+      "summary": "overview",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/requests": {
+     "get": {
+      "operationId": "get_google_workspace_list_requests",
+      "summary": "list requests",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/requests/{id}/approve": {
+     "post": {
+      "operationId": "post_google_workspace_approve_request",
+      "summary": "approve request",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/requests/{id}/reject": {
+     "post": {
+      "operationId": "post_google_workspace_reject_request",
+      "summary": "reject request",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/google_workspace/settings": {
+     "put": {
+      "operationId": "put_google_workspace_save_settings",
+      "summary": "save settings",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/google_workspace/accounts": {
+     "get": {
+      "operationId": "get_google_workspace_own_accounts",
+      "summary": "own accounts",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/google_workspace/accounts/{id}/reset": {
+     "post": {
+      "operationId": "post_google_workspace_reset_own_password",
+      "summary": "reset own password",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.self_service",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/google_workspace/claims": {
+     "post": {
+      "operationId": "post_google_workspace_claim_address",
+      "summary": "claim address",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.self_service",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/google_workspace/requests/{id}/cancel": {
+     "post": {
+      "operationId": "post_google_workspace_cancel_request",
+      "summary": "cancel request",
+      "tags": [
+       "google_workspace"
+      ],
+      "x-edutren-module": "google_workspace",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "google_workspace.self_service",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    }
+   }
+  },
   "guest_house": {
    "prefix": "guest_house",
    "paths": {
@@ -11821,6 +12862,66 @@
       ]
      }
     },
+    "/api/v1/invoicing/payments": {
+     "get": {
+      "operationId": "get_invoicing_all_payments",
+      "summary": "all payments",
+      "tags": [
+       "invoicing"
+      ],
+      "x-edutren-module": "invoicing",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "invoicing.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/receipts/{id}": {
+     "get": {
+      "operationId": "get_invoicing_receipt",
+      "summary": "receipt",
+      "tags": [
+       "invoicing"
+      ],
+      "x-edutren-module": "invoicing",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "invoicing.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/invoicing/{id}/credit-notes": {
      "post": {
       "operationId": "post_invoicing_credit_note",
@@ -11911,6 +13012,36 @@
       ]
      }
     },
+    "/api/v1/invoicing/{id}/receipts": {
+     "get": {
+      "operationId": "get_invoicing_payments",
+      "summary": "payments",
+      "tags": [
+       "invoicing"
+      ],
+      "x-edutren-module": "invoicing",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "invoicing.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/invoicing/{id}/void": {
      "post": {
       "operationId": "post_invoicing_void_invoice",
@@ -11945,6 +13076,66 @@
      "get": {
       "operationId": "get_invoicing_portal_list",
       "summary": "portal list",
+      "tags": [
+       "invoicing"
+      ],
+      "x-edutren-module": "invoicing",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "invoicing.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/receipts/{id}": {
+     "get": {
+      "operationId": "get_invoicing_portal_receipt",
+      "summary": "portal receipt",
+      "tags": [
+       "invoicing"
+      ],
+      "x-edutren-module": "invoicing",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "invoicing.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/{id}/receipts": {
+     "get": {
+      "operationId": "get_invoicing_portal_payments",
+      "summary": "portal payments",
       "tags": [
        "invoicing"
       ],
@@ -21570,6 +22761,36 @@
      "put": {
       "operationId": "put_timetable_set_hours",
       "summary": "set hours",
+      "tags": [
+       "timetable"
+      ],
+      "x-edutren-module": "timetable",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "timetable.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/academic/timetable/teachers/{id}/code": {
+     "put": {
+      "operationId": "put_timetable_set_teacher_code",
+      "summary": "set teacher code",
       "tags": [
        "timetable"
       ],

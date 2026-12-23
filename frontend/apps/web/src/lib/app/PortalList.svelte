@@ -16,7 +16,7 @@ import {
 } from "../shared/ui/index";
 import AddRowDialog from "./AddRowDialog.svelte";
 import { signalApiError } from "./moduleSignals";
-import { portalFields, portalRequest } from "./portalTables";
+import { PORTAL_TABLES, portalFields, portalRequest } from "./portalTables";
 import { STAFF_HOME } from "./routes";
 import { homeCrumb } from "./sessionNav";
 import TypedCell from "./TypedCell.svelte";
@@ -50,6 +50,9 @@ const trail = $derived(
 );
 const fields = $derived(portalFields(endpoint, home));
 const request = $derived(portalRequest(endpoint, home));
+const opener = $derived(PORTAL_TABLES[endpoint]?.open);
+const openable = $derived(Boolean(opener && rows.some(opener.shown)));
+let opened = $state<Row | null>(null);
 /** The only possible value of `request.single`, e.g. a guardian's one child. */
 let only = $state<string | null>(null);
 let opening = $state(false);
@@ -161,6 +164,7 @@ $effect(() => {
 	search = "";
 	notice = null;
 	requesting = false;
+	opened = null;
 	void load();
 });
 </script>
@@ -223,6 +227,11 @@ $effect(() => {
 								</div>
 							{/each}
 						</dl>
+						{#if opener?.shown(row)}
+							<div class="mt-3">
+								<Button icon="download" onclick={() => (opened = row)}>{opener.label}</Button>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -233,6 +242,7 @@ $effect(() => {
 							{#each fields as field (field.name)}
 								<th class="px-4 py-3">{field.label}</th>
 							{/each}
+							{#if openable}<th class="px-4 py-3 text-right">Aksi</th>{/if}
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
@@ -241,6 +251,13 @@ $effect(() => {
 								{#each fields as field (field.name)}
 									<td class="px-4 py-2.5 text-slate-800"><TypedCell {field} {row} /></td>
 								{/each}
+								{#if openable}
+									<td class="px-4 py-1.5 text-right">
+										{#if opener?.shown(row)}
+											<Button size="sm" variant="ghost" icon="download" onclick={() => (opened = row)}>{opener.label}</Button>
+										{/if}
+									</td>
+								{/if}
 							</tr>
 						{/each}
 					</tbody>
@@ -274,4 +291,11 @@ $effect(() => {
 		}}
 		onClose={() => (requesting = false)}
 	/>
+{/if}
+
+{#if opened && opener}
+	{@const row = opened}
+	{#await opener.dialog() then { default: Panel }}
+		<Panel {row} base={endpoint} onClose={() => (opened = null)} />
+	{/await}
 {/if}

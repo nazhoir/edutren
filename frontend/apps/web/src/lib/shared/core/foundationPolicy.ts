@@ -15,6 +15,7 @@ export const MODULE_ACCESS: Record<string, FoundationAccess> = {
 	cooperative: "own",
 	counseling: "closed",
 	employees: "own",
+	google_workspace: "own",
 	health: "closed",
 	id_cards: "own",
 	letters: "own",

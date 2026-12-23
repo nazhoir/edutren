@@ -123,9 +123,14 @@ pub struct ChargeRow {
     pub paid_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-/// Public webhook routes (mounted at `/api/v1/public`).
+/// Public webhook and receipt verification routes (mounted at `/api/v1/public`).
 pub fn public_router() -> Router<AppState> {
-    Router::new().route("/payments/webhook", post(payment_webhook))
+    Router::new()
+        .route("/payments/webhook", post(payment_webhook))
+        .route(
+            "/payments/receipts/{id}",
+            axum::routing::get(super::receipts::public_receipt),
+        )
 }
 
 /// Creates a VA/QRIS invoice; requires the `payments.gateway` capability.

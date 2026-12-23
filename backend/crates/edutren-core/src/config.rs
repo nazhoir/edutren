@@ -133,6 +133,11 @@ pub struct AppConfig {
     pub sso_edutren_client_secret: Option<String>,
     /// Redirect all provider endpoints to a test server (CI without internet).
     pub sso_upstream_base_url: Option<String>,
+    /// Redirect Google Admin SDK calls to a test server (CI without internet).
+    pub google_api_base_url: Option<String>,
+    /// Seals secrets that modules store. Only set in a module process: the gateway passes a key
+    /// of that module there, because modules never receive `JWT_*` (see `secret_box`).
+    pub module_secret_key: Option<String>,
     /// Edutren dashboard Ed25519 public key (PASERK `k4.public.…`, base64url or hex,
     /// 32 bytes). Empty = cryptographic license verification disabled (lenient mode
     /// outside production, see `license.rs`).
@@ -315,6 +320,8 @@ impl AppConfig {
         let sso_edutren_client_id = optional_env("EDUTREN_SSO_EDUTREN_CLIENT_ID");
         let sso_edutren_client_secret = optional_env("EDUTREN_SSO_EDUTREN_CLIENT_SECRET");
         let sso_upstream_base_url = optional_env("EDUTREN_SSO_UPSTREAM_BASE_URL");
+        let google_api_base_url = optional_env("EDUTREN_GOOGLE_API_BASE_URL");
+        let module_secret_key = optional_env(crate::secret_box::KEY_ENV);
         let license_public_key = optional_env("EDUTREN_LICENSE_PUBLIC_KEY");
         let license_issuer = optional_env("EDUTREN_LICENSE_ISSUER");
         // License service settings live in the configuration file
@@ -386,6 +393,8 @@ impl AppConfig {
             sso_edutren_client_id,
             sso_edutren_client_secret,
             sso_upstream_base_url,
+            google_api_base_url,
+            module_secret_key,
             license_public_key,
             license_issuer,
             license_activate_url,
@@ -424,6 +433,14 @@ pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<Str
         if get(key).is_none() {
             issues.push(format!("{key} wajib diisi pada APP_ENV=production."));
         }
+    }
+
+    // A test address would receive the tokens signed with the schools' Google keys.
+    if get("EDUTREN_GOOGLE_API_BASE_URL").is_some() {
+        issues.push(
+            "EDUTREN_GOOGLE_API_BASE_URL hanya untuk pengujian; hapus pada APP_ENV=production."
+                .to_string(),
+        );
     }
 
     match get("DATABASE_URL") {
@@ -511,6 +528,15 @@ mod tests {
     #[test]
     fn production_accepts_complete_config() {
         assert!(production_config_issues(env_from(&good_env())).is_empty());
+    }
+
+    #[test]
+    fn production_rejects_a_test_google_address() {
+        let mut env = good_env();
+        env.push(("EDUTREN_GOOGLE_API_BASE_URL", "http://127.0.0.1:1".into()));
+        let issues = production_config_issues(env_from(&env));
+        assert_eq!(issues.len(), 1);
+        assert!(issues[0].contains("EDUTREN_GOOGLE_API_BASE_URL"));
     }
 
     #[test]

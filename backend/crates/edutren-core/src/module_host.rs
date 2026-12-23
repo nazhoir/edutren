@@ -142,6 +142,12 @@ fn sidecar_env(
             gateway_uid().to_string(),
         ));
     }
+    if crate::secret_box::SEALING_SERVICES.contains(&service) {
+        env.push((
+            crate::secret_box::KEY_ENV.to_string(),
+            crate::secret_box::module_key(config, service),
+        ));
+    }
     for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"] {
         if let Ok(value) = std::env::var(key) {
             env.push((key.to_string(), value));
@@ -982,6 +988,8 @@ mod tests {
             sso_edutren_client_id: None,
             sso_edutren_client_secret: None,
             sso_upstream_base_url: None,
+            google_api_base_url: None,
+            module_secret_key: None,
             license_public_key: None,
             license_issuer: None,
             license_activate_url: None,
@@ -1070,6 +1078,11 @@ mod tests {
             !env.iter().any(|(key, _)| key.starts_with("JWT_")),
             "modul tidak boleh mewarisi rahasia JWT gateway"
         );
+        assert!(!env.iter().any(|(key, _)| key == crate::secret_box::KEY_ENV));
+        let sealing = sidecar_env(&cfg, 8100, None, true, "mod-google-workspace").expect("env");
+        assert!(sealing.iter().any(|(key, value)| {
+            key == crate::secret_box::KEY_ENV && !value.contains(&cfg.jwt_access_secret)
+        }));
         assert!(env.iter().any(|(key, _)| key == "DATABASE_URL"));
         let api_only = sidecar_env(&cfg, 8100, None, false, "academic").expect("env");
         assert!(!api_only.iter().any(|(key, _)| key == "DATABASE_URL"));

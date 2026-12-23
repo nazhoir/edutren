@@ -1138,3 +1138,39 @@ async fn a_class_is_divided_over_its_teachers_at_once() {
         .await;
     assert_eq!(rest.as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn every_teacher_on_the_timetable_has_a_code() {
+    let Some(w) = world().await else { return };
+    assert_eq!(w.board().await["teacher_codes"], json!({}));
+    let row = |subject: Uuid, teacher: Uuid| json!({"subject_id": subject, "employee_id": teacher, "weekly_hours": 2});
+    w.teach(w.class_a, json!([row(w.math, w.siti), row(w.art, w.budi)]))
+        .await;
+    // Numbered by name; the other numbers stay when somebody changes one of them.
+    let (budi, siti) = (w.budi.to_string(), w.siti.to_string());
+    let codes = w.board().await["teacher_codes"].clone();
+    assert_eq!((&codes[&budi], &codes[&siti]), (&json!("1"), &json!("2")));
+
+    let path = format!("/teachers/{siti}/code");
+    let code = |value: &str| json!({ "code": value });
+    assert_eq!(w.ok("PUT", &path, code(" sit-1 ")).await, "SIT-1");
+    let codes = w.board().await["teacher_codes"].clone();
+    assert_eq!(
+        (&codes[&budi], &codes[&siti]),
+        (&json!("1"), &json!("SIT-1"))
+    );
+    w.refused("PUT", &path, code("1"), "Kode 1 sudah dipakai Budi")
+        .await;
+    for bad in ["TERLALU-PANJANG", "A B"] {
+        w.refused("PUT", &path, code(bad), "TEACHER_CODE_INVALID")
+            .await;
+    }
+    // An empty code goes back to the next free number.
+    assert_eq!(w.ok("PUT", &path, code("")).await, "2");
+    assert_eq!(w.audit("TEACHER_CODE_SET").await.len(), 2);
+
+    let (status, _) = w.call(&w.teacher_token, "PUT", &path, code("9")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = w.call(&w.other_token, "PUT", &path, code("9")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

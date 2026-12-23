@@ -446,6 +446,12 @@ async fn main() -> anyhow::Result<()> {
     state.modules.spawn_invalidation_listener().await;
     edutren_core::write_audit::spawn_partition_maintenance(state.pool.clone());
 
+    #[cfg(feature = "embedded")]
+    state
+        .jobs
+        .register(mod_google_workspace::departures::job())
+        .await;
+
     // Scheduled job runner; claims take a DB lock, so it is safe across many
     // instances (SaaS profile).
     edutren_core::scheduler::spawn(state.clone());
@@ -867,6 +873,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
                     auth,
                     RouteAudience::Portal,
                     ModuleCode::Expenses,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
+        "/portal/google_workspace",
+        mod_google_workspace::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::GoogleWorkspace,
                     req,
                     next,
                 )
@@ -1482,6 +1504,14 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
             state,
             ModuleCode::AiAssistant,
             mod_integrations::ai_assistant_router(),
+        ),
+    )
+    .nest(
+        "/google_workspace",
+        module_route(
+            state,
+            ModuleCode::GoogleWorkspace,
+            mod_google_workspace::router(),
         ),
     )
 }

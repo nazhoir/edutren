@@ -34,7 +34,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 |---|---|---|---|
 | F-01 | Gelombang | Nama, tanggal buka/tutup, kuota. | Ada |
 | F-02 | Pendaftar | Data calon dan status seleksi. | Ada |
-| F-03 | Formulir publik | Pendaftaran mandiri dari situs lembaga. | Belum |
+| F-03 | Formulir publik | Calon membuat akun pendaftar di `/admission/register` pada domain lembaga dan memantau statusnya di `/admission/status`. Berkas dan data calon tetap dilengkapi petugas. | Sebagian |
 
 ## 4. Entitas dan Relasi
 
@@ -104,7 +104,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Formulir pendaftaran publik belum ada. | Pendaftar diinput petugas. | P1 |
+| G-01 | Pendaftar baru bisa membuat akun, belum mengisi data dan mengunggah berkas sendiri. | Data calon dilengkapi petugas. | P1 |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 

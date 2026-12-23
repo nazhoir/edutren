@@ -908,16 +908,20 @@ pub fn extract_addon_modules(
     codes
 }
 
-/// Checks whether a specific paid add-on module code is active in `entitlements`.
+/// Checks whether a specific paid add-on module is active in `entitlements`. The code may be
+/// written as the site writes it (`quality-assurance`), as the app does (`quality_assurance`),
+/// or as older licenses do (`qa`).
 pub fn has_addon_module(
     entitlements: Option<&serde_json::Value>,
     module_code: &str,
     now: DateTime<Utc>,
 ) -> bool {
     let target = module_code.trim();
-    extract_addon_modules(entitlements, now)
-        .iter()
-        .any(|c| c.eq_ignore_ascii_case(target))
+    let module = edutren_shared::ModuleCode::from_catalog_key(target);
+    extract_addon_modules(entitlements, now).iter().any(|code| {
+        code.eq_ignore_ascii_case(target)
+            || (module.is_some() && edutren_shared::ModuleCode::from_catalog_key(code) == module)
+    })
 }
 
 fn constant_eq_bytes(a: &[u8], b: &[u8]) -> bool {
@@ -1171,6 +1175,28 @@ mod status_tests {
         });
         assert!(super::has_addon_module(Some(&ent), "cbt", now));
         assert!(!super::has_addon_module(Some(&ent), "e-vote", now));
+        // The site renamed some module keys; a license may carry either spelling.
+        let renamed = serde_json::json!({
+            "addon_modules": [
+                { "code": "qa", "valid_until": "2027-01-01T00:00:00Z" },
+                { "code": "question-bank", "valid_until": "2027-01-01T00:00:00Z" }
+            ]
+        });
+        assert!(super::has_addon_module(
+            Some(&renamed),
+            "quality_assurance",
+            now
+        ));
+        assert!(super::has_addon_module(
+            Some(&renamed),
+            "question_bank",
+            now
+        ));
+        assert!(!super::has_addon_module(
+            Some(&renamed),
+            "pddikti_connector",
+            now
+        ));
         let matched = super::verify_partner_key(Some(&ent), raw_key).expect("key matches");
         assert_eq!(matched.app, "Kantin");
         assert_eq!(matched.scopes, vec!["student_data"]);

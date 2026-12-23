@@ -56,6 +56,7 @@ async function submit(event: SubmitEvent) {
 		<span class="mb-1 block font-medium text-slate-800">Sandi saat ini</span>
 		<input type="password" bind:value={currentPassword} required autocomplete="current-password" class={controlClass} />
 	</label>
+	<a href="/forgot-password" class="inline-flex min-h-11 items-center text-xs font-semibold text-teal-800 hover:underline">Lupa sandi saat ini?</a>
 	<label class="block text-sm">
 		<span class="mb-1 block font-medium text-slate-800">Sandi baru</span>
 		<input type="password" bind:value={newPassword} required autocomplete="new-password" class={controlClass} />

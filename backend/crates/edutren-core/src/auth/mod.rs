@@ -28,6 +28,8 @@ use crate::{
 };
 use edutren_shared::{AuditEntry, AuditRecorder};
 
+pub mod password_reset;
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SetupStatusResponse {
     /// True when the installation has no active admin yet (fresh install).
@@ -278,6 +280,7 @@ pub fn router() -> Router<AppState> {
             axum::routing::patch(update_membership_role).delete(remove_membership),
         )
         .route("/me", get(me))
+        .merge(password_reset::router())
         .merge(crate::mfa::router())
 }
 
@@ -612,6 +615,17 @@ pub struct ManagedUserDto {
     pub role_code: String,
     pub is_active: bool,
     pub has_pending_activation: bool,
+    /// True for a parent or student account; its role is managed from the student's own page.
+    pub is_portal: bool,
+    /// Provider the account signs in with when it has no password here.
+    pub sso_provider: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[serde(default)]
+pub struct ListUsersQuery {
+    /// Also list parent and student accounts of the institution.
+    pub portal: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -797,11 +811,13 @@ pub async fn invite_user(
     get,
     path = "/api/v1/auth/users",
     tag = "Auth",
+    params(ListUsersQuery),
     responses((status = 200, body = ApiResponse<Vec<ManagedUserDto>>))
 )]
 pub async fn list_users(
     State(state): State<AppState>,
     auth: AuthContext,
+    axum::extract::Query(query): axum::extract::Query<ListUsersQuery>,
 ) -> Result<Json<ApiResponse<Vec<ManagedUserDto>>>, AppError> {
     require_roles(&auth, ADMIN_ROLES)?;
     let (scope_type, foundation_id, institution_id) = active_scope(&auth)?;
@@ -810,7 +826,8 @@ pub async fn list_users(
         r#"
         SELECT
             u.id AS user_id, m.id AS membership_id, u.full_name, u.nik, u.email,
-            m.role_code, u.is_active,
+            m.role_code, u.is_active, u.sso_provider,
+            m.scope_type IN ('GUARDIAN', 'STUDENT') AS is_portal,
             EXISTS (
                 SELECT 1 FROM core_activation_tokens t
                 WHERE t.user_id = u.id AND t.used_at IS NULL AND t.expires_at > NOW()
@@ -818,7 +835,8 @@ pub async fn list_users(
         FROM core_context_memberships m
         JOIN core_users u ON u.id = m.user_id
         WHERE m.is_active = TRUE
-          AND m.scope_type = $1
+          AND (m.scope_type = $1
+               OR ($4 AND $3::uuid IS NOT NULL AND m.scope_type IN ('GUARDIAN', 'STUDENT')))
           AND ($2::uuid IS NULL OR m.foundation_id = $2)
           AND ($3::uuid IS NULL OR m.institution_id = $3)
         ORDER BY u.full_name ASC, m.created_at ASC, m.id ASC
@@ -827,6 +845,7 @@ pub async fn list_users(
     .bind(&scope_type)
     .bind(foundation_id)
     .bind(institution_id)
+    .bind(query.portal)
     .fetch_all(&state.pool)
     .await?;
 
@@ -841,6 +860,8 @@ pub async fn list_users(
             role_code: r.get("role_code"),
             is_active: r.get("is_active"),
             has_pending_activation: r.get("has_pending_activation"),
+            is_portal: r.get("is_portal"),
+            sso_provider: r.get("sso_provider"),
         })
         .collect();
 
@@ -892,20 +913,15 @@ pub async fn change_password(
         &crate::security::identities(email.as_deref(), nik.as_deref()),
     )?;
     let password_hash = hash_password(&req.new_password)?;
-    sqlx::query("UPDATE core_users SET password_hash = $1, updated_at = NOW() WHERE id = $2")
-        .bind(&password_hash)
-        .bind(auth.user_id)
-        .execute(&mut *tx)
-        .await?;
-    let revoked = sqlx::query(
-        "UPDATE core_refresh_tokens SET revoked_at = NOW()
-         WHERE user_id = $1 AND revoked_at IS NULL",
+    sqlx::query(
+        "UPDATE core_users SET password_hash = $1, sso_provider = NULL, updated_at = NOW()
+         WHERE id = $2",
     )
+    .bind(&password_hash)
     .bind(auth.user_id)
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    revoke_access_tokens(&mut tx, auth.user_id).await?;
+    .await?;
+    let revoked = end_sessions(&mut tx, auth.user_id).await?;
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -926,6 +942,31 @@ pub async fn change_password(
         "changed": true,
         "sessions_revoked": revoked,
     }))))
+}
+
+/// Ends every session of an account, including those of apps signed in through this server's SSO.
+/// Returns how many sign-ins were revoked.
+async fn end_sessions(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+) -> Result<u64, AppError> {
+    let revoked = sqlx::query(
+        "UPDATE core_refresh_tokens SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "UPDATE core_sso_sessions SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    revoke_access_tokens(tx, user_id).await?;
+    Ok(revoked)
 }
 
 /// Role and context are carried by the access token (15 minutes). When a member's role changes or is
@@ -1049,10 +1090,12 @@ pub async fn update_membership_role(
     )
     .await?;
 
-    let user = sqlx::query("SELECT full_name, nik, email, is_active FROM core_users WHERE id = $1")
-        .bind(user_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let user = sqlx::query(
+        "SELECT full_name, nik, email, is_active, sso_provider FROM core_users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     Ok(Json(ApiResponse::new(ManagedUserDto {
@@ -1064,6 +1107,8 @@ pub async fn update_membership_role(
         role_code,
         is_active: user.get("is_active"),
         has_pending_activation: false,
+        is_portal: false,
+        sso_provider: user.get("sso_provider"),
     })))
 }
 
@@ -1096,7 +1141,7 @@ pub async fn add_membership_role(
     // with just a user id.
     let member = sqlx::query(
         r#"
-        SELECT u.full_name, u.nik, u.email, u.is_active
+        SELECT u.full_name, u.nik, u.email, u.is_active, u.sso_provider
         FROM core_users u
         WHERE u.id = $1
           AND EXISTS (
@@ -1220,6 +1265,8 @@ pub async fn add_membership_role(
             role_code,
             is_active: member.get("is_active"),
             has_pending_activation,
+            is_portal: false,
+            sso_provider: member.get("sso_provider"),
         })),
     ))
 }
@@ -1352,7 +1399,7 @@ pub async fn reissue_activation(
         return Err(AppError::conflict(
             "ACCOUNT_ALREADY_ACTIVE",
             None,
-            "Akun ini sudah aktif. Gunakan menu atur ulang kata sandi.",
+            "Akun ini sudah aktif. Pakai Atur ulang kata sandi di halaman pengguna.",
         ));
     }
 
@@ -2166,6 +2213,42 @@ pub(crate) async fn clear_login_failures(state: &AppState, identifier: &str) {
     .bind(identifier)
     .execute(&state.pool)
     .await;
+}
+
+/// Asks the signed-in person for their Edutren password again before something sensitive. Wrong
+/// answers count toward the same lockout as sign-ins, so a borrowed session cannot guess.
+pub async fn confirm_password(
+    state: &AppState,
+    auth: &AuthContext,
+    password: &str,
+) -> Result<(), AppError> {
+    let attempt_key = format!("confirm:{}", auth.user_id);
+    ensure_login_allowed(state, &attempt_key, auth.client_ip.as_deref()).await?;
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let (stored, sso_provider): (String, Option<String>) = sqlx::query_as(
+        "SELECT password_hash, sso_provider FROM core_users WHERE id = $1 AND is_active",
+    )
+    .bind(auth.user_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::unauthorized("USER_NOT_FOUND", "Pengguna tidak ditemukan."))?;
+    tx.commit().await?;
+    if sso_provider.is_some() {
+        return Err(AppError::conflict(
+            "PASSWORD_NOT_SET",
+            None,
+            "Anda masuk lewat SSO, jadi belum punya kata sandi Edutren. Minta admin lembaga membuatkan link kata sandi Edutren, atau minta admin mengatur ulangnya untuk Anda.",
+        ));
+    }
+    if !verify_password(password, &stored) {
+        record_login_failure(state, &attempt_key, auth.client_ip.as_deref()).await;
+        return Err(AppError::bad_request(
+            "CURRENT_PASSWORD_INVALID",
+            "Kata sandi Edutren salah.",
+        ));
+    }
+    clear_login_failures(state, &attempt_key).await;
+    Ok(())
 }
 
 /// Effective permissions of a role in the active workspace.

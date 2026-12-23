@@ -82,6 +82,7 @@ pub const MODULE_SERVICES: &[&str] = &[
     // `mod-qa` and `mod-website`). Added at the end so old port offsets stay the same.
     "mod-services",
     "mod-integrations",
+    "mod-google-workspace",
 ];
 
 pub const MODULE_ROUTES: &[ModuleRoute] = &[
@@ -208,6 +209,12 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
         "ai_assistant",
         "mod-integrations",
         ModuleCode::AiAssistant,
+        false,
+    ),
+    route(
+        "google_workspace",
+        "mod-google-workspace",
+        ModuleCode::GoogleWorkspace,
         false,
     ),
     public("websites", "mod-website"),

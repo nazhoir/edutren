@@ -655,6 +655,89 @@ where
     .await?)
 }
 
+/// A student or employee of one workspace, as other modules list them to hand something out.
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct RosterPerson {
+    pub person_id: Uuid,
+    pub full_name: String,
+    /// `STUDENT` or `EMPLOYEE`.
+    pub role: String,
+    pub number: Option<String>,
+    /// Class or position.
+    pub unit: Option<String>,
+    /// Graduated, moved away, or no longer employed.
+    pub departed: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RosterFilter<'a> {
+    pub role: Option<PersonRole>,
+    pub unit: Option<&'a str>,
+    pub query: Option<&'a str>,
+    /// Only these people.
+    pub person_ids: Option<&'a [Uuid]>,
+    /// People to leave out, for instance those already served.
+    pub except: &'a [Uuid],
+    pub include_departed: bool,
+    pub limit: i64,
+}
+
+/// Lists the people of a workspace without identity numbers, contacts, or addresses. A person who
+/// is both a student and an employee has two rows.
+pub async fn roster<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    filter: RosterFilter<'_>,
+) -> Result<Vec<RosterPerson>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let like = |value: Option<&str>| {
+        value
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(|text| format!("%{}%", text.to_lowercase()))
+    };
+    Ok(sqlx::query_as(
+        r#"
+        WITH people AS (
+            SELECT COALESCE(s.person_id, s.id) AS person_id, s.full_name, 'STUDENT'::text AS role,
+                   COALESCE(s.nis, s.nisn)::text AS number, s.grade::text AS unit,
+                   UPPER(s.status) IN ('GRADUATED', 'TRANSFERRED_OUT', 'DROPPED_OUT') AS departed
+            FROM m_students.mod_students s
+            WHERE s.scope_type = $1 AND s.scope_id = $2
+            UNION ALL
+            SELECT COALESCE(e.person_id, e.id), e.full_name, 'EMPLOYEE'::text,
+                   COALESCE(e.nip, e.member_number)::text, e.position::text,
+                   UPPER(e.status) IN ('INACTIVE', 'RETIRED', 'TERMINATED', 'DECEASED', 'REJECTED_SK')
+            FROM m_employees.mod_employees e
+            WHERE e.scope_type = $1 AND e.scope_id = $2
+        )
+        SELECT person_id, full_name, role, number, unit, departed FROM people
+        WHERE ($3::text IS NULL OR role = $3)
+          AND ($4::text IS NULL OR LOWER(COALESCE(unit, '')) LIKE $4)
+          AND ($5::text IS NULL OR LOWER(full_name) LIKE $5 OR LOWER(COALESCE(number, '')) LIKE $5)
+          AND ($6::uuid[] IS NULL OR person_id = ANY($6))
+          AND person_id <> ALL($7)
+          AND ($8 OR NOT departed)
+        ORDER BY role, unit NULLS LAST, LOWER(full_name), person_id
+        LIMIT $9
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(filter.role.map(PersonRole::as_str))
+    .bind(like(filter.unit))
+    .bind(like(filter.query))
+    .bind(filter.person_ids)
+    .bind(filter.except)
+    .bind(filter.include_departed)
+    .bind(filter.limit.clamp(1, 5000))
+    .fetch_all(executor)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::PersonRole;

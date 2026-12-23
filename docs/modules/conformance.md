@@ -2,7 +2,7 @@
 
 Dibangkitkan `python tools/analysis/check_module_conformance.py`. Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.
 
-Ringkasan: **63/63 modul lulus**.
+Ringkasan: **64/64 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -30,13 +30,14 @@ Ringkasan: **63/63 modul lulus**.
 | [evote](./evote.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [expenses](./expenses.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [front_office](./front_office.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [google_workspace](./google_workspace.md) | 7 | 35 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [guest_house](./guest_house.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [health](./health.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [id_cards](./id_cards.md) | 3 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [invoicing](./invoicing.md) | 8 | 20 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [invoicing](./invoicing.md) | 8 | 25 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lecturer_workload](./lecturer_workload.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -63,7 +64,7 @@ Ringkasan: **63/63 modul lulus**.
 | [teaching_modules](./teaching_modules.md) | 1 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [thesis](./thesis.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [time_off](./time_off.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [timetable](./timetable.md) | 0 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [timetable](./timetable.md) | 0 | 15 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [transport](./transport.md) | 4 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [wallet](./wallet.md) | 5 | 15 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [website](./website.md) | 3 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

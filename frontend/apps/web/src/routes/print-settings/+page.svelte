@@ -5,7 +5,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { gotoLogin } from "../../lib/app/navigation";
-import { rememberPrintProfile, loadPrintProfile } from "../../lib/print/loadProfile";
+import { rememberPrintProfile, loadEditableProfile } from "../../lib/print/loadProfile";
 import PrintSheet from "../../lib/print/PrintSheet.svelte";
 import {
 	DOCUMENT_KINDS,
@@ -77,7 +77,7 @@ onMount(async () => {
 	}
 	try {
 		const [loaded, lhs] = await Promise.all([
-			loadPrintProfile(true),
+			loadEditableProfile(true),
 			session.client.api<SavedLetterhead[]>("/letters/letterheads").catch(() => [] as SavedLetterhead[]),
 		]);
 		profile = structuredClone(loaded);

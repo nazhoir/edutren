@@ -9,7 +9,12 @@ import { moduleByCode } from "../shared/modules/index";
 
 /** `module/key` → slug. Used before `KEY_SLUG` for terms whose meaning differs per module. */
 const MODULE_SLUG: Record<string, string> = {
-	// 63 modules: new module screens.
+	// 64 modules: new module screens.
+	"google_workspace/akun": "accounts",
+	"google_workspace/pengajuan": "requests",
+	"google_workspace/grup": "groups",
+	"google_workspace/lembaga": "institutions",
+	"google_workspace/koneksi": "connection",
 	"installments/rencana": "plans",
 	"installments/angsuran": "schedules",
 	"cooperative/anggota": "members",

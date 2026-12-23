@@ -50,7 +50,7 @@ impl ModuleTier {
     }
 }
 
-/// All 63 independent Edutren modules that can be installed or disabled per workspace.
+/// All 64 independent Edutren modules that can be installed or disabled per workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleCode {
@@ -121,6 +121,8 @@ pub enum ModuleCode {
     DapodikEmis,
     Whatsapp,
     AiAssistant,
+    /// Accounts, units, and groups in Google Workspace.
+    GoogleWorkspace,
 }
 
 impl ModuleCode {
@@ -189,6 +191,7 @@ impl ModuleCode {
             Self::DapodikEmis => "dapodik_emis",
             Self::Whatsapp => "whatsapp",
             Self::AiAssistant => "ai_assistant",
+            Self::GoogleWorkspace => "google_workspace",
         }
     }
 
@@ -196,22 +199,23 @@ impl ModuleCode {
         ALL_MODULES.iter().copied().find(|m| m.as_str() == code)
     }
 
-    /// Module key in the Edutren site and dashboard catalog (`packages/data/modules.json`
-    /// in the site repo). Mostly the same as the code with `-` as the separator; some
-    /// old codes have another name in the catalog.
+    /// Module key in the Edutren site and dashboard (`packages/data/modules.json` in the
+    /// site repo): the code with `-` as the separator. The two lists are compared by tests
+    /// through `docs/modules/catalog.json`.
     pub fn catalog_key(self) -> String {
-        match self {
-            Self::Evote => "e-vote".to_string(),
-            Self::LppmActivities => "research".to_string(),
-            Self::QualityAssurance => "qa".to_string(),
-            Self::PddiktiConnector => "pddikti".to_string(),
-            other => other.as_str().replace('_', "-"),
-        }
+        self.as_str().replace('_', "-")
     }
 
-    /// The reverse of [`Self::catalog_key`]; module codes (`snake_case`) are accepted too.
+    /// The reverse of [`Self::catalog_key`]. Module codes (`snake_case`) are accepted too,
+    /// and so are the keys the site used before 2026-12: licenses signed back then keep them.
     pub fn from_catalog_key(key: &str) -> Option<Self> {
-        Self::parse(key).or_else(|| ALL_MODULES.iter().copied().find(|m| m.catalog_key() == key))
+        match key {
+            "e-vote" => Some(Self::Evote),
+            "research" => Some(Self::LppmActivities),
+            "qa" => Some(Self::QualityAssurance),
+            "pddikti" => Some(Self::PddiktiConnector),
+            _ => Self::parse(&key.replace('-', "_")),
+        }
     }
 
     pub const fn depends_on(self) -> &'static [Self] {
@@ -598,6 +602,11 @@ impl ModuleCode {
                 "Jawaban cepat untuk pertanyaan rutin sesuai hak akses (tahap rencana)",
                 ModuleCategory::Integration,
             ),
+            Self::GoogleWorkspace => (
+                "Google Workspace",
+                "Akun email Google siswa dan pegawai: buat massal, atur ulang kata sandi, grup, dan penangguhan",
+                ModuleCategory::Integration,
+            ),
         };
 
         ModuleManifest {
@@ -621,7 +630,7 @@ pub struct ModuleManifest {
     pub depends_on: &'static [ModuleCode],
 }
 
-pub const ALL_MODULES: [ModuleCode; 63] = [
+pub const ALL_MODULES: [ModuleCode; 64] = [
     ModuleCode::Invoicing,
     ModuleCode::Accounting,
     ModuleCode::Expenses,
@@ -685,6 +694,7 @@ pub const ALL_MODULES: [ModuleCode; 63] = [
     ModuleCode::DapodikEmis,
     ModuleCode::Whatsapp,
     ModuleCode::AiAssistant,
+    ModuleCode::GoogleWorkspace,
 ];
 
 pub fn all_manifests() -> Vec<ModuleManifest> {
@@ -723,11 +733,12 @@ mod tests {
             ModuleCode::from_catalog_key("research"),
             Some(ModuleCode::LppmActivities)
         );
+        assert_eq!(ModuleCode::from_catalog_key("federation"), None);
     }
 
     #[test]
     fn parses_all_module_codes() {
-        assert_eq!(ALL_MODULES.len(), 63);
+        assert_eq!(ALL_MODULES.len(), 64);
         for m in ALL_MODULES {
             assert_eq!(ModuleCode::parse(m.as_str()), Some(m));
         }

@@ -14,7 +14,7 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 | Bagian | Teknologi | Lokasi |
 |---|---|---|
-| Backend | Rust (edition 2024), Axum 0.8, sqlx 0.8 (query runtime, tanpa makro `query!`), PostgreSQL 17 | `backend/` — gateway `bins/edutren-server`, inti `crates/edutren-core`, bersama `crates/edutren-shared`, 38 crate `crates/modules/mod-*` (63 `ModuleCode`, 67 manifest termasuk 4 platform), sidecar `crates/module-host` (36 biner `edutren-mod-*` + `edutren-module-unit`), agen `bins/edutren-agent`, 4 `services/` |
+| Backend | Rust (edition 2024), Axum 0.8, sqlx 0.8 (query runtime, tanpa makro `query!`), PostgreSQL 17 | `backend/` — gateway `bins/edutren-server`, inti `crates/edutren-core`, bersama `crates/edutren-shared`, 39 crate `crates/modules/mod-*` (64 `ModuleCode`, 68 manifest termasuk 4 platform), sidecar `crates/module-host` (36 biner `edutren-mod-*` + `edutren-module-unit`), agen `bins/edutren-agent`, 4 `services/` |
 | Web | SvelteKit 5, Bun, Turborepo | `frontend/apps/web`, paket `frontend/packages/*` |
 | Docs | Fumadocs (TanStack Start, repo terpisah) | `../edutren-docs` |
 | Mobile | Expo (repo terpisah, privat) | `../edutren-mobile` |

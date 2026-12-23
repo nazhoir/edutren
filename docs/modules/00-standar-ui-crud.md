@@ -1,6 +1,6 @@
 # Standar Bersama: Halaman, UI, Form, Tombol, CRUD, dan Operasi Massal
 
-Berlaku untuk **semua 63 modul**. Dokumen modul (`<kode>.md`) hanya menulis hal yang khusus
+Berlaku untuk **semua 64 modul**. Dokumen modul (`<kode>.md`) hanya menulis hal yang khusus
 modul itu; semua yang tidak disebut di dokumen modul mengikuti standar ini.
 
 Rujukan yang diselaraskan: `DESIGN.md` (arah visual, aksesibilitas), `GUIDELINE.md` §7 API,

@@ -57,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .route("/timetable", get(board))
         .route("/timetable/hours", put(set_hours))
         .route("/timetable/teachers/{id}/days", put(set_teacher_days))
+        .route("/timetable/teachers/{id}/code", put(set_teacher_code))
         .route("/timetable/groups/{id}/assignments", put(set_assignments))
         .route("/timetable/entries", post(create_entry))
         .route(
@@ -231,9 +232,13 @@ impl EntryRow {
 /// Weekdays each teacher is present; a teacher not listed is present every school day.
 type TeacherDays = HashMap<Uuid, Vec<i16>>;
 
+/// Short code per teacher for printed timetables, unique within the workspace.
+type TeacherCodes = HashMap<Uuid, String>;
+
 struct Settings {
     school_days: Vec<i16>,
     teacher_days: TeacherDays,
+    teacher_codes: TeacherCodes,
 }
 
 async fn load_settings(
@@ -241,8 +246,8 @@ async fn load_settings(
     scope_type: &str,
     scope_id: Uuid,
 ) -> Result<Settings, AppError> {
-    let row: Option<(Vec<i16>, SqlJson<TeacherDays>)> = sqlx::query_as(
-        "SELECT school_days, teacher_days FROM m_academic.edu_timetable_settings
+    let row: Option<(Vec<i16>, SqlJson<TeacherDays>, SqlJson<TeacherCodes>)> = sqlx::query_as(
+        "SELECT school_days, teacher_days, teacher_codes FROM m_academic.edu_timetable_settings
          WHERE scope_type = $1 AND scope_id = $2",
     )
     .bind(scope_type)
@@ -250,15 +255,76 @@ async fn load_settings(
     .fetch_optional(&mut **tx)
     .await?;
     Ok(match row {
-        Some((school_days, SqlJson(teacher_days))) => Settings {
+        Some((school_days, SqlJson(teacher_days), SqlJson(teacher_codes))) => Settings {
             school_days,
             teacher_days,
+            teacher_codes,
         },
         None => Settings {
             school_days: (1..=6).collect(),
             teacher_days: HashMap::new(),
+            teacher_codes: HashMap::new(),
         },
     })
+}
+
+/// The lowest number nobody uses as a code yet.
+fn free_code(codes: &TeacherCodes) -> String {
+    let taken: HashSet<&str> = codes.values().map(String::as_str).collect();
+    (1..)
+        .map(|n: u32| n.to_string())
+        .find(|code| !taken.contains(code.as_str()))
+        .unwrap_or_default()
+}
+
+/// Gives every teacher on the timetable a code, by name. Returns only the new ones.
+fn missing_codes(
+    codes: &TeacherCodes,
+    assignments: &[AssignmentRow],
+    entries: &[EntryRow],
+) -> TeacherCodes {
+    let mut teachers: Vec<(&str, Uuid)> = assignments
+        .iter()
+        .map(|a| (a.teacher.as_deref().unwrap_or(""), a.employee_id))
+        .chain(
+            entries
+                .iter()
+                .filter_map(|e| Some((e.teacher.as_deref().unwrap_or(""), e.employee_id?))),
+        )
+        .filter(|(_, id)| !codes.contains_key(id))
+        .collect();
+    teachers.sort_unstable();
+    teachers.dedup();
+    let mut all = codes.clone();
+    let mut added = TeacherCodes::new();
+    for (_, id) in teachers {
+        let code = free_code(&all);
+        all.insert(id, code.clone());
+        added.insert(id, code);
+    }
+    added
+}
+
+async fn save_codes(
+    tx: &mut Tx<'_>,
+    scope_type: &str,
+    scope_id: Uuid,
+    codes: &TeacherCodes,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO m_academic.edu_timetable_settings (id, scope_type, scope_id, teacher_codes)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (scope_type, scope_id) DO UPDATE
+         SET teacher_codes = edu_timetable_settings.teacher_codes || EXCLUDED.teacher_codes,
+             updated_at = NOW()",
+    )
+    .bind(Uuid::now_v7())
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(SqlJson(codes))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn load_slots(
@@ -368,6 +434,7 @@ struct Board {
     subjects: Vec<SubjectRow>,
     teachers: Vec<TeacherRow>,
     teacher_days: TeacherDays,
+    teacher_codes: TeacherCodes,
     rooms: Vec<RoomOption>,
     assignments: Vec<AssignmentRow>,
     entries: Vec<EntryRow>,
@@ -477,7 +544,16 @@ async fn board(
     .fetch_all(&mut *tx)
     .await?;
     name_teachers(&mut tx, scope, scope_id, &mut assignments, &mut entries).await?;
-    let settings = load_settings(&mut tx, scope, scope_id).await?;
+    let mut settings = load_settings(&mut tx, scope, scope_id).await?;
+    let mut new_codes = missing_codes(&settings.teacher_codes, &assignments, &entries);
+    // Codes stay the same from one print to the next once a scheduler has seen them.
+    if !new_codes.is_empty() && is_scheduler(&auth) {
+        lock_scope(&mut tx, scope_id).await?;
+        settings = load_settings(&mut tx, scope, scope_id).await?;
+        new_codes = missing_codes(&settings.teacher_codes, &assignments, &entries);
+        save_codes(&mut tx, scope, scope_id, &new_codes).await?;
+    }
+    settings.teacher_codes.extend(new_codes);
     let slots = load_slots(&mut tx, scope, scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(Board {
@@ -490,6 +566,7 @@ async fn board(
         subjects,
         teachers,
         teacher_days: settings.teacher_days,
+        teacher_codes: settings.teacher_codes,
         rooms,
         assignments,
         entries,
@@ -831,6 +908,84 @@ async fn set_teacher_days(
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(days)))
+}
+
+#[derive(Debug, Deserialize)]
+struct TeacherCodeRequest {
+    /// An empty code asks for the next free number.
+    code: String,
+}
+
+/// Uppercase letters, digits, dots, and dashes: short enough for a cell of the printed table.
+fn check_code(raw: &str) -> Result<Option<String>, AppError> {
+    let code = raw.trim().to_uppercase();
+    if code.is_empty() {
+        return Ok(None);
+    }
+    if code.chars().count() > 8
+        || !code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    {
+        return Err(AppError::bad_request(
+            "TEACHER_CODE_INVALID",
+            "Kode guru maksimal 8 karakter: huruf, angka, titik, atau tanda hubung.",
+        ));
+    }
+    Ok(Some(code))
+}
+
+async fn set_teacher_code(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(employee_id): Path<Uuid>,
+    Json(req): Json<TeacherCodeRequest>,
+) -> Result<Json<ApiResponse<String>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    require_scheduler(&auth)?;
+    let wanted = check_code(&req.code)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let scope = scope_type.as_str();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    if !people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id).await? {
+        return Err(teacher_missing());
+    }
+    lock_scope(&mut tx, scope_id).await?;
+    let mut codes = load_settings(&mut tx, scope, scope_id).await?.teacher_codes;
+    let before = codes.remove(&employee_id);
+    let code = wanted.unwrap_or_else(|| free_code(&codes));
+    if let Some((holder, _)) = codes.iter().find(|(_, other)| **other == code) {
+        let name = people::employee_labels(&mut *tx, scope, scope_id, &[*holder])
+            .await?
+            .pop()
+            .map_or_else(|| "guru lain".to_string(), |(_, name)| name);
+        return Err(AppError::conflict(
+            "TEACHER_CODE_TAKEN",
+            None,
+            format!("Kode {code} sudah dipakai {}.", name.trim_end_matches('.')),
+        ));
+    }
+    save_codes(
+        &mut tx,
+        scope,
+        scope_id,
+        &TeacherCodes::from([(employee_id, code.clone())]),
+    )
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "TEACHER_CODE_SET",
+            table: "edu_timetable_settings",
+            id: employee_id,
+            before: Some(json!({ "code": before })),
+            after: Some(json!({ "code": code })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(code)))
 }
 
 fn teacher_missing() -> AppError {

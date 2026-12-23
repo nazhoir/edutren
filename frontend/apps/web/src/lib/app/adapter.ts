@@ -212,6 +212,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_id_cards: "/api/v1/id_cards",
 	mod_id_card_templates: "/api/v1/id_cards/templates",
 	mod_invoices: "/api/v1/invoicing",
+	mod_invoice_payments: "/api/v1/invoicing/payments",
 	mod_wallets: "/api/v1/wallet",
 	// Child/transaction tables: only have nested routes; list & detail go through the generic path.
 	cms_pages: "/api/v1/website/websites/{id}/pages",
@@ -295,6 +296,11 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	wa_settings: "/api/v1/whatsapp/settings",
 	wa_templates: "/api/v1/whatsapp/templates",
 	ai_settings: "/api/v1/ai_assistant/settings",
+	gws_accounts: "/api/v1/google_workspace/accounts",
+	gws_requests: "/api/v1/google_workspace/requests",
+	gws_groups: "/api/v1/google_workspace/groups",
+	gws_shares: "/api/v1/google_workspace/institutions",
+	gws_connections: "/api/v1/google_workspace/overview",
 };
 
 /** The list/write endpoint for a table, or `null` when it is not registered in the backend yet. */

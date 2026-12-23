@@ -2,7 +2,7 @@
 
 Monorepo aplikasi utama Edutren (platform ERP modular untuk yayasan dan lembaga pendidikan):
 
-- `backend/`: Rust workspace (Axum, SQLx, PostgreSQL 17) — gateway `edutren-server`, `edutren-core`, 38 crate `mod-*` (63 `ModuleCode`).
+- `backend/`: Rust workspace (Axum, SQLx, PostgreSQL 17) — gateway `edutren-server`, `edutren-core`, 39 crate `mod-*` (64 `ModuleCode`).
 - `frontend/apps/web`: aplikasi web SvelteKit 5 (adapter-node).
 - `../edutren-mobile`: aplikasi mobile Expo (dipisah ke repositori privat tersendiri).
 - `infra/`: skrip dev Podman, installer Linux, Dockerfile, dan template Docker Compose.

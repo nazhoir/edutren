@@ -378,6 +378,33 @@ const ACTIONS: Record<string, RowAction[]> = {
 				reason("Alasan koreksi"),
 			],
 		},
+		{
+			table: "mod_invoices",
+			key: "receipts",
+			label: "Cetak kuitansi",
+			statusAction: false,
+			tone: "neutral",
+			from: ["PARTIAL", "PAID", "CREDITED"],
+			statusColumn: "status",
+			permission: "FINANCE_READ",
+			request: { method: "get", path: "/api/v1/invoicing/{id}/receipts" },
+			dialog: () => import("./screens/invoicing/PaymentReceipt.svelte"),
+			fields: [],
+		},
+	],
+	mod_invoice_payments: [
+		{
+			table: "mod_invoice_payments",
+			key: "receipt",
+			label: "Cetak kuitansi",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "FINANCE_READ",
+			request: { method: "get", path: "/api/v1/invoicing/receipts/{id}" },
+			dialog: () => import("./screens/invoicing/PaymentReceipt.svelte"),
+			fields: [],
+		},
 	],
 	mod_expense_claims: [
 		{

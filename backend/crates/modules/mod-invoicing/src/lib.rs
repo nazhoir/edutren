@@ -1,6 +1,7 @@
 pub mod billing;
 pub mod gateway;
 pub mod parent;
+pub mod receipts;
 pub use gateway::public_router;
 
 use axum::{
@@ -82,6 +83,9 @@ pub fn router() -> Router<AppState> {
         .route("/export", get(export_invoices))
         .route("/payment-channels", get(payment_channels_handler))
         .route("/{id}/ledger", get(ledger))
+        .route("/payments", get(receipts::all_payments))
+        .route("/{id}/receipts", get(receipts::payments))
+        .route("/receipts/{id}", get(receipts::receipt))
         .route("/{id}/pay", post(pay))
         .route("/{id}/void", post(void_invoice))
         .route("/{id}/credit-notes", post(credit_note))
@@ -162,7 +166,10 @@ pub async fn payment_channels_handler(
 
 /// Guardian portal route: only bills of the calling guardian's children.
 pub fn portal_router() -> Router<AppState> {
-    Router::new().route("/", get(portal_list))
+    Router::new()
+        .route("/", get(portal_list))
+        .route("/{id}/receipts", get(receipts::portal_payments))
+        .route("/receipts/{id}", get(receipts::portal_receipt))
 }
 
 /// Keyset pagination `?cursor=<id>&limit=` (UUIDv7 id, newest first),
@@ -525,11 +532,15 @@ pub async fn record_payment_in_tx(
         "PARTIAL"
     };
     let payment_id = Uuid::now_v7();
+    let receipt_number =
+        receipts::next_receipt_number(tx, scope_type.as_str(), scope_id, auth.foundation_id)
+            .await?;
     sqlx::query(
         r#"
         INSERT INTO m_invoicing.mod_invoice_payments
-            (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id,
+             receipt_number)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
     )
     .bind(payment_id)
@@ -539,6 +550,7 @@ pub async fn record_payment_in_tx(
     .bind(reference)
     .bind(idempotency_key)
     .bind(auth.user_id)
+    .bind(&receipt_number)
     .execute(&mut **tx)
     .await?;
     sqlx::query(
@@ -598,6 +610,7 @@ pub async fn record_payment_in_tx(
                 "channel": channel,
                 "amount_minor": amount_minor,
                 "reference": reference,
+                "receipt_number": receipt_number,
             })),
             ip_address: None,
         },

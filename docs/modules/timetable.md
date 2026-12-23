@@ -48,7 +48,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | edu_schedules | `edu_schedules` |  | — |
 | edu_schedule_substitutions | `edu_schedule_substitutions` |  | — |
 | edu_time_slots | `edu_time_slots` | Satu pola umum (`REGULER`) atau pola per hari | — |
-| edu_timetable_settings | `edu_timetable_settings` | Hari sekolah dan hari hadir guru, satu baris per ruang kerja | — |
+| edu_timetable_settings | `edu_timetable_settings` | Hari sekolah, hari hadir guru, dan kode guru (`teacher_codes`), satu baris per ruang kerja | — |
 
 ## 5. Halaman dan UI
 
@@ -67,6 +67,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | FM-02 create_substitution | `POST /academic/schedules/{id}/substitutions` | `substitute_employee_id` (wajib), `substitute_date` (wajib), `reason` | `ACADEMIC_SCHEDULE_NOT_FOUND`, `ACADEMIC_HOMEROOM_NOT_FOUND`, `ACADEMIC_SUBSTITUTION_DUPLICATE`, `ACADEMIC_DATE_INVALID` | Ada |
 | FM-03 jam pelajaran | `PUT /academic/timetable/hours` | `school_days`, `slots[]` (`day_group`, `label`, `starts_minute`, `ends_minute`, `kind`) | `TIMETABLE_HOURS_INVALID`, `TIMETABLE_HOURS_IN_USE` | Ada |
 | FM-04 hari hadir guru | `PUT /academic/timetable/teachers/{id}/days` | `days` (kosong = tiap hari sekolah) | `ACADEMIC_HOMEROOM_NOT_FOUND` | Ada |
+| FM-04a kode guru | `PUT /academic/timetable/teachers/{id}/code` | `code` (kosong = nomor bebas berikutnya), maksimal 8 karakter, unik per ruang kerja | `TEACHER_CODE_INVALID`, `TEACHER_CODE_TAKEN`, `ACADEMIC_HOMEROOM_NOT_FOUND` | Ada |
 | FM-05 jam mengajar per kelas | `PUT /academic/timetable/groups/{id}/assignments` | `items[]` (`subject_id`, `employee_id`, `weekly_hours`, `group_label`) | `TIMETABLE_SUBJECT_REPEATED` | Ada |
 | FM-06 satu pelajaran | `POST /academic/timetable/entries`, `PATCH /academic/timetable/entries/{id}` | `assignment_id`, hari, jam, `room`, `share_room`, `weeks` (`ALL`/`ODD`/`EVEN`), `swap_with` | `ACADEMIC_SCHEDULE_CONFLICT`, `ACADEMIC_ROOM_BUSY`, `TIMETABLE_ROOM_INVALID` | Ada |
 
@@ -149,7 +150,7 @@ Memakai rombel, periode, dan penugasan dari `academic`. Notifikasi (target): gur
 | Peran terkait | — |
 | UI web generik `/modules/timetable` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/app/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/app/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/app/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 14 / 0 |
+| Jumlah endpoint / tabel | 15 / 0 |
 
 ### A.2 Endpoint
 
@@ -161,6 +162,7 @@ Memakai rombel, periode, dan penugasan dari `academic`. Notifikasi (target): gur
 | GET | `/academic/timetable` | `board` | staff | AcademicRead + AcademicWrite | BoardQuery | `Board` | — | — |
 | PUT | `/academic/timetable/hours` | `set_hours` | staff | AcademicWrite | HoursRequest | `HoursResult` | gateway | — |
 | PUT | `/academic/timetable/teachers/{id}/days` | `set_teacher_days` | staff | AcademicWrite | TeacherDaysRequest | daftar `i16` | gateway | — |
+| PUT | `/academic/timetable/teachers/{id}/code` | `set_teacher_code` | staff | AcademicWrite | TeacherCodeRequest | `String` | gateway | — |
 | PUT | `/academic/timetable/groups/{id}/assignments` | `set_assignments` | staff | AcademicWrite | AssignmentsRequest | `AssignmentsResult` | gateway | — |
 | POST | `/academic/timetable/entries` | `create_entry` | staff | AcademicWrite | EntryRequest | daftar `EntryRow` | gateway | — |
 | PATCH | `/academic/timetable/entries/{id}` | `update_entry` | staff | AcademicWrite | EntryUpdate | daftar `EntryRow` | gateway | — |
@@ -224,6 +226,10 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
 _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
+**`TeacherCodeRequest`** — dipakai `PUT /academic/timetable/teachers/{id}/code`
+
+_Struktur tidak ditemukan di crate (tipe bersama atau alias)._
+
 **`AssignmentsRequest`** — dipakai `PUT /academic/timetable/groups/{id}/assignments`
 
 _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
@@ -280,7 +286,7 @@ _Tidak ada FK._
 | `ACADEMIC_DAY_INVALID` | FR-EDU-05 | day_of_week harus 1 (Senin) sampai 7 (Minggu). | POST /academic/schedules |
 | `ACADEMIC_GROUP_LABEL_INVALID` | — | Label kelompok maksimal 40 karakter. | PUT /academic/timetable/groups/{id}/assignments |
 | `ACADEMIC_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /academic/schedules; POST /academic/timetable/entries; PUT /academic/timetable/groups/{id}/assignments |
-| `ACADEMIC_HOMEROOM_NOT_FOUND` | — | Guru tidak ditemukan pada ruang kerja ini. | POST /academic/schedules; POST /academic/schedules/{id}/substitutions; PUT /academic/timetable/groups/{id}/assignments; PUT /academic/timetable/teachers/{id}/days |
+| `ACADEMIC_HOMEROOM_NOT_FOUND` | — | Guru tidak ditemukan pada ruang kerja ini. | POST /academic/schedules; POST /academic/schedules/{id}/substitutions; PUT /academic/timetable/groups/{id}/assignments; PUT /academic/timetable/teachers/{id}/code; PUT /academic/timetable/teachers/{id}/days |
 | `ACADEMIC_PERIOD_NOT_FOUND` | — | Semester tidak ditemukan pada ruang kerja ini. | GET /academic/timetable; POST /academic/timetable/copy; POST /academic/timetable/generate |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | Mata pelajaran tidak ditemukan pada ruang kerja ini. | PUT /academic/timetable/groups/{id}/assignments |
 | `ACADEMIC_SCHEDULE_CONFLICT` | FR-EDU-05 | Jadwal bentrok dengan guru atau rombel lain pada jam, pekan, dan kelompok yang sama. | PATCH /academic/timetable/entries/{id}; POST /academic/schedules; POST /academic/timetable/copy; POST /academic/timetable/entries; PUT /academic/timetable/groups/{id}/assignments |
@@ -293,6 +299,8 @@ _Tidak ada FK._
 | `ACADEMIC_TIME_RANGE_INVALID` | FR-EDU-05 | ends_at harus setelah starts_at. | PATCH /academic/timetable/entries/{id}; POST /academic/schedules; POST /academic/timetable/entries |
 | `ACADEMIC_WEEKLY_HOURS_INVALID` | — | Jam per pekan harus 0 sampai {MAX_WEEKLY_HOURS}. | PUT /academic/timetable/groups/{id}/assignments |
 | `ACADEMIC_WEEK_LABEL_INVALID` | FR-EDU-05 | week_label maksimal 60 karakter. | POST /academic/schedules |
+| `TEACHER_CODE_INVALID` | — | Kode guru maksimal 8 karakter: huruf, angka, titik, atau tanda hubung. | PUT /academic/timetable/teachers/{id}/code |
+| `TEACHER_CODE_TAKEN` | — | Kode {code} sudah dipakai {}. | PUT /academic/timetable/teachers/{id}/code |
 | `TIMETABLE_GENERATE_FAILED` | — | Pengisian otomatis gagal diproses. Coba lagi. | POST /academic/timetable/generate |
 | `TIMETABLE_HOURS_EMPTY` | — | Atur jam pelajaran dulu sebelum mengisi jadwal otomatis. | POST /academic/timetable/generate |
 | `TIMETABLE_HOURS_INVALID` | — | — | PUT /academic/timetable/hours; PUT /academic/timetable/teachers/{id}/days |

@@ -29,6 +29,7 @@ mod-counseling = { path = "../../crates/modules/mod-counseling" }
 mod-discipline = { path = "../../crates/modules/mod-discipline" }
 mod-employees = { path = "../../crates/modules/mod-employees" }
 mod-expenses = { path = "../../crates/modules/mod-expenses" }
+mod-google-workspace = { path = "../../crates/modules/mod-google-workspace" }
 mod-inventory = { path = "../../crates/modules/mod-inventory" }
 mod-letters = { path = "../../crates/modules/mod-letters" }
 mod-id-cards = { path = "../../crates/modules/mod-id-cards" }

@@ -1,5 +1,5 @@
 import { session } from "#lib";
-import { normalizeProfile, type PrintProfile } from "./profile";
+import { normalizeProfile, printable, type PrintProfile } from "./profile";
 
 let cached: { workspace: string; profile: PrintProfile } | null = null;
 
@@ -8,6 +8,11 @@ let cached: { workspace: string; profile: PrintProfile } | null = null;
  * workspace for the page session. Any signed-in member may read it.
  */
 export async function loadPrintProfile(force = false): Promise<PrintProfile> {
+	return printable(await loadEditableProfile(force));
+}
+
+/** The same profile with the sample letterhead lines, for the form that fills them in. */
+export async function loadEditableProfile(force = false): Promise<PrintProfile> {
 	const workspace = session.activeContext?.id ?? "";
 	const name = session.activeContext?.workspace_name ?? "";
 	if (!force && cached && cached.workspace === workspace) return cached.profile;

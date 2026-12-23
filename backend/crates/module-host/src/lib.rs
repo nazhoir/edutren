@@ -263,6 +263,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
         "dapodik_emis" => mod_integrations::dapodik_emis_router(),
         "whatsapp" => mod_integrations::whatsapp_router(),
         "ai_assistant" => mod_integrations::ai_assistant_router(),
+        "google_workspace" => mod_google_workspace::router(),
         _ => return None,
     })
 }

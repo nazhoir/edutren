@@ -268,6 +268,10 @@ class SessionStore {
 		this.featureGrants = [];
 		this.terminology = null;
 		this.isSuperadmin = false;
+		// A running `hydrate` was just made stale, so its answer is given here: without it, a page
+		// opened with a revoked session would wait forever instead of moving to `/login`.
+		this.isLoading = false;
+		this.hydrated = true;
 		if (!hadSession) return Promise.resolve();
 		return this.client.logout().then(
 			() => undefined,

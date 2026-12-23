@@ -44,6 +44,7 @@ mod-evote = { path = "../modules/mod-evote" }
 mod-discipline = { path = "../modules/mod-discipline" }
 mod-services = { path = "../modules/mod-services" }
 mod-integrations = { path = "../modules/mod-integrations" }
+mod-google-workspace = { path = "../modules/mod-google-workspace" }
 mod-website = { path = "../modules/mod-website" }
 edutren-core.workspace = true
 edutren-shared.workspace = true

@@ -38,14 +38,19 @@ const {
 const MM = 96 / 25.4;
 let available = $state(0);
 let paperHeight = $state(0);
+let rollHeight = $state(0);
 const paperWidth = $derived(layout.widthMm * MM);
 const baseScale = $derived(
 	available > 0 ? Math.min(maxScale, (available - 2) / paperWidth) : 1,
 );
 const scale = $derived(Math.max(0.25, Math.min(2, baseScale * zoom)));
 const page = $derived(
-	fitHeight ? { ...layout, heightMm: Math.ceil(paperHeight / MM) + 1 } : layout,
+	fitHeight && rollHeight ? { ...layout, heightMm: Math.ceil(rollHeight / MM) + 1 } : layout,
 );
+// The preview is hidden while printing and then measures 0, which is no valid paper size.
+$effect(() => {
+	if (paperHeight > 0) rollHeight = paperHeight;
+});
 const styleTag = $derived(
 	`<style>${pageRule(page)} @media print { html, body { background: #fff !important; } }</style>`,
 );
@@ -95,7 +100,8 @@ function portal(node: HTMLElement) {
 	</div>
 {/snippet}
 
-<div class="rounded-xl border border-slate-200 bg-slate-100 p-2 sm:p-4" bind:clientWidth={available}>
+<div class="rounded-xl border border-slate-200 bg-slate-100 p-2 sm:p-4">
+	<div class="w-full" bind:clientWidth={available}></div>
 	<div
 		class="mx-auto overflow-hidden"
 		style:width="{paperWidth * scale}px"
@@ -127,6 +133,11 @@ function portal(node: HTMLElement) {
 		color: #000;
 		color-scheme: light;
 		overflow-wrap: anywhere;
+	}
+	/* Headings take the font of the print settings, not the display font of the app. */
+	.sheet :global(:is(h1, h2, h3)) {
+		font-family: inherit;
+		letter-spacing: inherit;
 	}
 	.sheet-body {
 		flex: 1;

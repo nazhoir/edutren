@@ -24,6 +24,7 @@ embedded = [
     "dep:mod-discipline",
     "dep:mod-services",
     "dep:mod-integrations",
+    "dep:mod-google-workspace",
     "dep:mod-higher-ed",
     "dep:mod-id-cards",
     "dep:mod-industry",
@@ -79,6 +80,7 @@ mod-evote = { path = "../../crates/modules/mod-evote" , optional = true }
 mod-discipline = { path = "../../crates/modules/mod-discipline" , optional = true }
 mod-services = { path = "../../crates/modules/mod-services", optional = true }
 mod-integrations = { path = "../../crates/modules/mod-integrations", optional = true }
+mod-google-workspace = { path = "../../crates/modules/mod-google-workspace", optional = true }
 mod-id-cards = { path = "../../crates/modules/mod-id-cards" , optional = true }
 mod-inventory = { path = "../../crates/modules/mod-inventory" , optional = true }
 mod-invoicing = { path = "../../crates/modules/mod-invoicing" , optional = true }
@@ -92,7 +94,6 @@ mod-students = { path = "../../crates/modules/mod-students" , optional = true }
 mod-time-off = { path = "../../crates/modules/mod-time-off" , optional = true }
 edutren-core.workspace = true
 edutren-shared.workspace = true
-lettre.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

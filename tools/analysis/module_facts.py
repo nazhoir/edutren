@@ -304,7 +304,7 @@ def sql_of(text: str):
     for verb, table in SQL_TABLE.findall(text):
         t = table.lower()
         if not re.match(r"^(mod|core|edu|grd|rpt|cur|lms|cbt|bk|saf|ind|lib|pt|pddikti|repo|jrn|qa|lppm|cms"
-                        r"|alm|ins|csl|zis|kop|shp|gst|ksk|trn|fo|obe|oapi|dpd|wa|ai)_", t):
+                        r"|alm|ins|csl|zis|kop|shp|gst|ksk|trn|fo|obe|oapi|dpd|wa|ai|gws)_", t):
             continue
         (writes if verb.upper() != "FROM" and verb.upper() != "JOIN" else reads).add(t)
     return sorted(writes), sorted(reads - writes)

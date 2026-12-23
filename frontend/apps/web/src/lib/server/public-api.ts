@@ -7,6 +7,7 @@ import {
 	type PublicPostDetail,
 	type PublicPostSummary,
 	type PublicWebsite,
+	type ReceiptVerifyResult,
 	type RepositoryItem,
 	type VerifyResult,
 } from "../public";
@@ -17,16 +18,24 @@ const apiBase = (
 	"http://127.0.0.1:8080/api/v1"
 ).replace(/\/$/, "");
 
-async function publicGet<T>(fetcher: typeof fetch, path: string): Promise<T> {
+/** `null` when the server knows nothing by that name. */
+async function publicFind<T>(
+	fetcher: typeof fetch,
+	path: string,
+): Promise<T | null> {
 	const response = await fetcher(`${apiBase}${path}`);
-	if (response.status === 404) {
-		throw error(404, "Halaman tidak ditemukan");
-	}
+	if (response.status === 404) return null;
 	if (!response.ok) {
 		throw error(502, "Layanan publik sedang tidak tersedia");
 	}
 	const payload = (await response.json()) as { data: T };
 	return payload.data;
+}
+
+async function publicGet<T>(fetcher: typeof fetch, path: string): Promise<T> {
+	const found = await publicFind<T>(fetcher, path);
+	if (found === null) throw error(404, "Halaman tidak ditemukan");
+	return found;
 }
 
 export function getWebsite(fetcher: typeof fetch, slug: string) {
@@ -105,10 +114,17 @@ export function getWebsiteForHost(fetcher: typeof fetch, host: string) {
 	);
 }
 
-export function getVerify(fetcher: typeof fetch, id: string) {
-	return publicGet<VerifyResult>(
+export function findVerify(fetcher: typeof fetch, id: string) {
+	return publicFind<VerifyResult>(
 		fetcher,
 		`/public/verify/${encodeURIComponent(id)}`,
+	);
+}
+
+export function getReceiptVerify(fetcher: typeof fetch, id: string) {
+	return publicGet<ReceiptVerifyResult>(
+		fetcher,
+		`/public/payments/receipts/${encodeURIComponent(id)}`,
 	);
 }
 

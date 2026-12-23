@@ -76,6 +76,7 @@ const board = (over: Partial<Board> = {}): Board => ({
 	groups: [],
 	subjects: [],
 	teachers: [],
+	teacher_codes: {},
 	teacher_days: {},
 	rooms: [],
 	assignments: [math],

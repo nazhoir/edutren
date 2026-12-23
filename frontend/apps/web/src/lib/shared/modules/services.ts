@@ -1,4 +1,4 @@
-// New modules from the list of 63 modules (crates `mod-services` and `mod-integrations`).
+// New modules from the list of 64 modules (crates `mod-services` and `mod-integrations`).
 // Add through the module endpoints (balance, stock, date, and transition validation lives on the
 // server); edit/delete master data through the admin generic path.
 import type { Permission } from "../core/types";
@@ -893,6 +893,61 @@ export const SERVICE_MODULES: ModuleUi[] = [
 						fields: ["allow_staff", "allow_guardians", "daily_question_limit"],
 					},
 				],
+			},
+		],
+	},
+	{
+		code: "google_workspace",
+		label: "Google Workspace",
+		icon: "mail",
+		description:
+			"Email Google siswa dan pegawai: buat sekaligus, atur ulang kata sandi, grup, dan penangguhan.",
+		views: [
+			{
+				key: "akun",
+				table: "gws_accounts",
+				label: "Akun",
+				singular: "Akun Google",
+				icon: "mail",
+				custom: "google_workspace/accounts",
+				...ADMIN,
+			},
+			{
+				key: "pengajuan",
+				table: "gws_requests",
+				label: "Pengajuan",
+				singular: "Pengajuan",
+				icon: "inbox",
+				custom: "google_workspace/requests",
+				...ADMIN,
+			},
+			{
+				key: "grup",
+				table: "gws_groups",
+				label: "Grup dan unit",
+				singular: "Grup",
+				icon: "users",
+				custom: "google_workspace/groups",
+				...ADMIN,
+			},
+			{
+				key: "lembaga",
+				table: "gws_shares",
+				label: "Lembaga",
+				singular: "Izin lembaga",
+				icon: "building",
+				custom: "google_workspace/institutions",
+				scopes: ["FOUNDATION"],
+				...ADMIN,
+			},
+			{
+				key: "koneksi",
+				table: "gws_connections",
+				label: "Koneksi dan pengaturan",
+				singular: "Koneksi",
+				icon: "settings",
+				custom: "google_workspace/connection",
+				...ADMIN,
 			},
 		],
 	},

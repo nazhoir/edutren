@@ -406,7 +406,7 @@ fn s3_url_and_host(
     }
 }
 
-pub(crate) fn bridge_http_client() -> &'static reqwest::Client {
+pub fn bridge_http_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()

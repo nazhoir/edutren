@@ -1,5 +1,6 @@
 // What each `/api/v1/portal/*` list shows, and what its owner can request from that page.
-import type { ColumnDef } from "../shared/core/index";
+import type { Component } from "svelte";
+import type { ColumnDef, Row } from "../shared/core/index";
 import { MODULES, type ViewConfig } from "../shared/modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import type { AddForm } from "./childForm";
@@ -13,6 +14,16 @@ interface PortalTable {
 	columns: PortalColumn[];
 	/** What may be sent from the page; the first entry for the portal area is used. */
 	add?: PortalAdd | PortalAdd[];
+	open?: PortalOpen;
+}
+
+/** What one row of a portal list opens. */
+export interface PortalOpen {
+	label: string;
+	shown: (row: Row) => boolean;
+	dialog: () => Promise<{
+		default: Component<{ row: Row; onClose: () => void; base?: string }>;
+	}>;
 }
 
 interface PortalAdd {
@@ -290,6 +301,11 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"paid_minor",
 			"status",
 		],
+		open: {
+			label: "Unduh kuitansi",
+			shown: (row) => Number(row.paid_minor) > 0 || row.status === "CREDITED",
+			dialog: () => import("./screens/invoicing/PaymentReceipt.svelte"),
+		},
 	},
 	[`${P}/elearning/courses`]: {
 		table: "lms_courses",

@@ -42,6 +42,8 @@ describe("kelas akses halaman", () => {
 		for (const path of [
 			"/login",
 			"/activate",
+			"/forgot-password",
+			"/reset-password/rst_abc",
 			"/setup",
 			"/admission/register",
 		]) {
@@ -268,5 +270,10 @@ describe("tujuan setelah masuk", () => {
 			false,
 		);
 		expect(bypassGuestRedirect(new URL("http://x/activate"))).toBe(false);
+		// A signed-in user can still ask for, and use, a link for a forgotten password.
+		expect(bypassGuestRedirect(new URL("http://x/forgot-password"))).toBe(true);
+		expect(bypassGuestRedirect(new URL("http://x/reset-password/a"))).toBe(
+			true,
+		);
 	});
 });

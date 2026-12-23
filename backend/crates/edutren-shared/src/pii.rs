@@ -39,6 +39,16 @@ pub fn mask_email(value: &str) -> String {
     }
 }
 
+/// The first letter of each word, so somebody who knows the name can recognize it.
+pub fn mask_name(value: &str) -> String {
+    value
+        .split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .map(|first| format!("{first}***"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Addresses and sensitive free text (health/counseling notes): hidden entirely.
 pub fn mask_text(value: &str) -> String {
     if value.trim().is_empty() {
@@ -65,6 +75,8 @@ mod tests {
         assert_eq!(mask_email("budi@sekolah.id"), "b***@sekolah.id");
         assert_eq!(mask_email("bukan-email"), "****");
         assert_eq!(mask_email("@x.id"), "****");
+        assert_eq!(mask_name("Ahmad  Fauzi"), "A*** F***");
+        assert_eq!(mask_name(" "), "");
         assert_eq!(mask_text("Jl. Merdeka 1"), "••••");
         assert_eq!(mask_text("  "), "");
     }

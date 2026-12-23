@@ -28,6 +28,7 @@ pub struct PatternContext<'a> {
 pub fn subject_for_kind(kind: &str) -> &'static str {
     match kind.trim().to_ascii_uppercase().as_str() {
         "INVOICE" | "INVOICES" => "INVOICE",
+        "RECEIPT" => "RECEIPT",
         "JOURNAL" => "JOURNAL",
         "POS_SALE" | "POS" => "POS_SALE",
         "STUDENT" | "NIS" | "NIM" => "STUDENT",
@@ -153,6 +154,7 @@ pub fn default_pattern(subject: &str) -> &'static str {
         "POS_PURCHASE" => "PB/{TAHUN}/{BULAN}/{SEQ:5}",
         "POS_CONSIGNMENT_PAYOUT" => "BT/{TAHUN}/{BULAN}/{SEQ:5}",
         "INVOICE" => "INV/{TAHUN}/{BULAN}/{SEQ:5}",
+        "RECEIPT" => "KW/{TAHUN}/{BULAN}/{SEQ:5}",
         "LETTER" => "SURAT/{TAHUN}/{BULAN}/{SEQ:5}",
         _ => "{SEQ:5}",
     }
@@ -319,7 +321,7 @@ pub async fn next_number(
 }
 
 /// Subjects recognized across the system (`core_number_formats` table).
-pub const SUBJECTS: [&str; 9] = [
+pub const SUBJECTS: [&str; 10] = [
     "FOUNDATION_PERSON",
     "STUDENT",
     "EMPLOYEE",
@@ -327,6 +329,7 @@ pub const SUBJECTS: [&str; 9] = [
     "CERTIFICATE",
     "TRANSFER",
     "INVOICE",
+    "RECEIPT",
     "JOURNAL",
     "POS_SALE",
 ];
@@ -335,6 +338,7 @@ pub const SUBJECTS: [&str; 9] = [
 pub fn subject_for_key(sequence_key: &str) -> &'static str {
     match sequence_key {
         "invoice" => "INVOICE",
+        "receipt" => "RECEIPT",
         "journal" => "JOURNAL",
         "pos_sale" => "POS_SALE",
         "letter" => "LETTER",

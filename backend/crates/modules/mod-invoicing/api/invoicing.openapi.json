@@ -470,6 +470,66 @@
         ]
       }
     },
+    "/api/v1/invoicing/payments": {
+      "get": {
+        "operationId": "get_invoicing_all_payments",
+        "summary": "all payments",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoicing/receipts/{id}": {
+      "get": {
+        "operationId": "get_invoicing_receipt",
+        "summary": "receipt",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/invoicing/{id}/credit-notes": {
       "post": {
         "operationId": "post_invoicing_credit_note",
@@ -560,6 +620,36 @@
         ]
       }
     },
+    "/api/v1/invoicing/{id}/receipts": {
+      "get": {
+        "operationId": "get_invoicing_payments",
+        "summary": "payments",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/invoicing/{id}/void": {
       "post": {
         "operationId": "post_invoicing_void_invoice",
@@ -594,6 +684,66 @@
       "get": {
         "operationId": "get_invoicing_portal_list",
         "summary": "portal list",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/invoicing/receipts/{id}": {
+      "get": {
+        "operationId": "get_invoicing_portal_receipt",
+        "summary": "portal receipt",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/invoicing/{id}/receipts": {
+      "get": {
+        "operationId": "get_invoicing_portal_payments",
+        "summary": "portal payments",
         "tags": [
           "invoicing"
         ],

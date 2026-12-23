@@ -1,5 +1,6 @@
 <script lang="ts">
 import { controlClass } from "../../lib/shared/ui/form/control";
+import PasswordInput from "../../lib/shared/ui/form/PasswordInput.svelte";
 import Logo from "../../lib/shared/ui/Logo.svelte";
 import PoweredByEdutren from "../../lib/shared/ui/PoweredByEdutren.svelte";
 import ThemeToggle from "../../lib/shared/ui/ThemeToggle.svelte";
@@ -22,7 +23,6 @@ import Icon from "../../lib/shared/ui/Icon.svelte";
 
 let identifier = $state("");
 let password = $state("");
-let show = $state(false);
 let submitting = $state(false);
 let error = $state<{
 	tone: "danger" | "warning";
@@ -439,27 +439,10 @@ async function handleSubmit(event: SubmitEvent) {
 					/>
 				</label>
 
-				<label class="block text-sm">
-					<span class="mb-1 block font-medium text-slate-800">Kata sandi</span>
-					<span class="flex">
-						<input
-							id="login-password"
-							type={show ? "text" : "password"}
-							autocomplete="current-password"
-							bind:value={password}
-							required
-							class="min-h-11 w-full rounded-l-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-teal-700"
-						/>
-						<button
-							type="button"
-							class="grid w-11 shrink-0 place-items-center rounded-r-md border border-l-0 border-slate-300 text-slate-600 hover:bg-slate-50"
-							aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-							onclick={() => (show = !show)}
-						>
-							<Icon name={show ? "eye-off" : "eye"} size={17} />
-						</button>
-					</span>
-				</label>
+				<div>
+					<PasswordInput id="login-password" label="Kata sandi" autocomplete="current-password" bind:value={password} />
+					<a href="/forgot-password" class="inline-flex min-h-11 items-center text-xs font-semibold text-teal-800 hover:underline">Lupa kata sandi?</a>
+				</div>
 
 				{#if error}
 					<Banner tone={error.tone} title={error.title}>{error.text}</Banner>

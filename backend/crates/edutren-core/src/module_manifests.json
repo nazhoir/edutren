@@ -5495,6 +5495,221 @@
   {
     "$schema": "https://edutren.id/schemas/module-manifest/1.json",
     "manifest_version": 1,
+    "id": "google_workspace",
+    "name": {
+      "id": "Google Workspace"
+    },
+    "summary": {
+      "id": "Akun email Google siswa dan pegawai: buat massal, atur ulang kata sandi, grup, dan penangguhan"
+    },
+    "version": "0.1.0",
+    "kind": "connector",
+    "publisher": "edutren",
+    "trust_tier": 0,
+    "category": "integration",
+    "applies_to": {
+      "scopes": [
+        "foundation",
+        "institution"
+      ],
+      "categories": [
+        "*"
+      ],
+      "fit": {
+        "FORMAL": "optional",
+        "PESANTREN": "optional",
+        "DINIYAH": "optional",
+        "NON_FORMAL": "optional",
+        "HIGHER_ED": "optional"
+      },
+      "platforms": [
+        "web"
+      ]
+    },
+    "dependencies": {
+      "requires": [],
+      "recommends": [],
+      "capabilities": {
+        "requires": [
+          {
+            "capability": "notifications.send",
+            "optional": true
+          }
+        ]
+      }
+    },
+    "runtime": {
+      "model": "embedded",
+      "min_core": ">=0.1.0",
+      "api_prefix": "google_workspace",
+      "service": "mod-google-workspace",
+      "routes": [
+        {
+          "prefix": "google_workspace",
+          "guard": "google_workspace"
+        }
+      ],
+      "isolation": "none",
+      "idempotent_paths": []
+    },
+    "data": {
+      "schema": "m_google_workspace",
+      "tenant_column": "scope",
+      "migrations_dir": "../../migrations",
+      "tables": [
+        {
+          "name": "gws_accounts",
+          "pii": "personal"
+        },
+        {
+          "name": "gws_connections",
+          "pii": "none"
+        },
+        {
+          "name": "gws_domains",
+          "pii": "none"
+        },
+        {
+          "name": "gws_groups",
+          "pii": "personal"
+        },
+        {
+          "name": "gws_requests",
+          "pii": "personal"
+        },
+        {
+          "name": "gws_settings",
+          "pii": "none"
+        },
+        {
+          "name": "gws_shares",
+          "pii": "none"
+        }
+      ],
+      "public_tables": [],
+      "core_references": [],
+      "uninstall": {
+        "default_policy": "archive",
+        "allow_purge": true,
+        "protected_tables": [
+          "gws_connections",
+          "gws_domains"
+        ]
+      },
+      "legacy_prefix": "gws_"
+    },
+    "contracts": {
+      "api": "api/google_workspace.openapi.json"
+    },
+    "permissions": [
+      {
+        "key": "google_workspace.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      },
+      {
+        "key": "google_workspace.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
+        "key": "google_workspace.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
+      }
+    ],
+    "ui": {
+      "web": {
+        "menu": [
+          {
+            "id": "home",
+            "label": {
+              "id": "Google Workspace"
+            },
+            "route": "/modules/google_workspace",
+            "order": 0,
+            "icon": "mail"
+          },
+          {
+            "id": "akun",
+            "label": {
+              "id": "Akun"
+            },
+            "route": "/modules/google_workspace/accounts",
+            "order": 1
+          },
+          {
+            "id": "pengajuan",
+            "label": {
+              "id": "Pengajuan"
+            },
+            "route": "/modules/google_workspace/requests",
+            "order": 2
+          },
+          {
+            "id": "grup",
+            "label": {
+              "id": "Grup dan unit"
+            },
+            "route": "/modules/google_workspace/groups",
+            "order": 3
+          },
+          {
+            "id": "lembaga",
+            "label": {
+              "id": "Lembaga"
+            },
+            "route": "/modules/google_workspace/institutions",
+            "order": 4
+          },
+          {
+            "id": "koneksi",
+            "label": {
+              "id": "Koneksi dan pengaturan"
+            },
+            "route": "/modules/google_workspace/connection",
+            "order": 5
+          }
+        ],
+        "pages": [
+          {
+            "id": "akun",
+            "type": "list",
+            "route": "/modules/google_workspace/accounts",
+            "entity": "gws_accounts"
+          },
+          {
+            "id": "pengajuan",
+            "type": "list",
+            "route": "/modules/google_workspace/requests",
+            "entity": "gws_requests"
+          },
+          {
+            "id": "grup",
+            "type": "list",
+            "route": "/modules/google_workspace/groups",
+            "entity": "gws_groups"
+          },
+          {
+            "id": "lembaga",
+            "type": "list",
+            "route": "/modules/google_workspace/institutions",
+            "entity": "gws_shares"
+          },
+          {
+            "id": "koneksi",
+            "type": "list",
+            "route": "/modules/google_workspace/connection",
+            "entity": "gws_connections"
+          }
+        ]
+      }
+    },
+    "license": {
+      "plan": "free"
+    }
+  },
+  {
+    "$schema": "https://edutren.id/schemas/module-manifest/1.json",
+    "manifest_version": 1,
     "id": "guest_house",
     "name": {
       "id": "Penginapan Tamu"

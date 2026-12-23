@@ -17,7 +17,7 @@
 | Menu | Plugin › Web & Pembelajaran › Website |
 | Dipakai oleh | `blog` (`cms_blog_categories.website_id`, `cms_blog_posts.website_id`) |
 | Peran terkait | `HUMAS` (humas/penerbit konten) |
-| Status implementasi | Backend: website (slug unik, tema, domain kustom + status SSL), halaman + SEO, blok halaman, status LIVE/DRAFT, API publik. UI admin: **belum ada**. UI publik: SSR menurut Host (`/`, `/news/*`)`. |
+| Status implementasi | Backend: website (slug unik, tema, domain kustom + status SSL), halaman + SEO, blok halaman, status LIVE/DRAFT, API publik. UI admin generik tersedia (daftar, form, detail). UI publik: SSR menurut Host (`/`, `/news/*`)`. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -145,7 +145,7 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI admin website/editor halaman belum ada. | Situs hanya dapat dikelola lewat API. | P1 | T-111 |
+| G-01 | UI masih generik; halaman khusus di bagian 5 belum dibuat. | Pemakaian lebih banyak langkah. | P1 | T-111 |
 | G-02 | Ubah/urut/hapus blok dan halaman belum ada. | Konten tidak dapat diperbaiki. | P1 | — |
 | G-03 | Verifikasi DNS/TLS domain kustom belum ada. | Status SSL diisi manual. | P2 | T-232 |
 | G-04 | Media, menu situs, formulir belum ada. | Situs minim. | P2 | — |

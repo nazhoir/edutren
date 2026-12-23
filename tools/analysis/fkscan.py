@@ -14,7 +14,7 @@ def owner(t):
         "mod_employee": "employees", "mod_applicants": "recruitment",
         "mod_leave": "time_off", "mod_time_off": "time_off", "mod_substitute": "time_off",
         "mod_payroll": "payroll", "mod_payslips": "payroll", "mod_appraisal": "appraisals",
-        "mod_students": "students", "mod_attendance": "attendance", "mod_invoice": "invoicing",
+        "mod_students": "students", "mod_attendance": "attendance", "mod_invoice": "invoicing", "mod_billing": "invoicing",
         "mod_account": "accounting", "mod_journal": "accounting", "mod_budgets": "accounting",
         "mod_expense": "expenses", "mod_wallet": "wallet", "mod_savings": "wallet",
         "mod_pos": "pos", "mod_inventory": "inventory", "mod_asset": "assets", "mod_id_card": "id_cards",

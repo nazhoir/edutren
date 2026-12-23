@@ -1,3 +1,4 @@
+pub mod billing;
 pub mod gateway;
 pub mod parent;
 pub use gateway::public_router;
@@ -60,6 +61,8 @@ pub struct InvoiceRow {
     pub status: String,
     pub channel: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub title: Option<String>,
+    pub due_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -81,6 +84,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/gateway-charge", post(create_gateway_charge))
         .route("/parent-invoices", post(create_parent_invoice))
         .route("/parent-invoices/{id}/pay", post(pay_parent_invoice))
+        .merge(billing::router())
 }
 
 async fn create_gateway_charge(
@@ -170,7 +174,7 @@ pub async fn list(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, InvoiceRow>(
         r#"
-        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
+        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at, title, due_on
         FROM m_invoicing.mod_invoices
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR id < $3)
@@ -204,7 +208,8 @@ pub async fn portal_list(
     let rows = sqlx::query_as::<_, InvoiceRow>(
         r#"
         SELECT i.id, i.scope_type, i.scope_id, i.invoice_number, i.student_id,
-               i.total_minor, i.paid_minor, i.status, i.channel, i.created_at
+               i.total_minor, i.paid_minor, i.status, i.channel, i.created_at,
+               i.title, i.due_on
         FROM m_invoicing.mod_invoices i
         WHERE i.scope_type = $1 AND i.scope_id = $2
           AND i.person_id IN (
@@ -466,7 +471,7 @@ pub async fn record_payment_in_tx(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let invoice = sqlx::query_as::<_, InvoiceRow>(
         r#"
-        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
+        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at, title, due_on
         FROM m_invoicing.mod_invoices
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         FOR UPDATE
@@ -1003,7 +1008,7 @@ pub async fn get_invoice(
 async fn fetch_invoice(state: &AppState, id: Uuid) -> Result<InvoiceRow, AppError> {
     sqlx::query_as::<_, InvoiceRow>(
         r#"
-        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at
+        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at, title, due_on
         FROM m_invoicing.mod_invoices WHERE id = $1
         "#,
     )

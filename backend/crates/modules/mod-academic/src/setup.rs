@@ -9,13 +9,13 @@ use axum::{
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
-    foundation_basic::ensure_foundation_basic_writable,
+    foundation_basic::{VISIBLE_SUBJECT_FILTER, ensure_foundation_basic_writable},
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     registry::ScopeType,
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -47,7 +47,18 @@ pub struct SubjectRow {
     pub kktp_default: i32,
     pub status: String,
     pub scope_type: String,
+    pub framework_type: Option<String>,
+    pub stage: Option<String>,
+    pub cluster: Option<String>,
+    pub subject_group: Option<String>,
+    pub phases: Option<String>,
+    /// Weekly lesson hours per grade, e.g. `{"10": 2, "11": 5}`; only for catalog subjects.
+    pub grade_hours: Option<serde_json::Value>,
+    pub shown_in: String,
 }
+
+const SUBJECT_COLUMNS: &str = "id, code, name, category, weekly_hours, kktp_default, status, scope_type, \
+     framework_type, stage, cluster, subject_group, phases, grade_hours, shown_in";
 
 #[derive(Debug, Deserialize)]
 pub struct CreateSubjectRequest {
@@ -56,6 +67,11 @@ pub struct CreateSubjectRequest {
     pub category: String,
     pub weekly_hours: Option<i32>,
     pub kktp_default: Option<i32>,
+    pub framework_type: Option<String>,
+    pub stage: Option<String>,
+    pub cluster: Option<String>,
+    pub subject_group: Option<String>,
+    pub phases: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -298,9 +314,8 @@ async fn list_subjects(
     let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, SubjectRow>(&format!(
-        "SELECT id, code, name, category, weekly_hours, kktp_default, status, scope_type
-         FROM m_academic.edu_subjects
-         WHERE {INHERITED_SCOPE_FILTER} ORDER BY name"
+        "SELECT {SUBJECT_COLUMNS} FROM m_academic.edu_subjects
+         WHERE {VISIBLE_SUBJECT_FILTER} ORDER BY name"
     ))
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -311,6 +326,56 @@ async fn list_subjects(
     Ok(Json(ApiResponse::new(rows)))
 }
 
+fn optional_text(value: Option<&str>, max: usize, label: &str) -> Result<Option<String>, AppError> {
+    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    if text.chars().count() > max {
+        return Err(AppError::bad_request(
+            "SUBJECT_FIELD_TOO_LONG",
+            format!("{label} paling banyak {max} karakter."),
+        ));
+    }
+    Ok(Some(text.to_string()))
+}
+
+fn optional_choice(
+    value: Option<&str>,
+    allowed: &[&str],
+    message: &str,
+) -> Result<Option<String>, AppError> {
+    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    let text = text.to_ascii_uppercase();
+    if !allowed.contains(&text.as_str()) {
+        return Err(AppError::bad_request("SUBJECT_CHOICE_INVALID", message));
+    }
+    Ok(Some(text))
+}
+
+/// `"c, a,b"` becomes `"A,B,C"`; anything outside phases A to F is refused.
+fn normalize_phases(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let mut phases: Vec<String> = value
+        .unwrap_or_default()
+        .split(',')
+        .map(|part| part.trim().to_ascii_uppercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if phases
+        .iter()
+        .any(|phase| !matches!(phase.as_str(), "A" | "B" | "C" | "D" | "E" | "F"))
+    {
+        return Err(AppError::bad_request(
+            "SUBJECT_PHASE_INVALID",
+            "Fase diisi huruf A sampai F, pisahkan dengan koma. Contoh: E,F.",
+        ));
+    }
+    phases.sort();
+    phases.dedup();
+    Ok((!phases.is_empty()).then(|| phases.join(",")))
+}
+
 async fn create_subject(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -318,22 +383,76 @@ async fn create_subject(
 ) -> Result<Json<ApiResponse<SubjectRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     ensure_foundation_basic_writable(&auth, "academic", "edu_subjects")?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let framework = optional_choice(
+        req.framework_type.as_deref(),
+        &["MERDEKA", "K13", "CUSTOM"],
+        "Kurikulum harus Merdeka, K13, atau kurikulum sendiri.",
+    )?;
+    let stage = optional_choice(
+        req.stage.as_deref(),
+        &["PAUD", "SD", "SMP", "SMA", "SMK"],
+        "Jenjang harus PAUD, SD, SMP, SMA, atau SMK.",
+    )?;
+    let cluster = optional_text(req.cluster.as_deref(), 60, "Rumpun")?;
+    let subject_group = optional_text(req.subject_group.as_deref(), 60, "Kelompok")?;
+    let phases = normalize_phases(req.phases.as_deref())?;
+    let code = req.code.trim().to_ascii_uppercase();
+
+    let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = sqlx::query_as::<_, SubjectRow>(
-        "INSERT INTO m_academic.edu_subjects (id, scope_type, scope_id, code, name, category, weekly_hours, kktp_default)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, code, name, category, weekly_hours, kktp_default, status, scope_type",
-    )
+    let taken: bool = sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM m_academic.edu_subjects
+                        WHERE code = $4 AND {VISIBLE_SUBJECT_FILTER})"
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(foundation_id)
+    .bind(&code)
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken {
+        return Err(AppError::conflict(
+            "SUBJECT_CODE_TAKEN",
+            None,
+            format!("Kode {code} sudah dipakai mata pelajaran lain."),
+        ));
+    }
+    let row = sqlx::query_as::<_, SubjectRow>(&format!(
+        "INSERT INTO m_academic.edu_subjects
+            (id, scope_type, scope_id, code, name, category, weekly_hours, kktp_default,
+             framework_type, stage, cluster, subject_group, phases)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         RETURNING {SUBJECT_COLUMNS}"
+    ))
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.code.trim().to_ascii_uppercase())
+    .bind(&code)
     .bind(req.name.trim())
     .bind(req.category.trim().to_ascii_uppercase())
     .bind(req.weekly_hours.unwrap_or(2))
     .bind(req.kktp_default.unwrap_or(75))
+    .bind(framework)
+    .bind(stage)
+    .bind(cluster)
+    .bind(subject_group)
+    .bind(phases)
     .fetch_one(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "edu_subjects",
+            entity_id: row.id,
+            action: "SUBJECT_CREATED",
+            before_state: None,
+            after_state: AuditRecorder::to_json_opt(Some(&row)),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
@@ -483,4 +602,19 @@ async fn create_promotion(
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_phases;
+
+    #[test]
+    fn phases_are_sorted_and_checked() {
+        assert_eq!(
+            normalize_phases(Some("f, e,F")).unwrap().as_deref(),
+            Some("E,F")
+        );
+        assert_eq!(normalize_phases(Some(" ")).unwrap(), None);
+        assert!(normalize_phases(Some("G")).is_err());
+    }
 }

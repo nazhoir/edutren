@@ -88,10 +88,10 @@ export const FINANCE_MODULES: ModuleUi[] = [
 			{
 				key: "tagihan-massal",
 				table: "mod_invoices",
-				label: "Tagihan massal",
-				singular: "Tagihan massal",
+				label: "Item tagihan",
+				singular: "Item tagihan",
 				icon: "layers",
-				custom: "invoicing/bulk-billing",
+				custom: "invoicing/billing-items",
 				read: "FINANCE_READ",
 				write: "FINANCE_WRITE",
 			},

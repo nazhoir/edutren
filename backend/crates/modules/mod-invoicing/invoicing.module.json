@@ -79,6 +79,14 @@
     "migrations_dir": "../../migrations",
     "tables": [
       {
+        "name": "mod_billing_items",
+        "pii": "none"
+      },
+      {
+        "name": "mod_billing_runs",
+        "pii": "none"
+      },
+      {
         "name": "mod_invoice_adjustments",
         "pii": "none"
       },
@@ -187,7 +195,7 @@
         {
           "id": "tagihan-massal",
           "label": {
-            "id": "Tagihan massal"
+            "id": "Item tagihan"
           },
           "route": "/modules/invoicing/bulk-invoices",
           "order": 2,

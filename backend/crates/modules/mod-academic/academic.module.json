@@ -120,6 +120,10 @@
         "pii": "personal"
       },
       {
+        "name": "edu_subject_adoptions",
+        "pii": "none"
+      },
+      {
         "name": "edu_subjects",
         "pii": "none"
       },
@@ -336,12 +340,20 @@
           "order": 3
         },
         {
+          "id": "katalog-mapel",
+          "label": {
+            "id": "Katalog mapel"
+          },
+          "route": "/modules/academic/subject-catalog",
+          "order": 4
+        },
+        {
           "id": "mapel",
           "label": {
             "id": "Mata pelajaran"
           },
           "route": "/modules/academic/subjects",
-          "order": 4
+          "order": 5
         },
         {
           "id": "penugasan",
@@ -349,7 +361,7 @@
             "id": "Penugasan mengajar"
           },
           "route": "/modules/academic/teaching-assignments",
-          "order": 5
+          "order": 6
         },
         {
           "id": "beban-mengajar",
@@ -357,7 +369,7 @@
             "id": "Beban mengajar"
           },
           "route": "/modules/academic/teaching-load",
-          "order": 7
+          "order": 8
         },
         {
           "id": "jam-pelajaran",
@@ -365,7 +377,7 @@
             "id": "Jam pelajaran"
           },
           "route": "/modules/academic/time-slots",
-          "order": 8
+          "order": 9
         },
         {
           "id": "ruang",
@@ -373,7 +385,7 @@
             "id": "Ruang"
           },
           "route": "/modules/academic/rooms",
-          "order": 9
+          "order": 10
         },
         {
           "id": "kalender",
@@ -381,7 +393,7 @@
             "id": "Kalender akademik"
           },
           "route": "/modules/academic/calendar",
-          "order": 10
+          "order": 11
         },
         {
           "id": "kebijakan-penilaian",
@@ -389,7 +401,7 @@
             "id": "Kebijakan penilaian"
           },
           "route": "/modules/academic/grading-policy",
-          "order": 12
+          "order": 13
         },
         {
           "id": "rombel",
@@ -397,7 +409,7 @@
             "id": "Rombel"
           },
           "route": "/modules/academic/study-groups",
-          "order": 13
+          "order": 14
         },
         {
           "id": "tingkat",
@@ -405,7 +417,7 @@
             "id": "Tingkat"
           },
           "route": "/modules/academic/grade-levels",
-          "order": 15
+          "order": 16
         },
         {
           "id": "peminatan",
@@ -413,7 +425,7 @@
             "id": "Peminatan"
           },
           "route": "/modules/academic/specializations",
-          "order": 16
+          "order": 17
         },
         {
           "id": "kurikulum",
@@ -421,7 +433,7 @@
             "id": "Kurikulum"
           },
           "route": "/modules/academic/curricula",
-          "order": 17
+          "order": 18
         },
         {
           "id": "tujuan-pembelajaran",
@@ -429,7 +441,7 @@
             "id": "Tujuan pembelajaran (TP)"
           },
           "route": "/modules/academic/learning-objectives",
-          "order": 18
+          "order": 19
         },
         {
           "id": "jadwal-pekanan",
@@ -437,7 +449,7 @@
             "id": "Jadwal pekanan"
           },
           "route": "/modules/academic/weekly-schedules",
-          "order": 19
+          "order": 20
         },
         {
           "id": "jadwal",
@@ -445,7 +457,7 @@
             "id": "Daftar jadwal"
           },
           "route": "/modules/academic/schedules",
-          "order": 20
+          "order": 21
         },
         {
           "id": "pengganti",
@@ -453,7 +465,7 @@
             "id": "Guru pengganti"
           },
           "route": "/modules/academic/substitutions",
-          "order": 21
+          "order": 22
         },
         {
           "id": "penilaian",
@@ -461,7 +473,7 @@
             "id": "Penilaian per mapel"
           },
           "route": "/modules/academic/assessments",
-          "order": 22
+          "order": 23
         },
         {
           "id": "buku-nilai",
@@ -469,7 +481,7 @@
             "id": "Buku nilai"
           },
           "route": "/modules/academic/gradebook",
-          "order": 23
+          "order": 24
         },
         {
           "id": "komponen",
@@ -477,7 +489,7 @@
             "id": "Asesmen & komponen"
           },
           "route": "/modules/academic/components",
-          "order": 24
+          "order": 25
         },
         {
           "id": "nilai",
@@ -485,7 +497,7 @@
             "id": "Nilai"
           },
           "route": "/modules/academic/grades",
-          "order": 25
+          "order": 26
         },
         {
           "id": "remedial",
@@ -493,7 +505,7 @@
             "id": "Log remedial"
           },
           "route": "/modules/academic/remedial",
-          "order": 26,
+          "order": 27,
           "permission": "academic.read"
         },
         {
@@ -502,7 +514,7 @@
             "id": "Kokurikuler"
           },
           "route": "/modules/academic/cocurricular",
-          "order": 27
+          "order": 28
         },
         {
           "id": "nilai-ekskul",
@@ -510,7 +522,7 @@
             "id": "Nilai ekstrakurikuler"
           },
           "route": "/modules/academic/extracurricular-grades",
-          "order": 28
+          "order": 29
         },
         {
           "id": "rapor",
@@ -518,7 +530,7 @@
             "id": "Rapor"
           },
           "route": "/modules/academic/report-cards",
-          "order": 30
+          "order": 31
         },
         {
           "id": "templat-rapor",
@@ -526,7 +538,7 @@
             "id": "Templat rapor"
           },
           "route": "/modules/academic/report-templates",
-          "order": 31
+          "order": 32
         },
         {
           "id": "kenaikan",
@@ -534,7 +546,7 @@
             "id": "Kenaikan kelas & kelulusan"
           },
           "route": "/modules/academic/promotions",
-          "order": 33
+          "order": 34
         },
         {
           "id": "proses-kenaikan",
@@ -542,7 +554,7 @@
             "id": "Riwayat proses kenaikan"
           },
           "route": "/modules/academic/promotion-process",
-          "order": 34
+          "order": 35
         },
         {
           "id": "kitab",
@@ -550,7 +562,7 @@
             "id": "Daftar kitab"
           },
           "route": "/modules/academic/kitab",
-          "order": 36
+          "order": 37
         },
         {
           "id": "progres-kitab",
@@ -558,7 +570,7 @@
             "id": "Progres kitab & sorogan"
           },
           "route": "/modules/academic/kitab-progress",
-          "order": 37
+          "order": 38
         },
         {
           "id": "fakultas",
@@ -566,7 +578,7 @@
             "id": "Fakultas"
           },
           "route": "/modules/academic/faculties",
-          "order": 38
+          "order": 39
         },
         {
           "id": "prodi",
@@ -574,7 +586,7 @@
             "id": "Program studi"
           },
           "route": "/modules/academic/study-programs",
-          "order": 39
+          "order": 40
         },
         {
           "id": "mata-kuliah",
@@ -582,7 +594,7 @@
             "id": "Mata kuliah"
           },
           "route": "/modules/academic/courses",
-          "order": 41
+          "order": 42
         },
         {
           "id": "kelas-kuliah",
@@ -590,7 +602,7 @@
             "id": "Kelas kuliah"
           },
           "route": "/modules/academic/class-offerings",
-          "order": 42
+          "order": 43
         },
         {
           "id": "krs",
@@ -598,7 +610,7 @@
             "id": "KRS & perwalian"
           },
           "route": "/modules/academic/study-plans",
-          "order": 43
+          "order": 44
         },
         {
           "id": "nilai-mk",
@@ -606,7 +618,7 @@
             "id": "Nilai mata kuliah"
           },
           "route": "/modules/academic/course-grades",
-          "order": 45
+          "order": 46
         },
         {
           "id": "khs",
@@ -614,7 +626,7 @@
             "id": "KHS & transkrip"
           },
           "route": "/modules/academic/transcripts",
-          "order": 46
+          "order": 47
         },
         {
           "id": "status-semester",
@@ -622,7 +634,7 @@
             "id": "Status & IPK mahasiswa"
           },
           "route": "/modules/academic/semester-status",
-          "order": 47
+          "order": 48
         },
         {
           "id": "cuti-akademik",
@@ -630,7 +642,7 @@
             "id": "Cuti akademik"
           },
           "route": "/modules/academic/academic-leaves",
-          "order": 48
+          "order": 49
         },
         {
           "id": "tugas-akhir",
@@ -638,7 +650,7 @@
             "id": "Tugas akhir"
           },
           "route": "/modules/academic/theses",
-          "order": 49
+          "order": 50
         },
         {
           "id": "yudisium",
@@ -646,7 +658,7 @@
             "id": "Yudisium"
           },
           "route": "/modules/academic/yudisium",
-          "order": 50
+          "order": 51
         },
         {
           "id": "wisuda",
@@ -654,7 +666,7 @@
             "id": "Wisuda"
           },
           "route": "/modules/academic/graduation-ceremonies",
-          "order": 51
+          "order": 52
         },
         {
           "id": "tracer-study",
@@ -662,7 +674,7 @@
             "id": "Tracer study"
           },
           "route": "/modules/academic/tracer-study",
-          "order": 52
+          "order": 53
         },
         {
           "id": "mbkm",
@@ -670,7 +682,7 @@
             "id": "Konversi MBKM/RPL"
           },
           "route": "/modules/academic/independent-learning",
-          "order": 53
+          "order": 54
         },
         {
           "id": "kkn",
@@ -678,7 +690,7 @@
             "id": "KKN"
           },
           "route": "/modules/academic/community-service",
-          "order": 54
+          "order": 55
         },
         {
           "id": "bap",
@@ -686,7 +698,7 @@
             "id": "Berita acara perkuliahan"
           },
           "route": "/modules/academic/lecture-records",
-          "order": 57
+          "order": 58
         }
       ],
       "pages": [
@@ -707,6 +719,12 @@
           "type": "list",
           "route": "/modules/academic/terms",
           "entity": "edu_academic_periods"
+        },
+        {
+          "id": "katalog-mapel",
+          "type": "list",
+          "route": "/modules/academic/subject-catalog",
+          "entity": "edu_subjects"
         },
         {
           "id": "mapel",

@@ -199,6 +199,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/subject-catalog/adopt": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/subjects": {
     "role": "ROLE",
     "audit": true
@@ -752,6 +756,22 @@
     "audit": true
   },
   "POST /invoicing/": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/billing-items": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/billing-items/preview": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/billing-items/{id}/issue": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/billing-items/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -1347,7 +1367,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "PUT /academic/subjects/{id}/institutions": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PUT /academic/teaching-assignments/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /invoicing/billing-items/{id}": {
     "role": "ROLE",
     "audit": true
   }

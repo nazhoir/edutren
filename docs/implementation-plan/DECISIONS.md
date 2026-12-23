@@ -79,7 +79,9 @@ Prinsip pemilihan, berurutan:
 | K-56 | Nomor statistik per jenis lembaga dan warisan modul Yayasan | DITERAPKAN | F4.02 |
 | K-74 | Merek aplikasi diatur di dashboard dan diterima lewat lisensi | DISETUJUI (pemilik) | F2.09 |
 | K-60 | Data dasar akademik dikelola Yayasan dan diturunkan ke lembaga | DITERAPKAN | F4.02 |
-| K-61 | Lembaga di bawah Yayasan hanya membaca data dasar akademik | DITERAPKAN | F4.02 |
+| K-61 | Lembaga di bawah Yayasan hanya membaca data dasar akademik (mapel dikecualikan, K-75) | DITERAPKAN | F4.02 |
+| K-75 | Katalog mapel per kurikulum; Yayasan memilih lembaga penampil | DISETUJUI (pemilik) | F4.02 |
+| K-76 | Item tagihan dengan penerima gabungan dan terbit otomatis | DISETUJUI (pemilik) | F4.08 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -575,6 +577,7 @@ Prinsip pemilihan, berurutan:
   3. Tabel yang dijaga (`foundation_basic::FOUNDATION_BASIC_TABLES`): `edu_academic_years`, `edu_academic_periods`, `edu_subjects`, `edu_grade_levels`, `edu_specializations`, `edu_calendar_events`, `cur_curricula`.
   4. Dua jalur tulis dijaga: endpoint `mod-academic` (`ensure_foundation_basic_writable` setelah `require_permission`) dan jalur generik `/api/v1/rows/...` sebelum `stage_change`.
   5. UI: `ViewConfig.foundationManaged` + `foundationManagedInContext()` menyembunyikan aksi tulis dan menampilkan banner "Data dasar akademik ini dikelola Yayasan…".
+  6. Mata pelajaran dikecualikan sejak K-75: lembaga boleh menambah mapelnya sendiri, tetapi mapel Yayasan tetap hanya baca.
 - **Celah yang diterima**: akun layanan (`foundation_id = None`) tidak terkena aturan berbasis token ini (F1.02).
 
 ### K-42 — Remedial akademik dan sinkron nilai CBT/LMS
@@ -774,6 +777,30 @@ Prinsip pemilihan, berurutan:
 - **Alasan**: fitur berbayar tidak bisa dinyalakan sendiri dari server pelanggan, dan lembaga mendapat tampilan sendiri tanpa biaya build.
 - **Rujukan**: `backend/crates/edutren-core/src/branding.rs`, `edutren-website/docs/LICENSE-API.md` (Merek aplikasi), [1797959438](../1797959438_MEREK_APLIKASI.md).
 - **Celah yang diterima**: pemilik server yang mengubah kode atau databasenya sendiri tetap bisa memalsukan merek; jawaban lisensi tidak ditandatangani per merek. Lisensi pengembangan tidak membawa merek. Lembaga di server terpisah tidak mewarisi merek Yayasan.
+
+### K-75 — Katalog mapel per kurikulum
+- **Status**: DISETUJUI pemilik (2026-12-23).
+- **Isi**:
+  1. Katalog bawaan memuat mapel Kurikulum Merdeka dan K13 untuk SD, SMP, SMA, dan SMK: rumpun, kelompok, fase, jam per kelas, dan sumber peraturannya (`mod-academic/catalog/subjects.json`).
+  2. Yayasan memilih mapel dan lembaga yang menampilkannya: semua lembaga (termasuk yang dibuat nanti) atau lembaga tertentu. Lembaga mandiri memilih untuk dirinya sendiri.
+  3. Yayasan dan lembaga dapat menambah mapel manual. Lembaga di bawah Yayasan juga boleh, sebagai pengecualian K-61; kodenya tidak boleh sama dengan mapel yang sudah terlihat.
+  4. Lembaga yang sudah memakai mapel di penugasan atau jadwal tidak dapat dilepas dari mapel itu (`SUBJECT_IN_USE`).
+  5. Mapel Yayasan yang dibuat sebelum keputusan ini tetap tampil di semua lembaga.
+- **Alasan**: daftar mapel resmi tidak perlu diketik ulang, dan tiap lembaga hanya melihat mapel jenjangnya.
+- **Rujukan**: `mod-academic/src/subject_catalog.rs`, `edutren-core/src/foundation_basic.rs`, [1797982728](../1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
+- **Celah yang diterima**: rumpun adalah pengelompokan Edutren, bukan istilah peraturan. PAUD, pendidikan khusus, dan K13 SMK kelompok C (kejuruan) belum ada di katalog; tambahkan manual.
+
+### K-76 — Item tagihan
+- **Status**: DISETUJUI pemilik (2026-12-23).
+- **Isi**:
+  1. Bendahara membuat item (nama, nominal, jatuh tempo) dan memilih penerima menurut lembaga, tingkat, kelas, tahun masuk, jenis kelamin, nama, atau gabungannya. Hanya siswa aktif yang ditagih.
+  2. Kriteria yang berbeda digabung dengan DAN; pilihan di dalam satu kriteria dengan ATAU. Siswa dapat ditambah atau dikecualikan satu per satu.
+  3. Terbit sendiri, atau otomatis: harian, mingguan, bulanan, per 6 bulan, tahunan, atau tanggal tertentu. Job `invoicing.billing_items` berjalan tiap jam dan memakai tanggal WIB.
+  4. Satu tagihan per siswa per periode, dijaga indeks unik database. Penerima dihitung ulang tiap terbit, jadi siswa baru yang cocok ikut ditagih.
+  5. Mengubah atau mengakhiri item tidak mengubah tagihan yang sudah terbit; koreksinya tetap lewat void atau credit note.
+- **Alasan**: tagihan rutin tidak perlu dibuat per siswa, dan penerbitan ganda tidak mungkin terjadi walau tombol ditekan dua kali.
+- **Rujukan**: `edutren-core/src/billing.rs`, `mod-invoicing/src/billing.rs`, [1797982728](../1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
+- **Celah yang diterima**: izinnya `FINANCE_WRITE`, jadi Admin Lembaga juga dapat membuat item. "Per semester" berarti tiap 6 bulan sejak tanggal pertama, bukan mengikuti semester akademik. Lembaga tanpa modul Tagihan aktif dilewati dan disebutkan.
 
 ## Riwayat konsolidasi
 

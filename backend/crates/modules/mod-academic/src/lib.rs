@@ -1,4 +1,5 @@
 pub mod setup;
+pub mod subject_catalog;
 
 use axum::{
     Json, Router,
@@ -172,6 +173,7 @@ pub async fn teaching_hours_for_period(
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(setup::router())
+        .merge(subject_catalog::router())
         .route("/periods", get(list_periods).post(create_period))
         .route("/periods/{id}", axum::routing::patch(update_period))
         .route("/periods/{id}/activate", post(activate_period))
@@ -1880,6 +1882,17 @@ async fn basic_exists(
     auth: &AuthContext,
 ) -> Result<bool, AppError> {
     let (scope_type, scope_id, foundation_id) = setup::basic_read_scopes(auth)?;
+    if table == "m_academic.edu_subjects" {
+        return edutren_core::refs::reference_in_scope(
+            &mut **tx,
+            "subjects",
+            scope_type,
+            scope_id,
+            foundation_id,
+            id,
+        )
+        .await;
+    }
     if scoped_exists(tx, table, id, scope_type.as_str(), scope_id).await? {
         return Ok(true);
     }

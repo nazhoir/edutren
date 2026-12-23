@@ -9,3 +9,10 @@ paths = [
   '''\.env\.example$''',
   '''^docs/''',
 ]
+
+# Subject keys such as "k13.sma.matematika" sit in a field named `key` and look like API keys.
+[[allowlists]]
+description = "Kode mapel di katalog kurikulum"
+condition = "AND"
+paths = ['''^backend/crates/modules/mod-academic/catalog/subjects\.json$''']
+regexes = ['''^(merdeka|k13)\.(sd|smp|sma|smk)\.[a-z0-9_-]+$''']

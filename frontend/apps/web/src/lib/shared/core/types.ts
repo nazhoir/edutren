@@ -9,6 +9,8 @@ export type Permission =
 	| "HR_WRITE"
 	| "ACADEMIC_READ"
 	| "ACADEMIC_WRITE"
+	| "TEACHING_READ"
+	| "TEACHING_WRITE"
 	| "COUNSELING_READ"
 	| "COUNSELING_WRITE"
 	| "CONTENT_PUBLISH"
@@ -78,6 +80,14 @@ export type Tone =
 	| "danger"
 	| "accent";
 
+/** Decides who may upload and open a stored file (`edutren-core/src/files.rs`). */
+export type FilePurpose =
+	| "EMPLOYEE_DOCUMENT"
+	| "EXPENSE_RECEIPT"
+	| "APPLICANT_ATTACHMENT"
+	| "ACADEMIC_ATTACHMENT"
+	| "LETTER_ATTACHMENT";
+
 export type InputKind =
 	| "text"
 	| "textarea"
@@ -85,6 +95,7 @@ export type InputKind =
 	| "number"
 	| "decimal"
 	| "money"
+	| "percent"
 	| "date"
 	| "datetime"
 	| "time"
@@ -96,14 +107,37 @@ export type InputKind =
 	| "person"
 	| "file"
 	| "tags"
+	| "choices"
+	| "weeks"
+	| "dates"
 	| "json"
 	| "grading_scale"
+	| "parts"
+	| "pairs"
+	| "answers"
 	| "email"
 	| "tel"
 	| "url"
 	| "password"
 	| "color"
 	| "hidden";
+
+/** Which table an id points at, by the value of `field` in the same row. */
+export interface RefBy {
+	field: string;
+	tables: Record<string, string>;
+}
+
+/** One named part of an object column, filled in as text (`kind: "parts"`). */
+export interface PartDef {
+	name: string;
+	label: string;
+	/** Lines of the text field; 1 gives a single-line input. */
+	rows?: number;
+	placeholder?: string;
+	hint?: string;
+	maxLength?: number;
+}
 
 export interface FieldDef {
 	name: string;
@@ -116,6 +150,8 @@ export interface FieldDef {
 	options?: { value: string; label: string }[];
 	/** Target table for the entity picker. */
 	ref?: string;
+	/** The target table depends on another field: its value picks the table. */
+	refBy?: RefBy;
 	placeholder?: string;
 	hint?: string;
 	min?: number;
@@ -124,11 +160,19 @@ export interface FieldDef {
 	pattern?: string;
 	patternMessage?: string;
 	accept?: string;
+	/** For `file`: which private storage rules apply; academic records when left out. */
+	purpose?: FilePurpose;
 	rows?: number;
 	/** Width in the form grid (1 = half, 2 = full). */
 	span?: 1 | 2;
-	/** Initial value for a new form. */
+	/** Initial value for a new form, written like a column default (`CURRENT_DATE` = today). */
 	initial?: unknown;
+	/** Show (and send) this field only while another field holds one of these values. */
+	showWhen?: { field: string; in: string[] };
+	/** For `weeks`: the field that holds how many weeks can be picked. */
+	countField?: string;
+	/** For `parts`: the parts that can be filled in. */
+	parts?: PartDef[];
 }
 
 export interface FieldOverride extends Partial<Omit<FieldDef, "name">> {}

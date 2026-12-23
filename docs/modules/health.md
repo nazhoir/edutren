@@ -114,7 +114,7 @@ Data kesehatan termasuk data sensitif dan hanya dibaca petugas berizin. Audit ga
 | Prasyarat (informasi, tidak ditegakkan) | `boarding` |
 | Peran terkait | — |
 | UI web generik `/modules/health` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/boarding/HalaqahMembers.svelte` |
 | Jumlah endpoint / tabel | 2 / 0 |
 
 ### A.2 Endpoint
@@ -141,6 +141,7 @@ Data kesehatan termasuk data sensitif dan hanya dibaca petugas berizin. Audit ga
 | `complaint` | `String` | ya | — |
 | `treatment` | `Option<String>` | tidak | — |
 | `referred` | `bool` | tidak | — |
+| `visited_at` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 

@@ -3,9 +3,12 @@
 // Reads real backend rows via `httpApiAdapter.listRows`, supports live search, filtering,
 // CSV export, print, and a working tab to the underlying `DynamicModuleView` CRUD form.
 import { session } from "#lib";
+import { homeCrumb } from "../sessionNav";
 import { autoDateId, enumLabel, rupiah } from "../../shared/core/format";
-import type { Row } from "../../shared/core/index";
+import { columnLabel as sharedColumnLabel } from "../../shared/core/labels";
+import type { ColumnDef, Row } from "../../shared/core/index";
 import { moduleByCode } from "../../shared/modules/index";
+import { SCHEMA } from "../../shared/schema/schema";
 import { titleOf } from "../../shared/schema/titles";
 import {
 	Banner,
@@ -18,12 +21,17 @@ import {
 } from "../../shared/ui/index";
 import { controlClass, searchClass } from "../../shared/ui/form/control";
 import { httpApiAdapter, staffReadEndpointForTable } from "../adapter";
+import { cellText, rowMatches } from "../cellText";
 import { fallbackView, isSummaryScreen } from "../customScreens";
 import DynamicModuleView from "../DynamicModuleView.svelte";
+import { liveColumns, type TypedField, typedField } from "../form";
 import { viewAllowedInContext } from "../liveNav";
+import { DEEP_ROWS, everyPage } from "../pages";
+import { relationLabel } from "../relationLabels.svelte";
 import { viewHref } from "../viewSlugs";
 import { SMART_SCREEN_SPECS } from "./screenSpecs";
 
+const HIDDEN_KEYS = new Set(["id", "scope_type", "scope_id"]);
 const DAY_LABELS = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
 const {
@@ -53,6 +61,15 @@ const twinView = $derived(
 );
 const effectiveView = $derived(
 	customView ? fallbackView(customView, twinView) : undefined,
+);
+const fieldOf = $derived(
+	new Map<string, TypedField>(
+		effectiveView
+			? liveColumns(
+					SCHEMA[effectiveView.table]?.columns as ColumnDef[] | undefined,
+				).map((column) => [column.name, typedField(effectiveView, column)])
+			: [],
+	),
 );
 const spec = $derived(
 	(customView?.custom && SMART_SCREEN_SPECS[customView.custom]) || {
@@ -146,9 +163,7 @@ const filtered = $derived.by(() => {
 			return false;
 		}
 		if (!term) return true;
-		return Object.values(r).some((v) =>
-			String(v ?? "").toLowerCase().includes(term),
-		);
+		return rowMatches(r, term, fieldOf.values(), HIDDEN_KEYS);
 	});
 });
 
@@ -188,7 +203,13 @@ const breakdown = $derived.by(() => {
 	}
 	return [...counts.entries()]
 		.sort((a, b) => b[1] - a[1])
-		.map(([label, count]) => ({ label, count }));
+		.map(([value, count]) => ({
+			// Two groups can share a label, e.g. outlets of the same name or names still loading.
+			value,
+			label:
+				value === "Tidak diisi" ? value : formatValue(groupField ?? "", { id: "", [groupField ?? ""]: value }),
+			count,
+		}));
 });
 
 const boardGroups = $derived.by(() => {
@@ -235,38 +256,21 @@ function formatCalendarDay(day: string): string {
 }
 
 function columnLabel(name: string): string {
-	const label = effectiveView?.fields?.[name]?.label;
-	if (label) return label;
-	return name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+	return fieldOf.get(name)?.label ?? sharedColumnLabel(name);
 }
 
-function formatValue(name: string, value: unknown): string {
-	if (value === null || value === undefined || value === "") return "–";
-	if (name.endsWith("_minor")) return rupiah(value);
-	if (name === "day_of_week") {
-		const idx = Number(value);
-		return Number.isInteger(idx) && idx >= 0 && idx <= 6
-			? DAY_LABELS[idx]
-			: String(value);
-	}
-	if (
-		typeof value === "string" &&
-		/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?/.test(value)
-	) {
-		return autoDateId(value);
-	}
-	if (typeof value === "object") return JSON.stringify(value);
-	return String(value);
+function formatValue(name: string, row: Row): string {
+	return cellText(name, row[name], fieldOf.get(name), row);
 }
 
 function rowTitle(row: Row): string {
 	if (effectiveView) {
-		const t = titleOf(effectiveView.table, row);
+		const t = titleOf(effectiveView.table, row, relationLabel);
 		if (t && t !== "—") return t;
 	}
 	for (const k of spec.titleFields ?? []) {
 		if (row[k] !== null && row[k] !== undefined && String(row[k]).trim() !== "") {
-			return formatValue(k, row[k]);
+			return formatValue(k, row);
 		}
 	}
 	return String(row.id ?? "Data");
@@ -288,7 +292,11 @@ function exportCsv() {
 	const headers = displayCols.length ? displayCols : Object.keys(filtered[0]);
 	const lines = [
 		headers.map((h) => csvCell(columnLabel(h))).join(","),
-		...filtered.map((r) => headers.map((h) => csvCell(r[h])).join(",")),
+		...filtered.map((r) =>
+			headers
+				.map((h) => csvCell(/_id$/.test(h) ? formatValue(h, r) : r[h]))
+				.join(","),
+		),
 	];
 	const url = URL.createObjectURL(
 		new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }),
@@ -319,13 +327,19 @@ async function load(more = false) {
 		error = null;
 	}
 	try {
-		const res = await httpApiAdapter.listRows(effectiveView, {
-			limit: 100,
-			cursor: more ? (nextCursor ?? undefined) : undefined,
-		});
+		const view = effectiveView;
+		// The totals above the list are only right when the whole list is read.
+		const { items, next } = await everyPage(
+			async (cursor) => {
+				const res = await httpApiAdapter.listRows(view, { limit: 100, cursor });
+				return { items: res.items, next: res.nextCursor };
+			},
+			DEEP_ROWS,
+			more ? nextCursor : null,
+		);
 		if (seq !== loadSeq) return;
-		rows = more ? [...rows, ...res.items] : res.items;
-		nextCursor = res.nextCursor ?? null;
+		rows = more ? [...rows, ...items] : items;
+		nextCursor = next;
 	} catch (e) {
 		if (seq !== loadSeq) return;
 		if (!more) rows = [];
@@ -376,7 +390,7 @@ const relatedLinks = $derived(
 		crumbs={portal
 			? []
 			: [
-					{ label: "Admin", href: "/" },
+					homeCrumb(),
 					{ label: mod?.label ?? code, href: `/modules/${code}` },
 					{ label: spec.title },
 				]}
@@ -419,7 +433,7 @@ const relatedLinks = $derived(
 		<div class="grid gap-3 sm:grid-cols-3">
 			<div class="rounded-lg border border-slate-200 bg-white p-3">
 				<p class="text-xs text-slate-500">Data ditampilkan</p>
-				<p class="text-2xl font-semibold text-slate-900 tabular-nums">{filtered.length}</p>
+				<p class="text-2xl font-semibold text-slate-900 tabular-nums">{filtered.length}{nextCursor ? "+" : ""}</p>
 			</div>
 			<div class="rounded-lg border border-teal-200 bg-teal-50/60 p-3">
 				<p class="text-xs text-teal-800">{totalAmount !== null ? "Total nominal" : "Kelompok / status"}</p>
@@ -430,7 +444,7 @@ const relatedLinks = $derived(
 			<div class="rounded-lg border border-slate-200 bg-white p-3">
 				<p class="text-xs text-slate-500">Kelompok terbanyak</p>
 				<p class="truncate text-lg font-semibold text-slate-900">
-					{breakdown[0] ? `${enumLabel(breakdown[0].label)} (${breakdown[0].count})` : "–"}
+					{breakdown[0] ? `${breakdown[0].label} (${breakdown[0].count})` : "–"}
 				</p>
 			</div>
 		</div>
@@ -508,10 +522,10 @@ const relatedLinks = $derived(
 										</div>
 										<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
 											{#each (spec.subtitleFields ?? []).filter((k) => item[k] != null && item[k] !== "") as k (k)}
-												<span>{columnLabel(k)}: {formatValue(k, item[k])}</span>
+												<span>{columnLabel(k)}: {formatValue(k, item)}</span>
 											{/each}
 											{#if dateField && item[dateField]}
-												<span>{formatValue(dateField, item[dateField])}</span>
+												<span>{formatValue(dateField, item)}</span>
 											{/if}
 										</div>
 									</li>
@@ -542,7 +556,7 @@ const relatedLinks = $derived(
 											<p class="font-medium text-slate-900">{rowTitle(item)}</p>
 										{/if}
 										<p class="text-xs text-slate-500">
-											{displayCols.slice(0, 3).map((k) => `${columnLabel(k)}: ${formatValue(k, item[k])}`).join(" · ")}
+											{displayCols.slice(0, 3).map((k) => `${columnLabel(k)}: ${formatValue(k, item)}`).join(" · ")}
 										</p>
 									</div>
 									{#if statusField && item[statusField]}
@@ -561,9 +575,9 @@ const relatedLinks = $derived(
 						Distribusi menurut {groupField ? columnLabel(groupField).toLowerCase() : "status"}
 					</h2>
 					<div class="grid gap-2.5 sm:grid-cols-2">
-						{#each breakdown as entry (entry.label)}
+						{#each breakdown as entry (entry.value)}
 							<Progress
-								label={`${enumLabel(entry.label)} (${entry.count})`}
+								label={`${entry.label} (${entry.count})`}
 								value={entry.count}
 								max={Math.max(1, filtered.length)}
 								showValue
@@ -594,7 +608,7 @@ const relatedLinks = $derived(
 										{#if col === statusField && item[col]}
 											<StatusBadge value={item[col]} />
 										{:else}
-											{formatValue(col, item[col])}
+											{formatValue(col, item)}
 										{/if}
 									</td>
 								{/each}

@@ -62,9 +62,9 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `cbt` (skema 
 | ID | Aksi | Izin | Endpoint | Status |
 |---|---|---|---|---|
 | A-01 | list banks | `AcademicRead` | `GET /cbt/banks` | Ada (API) |
-| A-02 | create bank | `AcademicWrite` | `POST /cbt/banks` | Ada (API) |
-| A-03 | list questions | `AcademicWrite` | `GET /cbt/banks/{id}/questions` | Ada (API) |
-| A-04 | create question | `AcademicWrite` | `POST /cbt/banks/{id}/questions` | Ada (API) |
+| A-02 | create bank | `TeachingWrite` | `POST /cbt/banks` | Ada (API) |
+| A-03 | list questions | `TeachingWrite` | `GET /cbt/banks/{id}/questions` | Ada (API) |
+| A-04 | create question | `TeachingWrite` | `POST /cbt/banks/{id}/questions` | Ada (API) |
 
 ## 8. Operasi Massal
 
@@ -87,11 +87,11 @@ Tidak ada siklus status.
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-01 | Kunci jawaban hanya terbaca pengelola. | izin `AcademicWrite` pada daftar soal | Ada |
+| R-01 | Kunci jawaban hanya terbaca pengelola. | izin `TeachingWrite` pada daftar soal | Ada |
 
 ## 12. Hak Akses
 
-Izin yang dipakai: `AcademicRead`, `AcademicWrite`. Semua data dibatasi cakupan lembaga/yayasan lewat RLS.
+Izin yang dipakai: `AcademicRead` (daftar bank), `TeachingWrite` (bank dan soal). Semua data dibatasi cakupan lembaga/yayasan lewat RLS.
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
@@ -123,7 +123,7 @@ Dipakai oleh `cbt` untuk menyusun ujian. Audit gateway mencatat setiap endpoint 
 | Prasyarat (informasi, tidak ditegakkan) | `cbt` |
 | Peran terkait | — |
 | UI web generik `/modules/question_bank` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/AttemptGradingPanel.svelte` |
 | Jumlah endpoint / tabel | 4 / 0 |
 
 ### A.2 Endpoint
@@ -131,9 +131,9 @@ Dipakai oleh `cbt` untuk menyusun ujian. Audit gateway mencatat setiap endpoint 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/cbt/banks` | `list_banks` | staff | AcademicRead | KeysetQuery | halaman `BankRow` | — | — |
-| POST | `/cbt/banks` | `create_bank` | staff | AcademicWrite | CreateBankRequest | `BankRow` | gateway | — |
-| GET | `/cbt/banks/{id}/questions` | `list_questions` | staff | AcademicWrite | KeysetQuery | halaman `QuestionRow` | — | — |
-| POST | `/cbt/banks/{id}/questions` | `create_question` | staff | AcademicWrite | CreateQuestionRequest | `QuestionRow` | gateway | — |
+| POST | `/cbt/banks` | `create_bank` | staff | TeachingWrite | CreateBankRequest | `BankRow` | gateway | — |
+| GET | `/cbt/banks/{id}/questions` | `list_questions` | staff | TeachingWrite | KeysetQuery | halaman `QuestionRow` | — | — |
+| POST | `/cbt/banks/{id}/questions` | `create_question` | staff | TeachingWrite | CreateQuestionRequest | `QuestionRow` | gateway | — |
 
 ### A.3 DTO request
 
@@ -182,7 +182,6 @@ _Tidak ada FK._
 | `CBT_BANK_DUPLICATE` | FR-EDU-08 | Nama bank soal sudah ada pada ruang kerja ini. | POST /cbt/banks |
 | `CBT_BANK_NAME_INVALID` | FR-EDU-08 | Nama bank soal wajib, maks 80 karakter. | POST /cbt/banks |
 | `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/banks/{id}/questions |
-| `CBT_PROMPT_INVALID` | FR-EDU-08 | Pertanyaan wajib, maks 5000 karakter. | POST /cbt/banks/{id}/questions |
 | `CBT_SUBJECT_INVALID` | FR-EDU-08 | Mapel wajib, maks 80 karakter. | POST /cbt/banks |
 
 ### A.8 Konfigurasi UI web generik

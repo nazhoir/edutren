@@ -2,6 +2,8 @@
 //! Serves course programs, competency units, batches, participants, sessions,
 //! K/BK assessments, certificates, job placement, and instructor evaluations.
 
+pub mod sessions;
+
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -100,6 +102,7 @@ pub fn valid_competency_result(score: f64, min_score: f64) -> &'static str {
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(sessions::router())
         .route("/programs", get(list_programs).post(create_program))
         .route("/programs/{id}", axum::routing::delete(delete_program))
         .route("/batches", get(list_batches).post(create_batch))
@@ -172,37 +175,35 @@ async fn portal_assessments(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<AssessmentRow>>, AppError> {
-    require_permission(&auth, Permission::PortalSelf)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let person = auth.current_person(&state.pool).await?;
-    let limit = page.clamped_limit();
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     // NULLS LAST in DESC order: the cursor accounts for rows with a NULL assessed_on.
-    let sql = format!(
-        "{ASSESSMENT_SELECT}
-         JOIN m_courses.crs_enrollments e ON e.id = a.enrollment_id
-         WHERE a.scope_type = $1 AND a.scope_id = $2
-           AND {}
-           AND ($4::uuid IS NULL OR EXISTS (
-                 SELECT 1 FROM m_courses.crs_assessments cur WHERE cur.id = $4 AND (
-                   (cur.assessed_on IS NULL AND a.assessed_on IS NULL AND a.id < cur.id)
-                   OR (cur.assessed_on IS NOT NULL AND (a.assessed_on IS NULL
-                         OR a.assessed_on < cur.assessed_on
-                         OR (a.assessed_on = cur.assessed_on AND a.id < cur.id))))))
-         ORDER BY a.assessed_on DESC NULLS LAST, a.id DESC LIMIT $5",
-        edutren_core::portal_self::owned_person("e")
-    );
-    let rows = sqlx::query_as::<_, AssessmentRow>(&sql)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(person)
-        .bind(page.cursor)
-        .bind(limit + 1)
-        .fetch_all(&state.pool)
-        .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
+    edutren_core::portal_self::rows_paged(
+        &state,
+        &actor,
+        &format!(
+            "SELECT jsonb_build_object(
+                        'id', a.id, 'enrollment_id', a.enrollment_id, 'unit_id', a.unit_id,
+                        'score', a.score::float8, 'result', a.result,
+                        'assessed_on', a.assessed_on, 'student_id', e.student_id,
+                        'unit_name', u.title, 'min_score', u.min_score) AS row
+             FROM m_courses.crs_assessments a
+             JOIN m_courses.crs_enrollments e ON e.id = a.enrollment_id
+             JOIN m_courses.crs_competency_units u ON u.id = a.unit_id
+             WHERE a.scope_type = $1 AND a.scope_id = $2
+               AND {}
+               AND ($4::uuid IS NULL OR EXISTS (
+                     SELECT 1 FROM m_courses.crs_assessments cur WHERE cur.id = $4 AND (
+                       (cur.assessed_on IS NULL AND a.assessed_on IS NULL AND a.id < cur.id)
+                       OR (cur.assessed_on IS NOT NULL AND (a.assessed_on IS NULL
+                             OR a.assessed_on < cur.assessed_on
+                             OR (a.assessed_on = cur.assessed_on AND a.id < cur.id))))))
+             ORDER BY a.assessed_on DESC NULLS LAST, a.id DESC LIMIT $5",
+            edutren_core::portal_self::owned_person("e")
+        ),
+        &page,
+    )
+    .await
 }
 
 async fn list_programs(

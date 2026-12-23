@@ -346,11 +346,12 @@ pub struct CirculationRow {
     pub returned_on: Option<NaiveDate>,
     pub fine_amount_minor: i64,
     pub created_at: DateTime<Utc>,
+    pub status: String,
 }
 
 const CIRCULATION_COLUMNS: &str = r#"
     id, copy_id, student_id, borrowed_on, due_on, returned_on,
-    fine_amount_minor, created_at
+    fine_amount_minor, created_at, status
 "#;
 
 pub async fn list_circulations(

@@ -146,6 +146,14 @@
       "description": "Membaca data akademik modul."
     },
     {
+      "key": "boarding.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
+      "key": "boarding.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+    },
+    {
       "key": "boarding.write",
       "description": "Menulis data akademik modul."
     }

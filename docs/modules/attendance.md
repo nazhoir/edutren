@@ -50,7 +50,7 @@ sakit, alpa, cuti), rekap harian/bulanan, presensi per rombel/jadwal, koreksi ol
 |---|---|---|---|
 | Presensi | `mod_attendance` | unik `(scope_id, person_id, attendance_date)` | `status` (default `PRESENT`, tanpa CHECK) |
 
-Kolom penting: `person_id` (tanpa FK; diisi id pegawai/siswa atau `person_id` mereka), `person_type`,
+Kolom penting: `person_id` (tanpa FK; id siswa untuk `STUDENT`, id pegawai untuk `GTK`, K-78), `person_type`,
 `method`, `check_in`, `latitude`, `longitude`. Ditulis juga oleh `time_off` (metode `LEAVE`).
 
 ```mermaid
@@ -91,7 +91,7 @@ orang (UUID), jenis, tanggal, metode, check-in.
 | A-04 | Koreksi | `Manage` | target, belum ada di kode: `PATCH /attendance/{id}` | Belum |
 | A-05 | Simpan lembar kelas | `AcademicWrite` | target, belum ada di kode: `POST /attendance/bulk` | Belum |
 | A-06 | Ekspor rekap | `AcademicRead` | target, belum ada di kode: `GET /attendance/export` | Belum |
-| A-07 | Portal siswa/pegawai: presensi sendiri | `PortalSelf` | `GET /portal/attendance` | API Ada |
+| A-07 | Portal siswa/pegawai: presensi sendiri | `PortalSelf` / `SelfService` | `GET /portal/attendance` | API Ada |
 
 ## 8. Operasi Massal
 
@@ -137,7 +137,7 @@ endpoint ber-`AcademicWrite`).
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | `person_id` tanpa FK dan ambigu (id pegawai/siswa vs data orang). | Presensi tidak dapat dihubungkan andal; bentrok cuti salah (lihat `time_off` G-03). | P1 | T-102 |
+| G-01 | `person_id` tanpa FK. Artinya sudah satu: id siswa atau id pegawai, diperiksa saat dicatat (K-78). | Baris tetap ada bila orangnya dihapus. | P3 | T-102 |
 | G-02 | Presensi mandiri memakai izin `AcademicWrite`, bukan `SelfService` + identitas token. | Siapa pun ber-izin tulis dapat mencatat orang lain. | P1 | T-016 |
 | G-03 | Status kehadiran, pulang, koreksi, rekap belum ada. | Rekap bulanan manual. | P1 | — |
 | G-04 | Lembar kelas & kios belum ada; UI meminta UUID. | — | P2 | T-110 |
@@ -192,6 +192,9 @@ endpoint ber-`AcademicWrite`).
 | `method` | `String` | ya | — |
 | `latitude` | `Option<f64>` | tidak | — |
 | `longitude` | `Option<f64>` | tidak | — |
+| `status` | `Option<String>` | tidak | `PRESENT` when empty. |
+| `check_in` | `Option<String>` | tidak | The moment of recording when empty. |
+| `note` | `Option<String>` | tidak | — |
 
 **`FingerprintRequest`** — dipakai `POST /attendance/fingerprint`
 
@@ -211,7 +214,7 @@ endpoint ber-`AcademicWrite`).
 
 ### A.4 DTO response
 
-- **`AttendanceRow`**: `id`, `person_id`, `person_type`, `attendance_date`, `method`, `check_in`, `latitude`?, `longitude`?
+- **`AttendanceRow`**: `id`, `person_id`, `person_name`?, `person_type`, `attendance_date`, `method`, `check_in`, `check_out`?, `latitude`?, `longitude`?, `status`, `note`?
 
 ### A.5 Tabel dan kolom
 
@@ -249,10 +252,12 @@ Unik: `UNIQUE (scope_id, person_id, attendance_date)`
 |---|---|---|---|
 | `ALREADY_RECORDED` | — | Presensi untuk orang dan tanggal ini sudah ada. | POST /attendance; POST /attendance/fingerprint |
 | `DEVICE_REQUIRED` | — | device_id wajib diisi. | POST /attendance/fingerprint |
-| `GPS_REQUIRED` | — | Presensi GPS memerlukan latitude dan longitude. | POST /attendance; POST /attendance/fingerprint |
-| `INVALID_DATE` | — | Tanggal harus YYYY-MM-DD. | POST /attendance; POST /attendance/fingerprint |
+| `GPS_REQUIRED` | — | Presensi GPS memerlukan garis lintang dan garis bujur. | POST /attendance; POST /attendance/fingerprint |
+| `INVALID_CHECK_IN` | — | Jam masuk tidak valid. | POST /attendance; POST /attendance/fingerprint |
+| `INVALID_DATE` | — | Tanggal tidak valid. | GET /attendance; POST /attendance; POST /attendance/fingerprint |
 | `INVALID_METHOD` | — | Metode harus MANUAL, QR, RFID, GPS, atau FINGERPRINT. | POST /attendance; POST /attendance/fingerprint |
 | `INVALID_PERSON_TYPE` | — | Jenis orang harus GTK atau STUDENT. | POST /attendance; POST /attendance/fingerprint |
+| `INVALID_STATUS` | — | Status harus hadir, cuti resmi, atau alpa. | POST /attendance; POST /attendance/fingerprint |
 | `OUTSIDE_GEOFENCE` | BR-ATT-01 | Lokasi Anda {:.0} m dari lembaga, batas {radius} m. | POST /attendance; POST /attendance/fingerprint |
 
 ### A.8 Konfigurasi UI web generik

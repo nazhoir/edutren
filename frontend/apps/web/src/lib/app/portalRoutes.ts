@@ -1,9 +1,14 @@
 // Map of portal pages (teacher/student/guardian) to real module views. The portal menu uses the portal's labels and
 // structure, while its content uses existing module screens.
 
+import { STAFF_HOME, STAFF_PAGES } from "./routes";
+
 export type PortalTarget =
 	| { kind: "module"; code: string; view: string }
 	| { kind: "portal"; endpoint: string; title: string; description?: string }
+	/** The student's exams, and the exam that is being taken. */
+	| { kind: "exams" }
+	| { kind: "exam-room"; session: string }
 	| { kind: "notifications" }
 	| { kind: "profile" };
 
@@ -25,47 +30,59 @@ const portal = (
 	description,
 });
 
-export const PORTAL_ROUTES: Record<string, PortalTarget> = {
-	// --- teaching room
-	"/teacher/notifications": { kind: "notifications" },
-	"/teacher/profile": { kind: "profile" },
-	"/teacher/my-attendance": portal(
+/** An employee's own data. Teachers find it in the teaching room, everyone else under `/staff`. */
+const STAFF_TARGETS: Record<(typeof STAFF_PAGES)[number], PortalTarget> = {
+	"my-attendance": portal(
 		"/api/v1/portal/attendance",
 		"Presensi saya",
 		"Catatan presensi Anda pada ruang kerja aktif.",
 	),
-	"/teacher/leave": portal(
+	leave: portal(
 		"/api/v1/portal/time_off/requests",
 		"Cuti & izin saya",
 		"Permohonan cuti yang Anda ajukan beserta status persetujuannya.",
 	),
-	"/teacher/claims": portal(
+	claims: portal(
 		"/api/v1/portal/expenses",
 		"Klaim saya",
 		"Klaim pengeluaran yang Anda ajukan dan penggantiannya.",
 	),
-	"/teacher/performance": portal(
+	performance: portal(
 		"/api/v1/portal/appraisals/records",
 		"Penilaian kinerja",
-		"Hasil evaluasi kinerja dan supervisi akademik Anda.",
+		"Hasil evaluasi kinerja Anda pada setiap siklus penilaian.",
 	),
-	"/teacher/letters": portal(
+	letters: portal(
 		"/api/v1/portal/letters/requests",
 		"Ajuan surat",
 		"Permintaan surat yang Anda ajukan beserta statusnya.",
 	),
-	"/teacher/cards": portal(
+	cards: portal(
 		"/api/v1/portal/id_cards",
 		"Kartu saya",
 		"Kartu identitas pegawai beserta masa berlakunya.",
 	),
-	"/teacher/schedule": module("academic", "jadwal"),
-	"/teacher/grades": module("academic", "nilai"),
-	"/teacher/payslips": portal(
+	payslips: portal(
 		"/api/v1/portal/payroll/payslips",
 		"Slip gaji",
 		"Rincian gaji Anda pada periode penggajian yang sudah diposting.",
 	),
+};
+
+const staffRoutes = (home: string): Record<string, PortalTarget> =>
+	Object.fromEntries(
+		STAFF_PAGES.map((page) => [`${home}/${page}`, STAFF_TARGETS[page]]),
+	);
+
+export const PORTAL_ROUTES: Record<string, PortalTarget> = {
+	...staffRoutes(STAFF_HOME),
+
+	// --- teaching room
+	...staffRoutes("/teacher"),
+	"/teacher/notifications": { kind: "notifications" },
+	"/teacher/profile": { kind: "profile" },
+	"/teacher/schedule": module("academic", "jadwal"),
+	"/teacher/grades": module("academic", "nilai"),
 	"/teacher/classes": module("academic", "rombel"),
 	"/teacher/attendance": module("attendance", "catatan"),
 	"/teacher/kitab": module("academic", "kitab"),
@@ -101,11 +118,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"KHS & transkrip",
 		"Indeks prestasi dan SKS per semester.",
 	),
-	"/student/exams": portal(
-		"/api/v1/portal/cbt/attempts",
-		"Ujian & hasil",
-		"Percobaan ujian CBT beserta nilainya.",
-	),
+	"/student/exams": { kind: "exams" },
 	"/student/competencies": portal(
 		"/api/v1/portal/courses/assessments",
 		"Kompetensi",
@@ -309,9 +322,13 @@ export function canonicalPortalPath(path: string): string | null {
 		: null;
 }
 
+const EXAM_ROOM = /^\/student\/exams\/([0-9a-f-]{36})$/;
+
 /** The target for a portal path, or `null` when the page has no counterpart yet. */
 export function portalTarget(path: string): PortalTarget | null {
 	const normalized = path.replace(/\/+$/, "") || "/";
+	const session = EXAM_ROOM.exec(normalized)?.[1];
+	if (session) return { kind: "exam-room", session };
 	return (
 		PORTAL_ROUTES[normalized] ??
 		PORTAL_ROUTES[canonicalPortalPath(normalized) ?? ""] ??
@@ -327,6 +344,7 @@ export function portalTarget(path: string): PortalTarget | null {
 export function requiredModule(target: PortalTarget | null): string | null {
 	if (!target) return null;
 	if (target.kind === "module") return target.code;
+	if (target.kind === "exams" || target.kind === "exam-room") return "cbt";
 	if (target.kind === "portal")
 		return /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1] ?? null;
 	return null;

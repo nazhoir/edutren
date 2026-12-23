@@ -9,13 +9,33 @@ import EdutrenSsoSettingsCard from "../../lib/app/EdutrenSsoSettingsCard.svelte"
 import SecuritySettingsCard from "../../lib/app/SecuritySettingsCard.svelte";
 import StorageEmailSettingsCard from "../../lib/app/StorageEmailSettingsCard.svelte";
 import VersionUpdateCard from "../../lib/app/VersionUpdateCard.svelte";
-import Banner from "../../lib/shared/ui/Banner.svelte";
-import { controlMonoClass } from "../../lib/shared/ui/form/control";
-import Icon from "../../lib/shared/ui/Icon.svelte";
-import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import { controlClass, controlMonoClass } from "../../lib/shared/ui/form/control";
+import {
+	Banner,
+	Button,
+	Icon,
+	PageHeader,
+	Tabs,
+} from "../../lib/shared/ui/index";
 
 // base_url is left as a string so it can be bound straight to the input.
 type PlacementRow = { service: string; name: string; base_url: string };
+
+const TABS = [
+	{ key: "readiness", label: "Kesiapan" },
+	{ key: "version", label: "Versi & pembaruan" },
+	{ key: "storage", label: "Penyimpanan & email" },
+	{ key: "signin", label: "Masuk & keamanan" },
+	{ key: "placement", label: "Penempatan modul" },
+];
+let tab = $state("readiness");
+let moduleSearch = $state("");
+const shownPlacements = $derived.by(() => {
+	const needle = moduleSearch.trim().toLowerCase();
+	return needle
+		? placements.filter((item) => `${item.name} ${item.service}`.toLowerCase().includes(needle))
+		: placements;
+});
 
 let placements = $state<PlacementRow[]>([]);
 let loading = $state(true);
@@ -130,48 +150,36 @@ onMount(() => {
 </script>
 
 <svelte:head>
-	<title>Server Modul | Edutren</title>
+	<title>Server | Edutren</title>
 </svelte:head>
 
-<div class="space-y-6">
+<div class="space-y-4">
 	<PageHeader
-		title="Server modul"
-		description="Kosongkan alamat untuk menjalankan modul di server inti, atau isi alamat node lain untuk menyebarkan beban per modul."
+		title="Server"
+		description="Kesiapan, pembaruan, dan pengaturan teknis instalasi ini."
 		icon="server"
 		crumbs={[{ label: "Admin", href: "/" }, { label: "Server" }]}
 	/>
 
 	{#if errorMessage}
-		<ErrorState title="Pengaturan Server Belum Tersimpan" message={errorMessage} onRetry={load} />
+		<ErrorState message={errorMessage} onRetry={load} />
 	{/if}
 
-	{#if notice}
-		<div
-			class="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900"
-		>
-			{notice}
-		</div>
-	{/if}
+	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 
 	{#if restartNeeded}
-		<div class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-			<p class="font-semibold">Penempatan baru berlaku setelah layanan di-restart.</p>
-			<p class="mt-1">
-				Jika tombol ditolak, jalankan <code>systemctl restart edutren</code> di server.
-			</p>
-			<button
-				type="button"
-				disabled={restartBusy}
-				onclick={() => void restartService()}
-				class="mt-3 min-h-11 cursor-pointer rounded-md bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-60"
-			>
-				{restartBusy ? "Me-restart..." : "Restart Layanan"}
-			</button>
-		</div>
+		<Banner tone="warning" title="Penempatan baru berlaku setelah layanan dimulai ulang.">
+			Bila tombol ditolak, jalankan <code>systemctl restart edutren</code> di server.
+			{#snippet actions()}
+				<Button loading={restartBusy} icon="refresh" onclick={() => void restartService()}>Mulai ulang layanan</Button>
+			{/snippet}
+		</Banner>
 	{/if}
 
+	{#if readiness}<Tabs tabs={TABS} active={tab} onChange={(key) => (tab = key)} label="Bagian pengaturan server" />{/if}
+
 	{#if readiness}
-		<section class="rounded-xl border border-slate-200 bg-white p-5" aria-labelledby="readiness-title">
+		<section hidden={tab !== "readiness"} class="rounded-lg border border-slate-200 bg-white p-5" aria-labelledby="readiness-title">
 			<div class="flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h2 id="readiness-title" class="text-sm font-semibold text-slate-900">Kesiapan server</h2>
@@ -220,10 +228,13 @@ onMount(() => {
 				{/each}
 			</ul>
 		</section>
-		<VersionUpdateCard />
-		<StorageEmailSettingsCard />
-		<EdutrenSsoSettingsCard />
-		<SecuritySettingsCard />
+		<!-- Hidden instead of unmounted, so typed settings survive a look at another tab. -->
+		<div hidden={tab !== "version"}><VersionUpdateCard /></div>
+		<div hidden={tab !== "storage"}><StorageEmailSettingsCard /></div>
+		<div hidden={tab !== "signin"} class="space-y-4">
+			<EdutrenSsoSettingsCard />
+			<SecuritySettingsCard />
+		</div>
 	{:else if readinessForbidden}
 		<Banner tone="info" title="Kesiapan server hanya untuk superadmin">
 			<p>Masuk sebagai superadmin untuk melihat daftar periksa konfigurasi server.</p>
@@ -235,46 +246,34 @@ onMount(() => {
 	{/if}
 
 	{#if loading}
-		<LoadingState label="Memuat penempatan modul..." />
-	{:else}
-		<form onsubmit={handleSubmit} class="space-y-6">
-			<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
-				<legend class="px-1 text-sm font-semibold text-slate-900">Penempatan per Modul</legend>
-				<p class="mt-2 text-sm text-slate-600">
-					Alamat node tanpa path, hanya <code>https://host</code> atau
-					<code>http://127.0.0.1:port</code>. Perubahan menunggu restart layanan.
-				</p>
-				<div class="mt-4 space-y-3">
-					{#each placements as item (item.service)}
-						<div class="grid gap-2 sm:grid-cols-[16rem_1fr] sm:items-center">
-							<label
-								for={`service-${item.service}`}
-								class="block text-sm font-medium text-slate-800"
-							>
-								{item.name}
-								<span class="block font-mono text-xs font-normal text-slate-500">
-									{item.service}
-								</span>
-							</label>
-							<input
-								id={`service-${item.service}`}
-								type="url"
-								bind:value={item.base_url}
-								placeholder="lokal (127.0.0.1)"
-								class={controlMonoClass}
-							/>
-						</div>
-					{/each}
+		<LoadingState label="Memuat pengaturan server…" />
+	{:else if !readiness || tab === "placement"}
+		<form onsubmit={handleSubmit} class="rounded-lg border border-slate-200 bg-white">
+			<div class="flex flex-wrap items-center gap-3 border-b border-slate-200 p-5">
+				<div class="min-w-0 flex-1 basis-72">
+					<h2 class="text-sm font-semibold text-slate-900">Penempatan modul</h2>
+					<p class="mt-1 text-sm text-slate-600">
+						Kosongkan bila modul berjalan di server ini. Isi alamat, misalnya <code>https://node2.sekolah.sch.id</code>, bila berjalan di server lain.
+					</p>
 				</div>
-			</fieldset>
-
-			<button
-				type="submit"
-				disabled={saving}
-				class="min-h-11 cursor-pointer rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
-			>
-				{saving ? "Menyimpan..." : "Simpan Penempatan"}
-			</button>
+				<input type="search" class="{controlClass} sm:w-60" aria-label="Cari modul" placeholder="Cari modul…" bind:value={moduleSearch} />
+			</div>
+			<ul class="divide-y divide-slate-100 px-5">
+				{#each shownPlacements as item (item.service)}
+					<li class="grid gap-2 py-2.5 sm:grid-cols-[16rem_1fr] sm:items-center">
+						<label for={`service-${item.service}`} class="block text-sm font-medium text-slate-800">
+							{item.name}
+							<span class="block font-mono text-xs font-normal text-slate-600">{item.service}</span>
+						</label>
+						<input id={`service-${item.service}`} type="url" bind:value={item.base_url} placeholder="Server ini" class={controlMonoClass} />
+					</li>
+				{:else}
+					<li class="py-6 text-center text-sm text-slate-600">Modul tidak ditemukan.</li>
+				{/each}
+			</ul>
+			<div class="sticky bottom-0 flex justify-end rounded-b-lg border-t border-slate-200 bg-slate-50 px-5 py-3">
+				<Button type="submit" variant="primary" icon="save" loading={saving}>Simpan penempatan</Button>
+			</div>
 		</form>
 	{/if}
 </div>

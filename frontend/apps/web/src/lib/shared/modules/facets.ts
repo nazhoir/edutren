@@ -20,7 +20,12 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 	{
 		timetable: {
 			host: "academic",
-			tables: ["edu_schedules", "edu_schedule_substitutions", "edu_time_slots"],
+			tables: [
+				"edu_schedules",
+				"edu_schedule_substitutions",
+				"edu_time_slots",
+				"edu_timetable_settings",
+			],
 		},
 		report_cards: {
 			host: "academic",

@@ -15,11 +15,23 @@ import type { ViewConfig } from "../shared/modules/index";
 import { MODULES } from "../shared/modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import {
+	isReadOnlyTable,
+	readEndpointForTable,
+	referenceEndpointForTable,
+	staffReadEndpointForTable,
+	writeEndpointForTable,
+} from "./adapter";
+import { actionsFor } from "./actions";
+import { ACTION_BODY, BODY_FIELDS, BODY_REQUIRED } from "./capabilities";
+import {
 	AUTO_COLUMNS,
+	acceptedFields,
+	canFill,
 	coerceValue,
 	formSections,
 	kindOf,
 	liveColumns,
+	refusedByServer,
 	toPayload,
 	typedField,
 	writableColumns,
@@ -258,6 +270,327 @@ describe("input UUID manual", () => {
 		}
 		expect(manual).toEqual([]);
 	});
+
+	/** Can the picker list this table? */
+	const pickable = (table: string | undefined) =>
+		Boolean(
+			table &&
+				(referenceEndpointForTable(table) ?? staffReadEndpointForTable(table)),
+		);
+
+	// Regression: a person field without a table fell back to a text box, and its value was
+	// never sent (attendance, wallets).
+	test("setiap pemilih entitas di form punya daftar pilihan", () => {
+		const problems: string[] = [];
+		for (const { code, view } of VIEWS) {
+			if (view.readonly || view.custom || view.create === false) continue;
+			const columns = liveColumns(SCHEMA[view.table]?.columns as never);
+			for (const section of formSections(view, columns))
+				for (const field of section.fields) {
+					if (field.kind !== "entity" && field.kind !== "person") continue;
+					const tables = field.refBy
+						? Object.values(field.refBy.tables)
+						: [field.ref];
+					if (!tables.every(pickable))
+						problems.push(`${code}/${view.key}.${field.name}`);
+				}
+		}
+		expect(problems).toEqual([]);
+	});
+
+	test("tombol aksi memilih data dari daftar, bukan meminta id ketikan", () => {
+		const problems: string[] = [];
+		for (const table of Object.keys(SCHEMA))
+			for (const action of actionsFor(table))
+				for (const field of action.fields)
+					if (
+						/_id$/.test(field.name) &&
+						!(
+							(field.kind === "entity" || field.kind === "person") &&
+							pickable(field.ref)
+						)
+					)
+						problems.push(`${table}.${action.key}.${field.name}`);
+		expect(problems).toEqual([]);
+	});
+
+	test("layar tidak meminta atau mencetak id mentah", () => {
+		const problems: string[] = [];
+		const walk = (dir: string) => {
+			for (const entry of readdirSync(join(SRC, dir), {
+				withFileTypes: true,
+			})) {
+				const path = `${dir}/${entry.name}`;
+				if (entry.isDirectory()) walk(path);
+				else if (
+					/\.(svelte|ts)$/.test(entry.name) &&
+					!entry.name.includes(".test.")
+				) {
+					const source = read(path);
+					if (
+						/(?:placeholder|label|hint)\s*[=:]\s*["'`][^"'`\n]*\bUUID\b/.test(
+							source,
+						)
+					)
+						problems.push(`${path}: meminta UUID`);
+					const markup = source.replace(/<script[\s\S]*?<\/script>/g, "");
+					if (/>[^<{]*\{(?![#:@]|fieldErrors)[^{}]*\.\w+_id\}/.test(markup))
+						problems.push(`${path}: mencetak id`);
+				}
+			}
+		};
+		for (const dir of [
+			"lib/app",
+			"lib/letters",
+			"lib/id-cards",
+			"lib/website",
+			"lib/shared",
+			"routes",
+		])
+			walk(dir);
+		expect(problems).toEqual([]);
+	});
+});
+
+// Regression: one refused column (often `status`) makes the server reject the whole form, so
+// "Ubah" on 89 screens and "Tambah" on 8 screens could never save.
+describe("form hanya mengirim kolom yang diterima server", () => {
+	const editable = VIEWS.filter(
+		({ view }) => !view.readonly && !isReadOnlyTable(view.table),
+	);
+	const fieldsOf = (view: ViewConfig) =>
+		formSections(view, liveColumns(SCHEMA[view.table]?.columns as never))
+			.filter((section) => !section.repeater)
+			.flatMap((section) => section.fields);
+
+	test.each(["post", "patch"] as const)(
+		"jalur generik, metode %s",
+		(method) => {
+			const refused: string[] = [];
+			let checked = 0;
+			for (const { code, view } of editable) {
+				const endpoint = writeEndpointForTable(view.table, code, method);
+				if (!endpoint?.startsWith("/api/v1/rows/")) continue;
+				checked++;
+				const fields = acceptedFields(
+					endpoint,
+					view.table,
+					fieldsOf(view),
+					method === "patch",
+				);
+				const values = Object.fromEntries(fields.map((f) => [f.name, "1"]));
+				for (const column of Object.keys(toPayload(fields, values)))
+					if (refusedByServer(endpoint, view.table, column))
+						refused.push(`${code}/${view.key}.${column}`);
+			}
+			expect(checked).toBeGreaterThan(10);
+			expect(refused).toEqual([]);
+		},
+	);
+
+	test("isian yang tampil selalu ikut dikirim", () => {
+		const lost = editable.flatMap(({ code, view }) => {
+			const fields = fieldsOf(view).filter((field) => !field.readonly);
+			const sent = toPayload(
+				fields,
+				Object.fromEntries(fields.map((field) => [field.name, "1"])),
+			);
+			return fields
+				.filter((field) => !(field.name in sent))
+				.map((field) => `${code}/${view.key}.${field.name}`);
+		});
+		expect(lost).toEqual([]);
+	});
+
+	test("tombol Tambah hilang bila kolom wajibnya ditolak", () => {
+		const blocked = editable
+			.filter(
+				({ code, view }) =>
+					!canFill(
+						writeEndpointForTable(view.table, code, "post"),
+						view.table,
+						fieldsOf(view),
+					),
+			)
+			.map(({ code, view }) => `${code}/${view.key}`);
+		expect(blocked).toEqual([]);
+	});
+
+	test("baris yang hanya dibuat aksi modul tidak punya tombol Tambah", () => {
+		for (const [table, code] of [
+			["edu_teaching_group_members", "academic"],
+			["mod_asset_loans", "assets"],
+		] as const) {
+			expect(writeEndpointForTable(table, code, "post")).toBeNull();
+			expect(writeEndpointForTable(table, code, "patch")).not.toBeNull();
+		}
+	});
+
+	test("anggaran hibah terkunci setelah diputuskan, kolom lain tetap terbuka", () => {
+		const view = VIEWS.find(({ view }) => view.table === "lppm_grants")?.view;
+		const fields = fieldsOf(view as ViewConfig);
+		const locked = (status: string) =>
+			acceptedFields("/api/v1/rows/x", "lppm_grants", fields, true, status)
+				.filter((field) => field.readonly && field.hint?.startsWith("Anggaran"))
+				.map((field) => field.name);
+		expect(locked("PROPOSED")).toEqual([]);
+		expect(locked("APPROVED")).toEqual(["budget"]);
+	});
+});
+
+// Regression: 30 lists had a column that was always empty and "Penyaluran" had none at all,
+// because the configuration named planned columns that the database does not have.
+describe("layar hanya menyebut kolom yang ada di basis data", () => {
+	const live = (table: string) =>
+		new Set([
+			"id",
+			...liveColumns(SCHEMA[table]?.columns as never).map((c) => c.name),
+		]);
+
+	test("kolom daftar, cari, saring, urut, dan formulir", () => {
+		const unknown = VIEWS.flatMap(({ code, view }) => {
+			const known = live(view.table);
+			return [
+				...(view.columns ?? []),
+				...Object.values(view.columnsBy ?? {}).flat(),
+				...(view.search ?? []),
+				...(view.filters ?? []),
+				...(view.sort ? [view.sort.field] : []),
+				...(view.form ?? []).flatMap((section) => section.fields),
+			]
+				.filter((name) => !known.has(name))
+				.map((name) => `${code}/${view.key}.${name}`);
+		});
+		expect(unknown).toEqual([]);
+	});
+
+	test("tab anak dan baris isian di dalam formulir", () => {
+		const unknown = VIEWS.flatMap(({ code, view }) => [
+			...(view.children || []).flatMap((child) => {
+				const known = live(child.table);
+				return [child.fk, ...(child.columns ?? [])]
+					.filter((name) => !known.has(name))
+					.map((name) => `${code}/${view.key} > ${child.table}.${name}`);
+			}),
+			...(view.form ?? []).flatMap(({ repeater }) => {
+				if (!repeater) return [];
+				const known = live(repeater.table);
+				return repeater.fields
+					.filter((name) => !known.has(name))
+					.map((name) => `${code}/${view.key} > ${repeater.table}.${name}`);
+			}),
+		]);
+		expect(unknown).toEqual([]);
+	});
+});
+
+// Regression: a module endpoint drops a field it does not read without an error, so what the
+// user typed was lost on 71 forms; other forms never asked for what the endpoint requires.
+describe("form jalur modul cocok dengan isian yang dibaca endpoint", () => {
+	/** Filled by the server or a later step, so the add form leaves them out. */
+	const LEFT_OUT = new Set([
+		"boarding/penempatan.ends_on",
+		"cbt/ujian.token",
+		"courses/penilaian.result",
+		"discipline/poin.referred_at",
+		"employees/pegawai.member_number",
+		"lppm_activities/kegiatan.journal_id",
+		// Turned on by the server once the stock is received or counted.
+		"pos/produk.track_stock",
+		"pos/shift.cashier_user_id",
+		"pos/shift.closed_at",
+		"pos/shift.closing_cash_minor",
+		"pos/shift.deposited_minor",
+		"pos/shift.difference_minor",
+		"pos/shift.expected_cash_minor",
+		"pos/shift.opened_at",
+		"pos/shift.sales_total_minor",
+		"time_off/saldo.used_days",
+		"academic/yudisium.thesis_id",
+		"journal/naskah.submitted_at",
+		"thesis/yudisium.thesis_id",
+	]);
+	const forms = VIEWS.filter(
+		({ view }) =>
+			!view.readonly &&
+			!view.custom &&
+			view.create !== false &&
+			!isReadOnlyTable(view.table),
+	).flatMap(({ code, view }) => {
+		const endpoint = writeEndpointForTable(view.table, code, "post");
+		if (!endpoint || endpoint.startsWith("/api/v1/rows/")) return [];
+		const names = formSections(
+			view,
+			liveColumns(SCHEMA[view.table]?.columns as never),
+		).flatMap((section) =>
+			section.repeater
+				? [section.repeater.field]
+				: section.fields.map((field) => field.name),
+		);
+		return [
+			{ name: `${code}/${view.key}`, table: view.table, endpoint, names },
+		];
+	});
+
+	test("setiap endpoint dikenal", () => {
+		expect(forms.length).toBeGreaterThan(60);
+		expect(
+			forms
+				.filter(({ endpoint }) => !BODY_FIELDS[`post ${endpoint}`])
+				.map(({ name }) => name),
+		).toEqual([]);
+	});
+
+	test("isian yang tidak dibaca hanya status dan yang diisi server", () => {
+		const lost = forms.flatMap(({ name, table, endpoint, names }) =>
+			names
+				.filter(
+					(column) =>
+						column !== "status" &&
+						column !== "stage" &&
+						refusedByServer(endpoint, table, column),
+				)
+				.map((column) => `${name}.${column}`),
+		);
+		expect(lost.filter((entry) => !LEFT_OUT.has(entry))).toEqual([]);
+	});
+
+	test("isian yang diwajibkan endpoint selalu ditanyakan", () => {
+		const missing = forms.flatMap(({ name, endpoint, names }) =>
+			(BODY_REQUIRED[`post ${endpoint}`] ?? [])
+				.filter((column) => !names.includes(column))
+				.map((column) => `${name}.${column}`),
+		);
+		expect(missing).toEqual([]);
+	});
+});
+
+// Regression: moving a thesis to its next stage sent `stage` while the server reads `status`, so
+// no student could graduate; five other actions dropped the reason or note that was typed.
+test("isian aksi baris cocok dengan yang dibaca endpoint", () => {
+	const wrong = new Set<string>();
+	let checked = 0;
+	for (const { code, view } of VIEWS) {
+		const admin = { role_code: "INSTITUTION_ADMIN", is_superadmin: true };
+		for (const action of actionsFor(view.table, code, admin as never)) {
+			// `toBody` and an own dialog build the request themselves.
+			if (action.toBody || action.dialog) continue;
+			const { method, path } = action.request ?? {
+				method: "post",
+				path: `${readEndpointForTable(view.table, code)}/{id}/${action.key}`,
+			};
+			const body = ACTION_BODY[`${method} ${path}`];
+			if (!body) continue;
+			checked++;
+			const sent = action.fields.map((field) => field.name);
+			for (const name of sent)
+				if (!body.reads.includes(name)) wrong.add(`${path}: ${name} dibuang`);
+			for (const name of body.needs)
+				if (!sent.includes(name)) wrong.add(`${path}: ${name} wajib`);
+		}
+	}
+	expect(checked).toBeGreaterThan(60);
+	expect([...wrong]).toEqual([]);
 });
 
 describe("formulir data orang (regresi jenis kelamin)", () => {
@@ -431,6 +764,10 @@ describe("modul prioritas", () => {
 		"saf_evote_ballots",
 		// Shown by their own screens: the subject catalog and billing items.
 		"edu_subject_adoptions",
+		// Read and graded in the panel of the exam result.
+		"cbt_attempt_answers",
+		// School days and teacher days are set on the timetable board.
+		"edu_timetable_settings",
 		"mod_billing_items",
 		"mod_billing_runs",
 	]);
@@ -544,7 +881,9 @@ describe("aplikasi mobile", () => {
 		expect(page).toContain("deleteMobileOtaChannel");
 	});
 
-	const mobileRoot = existsSync(join(SRC, "../../../apps/mobile/lib/bootstrap.ts"))
+	const mobileRoot = existsSync(
+		join(SRC, "../../../apps/mobile/lib/bootstrap.ts"),
+	)
 		? "../../../apps/mobile"
 		: "../../../../../edutren-mobile";
 	const hasMobileRepo = existsSync(join(SRC, mobileRoot, "lib/bootstrap.ts"));

@@ -469,8 +469,8 @@ onMount(() => {
 				<section class="rounded-xl border border-slate-200 bg-white p-4">
 					<h4 class="text-sm font-semibold text-slate-900">Halaman CMS ({pages.length})</h4>
 					<form class="mt-2 flex flex-wrap gap-2" onsubmit={createPage}>
-						<input class="{controlClass} min-w-44 flex-1" required placeholder="Judul halaman (mis. Beranda)" bind:value={newPageTitle} />
-						<input class="{controlMonoClass} w-44" placeholder={slugify(newPageTitle) || "beranda"} bind:value={newPageSlug} />
+						<input class="{controlClass} min-w-44 flex-1" required aria-label="Judul halaman" placeholder="Judul halaman (mis. Beranda)" bind:value={newPageTitle} />
+						<input class="{controlMonoClass} w-44" aria-label="Alamat halaman" placeholder={slugify(newPageTitle) || "beranda"} bind:value={newPageSlug} />
 						<Button type="submit" variant="secondary" size="sm" loading={busy}>Tambah halaman</Button>
 					</form>
 					{#if pages.length === 0}
@@ -485,6 +485,7 @@ onMount(() => {
 									</div>
 									<div class="flex items-center gap-2">
 										<StatusBadge value={p.status} />
+										<Button size="sm" variant="secondary" icon="edit" href="/modules/website/pages/{p.id}">Ubah isi</Button>
 										<Button size="sm" variant="secondary" disabled={busy} onclick={() => void togglePageStatus(p)}>
 											{p.status === "PUBLISHED" ? "Jadikan draf" : "Terbitkan"}
 										</Button>

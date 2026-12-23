@@ -194,6 +194,7 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 | `budget` | `Option<f64>` | tidak | — |
 | `starts_on` | `Option<String>` | tidak | — |
 | `ends_on` | `Option<String>` | tidak | — |
+| `contract_file_key` | `Option<String>` | tidak | — |
 
 **`GrantStatusRequest`** — dipakai `POST /lppm/grants/{id}/status`
 
@@ -222,6 +223,7 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 | `budget` | `Option<f64>` | tidak | — |
 | `photo_key` | `Option<String>` | tidak | — |
 | `evidence_standard_id` | `Option<Uuid>` | tidak | — |
+| `report_file_key` | `Option<String>` | tidak | — |
 
 **`StatusRequest`** — dipakai `POST /lppm/activities/{id}/status`
 
@@ -231,7 +233,7 @@ Audit gateway. Notifikasi (target): ketua — status hibah; LPPM — laporan jat
 
 ### A.4 DTO response
 
-- **`GrantRow`**: `id`, `title`, `scheme`, `leader_employee_id`, `members`?, `budget`, `status`, `review_note`?, `starts_on`?, `ends_on`?, `created_at`
+- **`GrantRow`**: `id`, `title`, `scheme`, `leader_employee_id`, `members`?, `budget`, `status`, `review_note`?, `starts_on`?, `ends_on`?, `created_at`, `contract_file_key`?
 - **`OutputRow`**: `id`, `grant_id`?, `output_type`, `title`, `identifier`?, `published_on`?, `evidence_key`?, `created_at`
 - **`ActivityRow`**: `id`, `title`, `activity_date`, `budget`, `status`, `report_file_key`?, `photo_key`?, `evidence_standard_id`?, `created_at`
 

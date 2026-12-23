@@ -27,6 +27,10 @@ pub struct InvoiceItem {
 pub struct CreateRequest {
     pub student_id: Uuid,
     pub items: Vec<InvoiceItem>,
+    /// What the family reads on the list, e.g. "SPP Januari 2027".
+    pub title: Option<String>,
+    /// 30 days from today when empty.
+    pub due_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -194,42 +198,35 @@ pub async fn list(
     )))
 }
 
-/// Bills of the token guardian's children. A guardian never sees
-/// other students' bills because the children's identities are taken from `core_guardianships`.
+/// Bills of the student in the token, or of the guardian's children. Nobody sees
+/// other students' bills because the identities are taken from `core_guardianships`.
 pub async fn portal_list(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<InvoiceRow>>, AppError> {
-    require_permission(&auth, Permission::PortalSelf)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let guardian = auth.current_person(&state.pool).await?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, InvoiceRow>(
-        r#"
-        SELECT i.id, i.scope_type, i.scope_id, i.invoice_number, i.student_id,
-               i.total_minor, i.paid_minor, i.status, i.channel, i.created_at,
-               i.title, i.due_on
-        FROM m_invoicing.mod_invoices i
-        WHERE i.scope_type = $1 AND i.scope_id = $2
-          AND i.person_id IN (
-              SELECT student_person_id FROM core_guardianships
-              WHERE guardian_person_id = $3
-          )
-        AND ($4::uuid IS NULL OR (i.created_at, i.id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $4))
-        ORDER BY i.created_at DESC, i.id DESC LIMIT $5
-        "#,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows_paged(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT jsonb_build_object(
+                       'id', i.id, 'scope_type', i.scope_type, 'scope_id', i.scope_id,
+                       'invoice_number', i.invoice_number, 'student_id', i.student_id,
+                       'total_minor', i.total_minor, 'paid_minor', i.paid_minor,
+                       'status', i.status, 'channel', i.channel, 'created_at', i.created_at,
+                       'title', i.title, 'due_on', i.due_on) AS row
+            FROM m_invoicing.mod_invoices i
+            WHERE i.scope_type = $1 AND i.scope_id = $2 AND {}
+            AND ($4::uuid IS NULL OR (i.created_at, i.id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $4))
+            ORDER BY i.created_at DESC, i.id DESC LIMIT $5
+            "#,
+            edutren_core::portal_self::owned_person("i")
+        ),
+        &page,
     )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(guardian)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
+    .await
 }
 
 pub async fn ledger(
@@ -315,6 +312,7 @@ pub async fn create(
             "Setiap item harus punya label dan jumlah positif.",
         ));
     }
+    let title = edutren_core::input::optional_text(req.title.as_deref(), "title", 160)?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     // Person identity through the kernel port, not by reading `mod_students`.
@@ -340,8 +338,10 @@ pub async fn create(
     sqlx::query(
         r#"
         INSERT INTO m_invoicing.mod_invoices
-            (id, scope_type, scope_id, invoice_number, student_id, person_id, total_minor)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, scope_type, scope_id, invoice_number, student_id, person_id, total_minor,
+             title, due_on, due_date)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                COALESCE($9, (NOW() AT TIME ZONE 'Asia/Jakarta')::date + 30))
         "#,
     )
     .bind(id)
@@ -351,6 +351,8 @@ pub async fn create(
     .bind(req.student_id)
     .bind(person_id)
     .bind(total)
+    .bind(title)
+    .bind(req.due_on)
     .execute(&mut *tx)
     .await?;
 

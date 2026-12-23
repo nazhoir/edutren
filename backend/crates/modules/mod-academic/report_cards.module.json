@@ -80,6 +80,14 @@
       "description": "Membaca data akademik modul."
     },
     {
+      "key": "report_cards.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
+      "key": "report_cards.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+    },
+    {
       "key": "report_cards.write",
       "description": "Menulis data akademik modul."
     }

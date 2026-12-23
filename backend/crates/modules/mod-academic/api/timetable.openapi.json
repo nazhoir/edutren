@@ -114,6 +114,304 @@
         ]
       }
     },
+    "/api/v1/academic/timetable": {
+      "get": {
+        "operationId": "get_timetable_board",
+        "summary": "board",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/clear": {
+      "post": {
+        "operationId": "post_timetable_clear",
+        "summary": "clear",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/copy": {
+      "post": {
+        "operationId": "post_timetable_copy_period",
+        "summary": "copy period",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/entries": {
+      "post": {
+        "operationId": "post_timetable_create_entry",
+        "summary": "create entry",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/entries/{id}": {
+      "patch": {
+        "operationId": "patch_timetable_update_entry",
+        "summary": "update entry",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_timetable_delete_entry",
+        "summary": "delete entry",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/generate": {
+      "post": {
+        "operationId": "post_timetable_generate",
+        "summary": "generate",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/groups/{id}/assignments": {
+      "put": {
+        "operationId": "put_timetable_set_assignments",
+        "summary": "set assignments",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/hours": {
+      "put": {
+        "operationId": "put_timetable_set_hours",
+        "summary": "set hours",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/timetable/teachers/{id}/days": {
+      "put": {
+        "operationId": "put_timetable_set_teacher_days",
+        "summary": "set teacher days",
+        "tags": [
+          "timetable"
+        ],
+        "x-edutren-module": "timetable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "timetable.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/academic/schedules": {
       "get": {
         "operationId": "get_timetable_portal_schedules",

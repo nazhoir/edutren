@@ -53,7 +53,7 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 						fk: "asset_id",
 						label: "Peminjaman",
 						columns: ["borrower", "due_at", "returned_at", "status"],
-						create: true,
+						rowActions: true,
 					},
 				],
 				createLabel: "Tambah aset",
@@ -110,7 +110,8 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				label: "Barang",
 				singular: "Barang",
 				icon: "package",
-				columns: ["sku", "name", "unit", "warehouse_id"],
+				columns: ["sku", "name", "unit", "price_minor", "warehouse_id"],
+				fields: { price_minor: { label: "Harga jual" } },
 				search: ["sku", "name"],
 				filters: ["warehouse_id"],
 				read: ["ASSET_MANAGE", "FINANCE_READ"],
@@ -176,7 +177,6 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					"outlet_id",
 					"cashier_user_id",
 					"opened_at",
-					"closed_at",
 					"sales_total_minor",
 					"expected_cash_minor",
 					"difference_minor",
@@ -193,7 +193,12 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 						label: "Kasir",
 					},
 					opening_cash_minor: { label: "Kas awal" },
+					sales_total_minor: { label: "Total penjualan" },
+					expected_cash_minor: { label: "Seharusnya di laci" },
+					closing_cash_minor: { label: "Uang dihitung" },
 					difference_minor: { label: "Selisih" },
+					deposited_minor: { label: "Disetor" },
+					note: { label: "Sebab selisih" },
 				},
 				children: [
 					{
@@ -247,6 +252,8 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				key: "produk",
 				table: "pos_products",
 				label: "Produk & harga",
+				description:
+					"Barang yang dijual kasir beserta harganya. Stok berkurang saat terjual dan bertambah saat pembelian diterima. Barang tanpa hitungan stok, misalnya makanan siap saji, dijual tanpa batas.",
 				singular: "Produk",
 				icon: "tag",
 				group: "Katalog & stok",
@@ -258,9 +265,16 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					"price_minor",
 					"cost_minor",
 					"stock_qty",
+					"track_stock",
 					"status",
 				],
-				filters: ["outlet_id", "category_id", "status", "is_consignment"],
+				filters: [
+					"outlet_id",
+					"category_id",
+					"status",
+					"track_stock",
+					"is_consignment",
+				],
 				search: ["sku", "name", "barcode"],
 				read: ["STORE_SELL", "STORE_MANAGE"],
 				write: "STORE_MANAGE",
@@ -270,9 +284,10 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					cost_minor: { label: "Harga pokok (HPP)" },
 					stock_qty: {
 						label: "Stok",
-						readonly: true,
-						hint: "Berubah lewat pembelian, penjualan, dan stok opname.",
+						min: 0,
+						hint: "Isi jumlah di rak sekarang, atau kosongkan bila tidak dihitung. Setelah tersimpan, betulkan lewat Koreksi stok.",
 					},
+					track_stock: { label: "Stok dihitung", readonly: true },
 					min_stock: { label: "Stok minimum" },
 					is_consignment: { label: "Barang titipan (konsinyasi)" },
 				},
@@ -314,9 +329,11 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				],
 				filters: ["kind", "product_id"],
 				sort: { field: "moved_at", dir: "desc" },
+				description:
+					"Riwayat barang masuk dan keluar. Untuk membetulkan jumlah, pakai Koreksi stok pada produknya.",
+				readonly: true,
 				read: "STORE_MANAGE",
 				write: "STORE_MANAGE",
-				createLabel: "Catat mutasi",
 			},
 			{
 				key: "kategori",
@@ -355,11 +372,67 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 						table: "pos_purchase_items",
 						fk: "purchase_id",
 						label: "Barang dibeli",
+						singular: "Barang",
 						columns: ["product_id", "quantity", "cost_minor"],
 						create: true,
+						edit: true,
+						locked: (purchase) =>
+							purchase.status === "DRAFT"
+								? null
+								: "Daftar barang hanya dapat diubah selama pembelian masih draf.",
 					},
 				],
-				createLabel: "Buat pesanan",
+				description:
+					"Stok bertambah saat barang ditandai sudah diterima. Penerimaan dan pelunasan ikut tercatat di jurnal akuntansi.",
+				form: [
+					{
+						title: "Pembelian",
+						fields: [
+							"outlet_id",
+							"supplier_id",
+							"ordered_on",
+							"purchase_number",
+							"note",
+						],
+					},
+					{
+						title: "Barang dibeli",
+						fields: [],
+						repeater: {
+							field: "items",
+							table: "pos_purchase_items",
+							fields: ["product_id", "quantity", "cost_minor"],
+							min: 1,
+							addLabel: "Tambah barang",
+							totals: [
+								{ field: "cost_minor", times: "quantity", label: "Total" },
+							],
+						},
+					},
+				],
+				fields: {
+					purchase_number: {
+						hint: "Kosongkan agar nomor dibuat otomatis.",
+					},
+					ordered_on: { initial: "CURRENT_DATE" },
+					status: {
+						options: [
+							{ value: "DRAFT", label: "Draf" },
+							{ value: "ORDERED", label: "Dipesan" },
+							{ value: "RECEIVED", label: "Diterima" },
+							{ value: "CANCELLED", label: "Dibatalkan" },
+						],
+					},
+				},
+				editBlocked: (r) =>
+					r.status === "DRAFT"
+						? null
+						: "Hanya pembelian berstatus draf yang dapat diubah.",
+				deleteBlocked: (r) =>
+					r.status === "DRAFT" || r.status === "CANCELLED"
+						? null
+						: "Pembelian yang sudah dipesan atau diterima tidak dapat dihapus.",
+				createLabel: "Buat pembelian",
 			},
 			{
 				key: "item-pembelian",
@@ -369,6 +442,10 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				hidden: true,
 				read: "STORE_MANAGE",
 				write: "STORE_MANAGE",
+				fields: {
+					quantity: { min: 1 },
+					cost_minor: { label: "Harga beli satuan" },
+				},
 			},
 			{
 				key: "pemasok",

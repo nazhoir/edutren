@@ -362,6 +362,24 @@ async fn halaman_publik_mengikuti_host_dan_modul_aktif() {
         .collect();
     assert_eq!(titles, vec!["Skripsi Terbit"], "draf tidak tampil");
 
+    // Harvesters get the current title and author, not the metadata stored on the first day.
+    let request = Request::builder()
+        .uri(format!(
+            "/api/v1/public/repository/oai?verb=ListRecords&host={host}"
+        ))
+        .body(Body::empty())
+        .expect("request uji");
+    let response = app.clone().oneshot(request).await.expect("router uji");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let xml = String::from_utf8_lossy(&bytes);
+    assert!(
+        xml.contains("<dc:title>Skripsi Terbit</dc:title><dc:creator>Penulis Uji</dc:creator>"),
+        "{xml}"
+    );
+
     let (status, body) = call(
         &app,
         Method::GET,

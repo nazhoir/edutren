@@ -4,18 +4,24 @@ use axum::{
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_core::{
+    input::optional_text,
+    middleware::AuthContext,
+    refs::{self, ensure_reference},
+    state::AppState,
+};
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Read port: the person already has attendance in the date range.
+/// Read port: the employee already has attendance in the date range. For `GTK` rows,
+/// `mod_attendance.person_id` holds the employee id.
 pub async fn has_attendance_between<'e, E>(
     executor: E,
     scope_id: Uuid,
-    person_id: Uuid,
+    employee_id: Uuid,
     start: chrono::NaiveDate,
     end: chrono::NaiveDate,
 ) -> Result<bool, AppError>
@@ -28,7 +34,7 @@ where
          LIMIT 1",
     )
     .bind(scope_id)
-    .bind(person_id)
+    .bind(employee_id)
     .bind(start)
     .bind(end)
     .fetch_optional(executor)
@@ -42,7 +48,7 @@ pub async fn record_leave_days(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
     scope_id: Uuid,
-    person_id: Uuid,
+    employee_id: Uuid,
     start: chrono::NaiveDate,
     end: chrono::NaiveDate,
 ) -> Result<(), AppError> {
@@ -55,7 +61,7 @@ pub async fn record_leave_days(
     )
     .bind(scope_type)
     .bind(scope_id)
-    .bind(person_id)
+    .bind(employee_id)
     .bind(start)
     .bind(end)
     .execute(&mut *conn)
@@ -71,6 +77,11 @@ pub struct CreateRequest {
     pub method: String,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    /// `PRESENT` when empty.
+    pub status: Option<String>,
+    /// The moment of recording when empty.
+    pub check_in: Option<String>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,12 +101,18 @@ pub struct DateQuery {
 pub struct AttendanceRow {
     pub id: Uuid,
     pub person_id: Uuid,
+    /// Filled in the list, for readers who may not open the student or employee list.
+    #[sqlx(default)]
+    pub person_name: Option<String>,
     pub person_type: String,
     pub attendance_date: chrono::NaiveDate,
     pub method: String,
     pub check_in: chrono::DateTime<chrono::Utc>,
+    pub check_out: Option<chrono::DateTime<chrono::Utc>>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    pub status: String,
+    pub note: Option<String>,
 }
 
 /// GTK attendance summary for a date range; `LEAVE` days are not counted as absent (BR-HR-04).
@@ -110,7 +127,7 @@ pub async fn attendance_summary(
     conn: &mut sqlx::PgConnection,
     scope_type: &str,
     scope_id: Uuid,
-    person_id: Uuid,
+    employee_id: Uuid,
     from: chrono::NaiveDate,
     to: chrono::NaiveDate,
 ) -> Result<AttendanceSummary, AppError> {
@@ -127,7 +144,7 @@ pub async fn attendance_summary(
     )
     .bind(scope_type)
     .bind(scope_id)
-    .bind(person_id)
+    .bind(employee_id)
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)
@@ -150,17 +167,21 @@ pub async fn portal_attendance(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
-    // `mod_attendance.person_id` holds the student id for STUDENT rows, so the list of
-    // the actor's students is taken from the kernel port (without joining `mod_students`).
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
+    // `mod_attendance.person_id` holds the student or employee id, so the ids of the actor
+    // are taken from the kernel port (without joining `mod_students`/`mod_employees`).
     let student_ids = edutren_core::portal_self::owned_student_ids(&state, &actor).await?;
+    let employee_ids = edutren_core::portal_self::owned_employee_ids(&state, &actor).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
-        SELECT to_jsonb(a) AS row
+        SELECT to_jsonb(a) || jsonb_build_object(
+                   CASE a.person_type WHEN 'STUDENT' THEN 'student_id' ELSE 'employee_id' END,
+                   a.person_id) AS row
         FROM m_attendance.mod_attendance a
         WHERE a.scope_type = $1 AND a.scope_id = $2
-          AND a.person_type = 'STUDENT' AND a.person_id = ANY($3)
+          AND ((a.person_type = 'STUDENT' AND a.person_id = ANY($3))
+               OR (a.person_type = 'GTK' AND a.person_id = ANY($6)))
         AND ($4::uuid IS NULL OR (a.attendance_date, a.id) < (SELECT attendance_date, id FROM m_attendance.mod_attendance WHERE id = $4))
         ORDER BY a.attendance_date DESC, a.id DESC LIMIT $5
         "#,
@@ -170,17 +191,13 @@ pub async fn portal_attendance(
     .bind(&student_ids)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(&employee_ids)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["id"]
-            .as_str()
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default()
-    })))
+    edutren_core::portal_self::page_of(&state, &actor, rows, limit).await
 }
 
 fn valid_method(method: &str) -> bool {
@@ -200,6 +217,7 @@ pub fn distance_meters(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     6_371_000.0 * 2.0 * a.sqrt().asin()
 }
 
+/// All days, newest first; `date` narrows the list to one day.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -209,17 +227,23 @@ pub async fn list(
     require_read_permission(&auth, &[Permission::AcademicRead, Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let date = query
-        .date
-        .unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let date = match query.date.as_deref().map(str::trim) {
+        Some(text) if !text.is_empty() => Some(
+            text.parse::<chrono::NaiveDate>()
+                .map_err(|_| AppError::bad_request("INVALID_DATE", "Tanggal tidak valid."))?,
+        ),
+        _ => None,
+    };
     let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, AttendanceRow>(
+    let mut rows = sqlx::query_as::<_, AttendanceRow>(
         r#"
-        SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
+        SELECT id, person_id, person_type, attendance_date, method, check_in, check_out,
+               latitude, longitude, status, note
         FROM m_attendance.mod_attendance
-        WHERE scope_type = $1 AND scope_id = $2 AND attendance_date = $3::date
-        AND ($4::uuid IS NULL OR (check_in, id) < (SELECT check_in, id FROM m_attendance.mod_attendance WHERE id = $4))
-        ORDER BY check_in DESC, id DESC LIMIT $5
+        WHERE scope_type = $1 AND scope_id = $2 AND ($3::date IS NULL OR attendance_date = $3)
+        AND ($4::uuid IS NULL OR (attendance_date, check_in, id) <
+             (SELECT attendance_date, check_in, id FROM m_attendance.mod_attendance WHERE id = $4))
+        ORDER BY attendance_date DESC, check_in DESC, id DESC LIMIT $5
         "#,
     )
     .bind(scope_type.as_str())
@@ -229,6 +253,29 @@ pub async fn list(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
+    for (person_type, list) in [("STUDENT", "students"), ("GTK", "employees")] {
+        let of_type = |row: &&mut AttendanceRow| row.person_type == person_type;
+        let ids: Vec<Uuid> = rows
+            .iter_mut()
+            .filter(of_type)
+            .map(|row| row.person_id)
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let names = refs::labels(
+            &state.pool,
+            list,
+            scope_type.as_str(),
+            scope_id,
+            auth.foundation_id,
+            &ids,
+        )
+        .await?;
+        for row in rows.iter_mut().filter(of_type) {
+            row.person_name = names.get(&row.person_id).cloned();
+        }
+    }
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))
@@ -254,8 +301,37 @@ pub async fn create(
             "Jenis orang harus GTK atau STUDENT.",
         ));
     }
+    // Attendance names the pupil or the employee, not the person behind them.
+    let people = if person_type == "GTK" {
+        "employees"
+    } else {
+        "students"
+    };
+    ensure_reference(&state.pool, people, "person_id", &auth, Some(req.person_id)).await?;
     let date = chrono::NaiveDate::parse_from_str(req.attendance_date.trim(), "%Y-%m-%d")
         .map_err(|_| AppError::bad_request("INVALID_DATE", "Tanggal harus YYYY-MM-DD."))?;
+
+    let status = req
+        .status
+        .as_deref()
+        .map(|status| status.trim().to_uppercase())
+        .filter(|status| !status.is_empty())
+        .unwrap_or_else(|| "PRESENT".to_string());
+    if !["PRESENT", "CUTI_RESMI", "ALPA"].contains(&status.as_str()) {
+        return Err(AppError::bad_request(
+            "INVALID_STATUS",
+            "Status harus hadir, cuti resmi, atau alpa.",
+        ));
+    }
+    let check_in = req
+        .check_in
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(chrono::DateTime::parse_from_rfc3339)
+        .transpose()
+        .map_err(|_| AppError::bad_request("INVALID_CHECK_IN", "Jam masuk tidak valid."))?;
+    let note = optional_text(req.note.as_deref(), "note", 300)?;
 
     if method == "GPS" {
         let (lat, lon) = match (req.latitude, req.longitude) {
@@ -263,7 +339,7 @@ pub async fn create(
             _ => {
                 return Err(AppError::bad_request(
                     "GPS_REQUIRED",
-                    "Presensi GPS memerlukan latitude dan longitude.",
+                    "Presensi GPS memerlukan garis lintang dan garis bujur.",
                 ));
             }
         };
@@ -298,8 +374,9 @@ pub async fn create(
     let result = sqlx::query(
         r#"
         INSERT INTO m_attendance.mod_attendance
-            (id, scope_type, scope_id, person_id, person_type, attendance_date, method, latitude, longitude)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            (id, scope_type, scope_id, person_id, person_type, attendance_date, method,
+             latitude, longitude, status, check_in, note)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, NOW()), $12)
         ON CONFLICT (scope_id, person_id, attendance_date) DO NOTHING
         "#,
     )
@@ -312,6 +389,9 @@ pub async fn create(
     .bind(&method)
     .bind(req.latitude)
     .bind(req.longitude)
+    .bind(status)
+    .bind(check_in)
+    .bind(note)
     .execute(&state.pool)
     .await?;
     if result.rows_affected() == 0 {
@@ -324,7 +404,8 @@ pub async fn create(
 
     let row = sqlx::query_as::<_, AttendanceRow>(
         r#"
-        SELECT id, person_id, person_type, attendance_date, method, check_in, latitude, longitude
+        SELECT id, person_id, person_type, attendance_date, method, check_in, check_out,
+               latitude, longitude, status, note
         FROM m_attendance.mod_attendance WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -358,6 +439,9 @@ pub async fn fingerprint(
             method: "FINGERPRINT".to_string(),
             latitude: None,
             longitude: None,
+            status: None,
+            check_in: None,
+            note: None,
         }),
     )
     .await

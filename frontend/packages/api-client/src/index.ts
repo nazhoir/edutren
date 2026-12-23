@@ -938,7 +938,9 @@ export class EdutrenClient {
 			| "PERSON_DOCUMENT"
 			| "EMPLOYEE_DOCUMENT"
 			| "EXPENSE_RECEIPT"
-			| "APPLICANT_ATTACHMENT";
+			| "APPLICANT_ATTACHMENT"
+			| "ACADEMIC_ATTACHMENT"
+			| "LETTER_ATTACHMENT";
 		file_name: string;
 		mime_type: string;
 		content_base64: string;

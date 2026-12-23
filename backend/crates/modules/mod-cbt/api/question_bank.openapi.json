@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "question_bank.write",
+        "x-edutren-permission": "question_bank.teaching_write",
         "security": [
           {
             "bearer_auth": []
@@ -106,7 +106,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "question_bank.write",
+        "x-edutren-permission": "question_bank.teaching_write",
         "security": [
           {
             "bearer_auth": []
@@ -134,7 +134,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "question_bank.write",
+        "x-edutren-permission": "question_bank.teaching_write",
         "security": [
           {
             "bearer_auth": []

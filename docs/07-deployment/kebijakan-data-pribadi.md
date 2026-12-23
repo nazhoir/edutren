@@ -27,6 +27,7 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
   | Data | Baca (masker) | Penuh |
   |---|---|---|
   | Peserta didik | `ACADEMIC_READ` | `ACADEMIC_WRITE` |
+  | Nilai, hasil belajar, dan jawaban ujian (tanpa masker) | `TEACHING_READ` | `TEACHING_READ`; mengisi `TEACHING_WRITE` |
   | Pegawai | `HR_READ` | `HR_WRITE` |
   | Pelamar | `HR_READ` | `HR_WRITE` |
   | Kasus BK | petugas yang ditugaskan ke kasus | idem |

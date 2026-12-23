@@ -61,7 +61,7 @@ erDiagram
 | H-01 | `/modules/appraisals` | list (filter siklus) | `HrRead` | Sebagian |
 | H-02 | `/modules/appraisals/cycles` | list + form | `HrRead` | Belum |
 | H-03 | `/modules/appraisals/{id}` | detail/form penilaian (indikator) | `HrRead` / penilai | Belum |
-| H-04 | `/teacher/performance` (portal guru/staf; API `/portal/appraisals/records`) | detail (hasil sendiri, penilaian diri) | `SelfService` | Belum |
+| H-04 | `/teacher/performance` untuk guru, `/staff/performance` untuk pegawai lain (portal; API `/portal/appraisals/records`) | detail (hasil sendiri, penilaian diri) | `SelfService` | Ada |
 
 **H-01:** filter siklus (default terbaru), unit, rentang skor; kolom Pegawai (nama), Jabatan, Skor KPI,
 Predikat (target), Catatan supervisi (ringkas), Status; aksi Lihat/Nilai. Kondisi kode: kolom ID pegawai
@@ -83,7 +83,7 @@ Predikat (target), Catatan supervisi (ringkas), Status; aksi Lihat/Nilai. Kondis
 | A-03 | Lihat/tambah siklus | `HrRead` / `HrWrite` | `GET /appraisals/cycles`, `POST /appraisals/cycles` | Ada (API) |
 | A-04 | Ubah penilaian (sebelum final) | `HrWrite` | target `PATCH /appraisals/records/{id}` | Belum |
 | A-05 | Finalkan / tutup siklus | `HrWrite` | target, belum ada di kode: `POST /appraisals/cycles/{id}/close` | Belum |
-| A-06 | Portal pegawai: hasil penilaian sendiri | `PortalSelf` | `GET /portal/appraisals/records` | API Ada |
+| A-06 | Portal pegawai: hasil penilaian sendiri | `SelfService` | `GET /portal/appraisals/records` | API Ada |
 
 ## 8. Operasi Massal
 
@@ -188,11 +188,12 @@ Audit gateway. Notifikasi (target): pegawai — penilaian final; penilai — ten
 | `employee_id` | `Uuid` | ya | — |
 | `kpi_score` | `i32` | ya | — |
 | `supervision_note` | `Option<String>` | tidak | — |
+| `cycle_id` | `Option<Uuid>` | tidak | The newest cycle when empty. |
 
 ### A.4 DTO response
 
-- **`CycleRow`**: `id`, `name`, `period`, `created_at`
-- **`AppraisalRow`**: `id`, `cycle_id`, `employee_id`, `kpi_score`, `supervision_note`?, `created_at`
+- **`CycleRow`**: `id`, `name`, `period`, `created_at`, `status`
+- **`AppraisalRow`**: `id`, `cycle_id`, `employee_id`, `kpi_score`, `supervision_note`?, `created_at`, `status`
 
 ### A.5 Tabel dan kolom
 

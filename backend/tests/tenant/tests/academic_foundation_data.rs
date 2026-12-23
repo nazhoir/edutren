@@ -50,6 +50,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
 fn app(state: &AppState) -> Router {
     Router::new()
         .nest("/api/v1/academic", mod_academic::router())
+        .nest("/api/v1/rows", edutren_core::generic_crud::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone())
 }
@@ -77,6 +78,7 @@ fn token(
         permissions: Some(vec![
             "ACADEMIC_READ".to_string(),
             "ACADEMIC_WRITE".to_string(),
+            "MANAGE".to_string(),
         ]),
         is_superadmin: false,
         token_version: 0,
@@ -302,6 +304,111 @@ async fn lembaga_melihat_data_dasar_yayasan_dan_tidak_dapat_mengubahnya() {
         body["error"]["code"], "ACADEMIC_BASIC_DATA_MANAGED_BY_FOUNDATION",
         "{body}"
     );
+}
+
+/// Regression: the shared semester made a class name unique for the whole foundation.
+#[tokio::test]
+async fn an_inherited_row_from_the_list_can_be_opened() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let fx = fixture(&pool).await;
+    let stranger = fixture(&pool).await;
+    let [shown, hidden] = [Uuid::now_v7(), Uuid::now_v7()];
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code)
+             VALUES ($1, 'INSTITUTION', $2, 'academic')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(fx.institution)
+        .execute(&pool)
+        .await
+        .expect("modul aktif uji");
+        for (id, code, shown_in) in [(shown, "MTK", "ALL"), (hidden, "FIS", "SELECTED")] {
+            sqlx::query(
+                "INSERT INTO m_academic.edu_subjects
+                     (id, scope_type, scope_id, code, name, category, shown_in)
+                 VALUES ($1, 'FOUNDATION', $2, $3, $3, 'UMUM', $4)",
+            )
+            .bind(id)
+            .bind(fx.foundation)
+            .bind(code)
+            .bind(shown_in)
+            .execute(&pool)
+            .await
+            .expect("mapel yayasan uji");
+        }
+    })
+    .await;
+    let router = app(&state);
+    let inst = token(&state, fx.user, Some(fx.foundation), Some(fx.institution));
+    for (table, id, expected) in [
+        ("edu_academic_years", fx.foundation_year, StatusCode::OK),
+        ("edu_academic_years", fx.institution_year, StatusCode::OK),
+        ("edu_academic_periods", fx.foundation_period, StatusCode::OK),
+        ("edu_subjects", shown, StatusCode::OK),
+        // Not in the institution's list either: a subject the foundation has not shown to it,
+        // and rows of another foundation or institution.
+        ("edu_subjects", hidden, StatusCode::NOT_FOUND),
+        (
+            "edu_academic_years",
+            stranger.foundation_year,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "edu_academic_years",
+            stranger.institution_year,
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let path = format!("/api/v1/rows/academic/{table}/{id}");
+        let (status, body) = call(&router, Method::GET, &path, &inst, None).await;
+        assert_eq!(status, expected, "{path}: {body}");
+        if expected == StatusCode::OK {
+            assert_eq!(body["data"]["id"], id.to_string(), "{body}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn dua_lembaga_boleh_memakai_nama_rombel_yang_sama() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let fx = fixture(&pool).await;
+    let router = app(&state);
+    let [smp, mts] = [fx.institution, fx.standalone]
+        .map(|id| token(&state, fx.user, Some(fx.foundation), Some(id)));
+    let (_, levels) = call(
+        &router,
+        Method::GET,
+        "/api/v1/academic/grade-levels",
+        &smp,
+        None,
+    )
+    .await;
+    let class = json!({
+        "name": "VII A", "period_id": fx.foundation_period,
+        "grade_level_id": levels["data"][0]["id"], "group_type": "PRIMARY_HOMEROOM",
+    });
+    let add = async |who: &str| {
+        call(
+            &router,
+            Method::POST,
+            "/api/v1/academic/study-groups",
+            who,
+            Some(class.clone()),
+        )
+        .await
+    };
+    for who in [&smp, &mts] {
+        let (status, body) = add(who).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, body) = add(&smp).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "ACADEMIC_GROUP_DUPLICATE", "{body}");
 }
 
 #[tokio::test]

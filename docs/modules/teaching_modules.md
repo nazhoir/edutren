@@ -83,8 +83,8 @@ status: **Ajukan** (DRAFT), **Setujui** (SUBMITTED, kepala), **Terbitkan ke kela
 | A-02 | Ajukan | `AcademicWrite` | `POST /teaching_modules/{id}/submit` | Ada (API) |
 | A-03 | Setujui | `Approve` | `POST /teaching_modules/{id}/approve` | Ada (API) |
 | A-04 | Terbitkan ke kelas | `ContentPublish` | `POST /teaching_modules/{id}/publish` | Ada (API) |
-| A-05 | Kembalikan untuk revisi | `Approve` | target, belum ada di kode: `POST /teaching_modules/{id}/return` | Belum |
-| A-06 | Ubah draf | `AcademicWrite` (pemilik) | target, belum ada di kode: `PATCH /teaching_modules/{id}` | Belum |
+| A-05 | Kembalikan ke draf | `AcademicWrite` | `POST /teaching_modules/{id}/revise` (dari Diajukan atau Disetujui; harus diajukan ulang) | Ada |
+| A-06 | Ubah draf | `AcademicWrite` | `PATCH /teaching_modules/{id}` (hanya DRAFT, `TEACHING_MODULE_NOT_DRAFT`) | Ada |
 | A-07 | Buat draf dengan AI | `AcademicWrite` | target, belum ada di kode: `POST /teaching_modules/generate` | Belum |
 
 ## 8. Operasi Massal
@@ -99,7 +99,7 @@ status: **Ajukan** (DRAFT), **Setujui** (SUBMITTED, kepala), **Terbitkan ke kela
 
 | Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip |
 |---|---|---|---|---|---|
-| Modul ajar | Ada | Ada | Belum | transisi Ada; isi draf Belum | hapus hanya DRAFT (Belum); terbit Tidak boleh |
+| Modul ajar | Ada | Ada | Belum | transisi Ada; isi draf Ada | hapus hanya DRAFT (Belum); terbit Tidak boleh |
 
 ## 10. Alur Status
 
@@ -108,7 +108,8 @@ stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> SUBMITTED: ajukan
     SUBMITTED --> APPROVED: setujui
-    SUBMITTED --> DRAFT: kembalikan (target)
+    SUBMITTED --> DRAFT: kembalikan ke draf
+    APPROVED --> DRAFT: kembalikan ke draf
     APPROVED --> PUBLISHED: terbitkan ke kelas LMS
 ```
 
@@ -163,7 +164,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 | Peran terkait | — |
 | UI web generik `/modules/teaching_modules` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 5 / 1 |
+| Jumlah endpoint / tabel | 7 / 1 |
 
 ### A.2 Endpoint
 
@@ -171,7 +172,9 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 |---|---|---|---|---|---|---|---|---|
 | GET | `/teaching_modules` | `list` | staff | AcademicRead | KeysetQuery | halaman `TeachingModuleRow` | — | — |
 | POST | `/teaching_modules` | `create` | staff | AcademicWrite | CreateRequest | `TeachingModuleRow` | gateway | — |
+| PATCH | `/teaching_modules/{id}` | `update` | staff | AcademicWrite | CreateRequest | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/submit` | `submit` | staff | AcademicWrite | path:Uuid | `TeachingModuleRow` | gateway | — |
+| POST | `/teaching_modules/{id}/revise` | `revise` | staff | AcademicWrite | path:Uuid | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/approve` | `approve` | staff | Approve | path:Uuid | `TeachingModuleRow` | gateway | — |
 | POST | `/teaching_modules/{id}/publish` | `publish` | staff | ContentPublish | PublishRequest | `TeachingModuleRow` | gateway | — |
 
@@ -235,12 +238,11 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `TEACHING_MODULE_COURSE_NOT_FOUND` | — | Course LMS tidak ditemukan pada ruang kerja ini. | POST /teaching_modules/{id}/publish |
-| `TEACHING_MODULE_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /teaching_modules |
-| `TEACHING_MODULE_INVALID` | FR-EDU-07 | Mapel wajib diisi, maksimal 80 karakter. | POST /teaching_modules |
-| `TEACHING_MODULE_NOT_APPROVED` | FR-EDU-07 | Modul ajar harus berstatus APPROVED sebelum diterbitkan. | POST /teaching_modules/{id}/publish |
-| `TEACHING_MODULE_SCHEDULE_NOT_FOUND` | — | Jadwal tidak ditemukan pada ruang kerja ini. | POST /teaching_modules |
+| `TEACHING_MODULE_NOT_APPROVED` | FR-EDU-07 | Modul ajar harus disetujui sebelum diterbitkan. | POST /teaching_modules/{id}/publish |
+| `TEACHING_MODULE_NOT_DRAFT` | FR-EDU-07 | Modul ajar ini sudah terbit. Ubah materinya di kelas e-learning. | PATCH /teaching_modules/{id} |
+| `TEACHING_MODULE_NOT_FOUND` | — | Modul ajar tidak ditemukan pada ruang kerja ini. | PATCH /teaching_modules/{id} |
 | `TEACHING_MODULE_SUBJECT_MISMATCH` | FR-EDU-07 | Mapel course LMS harus sama dengan mapel modul ajar. | POST /teaching_modules/{id}/publish |
-| `TEACHING_MODULE_TRANSITION_INVALID` | FR-EDU-07 | Modul ajar harus berstatus {from} untuk diubah ke {to}. | POST /teaching_modules/{id}/approve; POST /teaching_modules/{id}/submit |
+| `TEACHING_MODULE_TRANSITION_INVALID` | FR-EDU-07 | Modul ajar harus berstatus {} untuk diubah ke {}. | POST /teaching_modules/{id}/approve; POST /teaching_modules/{id}/revise; POST /teaching_modules/{id}/submit |
 
 ### A.8 Konfigurasi UI web generik
 

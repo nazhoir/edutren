@@ -8,11 +8,25 @@
 // - List, inspect, download, and revoke sealed documents
 import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "../sessionNav";
 import { LoadingState } from "@edutren/ui";
 import { dateTimeShortId } from "../../shared/core/format";
 import type { Row } from "../../shared/core/index";
-import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../../shared/ui/form/control";
-import { Banner, Button, Dialog, EmptyState, Icon, PageHeader, StatusBadge } from "../../shared/ui/index";
+import {
+	controlClass,
+	fieldLabelClass,
+	fieldLabelTextClass,
+} from "../../shared/ui/form/control";
+import {
+	Banner,
+	Button,
+	confirmDialog,
+	Dialog,
+	EmptyState,
+	Icon,
+	PageHeader,
+	StatusBadge,
+} from "../../shared/ui/index";
 import SignVerificationPanel from "../panels/SignVerificationPanel.svelte";
 
 const { code = "sign" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
@@ -622,6 +636,23 @@ function addSigner() {
 	activeBlock = created.id;
 }
 
+async function requestCloseComposer() {
+	if (saving) return;
+	if (
+		(title.trim() || pdfBase64) &&
+		!(await confirmDialog({
+			title: "Buang pengajuan ini?",
+			message: "Dokumen dan letak blok yang sudah diatur belum dikirim.",
+			confirmLabel: "Buang",
+			cancelLabel: "Lanjut mengisi",
+		}))
+	)
+		return;
+	composerOpen = false;
+	resetComposer();
+	error = null;
+}
+
 function resetComposer() {
 	title = "";
 	note = "";
@@ -764,10 +795,10 @@ function signerBlocksSummary(doc: SignDocRow): string {
 <div class="space-y-4">
 	<PageHeader
 		title="Dokumen bertanda tangan"
-		description="Unggah dokumen PDF (maksimal 5 MB), atur lokasi blok QR verifikasi dan blok tanda tangan tiap penanda tangan secara terpisah, lalu ajukan penandatanganan berurutan."
+		description="Unggah PDF lalu minta tanda tangan secara berurutan."
 		icon="pen"
 		crumbs={[
-			{ label: "Admin", href: "/" },
+			homeCrumb(),
 			{ label: "Tanda Tangan Elektronik", href: `/modules/${code}` },
 			{ label: "Dokumen bertanda tangan" },
 		]}
@@ -779,10 +810,10 @@ function signerBlocksSummary(doc: SignDocRow): string {
 					icon="plus"
 					onclick={() => {
 						error = null;
-						composerOpen = !composerOpen;
+						composerOpen = true;
 					}}
 				>
-					{composerOpen ? "Tutup formulir" : "Unggah & ajukan TTD"}
+					Ajukan tanda tangan
 				</Button>
 			{/if}
 		{/snippet}
@@ -791,429 +822,6 @@ function signerBlocksSummary(doc: SignDocRow): string {
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
 
-	{#if composerOpen}
-		<form class="space-y-5 rounded-xl border border-teal-200 bg-white p-4 shadow-sm sm:p-5" onsubmit={submitUpload}>
-			<div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
-				<div>
-					<h2 class="text-base font-semibold text-slate-900">Unggah PDF &amp; atur blok QR serta tanda tangan</h2>
-					<p class="text-xs text-slate-600">
-						<strong>Blok QR</strong> mengarahkan pemindaian ke halaman verifikasi keaslian dokumen. <strong>Blok tanda tangan</strong> mengatur posisi tanda tangan untuk masing-masing penanda tangan saat memproses sign. Berkas PDF asli disegel apa adanya (SHA-256).
-					</p>
-				</div>
-				<button
-					type="button"
-					class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700"
-					aria-label="Tutup formulir"
-					onclick={() => (composerOpen = false)}
-				>
-					<Icon name="x" size={16} />
-				</button>
-			</div>
-
-			<div class="grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-				<!-- Left: PDF upload + Signers list -->
-				<div class="space-y-4">
-					<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
-						<h3 class="text-sm font-semibold text-slate-900">1. Dokumen PDF</h3>
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Judul dokumen <span class="text-rose-600">*</span></span>
-							<input class={controlClass} maxlength="200" required bind:value={title} placeholder="Contoh: Perjanjian Kerja Sama Komite 2026" />
-						</label>
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Berkas PDF <span class="text-rose-600">*</span></span>
-							<span class="flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs hover:bg-slate-100">
-								<span class="flex min-w-0 items-center gap-2 text-slate-700">
-									<Icon name="upload" size={16} />
-									{#if pdfFileName}
-										<span class="truncate font-medium text-slate-900">{pdfFileName}</span>
-										<span class="shrink-0 text-slate-500">({Math.max(1, Math.round(pdfFileSize / 1024))} KB)</span>
-									{:else}
-										<span>Pilih berkas PDF (maksimal 5 MB)</span>
-									{/if}
-								</span>
-								<span class="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800">Pilih berkas</span>
-								<input type="file" accept="application/pdf" class="sr-only" onchange={handleFileSelect} />
-							</span>
-						</label>
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Catatan untuk penanda tangan (opsional)</span>
-							<textarea class="{controlClass} py-2" rows="2" maxlength="500" bind:value={note} placeholder="Arahan singkat atau nomor referensi dokumen..."></textarea>
-						</label>
-					</section>
-
-					<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<div>
-								<h3 class="text-sm font-semibold text-slate-900">2. Penanda tangan &amp; urutan tahap</h3>
-								<p class="text-xs text-slate-600">Tiap penanda tangan memiliki satu blok tanda tangan terpisah untuk proses sign.</p>
-							</div>
-							<Button size="sm" icon="plus" onclick={addSigner}>Tambah</Button>
-						</div>
-
-						<div class="space-y-2.5">
-							{#each signers as sg, idx (sg.id)}
-								<div
-									class="space-y-2 rounded-lg border p-3 transition-colors {activeBlock === sg.id ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 bg-slate-50/60'}"
-								>
-									<div class="flex flex-wrap items-center justify-between gap-2">
-										<button
-											type="button"
-											class="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-indigo-900 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-700"
-											onclick={() => selectBlock(sg.id, sg.placement.page)}
-										>
-											<Icon name="pen" size={13} />
-											<span>Blok TTD #{sg.step_order} (Hal. {sg.placement.page})</span>
-										</button>
-										<div class="flex items-center gap-1">
-											<button type="button" class="grid size-8 place-items-center rounded border border-slate-200 bg-white text-xs hover:bg-slate-50 disabled:opacity-40" aria-label="Geser atas" disabled={idx === 0} onclick={() => moveSigner(idx, -1)}>↑</button>
-											<button type="button" class="grid size-8 place-items-center rounded border border-slate-200 bg-white text-xs hover:bg-slate-50 disabled:opacity-40" aria-label="Geser bawah" disabled={idx === signers.length - 1} onclick={() => moveSigner(idx, 1)}>↓</button>
-											{#if signers.length > 1}
-												<button type="button" class="grid size-8 place-items-center rounded border border-rose-200 bg-white text-rose-700 hover:bg-rose-50" aria-label="Hapus penanda tangan" onclick={() => removeSigner(idx)}>
-													<Icon name="x" size={14} />
-												</button>
-											{/if}
-										</div>
-									</div>
-									<div class="grid gap-2 sm:grid-cols-2">
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-xs font-medium text-slate-700">Akun penanda tangan <span class="text-rose-600">*</span></span>
-											<select
-												class={controlClass}
-												required
-												value={sg.signer_user_id}
-												onchange={(e) => {
-													const uid = e.currentTarget.value;
-													const found = users.find((u) => u.id === uid);
-													updateSigner(idx, {
-														signer_user_id: uid,
-														...(found && !sg.signer_name.trim() ? { signer_name: found.label } : {}),
-													});
-												}}
-											>
-												<option value="">Pilih akun pengguna...</option>
-												{#each users as u (u.id)}
-													<option value={u.id}>{u.label}{u.hint ? ` (${u.hint})` : ""}</option>
-												{/each}
-											</select>
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-xs font-medium text-slate-700">Nama lengkap <span class="text-rose-600">*</span></span>
-											<input class={controlClass} required maxlength="160" value={sg.signer_name} placeholder="Nama tercetak" oninput={(e) => updateSigner(idx, { signer_name: e.currentTarget.value })} />
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-xs font-medium text-slate-700">Jabatan</span>
-											<input class={controlClass} maxlength="120" value={sg.signer_role} placeholder="Contoh: Kepala Sekolah" oninput={(e) => updateSigner(idx, { signer_role: e.currentTarget.value })} />
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-xs font-medium text-slate-700">Urutan tahap</span>
-											<input class={controlClass} type="number" min="1" value={sg.step_order} oninput={(e) => updateSigner(idx, { step_order: Math.max(1, Number(e.currentTarget.value) || 1) })} />
-										</label>
-									</div>
-								</div>
-							{/each}
-						</div>
-					</section>
-				</div>
-
-				<!-- Right: Separate placement inspector (QR vs TTD blocks) + interactive canvas -->
-				<div class="space-y-4">
-					<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
-						<div class="flex flex-wrap items-start justify-between gap-2">
-							<div>
-								<h3 class="text-sm font-semibold text-slate-900">3. Penempatan blok di halaman</h3>
-								<p class="text-xs text-slate-600">Pilih blok yang ingin diatur lalu tarik pada kanvas halaman.</p>
-							</div>
-							<div class="flex items-center gap-1.5 text-[11px]">
-								<span class="inline-flex items-center gap-1 rounded bg-teal-50 px-2 py-0.5 font-medium text-teal-900 ring-1 ring-inset ring-teal-300">QR</span>
-								<span class="inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-900 ring-1 ring-inset ring-indigo-300">TTD</span>
-							</div>
-						</div>
-
-						<!-- Reference page settings -->
-						<div class="grid grid-cols-3 gap-2">
-							<label class={fieldLabelClass}>
-								<span class="mb-1 block text-xs font-medium text-slate-700">Kertas</span>
-								<select class={controlClass} bind:value={paper} disabled={Boolean(pdfPageDimsMm)} title={pdfPageDimsMm ? "Ukuran mengikuti halaman PDF yang diunggah" : undefined}>
-									<option value="A4">A4</option>
-									<option value="F4">F4</option>
-									<option value="LETTER">Letter</option>
-								</select>
-							</label>
-							<label class={fieldLabelClass}>
-								<span class="mb-1 block text-xs font-medium text-slate-700">Orientasi</span>
-								<select class={controlClass} bind:value={orientation} disabled={Boolean(pdfPageDimsMm)} title={pdfPageDimsMm ? "Orientasi mengikuti halaman PDF yang diunggah" : undefined}>
-									<option value="portrait">Potret</option>
-									<option value="landscape">Lanskap</option>
-								</select>
-							</label>
-							<label class={fieldLabelClass}>
-								<span class="mb-1 block text-xs font-medium text-slate-700">Lihat hal.</span>
-								<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} bind:value={canvasPage} />
-							</label>
-						</div>
-
-						<!-- Block selector pills: QR block vs each Signer block -->
-						<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Pilih blok penempatan">
-							<button
-								type="button"
-								role="tab"
-								aria-selected={activeBlock === "qr"}
-								class="inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-teal-700 {activeBlock === 'qr' ? 'border-teal-700 bg-teal-700 text-white' : 'border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100'}"
-								onclick={() => selectBlock("qr", qrPlacement.page)}
-							>
-								<Icon name="qr" size={13} />
-								<span>Blok QR Verifikasi</span>
-							</button>
-							{#each signers as sg (sg.id)}
-								<button
-									type="button"
-									role="tab"
-									aria-selected={activeBlock === sg.id}
-									class="inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-indigo-700 {activeBlock === sg.id ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100'}"
-									onclick={() => selectBlock(sg.id, sg.placement.page)}
-								>
-									<Icon name="pen" size={13} />
-									<span>Blok TTD #{sg.step_order}</span>
-								</button>
-							{/each}
-						</div>
-
-						<!-- Interactive Page Canvas (renders uploaded PDF directly underneath draggable blocks) -->
-						<div class="space-y-2 rounded-lg border border-slate-200 bg-slate-100 p-3">
-							<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
-								<div class="flex flex-wrap items-center gap-1.5">
-									{#if pdfPageCount > 1}
-										<button
-											type="button"
-											class="grid size-8 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-700"
-											aria-label="Halaman sebelumnya"
-											disabled={canvasPage <= 1}
-											onclick={() => (canvasPage = Math.max(1, canvasPage - 1))}
-										>
-											‹
-										</button>
-									{/if}
-									<span class="font-medium text-slate-800">
-										{`Hal. ${canvasPage}${pdfPageCount > 0 ? ` / ${pdfPageCount}` : ""} · ${Math.round(pageDims.widthMm)}×${Math.round(pageDims.heightMm)} mm`}
-									</span>
-									{#if pdfPageCount > 1}
-										<button
-											type="button"
-											class="grid size-8 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-700"
-											aria-label="Halaman berikutnya"
-											disabled={canvasPage >= pdfPageCount}
-											onclick={() => (canvasPage = Math.min(pdfPageCount, canvasPage + 1))}
-										>
-											›
-										</button>
-									{/if}
-									{#if pdfRendering}
-										<span class="text-[11px] text-slate-500">Merender PDF…</span>
-									{/if}
-								</div>
-								<div class="flex items-center gap-2">
-									{#if pdfHasRenderedPage}
-										<button
-											type="button"
-											class="rounded border px-2 py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-teal-700 {showGrid ? 'border-teal-700 bg-teal-50 text-teal-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
-											onclick={() => (showGrid = !showGrid)}
-										>
-											{showGrid ? "Sembunyikan grid" : "Tampilkan grid"}
-										</button>
-									{/if}
-									{#if pdfPreviewUrl}
-										<a href={pdfPreviewUrl} target="_blank" rel="noopener noreferrer" class="font-medium text-teal-800 underline hover:text-teal-900">
-											Buka PDF asli
-										</a>
-									{/if}
-								</div>
-							</div>
-
-							<div class="flex justify-center">
-								<div
-									bind:this={sheetEl}
-									class="relative w-full max-w-[440px] overflow-hidden rounded border border-slate-300 bg-white shadow-sm"
-									style:aspect-ratio={`${pageDims.widthMm} / ${pageDims.heightMm}`}
-									aria-label="Kanvas penempatan blok QR dan tanda tangan"
-								>
-									<!-- Rendered PDF page layer -->
-									<canvas
-										bind:this={pdfCanvasEl}
-										data-testid="pdf-page-canvas"
-										class="pointer-events-none absolute inset-0 h-full w-full {pdfHasRenderedPage ? 'opacity-100' : 'opacity-0'}"
-									></canvas>
-
-									{#if showGrid || !pdfHasRenderedPage}
-										<div class="pointer-events-none absolute inset-0 grid grid-cols-4 grid-rows-6">
-											{#each Array(24) as _, i (i)}
-												<div class="border-r border-b {pdfHasRenderedPage ? 'border-slate-400/35' : 'border-slate-100'}"></div>
-											{/each}
-										</div>
-									{/if}
-
-									{#if !pdfPreviewUrl}
-										<div class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center">
-											<span class="rounded bg-white/90 px-3 py-1.5 text-xs text-slate-500 ring-1 ring-inset ring-slate-200">
-												Pilih berkas PDF agar isi halaman tampil langsung di kanvas ini
-											</span>
-										</div>
-									{/if}
-
-								<!-- Distinct Block 1: QR Verification Block -->
-								{#if qrPlacement.enabled && qrPlacement.page === canvasPage}
-									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-									<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-									<div
-										data-testid="qr-block"
-										role="application"
-										tabindex="0"
-										aria-label="Blok QR Verifikasi (geser dengan mouse atau tombol panah)"
-										class="absolute flex touch-none flex-col items-center justify-center rounded border-2 border-dashed p-0.5 text-center text-[9px] font-semibold leading-tight text-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 {activeBlock === 'qr' ? 'z-20 border-teal-700 bg-teal-100/95 shadow-md' : 'z-10 border-teal-500 bg-teal-50/90'} {draggingBlock === 'qr' ? 'cursor-grabbing' : 'cursor-grab'}"
-										style:left={`${(qrPlacement.x_mm / pageDims.widthMm) * 100}%`}
-										style:top={`${(qrPlacement.y_mm / pageDims.heightMm) * 100}%`}
-										style:width={`${(qrPlacement.size_mm / pageDims.widthMm) * 100}%`}
-										style:height={`${(qrPlacement.size_mm / pageDims.heightMm) * 100}%`}
-										onpointerdown={(e) => startDrag(e, "qr", qrPlacement.x_mm, qrPlacement.y_mm)}
-										onpointermove={moveDrag}
-										onpointerup={endDrag}
-										onpointercancel={endDrag}
-										onkeydown={(e) => nudgeBlock(e, "qr")}
-									>
-										<Icon name="qr" size={12} />
-										<span class="mt-0.5 truncate max-w-full">QR</span>
-									</div>
-								{/if}
-
-								<!-- Distinct Block 2+: One Signature Block per Signer -->
-								{#each signers as sg (sg.id)}
-									{#if sg.placement.page === canvasPage}
-										<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-										<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-										<div
-											data-testid={`signer-block-${sg.step_order}`}
-											role="application"
-											tabindex="0"
-											aria-label={`Blok tanda tangan tahap ${sg.step_order} (geser dengan mouse atau tombol panah)`}
-											class="absolute flex touch-none flex-col items-center justify-center rounded border-2 px-1 text-center text-[9px] font-semibold leading-tight text-indigo-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 {activeBlock === sg.id ? 'z-20 border-indigo-700 bg-indigo-100/95 shadow-md' : 'z-10 border-indigo-400 bg-indigo-50/90'} {draggingBlock === sg.id ? 'cursor-grabbing' : 'cursor-grab'}"
-											style:left={`${(sg.placement.x_mm / pageDims.widthMm) * 100}%`}
-											style:top={`${(sg.placement.y_mm / pageDims.heightMm) * 100}%`}
-											style:width={`${(sg.placement.width_mm / pageDims.widthMm) * 100}%`}
-											style:height={`${(sg.placement.height_mm / pageDims.heightMm) * 100}%`}
-											onpointerdown={(e) => startDrag(e, sg.id, sg.placement.x_mm, sg.placement.y_mm)}
-											onpointermove={moveDrag}
-											onpointerup={endDrag}
-											onpointercancel={endDrag}
-											onkeydown={(e) => nudgeBlock(e, sg.id)}
-										>
-											<span class="inline-flex items-center gap-0.5"><Icon name="pen" size={10} /> TTD #{sg.step_order}</span>
-											<span class="max-w-full truncate text-[8px] font-normal text-indigo-900">
-												{sg.signer_name || sg.signer_role || "Penanda tangan"}
-											</span>
-										</div>
-									{/if}
-								{/each}
-								</div>
-							</div>
-						</div>
-
-						<!-- Active block coordinates panel -->
-						{#if activeBlock === "qr"}
-							<div class="space-y-2.5 rounded-lg border border-teal-200 bg-teal-50/40 p-3">
-								<label class="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-xs font-medium text-teal-950">
-									<span>Tampilkan blok QR verifikasi (scan ke halaman verifikasi)</span>
-									<input type="checkbox" class="size-4 accent-teal-700" bind:checked={qrPlacement.enabled} />
-								</label>
-								{#if qrPlacement.enabled}
-									<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-[11px] font-medium text-slate-700">Halaman</span>
-											<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} bind:value={qrPlacement.page} oninput={() => (canvasPage = Math.max(1, Math.min(pdfPageCount > 0 ? pdfPageCount : 500, Number(qrPlacement.page) || 1)))} />
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-[11px] font-medium text-slate-700">X (mm)</span>
-											<input class={controlClass} type="number" min="0" max={Math.round(pageDims.widthMm - qrPlacement.size_mm)} step="0.5" bind:value={qrPlacement.x_mm} />
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-[11px] font-medium text-slate-700">Y (mm)</span>
-											<input class={controlClass} type="number" min="0" max={Math.round(pageDims.heightMm - qrPlacement.size_mm)} step="0.5" bind:value={qrPlacement.y_mm} />
-										</label>
-										<label class={fieldLabelClass}>
-											<span class="mb-1 block text-[11px] font-medium text-slate-700">Ukuran (mm)</span>
-											<input class={controlClass} type="number" min="14" max="55" step="1" bind:value={qrPlacement.size_mm} />
-										</label>
-									</div>
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">Label bawah QR</span>
-										<input class={controlClass} maxlength="80" bind:value={qrPlacement.label} placeholder="Pindai untuk verifikasi" />
-									</label>
-									<div class="flex flex-wrap gap-1.5">
-										<Button size="sm" onclick={() => applyQrPreset("bottom-left")}>Kiri bawah</Button>
-										<Button size="sm" onclick={() => applyQrPreset("bottom-center")}>Tengah bawah</Button>
-										<Button size="sm" onclick={() => applyQrPreset("bottom-right")}>Kanan bawah</Button>
-										<Button size="sm" onclick={() => applyQrPreset("top-right")}>Kanan atas</Button>
-									</div>
-								{/if}
-							</div>
-						{:else if activeSigner && activeSignerIdx >= 0}
-							<div class="space-y-2.5 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3">
-								<div class="text-xs font-semibold text-indigo-950">
-									Blok tanda tangan #{activeSigner.step_order}: {activeSigner.signer_name || "(nama belum diisi)"}
-									{#if activeSigner.signer_role}<span class="font-normal text-indigo-800"> ({activeSigner.signer_role})</span>{/if}
-								</div>
-								<div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">Halaman</span>
-										<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} value={activeSigner.placement.page} oninput={(e) => { const pg = Math.max(1, Math.min(pdfPageCount > 0 ? pdfPageCount : 500, Number(e.currentTarget.value) || 1)); updateSignerPlacement(activeSignerIdx, { page: pg }); canvasPage = pg; }} />
-									</label>
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">X (mm)</span>
-										<input class={controlClass} type="number" min="0" max={Math.round(pageDims.widthMm - activeSigner.placement.width_mm)} step="0.5" value={activeSigner.placement.x_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { x_mm: Math.max(0, Number(e.currentTarget.value) || 0) })} />
-									</label>
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">Y (mm)</span>
-										<input class={controlClass} type="number" min="0" max={Math.round(pageDims.heightMm - activeSigner.placement.height_mm)} step="0.5" value={activeSigner.placement.y_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { y_mm: Math.max(0, Number(e.currentTarget.value) || 0) })} />
-									</label>
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">Lebar (mm)</span>
-										<input class={controlClass} type="number" min="25" max="120" step="1" value={activeSigner.placement.width_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { width_mm: Math.max(25, Math.min(120, Number(e.currentTarget.value) || 52)) })} />
-									</label>
-									<label class={fieldLabelClass}>
-										<span class="mb-1 block text-[11px] font-medium text-slate-700">Tinggi (mm)</span>
-										<input class={controlClass} type="number" min="12" max="60" step="1" value={activeSigner.placement.height_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { height_mm: Math.max(12, Math.min(60, Number(e.currentTarget.value) || 24)) })} />
-									</label>
-								</div>
-								<div class="flex flex-wrap gap-1.5">
-									<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-left")}>Kiri bawah</Button>
-									<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-center")}>Tengah bawah</Button>
-									<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-right")}>Kanan bawah</Button>
-								</div>
-							</div>
-						{/if}
-
-						{#if pdfRenderError && pdfPreviewUrl}
-							<div class="space-y-1.5">
-								<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-									{pdfRenderError}
-								</p>
-								<iframe
-									src={pdfPreviewUrl}
-									title="Pratinjau berkas PDF cadangan"
-									class="h-64 w-full rounded-lg border border-slate-300 bg-white"
-								></iframe>
-							</div>
-						{/if}
-					</section>
-				</div>
-			</div>
-
-			<div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-				<Button onclick={() => (composerOpen = false)}>Batal</Button>
-				<Button type="submit" variant="primary" icon="shield-check" loading={saving}>
-					Segel &amp; ajukan tanda tangan
-				</Button>
-			</div>
-		</form>
-	{/if}
 
 	{#if selectedDoc}
 		<div class="space-y-2">
@@ -1259,7 +867,7 @@ function signerBlocksSummary(doc: SignDocRow): string {
 				: "Belum ada dokumen bertanda tangan pada ruang kerja ini."}
 		>
 			{#if canWrite}
-				<Button variant="primary" icon="plus" onclick={() => (composerOpen = true)}>Unggah &amp; ajukan TTD</Button>
+				<Button variant="primary" icon="plus" onclick={() => (composerOpen = true)}>Ajukan tanda tangan</Button>
 			{/if}
 		</EmptyState>
 	{:else}
@@ -1317,5 +925,416 @@ function signerBlocksSummary(doc: SignDocRow): string {
 		<Button variant="danger" loading={revoking} disabled={!revokeReason.trim()} onclick={() => void confirmRevoke()}>
 			Cabut dokumen
 		</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	open={composerOpen}
+	size="xl"
+	title="Ajukan tanda tangan"
+	description="Unggah PDF, pilih penanda tangan, lalu tarik blok QR dan tanda tangan ke tempatnya."
+	onClose={() => void requestCloseComposer()}
+>
+	<form id="sign-composer" class="space-y-5" onsubmit={submitUpload}>
+		{#if error}<Banner tone="danger">{error}</Banner>{/if}
+		<div class="grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+			<!-- Left: PDF upload + Signers list -->
+			<div class="space-y-4">
+				<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
+					<h3 class="text-sm font-semibold text-slate-900">1. Dokumen PDF</h3>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Judul dokumen <span class="text-rose-600">*</span></span>
+						<input class={controlClass} maxlength="200" required bind:value={title} placeholder="Contoh: Perjanjian Kerja Sama Komite 2026" />
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Berkas PDF <span class="text-rose-600">*</span></span>
+						<span class="flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs hover:bg-slate-100">
+							<span class="flex min-w-0 items-center gap-2 text-slate-700">
+								<Icon name="upload" size={16} />
+								{#if pdfFileName}
+									<span class="truncate font-medium text-slate-900">{pdfFileName}</span>
+									<span class="shrink-0 text-slate-500">({Math.max(1, Math.round(pdfFileSize / 1024))} KB)</span>
+								{:else}
+									<span>Pilih berkas PDF (maksimal 5 MB)</span>
+								{/if}
+							</span>
+							<span class="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800">Pilih berkas</span>
+							<input type="file" accept="application/pdf" class="sr-only" onchange={handleFileSelect} />
+						</span>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Catatan untuk penanda tangan (opsional)</span>
+						<textarea class="{controlClass} py-2" rows="2" maxlength="500" bind:value={note} placeholder="Arahan singkat atau nomor referensi dokumen..."></textarea>
+					</label>
+				</section>
+
+				<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<h3 class="text-sm font-semibold text-slate-900">2. Penanda tangan &amp; urutan tahap</h3>
+							<p class="text-xs text-slate-600">Tiap penanda tangan memiliki satu blok tanda tangan terpisah untuk proses sign.</p>
+						</div>
+						<Button size="sm" icon="plus" onclick={addSigner}>Tambah</Button>
+					</div>
+
+					<div class="space-y-2.5">
+						{#each signers as sg, idx (sg.id)}
+							<div
+								class="space-y-2 rounded-lg border p-3 transition-colors {activeBlock === sg.id ? 'border-sky-500 bg-sky-50/40' : 'border-slate-200 bg-slate-50/60'}"
+							>
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<button
+										type="button"
+										class="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-sky-900 hover:underline focus-visible:outline-2 focus-visible:outline-sky-700"
+										onclick={() => selectBlock(sg.id, sg.placement.page)}
+									>
+										<Icon name="pen" size={13} />
+										<span>Blok TTD #{sg.step_order} (Hal. {sg.placement.page})</span>
+									</button>
+									<div class="flex items-center gap-1">
+										<button type="button" class="grid size-8 place-items-center rounded border border-slate-200 bg-white text-xs hover:bg-slate-50 disabled:opacity-40" aria-label="Geser atas" disabled={idx === 0} onclick={() => moveSigner(idx, -1)}>↑</button>
+										<button type="button" class="grid size-8 place-items-center rounded border border-slate-200 bg-white text-xs hover:bg-slate-50 disabled:opacity-40" aria-label="Geser bawah" disabled={idx === signers.length - 1} onclick={() => moveSigner(idx, 1)}>↓</button>
+										{#if signers.length > 1}
+											<button type="button" class="grid size-8 place-items-center rounded border border-rose-200 bg-white text-rose-700 hover:bg-rose-50" aria-label="Hapus penanda tangan" onclick={() => removeSigner(idx)}>
+												<Icon name="x" size={14} />
+											</button>
+										{/if}
+									</div>
+								</div>
+								<div class="grid gap-2 sm:grid-cols-2">
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-xs font-medium text-slate-700">Akun penanda tangan <span class="text-rose-600">*</span></span>
+										<select
+											class={controlClass}
+											required
+											value={sg.signer_user_id}
+											onchange={(e) => {
+												const uid = e.currentTarget.value;
+												const found = users.find((u) => u.id === uid);
+												updateSigner(idx, {
+													signer_user_id: uid,
+													...(found && !sg.signer_name.trim() ? { signer_name: found.label } : {}),
+												});
+											}}
+										>
+											<option value="">Pilih akun pengguna...</option>
+											{#each users as u (u.id)}
+												<option value={u.id}>{u.label}{u.hint ? ` (${u.hint})` : ""}</option>
+											{/each}
+										</select>
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-xs font-medium text-slate-700">Nama lengkap <span class="text-rose-600">*</span></span>
+										<input class={controlClass} required maxlength="160" value={sg.signer_name} placeholder="Nama tercetak" oninput={(e) => updateSigner(idx, { signer_name: e.currentTarget.value })} />
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-xs font-medium text-slate-700">Jabatan</span>
+										<input class={controlClass} maxlength="120" value={sg.signer_role} placeholder="Contoh: Kepala Sekolah" oninput={(e) => updateSigner(idx, { signer_role: e.currentTarget.value })} />
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-xs font-medium text-slate-700">Urutan tahap</span>
+										<input class={controlClass} type="number" min="1" value={sg.step_order} oninput={(e) => updateSigner(idx, { step_order: Math.max(1, Number(e.currentTarget.value) || 1) })} />
+									</label>
+								</div>
+							</div>
+						{/each}
+					</div>
+				</section>
+			</div>
+
+			<!-- Right: Separate placement inspector (QR vs TTD blocks) + interactive canvas -->
+			<div class="space-y-4">
+				<section class="space-y-3 rounded-lg border border-slate-200 p-3.5">
+					<div class="flex flex-wrap items-start justify-between gap-2">
+						<div>
+							<h3 class="text-sm font-semibold text-slate-900">3. Penempatan blok di halaman</h3>
+							<p class="text-xs text-slate-600">Pilih blok yang ingin diatur lalu tarik pada kanvas halaman.</p>
+						</div>
+						<div class="flex items-center gap-1.5 text-[11px]">
+							<span class="inline-flex items-center gap-1 rounded bg-teal-50 px-2 py-0.5 font-medium text-teal-900 ring-1 ring-inset ring-teal-300">QR</span>
+							<span class="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 font-medium text-sky-900 ring-1 ring-inset ring-sky-300">TTD</span>
+						</div>
+					</div>
+
+					<!-- Reference page settings -->
+					<div class="grid grid-cols-3 gap-2">
+						<label class={fieldLabelClass}>
+							<span class="mb-1 block text-xs font-medium text-slate-700">Kertas</span>
+							<select class={controlClass} bind:value={paper} disabled={Boolean(pdfPageDimsMm)} title={pdfPageDimsMm ? "Ukuran mengikuti halaman PDF yang diunggah" : undefined}>
+								<option value="A4">A4</option>
+								<option value="F4">F4</option>
+								<option value="LETTER">Letter</option>
+							</select>
+						</label>
+						<label class={fieldLabelClass}>
+							<span class="mb-1 block text-xs font-medium text-slate-700">Orientasi</span>
+							<select class={controlClass} bind:value={orientation} disabled={Boolean(pdfPageDimsMm)} title={pdfPageDimsMm ? "Orientasi mengikuti halaman PDF yang diunggah" : undefined}>
+								<option value="portrait">Potret</option>
+								<option value="landscape">Lanskap</option>
+							</select>
+						</label>
+						<label class={fieldLabelClass}>
+							<span class="mb-1 block text-xs font-medium text-slate-700">Lihat hal.</span>
+							<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} bind:value={canvasPage} />
+						</label>
+					</div>
+
+					<!-- Block selector pills: QR block vs each Signer block -->
+					<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Pilih blok penempatan">
+						<button
+							type="button"
+							role="tab"
+							aria-selected={activeBlock === "qr"}
+							class="inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-teal-700 {activeBlock === 'qr' ? 'border-teal-700 bg-teal-700 text-white' : 'border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100'}"
+							onclick={() => selectBlock("qr", qrPlacement.page)}
+						>
+							<Icon name="qr" size={13} />
+							<span>Blok QR Verifikasi</span>
+						</button>
+						{#each signers as sg (sg.id)}
+							<button
+								type="button"
+								role="tab"
+								aria-selected={activeBlock === sg.id}
+								class="inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-sky-700 {activeBlock === sg.id ? 'border-sky-700 bg-sky-700 text-white' : 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'}"
+								onclick={() => selectBlock(sg.id, sg.placement.page)}
+							>
+								<Icon name="pen" size={13} />
+								<span>Blok TTD #{sg.step_order}</span>
+							</button>
+						{/each}
+					</div>
+
+					<!-- Interactive Page Canvas (renders uploaded PDF directly underneath draggable blocks) -->
+					<div class="space-y-2 rounded-lg border border-slate-200 bg-slate-100 p-3">
+						<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+							<div class="flex flex-wrap items-center gap-1.5">
+								{#if pdfPageCount > 1}
+									<button
+										type="button"
+										class="grid size-8 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-700"
+										aria-label="Halaman sebelumnya"
+										disabled={canvasPage <= 1}
+										onclick={() => (canvasPage = Math.max(1, canvasPage - 1))}
+									>
+										‹
+									</button>
+								{/if}
+								<span class="font-medium text-slate-800">
+									{`Hal. ${canvasPage}${pdfPageCount > 0 ? ` / ${pdfPageCount}` : ""} · ${Math.round(pageDims.widthMm)}×${Math.round(pageDims.heightMm)} mm`}
+								</span>
+								{#if pdfPageCount > 1}
+									<button
+										type="button"
+										class="grid size-8 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-700"
+										aria-label="Halaman berikutnya"
+										disabled={canvasPage >= pdfPageCount}
+										onclick={() => (canvasPage = Math.min(pdfPageCount, canvasPage + 1))}
+									>
+										›
+									</button>
+								{/if}
+								{#if pdfRendering}
+									<span class="text-[11px] text-slate-500">Merender PDF…</span>
+								{/if}
+							</div>
+							<div class="flex items-center gap-2">
+								{#if pdfHasRenderedPage}
+									<button
+										type="button"
+										class="rounded border px-2 py-1 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-teal-700 {showGrid ? 'border-teal-700 bg-teal-50 text-teal-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
+										onclick={() => (showGrid = !showGrid)}
+									>
+										{showGrid ? "Sembunyikan grid" : "Tampilkan grid"}
+									</button>
+								{/if}
+								{#if pdfPreviewUrl}
+									<a href={pdfPreviewUrl} target="_blank" rel="noopener noreferrer" class="font-medium text-teal-800 underline hover:text-teal-900">
+										Buka PDF asli
+									</a>
+								{/if}
+							</div>
+						</div>
+
+						<div class="flex justify-center">
+							<div
+								bind:this={sheetEl}
+								class="scheme-light relative w-full max-w-[440px] overflow-hidden rounded border border-slate-300 bg-white text-slate-900 shadow-sm"
+								style:aspect-ratio={`${pageDims.widthMm} / ${pageDims.heightMm}`}
+								aria-label="Kanvas penempatan blok QR dan tanda tangan"
+							>
+								<!-- Rendered PDF page layer -->
+								<canvas
+									bind:this={pdfCanvasEl}
+									data-testid="pdf-page-canvas"
+									class="pointer-events-none absolute inset-0 h-full w-full {pdfHasRenderedPage ? 'opacity-100' : 'opacity-0'}"
+								></canvas>
+
+								{#if showGrid || !pdfHasRenderedPage}
+									<div class="pointer-events-none absolute inset-0 grid grid-cols-4 grid-rows-6">
+										{#each Array(24) as _, i (i)}
+											<div class="border-r border-b {pdfHasRenderedPage ? 'border-slate-400/35' : 'border-slate-100'}"></div>
+										{/each}
+									</div>
+								{/if}
+
+								{#if !pdfPreviewUrl}
+									<div class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center">
+										<span class="rounded bg-white/90 px-3 py-1.5 text-xs text-slate-500 ring-1 ring-inset ring-slate-200">
+											Pilih berkas PDF agar isi halaman tampil langsung di kanvas ini
+										</span>
+									</div>
+								{/if}
+
+							<!-- Distinct Block 1: QR Verification Block -->
+							{#if qrPlacement.enabled && qrPlacement.page === canvasPage}
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+								<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+								<div
+									data-testid="qr-block"
+									role="application"
+									tabindex="0"
+									aria-label="Blok QR Verifikasi (geser dengan mouse atau tombol panah)"
+									class="absolute flex touch-none flex-col items-center justify-center rounded border-2 border-dashed p-0.5 text-center text-[9px] font-semibold leading-tight text-teal-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 {activeBlock === 'qr' ? 'z-20 border-teal-700 bg-teal-100/95 shadow-md' : 'z-10 border-teal-500 bg-teal-50/90'} {draggingBlock === 'qr' ? 'cursor-grabbing' : 'cursor-grab'}"
+									style:left={`${(qrPlacement.x_mm / pageDims.widthMm) * 100}%`}
+									style:top={`${(qrPlacement.y_mm / pageDims.heightMm) * 100}%`}
+									style:width={`${(qrPlacement.size_mm / pageDims.widthMm) * 100}%`}
+									style:height={`${(qrPlacement.size_mm / pageDims.heightMm) * 100}%`}
+									onpointerdown={(e) => startDrag(e, "qr", qrPlacement.x_mm, qrPlacement.y_mm)}
+									onpointermove={moveDrag}
+									onpointerup={endDrag}
+									onpointercancel={endDrag}
+									onkeydown={(e) => nudgeBlock(e, "qr")}
+								>
+									<Icon name="qr" size={12} />
+									<span class="mt-0.5 truncate max-w-full">QR</span>
+								</div>
+							{/if}
+
+							<!-- Distinct Block 2+: One Signature Block per Signer -->
+							{#each signers as sg (sg.id)}
+								{#if sg.placement.page === canvasPage}
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+									<div
+										data-testid={`signer-block-${sg.step_order}`}
+										role="application"
+										tabindex="0"
+										aria-label={`Blok tanda tangan tahap ${sg.step_order} (geser dengan mouse atau tombol panah)`}
+										class="absolute flex touch-none flex-col items-center justify-center rounded border-2 px-1 text-center text-[9px] font-semibold leading-tight text-sky-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 {activeBlock === sg.id ? 'z-20 border-sky-700 bg-sky-100/95 shadow-md' : 'z-10 border-sky-400 bg-sky-50/90'} {draggingBlock === sg.id ? 'cursor-grabbing' : 'cursor-grab'}"
+										style:left={`${(sg.placement.x_mm / pageDims.widthMm) * 100}%`}
+										style:top={`${(sg.placement.y_mm / pageDims.heightMm) * 100}%`}
+										style:width={`${(sg.placement.width_mm / pageDims.widthMm) * 100}%`}
+										style:height={`${(sg.placement.height_mm / pageDims.heightMm) * 100}%`}
+										onpointerdown={(e) => startDrag(e, sg.id, sg.placement.x_mm, sg.placement.y_mm)}
+										onpointermove={moveDrag}
+										onpointerup={endDrag}
+										onpointercancel={endDrag}
+										onkeydown={(e) => nudgeBlock(e, sg.id)}
+									>
+										<span class="inline-flex items-center gap-0.5"><Icon name="pen" size={10} /> TTD #{sg.step_order}</span>
+										<span class="max-w-full truncate text-[8px] font-normal text-sky-900">
+											{sg.signer_name || sg.signer_role || "Penanda tangan"}
+										</span>
+									</div>
+								{/if}
+							{/each}
+							</div>
+						</div>
+					</div>
+
+					<!-- Active block coordinates panel -->
+					{#if activeBlock === "qr"}
+						<div class="space-y-2.5 rounded-lg border border-teal-200 bg-teal-50/40 p-3">
+							<label class="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-xs font-medium text-teal-950">
+								<span>Tampilkan blok QR verifikasi (scan ke halaman verifikasi)</span>
+								<input type="checkbox" class="size-4 accent-teal-700" bind:checked={qrPlacement.enabled} />
+							</label>
+							{#if qrPlacement.enabled}
+								<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-[11px] font-medium text-slate-700">Halaman</span>
+										<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} bind:value={qrPlacement.page} oninput={() => (canvasPage = Math.max(1, Math.min(pdfPageCount > 0 ? pdfPageCount : 500, Number(qrPlacement.page) || 1)))} />
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-[11px] font-medium text-slate-700">X (mm)</span>
+										<input class={controlClass} type="number" min="0" max={Math.round(pageDims.widthMm - qrPlacement.size_mm)} step="0.5" bind:value={qrPlacement.x_mm} />
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-[11px] font-medium text-slate-700">Y (mm)</span>
+										<input class={controlClass} type="number" min="0" max={Math.round(pageDims.heightMm - qrPlacement.size_mm)} step="0.5" bind:value={qrPlacement.y_mm} />
+									</label>
+									<label class={fieldLabelClass}>
+										<span class="mb-1 block text-[11px] font-medium text-slate-700">Ukuran (mm)</span>
+										<input class={controlClass} type="number" min="14" max="55" step="1" bind:value={qrPlacement.size_mm} />
+									</label>
+								</div>
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">Label bawah QR</span>
+									<input class={controlClass} maxlength="80" bind:value={qrPlacement.label} placeholder="Pindai untuk verifikasi" />
+								</label>
+								<div class="flex flex-wrap gap-1.5">
+									<Button size="sm" onclick={() => applyQrPreset("bottom-left")}>Kiri bawah</Button>
+									<Button size="sm" onclick={() => applyQrPreset("bottom-center")}>Tengah bawah</Button>
+									<Button size="sm" onclick={() => applyQrPreset("bottom-right")}>Kanan bawah</Button>
+									<Button size="sm" onclick={() => applyQrPreset("top-right")}>Kanan atas</Button>
+								</div>
+							{/if}
+						</div>
+					{:else if activeSigner && activeSignerIdx >= 0}
+						<div class="space-y-2.5 rounded-lg border border-sky-200 bg-sky-50/40 p-3">
+							<div class="text-xs font-semibold text-sky-950">
+								Blok tanda tangan #{activeSigner.step_order}: {activeSigner.signer_name || "(nama belum diisi)"}
+								{#if activeSigner.signer_role}<span class="font-normal text-sky-800"> ({activeSigner.signer_role})</span>{/if}
+							</div>
+							<div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">Halaman</span>
+									<input class={controlClass} type="number" min="1" max={pdfPageCount > 0 ? pdfPageCount : 500} value={activeSigner.placement.page} oninput={(e) => { const pg = Math.max(1, Math.min(pdfPageCount > 0 ? pdfPageCount : 500, Number(e.currentTarget.value) || 1)); updateSignerPlacement(activeSignerIdx, { page: pg }); canvasPage = pg; }} />
+								</label>
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">X (mm)</span>
+									<input class={controlClass} type="number" min="0" max={Math.round(pageDims.widthMm - activeSigner.placement.width_mm)} step="0.5" value={activeSigner.placement.x_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { x_mm: Math.max(0, Number(e.currentTarget.value) || 0) })} />
+								</label>
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">Y (mm)</span>
+									<input class={controlClass} type="number" min="0" max={Math.round(pageDims.heightMm - activeSigner.placement.height_mm)} step="0.5" value={activeSigner.placement.y_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { y_mm: Math.max(0, Number(e.currentTarget.value) || 0) })} />
+								</label>
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">Lebar (mm)</span>
+									<input class={controlClass} type="number" min="25" max="120" step="1" value={activeSigner.placement.width_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { width_mm: Math.max(25, Math.min(120, Number(e.currentTarget.value) || 52)) })} />
+								</label>
+								<label class={fieldLabelClass}>
+									<span class="mb-1 block text-[11px] font-medium text-slate-700">Tinggi (mm)</span>
+									<input class={controlClass} type="number" min="12" max="60" step="1" value={activeSigner.placement.height_mm} oninput={(e) => updateSignerPlacement(activeSignerIdx, { height_mm: Math.max(12, Math.min(60, Number(e.currentTarget.value) || 24)) })} />
+								</label>
+							</div>
+							<div class="flex flex-wrap gap-1.5">
+								<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-left")}>Kiri bawah</Button>
+								<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-center")}>Tengah bawah</Button>
+								<Button size="sm" onclick={() => applySignerPreset(activeSignerIdx, "bottom-right")}>Kanan bawah</Button>
+							</div>
+						</div>
+					{/if}
+
+					{#if pdfRenderError && pdfPreviewUrl}
+						<div class="space-y-1.5">
+							<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+								{pdfRenderError}
+							</p>
+							<iframe
+								src={pdfPreviewUrl}
+								title="Pratinjau berkas PDF cadangan"
+								class="h-64 w-full rounded-lg border border-slate-300 bg-white"
+							></iframe>
+						</div>
+					{/if}
+				</section>
+			</div>
+		</div>
+	</form>
+	{#snippet footer()}
+		<Button disabled={saving} onclick={() => void requestCloseComposer()}>Batal</Button>
+		<Button variant="primary" icon="send" loading={saving} onclick={() => (document.getElementById("sign-composer") as HTMLFormElement | null)?.requestSubmit()}>Ajukan ke {signers.length} penanda tangan</Button>
 	{/snippet}
 </Dialog>

@@ -1,10 +1,13 @@
 // Navigation audit Phase 2: menu items (admin, teacher, student, guardian) only appear
 // when their owning module is active; portal screens have a computable required module.
 import { describe, expect, test } from "bun:test";
+import { ROLES, roleByCode } from "../shared/core/permissions";
 import { MODULES } from "../shared/modules/index";
+import { managersOnly } from "./adapter";
 import {
 	buildGuardianPortalNav,
 	buildLiveNav,
+	buildStoreNav,
 	buildStudentPortalNav,
 	buildTeacherNav,
 	foundationManagedInContext,
@@ -152,14 +155,12 @@ describe("menu admin", () => {
 		expect(hrefs).not.toContain("/reports");
 	});
 
-	test("ruang pengajar dan periode rapor muncul saat Akademik aktif", () => {
+	test("periode rapor muncul saat Akademik aktif", () => {
 		const hrefs = allHrefs(
 			buildLiveNav({ ...admin, enabledModules: ["academic"] }),
 		);
-		expect(hrefs).toContain("/teacher");
 		expect(hrefs).toContain("/reports");
-		const none = allHrefs(buildLiveNav({ ...admin, enabledModules: [] }));
-		expect(none).not.toContain("/teacher");
+		expect(hrefs).not.toContain("/teacher");
 	});
 
 	test("izin server menentukan menu pengelolaan", () => {
@@ -447,8 +448,9 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		expect(hrefs).not.toContain("/reports");
 		expect(hrefs).not.toContain("/operations");
 		// K-51/K-60: 29 active modules in the dev DB → basic data, summary finance, and shared
-		// foundation menus (id_cards & attendance included; academics only has basic data screens).
-		expect(hrefs.length).toBeLessThanOrEqual(96);
+		// foundation menus (id_cards & attendance included; academics only has basic data screens;
+		// payroll includes its rates, accounting its journal accounts).
+		expect(hrefs.length).toBeLessThanOrEqual(98);
 		const moduleRoots = new Set(
 			hrefs
 				.filter((h) => h.startsWith("/modules/"))
@@ -491,7 +493,6 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			).toBe(true);
 		}
 		expect(hrefs).toContain("/reports");
-		expect(hrefs).toContain("/teacher");
 		// K-53 P2-3: `/operations` is no longer a menu link — its actions live in each module.
 		expect(hrefs).not.toContain("/operations");
 	});
@@ -526,6 +527,113 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 			}
 		}
 		expect([...INSTITUTION_ONLY_MODULES].sort()).toEqual(found.sort());
+	});
+});
+
+describe("menu per peran (K-81)", () => {
+	const everything = MODULES.map((m) => m.code);
+	const navFor = (code: string, category = "FORMAL") => ({
+		enabledModules: everything,
+		roleCode: code,
+		isSuperadmin: false,
+		institutionCategory: category,
+		scopeType: "INSTITUTION",
+		permissions: roleByCode(code).grants,
+	});
+	const staff = ROLES.filter(
+		(role) => role.area === "admin" && !role.code.includes("ADMIN"),
+	).map((role) => role.code);
+	const teachingScreens = MODULES.flatMap((m) =>
+		m.views
+			.filter((v) => [v.read].flat().includes("TEACHING_READ"))
+			.map((v) => viewHref(m.code, v.key)),
+	);
+
+	test("hanya guru yang ditawari ruang pengajar", () => {
+		for (const code of staff)
+			expect(allHrefs(buildLiveNav(navFor(code))), code).not.toContain(
+				"/teacher",
+			);
+		expect(allHrefs(buildLiveNav(navFor("TEACHER")))).toContain("/teacher");
+	});
+
+	test("layar mengajar hanya untuk guru, pimpinan, dan admin", () => {
+		expect(teachingScreens.length).toBeGreaterThan(0);
+		for (const category of ["FORMAL", "PESANTREN", "DINIYAH", "HIGHER_ED"])
+			for (const code of staff.filter((role) => role !== "PRINCIPAL")) {
+				const hrefs = allHrefs(buildLiveNav(navFor(code, category)));
+				expect(
+					teachingScreens.filter((href) => hrefs.includes(href)),
+					`${code} ${category}`,
+				).toEqual([]);
+			}
+		for (const code of ["PRINCIPAL", "INSTITUTION_ADMIN", "TEACHER"])
+			expect(allHrefs(buildLiveNav(navFor(code))), code).toContain(
+				viewHref("academic", "buku-nilai"),
+			);
+	});
+
+	test("menu tidak menawarkan daftar yang pasti ditolak server", () => {
+		const managerOnly = MODULES.flatMap((m) =>
+			m.views
+				.filter((v) => !v.custom && managersOnly(v.table, v.module))
+				.map((v) => viewHref(m.code, v.key)),
+		);
+		expect(managerOnly.length).toBeGreaterThan(0);
+		for (const { code, grants } of ROLES.filter(
+			(role) => !role.grants.includes("MANAGE"),
+		)) {
+			const hrefs = allHrefs(
+				buildLiveNav({ ...navFor(code), permissions: grants }),
+			);
+			expect(
+				managerOnly.filter((href) => hrefs.includes(href)),
+				code,
+			).toEqual([]);
+		}
+	});
+
+	test("periode rapor hanya untuk peran yang mengurus akademik", () => {
+		const seen = staff.filter((code) =>
+			allHrefs(buildLiveNav(navFor(code))).includes("/reports"),
+		);
+		expect(seen.sort()).toEqual(["OPERATOR", "PRINCIPAL", "STAFF"]);
+	});
+
+	test("setiap pegawai menemukan layanan kepegawaiannya sendiri", () => {
+		for (const code of staff)
+			expect(allHrefs(buildLiveNav(navFor(code))), code).toContain(
+				"/staff/payslips",
+			);
+	});
+
+	test("setiap peran petugas punya menu untuk pekerjaannya", () => {
+		for (const code of staff) {
+			const modules = allHrefs(buildLiveNav(navFor(code, "PESANTREN"))).filter(
+				(href) => href.startsWith("/modules/"),
+			);
+			expect(modules.length, code).toBeGreaterThan(0);
+		}
+	});
+
+	test("menu toko hanya berisi toko dan layanan pribadi", () => {
+		for (const code of ["CASHIER", "STORE_MANAGER"]) {
+			const nav = buildStoreNav(navFor(code));
+			for (const href of allHrefs(nav))
+				expect(
+					/^\/(store$|notifications$|staff(\/|$)|modules\/(pos|parent_shop)\/)/.test(
+						href,
+					),
+					`${code} ${href}`,
+				).toBe(true);
+			expect(allHrefs(nav)).toContain(viewHref("pos", "kasir"));
+		}
+		const cashier = allHrefs(buildStoreNav(navFor("CASHIER")));
+		expect(cashier).not.toContain(viewHref("pos", "pemasok"));
+		expect(cashier).not.toContain(viewHref("pos", "laporan"));
+		expect(
+			allHrefs(buildStoreNav({ ...navFor("CASHIER"), enabledModules: [] })),
+		).toEqual(["/store", "/notifications"]);
 	});
 });
 

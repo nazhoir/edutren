@@ -307,7 +307,12 @@ async fn cbt_dinilai_server_dan_terikat_identitas() {
     // Student A starts; identity from the token.
     let started = tenant::scope(
         t,
-        mod_cbt::start_attempt(State(state.clone()), student_a.clone(), Path(session)),
+        mod_cbt::start_attempt(
+            State(state.clone()),
+            student_a.clone(),
+            Path(session),
+            Json(serde_json::from_value(serde_json::json!({ "token": "tkn" })).unwrap()),
+        ),
     )
     .await
     .expect("mulai percobaan A");

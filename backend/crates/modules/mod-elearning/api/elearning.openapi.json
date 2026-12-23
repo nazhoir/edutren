@@ -398,7 +398,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "elearning.read",
+        "x-edutren-permission": "elearning.teaching_read",
         "security": [
           {
             "bearer_auth": []
@@ -456,7 +456,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "elearning.write",
+        "x-edutren-permission": "elearning.teaching_write",
         "security": [
           {
             "bearer_auth": []

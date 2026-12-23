@@ -53,14 +53,33 @@ export const WEB_MODULES: ModuleUi[] = [
 				read: "CONTENT_PUBLISH",
 				write: "CONTENT_PUBLISH",
 				detailPanel: "website/page-builder",
-				fields: { seo: { kind: "json", label: "SEO (JSON)" } },
+				fields: {
+					seo: {
+						kind: "parts",
+						label: "Tampilan di mesin pencari",
+						parts: [
+							{
+								name: "title",
+								label: "Judul di hasil pencarian",
+								rows: 1,
+								maxLength: 70,
+								hint: "Kosongkan untuk memakai nama situs.",
+							},
+							{
+								name: "description",
+								label: "Ringkasan di hasil pencarian",
+								rows: 2,
+								maxLength: 160,
+							},
+						],
+					},
+				},
 				children: [
 					{
 						table: "cms_page_blocks",
 						fk: "page_id",
 						label: "Blok",
 						columns: ["position", "block_type"],
-						create: true,
 					},
 				],
 			},
@@ -73,19 +92,27 @@ export const WEB_MODULES: ModuleUi[] = [
 				read: "CONTENT_PUBLISH",
 				write: "CONTENT_PUBLISH",
 				fields: {
+					position: { label: "Urutan" },
 					block_type: {
 						kind: "select",
 						options: [
-							{ value: "hero", label: "Banner utama" },
+							{ value: "hero", label: "Pembuka" },
 							{ value: "text", label: "Teks" },
 							{ value: "image", label: "Gambar" },
-							{ value: "stats", label: "Statistik" },
-							{ value: "posts", label: "Daftar berita" },
-							{ value: "cta", label: "Ajakan bertindak" },
+							{ value: "stats", label: "Angka penting" },
+							{ value: "posts", label: "Pengantar berita" },
+							{ value: "cta", label: "Ajakan" },
 							{ value: "gallery", label: "Galeri" },
 						],
 					},
-					content: { kind: "json" },
+					content: {
+						kind: "parts",
+						label: "Isi blok",
+						parts: [
+							{ name: "title", label: "Judul", rows: 1 },
+							{ name: "text", label: "Teks", rows: 4 },
+						],
+					},
 				},
 			},
 		],
@@ -208,7 +235,31 @@ export const WEB_MODULES: ModuleUi[] = [
 				hidden: true,
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
-				fields: { content: { kind: "richtext", rows: 10 } },
+				form: [
+					{
+						title: "Materi",
+						fields: ["title", "position", "content", "teaching_module_id"],
+					},
+				],
+				fields: {
+					content: {
+						kind: "parts",
+						label: "Isi",
+						parts: [
+							{ name: "materi", label: "Isi materi", rows: 8 },
+							{
+								name: "tautan",
+								label: "Tautan video atau berkas",
+								rows: 1,
+								placeholder: "https://",
+							},
+						],
+					},
+					position: { label: "Urutan", min: 1 },
+					teaching_module_id: {
+						hint: "Pilih bila materi ini berasal dari modul ajar.",
+					},
+				},
 			},
 			{
 				key: "tugas",
@@ -245,8 +296,8 @@ export const WEB_MODULES: ModuleUi[] = [
 				],
 				filters: ["status"],
 				readonly: true,
-				read: "ACADEMIC_READ",
-				write: "ACADEMIC_WRITE",
+				read: "TEACHING_READ",
+				write: "TEACHING_WRITE",
 			},
 			{
 				key: "kuis",
@@ -293,14 +344,14 @@ export const WEB_MODULES: ModuleUi[] = [
 				columns: ["name", "subject", "shared_with_foundation"],
 				search: ["name", "subject"],
 				read: "ACADEMIC_READ",
-				write: "ACADEMIC_WRITE",
+				write: "TEACHING_WRITE",
 				children: [
 					{
 						table: "cbt_questions",
 						fk: "bank_id",
 						label: "Soal",
 						columns: ["question_type", "prompt", "answer_key"],
-						create: true,
+						rowActions: true,
 					},
 				],
 			},
@@ -310,17 +361,15 @@ export const WEB_MODULES: ModuleUi[] = [
 				label: "Soal",
 				singular: "Soal",
 				hidden: true,
-				read: "ACADEMIC_READ",
-				write: "ACADEMIC_WRITE",
+				read: "TEACHING_READ",
+				write: "TEACHING_WRITE",
 				detailPanel: "cbt/question-preview",
 				fields: {
 					prompt: { kind: "textarea", rows: 4 },
-					options: { kind: "json", label: "Pilihan (JSON larik)" },
-					answer_key: {
-						kind: "text",
-						hint: "PG: huruf (A–E); PG kompleks: A,C; menjodohkan: 1-a,2-b; esai: kosong.",
-					},
-					media_key: { kind: "file", accept: "image/*,audio/*" },
+					// Written through "Tambah soal" on the bank, which knows the question type.
+					options: { hidden: true },
+					answer_key: { hidden: true },
+					media_key: { kind: "file", accept: "image/*,audio/mpeg" },
 				},
 			},
 			{
@@ -340,7 +389,6 @@ export const WEB_MODULES: ModuleUi[] = [
 						fk: "exam_id",
 						label: "Sesi",
 						columns: ["study_group_id", "room", "mode", "status"],
-						create: true,
 					},
 				],
 				fields: {
@@ -357,7 +405,6 @@ export const WEB_MODULES: ModuleUi[] = [
 				filters: ["status", "mode"],
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
-				detailPanel: "cbt/proctor",
 				children: [
 					{
 						table: "cbt_student_attempts",
@@ -376,7 +423,6 @@ export const WEB_MODULES: ModuleUi[] = [
 						fk: "session_id",
 						label: "Berita acara",
 						columns: ["created_at", "notes"],
-						create: true,
 					},
 				],
 			},
@@ -394,16 +440,20 @@ export const WEB_MODULES: ModuleUi[] = [
 					"status",
 				],
 				filters: ["status"],
-				readonly: true,
-				read: "ACADEMIC_READ",
-				write: "ACADEMIC_WRITE",
-				children: [
-					{
-						table: "cbt_attempt_answers",
-						fk: "attempt_id",
-						label: "Jawaban",
-						columns: ["question_id", "answer", "is_correct"],
+				fields: {
+					status: {
+						options: [
+							{ value: "IN_PROGRESS", label: "Sedang dikerjakan" },
+							{ value: "SUBMITTED", label: "Menunggu nilai guru" },
+							{ value: "GRADED", label: "Sudah dinilai" },
+						],
 					},
+				},
+				readonly: true,
+				detailPanel: "cbt/attempt-grading",
+				read: "TEACHING_READ",
+				write: "TEACHING_WRITE",
+				children: [
 					{
 						table: "cbt_anti_cheat_events",
 						fk: "attempt_id",
@@ -487,7 +537,6 @@ export const WEB_MODULES: ModuleUi[] = [
 						fk: "book_id",
 						label: "Eksemplar",
 						columns: ["barcode", "status"],
-						create: true,
 					},
 					{
 						table: "lib_ebooks",
@@ -502,6 +551,8 @@ export const WEB_MODULES: ModuleUi[] = [
 				key: "eksemplar",
 				table: "lib_book_copies",
 				label: "Eksemplar",
+				description:
+					"Buku fisik yang bisa dipinjam. Untuk menambah, buka Katalog lalu pakai tombol Tambah eksemplar pada judulnya.",
 				singular: "Eksemplar",
 				icon: "barcode",
 				columns: ["barcode", "book_id", "status"],

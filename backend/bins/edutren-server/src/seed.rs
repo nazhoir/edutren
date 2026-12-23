@@ -730,8 +730,8 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     .enumerate()
     {
         sqlx::query(
-            "INSERT INTO m_pos.pos_products (id, scope_type, scope_id, outlet_id, sku, name, cost_minor, price_minor, stock_qty)
-             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, $6, $7, $8)
+            "INSERT INTO m_pos.pos_products (id, scope_type, scope_id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, track_stock)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, $6, $7, $8, TRUE)
              ON CONFLICT (scope_id, sku) DO NOTHING",
         )
         .bind(u(910 + idx as u128))

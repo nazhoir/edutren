@@ -12,7 +12,8 @@ use sqlx::Row;
 
 use crate::{
     middleware::AuthContext,
-    permissions::{Permission, require_any_permission, require_permission},
+    permissions::{Permission, require_permission},
+    refs,
     state::AppState,
 };
 
@@ -20,6 +21,8 @@ use crate::{
 pub struct PortalActor {
     pub scope_type: String,
     pub scope_id: uuid::Uuid,
+    /// Owner of the subjects and periods an institution inherits.
+    pub foundation_id: Option<uuid::Uuid>,
     /// The caller's `core_users.person_id`, bound to `$3` in queries.
     pub person_id: uuid::Uuid,
 }
@@ -34,7 +37,9 @@ pub async fn actor(state: &AppState, auth: &AuthContext) -> Result<PortalActor, 
 /// guardian/student portal uses `PortalSelf`. Both are still limited to the person
 /// linked to the account (`core_users.person_id`).
 pub async fn staff_actor(state: &AppState, auth: &AuthContext) -> Result<PortalActor, AppError> {
-    require_any_permission(auth, &[Permission::PortalSelf, Permission::SelfService])?;
+    // `require_any_permission` refuses guardian/student contexts, which use these routes too.
+    require_permission(auth, Permission::PortalSelf)
+        .or_else(|_| require_permission(auth, Permission::SelfService))?;
     actor_from_token(state, auth).await
 }
 
@@ -44,8 +49,72 @@ async fn actor_from_token(state: &AppState, auth: &AuthContext) -> Result<Portal
     Ok(PortalActor {
         scope_type: scope_type.as_str().to_string(),
         scope_id,
+        foundation_id: auth.foundation_id,
         person_id,
     })
+}
+
+/// Ids that a portal row shows as a name, with the reference list that knows it.
+const NAMED: &[(&str, &str)] = &[
+    ("student_id", "students"),
+    ("employee_id", "employees"),
+    ("subject_id", "subjects"),
+    ("study_group_id", "study-groups"),
+    ("period_id", "periods"),
+    ("study_program_id", "study-programs"),
+];
+
+/// Send the name next to each known id (`student_id` → `student_name`): portal accounts may
+/// not read the staff reference lists. A name the query already sent is kept.
+pub async fn add_names(
+    state: &AppState,
+    actor: &PortalActor,
+    rows: &mut [Value],
+) -> Result<(), AppError> {
+    let id_of = |row: &Value, key: &str| -> Option<uuid::Uuid> { row[key].as_str()?.parse().ok() };
+    for (key, list) in NAMED {
+        let mut ids: Vec<uuid::Uuid> = rows.iter().filter_map(|row| id_of(row, key)).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        let labels = refs::labels(
+            &state.pool,
+            list,
+            &actor.scope_type,
+            actor.scope_id,
+            actor.foundation_id,
+            &ids,
+        )
+        .await?;
+        let name_key = key.replace("_id", "_name");
+        for row in rows.iter_mut() {
+            let label = id_of(row, key).and_then(|id| labels.get(&id));
+            if let (Some(label), Some(fields)) = (label, row.as_object_mut()) {
+                fields
+                    .entry(name_key.as_str())
+                    .or_insert_with(|| Value::from(label.as_str()));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One page of portal rows with names. `rows` holds up to `limit + 1` rows.
+pub async fn page_of(
+    state: &AppState,
+    actor: &PortalActor,
+    mut rows: Vec<Value>,
+    limit: i64,
+) -> Result<Json<PaginatedResponse<Value>>, AppError> {
+    add_names(state, actor, &mut rows).await?;
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_default()
+    })))
 }
 
 /// Run a portal query and return its rows as JSON.
@@ -58,7 +127,7 @@ pub async fn rows(
     actor: &PortalActor,
     sql: &str,
 ) -> Result<Json<ApiResponse<Vec<Value>>>, AppError> {
-    let rows = sqlx::query(sql)
+    let mut rows: Vec<Value> = sqlx::query(sql)
         .bind(actor.scope_type.as_str())
         .bind(actor.scope_id)
         .bind(actor.person_id)
@@ -67,6 +136,7 @@ pub async fn rows(
         .into_iter()
         .map(|row| row.get::<Value, _>("row"))
         .collect();
+    add_names(state, actor, &mut rows).await?;
     Ok(Json(ApiResponse::new(rows)))
 }
 
@@ -89,12 +159,7 @@ pub async fn rows_paged(
         .into_iter()
         .map(|row| row.get::<Value, _>("row"))
         .collect();
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["id"]
-            .as_str()
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default()
-    })))
+    page_of(state, actor, rows, limit).await
 }
 
 /// Predicate for students owned by the actor: themselves (student context) or their child (guardian context).
@@ -139,6 +204,23 @@ pub async fn owned_student_ids(
     .fetch_all(&state.pool)
     .await?;
     Ok(ids)
+}
+
+/// The student this account belongs to; `None` for a guardian who is not a student here.
+pub async fn own_student_id(
+    state: &AppState,
+    actor: &PortalActor,
+) -> Result<Option<uuid::Uuid>, AppError> {
+    let id = sqlx::query_scalar(
+        "SELECT id FROM m_students.mod_students s
+         WHERE s.scope_type = $1 AND s.scope_id = $2 AND s.person_id = $3 LIMIT 1",
+    )
+    .bind(actor.scope_type.as_str())
+    .bind(actor.scope_id)
+    .bind(actor.person_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(id)
 }
 
 /// Employee ids owned by the actor.

@@ -4,7 +4,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { dateTimeId, fileSize } from "../shared/core/format";
-import { Banner, Button, Progress } from "../shared/ui/index";
+import { Banner, Button, confirmDialog, Progress } from "../shared/ui/index";
 import { controlClass, controlMonoClass } from "../shared/ui/form/control";
 
 interface DatasetSpec {
@@ -243,7 +243,12 @@ async function downloadZip(row: BackupRow) {
 }
 
 async function removeBackup(row: BackupRow) {
-	if (!confirm(`Hapus catatan backup "${row.file_name}"${row.has_local_file ? " dan file ZIP lokal di server" : ""}?`)) {
+	if (
+		!(await confirmDialog({
+			title: "Hapus backup?",
+			message: `"${row.file_name}"${row.has_local_file ? " beserta file ZIP di server" : ""} akan dihapus dan tidak bisa dipulihkan.`,
+		}))
+	) {
 		return;
 	}
 	busyId = row.id;

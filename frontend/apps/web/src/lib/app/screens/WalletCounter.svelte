@@ -1,8 +1,8 @@
 <script lang="ts">
 // Wallet top-up & withdrawal counter wired to `/api/v1/wallet`.
-import { onMount } from "svelte";
+import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
-import { rupiah } from "../../shared/core/format";
+import { enumLabel, rupiah } from "../../shared/core/format";
 import {
 	Banner,
 	Button,
@@ -16,6 +16,7 @@ import { viewHref } from "../viewSlugs";
 interface WalletItem {
 	id: string;
 	person_id: string;
+	person_name?: string | null;
 	person_type: string;
 	balance_minor: number;
 	card_uid?: string | null;
@@ -37,17 +38,24 @@ let busy = $state(false);
 let notice = $state<string | null>(null);
 let error = $state<string | null>(null);
 
-const filtered = $derived.by(() => {
-	const term = query.trim().toLowerCase();
-	if (!term) return wallets;
-	return wallets.filter((w) =>
-		`${w.person_id} ${w.card_uid ?? ""} ${w.person_type}`.toLowerCase().includes(term),
-	);
-});
+/** Name of the owner; a wallet without one still has its card number. */
+const ownerOf = (w: WalletItem) =>
+	w.person_name || w.card_uid || "Pemilik tidak dikenal";
+const ownerKind = (w: WalletItem) =>
+	w.person_type === "GTK" ? "Guru & pegawai" : enumLabel(w.person_type);
 const selected = $derived(wallets.find((w) => w.id === selectedId) ?? null);
 const totalBalance = $derived(wallets.reduce((sum, w) => sum + (w.balance_minor ?? 0), 0));
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+onDestroy(() => clearTimeout(searchTimer));
+function onSearch() {
+	clearTimeout(searchTimer);
+	searchTimer = setTimeout(() => void load(), 250);
+}
+
+let loadSeq = 0;
 async function load(more = false) {
+	const seq = ++loadSeq;
 	if (more) {
 		if (!nextCursor || loadingMore) return;
 		loadingMore = true;
@@ -56,20 +64,28 @@ async function load(more = false) {
 		error = null;
 	}
 	try {
-		const qs = `limit=100${more && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ""}`;
+		const qs = new URLSearchParams({ limit: "100" });
+		if (query.trim()) qs.set("q", query.trim());
+		if (more && nextCursor) qs.set("cursor", nextCursor);
 		const res = await session.client.apiList<{
 			data?: WalletItem[];
 			meta?: { next_cursor?: string | null };
-		}>("/wallet", qs);
+		}>("/wallet", qs.toString());
+		if (seq !== loadSeq) return;
 		const items = Array.isArray(res?.data) ? res.data : [];
 		wallets = more ? [...wallets, ...items] : items;
 		nextCursor = res?.meta?.next_cursor ?? null;
-		if (!selectedId && wallets.length > 0) selectedId = wallets[0].id;
+		if (!wallets.some((w) => w.id === selectedId)) {
+			selectedId = wallets[0]?.id ?? null;
+			cardUid = wallets[0]?.card_uid ?? "";
+		}
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat data dompet.";
 	} finally {
-		loading = false;
-		loadingMore = false;
+		if (seq === loadSeq) {
+			loading = false;
+			loadingMore = false;
+		}
 	}
 }
 
@@ -131,8 +147,8 @@ onMount(() => void load());
 
 	<div class="grid gap-3 sm:grid-cols-2">
 		<div class="rounded-lg border border-slate-200 bg-white p-3">
-			<p class="text-xs text-slate-500">Total akun dompet</p>
-			<p class="text-2xl font-semibold text-slate-900">{wallets.length}</p>
+			<p class="text-xs text-slate-600">{query.trim() ? "Dompet yang cocok" : "Total akun dompet"}</p>
+			<p class="text-2xl font-semibold text-slate-900">{wallets.length}{nextCursor ? "+" : ""}</p>
 		</div>
 		<div class="rounded-lg border border-teal-200 bg-teal-50/70 p-3">
 			<p class="text-xs text-teal-800">Total saldo terpantau</p>
@@ -142,14 +158,18 @@ onMount(() => void load());
 
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
 		<section class="rounded-xl border border-slate-200 bg-white p-4">
-			<input type="search" bind:value={query} placeholder="Cari UID kartu atau ID pemilik…" class={searchClass} />
+			<input type="search" aria-label="Cari dompet" bind:value={query} oninput={onSearch} placeholder="Cari nama pemilik atau nomor kartu…" class="{searchClass} pl-3" />
 			{#if loading}
 				<p class="py-8 text-center text-sm text-slate-500">Memuat dompet…</p>
-			{:else if filtered.length === 0}
-				<EmptyState icon="wallet" title="Dompet tidak ditemukan" description="Buat dompet lebih dulu pada menu daftar dompet." />
+			{:else if wallets.length === 0}
+				<EmptyState
+					icon="wallet"
+					title={query.trim() ? "Dompet tidak ditemukan" : "Belum ada dompet"}
+					description={query.trim() ? `Tidak ada pemilik atau kartu yang memuat "${query.trim()}".` : "Buka dompet lebih dulu lewat tombol Kelola semua dompet."}
+				/>
 			{:else}
 				<ul class="mt-3 max-h-[28rem] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
-					{#each filtered as w (w.id)}
+					{#each wallets as w (w.id)}
 						<li>
 							<button
 								type="button"
@@ -160,10 +180,10 @@ onMount(() => void load());
 								class="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition {selectedId === w.id ? 'bg-teal-50' : 'hover:bg-slate-50'}"
 							>
 								<div class="min-w-0">
-									<p class="truncate font-mono text-xs font-semibold text-slate-900">
-										{w.card_uid || w.person_id}
+									<p class="truncate text-sm font-semibold text-slate-900">{ownerOf(w)}</p>
+									<p class="truncate text-xs text-slate-600">
+										{ownerKind(w)}{#if w.card_uid} · <span class="font-mono">{w.card_uid}</span>{/if}
 									</p>
-									<p class="text-xs text-slate-500">{w.person_type}</p>
 								</div>
 								<div class="text-right">
 									<p class="text-sm font-semibold text-teal-900">{rupiah(w.balance_minor)}</p>
@@ -187,7 +207,8 @@ onMount(() => void load());
 			<h2 class="text-base font-semibold text-slate-900">Transaksi loket</h2>
 			{#if selected}
 				<div class="mt-2 rounded-lg bg-slate-50 p-3 text-xs">
-					<p class="font-mono text-slate-700">{selected.card_uid || selected.person_id}</p>
+					<p class="text-sm font-semibold text-slate-900">{ownerOf(selected)}</p>
+					<p class="text-slate-600">{ownerKind(selected)}{#if selected.card_uid} · <span class="font-mono">{selected.card_uid}</span>{/if}</p>
 					<p class="mt-1 text-lg font-bold text-teal-900">{rupiah(selected.balance_minor)}</p>
 				</div>
 				<div class="mt-3 space-y-2.5">
@@ -196,8 +217,8 @@ onMount(() => void load());
 						<input class={controlClass} type="number" min="1" step="500" placeholder="50000" bind:value={amount} />
 					</label>
 					<label class="block text-xs">
-						<span class="mb-1 block font-medium text-slate-700">UID Kartu (opsional untuk penarikan)</span>
-						<input class={controlMonoClass} placeholder="Tap/masukkan UID" bind:value={cardUid} />
+						<span class="mb-1 block font-medium text-slate-700">Nomor kartu (dipakai saat penarikan)</span>
+						<input class={controlMonoClass} placeholder="Tempelkan kartu pada pembaca" bind:value={cardUid} />
 					</label>
 					<label class="block text-xs">
 						<span class="mb-1 block font-medium text-slate-700">PIN (bila diperlukan)</span>

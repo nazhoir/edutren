@@ -34,7 +34,7 @@
 | F-02 | Surat peringatan | Dipindah ke [`discipline`](./discipline.md). | Dipindah | FR-EDU-10 |
 | F-03 | Ekstrakurikuler | Nama unik, pembina (pegawai), catatan jadwal. | Ada | FR-EDU-10 |
 | F-04 | Organisasi siswa | OSIS/OPPM/BEM per periode (unik). | Ada | FR-EDU-10 |
-| F-05 | Anggota ekskul & organisasi | Keanggotaan siswa, jabatan, presensi ekskul, nilai ekskul ke rapor. | Belum | — |
+| F-05 | Anggota ekskul & organisasi | Keanggotaan siswa, jabatan, presensi ekskul. Nilai ekskul diisi lewat tombol **Isi nilai** di layar ini dan masuk ke rapor (`report_cards` F-06). | Sebagian (nilai ekskul Ada; keanggotaan Belum) | — |
 | F-06 | Ambang poin → SP | Total poin melewati ambang memicu SP/panggilan BK. | Belum | — |
 
 ## 4. Entitas dan Relasi

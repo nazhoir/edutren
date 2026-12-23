@@ -95,7 +95,7 @@ kode: kolom ID pegawai (UUID), jenis, mulai, selesai, status; aksi Putuskan.
 | A-04 | Lihat/atur kuota | `HrRead` / `HrWrite` | — | `GET /time_off/balances`, `POST /time_off/balances` | Ada (API) |
 | A-05 | Batalkan permohonan | pemohon | ya | target `POST /time_off/requests/{id}/cancel` | Belum |
 | A-06 | Ubah kuota | `HrWrite` | — | target `PATCH /time_off/balances/{id}` | Belum |
-| A-07 | Portal pegawai: cuti saya | `PortalSelf` | — | `GET /portal/time_off/requests` | API Ada |
+| A-07 | Portal pegawai: cuti saya | `SelfService` | — | `GET /portal/time_off/requests` | API Ada |
 
 ## 8. Operasi Massal
 
@@ -123,7 +123,7 @@ Permohonan: `PENDING → APPROVED | REJECTED` (lewat approval `LEAVE` atau keput
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
 | R-01 | Pengajuan hanya untuk diri sendiri. | `NOT_YOUR_RECORD` | Ada |
-| R-02 | Rentang tanggal valid; tidak bentrok presensi yang sudah ada. | `INVALID_DATE`, `INVALID_RANGE`, `ATTENDANCE_EXISTS` | Ada (catatan: cek bentrok membandingkan `employee_id` dengan `mod_attendance.person_id`, G-03) |
+| R-02 | Rentang tanggal valid; tidak bentrok presensi yang sudah ada. | `INVALID_DATE`, `INVALID_RANGE`, `ATTENDANCE_EXISTS` | Ada |
 | R-03 | Kuota cukup saat mengajukan dan memutuskan. | `QUOTA_EXCEEDED` (BR-HR-03) | Ada |
 | R-04 | Pemohon tidak memutuskan cutinya sendiri. | `SELF_APPROVAL_FORBIDDEN` (BR-GOV-01) | Ada |
 | R-05 | Keputusan hanya sekali. | `ALREADY_DECIDED` | Ada |
@@ -146,7 +146,6 @@ wakasek kurikulum — butuh pengganti.
 |---|---|---|---|---|
 | G-01 | Master jenis cuti & lampiran belum ada. | Jenis tidak seragam; aturan berkuota tidak terkendali. | P2 | — |
 | G-02 | Daftar permohonan tanpa saringan pemohon/izin. | Semua pegawai melihat cuti semua orang. | P1 | §10 standar |
-| G-03 | Cek bentrok presensi membandingkan `employee_id` dengan `person_id`. | Bentrok tidak terdeteksi. | P1 | catatan WP-1.3 |
 | G-04 | Batalkan permohonan & proses pemicu pengganti belum ada. | — | P2 | — |
 | G-05 | UI meminta UUID pegawai. | — | P2 | T-110 |
 
@@ -178,11 +177,11 @@ wakasek kurikulum — butuh pengganti.
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/time_off` | `list_requests` | staff | HrRead | KeysetQuery | halaman `LeaveRow` | — | — |
-| POST | `/time_off` | `create_request` | staff | SelfService; identitas: owns_employee | LeaveRequest | `LeaveRow` | gateway | — |
+| POST | `/time_off` | `create_request` | staff | SelfService | LeaveRequest | `LeaveRow` | gateway | — |
 | GET | `/time_off/balances` | `list_balances` | staff | HrRead | KeysetQuery | halaman `BalanceRow` | — | — |
 | POST | `/time_off/balances` | `create_balance` | staff | HrWrite | BalanceRequest | `BalanceRow` | gateway | — |
 | GET | `/time_off/requests` | `list_requests` | staff | HrRead | KeysetQuery | halaman `LeaveRow` | — | — |
-| POST | `/time_off/requests` | `create_request` | staff | SelfService; identitas: owns_employee | LeaveRequest | `LeaveRow` | gateway | — |
+| POST | `/time_off/requests` | `create_request` | staff | SelfService | LeaveRequest | `LeaveRow` | gateway | — |
 | POST | `/time_off/requests/{id}/decide` | `decide` | staff | Approve atau HrWrite; identitas: owns_employee | DecisionRequest | `LeaveRow` | domain + gateway | — |
 | GET | `/portal/time_off/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
@@ -199,7 +198,7 @@ wakasek kurikulum — butuh pengganti.
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `employee_id` | `Uuid` | ya | — |
+| `employee_id` | `Option<Uuid>` | tidak | Left out by the form: leave is always requested for the caller. |
 | `leave_type` | `String` | ya | — |
 | `start_date` | `String` | ya | — |
 | `end_date` | `String` | ya | — |
@@ -219,6 +218,7 @@ wakasek kurikulum — butuh pengganti.
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `decision` | `String` | ya | — |
+| `note` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
@@ -302,7 +302,6 @@ Unik: `UNIQUE (scope_id, employee_id, leave_type, period)`
 | `INVALID_DECISION` | — | Keputusan cuti hanya APPROVED atau REJECTED. | POST /time_off/requests/{id}/decide |
 | `INVALID_RANGE` | — | Tanggal akhir harus sama atau setelah tanggal mulai. | POST /time_off; POST /time_off/requests |
 | `LEAVE_NOT_FOUND` | — | Permohonan tidak ditemukan. | POST /time_off/requests/{id}/decide |
-| `NOT_YOUR_RECORD` | — | Cuti hanya dapat diajukan untuk pegawai milik akun ini. | POST /time_off; POST /time_off/requests |
 | `QUOTA_EXCEEDED` | BR-HR-03 | Kuota cuti tidak mencukupi. | POST /time_off; POST /time_off/requests; POST /time_off/requests/{id}/decide |
 | `SELF_APPROVAL_FORBIDDEN` | BR-GOV-01 | Pegawai tidak dapat memutuskan cutinya sendiri. | POST /time_off/requests/{id}/decide |
 

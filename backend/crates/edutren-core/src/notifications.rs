@@ -304,10 +304,10 @@ pub struct NotifyEvent<'a> {
 pub fn stage_label(stage: &str) -> String {
     match stage.trim().to_uppercase().as_str() {
         "SK_REVIEW" => "SK pegawai".to_string(),
-        "EXPENSE_CLAIM" => "klaim biaya".to_string(),
+        "EXPENSE_CLAIM" | "REVIEW" => "klaim biaya".to_string(),
         "LEAVE" => "cuti".to_string(),
-        "INVOICE_ADJUSTMENT" => "penyesuaian tagihan".to_string(),
-        "POS_VOID" => "pembatalan penjualan".to_string(),
+        "INVOICE_ADJUSTMENT" | "ADJUSTMENT" => "penyesuaian tagihan".to_string(),
+        "POS_VOID" | "VOID" => "pembatalan penjualan".to_string(),
         "CREATE" => "penambahan data".to_string(),
         "EDIT" => "perubahan data".to_string(),
         "DELETE" => "penghapusan data".to_string(),

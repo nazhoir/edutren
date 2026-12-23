@@ -14,6 +14,7 @@ export interface ServerMe {
 	user_id: string;
 	active_context?: { scope_type: string; role_code: string } | null;
 	available_contexts?: unknown[];
+	permissions?: string[];
 }
 
 /**

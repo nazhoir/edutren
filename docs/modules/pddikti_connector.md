@@ -179,8 +179,9 @@ Tulis & kirim: `Manage` (ADMIN/operator PDDIKTI). Baca: kode hanya login (target
 |---|---|---|---|
 | `entity` | `String` | ya | — |
 | `endpoint_url` | `String` | ya | — |
-| `bridge_token` | `String` | ya | — |
+| `bridge_token` | `String` | ya | The form names it after its column; the token itself is stored encrypted. |
 | `feeder_mode` | `Option<String>` | tidak | — |
+| `is_active` | `Option<bool>` | tidak | — |
 
 **`EntityQuery`** — dipakai `GET /pddikti/mappings`
 

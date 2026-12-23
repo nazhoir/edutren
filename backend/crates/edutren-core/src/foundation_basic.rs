@@ -29,6 +29,10 @@ pub const FOUNDATION_BASIC_TABLES: &[(&str, &str)] = &[
 /// Basic data an institution under a Foundation may add to with rows of its own scope.
 const INSTITUTION_EXTENDABLE_TABLES: &[(&str, &str)] = &[("academic", "edu_subjects")];
 
+/// Rows a workspace sees in every other basic data table: its own, plus its Foundation's.
+/// `$1` scope_type, `$2` scope_id, `$3` the caller's foundation (may be NULL).
+pub const INHERITED_SCOPE_FILTER: &str = "((scope_type = $1 AND scope_id = $2) OR ($3::uuid IS NOT NULL AND scope_type = 'FOUNDATION' AND scope_id = $3))";
+
 /// Subjects a workspace sees: its own, plus the Foundation's subjects shown to it (K-75).
 /// `$1` scope_type, `$2` scope_id, `$3` the caller's foundation (may be NULL). The query must
 /// read `m_academic.edu_subjects` without an alias.

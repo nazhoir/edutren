@@ -2,8 +2,9 @@
 // Shared error page: replaces SvelteKit's default screen that only
 // shows "Internal Error" without a way out. The server message is used
 // when it is informative; default messages (`Not Found`) are replaced with a sentence
-// users understand. There are always two recovery links.
+// users understand. There is always a way back home; the module catalogue is for managers.
 import { page } from "$app/state";
+import { managesWorkspace } from "../lib/app/sessionNav";
 
 const status = $derived(page.status ?? 500);
 const notFound = $derived(status === 404);
@@ -34,11 +35,13 @@ const message = $derived(
 		>
 			Kembali ke beranda
 		</a>
-		<a
-			href="/apps"
-			class="inline-flex min-h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
-		>
-			Katalog modul
-		</a>
+		{#if managesWorkspace()}
+			<a
+				href="/apps"
+				class="inline-flex min-h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+			>
+				Katalog modul
+			</a>
+		{/if}
 	</div>
 </div>

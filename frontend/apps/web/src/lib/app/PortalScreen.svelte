@@ -8,6 +8,8 @@ import { roleByCode } from "../shared/core/index";
 import { moduleByCode } from "../shared/modules/index";
 import { EmptyState } from "../shared/ui/index";
 import DynamicModuleView from "./DynamicModuleView.svelte";
+import ExamRoom from "./exams/ExamRoom.svelte";
+import MyExams from "./exams/MyExams.svelte";
 import LiveNotifications from "./LiveNotifications.svelte";
 import ModuleGate from "./ModuleGate.svelte";
 import PortalList from "./PortalList.svelte";
@@ -60,6 +62,12 @@ const roleLabel = $derived(
 	/>
 {:else if target.kind === "notifications"}
 	<LiveNotifications {home} />
+{:else if target.kind === "exams"}
+	<ModuleGate code="cbt" portal><MyExams {home} /></ModuleGate>
+{:else if target.kind === "exam-room"}
+	<ModuleGate code="cbt" portal>
+		{#key target.session}<ExamRoom sessionId={target.session} {home} />{/key}
+	</ModuleGate>
 {:else if target.kind === "portal"}
 	<ModuleGate code={needed ?? []} portal>
 		<PortalList endpoint={target.endpoint} title={target.title} description={target.description} {home} />

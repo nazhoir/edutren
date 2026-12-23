@@ -159,8 +159,8 @@ jobs:
         run: python tools/analysis/gen_module_icons.py --check
       - name: Generated UI artifacts are up to date
         run: |
-          python tools/analysis/gen_ui_capabilities.py
           python tools/analysis/gen_writable_columns.py
+          python tools/analysis/gen_ui_capabilities.py
           cargo fmt --manifest-path backend/Cargo.toml --all
           git diff --exit-code -- \
             frontend/apps/web/src/lib/app/capabilities.ts \

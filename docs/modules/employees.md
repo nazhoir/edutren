@@ -629,10 +629,11 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `position_label` | `String` | ya | — |
 | `effective_on` | `NaiveDate` | ya | — |
 | `reason` | `Option<String>` | tidak | — |
+| `sk_number` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
-- **`EmployeeRow`**: `id`, `nik`, `full_name`, `birth_date`, `education`?, `position`?, `employment_type`?, `member_number`?, `gender`?, `gtk_type`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `data_verification_status`, `status`, `created_at`
+- **`EmployeeRow`**: `id`, `nik`, `full_name`, `birth_date`, `education`?, `position`?, `employment_type`?, `member_number`?, `gender`?, `gtk_type`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `data_verification_status`, `status`, `created_at`, `nidn`?, `functional_position`?
 - **`SummaryResponse`**: `total`, `by_status`, `by_employee_class`, `by_workforce_category`, `by_employment_status`, `by_verification`, `by_gender`, `by_unit`
 - **`ExpiringSkRow`**: `sk_id`, `employee_id`, `employee_name`, `nik_masked`, `number`?, `title`, `purpose`, `effective_on`?, `ends_on`?, `days_remaining`?
 - **`UnverifiedRow`**: `id`, `nik`, `full_name`, `employee_class`?, `workforce_category`?, `employment_status`?, `data_verification_status`, `created_at`
@@ -644,7 +645,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 - **`AssignmentRow`**: `id`, `employee_id`, `position_id`, `position_name`, `sk_number`?, `sk_id`?, `assignment_kind`?, `unit_type`?, `unit_id`?, `unit_label`?, `workforce_category`?, `employment_status`?, `starts_on`, `ends_on`?, `tmt`?, `decided_on`?, `status`, `notes`?, `created_at`, `updated_at`
 - **`HistoryResponse`**: `employee_id`, `status_history`, `sk_documents`, `assignments`, `audit`, `audit_next_cursor`?
 - **`PositionRow`**: `id`, `name`, `kind`, `level`, `equivalent_hours`, `description`?, `status`
-- **`HrTransferRow`**: `id`, `employee_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `position_label`, `effective_on`, `reason`?, `status`
+- **`HrTransferRow`**: `id`, `employee_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `position_label`, `effective_on`, `reason`?, `status`, `sk_number`?
 
 ### A.5 Tabel dan kolom
 

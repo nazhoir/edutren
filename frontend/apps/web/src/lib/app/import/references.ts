@@ -17,6 +17,7 @@ export interface ReferenceList {
 
 const TITLE_KEYS = [
 	"full_name",
+	"person_name",
 	"name",
 	"title",
 	"label",

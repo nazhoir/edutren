@@ -3,12 +3,13 @@
 // with crop marks, custom gap, custom card size override, mirrored backs, and PDF print.
 import { onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "../app/sessionNav";
 import { viewHref } from "../app/viewSlugs";
 import { loadPrintProfile } from "../print/loadProfile";
 import PrintSheet from "../print/PrintSheet.svelte";
 import { defaultProfile, type PrintProfile, resolveLayout } from "../print/profile";
 import { controlClass, fieldLabelClass, fieldLabelTextClass, searchClass } from "../shared/ui/form/control";
-import { Banner, Button, Dialog, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { Banner, Button, confirmDialog, Dialog, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import CardFace from "./CardFace.svelte";
 import { type CardSide, cardSize, defaultBack, defaultFront, normalizeSide } from "./design";
 
@@ -204,7 +205,7 @@ async function prepare(ids: string[]) {
 
 async function bulkIssueAndPreview() {
 	if (!selectedMembers.size) return;
-	if (!confirm(`Terbitkan ${selectedMembers.size} kartu baru? Kartu aktif lama pemegang yang sama akan dicabut.`)) return;
+	if (!(await confirmDialog({ title: `Terbitkan ${selectedMembers.size} kartu baru?`, message: "Kartu lama milik pemegang yang sama akan dicabut.", confirmLabel: "Terbitkan", tone: "primary" }))) return;
 	issuing = true;
 	error = null;
 	notice = null;
@@ -323,7 +324,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 		description="Terbitkan kartu langsung dari daftar siswa/pegawai atau pilih kartu yang sudah terbit untuk dicetak multi-kartu per lembar dengan tanda potong."
 		icon="printer"
 		crumbs={[
-			{ label: "Admin", href: "/" },
+			homeCrumb(),
 			{ label: "Kartu Identitas", href: `/modules/${code}` },
 			{ label: "Cetak Massal" },
 		]}

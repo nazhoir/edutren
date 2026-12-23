@@ -1,13 +1,27 @@
 <script lang="ts">
 import { EdutrenApiError } from "@edutren/api-client";
-import { EmptyState, ErrorState, LoadingState } from "@edutren/ui";
+import { ErrorState, LoadingState } from "@edutren/ui";
 import { onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "../../lib/app/sessionNav";
 import { goto } from "$app/navigation";
 import { gotoLogin } from "../../lib/app/navigation";
-import Button from "../../lib/shared/ui/Button.svelte";
-import { controlClass } from "../../lib/shared/ui/form/control";
-import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import { dateId } from "../../lib/shared/core/format";
+import {
+	controlClass,
+	fieldLabelClass,
+	fieldLabelTextClass,
+} from "../../lib/shared/ui/form/control";
+import {
+	Banner,
+	Button,
+	confirmDialog,
+	Dialog,
+	EmptyState,
+	Icon,
+	PageHeader,
+	Tabs,
+} from "../../lib/shared/ui/index";
 
 type Status = "DRAFT" | "ACTIVE" | "COMPLETED";
 
@@ -50,7 +64,7 @@ const REPORT_TYPES: { code: string; label: string }[] = [
 	{ code: "PROJEK", label: "Projek / Kokurikuler" },
 ];
 const STATUSES: { code: Status; label: string }[] = [
-	{ code: "DRAFT", label: "Draft" },
+	{ code: "DRAFT", label: "Draf" },
 	{ code: "ACTIVE", label: "Aktif" },
 	{ code: "COMPLETED", label: "Selesai" },
 ];
@@ -84,6 +98,10 @@ let filterStatus = $state("");
 let showForm = $state(false);
 let editingId = $state<string | null>(null);
 let form = $state(blankForm());
+let formError = $state<string | null>(null);
+/** The form as opened; a difference means unsaved input. */
+let pristine = "";
+let actionError = $state<string | null>(null);
 
 function blankForm() {
 	return {
@@ -101,6 +119,31 @@ function blankForm() {
 
 function explain(error: unknown, fallback: string) {
 	return error instanceof EdutrenApiError ? error.message : fallback;
+}
+
+/** The usual next step; any other status is set in the edit form. */
+const NEXT: Record<Status, { status: Status; label: string }> = {
+	DRAFT: { status: "ACTIVE", label: "Aktifkan" },
+	ACTIVE: { status: "COMPLETED", label: "Selesaikan" },
+	COMPLETED: { status: "ACTIVE", label: "Buka lagi" },
+};
+const filtered = $derived(
+	Boolean(
+		q.trim() ||
+			filterPeriod ||
+			filterSemester ||
+			filterGroup ||
+			filterType ||
+			filterStatus,
+	),
+);
+function clearFilters() {
+	q = "";
+	filterPeriod = "";
+	filterSemester = "";
+	filterGroup = "";
+	filterType = "";
+	filterStatus = "";
 }
 
 const summary = $derived({
@@ -157,6 +200,21 @@ async function load() {
 	}
 }
 
+async function requestClose() {
+	if (busy) return;
+	if (
+		JSON.stringify(form) !== pristine &&
+		!(await confirmDialog({
+			title: "Buang isian?",
+			message: "Data yang sudah Anda ketik belum disimpan.",
+			confirmLabel: "Buang isian",
+			cancelLabel: "Lanjut mengisi",
+		}))
+	)
+		return;
+	resetForm();
+}
+
 function resetForm() {
 	form = blankForm();
 	editingId = null;
@@ -167,6 +225,8 @@ function startCreate() {
 	form = blankForm();
 	if (periods.length > 0) form.period_id = periods[0].id;
 	editingId = null;
+	pristine = JSON.stringify(form);
+	formError = null;
 	showForm = true;
 	notice = null;
 }
@@ -184,6 +244,8 @@ function startEdit(row: ReportPeriod) {
 		note: row.note ?? "",
 	};
 	editingId = row.id;
+	pristine = JSON.stringify(form);
+	formError = null;
 	showForm = true;
 	notice = null;
 }
@@ -191,7 +253,7 @@ function startEdit(row: ReportPeriod) {
 async function submit(event: SubmitEvent) {
 	event.preventDefault();
 	busy = true;
-	errorMessage = null;
+	formError = null;
 	notice = null;
 	try {
 		const payload = {
@@ -210,18 +272,18 @@ async function submit(event: SubmitEvent) {
 				method: "PATCH",
 				body: JSON.stringify(payload),
 			});
-			notice = "Rapor berhasil diperbarui.";
+			notice = "Periode rapor diperbarui.";
 		} else {
 			await session.client.request("/academic/report-periods", {
 				method: "POST",
 				body: JSON.stringify(payload),
 			});
-			notice = "Rapor berhasil dibuat.";
+			notice = "Periode rapor dibuat.";
 		}
 		resetForm();
 		await load();
 	} catch (error) {
-		errorMessage = explain(error, "Gagal menyimpan rapor.");
+		formError = explain(error, "Gagal menyimpan rapor.");
 	} finally {
 		busy = false;
 	}
@@ -229,35 +291,41 @@ async function submit(event: SubmitEvent) {
 
 async function updateStatus(row: ReportPeriod, status: Status) {
 	busy = true;
-	errorMessage = null;
+	actionError = null;
 	notice = null;
 	try {
 		await session.client.request(`/academic/report-periods/${row.id}`, {
 			method: "PATCH",
 			body: JSON.stringify({ status }),
 		});
-		notice = `Status rapor diubah menjadi ${statusLabel(status)}.`;
+		notice = `Status diubah menjadi ${statusLabel(status)}.`;
 		await load();
 	} catch (error) {
-		errorMessage = explain(error, "Gagal mengubah status rapor.");
+		actionError = explain(error, "Gagal mengubah status rapor.");
 	} finally {
 		busy = false;
 	}
 }
 
 async function remove(row: ReportPeriod) {
-	if (!window.confirm(`Hapus rapor "${row.name}"?`)) return;
+	if (
+		!(await confirmDialog({
+			title: "Hapus periode rapor?",
+			message: `"${row.name}" akan dihapus.`,
+		}))
+	)
+		return;
 	busy = true;
-	errorMessage = null;
+	actionError = null;
 	notice = null;
 	try {
 		await session.client.request(`/academic/report-periods/${row.id}`, {
 			method: "DELETE",
 		});
-		notice = "Rapor dihapus.";
+		notice = "Periode rapor dihapus.";
 		await load();
 	} catch (error) {
-		errorMessage = explain(error, "Gagal menghapus rapor.");
+		actionError = explain(error, "Gagal menghapus rapor.");
 	} finally {
 		busy = false;
 	}
@@ -272,116 +340,48 @@ onMount(() => {
 	<title>Periode rapor | Edutren</title>
 </svelte:head>
 
-<div class="space-y-6">
+<div class="space-y-4">
 	<PageHeader
 		title="Periode rapor"
-		description="Kelola jenis rapor, jadwal pengisian, dan status tiap kelas dalam satu tahun ajaran."
+		description="Atur kapan nilai rapor diisi dan kelas mana yang ikut."
 		icon="file-text"
-		crumbs={[{ label: "Admin", href: "/" }, { label: "Periode rapor" }]}
+		crumbs={[homeCrumb(), { label: "Periode rapor" }]}
 	>
 		{#snippet actions()}
-			<Button variant="primary" icon="plus" onclick={startCreate}>Tambah Rapor</Button>
+			<Button variant="primary" icon="plus" onclick={startCreate}>Tambah periode</Button>
 		{/snippet}
 	</PageHeader>
 
-	{#if notice}
-		<div role="status" class="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900">
-			{notice}
-		</div>
-	{/if}
+	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if actionError}<Banner tone="danger" onDismiss={() => (actionError = null)}>{actionError}</Banner>{/if}
+
 	{#if errorMessage}
 		<ErrorState message={errorMessage} onRetry={() => void load()} />
-	{/if}
-
-	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		{#each [["Jenis rapor", summary.total], ["Aktif", summary.active], ["Selesai", summary.completed], ["Draft", summary.draft]] as [label, value] (label)}
-			<div class="rounded-xl border border-slate-200 bg-white p-4">
-				<p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-				<p class="mt-2 text-3xl font-bold tabular-nums text-slate-900">{value}</p>
-			</div>
-		{/each}
-	</div>
-
-	{#if showForm}
-		<form onsubmit={submit} class="grid gap-4 rounded-xl border border-teal-200 bg-teal-50/40 p-5 sm:grid-cols-2">
-			<div class="sm:col-span-2">
-				<h2 class="text-base font-semibold text-slate-900">{editingId ? "Ubah Rapor" : "Rapor Baru"}</h2>
-			</div>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Nama rapor</span>
-				<input bind:value={form.name} required maxlength="120" class={controlClass} />
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Jenis rapor</span>
-				<select bind:value={form.report_type} class={controlClass}>
-					{#each REPORT_TYPES as type (type.code)}
-						<option value={type.code}>{type.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Tahun ajaran</span>
-				<select bind:value={form.period_id} required class={controlClass}>
-					<option value="">Pilih tahun ajaran</option>
-					{#each periods as period (period.id)}
-						<option value={period.id}>{period.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Semester</span>
-				<select bind:value={form.semester} class={controlClass}>
-					<option value="GANJIL">Ganjil</option>
-					<option value="GENAP">Genap</option>
-				</select>
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Kelas</span>
-				<select bind:value={form.study_group_id} class={controlClass}>
-					<option value="">Semua kelas</option>
-					{#each formGroups as group (group.id)}
-						<option value={group.id}>{group.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Status</span>
-				<select bind:value={form.status} class={controlClass}>
-					{#each STATUSES as status (status.code)}
-						<option value={status.code}>{status.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Tanggal mulai pengisian</span>
-				<input type="date" bind:value={form.fill_starts_on} required class={controlClass} />
-			</label>
-			<label class="block text-sm">
-				<span class="font-medium text-slate-800">Tanggal penutupan</span>
-				<input type="date" bind:value={form.fill_ends_on} required class={controlClass} />
-			</label>
-			<label class="block text-sm sm:col-span-2">
-				<span class="font-medium text-slate-800">Keterangan</span>
-				<textarea bind:value={form.note} rows="2" maxlength="500" class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"></textarea>
-			</label>
-			<div class="flex flex-wrap gap-3 sm:col-span-2">
-				<button type="submit" disabled={busy} class="min-h-11 cursor-pointer rounded-md bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60">
-					{busy ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "Simpan Rapor"}
-				</button>
-				<button type="button" onclick={resetForm} class="min-h-11 cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-					Batal
-				</button>
-			</div>
-		</form>
-	{/if}
-
-	<form onsubmit={(event) => event.preventDefault()} class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
-		<label class="block text-sm sm:col-span-2">
-			<span class="font-medium text-slate-800">Cari rapor</span>
-			<input bind:value={q} placeholder="Nama, jenis, atau kelas" class={controlClass} />
+	{:else if loading}
+		<LoadingState label="Memuat periode rapor…" />
+	{:else if rows.length === 0}
+		<EmptyState title="Belum ada periode rapor" description="Buat periode pertama agar guru dapat mulai mengisi nilai rapor.">
+			<Button variant="primary" icon="plus" onclick={startCreate}>Tambah periode</Button>
+		</EmptyState>
+	{:else}
+		<Tabs
+			label="Status"
+			active={filterStatus}
+			onChange={(key) => (filterStatus = key as typeof filterStatus)}
+			tabs={[
+				{ key: "", label: "Semua", count: summary.total },
+				{ key: "ACTIVE", label: "Aktif", count: summary.active },
+				{ key: "DRAFT", label: "Draf", count: summary.draft },
+				{ key: "COMPLETED", label: "Selesai", count: summary.completed },
+			]}
+		/>
+		<div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+		<label class="{fieldLabelClass} col-span-2 lg:col-span-1">
+			<span class={fieldLabelTextClass}>Cari</span>
+			<input type="search" bind:value={q} placeholder="Nama atau kelas" class={controlClass} />
 		</label>
-		<label class="block text-sm">
-			<span class="font-medium text-slate-800">Tahun ajaran</span>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Tahun ajaran</span>
 			<select bind:value={filterPeriod} class={controlClass}>
 				<option value="">Semua</option>
 				{#each periods as period (period.id)}
@@ -389,16 +389,16 @@ onMount(() => {
 				{/each}
 			</select>
 		</label>
-		<label class="block text-sm">
-			<span class="font-medium text-slate-800">Semester</span>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Semester</span>
 			<select bind:value={filterSemester} class={controlClass}>
 				<option value="">Semua</option>
 				<option value="GANJIL">Ganjil</option>
 				<option value="GENAP">Genap</option>
 			</select>
 		</label>
-		<label class="block text-sm">
-			<span class="font-medium text-slate-800">Kelas</span>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Kelas</span>
 			<select bind:value={filterGroup} class={controlClass}>
 				<option value="">Semua</option>
 				{#each groups as group (group.id)}
@@ -406,8 +406,8 @@ onMount(() => {
 				{/each}
 			</select>
 		</label>
-		<label class="block text-sm">
-			<span class="font-medium text-slate-800">Jenis</span>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jenis</span>
 			<select bind:value={filterType} class={controlClass}>
 				<option value="">Semua</option>
 				{#each REPORT_TYPES as type (type.code)}
@@ -415,93 +415,45 @@ onMount(() => {
 				{/each}
 			</select>
 		</label>
-		<label class="block text-sm">
-			<span class="font-medium text-slate-800">Status</span>
-			<select bind:value={filterStatus} class={controlClass}>
-				<option value="">Semua</option>
-				{#each STATUSES as status (status.code)}
-					<option value={status.code}>{status.label}</option>
-				{/each}
-			</select>
-		</label>
-	</form>
+		</div>
 
-	{#if loading}
-		<LoadingState label="Memuat rapor..." />
-	{:else if rows.length === 0}
-		<EmptyState
-			title="Belum ada rapor"
-			description="Tambahkan rapor pertama dengan tombol Tambah Rapor."
-			actionLabel="Tambah Rapor"
-			onAction={startCreate}
-		/>
-	{:else if visibleRows.length === 0}
-		<EmptyState
-			title="Tidak ada rapor yang cocok"
-			description="Ubah kata kunci atau filter untuk melihat rapor lain."
-		/>
-	{:else}
-		<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-			<table class="w-full min-w-[900px] text-left text-sm">
-				<caption class="sr-only">Daftar rapor</caption>
-				<thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+		{#if visibleRows.length === 0}
+			<EmptyState title="Tidak ada yang cocok" description="Ubah kata kunci atau pilihan di atas.">
+				{#if filtered}<Button onclick={clearFilters}>Tampilkan semua</Button>{/if}
+			</EmptyState>
+		{:else}
+		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+			<table class="w-full min-w-[860px] text-left text-sm">
+				<caption class="sr-only">Daftar periode rapor</caption>
+				<thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
 					<tr>
 						<th scope="col" class="px-4 py-3">Nama</th>
-						<th scope="col" class="px-4 py-3">Jenis</th>
-						<th scope="col" class="px-4 py-3">Tahun ajaran</th>
 						<th scope="col" class="px-4 py-3">Semester</th>
 						<th scope="col" class="px-4 py-3">Kelas</th>
 						<th scope="col" class="px-4 py-3">Pengisian</th>
 						<th scope="col" class="px-4 py-3">Status</th>
-						<th scope="col" class="px-4 py-3">Aksi</th>
+						<th scope="col" class="px-4 py-3"><span class="sr-only">Aksi</span></th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-slate-100">
 					{#each visibleRows as row (row.id)}
 						<tr>
-							<td class="px-4 py-3">
+							<td class="px-4 py-2.5">
 								<p class="font-medium text-slate-900">{row.name}</p>
-								{#if row.note}<p class="mt-0.5 text-xs text-slate-500">{row.note}</p>{/if}
+								<p class="text-xs text-slate-600">{typeLabel(row.report_type)}{row.note ? ` · ${row.note}` : ""}</p>
 							</td>
-							<td class="px-4 py-3 text-slate-800">{typeLabel(row.report_type)}</td>
-							<td class="px-4 py-3 text-slate-800">{row.period_name}</td>
-							<td class="px-4 py-3 text-slate-800">{row.semester === "GANJIL" ? "Ganjil" : "Genap"}</td>
-							<td class="px-4 py-3 text-slate-800">{row.study_group_name ?? "Semua kelas"}</td>
-							<td class="px-4 py-3 whitespace-nowrap text-slate-800">{row.fill_starts_on} &ndash; {row.fill_ends_on}</td>
-							<td class="px-4 py-3">
-								<span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold {statusClass(row.status)}">{statusLabel(row.status)}</span>
+							<td class="px-4 py-2.5 text-slate-800">{row.period_name}</td>
+							<td class="px-4 py-2.5 text-slate-800">{row.study_group_name ?? "Semua kelas"}</td>
+							<td class="px-4 py-2.5 whitespace-nowrap text-slate-800">{dateId(row.fill_starts_on)} – {dateId(row.fill_ends_on)}</td>
+							<td class="px-4 py-2.5">
+								<span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold {statusClass(row.status)}">{statusLabel(row.status)}</span>
 							</td>
-							<td class="px-4 py-3">
-								<div class="flex flex-wrap gap-2">
-									<a
-										href={session.client.moduleFileUrl("academic/report-periods", row.id, "pdf")}
-										target="_blank"
-										rel="noopener noreferrer"
-										class="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-									>
-										PDF
-									</a>
-									<button type="button" onclick={() => startEdit(row)} disabled={busy} class="min-h-11 cursor-pointer rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60">
-										Ubah
-									</button>
-									{#if row.status !== "ACTIVE"}
-										<button type="button" onclick={() => void updateStatus(row, "ACTIVE")} disabled={busy} class="min-h-11 cursor-pointer rounded-md border border-teal-300 px-3 py-2 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60">
-											Aktifkan
-										</button>
-									{/if}
-									{#if row.status !== "COMPLETED"}
-										<button type="button" onclick={() => void updateStatus(row, "COMPLETED")} disabled={busy} class="min-h-11 cursor-pointer rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60">
-											Selesaikan
-										</button>
-									{/if}
-									{#if row.status !== "DRAFT"}
-										<button type="button" onclick={() => void updateStatus(row, "DRAFT")} disabled={busy} class="min-h-11 cursor-pointer rounded-md border border-amber-300 px-3 py-2 text-xs font-medium text-amber-800 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60">
-											Nonaktifkan
-										</button>
-									{/if}
-									<button type="button" onclick={() => void remove(row)} disabled={busy} class="min-h-11 cursor-pointer rounded-md border border-rose-300 px-3 py-2 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60">
-										Hapus
-									</button>
+							<td class="px-4 py-1.5">
+								<div class="flex items-center justify-end gap-1 whitespace-nowrap">
+									<Button size="sm" disabled={busy} onclick={() => void updateStatus(row, NEXT[row.status].status)}>{NEXT[row.status].label}</Button>
+									<a href={session.client.moduleFileUrl("academic/report-periods", row.id, "pdf")} target="_blank" rel="noopener noreferrer" title="Buka PDF" aria-label="Buka PDF {row.name}" class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"><Icon name="file-text" size={16} /></a>
+									<button type="button" title="Ubah" aria-label="Ubah {row.name}" disabled={busy} onclick={() => startEdit(row)} class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"><Icon name="edit" size={16} /></button>
+									<button type="button" title="Hapus" aria-label="Hapus {row.name}" disabled={busy} onclick={() => void remove(row)} class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"><Icon name="trash" size={16} /></button>
 								</div>
 							</td>
 						</tr>
@@ -509,5 +461,73 @@ onMount(() => {
 				</tbody>
 			</table>
 		</div>
+		{/if}
 	{/if}
 </div>
+
+<Dialog open={showForm} size="lg" title={editingId ? "Ubah periode rapor" : "Tambah periode rapor"} onClose={() => void requestClose()}>
+	<form id="report-period-form" onsubmit={submit} class="grid gap-4 sm:grid-cols-2">
+		{#if formError}<div class="sm:col-span-2"><Banner tone="danger">{formError}</Banner></div>{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Nama rapor</span>
+			<input bind:value={form.name} required maxlength="120" class={controlClass} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jenis rapor</span>
+			<select bind:value={form.report_type} class={controlClass}>
+				{#each REPORT_TYPES as type (type.code)}
+					<option value={type.code}>{type.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Tahun ajaran</span>
+			<select bind:value={form.period_id} required class={controlClass}>
+				<option value="">Pilih tahun ajaran</option>
+				{#each periods as period (period.id)}
+					<option value={period.id}>{period.name}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Semester</span>
+			<select bind:value={form.semester} class={controlClass}>
+				<option value="GANJIL">Ganjil</option>
+				<option value="GENAP">Genap</option>
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Kelas</span>
+			<select bind:value={form.study_group_id} class={controlClass}>
+				<option value="">Semua kelas</option>
+				{#each formGroups as group (group.id)}
+					<option value={group.id}>{group.name}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Status</span>
+			<select bind:value={form.status} class={controlClass}>
+				{#each STATUSES as status (status.code)}
+					<option value={status.code}>{status.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Pengisian mulai</span>
+			<input type="date" bind:value={form.fill_starts_on} required class={controlClass} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Pengisian ditutup</span>
+			<input type="date" bind:value={form.fill_ends_on} required class={controlClass} />
+		</label>
+		<label class="block text-sm sm:col-span-2">
+			<span class={fieldLabelTextClass}>Keterangan (opsional)</span>
+			<textarea bind:value={form.note} rows="2" maxlength="500" class="{controlClass} py-2"></textarea>
+		</label>
+	</form>
+	{#snippet footer()}
+		<Button disabled={busy} onclick={() => void requestClose()}>Batal</Button>
+		<Button variant="primary" loading={busy} onclick={() => (document.getElementById("report-period-form") as HTMLFormElement | null)?.requestSubmit()}>{editingId ? "Simpan perubahan" : "Simpan"}</Button>
+	{/snippet}
+</Dialog>

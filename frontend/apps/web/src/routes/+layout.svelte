@@ -4,16 +4,20 @@ import { page } from "$app/state";
 import "../app.css";
 import { session } from "#lib";
 import LiveShell from "../lib/app/LiveShell.svelte";
+import { buildStoreNav } from "../lib/app/liveNav";
 import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/moduleSignals";
 import {
 	bypassGuestRedirect,
-	homeFor,
+	areaFor,
 	landingAfterAuth,
 	loginHref,
 	nextAllowedFor,
+	redirectFor,
 	routeAccess,
 } from "../lib/app/routes";
+import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
 import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell";
+import ConfirmHost from "../lib/shared/ui/ConfirmHost.svelte";
 
 const { children, data } = $props();
 
@@ -32,6 +36,16 @@ const useAdminShell = $derived(
 		hasActiveContext: Boolean(session.activeContext),
 		enabledModules: session.enabledModules,
 	}),
+);
+/** The shop keeps its own menu on every page, module screens and account pages included. */
+const frame = $derived(
+	areaFor(session.workContext) === "store"
+		? {
+				areaLabel: "Toko",
+				home: "/store",
+				customNav: buildStoreNav(sessionNavInput()),
+			}
+		: { areaLabel: managesWorkspace() ? "Admin" : "Pegawai" },
 );
 // Authenticated pages without a sidebar (e.g. the `/onboarding` wizard while there are
 // no modules) still need content padding like LiveShell's `<main>`; without it
@@ -66,7 +80,7 @@ $effect(() => {
 	}
 	if (!session.hydrated) return;
 	const access = routeAccess(current);
-	const active = session.activeContext;
+	const active = session.workContext;
 	if (access === "protected" && !session.authenticated) {
 		// Include the query so the SSO flow does not lose its parameters.
 		void goto(loginHref(current, page.url.search), { replaceState: true });
@@ -85,9 +99,9 @@ $effect(() => {
 		current === "/" ||
 		(access === "protected" && !nextAllowedFor(current, active))
 	) {
-		// Portals (student/guardian/teacher/applicant) have their own home and do not
-		// use admin pages; staff routes are also rejected by the server for this context.
-		target = homeFor(active);
+		// Portals, the shop, and the teaching room have their own home; the server rejects the
+		// other areas' routes for this context as well.
+		target = redirectFor(current, active);
 	}
 	if (target && target !== current && target !== current + page.url.search) {
 		void goto(target, { replaceState: true });
@@ -96,7 +110,7 @@ $effect(() => {
 </script>
 
 {#if useAdminShell}
-	<LiveShell>
+	<LiveShell {...frame}>
 		{#if allowed}
 			{@render children()}
 		{:else}
@@ -114,3 +128,5 @@ $effect(() => {
 {:else}
 	{@render children()}
 {/if}
+
+<ConfirmHost />

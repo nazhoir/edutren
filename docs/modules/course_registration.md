@@ -134,7 +134,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/course_registration` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/app/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/app/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/app/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/app/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
 | Jumlah endpoint / tabel | 6 / 0 |
 
 ### A.2 Endpoint
@@ -143,7 +143,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 |---|---|---|---|---|---|---|---|---|
 | GET | `/portal/academic/krs` | `portal_krs` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/higher_ed/student-semesters` | `list_student_semesters` | staff | AcademicRead | KeysetQuery | halaman `StudentSemesterRow` | — | — |
-| GET | `/higher_ed/grades` | `list_grades` | staff | AcademicRead | KeysetQuery | halaman `GradeRow` | — | — |
+| GET | `/higher_ed/grades` | `list_grades` | staff | TeachingRead | KeysetQuery | halaman `GradeRow` | — | — |
 | GET | `/higher_ed/krs` | `list_krs` | staff | AcademicRead | KrsQuery | halaman `KrsRow` | — | — |
 | POST | `/higher_ed/krs` | `create_krs` | staff | AcademicWrite | CreateKrsRequest | `KrsRow` | gateway | — |
 | POST | `/higher_ed/krs/{id}/status` | `set_krs_status` | staff | AcademicWrite | StatusRequest | `KrsRow` | gateway | — |
@@ -201,6 +201,7 @@ _Tidak ada FK._
 | `PT_KRS_DUPLICATE` | FR-EDU-01 | KRS mahasiswa untuk periode itu sudah ada. | POST /higher_ed/krs |
 | `PT_KRS_INVALID` | FR-EDU-01 | Semester 1-14 dan total SKS 1-30. | POST /higher_ed/krs |
 | `PT_KRS_NOT_FOUND` | — | KRS tidak ditemukan pada ruang kerja ini. | POST /higher_ed/krs/{id}/status |
+| `PT_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan pada ruang kerja ini. | POST /higher_ed/krs |
 
 ### A.8 Konfigurasi UI web generik
 

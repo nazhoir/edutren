@@ -203,6 +203,9 @@ async fn create_component(
                 weight_pct: None,
                 kktp: Some(kktp),
                 remedial_policy: Some(policy.to_string()),
+                kind: None,
+                objective_code: None,
+                assessed_on: None,
             }),
         ),
     )
@@ -388,7 +391,12 @@ async fn nilai_cbt_mengalir_ke_buku_nilai() {
     );
     let started = tenant::scope(
         tenant_for(w.scope),
-        mod_cbt::start_attempt(State(state.clone()), student.clone(), Path(session)),
+        mod_cbt::start_attempt(
+            State(state.clone()),
+            student.clone(),
+            Path(session),
+            Json(serde_json::from_value(serde_json::json!({ "token": "tkn" })).unwrap()),
+        ),
     )
     .await
     .expect("mulai CBT");

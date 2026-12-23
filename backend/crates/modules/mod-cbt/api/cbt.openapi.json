@@ -26,6 +26,36 @@
     }
   ],
   "paths": {
+    "/api/v1/cbt/anti-cheat-events": {
+      "get": {
+        "operationId": "get_cbt_list_events",
+        "summary": "list events",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/cbt/attempts": {
       "get": {
         "operationId": "get_cbt_list_all_attempts",
@@ -48,7 +78,67 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.teaching_read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cbt/attempts/{id}/answers": {
+      "get": {
+        "operationId": "get_cbt_attempt_answers",
+        "summary": "attempt answers",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.teaching_write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cbt/attempts/{id}/grade": {
+      "post": {
+        "operationId": "post_cbt_grade_attempt",
+        "summary": "grade attempt",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.teaching_write",
         "security": [
           {
             "bearer_auth": []
@@ -172,6 +262,64 @@
         ]
       }
     },
+    "/api/v1/cbt/questions/{id}": {
+      "patch": {
+        "operationId": "patch_cbt_update_question",
+        "summary": "update question",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.teaching_write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_cbt_delete_question",
+        "summary": "delete question",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.teaching_write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/cbt/sessions": {
       "get": {
         "operationId": "get_cbt_list_all_sessions",
@@ -224,7 +372,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "cbt.read",
+        "x-edutren-permission": "cbt.teaching_read",
         "security": [
           {
             "bearer_auth": []
@@ -322,6 +470,36 @@
         ]
       }
     },
+    "/api/v1/portal/cbt/attempts/{id}/answers": {
+      "put": {
+        "operationId": "put_cbt_save_answers",
+        "summary": "save answers",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/cbt/attempts/{id}/anti-cheat": {
       "post": {
         "operationId": "post_cbt_log_anti_cheat",
@@ -382,6 +560,36 @@
         ]
       }
     },
+    "/api/v1/portal/cbt/exams": {
+      "get": {
+        "operationId": "get_cbt_my_exams",
+        "summary": "my exams",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/cbt/sessions/{id}/attempts": {
       "post": {
         "operationId": "post_cbt_start_attempt",
@@ -435,6 +643,66 @@
           }
         },
         "x-edutren-permission": "cbt.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/cbt/sessions/{id}/questions/{question_id}/media": {
+      "post": {
+        "operationId": "post_cbt_media",
+        "summary": "media",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/cbt/sessions/{id}/room": {
+      "get": {
+        "operationId": "get_cbt_enter_room",
+        "summary": "enter room",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.portal",
         "security": [
           {
             "bearer_auth": []

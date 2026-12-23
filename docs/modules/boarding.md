@@ -41,6 +41,8 @@ izin keluar (ajukan, setujui, kembali), kunjungan kesehatan + rujukan, portal wa
 | F-09 | Pindai QR izin di gerbang | Petugas memindai QR → catat keluar/kembali. | Belum | — |
 | F-10 | Rekap tahfidz | Progres juz/halaman per santri, target. | Belum | 00 REFERENCE/03 |
 | F-11 | Portal wali | Kamar, hafalan, izin, kesehatan anak. | Belum | T-112 |
+| F-12 | Inspeksi kamar | Asrama, tanggal, skor 0–100, pemeriksa, catatan. | Ada | — |
+| F-13 | Progres kitab | Halaman terkini per santri dan kitab; selesai otomatis di halaman terakhir. | Ada | — |
 
 ## 4. Entitas dan Relasi
 
@@ -77,7 +79,9 @@ erDiagram
 | Pelanggaran | ~~`pst_violations`~~ | Dipindah ke modul Poin Pelanggaran & Pengasuhan (`discipline`, tabel `saf_discipline_points`) oleh migrasi `20261210000115`; tabel lama dihapus setelah datanya disalin. | `mod_students` |
 | Kunjungan wali | `pst_visits` | `BOOKED → CHECKED_IN → DONE` (`CANCELLED`); QR | `mod_students` |
 
-Ditulis lewat `/api/v1/rows/boarding/<tabel>`; santri/wali membaca lewat `/portal/boarding/*`.
+Anggota halaqah, progres kitab, inspeksi kamar, dan ujian tahfidz ditulis pengasuh lewat endpoint modul (K-79):
+§7.2 untuk inspeksi dan kitab, dokumen `tahfidz` untuk dua lainnya. Tabel yang tersisa ditulis admin lewat
+`/api/v1/rows/boarding/<tabel>`. Santri/wali membaca lewat `/portal/boarding/*`.
 
 ## 5. Halaman dan UI
 
@@ -103,6 +107,8 @@ Semua **Belum**.
 | FM-05 Status izin | `POST /boarding/leave-permits/{id}/status` | Status (APPROVED/REJECTED/RETURNED) | `BOARDING_PERMIT_NOT_FOUND` | Ada (API) |
 | FM-06 Kesehatan | `POST /boarding/health-visits` | Santri (ya), Keluhan (ya, ≤200), Tindakan, Dirujuk | `BOARDING_COMPLAINT_INVALID` | Ada (API) |
 | FM-07 Presensi sholat | `POST /api/v1/rows/boarding/pst_prayer_attendance` | Santri (picker; ya), Tanggal (ya), Waktu (SUBUH…ISYA; ya), Status (PRESENT/LATE/SICK/PERMIT/ABSENT), Catatan | `INVALID_PAYLOAD`, `REFERENCE_NOT_FOUND` (galat `/rows` generik) | Ada (API) |
+| FM-08 Inspeksi kamar | `POST /boarding/room-inspections`, `PATCH /boarding/room-inspections/{id}` | Asrama (ya), Tanggal (hari ini bila kosong), Skor 0–100 (ya), Pemeriksa, Catatan | `BOARDING_SCORE_INVALID`, `REFERENCE_NOT_FOUND`, `DATE_IN_FUTURE` | Ada |
+| FM-09 Progres kitab | `POST /boarding/kitab-progress`, `PATCH /boarding/kitab-progress/{id}` | Kitab (ya), Santri (ya), Halaman terkini (ya), Status (LEARNING/COMPLETED), Tanggal, Catatan | `BOARDING_PAGE_INVALID`, `BOARDING_STUDENT_NOT_FOUND`, `DUPLICATE_VALUE` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -129,6 +135,14 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | create kitab | `AcademicWrite` | `POST /boarding/kitabs` | — | Ada (API) |
 | list violations | `AcademicRead` | ~~`GET /boarding/violations`~~ → `GET /discipline/points` | — | Dipindah ke `discipline` |
 | create violation | `AcademicWrite` | ~~`POST /boarding/violations`~~ → `POST /discipline/points` | — | Dipindah ke `discipline` |
+### 7.2 Catatan pengasuhan
+
+| Aksi | Izin | Endpoint | Status |
+|---|---|---|---|
+| Inspeksi kamar: daftar, detail | `AcademicRead` | `GET /boarding/room-inspections`, `GET /boarding/room-inspections/{id}` | Ada |
+| Inspeksi kamar: tambah, ubah, hapus | `AcademicWrite` | `POST /boarding/room-inspections`, `PATCH /boarding/room-inspections/{id}`, `DELETE /boarding/room-inspections/{id}` | Ada |
+| Progres kitab: daftar, detail | `TeachingRead` | `GET /boarding/kitab-progress`, `GET /boarding/kitab-progress/{id}` | Ada |
+| Progres kitab: tambah, ubah, hapus | `TeachingWrite` | `POST /boarding/kitab-progress`, `PATCH /boarding/kitab-progress/{id}`, `DELETE /boarding/kitab-progress/{id}` | Ada |
 
 ## 8. Operasi Massal
 
@@ -148,6 +162,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | Tahfidz | Ada | Ada | — | Belum (koreksi) | Tidak boleh |
 | Izin | Ada | Ada | Belum | status Ada | Tidak boleh |
 | Kesehatan | Ada | Ada | — | Belum | Tidak boleh |
+| Inspeksi kamar, progres kitab | Ada | Ada | Ada | Ada | hapus Ada |
 
 ## 10. Alur Status
 
@@ -203,8 +218,8 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | `MUSYRIF` (Musyrif / Pembina Asrama), `HEALTH_OFFICER` (Petugas UKS / Poskestren) |
 | UI web generik `/modules/boarding` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 10 / 13 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/boarding/HalaqahMembers.svelte` |
+| Jumlah endpoint / tabel | 20 / 13 |
 
 ### A.2 Endpoint
 
@@ -218,7 +233,17 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | GET | `/boarding/prayer` | `list_prayer` | staff | AcademicRead | KeysetQuery | halaman `PrayerRow` | — | — |
 | GET | `/boarding/kitabs` | `list_kitabs` | staff | AcademicRead | — | daftar `KitabRow` | — | — |
 | POST | `/boarding/kitabs` | `create_kitab` | staff | AcademicWrite | CreateKitabRequest | `KitabRow` | gateway | — |
-| GET | `/portal/boarding/prayer` | `portal_prayer` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `PrayerRow` | — | — |
+| GET | `/boarding/room-inspections` | `list_room_inspections` | staff | AcademicRead | ListQuery | halaman `Value` | — | — |
+| POST | `/boarding/room-inspections` | `create_room_inspection` | staff | AcademicWrite | RoomInspectionRequest | `Value` | gateway | — |
+| GET | `/boarding/room-inspections/{id}` | `show_room_inspection` | staff | AcademicRead | path:Uuid | `Value` | — | — |
+| PATCH | `/boarding/room-inspections/{id}` | `update_room_inspection` | staff | AcademicWrite | RoomInspectionRequest | `Value` | gateway | — |
+| DELETE | `/boarding/room-inspections/{id}` | `delete_room_inspection` | staff | AcademicWrite | path:Uuid | `Value` | gateway | — |
+| GET | `/boarding/kitab-progress` | `list_kitab_progresses` | staff | TeachingRead | ListQuery | halaman `Value` | — | — |
+| POST | `/boarding/kitab-progress` | `create_kitab_progress` | staff | TeachingWrite | KitabProgressRequest | `Value` | gateway | — |
+| GET | `/boarding/kitab-progress/{id}` | `show_kitab_progress` | staff | TeachingRead | path:Uuid | `Value` | — | — |
+| PATCH | `/boarding/kitab-progress/{id}` | `update_kitab_progress` | staff | TeachingWrite | KitabProgressRequest | `Value` | gateway | — |
+| DELETE | `/boarding/kitab-progress/{id}` | `delete_kitab_progress` | staff | TeachingWrite | path:Uuid | `Value` | gateway | — |
+| GET | `/portal/boarding/prayer` | `portal_prayer` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/boarding/placements` | `portal_placements` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
 
 ### A.3 DTO request
@@ -245,6 +270,7 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | `dormitory_id` | `Uuid` | ya | — |
 | `student_id` | `Uuid` | ya | — |
 | `room` | `Option<String>` | tidak | — |
+| `starts_on` | `Option<NaiveDate>` | tidak | — |
 
 **`CreateKitabRequest`** — dipakai `POST /boarding/kitabs`
 
@@ -254,13 +280,46 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | `author` | `Option<String>` | tidak | — |
 | `fan` | `Option<String>` | tidak | — |
 | `total_pages` | `Option<i32>` | tidak | — |
+| `level_label` | `Option<String>` | tidak | — |
+
+**`ListQuery`** — dipakai `GET /boarding/room-inspections`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `q` | `Option<String>` | tidak | — |
+| `sort` | `Option<String>` | tidak | — |
+| `dir` | `Option<String>` | tidak | — |
+| `archived` | `Option<bool>` | tidak | — |
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`RoomInspectionRequest`** — dipakai `POST /boarding/room-inspections`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `dormitory_id` | `Uuid` | ya | — |
+| `inspected_on` | `Option<NaiveDate>` | tidak | — |
+| `score` | `i32` | ya | — |
+| `inspector_name` | `Option<String>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+
+**`KitabProgressRequest`** — dipakai `POST /boarding/kitab-progress`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `kitab_id` | `Uuid` | ya | — |
+| `student_id` | `Uuid` | ya | — |
+| `current_page` | `i32` | ya | — |
+| `status` | `Option<String>` | tidak | — |
+| `recorded_on` | `Option<NaiveDate>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
 - **`DormitoryRow`**: `id`, `name`, `gender`, `capacity`, `created_at`
-- **`PlacementRow`**: `id`, `dormitory_id`, `student_id`, `room`?, `starts_on`, `ends_on`?, `created_at`
+- **`PlacementRow`**: `id`, `dormitory_id`, `student_id`, `room`?, `starts_on`, `ends_on`?, `created_at`, `status`
 - **`PrayerRow`**: `id`, `student_id`, `prayer_date`, `prayer`, `status`, `note`?, `created_at`
-- **`KitabRow`**: `id`, `title`, `author`?, `fan`?, `total_pages`?
+- **`KitabRow`**: `id`, `title`, `author`?, `fan`?, `total_pages`?, `level_label`?
 
 ### A.5 Tabel dan kolom
 

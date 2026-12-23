@@ -1,5 +1,6 @@
 // Higher Education SIAKAD mode (FR-EDU-01 PT): faculties/study programs/specializations, KRS,
 // BAP, MBKM/RPL conversion, final projects, yudisium, and KKN.
+pub mod records;
 pub mod siakad;
 
 use axum::{
@@ -9,6 +10,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
 use edutren_shared::{ApiResponse, AppError};
@@ -108,6 +110,7 @@ where
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(siakad::router())
+        .merge(records::router())
         .route("/faculties", get(list_faculties).post(create_faculty))
         .route("/student-semesters", get(list_student_semesters))
         .route("/grades", get(list_grades))
@@ -623,7 +626,7 @@ pub async fn list_grades(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<GradeRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicRead)?;
+    require_permission(&auth, Permission::TeachingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, GradeRow>(
@@ -711,30 +714,31 @@ pub async fn create_krs(
         "Mahasiswa tidak ditemukan pada ruang kerja ini.",
     )
     .await?;
-    for (table, id, code, message) in [
-        (
-            "m_academic.pt_study_programs",
-            req.study_program_id,
-            "PT_PROGRAM_NOT_FOUND",
-            "Prodi tidak ditemukan pada ruang kerja ini.",
-        ),
-        (
-            "m_academic.edu_academic_periods",
-            req.period_id,
+    require(
+        &state,
+        "m_academic.pt_study_programs",
+        req.study_program_id,
+        scope_type.as_str(),
+        scope_id,
+        "PT_PROGRAM_NOT_FOUND",
+        "Prodi tidak ditemukan pada ruang kerja ini.",
+    )
+    .await?;
+    // The semester may be the foundation's, shared by its institutions (K-61).
+    if !edutren_core::refs::reference_in_scope(
+        &state.pool,
+        "periods",
+        scope_type,
+        scope_id,
+        auth.foundation_id,
+        req.period_id,
+    )
+    .await?
+    {
+        return Err(AppError::not_found(
             "PT_PERIOD_NOT_FOUND",
             "Periode akademik tidak ditemukan pada ruang kerja ini.",
-        ),
-    ] {
-        require(
-            &state,
-            table,
-            id,
-            scope_type.as_str(),
-            scope_id,
-            code,
-            message,
-        )
-        .await?;
+        ));
     }
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
@@ -854,7 +858,7 @@ pub async fn list_bap(
     Query(query): Query<ScheduleQuery>,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<BapRow>>, AppError> {
-    require_read_permission(&auth, &[Permission::AcademicRead])?;
+    require_read_permission(&auth, &[Permission::TeachingRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
@@ -885,7 +889,7 @@ pub async fn create_bap(
     auth: AuthContext,
     Json(req): Json<CreateBapRequest>,
 ) -> Result<Json<ApiResponse<BapRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
+    require_permission(&auth, Permission::TeachingWrite)?;
     let held_on = parse_date(&req.held_on, "held_on", "PT_DATE_INVALID", None)?;
     let topic = clean_text(&req.topic, 300).ok_or_else(|| {
         invalid(
@@ -1321,6 +1325,10 @@ pub struct CreateYudisiumRequest {
     pub gpa: f64,
     pub graduated_on: String,
     pub ijazah_no: Option<String>,
+    /// Diploma supplement (SKPI) parts, by name.
+    pub skpi: Option<Value>,
+    pub ceremony_id: Option<Uuid>,
+    pub predicate: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -1333,10 +1341,11 @@ pub struct YudisiumRow {
     pub ijazah_no: Option<String>,
     pub skpi: Value,
     pub created_at: DateTime<Utc>,
+    pub ceremony_id: Option<Uuid>,
+    pub predicate: Option<String>,
 }
 
-const YUDISIUM_COLUMNS: &str =
-    "id, student_id, thesis_id, gpa::float8 AS gpa, graduated_on, ijazah_no, skpi, created_at";
+const YUDISIUM_COLUMNS: &str = "id, student_id, thesis_id, gpa::float8 AS gpa, graduated_on, ijazah_no, skpi, created_at, ceremony_id, predicate";
 
 pub async fn list_yudisium(
     State(state): State<AppState>,
@@ -1412,16 +1421,37 @@ pub async fn create_yudisium(
         return Err(AppError::conflict(
             "PT_THESIS_NOT_GRADUATED",
             Some("FR-EDU-01"),
-            "Tahap tugas akhir harus GRADUATED sebelum yudisium.",
+            "Tugas akhir mahasiswa ini belum lulus. Pindahkan tahapnya ke Lulus, lalu ulangi yudisium.",
         ));
     }
     let id = Uuid::now_v7();
-    let skpi = serde_json::json!({ "gpa": req.gpa, "graduated_on": graduated_on.to_string() });
+    // The grade and the date stay in their own columns only: a copy in here goes stale.
+    let skpi = match req.skpi {
+        None => serde_json::json!({}),
+        Some(parts @ Value::Object(_)) => parts,
+        Some(other) => {
+            return Err(invalid(
+                "skpi",
+                "PT_SKPI_INVALID",
+                Some("FR-EDU-01"),
+                "SKPI harus berisi bagian bernama.",
+                &other.to_string(),
+            ));
+        }
+    };
+    ensure_reference(
+        &state.pool,
+        "m_academic.pt_ceremonies",
+        "ceremony_id",
+        &auth,
+        req.ceremony_id,
+    )
+    .await?;
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_academic.pt_yudisium_graduations
-            (id, scope_type, scope_id, student_id, thesis_id, gpa, graduated_on, ijazah_no, skpi)
-        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
+            (id, scope_type, scope_id, student_id, thesis_id, gpa, graduated_on, ijazah_no, skpi, ceremony_id, predicate)
+        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9, $10, $11)
         ON CONFLICT (student_id) DO NOTHING
         "#,
     )
@@ -1434,6 +1464,8 @@ pub async fn create_yudisium(
     .bind(graduated_on)
     .bind(optional_text(req.ijazah_no.as_deref()))
     .bind(skpi)
+    .bind(req.ceremony_id)
+    .bind(edutren_core::input::optional_text(req.predicate.as_deref(), "predicate", 40)?)
     .execute(&state.pool)
     .await?;
     if inserted.rows_affected() == 0 {

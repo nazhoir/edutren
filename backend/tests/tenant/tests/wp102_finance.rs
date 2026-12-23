@@ -909,6 +909,7 @@ async fn pos_harga_master_dan_void_approval() {
     let finance = auth_for(scope, user, "TREASURER");
     let sale_request = |nonce: &str, price: Option<i64>| mod_pos::SaleRequest {
         items: vec![mod_pos::SaleItem {
+            product_id: None,
             item_id: Some(item),
             item_name: None,
             quantity: 2,

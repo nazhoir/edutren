@@ -86,7 +86,7 @@ def current_reads() -> list[dict]:
 
     Gerbang ini menjaga temuan "147 GET hanya login+scope": setiap GET yang butuh
     token wajib punya pemeriksaan izin (`ROLE`/`STEP`) atau guard portal (`PORTAL`
-    dari `portal_self::actor`). Rute publik (tanpa `AuthContext`) tidak masuk daftar.
+    dari `portal_self::actor`/`staff_actor`). Rute publik (tanpa `AuthContext`) tidak masuk daftar.
     """
     rows = json.loads(INVENTORY.read_text(encoding="utf-8"))
     return [

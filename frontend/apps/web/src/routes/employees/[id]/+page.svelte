@@ -7,18 +7,26 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
+import FunctionalRoleSelect from "../../../lib/app/FunctionalRoleSelect.svelte";
 import { dateId, dateTimeId } from "../../../lib/shared/core/format";
-import Banner from "../../../lib/shared/ui/Banner.svelte";
-import Button from "../../../lib/shared/ui/Button.svelte";
 import {
 	controlClass,
 	fieldLabelClass,
 	fieldLabelTextClass,
 } from "../../../lib/shared/ui/form/control";
-import Icon from "../../../lib/shared/ui/Icon.svelte";
-import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
-import StatusBadge from "../../../lib/shared/ui/StatusBadge.svelte";
-import Tabs from "../../../lib/shared/ui/Tabs.svelte";
+import {
+	auditActionLabel,
+	enumLabel,
+} from "../../../lib/shared/core/labels";
+import {
+	Banner,
+	Button,
+		Dialog,
+	Icon,
+	PageHeader,
+	StatusBadge,
+	Tabs,
+} from "../../../lib/shared/ui/index";
 
 type Employee = {
 	id: string;
@@ -466,6 +474,10 @@ let assignmentForm = $state({
 	status: "ACTIVE",
 	notes: "",
 });
+function submitForm(formId: string) {
+	(document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
+}
+
 let assignmentFormOpen = $state(false);
 
 function openAssignmentForm() {
@@ -482,6 +494,7 @@ function openAssignmentForm() {
 		status: "ACTIVE",
 		notes: "",
 	};
+	error = null;
 	assignmentFormOpen = true;
 }
 
@@ -620,6 +633,7 @@ function openSkForm(mode: "create" | "edit" | "supersede" = "create", base?: SkD
 				submit_for_approval: false,
 			}
 		: blankSk();
+	error = null;
 	skFormOpen = true;
 }
 
@@ -805,6 +819,7 @@ function openStatusForm() {
 		reason: "",
 		sk_id: "",
 	};
+	error = null;
 	statusFormOpen = true;
 }
 
@@ -875,7 +890,7 @@ const issuedAssignments = $derived(
 		Memuat data pegawai…
 	</div>
 {:else if employee}
-	<section class="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+	<section class="mb-5 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-4">
 		<div>
 			<p class="text-xs text-slate-500">Status hidup</p>
 			<div class="mt-1"><StatusBadge value={employee.status} /></div>
@@ -920,7 +935,7 @@ const issuedAssignments = $derived(
 				<p class="mt-1 text-sm text-slate-600">
 					NIK tidak diubah dari sini; koreksi identitas mengikuti prosedur data orang.
 				</p>
-				<dl class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<dl class="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
 					<div><dt class="text-xs text-slate-500">NIK</dt><dd class="text-sm text-slate-900">{employee.nik}</dd></div>
 					<div><dt class="text-xs text-slate-500">Tanggal lahir</dt><dd class="text-sm text-slate-900">{fmtDate(employee.birth_date)}</dd></div>
 					<div><dt class="text-xs text-slate-500">Jenis kelamin</dt><dd class="text-sm text-slate-900">{employee.gender === "L" ? "Laki-laki" : employee.gender === "P" ? "Perempuan" : "—"}</dd></div>
@@ -960,19 +975,11 @@ const issuedAssignments = $derived(
 						<select class={controlClass} bind:value={profileForm.employment_status} disabled={!canWrite}>
 							<option value="">— Belum ditetapkan —</option>
 							{#each EMPLOYMENT_STATUSES as option (option)}
-								<option value={option}>{option}</option>
+								<option value={option}>{enumLabel(option)}</option>
 							{/each}
 						</select>
 					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Peran fungsional</span>
-						<input
-							class={controlClass}
-							bind:value={profileForm.functional_role}
-							disabled={!canWrite}
-							placeholder="mis. GURU_KELAS, KEPALA_SEKOLAH"
-						/>
-					</label>
+					<FunctionalRoleSelect bind:value={profileForm.functional_role} disabled={!canWrite} />
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Mulai bekerja</span>
 						<input type="date" class={controlClass} bind:value={profileForm.started_on} disabled={!canWrite} />
@@ -984,7 +991,7 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis Satminkal</span>
 						<select class={controlClass} bind:value={profileForm.satminkal_type} disabled={!canWrite}>
-							<option value="">—</option>
+							<option value="">Tidak diisi</option>
 							<option value="FOUNDATION">Yayasan</option>
 							<option value="INSTITUTION">Lembaga</option>
 							<option value="EXTERNAL">Instansi eksternal</option>
@@ -1023,7 +1030,7 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis kelamin</span>
 						<select class={controlClass} bind:value={profileForm.gender} disabled={!canWrite}>
-							<option value="">—</option>
+							<option value="">Tidak diisi</option>
 							<option value="L">Laki-laki</option>
 							<option value="P">Perempuan</option>
 						</select>
@@ -1031,7 +1038,7 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Status perkawinan</span>
 						<select class={controlClass} bind:value={profileForm.marital_status} disabled={!canWrite}>
-							<option value="">—</option>
+							<option value="">Tidak diisi</option>
 							<option value="BELUM KAWIN">Belum kawin</option>
 							<option value="KAWIN">Kawin</option>
 							<option value="CERAI HIDUP">Cerai hidup</option>
@@ -1045,7 +1052,7 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis GTK</span>
 						<select class={controlClass} bind:value={profileForm.gtk_type} disabled={!canWrite}>
-							<option value="">—</option>
+							<option value="">Tidak diisi</option>
 							<option value="GURU">Guru</option>
 							<option value="TENDIK">Tenaga kependidikan</option>
 						</select>
@@ -1114,91 +1121,6 @@ const issuedAssignments = $derived(
 					<Button size="sm" icon="plus" onclick={openAssignmentForm}>Tambah penugasan</Button>
 				{/if}
 			</div>
-			{#if assignmentFormOpen}
-				<form
-					class="grid gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void createAssignment();
-					}}
-				>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jabatan</span>
-						<select class={controlClass} bind:value={assignmentForm.position_id} required>
-							<option value="">— Pilih jabatan —</option>
-							{#each positions.filter((p) => p.status === "ACTIVE") as position (position.id)}
-								<option value={position.id}>{position.name}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jenis penugasan</span>
-						<select class={controlClass} bind:value={assignmentForm.assignment_kind}>
-							<option value="">—</option>
-							{#each ASSIGNMENT_KINDS as kind (kind)}
-								<option value={kind}>{kind}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jenis unit</span>
-						<select class={controlClass} bind:value={assignmentForm.unit_type}>
-							<option value="">—</option>
-							{#each UNIT_TYPES as type (type)}
-								<option value={type}>{type}</option>
-							{/each}
-						</select>
-					</label>
-					{#if assignmentForm.unit_type === "UNIT"}
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Unit kerja</span>
-							<select class={controlClass} bind:value={assignmentForm.unit_id}>
-								<option value="">— Pilih unit —</option>
-								{#each orgUnits as unit (unit.id)}
-									<option value={unit.id}>{unit.name} ({unit.code})</option>
-								{/each}
-							</select>
-						</label>
-					{:else}
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Label unit</span>
-							<input class={controlClass} bind:value={assignmentForm.unit_label} placeholder="mis. SD Yayasan" />
-						</label>
-					{/if}
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Mulai</span>
-						<input type="date" class={controlClass} bind:value={assignmentForm.starts_on} required />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Selesai</span>
-						<input type="date" class={controlClass} bind:value={assignmentForm.ends_on} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>TMT</span>
-						<input type="date" class={controlClass} bind:value={assignmentForm.tmt} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Tanggal keputusan</span>
-						<input type="date" class={controlClass} bind:value={assignmentForm.decided_on} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Status</span>
-						<select class={controlClass} bind:value={assignmentForm.status}>
-							<option value="PLANNED">Direncanakan</option>
-							<option value="ACTIVE">Aktif</option>
-							<option value="ENDED">Berakhir</option>
-						</select>
-					</label>
-					<label class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
-						<span class={fieldLabelTextClass}>Catatan</span>
-						<input class={controlClass} bind:value={assignmentForm.notes} />
-					</label>
-					<div class="flex gap-2 sm:col-span-2 lg:col-span-3">
-						<Button variant="primary" type="submit" loading={busy} icon="save">Simpan penugasan</Button>
-						<Button variant="secondary" onclick={() => (assignmentFormOpen = false)}>Batal</Button>
-					</div>
-				</form>
-			{/if}
 			{#if assignments.length === 0}
 				<p class="px-5 py-6 text-sm text-slate-500">Belum ada penugasan tercatat.</p>
 			{:else}
@@ -1208,9 +1130,9 @@ const issuedAssignments = $derived(
 							<div>
 								<p class="text-sm font-medium text-slate-900">{row.position_name}</p>
 								<p class="mt-0.5 text-xs text-slate-600">
-									{row.unit_label ?? row.unit_type ?? "tanpa unit"} · {fmtDate(row.starts_on)} –
+									{row.unit_label ?? (row.unit_type ? enumLabel(row.unit_type) : "tanpa unit")} · {fmtDate(row.starts_on)} –
 									{row.ends_on ? fmtDate(row.ends_on) : "sekarang"}
-									{row.assignment_kind ? ` · ${row.assignment_kind}` : ""}
+									{row.assignment_kind ? ` · ${enumLabel(row.assignment_kind)}` : ""}
 								</p>
 								{#if row.sk_number}
 									<p class="mt-0.5 text-xs text-slate-500">SK {row.sk_number}</p>
@@ -1245,138 +1167,17 @@ const issuedAssignments = $derived(
 					</p>
 				</div>
 				{#if canWrite}
-					<Button size="sm" icon="plus" onclick={() => openSkForm("create")}>Catat Draf SK</Button>
+					<Button size="sm" icon="plus" onclick={() => openSkForm("create")}>Catat draf SK</Button>
 				{/if}
 			</div>
 			<div class="border-b border-slate-200 bg-teal-50/60 px-5 py-3 text-xs text-teal-950">
 				<p class="font-semibold text-teal-900">Tahapan SK</p>
 				<ol class="mt-1 grid gap-1.5 sm:grid-cols-3">
 					<li><strong>1. Catat draf:</strong> isi tujuan, jenis, penerbit, dan judul SK.</li>
-					<li><strong>2. Persetujuan (bila berlaku):</strong> aktifkan opsi pengajuan atau otomatis pada mode MANAGED.</li>
+					<li><strong>2. Persetujuan (bila berlaku):</strong> aktifkan opsi pengajuan. Untuk lembaga di bawah yayasan, tahap ini otomatis.</li>
 					<li><strong>3. Terbitkan:</strong> lengkapi nomor &amp; tanggal penetapan (klik <em>Ubah draf</em> bila belum lengkap), lalu klik <em>Terbitkan</em>.</li>
 				</ol>
 			</div>
-			{#if skFormOpen}
-				<form
-					class="grid gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void saveSk();
-					}}
-				>
-					{#if skFormMode === "supersede" && skForm.id}
-						<div class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
-							<Banner tone="info" title="SK pengganti">
-								Draf baru akan menggantikan SK terpilih saat diterbitkan.
-							</Banner>
-						</div>
-					{:else if skFormMode === "edit" && skForm.id}
-						<div class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
-							<Banner tone="info" title="Ubah draf SK">
-								Lengkapi nomor SK, tanggal penetapan, atau berkas sebelum menekan Terbitkan.
-							</Banner>
-						</div>
-					{/if}
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Tujuan SK</span>
-						<select class={controlClass} bind:value={skForm.purpose}>
-							{#each SK_PURPOSES as option (option.value)}
-								<option value={option.value}>{option.label}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jenis SK</span>
-						<select class={controlClass} bind:value={skForm.decree_kind}>
-							{#each DECREE_KINDS as kind (kind.value)}
-								<option value={kind.value}>{kind.label}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Penerbit</span>
-						<select class={controlClass} bind:value={skForm.issuer_type}>
-							{#each ISSUER_TYPES as option (option.value)}
-								<option value={option.value}>{option.label}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nama penerbit <span class="text-xs font-normal text-slate-500">(wajib jika eksternal)</span></span>
-						<input class={controlClass} bind:value={skForm.issuer_name} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nomor SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
-						<input class={controlClass} bind:value={skForm.number} placeholder="Contoh: 001/SK/YYS/2026" />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Tanggal penetapan SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
-						<input type="date" class={controlClass} bind:value={skForm.issued_on} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Berlaku sejak</span>
-						<input type="date" class={controlClass} bind:value={skForm.effective_on} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Berakhir</span>
-						<input type="date" class={controlClass} bind:value={skForm.ends_on} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Judul SK</span>
-						<input class={controlClass} bind:value={skForm.title} required />
-					</label>
-					<label class={`${fieldLabelClass} sm:col-span-2 lg:col-span-3`}>
-						<span class={fieldLabelTextClass}>Catatan</span>
-						<input class={controlClass} bind:value={skForm.notes} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Berkas SK (PDF/gambar, maks. 2 MB)</span>
-						<input
-							type="file"
-							accept="application/pdf,image/*"
-							class="block w-full text-sm text-slate-700"
-							onchange={onSkFile}
-						/>
-						{#if skForm.file_name}
-							<span class="mt-1 block text-xs text-slate-500">{skForm.file_name}</span>
-						{/if}
-					</label>
-					{#if !skForm.id}
-						<label class="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-							<input type="checkbox" bind:checked={skForm.submit_for_approval} />
-							Ajukan persetujuan setelah dicatat
-						</label>
-					{/if}
-					<div class="flex gap-2 sm:col-span-2 lg:col-span-3">
-						<Button variant="primary" type="submit" loading={busy} icon="save">
-							{skFormMode === "supersede"
-								? "Buat draf pengganti"
-								: skFormMode === "edit"
-									? "Simpan perubahan draf"
-									: "Simpan draf SK"}
-						</Button>
-						<Button variant="secondary" onclick={() => (skFormOpen = false)}>Batal</Button>
-					</div>
-				</form>
-			{/if}
-			{#if revokeSkId}
-				<form
-					class="grid gap-3 border-b border-rose-200 bg-rose-50 px-5 py-4"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void revokeSk();
-					}}
-				>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Alasan pencabutan</span>
-						<input class={controlClass} bind:value={revokeReason} required />
-					</label>
-					<div class="flex gap-2">
-						<Button variant="danger" type="submit" loading={busy}>Cabut SK</Button>
-						<Button variant="secondary" onclick={() => (revokeSkId = null)}>Batal</Button>
-					</div>
-				</form>
-			{/if}
 			{#if skDocuments.length === 0}
 				<p class="px-5 py-6 text-sm text-slate-500">Belum ada SK tercatat.</p>
 			{:else}
@@ -1461,7 +1262,7 @@ const issuedAssignments = $derived(
 					<ul class="mt-3 divide-y divide-slate-100">
 						{#each history.audit as row (row.id)}
 							<li class="flex items-center justify-between gap-3 py-2 text-sm">
-								<span class="font-medium text-slate-800">{row.action}</span>
+								<span class="font-medium text-slate-800">{auditActionLabel(row.action)}</span>
 								<span class="text-xs text-slate-500">{fmtDateTime(row.created_at)}</span>
 							</li>
 						{/each}
@@ -1473,53 +1274,6 @@ const issuedAssignments = $derived(
 		<p class="text-sm text-slate-500">Tab tidak dikenal.</p>
 	{/if}
 
-	{#if statusFormOpen}
-		<div class="fixed inset-0 z-40 grid place-items-center bg-slate-900/40 p-4">
-			<form
-				class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void saveStatus();
-				}}
-			>
-				<h2 class="text-base font-semibold text-slate-900">Ubah status hidup pegawai</h2>
-				<p class="mt-1 text-sm text-slate-600">
-					Status hidup terpisah dari status kepegawaian. Riwayat lama tetap tersimpan.
-				</p>
-				<div class="mt-4 space-y-3">
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Status baru</span>
-						<select class={controlClass} bind:value={statusForm.status}>
-							{#each LIFECYCLE_STATUSES as option (option)}
-								<option value={option}>{option}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Berlaku sejak</span>
-						<input type="date" class={controlClass} bind:value={statusForm.effective_on} required />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Alasan</span>
-						<input class={controlClass} bind:value={statusForm.reason} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>SK terkait (opsional)</span>
-						<select class={controlClass} bind:value={statusForm.sk_id}>
-							<option value="">—</option>
-							{#each skDocuments.filter((row) => row.status === "ISSUED") as row (row.id)}
-								<option value={row.id}>{row.title}</option>
-							{/each}
-						</select>
-					</label>
-				</div>
-				<div class="mt-4 flex justify-end gap-2">
-					<Button variant="secondary" onclick={() => (statusFormOpen = false)}>Batal</Button>
-					<Button variant="primary" type="submit" loading={busy} icon="save">Simpan</Button>
-				</div>
-			</form>
-		</div>
-	{/if}
 {:else}
 	<div class="rounded-xl border border-slate-200 bg-white p-8 text-center">
 		<Icon name="users" size={28} class="mx-auto text-slate-400" />
@@ -1527,3 +1281,254 @@ const issuedAssignments = $derived(
 		<Button class="mt-3" href="/modules/employees/employees">Kembali ke daftar</Button>
 	</div>
 {/if}
+
+<Dialog open={assignmentFormOpen} size="lg" title="Tambah penugasan" onClose={() => (assignmentFormOpen = false)}>
+	<form
+		id="assignment-form"
+		class="grid gap-4 sm:grid-cols-2"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void createAssignment();
+		}}
+	>
+		{#if error}<div class="sm:col-span-2"><Banner tone="danger">{error}</Banner></div>{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jabatan</span>
+			<select class={controlClass} bind:value={assignmentForm.position_id} required>
+				<option value="">Pilih jabatan</option>
+				{#each positions.filter((p) => p.status === "ACTIVE") as position (position.id)}
+					<option value={position.id}>{position.name}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jenis penugasan</span>
+			<select class={controlClass} bind:value={assignmentForm.assignment_kind}>
+				<option value="">Tidak diisi</option>
+				{#each ASSIGNMENT_KINDS as kind (kind)}
+					<option value={kind}>{enumLabel(kind)}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jenis unit</span>
+			<select class={controlClass} bind:value={assignmentForm.unit_type}>
+				<option value="">Tidak diisi</option>
+				{#each UNIT_TYPES as type (type)}
+					<option value={type}>{enumLabel(type)}</option>
+				{/each}
+			</select>
+		</label>
+		{#if assignmentForm.unit_type === "UNIT"}
+			<label class={fieldLabelClass}>
+				<span class={fieldLabelTextClass}>Unit kerja</span>
+				<select class={controlClass} bind:value={assignmentForm.unit_id}>
+					<option value="">Pilih unit</option>
+					{#each orgUnits as unit (unit.id)}
+						<option value={unit.id}>{unit.name} ({unit.code})</option>
+					{/each}
+				</select>
+			</label>
+		{:else}
+			<label class={fieldLabelClass}>
+				<span class={fieldLabelTextClass}>Label unit</span>
+				<input class={controlClass} bind:value={assignmentForm.unit_label} placeholder="mis. SD Yayasan" />
+			</label>
+		{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Mulai</span>
+			<input type="date" class={controlClass} bind:value={assignmentForm.starts_on} required />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Selesai</span>
+			<input type="date" class={controlClass} bind:value={assignmentForm.ends_on} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>TMT</span>
+			<input type="date" class={controlClass} bind:value={assignmentForm.tmt} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Tanggal keputusan</span>
+			<input type="date" class={controlClass} bind:value={assignmentForm.decided_on} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Status</span>
+			<select class={controlClass} bind:value={assignmentForm.status}>
+				<option value="PLANNED">Direncanakan</option>
+				<option value="ACTIVE">Aktif</option>
+				<option value="ENDED">Berakhir</option>
+			</select>
+		</label>
+		<label class={`${fieldLabelClass} sm:col-span-2`}>
+			<span class={fieldLabelTextClass}>Catatan</span>
+			<input class={controlClass} bind:value={assignmentForm.notes} />
+		</label>
+	</form>
+	{#snippet footer()}
+		<Button disabled={busy} onclick={() => (assignmentFormOpen = false)}>Batal</Button>
+		<Button variant="primary" loading={busy} onclick={() => submitForm("assignment-form")}>Simpan</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={skFormOpen} size="lg" title={skFormMode === "supersede" ? "SK pengganti" : skFormMode === "edit" ? "Ubah draf SK" : "Catat draf SK"} onClose={() => (skFormOpen = false)}>
+	<form
+		id="sk-form"
+		class="grid gap-4 sm:grid-cols-2"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void saveSk();
+		}}
+	>
+		{#if error}<div class="sm:col-span-2"><Banner tone="danger">{error}</Banner></div>{/if}
+		{#if skFormMode === "supersede" && skForm.id}
+			<div class={`${fieldLabelClass} sm:col-span-2`}>
+				<Banner tone="info" title="SK pengganti">
+					Draf baru akan menggantikan SK terpilih saat diterbitkan.
+				</Banner>
+			</div>
+		{:else if skFormMode === "edit" && skForm.id}
+			<div class={`${fieldLabelClass} sm:col-span-2`}>
+				<Banner tone="info" title="Ubah draf SK">
+					Lengkapi nomor SK, tanggal penetapan, atau berkas sebelum menekan Terbitkan.
+				</Banner>
+			</div>
+		{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Tujuan SK</span>
+			<select class={controlClass} bind:value={skForm.purpose}>
+				{#each SK_PURPOSES as option (option.value)}
+					<option value={option.value}>{option.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Jenis SK</span>
+			<select class={controlClass} bind:value={skForm.decree_kind}>
+				{#each DECREE_KINDS as kind (kind.value)}
+					<option value={kind.value}>{kind.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Penerbit</span>
+			<select class={controlClass} bind:value={skForm.issuer_type}>
+				{#each ISSUER_TYPES as option (option.value)}
+					<option value={option.value}>{option.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Nama penerbit <span class="text-xs font-normal text-slate-500">(wajib jika eksternal)</span></span>
+			<input class={controlClass} bind:value={skForm.issuer_name} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Nomor SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
+			<input class={controlClass} bind:value={skForm.number} placeholder="Contoh: 001/SK/YYS/2026" />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Tanggal penetapan SK <span class="text-xs font-normal text-slate-500">(wajib sebelum terbit)</span></span>
+			<input type="date" class={controlClass} bind:value={skForm.issued_on} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Berlaku sejak</span>
+			<input type="date" class={controlClass} bind:value={skForm.effective_on} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Berakhir</span>
+			<input type="date" class={controlClass} bind:value={skForm.ends_on} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Judul SK</span>
+			<input class={controlClass} bind:value={skForm.title} required />
+		</label>
+		<label class={`${fieldLabelClass} sm:col-span-2`}>
+			<span class={fieldLabelTextClass}>Catatan</span>
+			<input class={controlClass} bind:value={skForm.notes} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Berkas SK (PDF/gambar, maks. 2 MB)</span>
+			<input
+				type="file"
+				accept="application/pdf,image/*"
+				class="block w-full text-sm text-slate-700"
+				onchange={onSkFile}
+			/>
+			{#if skForm.file_name}
+				<span class="mt-1 block text-xs text-slate-500">{skForm.file_name}</span>
+			{/if}
+		</label>
+		{#if !skForm.id}
+			<label class="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+				<input type="checkbox" bind:checked={skForm.submit_for_approval} />
+				Ajukan persetujuan setelah dicatat
+			</label>
+		{/if}
+	</form>
+	{#snippet footer()}
+		<Button disabled={busy} onclick={() => (skFormOpen = false)}>Batal</Button>
+		<Button variant="primary" loading={busy} onclick={() => submitForm("sk-form")}>{skFormMode === "edit" ? "Simpan perubahan" : "Simpan draf"}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={Boolean(revokeSkId)} size="sm" title="Cabut SK" description="SK yang dicabut tidak berlaku lagi, tetapi tetap tercatat." onClose={() => (revokeSkId = null)}>
+	<form
+		id="sk-revoke-form"
+		class="grid gap-4 "
+		onsubmit={(event) => {
+			event.preventDefault();
+			void revokeSk();
+		}}
+	>
+		{#if error}<div class=""><Banner tone="danger">{error}</Banner></div>{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Alasan pencabutan</span>
+			<input class={controlClass} bind:value={revokeReason} required />
+		</label>
+	</form>
+	{#snippet footer()}
+		<Button disabled={busy} onclick={() => (revokeSkId = null)}>Batal</Button>
+		<Button variant="danger" loading={busy} onclick={() => submitForm("sk-revoke-form")}>Cabut SK</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={statusFormOpen} size="sm" title="Ubah status pegawai" onClose={() => (statusFormOpen = false)}>
+	<form
+		id="status-form"
+		class="grid gap-4 "
+		onsubmit={(event) => {
+			event.preventDefault();
+			void saveStatus();
+		}}
+	>
+		{#if error}<div class=""><Banner tone="danger">{error}</Banner></div>{/if}
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Status baru</span>
+			<select class={controlClass} bind:value={statusForm.status}>
+				{#each LIFECYCLE_STATUSES as option (option)}
+					<option value={option}>{enumLabel(option)}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Berlaku sejak</span>
+			<input type="date" class={controlClass} bind:value={statusForm.effective_on} required />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>Alasan</span>
+			<input class={controlClass} bind:value={statusForm.reason} />
+		</label>
+		<label class={fieldLabelClass}>
+			<span class={fieldLabelTextClass}>SK terkait (opsional)</span>
+			<select class={controlClass} bind:value={statusForm.sk_id}>
+				<option value="">Tidak diisi</option>
+				{#each skDocuments.filter((row) => row.status === "ISSUED") as row (row.id)}
+					<option value={row.id}>{row.title}</option>
+				{/each}
+			</select>
+		</label>
+	</form>
+	{#snippet footer()}
+		<Button disabled={busy} onclick={() => (statusFormOpen = false)}>Batal</Button>
+		<Button variant="primary" loading={busy} onclick={() => submitForm("status-form")}>Simpan</Button>
+	{/snippet}
+</Dialog>

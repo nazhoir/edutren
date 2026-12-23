@@ -21,6 +21,24 @@ pub struct JournalEntryLine<'a> {
     pub credit_minor: i64,
 }
 
+impl<'a> JournalEntryLine<'a> {
+    /// The two lines of a journal that moves one amount from `credit` to `debit`.
+    pub fn pair(debit: &'a str, credit: &'a str, amount_minor: i64) -> [Self; 2] {
+        [
+            Self {
+                mapping_key: debit,
+                debit_minor: amount_minor,
+                credit_minor: 0,
+            },
+            Self {
+                mapping_key: credit,
+                debit_minor: 0,
+                credit_minor: amount_minor,
+            },
+        ]
+    }
+}
+
 /// Debits and credits must be equal, positive, and at least two lines.
 pub fn lines_balanced(lines: &[JournalEntryLine<'_>]) -> Option<i64> {
     if lines.len() < 2 {
@@ -241,6 +259,38 @@ pub async fn reverse_source_journal_in_tx(
     reverse_journal_in_tx(tx, scope_type, scope_id, journal_id, description).await
 }
 
+/// Reverses the journal of a source that may happen again (a payment marked by mistake), so the
+/// same source can be posted anew. Both journals stay in the ledger.
+pub async fn undo_source_journal_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    source_type: &str,
+    source_id: Uuid,
+    description: &str,
+) -> Result<Option<Uuid>, AppError> {
+    let reversal = reverse_source_journal_in_tx(
+        tx,
+        scope_type,
+        scope_id,
+        source_type,
+        source_id,
+        description,
+    )
+    .await?;
+    sqlx::query(
+        "DELETE FROM m_accounting.mod_journal_sources
+         WHERE scope_type = $1 AND scope_id = $2 AND source_type = $3 AND source_id = $4",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(source_type)
+    .bind(source_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(reversal)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +307,13 @@ mod tests {
     fn balanced_lines_pass() {
         assert_eq!(lines_balanced(&[line(100, 0), line(0, 100)]), Some(100));
         assert_eq!(lines_balanced(&[line(0, 0), line(0, 0)]), None);
+    }
+
+    #[test]
+    fn a_pair_is_always_balanced() {
+        let pair = JournalEntryLine::pair("INVENTORY", "ACCOUNTS_PAYABLE", 500);
+        assert_eq!(lines_balanced(&pair), Some(500));
+        assert_eq!((pair[0].debit_minor, pair[1].credit_minor), (500, 500));
     }
 
     #[test]

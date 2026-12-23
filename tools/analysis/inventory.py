@@ -93,7 +93,7 @@ def scan_file(f, crate, prefix_fn, crate_bodies=None):
                     role = "ROLE"
                 elif "role_matches_step" in bb:
                     role = "STEP"
-                elif re.search(r"portal_self::actor|own_student_filter|portal_self::rows", bb):
+                elif re.search(r"portal_self::(?:staff_)?actor\(|own_student_filter|portal_self::rows", bb):
                     # Guard portal lintas crate: `PortalSelf` + saringan identitas pelaku.
                     role = "PORTAL"
                 else:

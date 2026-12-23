@@ -13,6 +13,14 @@ dotenvy.workspace = true
 hex.workspace = true
 jsonwebtoken.workspace = true
 mod-academic = { path = "../../crates/modules/mod-academic" }
+mod-accounting = { path = "../../crates/modules/mod-accounting" }
+mod-appraisals = { path = "../../crates/modules/mod-appraisals" }
+mod-attendance = { path = "../../crates/modules/mod-attendance" }
+mod-boarding = { path = "../../crates/modules/mod-boarding" }
+mod-higher-ed = { path = "../../crates/modules/mod-higher-ed" }
+mod-pddikti = { path = "../../crates/modules/mod-pddikti" }
+mod-qa = { path = "../../crates/modules/mod-qa" }
+mod-services = { path = "../../crates/modules/mod-services" }
 mod-courses = { path = "../../crates/modules/mod-courses" }
 mod-approvals = { path = "../../crates/modules/mod-approvals" }
 mod-cbt = { path = "../../crates/modules/mod-cbt" }
@@ -35,6 +43,7 @@ mod-sign = { path = "../../crates/modules/mod-sign" }
 mod-student-affairs = { path = "../../crates/modules/mod-student-affairs" }
 mod-evote = { path = "../../crates/modules/mod-evote" }
 mod-students = { path = "../../crates/modules/mod-students" }
+mod-teaching-modules = { path = "../../crates/modules/mod-teaching-modules" }
 mod-time-off = { path = "../../crates/modules/mod-time-off" }
 mod-wallet = { path = "../../crates/modules/mod-wallet" }
 mod-website = { path = "../../crates/modules/mod-website" }

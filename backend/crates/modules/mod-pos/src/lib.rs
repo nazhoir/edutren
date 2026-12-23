@@ -1,3 +1,6 @@
+pub mod purchases;
+pub mod shifts;
+pub mod stock;
 pub mod store;
 
 use axum::{
@@ -12,13 +15,16 @@ use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
 };
-use edutren_shared::{KeysetQuery, PaginatedResponse};
+use edutren_shared::{KeysetQuery, PaginatedResponse, journal::JournalEntryLine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
 pub struct SaleItem {
+    /// A shop product. Its price and stock are used; the other two name goods outside the shop.
+    #[serde(default)]
+    pub product_id: Option<Uuid>,
     pub item_id: Option<Uuid>,
     pub item_name: Option<String>,
     pub quantity: i64,
@@ -40,6 +46,14 @@ pub struct SaleRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct SalesQuery {
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+    /// Only the sales of this cashier shift.
+    pub shift_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct VoidRequest {
     pub reason: String,
 }
@@ -53,9 +67,14 @@ pub struct SaleRow {
     pub client_nonce: String,
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub outlet_id: Option<Uuid>,
+    pub buyer_name: Option<String>,
+    pub synced_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub shift_id: Option<Uuid>,
 }
 
 struct ResolvedItem {
+    product_id: Option<Uuid>,
     item_id: Option<Uuid>,
     item_name: String,
     quantity: i64,
@@ -67,6 +86,9 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create_sale))
         .route("/{id}/void", post(request_void))
         .merge(store::router())
+        .merge(shifts::router())
+        .merge(stock::router())
+        .merge(purchases::router())
 }
 
 fn valid_method(method: &str) -> bool {
@@ -79,7 +101,7 @@ fn valid_method(method: &str) -> bool {
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    Query(page): Query<KeysetQuery>,
+    Query(query): Query<SalesQuery>,
 ) -> Result<Json<PaginatedResponse<SaleRow>>, AppError> {
     require_read_permission(
         &auth,
@@ -91,12 +113,17 @@ pub async fn list(
     )?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let page = KeysetQuery {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SaleRow>(
         r#"
-        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at
+        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id
         FROM m_pos.mod_pos_sales WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_pos.mod_pos_sales WHERE id = $3))
+        AND ($5::uuid IS NULL OR shift_id = $5)
         ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
     )
@@ -104,6 +131,7 @@ pub async fn list(
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(query.shift_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
@@ -173,8 +201,12 @@ pub async fn create_sale(
         .modules
         .is_enabled(scope_type, scope_id, ModuleCode::Inventory)
         .await?;
-    // The price comes from the item master; an override needs the store manager permission.
-    if inventory_enabled && req.items.iter().any(|item| item.price_minor.is_some()) {
+    // The price comes from the product or item; an override needs the store manager permission.
+    if req
+        .items
+        .iter()
+        .any(|item| item.price_minor.is_some() && (inventory_enabled || item.product_id.is_some()))
+    {
         require_permission(&auth, Permission::StoreManage)?;
     }
 
@@ -183,15 +215,36 @@ pub async fn create_sale(
     // and journal posting: a failure rolls everything back (NFR-INT-02).
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
 
+    let product_ids: Vec<Uuid> = req
+        .items
+        .iter()
+        .filter_map(|item| item.product_id)
+        .collect();
+    let mut products = stock::hold(&mut tx, &auth, &product_ids).await?;
+    let outlet_id = products.first().map(|product| product.outlet_id);
+    let shift_id = shifts::hold_own(&mut tx, &auth, outlet_id).await?;
+
     let mut resolved = Vec::with_capacity(req.items.len());
     for item in &req.items {
-        if inventory_enabled {
+        if let Some(product) = products
+            .iter()
+            .find(|product| Some(product.id) == item.product_id)
+        {
+            resolved.push(ResolvedItem {
+                product_id: Some(product.id),
+                item_id: None,
+                item_name: product.name.clone(),
+                quantity: item.quantity,
+                price_minor: item.price_minor.unwrap_or(product.price_minor),
+            });
+        } else if inventory_enabled {
             let item_id = item.item_id.ok_or_else(|| {
                 AppError::bad_request("ITEM_REQUIRED", "item_id wajib diisi saat Inventory aktif.")
             })?;
             let (name, master_price) =
                 mod_inventory::item_price_tx(&mut tx, &auth, item_id).await?;
             resolved.push(ResolvedItem {
+                product_id: None,
                 item_id: Some(item_id),
                 item_name: name,
                 quantity: item.quantity,
@@ -216,6 +269,7 @@ pub async fn create_sale(
                 )
             })?;
             resolved.push(ResolvedItem {
+                product_id: None,
                 item_id: None,
                 item_name: name.to_string(),
                 quantity: item.quantity,
@@ -272,8 +326,8 @@ pub async fn create_sale(
         r#"
         INSERT INTO m_pos.mod_pos_sales
             (id, scope_type, scope_id, sale_number, payment_method, total_minor, client_nonce,
-             wallet_id, synced_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+             wallet_id, outlet_id, shift_id, synced_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
         ON CONFLICT (scope_id, client_nonce) DO NOTHING
         "#,
     )
@@ -285,6 +339,8 @@ pub async fn create_sale(
     .bind(total)
     .bind(req.client_nonce.trim())
     .bind(wallet_id)
+    .bind(outlet_id)
+    .bind(shift_id)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -295,16 +351,37 @@ pub async fn create_sale(
         ));
     }
 
+    if let Some(shift_id) = shift_id {
+        shifts::count_sale(&mut tx, &auth, shift_id, &method, total).await?;
+    }
+
+    // What the shop paid for the goods it sold: its own goods, and goods it still owes a consignor.
+    let (mut own_cost, mut consigned_cost) = (0i64, 0i64);
     for item in &resolved {
-        if inventory_enabled {
-            let item_id = item.item_id.unwrap_or_default();
+        if let Some(product) = products
+            .iter_mut()
+            .find(|product| Some(product.id) == item.product_id)
+        {
+            stock::sell(&mut tx, &auth, product, item.quantity, &sale_number).await?;
+            if product.track_stock {
+                // The same product may be on a second line of this sale.
+                product.stock_qty -= item.quantity as i32;
+            }
+            let cost = item.quantity.saturating_mul(product.cost_minor);
+            if product.is_consignment {
+                consigned_cost = consigned_cost.saturating_add(cost);
+            } else if product.owned() {
+                own_cost = own_cost.saturating_add(cost);
+            }
+        } else if let Some(item_id) = item.item_id {
             mod_inventory::deduct_stock_tx(&mut tx, &auth, item_id, item.quantity).await?;
         }
         sqlx::query(
-            "INSERT INTO m_pos.mod_pos_sale_items (id, sale_id, item_id, item_name, quantity, price_minor) VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO m_pos.mod_pos_sale_items (id, sale_id, product_id, item_id, item_name, quantity, price_minor) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(Uuid::now_v7())
         .bind(id)
+        .bind(item.product_id)
         .bind(item.item_id)
         .bind(&item.item_name)
         .bind(item.quantity)
@@ -326,25 +403,30 @@ pub async fn create_sale(
         "pos_sale",
         id,
         &format!("Penjualan POS {sale_number}"),
-        &[
-            edutren_shared::journal::JournalEntryLine {
-                mapping_key: debit_account,
-                debit_minor: total,
-                credit_minor: 0,
-            },
-            edutren_shared::journal::JournalEntryLine {
-                mapping_key: "REVENUE",
-                debit_minor: 0,
-                credit_minor: total,
-            },
-        ],
+        &JournalEntryLine::pair(debit_account, "REVENUE", total),
     )
     .await?;
+    // The cost is a journal of its own, so sales are still booked before these accounts are set.
+    for (source, credit_account, cost) in [
+        ("pos_sale_cost", "INVENTORY", own_cost),
+        ("pos_sale_consignment", "ACCOUNTS_PAYABLE", consigned_cost),
+    ] {
+        edutren_shared::journal::post_journal_in_tx(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            source,
+            id,
+            &format!("Harga pokok penjualan {sale_number}"),
+            &JournalEntryLine::pair("COGS", credit_account, cost),
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, SaleRow>(
         r#"
-        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at
+        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id
         FROM m_pos.mod_pos_sales
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
@@ -407,7 +489,7 @@ pub async fn request_void(
         return Err(AppError::conflict(
             "VOID_PENDING",
             None,
-            "Penjualan ini masih punya permintaan void yang menunggu keputusan.",
+            "Penjualan ini masih punya permintaan pembatalan yang menunggu keputusan.",
         ));
     }
     let inserted = sqlx::query(
@@ -428,7 +510,7 @@ pub async fn request_void(
         return Err(AppError::conflict(
             "VOID_PENDING",
             None,
-            "Penjualan ini masih punya permintaan void yang menunggu keputusan.",
+            "Penjualan ini masih punya permintaan pembatalan yang menunggu keputusan.",
         ));
     }
     tx.commit().await?;
@@ -477,12 +559,14 @@ pub async fn request_void(
 #[derive(FromRow)]
 struct VoidSaleRow {
     sale_id: Uuid,
+    sale_number: String,
     status: String,
     reason: String,
     sale_status: String,
     total_minor: i64,
     payment_method: String,
     wallet_id: Option<Uuid>,
+    shift_id: Option<Uuid>,
 }
 
 /// Applies a POS void approval decision atomically (one transaction):
@@ -500,8 +584,8 @@ pub async fn apply_void_decision(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row: Option<VoidSaleRow> = sqlx::query_as(
         r#"
-        SELECT v.sale_id, v.status, v.reason, s.status AS sale_status,
-               s.total_minor, s.payment_method, s.wallet_id
+        SELECT v.sale_id, s.sale_number, v.status, v.reason, s.status AS sale_status,
+               s.total_minor, s.payment_method, s.wallet_id, s.shift_id
         FROM m_pos.mod_pos_void_requests v
         JOIN m_pos.mod_pos_sales s ON s.id = v.sale_id
         WHERE v.id = $1 AND v.scope_type = $2 AND v.scope_id = $3
@@ -515,12 +599,14 @@ pub async fn apply_void_decision(
     .await?;
     let Some(VoidSaleRow {
         sale_id,
+        sale_number,
         status: request_status,
         reason,
         sale_status,
         total_minor,
         payment_method: method,
         wallet_id,
+        shift_id,
     }) = row
     else {
         return Ok(false);
@@ -559,6 +645,10 @@ pub async fn apply_void_decision(
             mod_inventory::restore_stock_tx(&mut tx, auth, item_id, quantity).await?;
         }
     }
+    stock::put_back(&mut tx, auth, &sale_number).await?;
+    if let Some(shift_id) = shift_id {
+        shifts::count_sale(&mut tx, auth, shift_id, &method, -total_minor).await?;
+    }
     if method.starts_with("WALLET_") {
         let wallet_id = wallet_id.ok_or_else(|| {
             AppError::conflict(
@@ -587,15 +677,17 @@ pub async fn apply_void_decision(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    edutren_shared::journal::reverse_source_journal_in_tx(
-        &mut tx,
-        scope_type.as_str(),
-        scope_id,
-        "pos_sale",
-        sale_id,
-        &format!("Pembatalan penjualan POS {sale_id}"),
-    )
-    .await?;
+    for source in ["pos_sale", "pos_sale_cost", "pos_sale_consignment"] {
+        edutren_shared::journal::reverse_source_journal_in_tx(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            source,
+            sale_id,
+            &format!("Pembatalan penjualan POS {sale_number}"),
+        )
+        .await?;
+    }
     sqlx::query(
         "UPDATE m_pos.mod_pos_void_requests SET status = 'APPLIED', applied_at = NOW()
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",

@@ -36,6 +36,7 @@ import {
 } from "../../lib/shared/ui/form/control";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
+import { confirmDialog } from "../../lib/shared/ui/confirm.svelte";
 import Icon from "../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 import Tabs from "../../lib/shared/ui/Tabs.svelte";
@@ -200,7 +201,7 @@ async function setDefaultLetterhead(id: string) {
 }
 
 async function deleteLetterheadPreset(id: string) {
-	if (!confirm("Hapus templat kop ini?")) return;
+	if (!(await confirmDialog({ title: "Hapus templat kop?", message: "Dokumen yang memakai templat ini kembali ke kop bawaan." }))) return;
 	try {
 		await session.client.apiWrite(`/letters/letterheads/${encodeURIComponent(id)}`, { method: "DELETE" });
 		letterheads = letterheads.filter((l) => l.id !== id);

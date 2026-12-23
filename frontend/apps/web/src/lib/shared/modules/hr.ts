@@ -1,3 +1,4 @@
+import { FUNCTIONAL_ROLES } from "../core/functionalRoles";
 import type { ModuleUi } from "./types";
 
 export const GENDER = [
@@ -28,6 +29,15 @@ const EDUCATION_LEVELS = [
 	{ value: "S2", label: "S2" },
 	{ value: "S3", label: "S3" },
 ];
+
+/** Stored in capitals; a balance only counts for requests of the same type. */
+const LEAVE_TYPES = [
+	"Cuti tahunan",
+	"Cuti sakit",
+	"Cuti melahirkan",
+	"Izin keperluan keluarga",
+	"Cuti besar",
+].map((label) => ({ value: label.toUpperCase(), label }));
 
 export const HR_MODULES: ModuleUi[] = [
 	{
@@ -211,8 +221,10 @@ export const HR_MODULES: ModuleUi[] = [
 						hint: "Master status kepegawaian per ruang kerja.",
 					},
 					functional_role: {
+						kind: "text",
 						label: "Peran fungsional",
-						hint: "mis. GURU_KELAS, KEPALA_SEKOLAH, PUSTAKAWAN.",
+						options: FUNCTIONAL_ROLES,
+						hint: "Pilih dari daftar, atau tulis nama peran lain.",
 					},
 					started_on: { kind: "date", label: "Mulai bekerja" },
 					appointed_on: { kind: "date", label: "Tanggal penetapan" },
@@ -272,7 +284,6 @@ export const HR_MODULES: ModuleUi[] = [
 						create: true,
 					},
 				],
-				detailPanel: "employees/assignments",
 				detailPath: "/employees/{id}",
 				createPath: "/employees/new",
 				createLabel: "Tambah pegawai",
@@ -423,6 +434,7 @@ export const HR_MODULES: ModuleUi[] = [
 					diploma_number: { label: "Nomor ijazah" },
 					diploma_key: {
 						kind: "file",
+						purpose: "EMPLOYEE_DOCUMENT",
 						accept: "application/pdf,image/*",
 						label: "Scan ijazah",
 					},
@@ -506,6 +518,7 @@ export const HR_MODULES: ModuleUi[] = [
 						fk: "run_id",
 						label: "Slip gaji",
 						columns: ["employee_id", "gross_minor", "pph21_minor", "net_minor"],
+						rowActions: true,
 					},
 				],
 				editBlocked: (r) =>
@@ -535,6 +548,95 @@ export const HR_MODULES: ModuleUi[] = [
 				editBlocked: (r) => (r.run_id ? null : null),
 				detailPanel: "payroll/payslip",
 				readonly: true,
+			},
+			{
+				key: "tarif",
+				table: "mod_payroll_rate_configs",
+				label: "Tarif honor & potongan",
+				description:
+					"Dasar hitungan slip gaji. Buat tarif baru setiap kali nilainya berubah; slip lama tetap memakai tarif lamanya.",
+				singular: "Tarif",
+				icon: "banknote",
+				columns: [
+					"effective_from",
+					"effective_to",
+					"source",
+					"teaching_rate_minor",
+					"substitute_rate_minor",
+				],
+				sort: { field: "effective_from", dir: "desc" },
+				read: "FINANCE_READ",
+				write: "MANAGE",
+				form: [
+					{
+						title: "Masa berlaku",
+						fields: ["effective_from", "effective_to", "source"],
+					},
+					{
+						title: "Honor per jam",
+						fields: ["teaching_rate_minor", "substitute_rate_minor"],
+					},
+					{
+						title: "BPJS Kesehatan",
+						fields: [
+							"bpjs_kesehatan_employee_bp",
+							"bpjs_kesehatan_employer_bp",
+							"bpjs_kesehatan_cap_minor",
+						],
+					},
+					{
+						title: "BPJS Ketenagakerjaan",
+						fields: [
+							"bpjs_jht_employee_bp",
+							"bpjs_jht_employer_bp",
+							"bpjs_jp_employee_bp",
+							"bpjs_jp_employer_bp",
+							"bpjs_jp_cap_minor",
+							"bpjs_jkk_employer_bp",
+							"bpjs_jkm_employer_bp",
+						],
+					},
+					{ title: "PPh 21", fields: ["default_ter_category"] },
+					{
+						title: "Tabel tarif efektif (TER)",
+						description:
+							"Salin dari tabel TER yang berlaku. Tanpa tabel ini, PPh 21 pada slip bernilai 0.",
+						fields: [],
+						repeater: {
+							field: "ter_brackets",
+							table: "mod_payroll_ter_brackets",
+							fields: ["category", "lower_minor", "upper_minor", "rate_bp"],
+							addLabel: "Tambah lapisan",
+						},
+					},
+				],
+				fields: {
+					effective_from: { label: "Berlaku mulai" },
+					effective_to: {
+						label: "Sampai",
+						hint: "Kosongkan bila belum ada batasnya.",
+					},
+					source: {
+						label: "Dasar aturan",
+						placeholder: "Mis. SK Yayasan tentang honor guru",
+					},
+					teaching_rate_minor: { label: "Mengajar" },
+					substitute_rate_minor: { label: "Menggantikan guru lain" },
+					default_ter_category: {
+						label: "Kategori TER bawaan",
+						hint: "Dipakai untuk pegawai yang kategorinya belum diisi.",
+					},
+				},
+				children: [
+					{
+						table: "mod_payroll_ter_brackets",
+						fk: "config_id",
+						from: "brackets",
+						label: "Tabel TER",
+						columns: ["category", "lower_minor", "upper_minor", "rate_bp"],
+					},
+				],
+				createLabel: "Buat tarif",
 			},
 		],
 	},
@@ -594,9 +696,14 @@ export const HR_MODULES: ModuleUi[] = [
 				fields: {
 					marital_status: { kind: "select", options: MARITAL },
 					gender: { kind: "radio", options: GENDER },
-					diploma_key: { kind: "file", accept: "application/pdf" },
+					diploma_key: {
+						kind: "file",
+						purpose: "APPLICANT_ATTACHMENT",
+						accept: "application/pdf",
+					},
 					sd_diploma_key: {
 						kind: "file",
+						purpose: "APPLICANT_ATTACHMENT",
 						accept: "application/pdf",
 						label: "Ijazah SD",
 					},
@@ -634,27 +741,13 @@ export const HR_MODULES: ModuleUi[] = [
 				form: [
 					{
 						title: "Permohonan",
-						fields: [
-							"employee_id",
-							"leave_type",
-							"start_date",
-							"end_date",
-							"reason",
-						],
+						description: "Cuti diajukan atas nama akun yang sedang dipakai.",
+						fields: ["leave_type", "start_date", "end_date", "reason"],
 					},
 				],
 				fields: {
 					employee_id: { kind: "person", ref: "mod_employees" },
-					leave_type: {
-						kind: "select",
-						options: [
-							"Cuti tahunan",
-							"Cuti sakit",
-							"Cuti melahirkan",
-							"Izin keperluan keluarga",
-							"Cuti besar",
-						].map((v) => ({ value: v, label: v })),
-					},
+					leave_type: { kind: "select", options: LEAVE_TYPES },
 				},
 				read: "HR_READ",
 				write: "SELF_SERVICE",
@@ -689,6 +782,15 @@ export const HR_MODULES: ModuleUi[] = [
 				filters: ["leave_type", "period"],
 				read: "HR_READ",
 				write: "HR_WRITE",
+				fields: {
+					leave_type: { kind: "select", options: LEAVE_TYPES },
+					period: {
+						label: "Tahun",
+						placeholder: "2026",
+						pattern: "^\\d{4}$",
+						patternMessage: "Tulis tahun empat angka, misalnya 2026.",
+					},
+				},
 			},
 			{
 				key: "pengganti",

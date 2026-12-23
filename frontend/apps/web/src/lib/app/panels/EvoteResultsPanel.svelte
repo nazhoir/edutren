@@ -2,7 +2,7 @@
 // Live e-vote results panel wired to `GET /api/v1/evote/elections/{id}/results`.
 import { session } from "#lib";
 import type { Row } from "../../shared/core/index";
-import { Banner, Button, StatusBadge } from "../../shared/ui/index";
+import { Banner, Button } from "../../shared/ui/index";
 
 interface ResultRow {
 	candidate_ref: string;
@@ -21,8 +21,10 @@ const countOf = (r: ResultRow) => Number(r.votes ?? 0);
 const labelOf = (r: ResultRow) => String(r.candidate_ref || "Kandidat");
 const totalVotes = $derived(results.reduce((s, r) => s + countOf(r), 0));
 
+const sealed = $derived(row.status !== "CLOSED" && row.status !== "PUBLISHED");
+
 async function load() {
-	if (!electionId) return;
+	if (!electionId || sealed) return;
 	const seq = ++loadSeq;
 	loading = true;
 	error = null;
@@ -43,6 +45,7 @@ async function load() {
 
 $effect(() => {
 	void electionId;
+	void sealed;
 	void load();
 });
 </script>
@@ -51,14 +54,15 @@ $effect(() => {
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h2 class="text-base font-semibold text-slate-900">Hasil pemilihan</h2>
-			<p class="text-xs text-slate-600">Rekap suara dibuka setelah pemilihan ditutup (BR-VOTE-01).</p>
+			<p class="text-xs text-slate-600">{sealed ? "Suara baru dihitung setelah pemilihan ditutup." : "Suara sah per kandidat."}</p>
 		</div>
 		<div class="flex items-center gap-2">
-			<StatusBadge value={String(row.status ?? "DRAFT")} />
-			<Button size="sm" variant="secondary" icon="refresh" onclick={() => void load()}>Muat ulang</Button>
+			{#if !sealed}<Button size="sm" variant="secondary" icon="refresh" onclick={() => void load()}>Muat ulang</Button>{/if}
 		</div>
 	</div>
-	{#if error}
+	{#if sealed}
+		<!-- Nothing to read yet; the line above says when. -->
+	{:else if error}
 		<Banner tone="info">{error}</Banner>
 	{:else if loading}
 		<p class="text-xs text-slate-500">Memuat hasil…</p>

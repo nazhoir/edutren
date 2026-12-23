@@ -35,7 +35,7 @@ function onInput(event: Event) {
 }
 </script>
 
-<div class="flex min-h-11 items-center rounded-md border bg-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 {invalid ? 'border-rose-400' : 'border-slate-300'} {disabled ? 'bg-slate-50' : ''}">
+<div class="flex min-h-11 items-center rounded-md border focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 {invalid ? 'border-rose-400' : 'border-slate-300'} {disabled ? 'bg-slate-100 text-slate-700' : 'bg-white'}">
 	<span class="pl-3 text-sm text-slate-500" aria-hidden="true">Rp</span>
 	<input {id} inputmode="numeric" autocomplete="off" class="w-full bg-transparent px-2 py-2 text-right text-sm tabular-nums outline-none" value={display} oninput={onInput} {disabled} {placeholder} aria-invalid={invalid ? "true" : undefined} aria-describedby={describedBy} />
 </div>

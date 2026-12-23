@@ -21,7 +21,7 @@
 ## 2. Tujuan dan Ruang Lingkup
 
 **Tujuan.** Stok multi-gudang (koperasi, dapur asrama, ATK) dengan pencatatan perubahan stok dan
-pemotongan otomatis dari penjualan POS.
+pemotongan otomatis dari penjualan POS bila toko belum punya produk sendiri (K-80).
 
 **Termasuk.** Gudang, barang (SKU, satuan), saldo stok, penyesuaian (+/−), penerimaan, mutasi antar
 gudang, kartu stok, stok minimum, opname.
@@ -35,7 +35,7 @@ gudang, kartu stok, stok minimum, opname.
 | F-01 | Gudang | Kode unik per ruang kerja. | Ada | FR-OPS-02 |
 | F-02 | Barang | SKU unik per ruang kerja, satuan (default `pcs`), milik satu gudang. | Ada | FR-OPS-02 |
 | F-03 | Penyesuaian stok | Tambah/kurang stok (`quantity_delta` ≠ 0); stok tidak negatif. | Ada | — |
-| F-04 | Potong stok POS | `deduct_stock_tx` dipanggil dalam transaksi penjualan; jumlah harus positif. | Ada | T-022 |
+| F-04 | Potong stok POS | `deduct_stock_tx` dipanggil dalam transaksi penjualan; jumlah harus positif. Hanya bila toko belum punya produk sendiri. | Ada | T-022, K-80 |
 | F-05 | Kartu stok | Riwayat setiap perubahan (sumber, jumlah, saldo, pelaku). | Belum (hanya saldo akhir) | — |
 | F-06 | Penerimaan & mutasi | Barang masuk (dengan harga pokok), pindah antar gudang. | Belum | — |
 | F-07 | Stok minimum | Peringatan bila di bawah minimum. | Belum | — |
@@ -218,7 +218,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 ### A.4 DTO response
 
 - **`WarehouseRow`**: `id`, `code`, `name`
-- **`StockRow`**: `id`, `sku`, `name`, `unit`, `warehouse_id`, `price_minor`, `quantity`
+- **`StockRow`**: `id`, `sku`, `name`, `unit`, `warehouse_id`, `price_minor`, `quantity`, `item_id`
 
 ### A.5 Tabel dan kolom
 

@@ -29,7 +29,7 @@ import {
 	sanitizeLetterHtml,
 } from "../print/sanitize";
 import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../shared/ui/form/control";
-import { Banner, Button, Dialog, Icon, StatusBadge } from "../shared/ui/index";
+import { Banner, Button, confirmDialog, Dialog, Icon, StatusBadge } from "../shared/ui/index";
 import { dateTimeShortId } from "../shared/core/format";
 import LetterDocument from "./LetterDocument.svelte";
 import {
@@ -415,8 +415,8 @@ function insertPageBreak() {
 	insertText("\n[PAGE_BREAK]\n");
 }
 
-function applyTemplate(tpl: LetterTemplateRecord, confirmReplace = true) {
-	if (confirmReplace && body.replace(/<[^>]*>/g, "").trim() && !confirm("Ganti isi & tata letak surat dengan templat ini?")) return;
+async function applyTemplate(tpl: LetterTemplateRecord, confirmReplace = true) {
+	if (confirmReplace && body.replace(/<[^>]*>/g, "").trim() && !(await confirmDialog({ title: "Pakai templat ini?", message: "Isi dan tata letak surat yang sekarang akan diganti.", confirmLabel: "Ganti isi surat" }))) return;
 	templateId = tpl.id;
 	category = tpl.category;
 	classification = tpl.classification_code;
@@ -541,7 +541,7 @@ async function requestSigning() {
 		inspectorTab = "ttd";
 		return;
 	}
-	if (!confirm(`Ajukan surat ke ${signers.length} penanda tangan berurutan? Isi surat akan dikunci dan setiap penanda tangan harus memproses gilirannya sendiri.`)) return;
+	if (!(await confirmDialog({ title: `Ajukan ke ${signers.length} penanda tangan?`, message: "Isi surat dikunci. Setiap penanda tangan memproses gilirannya sendiri secara berurutan.", confirmLabel: "Ajukan", tone: "primary" }))) return;
 
 	if (!locked) {
 		const ok = await saveLetter(true, false);
@@ -575,7 +575,7 @@ async function requestSigning() {
 
 async function processMySignSlot(signerId: string, decision: "SIGNED" | "DECLINED", note?: string) {
 	if (!signDocumentId || !letterId) return;
-	if (decision === "SIGNED" && !confirm("Tanda tangani slot giliran Anda pada surat ini?")) return;
+	if (decision === "SIGNED" && !(await confirmDialog({ title: "Tanda tangani surat ini?", message: "Tanda tangan Anda dibubuhkan pada giliran ini.", confirmLabel: "Tanda tangani", tone: "primary" }))) return;
 	saving = true;
 	error = null;
 	try {
@@ -602,7 +602,7 @@ async function signCurrent() {
 		error = "Simpan surat terlebih dahulu sebelum menandatangani.";
 		return;
 	}
-	if (!confirm("Tanda tangani dan segel surat ini? Setelah ditandatangani, isi tidak dapat diubah langsung.")) return;
+	if (!(await confirmDialog({ title: "Tanda tangani dan segel surat?", message: "Setelah ditandatangani, isi surat tidak dapat diubah langsung.", confirmLabel: "Tanda tangani", tone: "primary" }))) return;
 	if (!locked) {
 		const ok = await saveLetter(true, false);
 		if (!ok) return;
@@ -721,7 +721,7 @@ async function runBulkMerge() {
 
 async function restoreRev(revId: string) {
 	if (!letterId || locked) return;
-	if (!confirm("Pulihkan isi surat ke versi ini?")) return;
+	if (!(await confirmDialog({ title: "Pulihkan versi ini?", message: "Isi surat yang sekarang diganti dengan versi yang dipilih.", confirmLabel: "Pulihkan" }))) return;
 	try {
 		const res = await session.client.apiWrite<LetterRecord>(
 			`/letters/${encodeURIComponent(letterId)}/revisions/${encodeURIComponent(revId)}/restore`,
@@ -774,7 +774,7 @@ async function uploadAssetFile(event: Event, kind: LetterAssetRecord["kind"], ap
 }
 
 async function deleteAsset(id: string) {
-	if (!confirm("Hapus aset ini?")) return;
+	if (!(await confirmDialog({ title: "Hapus gambar ini?", message: "Gambar tidak lagi tersedia untuk surat baru." }))) return;
 	try {
 		await session.client.apiWrite(`/letters/assets/${encodeURIComponent(id)}`, { method: "DELETE" });
 		assets = assets.filter((a) => a.id !== id);
@@ -919,7 +919,7 @@ async function duplicateTemplate(tpl: LetterTemplateRecord) {
 }
 
 async function deleteTemplate(id: string) {
-	if (!confirm("Hapus templat ini?")) return;
+	if (!(await confirmDialog({ title: "Hapus templat ini?", message: "Surat yang sudah dibuat tidak berubah." }))) return;
 	try {
 		await session.client.apiWrite(`/letters/templates/${encodeURIComponent(id)}`, { method: "DELETE" });
 		templates = templates.filter((t) => t.id !== id);

@@ -13,12 +13,12 @@
 | Tier / kategori | Plugin / Operasional |
 | Prefix API | `/api/v1/pos` |
 | Crate | `mod-pos` |
-| Rute web | `/modules/pos` (riwayat), `/modules/pos/cashier` (custom `pos/cashier`, ada) |
+| Rute web | `/store` (beranda dan menu pegawai toko, K-81), `/modules/pos` (riwayat), `/modules/pos/cashier` (custom `pos/cashier`, ada) |
 | Menu | Plugin › Operasional › Kasir |
 | Prasyarat (informasi) | `invoicing`, `inventory` (opsional: tanpa inventory, item ditulis nama) |
 | Terkait | `wallet` (kartu/sidik jari), `services/pos-hardware-bridge` |
-| Peran terkait | `CASHIER` (kasir) |
-| Status implementasi | Backend: penjualan multi item, metode CASH/QRIS/WALLET_CARD/WALLET_FINGERPRINT, antrean offline (nonce), potong stok + harga master bila inventory aktif, permintaan void lewat approval yang mengembalikan stok/dompet dan membalik jurnal, jurnal otomatis (T-046/T-092). UI web: form generik satu item. Mobile: - |
+| Peran terkait | `CASHIER` (kasir), `STORE_MANAGER` (pengelola toko); keduanya memakai kerangka Toko sendiri (K-81) |
+| Status implementasi | Backend: penjualan multi item, metode CASH/QRIS/WALLET_CARD/WALLET_FINGERPRINT, antrean offline (nonce), stok satu angka di produk toko (K-80), permintaan void lewat approval yang mengembalikan stok/dompet dan membalik jurnal, jurnal otomatis penjualan, harga pokok, pembelian, dan koreksi stok. UI web: layar kasir, produk, pembelian, koreksi stok. Mobile: - |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -37,12 +37,15 @@ penjualan, retur/pembatalan, rekap shift.
 | F-01 | Penjualan multi item | ≥ 1 item; jumlah & harga positif; total dihitung server. | Ada | FR-OPS-01 |
 | F-02 | Metode bayar | CASH, QRIS, WALLET_CARD (UID kartu), WALLET_FINGERPRINT (template). | Ada | — |
 | F-03 | Offline-first | `client_nonce` unik per transaksi → antrean dapat dikirim ulang tanpa ganda (`DUPLICATE_SALE`). | Ada | NFR offline |
-| F-04 | Potong stok & harga master | Bila `inventory` aktif: `item_id` wajib, stok dipotong dalam transaksi yang sama, harga diambil dari master; override harga hanya `StoreManage`. | Ada | T-046 |
+| F-04 | Potong stok & harga master | `product_id` dari produk toko: harga dari master, stok dipotong dalam transaksi yang sama. Produk tanpa hitungan stok dijual tanpa batas. Barang `inventory` (`item_id`) dipakai hanya bila toko belum punya produk. | Ada | K-80 |
 | F-05 | Pembayaran dompet | Debit dompet dengan otorisasi kartu/sidik jari/PIN. | Ada | — |
-| F-06 | Layar kasir | Grid barang, cari/pindai barcode, keranjang, tombol bayar per metode, uang kembali. | Belum | — |
+| F-06 | Layar kasir | Grid barang, cari, keranjang, metode bayar. Uang kembali belum. | Sebagian | K-80 |
 | F-07 | Struk | Cetak/kirim struk (printer termal). | Belum | — |
 | F-08 | Retur/batal | `POST /pos/{id}/void` membuat `mod_pos_void_requests` + approval kategori `pos` (`POS_VOID`); saat disetujui (`apply_void_decision`) stok kembali, saldo dompet dikembalikan, jurnal dibalik atomik. | Ada (API) | T-046, BR-FIN-01 |
-| F-09 | Shift kasir | Buka/tutup shift, setoran kas, selisih. | Belum | — |
+| F-09 | Shift kasir | Buka shift, hitung laci dan tutup, setoran, selisih, verifikasi oleh orang lain. | Ada | K-82 |
+| F-11 | Pemasok | Nama, jenis, kontak; pemasok yang tidak dipakai lagi dinonaktifkan. | Ada | K-79 |
+| F-12 | Pembelian / restok | Beberapa barang dalam satu form, nomor otomatis, status, pembayaran. Stok bertambah saat barang diterima; penerimaan dan pelunasan dijurnal. | Ada | K-79, K-80 |
+| F-13 | Koreksi stok | Hitung ulang di rak, atau barang rusak dan hilang; tercatat di mutasi dan jurnal. | Ada | K-80 |
 | F-10 | Detail & laporan | Detail penjualan, rekap harian per metode/kasir/barang. | Belum | — |
 
 ## 4. Entitas dan Relasi
@@ -67,19 +70,20 @@ erDiagram
 | Kategori produk | `pos_categories` | — | — |
 | Produk | `pos_products` | harga, stok | `pos_categories` |
 | Outlet | `pos_outlets` | — | — |
-| Pemasok | `pos_suppliers` | — | — |
+| Pemasok | `pos_suppliers` | `ACTIVE/INACTIVE`; DISTRIBUTOR, PRODUSEN, KONSINYASI | — |
 | Shift kasir | `pos_shifts` | buka/tutup, kas awal/akhir | `pos_outlets` |
-| Pembelian | `pos_purchases` | `DRAFT/RECEIVED/CANCELLED` | `pos_suppliers`, `pos_outlets` |
+| Pembelian | `pos_purchases` | `DRAFT/ORDERED/RECEIVED/CANCELLED`; `UNPAID/PAID` | `pos_suppliers`, `pos_outlets` |
 | Item pembelian | `pos_purchase_items` | — | `pos_purchases`, `pos_products` |
 | Pergerakan stok | `pos_stock_moves` | masuk/keluar/penyesuaian | `pos_products`, `pos_outlets` |
 
-Kedelapan tabel ditulis lewat `/api/v1/rows/pos/<tabel>`; penjualan (`mod_pos_sales`) dan itemnya
+Semua tabel ini ditulis petugas toko lewat endpoint modul (§7.1 dan §7.2), tanpa izin admin (K-81); penjualan (`mod_pos_sales`) dan itemnya
 tetap hanya lewat `POST /pos` supaya nonce idempoten dan saldo terjaga.
 
 ## 5. Halaman dan UI
 
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
+| H-00 | `/store` | beranda toko: tombol kasir, penjualan hari ini, barang perlu diisi ulang | `StoreSell` atau `StoreManage` | Ada |
 | H-01 | `/modules/pos` | list (riwayat penjualan) | `FinanceRead` | Sebagian |
 | H-02 | `/modules/pos/cashier` | custom (layar kasir, layar penuh, offline) | `FinanceWrite` | Belum |
 | H-03 | `/modules/pos/{id}` | detail (item, pembayaran, struk) | `FinanceRead` | Belum |
@@ -105,6 +109,19 @@ Kondisi kode: form generik satu item (item_id, jumlah, harga, metode, nonce, dom
 | UID kartu | `card_uid` | dari pembaca RFID | ya untuk WALLET_CARD | `CARD_REQUIRED` | Ada |
 | Sidik jari | `fingerprint_id` (alias `fingerprint_template`) | ID pendaftaran dari pemindai (K-68) | ya untuk WALLET_FINGERPRINT | `FINGERPRINT_REQUIRED`, `FINGERPRINT_TEMPLATE_NOT_ACCEPTED` | Ada (API) |
 | PIN | `pin` | keypad | bila dompet mewajibkan | aturan dompet | Ada (API) |
+### FM-02 Pemasok: `POST /pos/suppliers`, `PATCH /pos/suppliers/{id}`
+Nama*, Jenis*, Nama kontak, Telepon, Alamat, Status.
+
+### FM-03 Pembelian: `POST /pos/purchases`, `PATCH /pos/purchases/{id}`
+| Label | Field | Input | Wajib | Validasi | Status |
+|---|---|---|---|---|---|
+| Outlet | `outlet_id` | picker | ya | `REFERENCE_NOT_FOUND` | Ada |
+| Pemasok | `supplier_id` | picker | ya | `REFERENCE_NOT_FOUND` | Ada |
+| Nomor pembelian | `purchase_number` | teks | tidak; nomor berikutnya bila kosong | unik (`DUPLICATE_VALUE`) | Ada |
+| Tanggal pesan | `ordered_on` | tanggal | tidak; hari ini bila kosong | — | Ada |
+| Barang | `items[]` (`product_id`, `quantity`, `cost_minor`) | baris berulang, total langsung tampil | tidak saat draf, ya saat dipesan | `POS_PRODUCT_NOT_IN_OUTLET`, `POS_PRODUCT_TWICE`, `POS_QUANTITY_INVALID`, `POS_COST_INVALID`, `POS_PURCHASE_FULL` | Ada |
+
+Barang juga dapat ditambah, diubah, dan dihapus dari tab **Barang** selama pembelian masih draf.
 
 ## 7. Tombol dan Aksi
 
@@ -114,7 +131,7 @@ Kondisi kode: form generik satu item (item_id, jumlah, harga, metode, nonce, dom
 | A-02 | Bayar (Tunai/QRIS/Kartu/Sidik jari) | `FinanceWrite` | ringkasan total | `POST /pos` | Ada |
 | A-03 | Batalkan penjualan | `FinanceWrite` | ya + alasan | `POST /pos/{id}/void` | Ada (API) |
 | A-04 | Cetak struk | `FinanceWrite` | — | target, belum ada di kode: `GET /pos/{id}/receipt` | Belum |
-| A-05 | Buka/tutup shift | `FinanceWrite` | ya | target `POST /pos/shifts`, `.../close` | Belum |
+| A-05 | Buka dan tutup shift | `StoreSell` | jumlah uang di laci | `POST /pos/shifts`, `POST /pos/shifts/{id}/close` | Ada (§7.1) |
 
 ### 7.1 Endpoint dari router gabungan
 
@@ -122,11 +139,43 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 
 | Aksi | Izin | Endpoint | Galat utama | Status |
 |---|---|---|---|---|
-| list outlets | `StoreManage` atau `StoreSell` | `GET /pos/outlets` | — | Ada (API) |
-| create outlet | `StoreManage` | `POST /pos/outlets` | — | Ada (API) |
-| list products | `StoreManage` atau `StoreSell` | `GET /pos/products` | — | Ada (API) |
-| create product | `StoreManage` | `POST /pos/products` | — | Ada (API) |
-| list shifts | `FinanceRead` atau `StoreManage` atau `StoreSell` | `GET /pos/shifts` | — | Ada (API) |
+| Outlet: daftar, detail | `FinanceRead` atau `StoreManage` atau `StoreSell` | `GET /pos/outlets`, `GET /pos/outlets/{id}` | — | Ada |
+| Outlet: tambah, ubah (termasuk tutup) | `StoreManage` | `POST /pos/outlets`, `PATCH /pos/outlets/{id}` | `VALUE_REQUIRED` | Ada |
+| Kategori: daftar, detail | `StoreManage` atau `StoreSell` | `GET /pos/categories`, `GET /pos/categories/{id}` | — | Ada |
+| Kategori: tambah, ubah, hapus | `StoreManage` | `POST /pos/categories`, `PATCH /pos/categories/{id}`, `DELETE /pos/categories/{id}` | — ; produknya tetap ada tanpa kategori | Ada |
+| Produk: daftar, detail | `StoreManage` atau `StoreSell` | `GET /pos/products`, `GET /pos/products/{id}` | — | Ada |
+| Produk: tambah, ubah harga dan data | `StoreManage` | `POST /pos/products`, `PATCH /pos/products/{id}` | `DUPLICATE_VALUE`, `POS_COST_INVALID`, `REFERENCE_NOT_FOUND`; stok hanya lewat koreksi stok | Ada |
+| Shift: daftar, detail, milik sendiri yang terbuka | `FinanceRead` atau `StoreManage` atau `StoreSell` | `GET /pos/shifts`, `GET /pos/shifts/{id}`, `GET /pos/shifts/current` | — | Ada |
+| Shift: penjualan di dalamnya | `FinanceRead` atau `StoreManage` atau `StoreSell` | `GET /pos?shift_id=` | — | Ada |
+| Shift: buka | `StoreSell` | `POST /pos/shifts` | `REFERENCE_NOT_FOUND`, `POS_COST_INVALID`, `POS_OUTLET_CLOSED`, `POS_SHIFT_ALREADY_OPEN` | Ada |
+| Shift: tutup | kasirnya sendiri atau `StoreManage` | `POST /pos/shifts/{id}/close` | `POS_SHIFT_NOT_YOURS`, `POS_SHIFT_NOTE_REQUIRED`, `POS_DEPOSIT_INVALID`, `STATUS_FINAL` | Ada |
+| Shift: catat setoran | kasirnya sendiri atau `StoreManage` | `POST /pos/shifts/{id}/deposit` | `POS_DEPOSIT_INVALID`, `STATUS_FINAL` | Ada |
+| Shift: verifikasi | `StoreManage` atau `FinanceWrite`, bukan kasirnya | `POST /pos/shifts/{id}/verify` | `POS_SHIFT_SELF_VERIFY`, `STATUS_FINAL` | Ada |
+
+**Aturan shift (K-82)**
+
+- Satu kasir hanya punya satu shift terbuka.
+- Barang outlet hanya dijual di dalam shift outlet itu (`POS_SHIFT_REQUIRED`, `POS_SHIFT_OTHER_OUTLET`). Barang dari Inventaris tidak punya outlet, jadi shift tidak wajib.
+- Uang yang seharusnya di laci = kas awal + penjualan tunai. QRIS dan kartu hanya masuk total penjualan.
+- Selisih wajib diberi sebab saat ditutup, dan baru dijurnal setelah diverifikasi.
+- Penjualan yang dibatalkan setelah shift ditutup tidak mengubah hitungan shift itu.
+
+### 7.2 Pemasok dan pembelian
+
+Baca `FinanceRead` atau `StoreManage`, tulis `StoreManage`.
+
+| Aksi | Endpoint | Ketentuan | Status |
+|---|---|---|---|
+| Pemasok: daftar, detail | `GET /pos/suppliers`, `GET /pos/suppliers/{id}` | — | Ada |
+| Pemasok: tambah, ubah, hapus | `POST /pos/suppliers`, `PATCH /pos/suppliers/{id}`, `DELETE /pos/suppliers/{id}` | hapus ditolak bila sudah dipakai (`ROW_IN_USE`) | Ada |
+| Koreksi stok | `POST /pos/products/{id}/stock` | `OPNAME` atau `RUSAK`; `POS_QUANTITY_INVALID` | Ada |
+| Mutasi stok: daftar, detail | `GET /pos/stock-moves`, `GET /pos/stock-moves/{id}` | filter produk | Ada |
+| Pembelian: daftar, detail | `GET /pos/purchases`, `GET /pos/purchases/{id}` | — | Ada |
+| Pembelian: tambah, ubah, hapus | `POST /pos/purchases`, `PATCH /pos/purchases/{id}`, `DELETE /pos/purchases/{id}` | ubah hanya draf; hapus hanya draf atau dibatalkan | Ada |
+| Tandai dipesan, terima barang, batalkan, kembalikan ke draf | `POST /pos/purchases/{id}/status` | `STATUS_FINAL`, `POS_PURCHASE_EMPTY`, `POS_RECEIVED_BEFORE_ORDER` | Ada |
+| Tandai dibayar atau belum dibayar | `POST /pos/purchases/{id}/payment` | hanya yang sudah dipesan atau diterima | Ada |
+| Barang pembelian: daftar, detail | `GET /pos/purchase-items`, `GET /pos/purchase-items/{id}` | filter pembelian, produk | Ada |
+| Barang pembelian: tambah, ubah, hapus | `POST /pos/purchase-items`, `PATCH /pos/purchase-items/{id}`, `DELETE /pos/purchase-items/{id}` | hanya draf; total dihitung ulang server | Ada |
 
 ## 8. Operasi Massal
 
@@ -141,11 +190,18 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 |---|---|---|---|---|---|
 | Penjualan | Ada `POST /pos` | Ada `GET /pos` | Belum | **Tidak boleh** | **Tidak boleh**; batal = `POST /pos/{id}/void` (via approval) |
 | Item penjualan | Ada (bersama penjualan) | Belum | Belum | Tidak boleh | Tidak boleh |
+| Outlet dan produk | Ada | Ada | Ada | Ada | tidak dihapus; outlet ditutup, produk dinonaktifkan |
+| Kategori produk | Ada | Ada | Ada | Ada | hapus |
+| Pemasok | Ada | Ada | Ada | Ada | hapus bila belum dipakai; selain itu nonaktif |
+| Pembelian dan barangnya | Ada | Ada | Ada | hanya `DRAFT` | hanya `DRAFT` atau `CANCELLED` |
 
 ## 10. Alur Status
 
 Penjualan final saat dicatat. Target: `COMPLETED → VOIDED` (dengan reversal stok & dana).
 Sinkron: `synced_at` terisi saat diterima server. Void: `COMPLETED` → `VOID_PENDING` (approval `POS_VOID`) → `VOIDED` bila disetujui atau kembali `COMPLETED` bila ditolak; stok, dompet, dan jurnal dipulihkan/dibalik saat `VOIDED`.
+
+Pembelian: `DRAFT → ORDERED → RECEIVED`; draf boleh langsung diterima. `DRAFT/ORDERED → CANCELLED`, `ORDERED/CANCELLED → DRAFT`,
+kecuali sudah dibayar. `RECEIVED` final karena stok sudah bertambah.
 
 ## 11. Aturan Bisnis dan Validasi
 
@@ -154,8 +210,9 @@ Sinkron: `synced_at` terisi saat diterima server. Void: `COMPLETED` → `VOID_PE
 | R-01 | Penjualan ≥ 1 item valid. | `EMPTY_SALE`, `INVALID_SALE_ITEM` | Ada |
 | R-02 | Metode valid; data otorisasi sesuai metode. | `INVALID_PAYMENT_METHOD`, `WALLET_REQUIRED`, `CARD_REQUIRED`, `FINGERPRINT_REQUIRED` | Ada |
 | R-03 | Satu nonce satu penjualan. | `NONCE_REQUIRED`, `DUPLICATE_SALE` | Ada |
-| R-04 | Inventory aktif → item dari master + potong stok; tidak aktif → nama item wajib. | `ITEM_REQUIRED`, `ITEM_NAME_REQUIRED` | Ada |
+| R-04 | Produk toko dijual dengan harga master; stok yang dihitung tidak boleh kurang dari nol; satu penjualan satu outlet. | `POS_PRODUCT_NOT_FOUND`, `POS_PRODUCT_INACTIVE`, `INSUFFICIENT_STOCK`, `POS_SALE_TWO_OUTLETS` | Ada |
 | R-05 | Pembayaran dompet mengikuti aturan dompet (saldo, batas harian, PIN, kartu dicabut). | aturan `wallet` | Ada |
+| R-06 | Terima barang menambah stok outlet, memperbarui harga beli produk, dan mencatat pergerakan stok dalam satu transaksi. | `pos_stock_moves` bersumber `POS_PURCHASE` | Ada |
 
 ## 12. Hak Akses
 
@@ -164,16 +221,18 @@ target butuh supervisor.
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-- **Inventory:** potong stok transaksional + harga master (`item_price_tx`), kembalikan saat void (`restore_stock_tx`). **Wallet:** debit dompet, refund `REVERSAL` saat void. **Hardware bridge:** RFID & sidik jari.
-- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`).
+- **Inventory:** hanya bila toko belum punya produk: potong stok transaksional + harga master (`item_price_tx`), kembalikan saat void (`restore_stock_tx`). **Wallet:** debit dompet, refund `REVERSAL` saat void. **Hardware bridge:** RFID & sidik jari.
+- **Accounting:** jurnal `pos_sale` (debit CASH/WALLET_LIABILITY, kredit REVENUE) dibuat saat penjualan dan dibalik saat void (`reverse_source_journal_in_tx`). Juga `pos_sale_cost`, `pos_sale_consignment`, `pos_purchase`, `pos_purchase_payment`, dan `pos_stock_correction` (K-80).
 - **Approvals:** kategori `pos` (`POS_VOID`, peran `INSTITUTION_ADMIN`); efek lewat outbox handler `"pos"` → `apply_void_decision`. **Audit:** gateway + domain void.
 
 ## 14. Gap dan Prioritas
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Layar kasir tidak ada (form generik satu item, nonce diketik). | Kasir tidak dapat dipakai di lapangan. | P1 | T-111 |
-| G-02 | Struk dan shift belum ada; void sudah tersedia lewat approval (API). | Kesalahan transaksi dapat dikoreksi lewat approval; struk/shift manual. | P1 | - |
+| G-01 | Layar kasir belum menghitung uang kembali dan belum memindai barcode. | Kasir menghitung kembalian sendiri. | P2 | T-111 |
+| G-02 | Struk belum ada. Shift selesai (K-82); void tersedia lewat approval (API). | Struk ditulis manual. | P2 | - |
+| G-04 | ~~Pembelian belum membuat jurnal akuntansi.~~ | Selesai | P2 | K-80 |
+| G-05 | ~~Penjualan memotong stok `inventory`, sedangkan pembelian menambah stok `pos_products`.~~ | Selesai | P1 | K-80 |
 | G-03 | Detail & laporan penjualan belum ada. | Rekap harian manual. | P2 | — |
 
 ## Lampiran A — Kondisi Kode (otomatis)
@@ -196,31 +255,66 @@ target butuh supervisor.
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing`, `inventory` |
 | Peran terkait | `CASHIER` (Kasir Toko), `STORE_MANAGER` (Pengelola Toko) |
 | UI web generik `/modules/pos` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte` |
-| Jumlah endpoint / tabel | 9 / 11 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/shop/CloseShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OpenShift.svelte`, `frontend/apps/web/src/routes/store/+page.svelte` |
+| Jumlah endpoint / tabel | 43 / 11 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | KeysetQuery | halaman `SaleRow` | — | — |
+| GET | `/pos` | `list` | staff | FinanceRead + StoreManage + StoreSell | SalesQuery | halaman `SaleRow` | — | — |
 | POST | `/pos` | `create_sale` | staff | FinanceWrite atau StoreManage atau StoreSell | SaleRequest | `SaleRow` | gateway | wajib |
 | POST | `/pos/{id}/void` | `request_void` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
-| GET | `/pos/outlets` | `list_outlets` | staff | StoreManage atau StoreSell | — | daftar `OutletRow` | — | — |
-| POST | `/pos/outlets` | `create_outlet` | staff | StoreManage | CreateOutletRequest | `OutletRow` | gateway | — |
+| GET | `/pos/outlets` | `list_outlets` | staff | terautentikasi (tanpa izin khusus) | — | daftar `OutletRow` | — | — |
+| POST | `/pos/outlets` | `create_outlet` | staff | StoreManage | OutletRequest | `Value` | gateway | — |
+| GET | `/pos/outlets/{id}` | `show_outlet` | staff | terautentikasi (tanpa izin khusus) | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/outlets/{id}` | `update_outlet` | staff | StoreManage | OutletRequest | `Value` | gateway | — |
+| GET | `/pos/categories` | `list_categories` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
+| POST | `/pos/categories` | `create_category` | staff | StoreManage | CategoryRequest | `Value` | gateway | — |
+| GET | `/pos/categories/{id}` | `show_category` | staff | StoreManage atau StoreSell | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/categories/{id}` | `update_category` | staff | StoreManage | CategoryRequest | `Value` | gateway | — |
+| DELETE | `/pos/categories/{id}` | `delete_category` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
 | GET | `/pos/products` | `list_products` | staff | StoreManage atau StoreSell | KeysetQuery | halaman `ProductRow` | — | — |
-| POST | `/pos/products` | `create_product` | staff | StoreManage | CreateProductRequest | `ProductRow` | gateway | — |
-| GET | `/pos/shifts` | `list_shifts` | staff | FinanceRead atau StoreManage atau StoreSell | KeysetQuery | halaman `ShiftRow` | — | — |
-| POST | `/pos/shifts` | `open_shift` | staff | StoreSell | OpenShiftRequest | `ShiftRow` | gateway | — |
+| POST | `/pos/products` | `create_product` | staff | StoreManage | CreateProductRequest | `Value` | gateway | — |
+| GET | `/pos/products/{id}` | `show_product` | staff | StoreManage atau StoreSell | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/products/{id}` | `update_product` | staff | StoreManage | ProductRequest | `Value` | gateway | — |
+| GET | `/pos/shifts` | `list_shifts` | staff | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `ShiftRow` | — | — |
+| POST | `/pos/shifts` | `open_shift` | staff | StoreSell | OpenShiftRequest | `Value` | gateway | — |
+| GET | `/pos/shifts/current` | `current_shift` | staff | terautentikasi (tanpa izin khusus) | — | opsional `ShiftRow` | — | — |
+| GET | `/pos/shifts/{id}` | `show_shift` | staff | terautentikasi (tanpa izin khusus) | path:Uuid | `Value` | — | — |
+| POST | `/pos/shifts/{id}/close` | `close_shift` | staff | StoreManage atau StoreSell | CloseShiftRequest | `Value` | gateway | — |
+| POST | `/pos/shifts/{id}/deposit` | `deposit_shift` | staff | StoreManage atau StoreSell | DepositShiftRequest | `Value` | gateway | — |
+| POST | `/pos/shifts/{id}/verify` | `verify_shift` | staff | FinanceWrite atau StoreManage | path:Uuid | `Value` | gateway | — |
+| POST | `/pos/products/{id}/stock` | `correct_stock` | staff | StoreManage | CorrectStockRequest | `Value` | gateway | — |
+| GET | `/pos/stock-moves` | `list_moves` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
+| GET | `/pos/stock-moves/{id}` | `show_move` | staff | FinanceRead atau StoreManage | path:Uuid | `Value` | — | — |
+| GET | `/pos/suppliers` | `list_suppliers` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
+| POST | `/pos/suppliers` | `create_supplier` | staff | StoreManage | SupplierRequest | `Value` | gateway | — |
+| GET | `/pos/suppliers/{id}` | `show_supplier` | staff | FinanceRead atau StoreManage | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/suppliers/{id}` | `update_supplier` | staff | StoreManage | SupplierRequest | `Value` | gateway | — |
+| DELETE | `/pos/suppliers/{id}` | `delete_supplier` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
+| GET | `/pos/purchases` | `list_purchases` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
+| POST | `/pos/purchases` | `create_purchase` | staff | StoreManage | NewPurchaseRequest | `Value` | gateway | — |
+| GET | `/pos/purchases/{id}` | `show_purchase` | staff | FinanceRead atau StoreManage | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/purchases/{id}` | `update_purchase` | staff | StoreManage | PurchaseRequest | `Value` | gateway | — |
+| DELETE | `/pos/purchases/{id}` | `delete_purchase` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
+| POST | `/pos/purchases/{id}/status` | `set_purchase_status` | staff | StoreManage | PurchaseStatusRequest | `Value` | gateway | — |
+| POST | `/pos/purchases/{id}/payment` | `set_purchase_payment` | staff | StoreManage | PurchasePaymentRequest | `Value` | gateway | — |
+| GET | `/pos/purchase-items` | `list_purchase_items` | staff | FinanceRead atau StoreManage atau StoreSell | ListQuery | halaman `Value` | — | — |
+| POST | `/pos/purchase-items` | `create_purchase_item` | staff | StoreManage | PurchaseItemRequest | `Value` | gateway | — |
+| GET | `/pos/purchase-items/{id}` | `show_purchase_item` | staff | FinanceRead atau StoreManage | path:Uuid | `Value` | — | — |
+| PATCH | `/pos/purchase-items/{id}` | `update_purchase_item` | staff | StoreManage | PurchaseItemRequest | `Value` | gateway | — |
+| DELETE | `/pos/purchase-items/{id}` | `delete_purchase_item` | staff | StoreManage | path:Uuid | `Value` | gateway | — |
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /pos`
+**`SalesQuery`** — dipakai `GET /pos`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
+| `shift_id` | `Option<Uuid>` | tidak | Only the sales of this cashier shift. |
 
 **`SaleRequest`** — dipakai `POST /pos`
 
@@ -240,13 +334,41 @@ target butuh supervisor.
 |---|---|---|---|
 | `reason` | `String` | ya | — |
 
-**`CreateOutletRequest`** — dipakai `POST /pos/outlets`
+**`OutletRequest`** — dipakai `POST /pos/outlets`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `name` | `String` | ya | — |
 | `kind` | `String` | ya | — |
 | `location` | `Option<String>` | tidak | — |
+| `manager_employee_id` | `Option<Uuid>` | tidak | — |
+| `opening_hours` | `Option<String>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
+
+**`ListQuery`** — dipakai `GET /pos/categories`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `q` | `Option<String>` | tidak | — |
+| `sort` | `Option<String>` | tidak | — |
+| `dir` | `Option<String>` | tidak | — |
+| `archived` | `Option<bool>` | tidak | — |
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`CategoryRequest`** — dipakai `POST /pos/categories`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `description` | `Option<String>` | tidak | — |
+
+**`KeysetQuery`** — dipakai `GET /pos/products`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateProductRequest`** — dipakai `POST /pos/products`
 
@@ -257,12 +379,28 @@ target butuh supervisor.
 | `name` | `String` | ya | — |
 | `cost_minor` | `Option<i64>` | tidak | — |
 | `price_minor` | `i64` | ya | — |
-| `stock_qty` | `Option<i32>` | tidak | — |
+| `stock_qty` | `Option<i32>` | tidak | Goods on the shelf now. Left out, the stock of this product is not counted yet. |
 | `category_id` | `Option<Uuid>` | tidak | — |
 | `barcode` | `Option<String>` | tidak | — |
 | `unit` | `Option<String>` | tidak | — |
 | `min_stock` | `Option<i32>` | tidak | — |
 | `is_consignment` | `Option<bool>` | tidak | — |
+
+**`ProductRequest`** — dipakai `PATCH /pos/products/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `outlet_id` | `Uuid` | ya | — |
+| `sku` | `String` | ya | — |
+| `name` | `String` | ya | — |
+| `cost_minor` | `Option<i64>` | tidak | — |
+| `price_minor` | `i64` | ya | — |
+| `category_id` | `Option<Uuid>` | tidak | — |
+| `barcode` | `Option<String>` | tidak | — |
+| `unit` | `Option<String>` | tidak | — |
+| `min_stock` | `Option<i32>` | tidak | — |
+| `is_consignment` | `Option<bool>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
 
 **`OpenShiftRequest`** — dipakai `POST /pos/shifts`
 
@@ -271,12 +409,88 @@ target butuh supervisor.
 | `outlet_id` | `Uuid` | ya | — |
 | `opening_cash_minor` | `Option<i64>` | tidak | — |
 
+**`CloseShiftRequest`** — dipakai `POST /pos/shifts/{id}/close`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `closing_cash_minor` | `i64` | ya | Money counted in the drawer. |
+| `deposited_minor` | `Option<i64>` | tidak | Handed over right away; left out when that happens later. |
+| `note` | `Option<String>` | tidak | Required when the drawer does not match the sales. |
+
+**`DepositShiftRequest`** — dipakai `POST /pos/shifts/{id}/deposit`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `deposited_minor` | `i64` | ya | — |
+
+**`CorrectStockRequest`** — dipakai `POST /pos/products/{id}/stock`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `kind` | `String` | ya | `OPNAME` (the goods were counted) or `RUSAK` (goods broke or got lost). |
+| `quantity` | `i32` | ya | Counted goods for `OPNAME`, lost goods for `RUSAK`. |
+| `note` | `Option<String>` | tidak | — |
+
+**`SupplierRequest`** — dipakai `POST /pos/suppliers`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `String` | ya | — |
+| `kind` | `String` | ya | — |
+| `contact_name` | `Option<String>` | tidak | — |
+| `phone` | `Option<String>` | tidak | — |
+| `address` | `Option<String>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
+
+**`NewPurchaseRequest`** — dipakai `POST /pos/purchases`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `outlet_id` | `Uuid` | ya | — |
+| `supplier_id` | `Uuid` | ya | — |
+| `purchase_number` | `Option<String>` | tidak | Without one, the next number is given. |
+| `ordered_on` | `Option<NaiveDate>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+| `items` | `Vec<PurchaseLine>` | tidak | — |
+
+**`PurchaseRequest`** — dipakai `PATCH /pos/purchases/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `outlet_id` | `Uuid` | ya | — |
+| `supplier_id` | `Uuid` | ya | — |
+| `purchase_number` | `Option<String>` | tidak | — |
+| `ordered_on` | `Option<NaiveDate>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+
+**`PurchaseStatusRequest`** — dipakai `POST /pos/purchases/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `received_on` | `Option<NaiveDate>` | tidak | — |
+
+**`PurchasePaymentRequest`** — dipakai `POST /pos/purchases/{id}/payment`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `payment_status` | `String` | ya | — |
+
+**`PurchaseItemRequest`** — dipakai `POST /pos/purchase-items`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `purchase_id` | `Uuid` | ya | — |
+| `product_id` | `Uuid` | ya | — |
+| `quantity` | `i32` | ya | — |
+| `cost_minor` | `Option<i64>` | tidak | Without one, the product's current cost is used. |
+
 ### A.4 DTO response
 
-- **`SaleRow`**: `id`, `sale_number`, `payment_method`, `total_minor`, `client_nonce`, `status`, `created_at`
-- **`OutletRow`**: `id`, `name`, `kind`, `location`?, `status`
-- **`ProductRow`**: `id`, `outlet_id`, `sku`, `name`, `cost_minor`, `price_minor`, `stock_qty`, `status`
-- **`ShiftRow`**: `id`, `outlet_id`, `cashier_user_id`, `opening_cash_minor`, `sales_total_minor`, `status`
+- **`SaleRow`**: `id`, `sale_number`, `payment_method`, `total_minor`, `client_nonce`, `status`, `created_at`, `outlet_id`?, `buyer_name`?, `synced_at`?, `shift_id`?
+- **`OutletRow`**: `id`, `name`, `kind`, `location`?, `status`, `manager_employee_id`?, `opening_hours`?
+- **`ProductRow`**: `id`, `outlet_id`, `sku`, `name`, `cost_minor`, `price_minor`, `stock_qty`, `status`, `category_id`?, `barcode`?, `unit`, `min_stock`, `is_consignment`, `track_stock`
+- **`ShiftRow`**: `id`, `outlet_id`, `cashier_user_id`, `opening_cash_minor`, `sales_total_minor`, `status`, `opened_at`, `closed_at`?, `expected_cash_minor`, `closing_cash_minor`?, `difference_minor`?, `deposited_minor`?, `note`?
 
 ### A.5 Tabel dan kolom
 
@@ -380,6 +594,7 @@ Unik: `UNIQUE (scope_id, client_nonce)`
 | `status` | `VARCHAR(16)` | ya | 'ACTIVE' | `ACTIVE`, `INACTIVE` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `track_stock` | `BOOLEAN` | ya | FALSE | — | — |
 
 Unik: `UNIQUE (scope_id, sku)`
 
@@ -435,6 +650,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `status` | `VARCHAR(16)` | ya | 'OPEN' | `OPEN`, `CLOSED`, `DEPOSITED`, `VERIFIED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `note` | `VARCHAR(500)` | tidak | — | — | — |
 
 **`pos_stock_moves`** — migrasi `20261210000044_pos_store_full.sql`; RLS: ya
 
@@ -503,12 +719,24 @@ Unik: `UNIQUE (scope_id, sku)`
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `ITEM_REQUIRED` | — | item_id wajib diisi saat Inventory aktif. | POST /pos |
 | `NONCE_REQUIRED` | — | client_nonce wajib diisi untuk antrean offline. | POST /pos |
-| `NOT_FOUND` | — | Gerai atau kategori tidak ditemukan pada ruang kerja ini. | POST /pos/products |
+| `POS_DEPOSIT_INVALID` | — | Setoran harus lebih dari 0 dan tidak melebihi uang yang dihitung di laci. | POST /pos/shifts/{id}/close; POST /pos/shifts/{id}/deposit |
+| `POS_ITEM_MOVED` | — | Barang tidak dapat dipindah ke pembelian lain. | PATCH /pos/purchase-items/{id} |
+| `POS_OUTLET_CLOSED` | — | Outlet ini sedang ditutup. Pilih outlet yang dibuka. | POST /pos/shifts |
+| `POS_PURCHASE_EMPTY` | — | Tambahkan barang yang dibeli dulu. | POST /pos/purchases/{id}/status |
+| `POS_PURCHASE_HAS_ITEMS` | — | Barang di pembelian ini milik outlet sebelumnya. Hapus barangnya dulu. | PATCH /pos/purchases/{id} |
+| `POS_QUANTITY_INVALID` | — | Jumlah terlalu besar. | POST /pos/products/{id}/stock |
+| `POS_RECEIVED_BEFORE_ORDER` | — | Tanggal terima tidak boleh sebelum tanggal pesan. | POST /pos/purchases/{id}/status |
+| `POS_SHIFT_ALREADY_OPEN` | — | — | POST /pos/shifts |
+| `POS_SHIFT_NOTE_REQUIRED` | — | Uang di laci kurang dari catatan penjualan. Hitung ulang, atau tulis sebabnya di sini. | POST /pos/shifts/{id}/close |
+| `POS_SHIFT_NOT_YOURS` | — | Ini shift kasir lain. Hanya kasirnya atau pengelola toko yang dapat menutup dan menyetornya. | POST /pos/shifts/{id}/close; POST /pos/shifts/{id}/deposit |
+| `POS_SHIFT_SELF_VERIFY` | — | Shift Anda sendiri diperiksa orang lain: pengelola toko, bendahara, atau admin. | POST /pos/shifts/{id}/verify |
 | `PRICE_REQUIRED` | — | price_minor wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /pos/{id}/void |
+| `ROW_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | DELETE /pos/purchase-items/{id}; PATCH /pos/purchase-items/{id} |
 | `SALE_NOT_FOUND` | — | Penjualan tidak ditemukan. | POST /pos/{id}/void |
 | `SALE_NOT_VOIDABLE` | — | Penjualan ini tidak dapat dibatalkan. | POST /pos/{id}/void |
-| `VOID_PENDING` | — | Penjualan ini masih punya permintaan void yang menunggu keputusan. | POST /pos/{id}/void |
+| `STATUS_FINAL` | — | — | POST /pos/purchases/{id}/status |
+| `VOID_PENDING` | — | Penjualan ini masih punya permintaan pembatalan yang menunggu keputusan. | POST /pos/{id}/void |
 | `WALLET_REQUIRED` | — | Pembayaran dompet memerlukan wallet_id. | POST /pos |
 
 ### A.8 Konfigurasi UI web generik

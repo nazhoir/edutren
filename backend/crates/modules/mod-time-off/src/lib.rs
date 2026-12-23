@@ -24,7 +24,8 @@ pub struct BalanceRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct LeaveRequest {
-    pub employee_id: Uuid,
+    /// Left out by the form: leave is always requested for the caller.
+    pub employee_id: Option<Uuid>,
     pub leave_type: String,
     pub start_date: String,
     pub end_date: String,
@@ -34,6 +35,7 @@ pub struct LeaveRequest {
 #[derive(Debug, Deserialize)]
 pub struct DecisionRequest {
     pub decision: String,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -76,7 +78,7 @@ pub async fn portal_requests(
     auth: AuthContext,
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
     edutren_core::portal_self::rows_paged(
         &state,
         &actor,
@@ -226,15 +228,9 @@ pub async fn create_request(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !auth.owns_employee(&state.pool, req.employee_id).await? {
-        return Err(AppError::forbidden(
-            "NOT_YOUR_RECORD",
-            None,
-            "Cuti hanya dapat diajukan untuk pegawai milik akun ini.",
-        ));
-    }
+    let employee_id = auth.own_employee(&state.pool, req.employee_id).await?;
     let overlapping =
-        mod_attendance::has_attendance_between(&state.pool, scope_id, req.employee_id, start, end)
+        mod_attendance::has_attendance_between(&state.pool, scope_id, employee_id, start, end)
             .await?;
     if overlapping {
         return Err(AppError::conflict(
@@ -256,7 +252,7 @@ pub async fn create_request(
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.employee_id)
+    .bind(employee_id)
     .bind(&leave_type)
     .bind(&period)
     .fetch_optional(&state.pool)
@@ -282,7 +278,7 @@ pub async fn create_request(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.employee_id)
+    .bind(employee_id)
     .bind(req.leave_type.trim().to_uppercase())
     .bind(start)
     .bind(end)
@@ -335,6 +331,7 @@ pub async fn decide(
     // HR (HrWrite) and supervisors (Approve) are both authorized.
     require_any_permission(&auth, &[Permission::Approve, Permission::HrWrite])?;
     let decision = mod_approvals::validate_decision(&req.decision)?;
+    let note = edutren_core::input::optional_text(req.note.as_deref(), "note", 500)?;
     if decision == "REVISE" {
         return Err(AppError::bad_request(
             "INVALID_DECISION",
@@ -373,8 +370,14 @@ pub async fn decide(
 
     match approval_id {
         Some(approval_id) => {
-            let approval =
-                mod_approvals::decide_request(&state, &auth, approval_id, &decision, None).await?;
+            let approval = mod_approvals::decide_request(
+                &state,
+                &auth,
+                approval_id,
+                &decision,
+                note.as_deref(),
+            )
+            .await?;
             // Intermediate step: the leave does not change until the final decision.
             if approval.status == "APPROVED" || approval.status == "REJECTED" {
                 apply_decision(&state, &auth, id, &decision).await?;
@@ -490,22 +493,15 @@ pub async fn apply_decision(
         .execute(&mut *tx)
         .await?;
         // BR-HR-04: approved leave becomes LEAVE attendance so the summary does not count absences.
-        // Person identity through the kernel port; without a kernel link, no attendance
-        // is created (the same as the previous join behavior).
-        if let Some(person) =
-            edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, leave.employee_id)
-                .await?
-        {
-            mod_attendance::record_leave_days(
-                &mut tx,
-                scope_type.as_str(),
-                scope_id,
-                person,
-                leave.start_date,
-                leave.end_date,
-            )
-            .await?;
-        }
+        mod_attendance::record_leave_days(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            leave.employee_id,
+            leave.start_date,
+            leave.end_date,
+        )
+        .await?;
     }
 
     let updated = sqlx::query(

@@ -158,7 +158,24 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
             .await
             .expect("modul aktif");
         }
-        (user, Uuid::now_v7())
+        let person = Uuid::now_v7();
+        let nik = person.simple().to_string()[16..].to_string();
+        for sql in [
+            "INSERT INTO core_persons (id, nik, full_name, birth_date)
+             SELECT $1, $2, 'Siswa Uji', '2010-01-01' WHERE $3::uuid IS NOT NULL",
+            "INSERT INTO mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date, person_id)
+             VALUES (gen_random_uuid(), 'INSTITUTION', $3, $2, 'Siswa Uji', '2010-01-01', $1)",
+        ] {
+            sqlx::query(sql)
+                .bind(person)
+                .bind(&nik)
+                .bind(scope)
+                .execute(&pool)
+                .await
+                .expect("siswa uji");
+        }
+        (user, person)
     })
     .await;
     let app = app(&state);

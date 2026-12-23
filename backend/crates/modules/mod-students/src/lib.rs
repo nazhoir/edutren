@@ -10,6 +10,7 @@ use edutren_core::permissions::{
 };
 use edutren_core::{
     bulk_import::{ImportIssue, ImportReport, check_batch_size, row_issues},
+    classes,
     db::begin_tenant_tx,
     middleware::AuthContext,
     refs::reference_in_scope,
@@ -146,6 +147,7 @@ pub struct StudentRow {
     pub advisor_employee_id: Option<Uuid>,
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub enrolled_on: Option<chrono::NaiveDate>,
 }
 
 /// Details of one student for the detail page (`GET /api/v1/students/{id}`).
@@ -216,7 +218,7 @@ pub async fn list_guardians(
         JOIN core_persons p ON p.id = g.guardian_person_id
         JOIN m_students.mod_students s ON s.person_id = g.student_person_id
         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
-        AND ($4::uuid IS NULL OR (p.full_name, p.id) > (SELECT full_name, id FROM core_guardianships WHERE id = $4))
+        AND ($4::uuid IS NULL OR (p.full_name, p.id) > (SELECT c.full_name, c.id FROM core_persons c WHERE c.id = $4))
         ORDER BY p.full_name, p.id LIMIT $5
         "#,
     )
@@ -231,7 +233,7 @@ pub async fn list_guardians(
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["id"]
+        row["guardian_person_id"]
             .as_str()
             .and_then(|id| id.parse().ok())
             .unwrap_or_default()
@@ -528,7 +530,7 @@ pub async fn list(
         r#"
         SELECT id, nik, full_name, birth_date, grade, nis, nisn, gender,
                study_group_id, boarding_status, study_program_id, entry_year,
-               advisor_employee_id, status, created_at
+               advisor_employee_id, status, created_at, enrolled_on
         FROM m_students.mod_students
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.mod_students WHERE id = $3))
@@ -748,9 +750,9 @@ async fn insert_student(
         r#"
         INSERT INTO m_students.mod_students
             (id, scope_type, scope_id, nik, full_name, birth_date, grade, nis, nisn,
-             gender, birth_place, religion, address, study_group_id, enrolled_on,
+             gender, birth_place, religion, address, enrolled_on,
              boarding_status, study_program_id, entry_year, advisor_employee_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         ON CONFLICT (scope_id, nik) DO NOTHING
         "#,
     )
@@ -767,7 +769,6 @@ async fn insert_student(
     .bind(cleaned(req.birth_place.as_deref()))
     .bind(cleaned(req.religion.as_deref()))
     .bind(cleaned(req.address.as_deref()))
-    .bind(req.study_group_id)
     .bind(parse_date(req.enrolled_on.as_deref()))
     .bind(cleaned(req.boarding_status.as_deref()))
     .bind(req.study_program_id)
@@ -798,6 +799,7 @@ async fn insert_student(
         .bind(scope_id)
         .execute(&mut **tx)
         .await?;
+    classes::set_home_class(tx, scope_type, scope_id, id, None, req.study_group_id).await?;
     Ok(Some(id))
 }
 
@@ -823,7 +825,7 @@ pub async fn create(
         r#"
         SELECT id, nik, full_name, birth_date, grade, nis, nisn, gender,
                study_group_id, boarding_status, study_program_id, entry_year,
-               advisor_employee_id, status, created_at
+               advisor_employee_id, status, created_at, enrolled_on
         FROM m_students.mod_students WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -1001,12 +1003,6 @@ pub async fn update(
     }
     set_value!("nis", req.nis.clone(), "");
     set_value!("nisn", req.nisn.clone(), "");
-    set_value!(
-        "study_group_id",
-        req.study_group_id
-            .map(|value| value.map(|id| id.to_string())),
-        "::uuid"
-    );
     set_value!("enrolled_on", req.enrolled_on.clone(), "::date");
     set_value!("boarding_status", req.boarding_status.clone(), "");
     set_value!(
@@ -1028,25 +1024,39 @@ pub async fn update(
         "::uuid"
     );
 
-    if sets.is_empty() {
+    if sets.is_empty() && req.study_group_id.is_none() {
         return Err(AppError::bad_request(
             "EMPTY_UPDATE",
             "Tidak ada kolom yang dikirim untuk diubah.",
         ));
     }
 
-    let sql = format!(
-        "UPDATE m_students.mod_students SET {} WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        sets.join(", ")
-    );
-    let mut query = sqlx::query(&sql)
-        .bind(id)
-        .bind(scope_type.as_str())
-        .bind(scope_id);
-    for value in &values {
-        query = query.bind(value);
+    if !sets.is_empty() {
+        let sql = format!(
+            "UPDATE m_students.mod_students SET {} WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+            sets.join(", ")
+        );
+        let mut query = sqlx::query(&sql)
+            .bind(id)
+            .bind(scope_type.as_str())
+            .bind(scope_id);
+        for value in &values {
+            query = query.bind(value);
+        }
+        query.execute(&mut *tx).await?;
     }
-    query.execute(&mut *tx).await?;
+    // Last, so the grade that comes with the class wins over the one typed on the form.
+    if let Some(chosen) = req.study_group_id {
+        classes::set_home_class(
+            &mut tx,
+            scope_type,
+            scope_id,
+            id,
+            existing.study_group_id,
+            chosen,
+        )
+        .await?;
+    }
 
     let after = sqlx::query_as::<_, StudentDetail>(
         r#"

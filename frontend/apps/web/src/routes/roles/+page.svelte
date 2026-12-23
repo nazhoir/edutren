@@ -9,6 +9,7 @@ import {
 
 import { onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "../../lib/app/sessionNav";
 import { goto } from "$app/navigation";
 import { gotoLogin } from "../../lib/app/navigation";
 import {
@@ -62,7 +63,15 @@ const GROUPS: { label: string; items: Permission[] }[] = [
 		label: "SDM & persuratan",
 		items: ["HR_READ", "HR_WRITE", "LETTER_PROCESS"],
 	},
-	{ label: "Akademik", items: ["ACADEMIC_READ", "ACADEMIC_WRITE"] },
+	{
+		label: "Akademik",
+		items: [
+			"ACADEMIC_READ",
+			"ACADEMIC_WRITE",
+			"TEACHING_READ",
+			"TEACHING_WRITE",
+		],
+	},
 	{ label: "Konseling", items: ["COUNSELING_READ", "COUNSELING_WRITE"] },
 	{
 		label: "Konten & portal",
@@ -414,7 +423,7 @@ onMount(() => {
 		? "Atur peran bawaan, peran kustom lembaga, matriks izin, akses lihat/tambah/ubah/hapus per fitur, dan persetujuan CRUD berjenjang."
 		: "Rincian wewenang dan batasan pada peran Anda saat ini."}
 	icon="shield"
-	crumbs={[{ label: "Admin", href: "/" }, { label: canManage ? "Peran & izin" : "Peran saya" }]}
+	crumbs={[homeCrumb(), { label: canManage ? "Peran & izin" : "Peran saya" }]}
 >
 	{#snippet actions()}
 		{#if canManage && tab === "kustom"}

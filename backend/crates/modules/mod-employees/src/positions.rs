@@ -48,6 +48,9 @@ pub struct PositionAssignmentRow {
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
     pub status: String,
+    pub assignment_kind: Option<String>,
+    pub tmt: Option<NaiveDate>,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -57,6 +60,9 @@ pub struct CreateAssignmentRequest {
     pub sk_number: Option<String>,
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
+    pub assignment_kind: Option<String>,
+    pub tmt: Option<NaiveDate>,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -70,6 +76,7 @@ pub struct HrTransferRow {
     pub effective_on: NaiveDate,
     pub reason: Option<String>,
     pub status: String,
+    pub sk_number: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +88,7 @@ pub struct CreateHrTransferRequest {
     pub position_label: String,
     pub effective_on: NaiveDate,
     pub reason: Option<String>,
+    pub sk_number: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -163,7 +171,7 @@ async fn list_assignments(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, PositionAssignmentRow>(
-        "SELECT id, employee_id, position_id, sk_number, starts_on, ends_on, status
+        "SELECT id, employee_id, position_id, sk_number, starts_on, ends_on, status, assignment_kind, tmt, notes
          FROM m_employees.hr_position_assignments
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (starts_on, id) < (SELECT starts_on, id FROM m_employees.hr_position_assignments WHERE id = $3))
@@ -192,9 +200,9 @@ async fn create_assignment(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, PositionAssignmentRow>(
         "INSERT INTO m_employees.hr_position_assignments
-            (id, scope_type, scope_id, employee_id, position_id, sk_number, starts_on, ends_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, employee_id, position_id, sk_number, starts_on, ends_on, status",
+            (id, scope_type, scope_id, employee_id, position_id, sk_number, starts_on, ends_on, assignment_kind, tmt, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id, employee_id, position_id, sk_number, starts_on, ends_on, status, assignment_kind, tmt, notes",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -204,6 +212,9 @@ async fn create_assignment(
     .bind(req.sk_number.as_deref())
     .bind(req.starts_on)
     .bind(req.ends_on)
+    .bind(edutren_core::input::optional_text(req.assignment_kind.as_deref(), "assignment_kind", 16)?.map(|v| v.to_ascii_uppercase()))
+    .bind(req.tmt)
+    .bind(edutren_core::input::optional_text(req.notes.as_deref(), "notes", 2000)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -221,7 +232,7 @@ async fn list_transfers(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, HrTransferRow>(
         "SELECT id, employee_id, kind, from_unit_id, to_unit_id, position_label,
-                effective_on, reason, status
+                effective_on, reason, status, sk_number
          FROM m_employees.hr_transfers
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_employees.hr_transfers WHERE id = $3))
@@ -251,10 +262,10 @@ async fn create_transfer(
     let row = sqlx::query_as::<_, HrTransferRow>(
         "INSERT INTO m_employees.hr_transfers
             (id, scope_type, scope_id, employee_id, kind, from_unit_id, to_unit_id,
-             position_label, effective_on, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             position_label, effective_on, reason, sk_number)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING id, employee_id, kind, from_unit_id, to_unit_id, position_label,
-                   effective_on, reason, status",
+                   effective_on, reason, status, sk_number",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -266,6 +277,11 @@ async fn create_transfer(
     .bind(req.position_label.trim())
     .bind(req.effective_on)
     .bind(req.reason.as_deref())
+    .bind(edutren_core::input::optional_text(
+        req.sk_number.as_deref(),
+        "sk_number",
+        80,
+    )?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -285,7 +301,7 @@ async fn update_transfer_status(
         "UPDATE m_employees.hr_transfers SET status = $1, updated_at = NOW()
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4
          RETURNING id, employee_id, kind, from_unit_id, to_unit_id, position_label,
-                   effective_on, reason, status",
+                   effective_on, reason, status, sk_number",
     )
     .bind(req.status.trim().to_ascii_uppercase())
     .bind(id)

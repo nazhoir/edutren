@@ -61,13 +61,13 @@ $effect(() => {
 	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
 		<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
-			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
+			<span class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-slate-600 sm:inline">{areaLabel}</span>
 			<div class="min-w-0 flex-1">{#if topExtra}{@render topExtra()}{/if}</div>
 			<ThemeToggle />
 			<a href={notificationsHref} class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100" aria-label="Notifikasi{notificationCount ? ` (${notificationCount} baru)` : ''}"><Icon name="bell" />{#if notificationCount}<span class="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{notificationCount}</span>{/if}</a>
 			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100" aria-label="Profil {user.name}"><Avatar name={user.name} size="sm" /><span class="hidden text-left lg:block"><span class="block text-sm font-medium">{user.name}</span><span class="block text-xs text-slate-500">{user.sub}</span></span></a>
 		</div>
-		<nav class="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 pb-2 md:flex" aria-label="Navigasi {areaLabel}">
+		<nav class="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 pb-2 md:flex lg:flex-wrap" aria-label="Navigasi {areaLabel}">
 			{#each [...primary, ...more] as item (item.href)}
 				<a href={item.href} class="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm {active(item) ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-100'}" aria-current={active(item) ? "page" : undefined}><Icon name={item.icon} size={15} />{item.label}{#if item.badge}<span class="rounded-full bg-rose-600 px-1.5 text-[10px] text-white">{item.badge}</span>{/if}</a>
 			{/each}
@@ -89,7 +89,7 @@ $effect(() => {
 	</nav>
 	{#if sheet}
 		<div class="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="Menu lainnya">
-			<button type="button" class="absolute inset-0 bg-slate-900/30" aria-label="Tutup menu" onclick={() => (sheet = false)}></button>
+			<button type="button" class="absolute inset-0 bg-[#0b1611]/50" aria-label="Tutup menu" onclick={() => (sheet = false)}></button>
 			<div id="more-sheet" class="absolute inset-x-0 bottom-14 rounded-t-xl bg-white p-4 shadow-xl">
 				<ul class="grid grid-cols-4 gap-2">
 					{#each [...primary.slice(4), ...more] as item (item.href)}

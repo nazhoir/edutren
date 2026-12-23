@@ -195,6 +195,7 @@ Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis
 | `level` | `String` | ya | — |
 | `reason` | `String` | ya | — |
 | `signed_document_key` | `Option<String>` | tidak | — |
+| `issued_on` | `Option<chrono::NaiveDate>` | tidak | — |
 
 ### A.4 DTO response
 

@@ -4,9 +4,11 @@
 //! exists so roles without a domain read permission (e.g. teachers picking students,
 //! treasurers picking employees) can still pick relations without opening the full list
 //! that holds sensitive columns. Full lists are still guarded by each module's `*Read`.
+use std::collections::HashMap;
+
 use axum::{Json, Router, extract::State, routing::get};
-use edutren_shared::{ApiResponse, AppError, ListQuery, PaginatedResponse};
-use serde::Serialize;
+use edutren_shared::{ApiResponse, AppError, FieldError, PaginatedResponse};
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgExecutor};
 use uuid::Uuid;
 
@@ -48,8 +50,11 @@ const REFERENCES: &[(&str, &str, &str, &str)] = &[
     (
         "teaching-assignments",
         "m_academic.edu_teaching_assignments",
-        "COALESCE(group_label, sk_number, id::text)",
-        "weekly_hours",
+        "(SELECT s.name FROM m_academic.edu_subjects s WHERE s.id = subject_id)
+         || ' · ' ||
+         (SELECT g.name FROM m_academic.edu_study_groups g WHERE g.id = study_group_id)
+         || COALESCE(' · ' || group_label, '')",
+        "(SELECT e.full_name FROM m_employees.mod_employees e WHERE e.id = employee_id)",
     ),
     ("subjects", "m_academic.edu_subjects", "name", "code"),
     (
@@ -67,6 +72,15 @@ const REFERENCES: &[(&str, &str, &str, &str)] = &[
     ("rooms", "m_academic.edu_rooms", "name", "code"),
     ("journals", "m_journal.jrn_journals", "name", "issn"),
     ("books", "m_library.lib_catalog_books", "title", "isbn"),
+    (
+        "book-copies",
+        "m_library.lib_book_copies",
+        // The barcode is what a scanner types into the search box.
+        "(SELECT b.title FROM m_library.lib_catalog_books b WHERE b.id = book_id)
+         || ' · ' || barcode",
+        "CASE status WHEN 'AVAILABLE' THEN 'Tersedia' WHEN 'LOANED' THEN 'Sedang dipinjam'
+         WHEN 'LOST' THEN 'Hilang' ELSE 'Rusak' END",
+    ),
     (
         "warehouses",
         "m_inventory.mod_inventory_warehouses",
@@ -125,9 +139,8 @@ pub async fn reference_in_scope<'e, E>(
 where
     E: PgExecutor<'e>,
 {
-    let (table, ..) = known_reference(name)?;
-    let filter = scope_filter(table);
-    let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = $4 AND ({filter}))");
+    let source = source_sql(name)?;
+    let sql = format!("SELECT EXISTS (SELECT 1 FROM ({source}) source WHERE id = $4)");
     Ok(sqlx::query_scalar(&sql)
         .bind(scope_type.as_str())
         .bind(scope_id)
@@ -135,6 +148,84 @@ where
         .bind(id)
         .fetch_one(executor)
         .await?)
+}
+
+/// Refuse a row the client refers to when it is not in this workspace; `None` passes.
+///
+/// `source` is a reference list name, or for the caller's own tables `schema.table`.
+pub async fn ensure_reference<'e, E>(
+    executor: E,
+    source: &'static str,
+    field: &'static str,
+    auth: &AuthContext,
+    id: Option<Uuid>,
+) -> Result<(), AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let Some(id) = id else { return Ok(()) };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let found = if source.contains('.') {
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM {source}
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3)"
+        );
+        sqlx::query_scalar(&sql)
+            .bind(id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .fetch_one(executor)
+            .await?
+    } else {
+        reference_in_scope(
+            executor,
+            source,
+            scope_type,
+            scope_id,
+            auth.foundation_id,
+            id,
+        )
+        .await?
+    };
+    if found {
+        return Ok(());
+    }
+    Err(AppError::validation(
+        "REFERENCE_NOT_FOUND",
+        None,
+        "Pilihan ini tidak ditemukan pada ruang kerja ini.",
+        vec![FieldError {
+            field: field.to_string(),
+            issue: "Pilih dari daftar yang tersedia.".to_string(),
+        }],
+    ))
+}
+
+/// Labels of the given rows of a reference list, by id. Rows outside the workspace are left out.
+pub async fn labels<'e, E>(
+    executor: E,
+    name: &str,
+    scope_type: &str,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, String>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let source = source_sql(name)?;
+    // `$3` is only used by lists that inherit rows from the foundation.
+    let sql = format!(
+        "SELECT id, label FROM ({source}) source WHERE id = ANY($4) AND ($3::uuid IS NULL OR TRUE)"
+    );
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(&sql)
+        .bind(scope_type)
+        .bind(scope_id)
+        .bind(foundation_id)
+        .bind(ids)
+        .fetch_all(executor)
+        .await?;
+    Ok(rows.into_iter().collect())
 }
 
 fn known_reference(name: &str) -> Result<(&'static str, &'static str, &'static str), AppError> {
@@ -162,9 +253,46 @@ const USERS_SQL: &str = "
 
     ORDER BY u.id, m.role_code";
 
+/// Everyone known in the workspace: pupils, staff, alumni, and the pupils' guardians.
+const PERSONS_SQL: &str = "
+    SELECT p.id, p.full_name AS label, STRING_AGG(DISTINCT known.kind, ', ') AS hint
+    FROM (
+        SELECT person_id, CASE role WHEN 'STUDENT' THEN 'Peserta didik'
+            WHEN 'EMPLOYEE' THEN 'Pegawai' WHEN 'GUARDIAN' THEN 'Wali' ELSE 'Alumni' END AS kind
+        FROM core_person_roles
+        WHERE scope_type = $1 AND scope_id = $2
+        UNION
+        SELECT g.guardian_person_id, 'Wali'
+        FROM core_guardianships g
+        JOIN core_person_roles r ON r.person_id = g.student_person_id
+        WHERE r.role = 'STUDENT' AND r.scope_type = $1 AND r.scope_id = $2
+    ) known
+    JOIN core_persons p ON p.id = known.person_id
+    WHERE p.deleted_at IS NULL
+    GROUP BY p.id, p.full_name";
+
+/// Pupils by the id of the person, for records that belong to a person (e.g. a wallet).
+const STUDENT_PERSONS_SQL: &str = "
+    SELECT DISTINCT ON (person_id) person_id AS id, full_name AS label, nis AS hint
+    FROM m_students.mod_students
+    WHERE person_id IS NOT NULL AND scope_type = $1 AND scope_id = $2
+    ORDER BY person_id, created_at DESC";
+
+/// Staff by the id of the person.
+const EMPLOYEE_PERSONS_SQL: &str = "
+    SELECT DISTINCT ON (person_id) person_id AS id, full_name AS label,
+           COALESCE(member_number, position) AS hint
+    FROM m_employees.mod_employees
+    WHERE person_id IS NOT NULL AND scope_type = $1 AND scope_id = $2
+    ORDER BY person_id, created_at DESC";
+
 fn source_sql(name: &str) -> Result<String, AppError> {
-    if name == "users" {
-        return Ok(USERS_SQL.to_string());
+    match name {
+        "users" => return Ok(USERS_SQL.to_string()),
+        "persons" => return Ok(PERSONS_SQL.to_string()),
+        "student-persons" => return Ok(STUDENT_PERSONS_SQL.to_string()),
+        "employee-persons" => return Ok(EMPLOYEE_PERSONS_SQL.to_string()),
+        _ => {}
     }
     let (table, label, hint) = known_reference(name)?;
     let filter = scope_filter(table);
@@ -174,23 +302,50 @@ fn source_sql(name: &str) -> Result<String, AppError> {
     ))
 }
 
-/// `GET /api/v1/refs/{name}?q=&limit=&cursor=`: id + label in the caller's workspace.
+#[derive(Debug, Deserialize)]
+pub struct ReferenceQuery {
+    pub q: Option<String>,
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+    /// Comma separated ids: names exactly these rows, e.g. the ones a list shows.
+    pub ids: Option<String>,
+}
+
+/// Longest page of a reference list, and the most ids one request may name.
+const MAX_REFERENCES: i64 = 200;
+
+/// `GET /api/v1/refs/{name}?q=&ids=&limit=&cursor=`: id + label in the caller's workspace.
 pub async fn list_references(
     State(state): State<AppState>,
     auth: AuthContext,
     axum::extract::Path(name): axum::extract::Path<String>,
-    axum::extract::Query(query): axum::extract::Query<ListQuery>,
+    axum::extract::Query(query): axum::extract::Query<ReferenceQuery>,
 ) -> Result<Json<PaginatedResponse<ReferenceRow>>, AppError> {
     let source = source_sql(&name)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let needle = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let limit = query.clamped_limit();
+    let ids: Option<Vec<Uuid>> = query
+        .ids
+        .as_deref()
+        .map(|ids| {
+            ids.split(',')
+                .map(|id| id.trim().parse())
+                .collect::<Result<_, _>>()
+        })
+        .transpose()
+        .map_err(|_| AppError::bad_request("INVALID_IDS", "Daftar id rujukan tidak valid."))?;
+    let limit = match &ids {
+        Some(ids) => ids.len() as i64,
+        None => query.limit.unwrap_or(50),
+    }
+    .clamp(1, MAX_REFERENCES);
     let sql = format!(
         "WITH source AS ({source})
          SELECT id, label, hint FROM source
-         WHERE ($4::text IS NULL OR label ILIKE $4)
+         WHERE ($4::text IS NULL OR label ILIKE $4 OR hint ILIKE $4)
            AND ($5::uuid IS NULL
                 OR (label, id) > (SELECT c.label, c.id FROM source c WHERE c.id = $5))
+           AND ($7::uuid[] IS NULL OR id = ANY($7))
          ORDER BY label, id
          LIMIT $6"
     );
@@ -201,6 +356,7 @@ pub async fn list_references(
         .bind(needle.map(|q| format!("%{q}%")))
         .bind(query.cursor)
         .bind(limit + 1)
+        .bind(ids)
         .fetch_all(&state.pool)
         .await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {

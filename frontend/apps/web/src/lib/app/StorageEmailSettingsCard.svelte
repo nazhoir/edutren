@@ -310,8 +310,8 @@ onMount(() => void load());
 			{/if}
 
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" size="sm" variant="primary" disabled={loading} loading={busy}>Simpan penyimpanan</Button>
-				<Button type="button" size="sm" variant="secondary" disabled={loading} loading={busy} onclick={() => void testStorage()}>Uji koneksi</Button>
+				<Button type="submit" variant="primary" disabled={loading} loading={busy}>Simpan penyimpanan</Button>
+				<Button type="button" variant="secondary" disabled={loading} loading={busy} onclick={() => void testStorage()}>Uji koneksi</Button>
 			</div>
 		</form>
 	</section>
@@ -367,15 +367,21 @@ onMount(() => void load());
 				</div>
 			{/if}
 
-			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit" size="sm" variant="primary" loading={busy}>Simpan mode email</Button>
-				<div class="flex flex-1 flex-wrap items-center gap-2">
-					<input class="{controlClass} min-w-52 flex-1" type="email" placeholder="email-tujuan@domain.id" bind:value={testTo} />
-					<Button type="button" size="sm" variant="secondary" loading={busy} disabled={!testTo.trim()} onclick={() => void sendTestEmail()}>
-						Kirim email uji
-					</Button>
-				</div>
-			</div>
+			<Button type="submit" variant="primary" loading={busy}>Simpan layanan email</Button>
+		</form>
+
+		<form
+			class="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void sendTestEmail();
+			}}
+		>
+			<label class="min-w-52 flex-1 text-xs sm:max-w-sm">
+				<span class="mb-1 block font-medium text-slate-700">Kirim email uji ke</span>
+				<input class={controlClass} type="email" required placeholder="nama@lembaga.sch.id" bind:value={testTo} />
+			</label>
+			<Button type="submit" loading={busy}>Kirim email uji</Button>
 		</form>
 	</section>
 

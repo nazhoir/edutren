@@ -42,6 +42,7 @@ pub struct KitabRow {
     pub author: Option<String>,
     pub fan: Option<String>,
     pub total_pages: Option<i32>,
+    pub level_label: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,6 +51,7 @@ pub struct CreateKitabRequest {
     pub author: Option<String>,
     pub fan: Option<String>,
     pub total_pages: Option<i32>,
+    pub level_label: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -129,7 +131,7 @@ async fn list_kitabs(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, KitabRow>(
-        "SELECT id, title, author, fan, total_pages FROM m_boarding.pst_kitabs
+        "SELECT id, title, author, fan, total_pages, level_label FROM m_boarding.pst_kitabs
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY title",
     )
     .bind(scope_type.as_str())
@@ -149,9 +151,9 @@ async fn create_kitab(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, KitabRow>(
-        "INSERT INTO m_boarding.pst_kitabs (id, scope_type, scope_id, title, author, fan, total_pages)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, title, author, fan, total_pages",
+        "INSERT INTO m_boarding.pst_kitabs (id, scope_type, scope_id, title, author, fan, total_pages, level_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, title, author, fan, total_pages, level_label",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -160,6 +162,7 @@ async fn create_kitab(
     .bind(req.author.as_deref())
     .bind(req.fan.as_deref())
     .bind(req.total_pages)
+    .bind(edutren_core::input::optional_text(req.level_label.as_deref(), "level_label", 40)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -1,3 +1,4 @@
+pub mod care;
 pub mod pesantren;
 
 use axum::{
@@ -7,6 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
@@ -21,6 +23,7 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(pesantren::router())
+        .merge(care::router())
         .route("/dormitories", get(list_dormitories).post(create_dormitory))
         .route("/placements", get(list_placements).post(create_placement))
         .route("/placements/{id}/checkout", post(checkout))
@@ -78,8 +81,9 @@ pub async fn portal_placements(
         &actor,
         &format!(
             r#"
-            SELECT to_jsonb(p) AS row
+            SELECT to_jsonb(p) || jsonb_build_object('dormitory_name', d.name) AS row
             FROM m_boarding.edu_dorm_placements p
+            LEFT JOIN m_boarding.edu_dormitories d ON d.id = p.dormitory_id
             WHERE p.scope_type = $1 AND p.scope_id = $2 AND {}
             ORDER BY p.starts_on DESC LIMIT 50
             "#,
@@ -290,6 +294,7 @@ pub struct CreatePlacementRequest {
     pub dormitory_id: Uuid,
     pub student_id: Uuid,
     pub room: Option<String>,
+    pub starts_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -301,10 +306,11 @@ pub struct PlacementRow {
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
+    pub status: String,
 }
 
 const PLACEMENT_COLUMNS: &str =
-    "id, dormitory_id, student_id, room, starts_on, ends_on, created_at";
+    "id, dormitory_id, student_id, room, starts_on, ends_on, created_at, status";
 
 pub async fn list_placements(
     State(state): State<AppState>,
@@ -384,8 +390,8 @@ pub async fn create_placement(
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_boarding.edu_dorm_placements
-            (id, scope_type, scope_id, dormitory_id, student_id, room)
-        VALUES ($1, $2, $3, $4, $5, $6)
+            (id, scope_type, scope_id, dormitory_id, student_id, room, starts_on)
+        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, CURRENT_DATE))
         ON CONFLICT (student_id) WHERE ends_on IS NULL DO NOTHING
         "#,
     )
@@ -395,6 +401,7 @@ pub async fn create_placement(
     .bind(req.dormitory_id)
     .bind(req.student_id)
     .bind(req.room.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(req.starts_on)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -461,6 +468,9 @@ pub struct CreateTahfidzRequest {
     pub grade: String,
     pub note: Option<String>,
     pub recorded_on: Option<String>,
+    pub kind: Option<String>,
+    pub juz: Option<i16>,
+    pub halaqah_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -474,6 +484,9 @@ pub struct TahfidzRow {
     pub note: Option<String>,
     pub recorded_on: NaiveDate,
     pub created_at: DateTime<Utc>,
+    pub kind: Option<String>,
+    pub juz: Option<i16>,
+    pub halaqah_id: Option<Uuid>,
 }
 
 pub async fn list_tahfidz(
@@ -487,7 +500,7 @@ pub async fn list_tahfidz(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, TahfidzRow>(
         r#"
-        SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
+        SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at, kind, juz, halaqah_id
         FROM m_boarding.edu_tahfidz_logs
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (recorded_on, created_at, id) < (SELECT recorded_on, created_at, id FROM m_boarding.edu_tahfidz_logs WHERE id = $3))
@@ -550,35 +563,25 @@ pub async fn portal_prayer(
     State(state): State<AppState>,
     auth: AuthContext,
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
-) -> Result<Json<edutren_shared::PaginatedResponse<PrayerRow>>, AppError> {
-    require_permission(&auth, Permission::PortalSelf)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let person = auth.current_person(&state.pool).await?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, PrayerRow>(&format!(
-        r#"
-        SELECT p.id, p.student_id, p.prayer_date, p.prayer, p.status, p.note, p.created_at
-        FROM m_boarding.pst_prayer_attendance p
-        WHERE p.scope_type = $1 AND p.scope_id = $2
-          AND {}
-          AND ($4::uuid IS NULL OR (p.prayer_date, p.created_at, p.id) < (
-                SELECT prayer_date, created_at, id FROM m_boarding.pst_prayer_attendance WHERE id = $4))
-        ORDER BY p.prayer_date DESC, p.created_at DESC, p.id DESC LIMIT $5
-        "#,
-        edutren_core::portal_self::owned_person("p")
-    ))
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(person)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
-        rows,
-        limit,
-        |row| row.id,
-    )))
+) -> Result<Json<edutren_shared::PaginatedResponse<Value>>, AppError> {
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    edutren_core::portal_self::rows_paged(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT to_jsonb(p) AS row
+            FROM m_boarding.pst_prayer_attendance p
+            WHERE p.scope_type = $1 AND p.scope_id = $2 AND {}
+              AND ($4::uuid IS NULL OR (p.prayer_date, p.created_at, p.id) < (
+                    SELECT prayer_date, created_at, id FROM m_boarding.pst_prayer_attendance WHERE id = $4))
+            ORDER BY p.prayer_date DESC, p.created_at DESC, p.id DESC LIMIT $5
+            "#,
+            edutren_core::portal_self::owned_person("p")
+        ),
+        &page,
+    )
+    .await
 }
 
 pub async fn create_tahfidz(
@@ -625,11 +628,19 @@ pub async fn create_tahfidz(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
+    ensure_reference(
+        &state.pool,
+        "m_boarding.pst_halaqahs",
+        "halaqah_id",
+        &auth,
+        req.halaqah_id,
+    )
+    .await?;
     sqlx::query(
         r#"
         INSERT INTO m_boarding.edu_tahfidz_logs
-            (id, scope_type, scope_id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            (id, scope_type, scope_id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, kind, juz, halaqah_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         "#,
     )
     .bind(id)
@@ -642,11 +653,14 @@ pub async fn create_tahfidz(
     .bind(grade)
     .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(recorded_on)
+    .bind(edutren_core::input::optional_text(req.kind.as_deref(), "kind", 20)?.map(|v| v.to_ascii_uppercase()))
+    .bind(req.juz)
+    .bind(req.halaqah_id)
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, TahfidzRow>(
         r#"
-        SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at
+        SELECT id, student_id, surah, ayah_from, ayah_to, grade, note, recorded_on, created_at, kind, juz, halaqah_id
         FROM m_boarding.edu_tahfidz_logs WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -664,6 +678,7 @@ pub struct CreatePermitRequest {
     pub purpose: String,
     pub starts_at: String,
     pub ends_at: String,
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -676,10 +691,11 @@ pub struct PermitRow {
     pub qr_token: String,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    pub kind: Option<String>,
 }
 
 const PERMIT_COLUMNS: &str =
-    "id, student_id, purpose, starts_at, ends_at, qr_token, status, created_at";
+    "id, student_id, purpose, starts_at, ends_at, qr_token, status, created_at, kind";
 
 pub async fn list_permits(
     State(state): State<AppState>,
@@ -740,8 +756,8 @@ pub async fn create_permit(
     sqlx::query(
         r#"
         INSERT INTO m_boarding.edu_leave_permits
-            (id, scope_type, scope_id, student_id, purpose, starts_at, ends_at, qr_token)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            (id, scope_type, scope_id, student_id, purpose, starts_at, ends_at, qr_token, kind)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
     )
     .bind(id)
@@ -752,6 +768,10 @@ pub async fn create_permit(
     .bind(starts_at)
     .bind(ends_at)
     .bind(Uuid::now_v7().simple().to_string())
+    .bind(
+        edutren_core::input::optional_text(req.kind.as_deref(), "kind", 20)?
+            .map(|v| v.to_ascii_uppercase()),
+    )
     .execute(&state.pool)
     .await?;
     let sql = format!(
@@ -822,6 +842,7 @@ pub struct CreateHealthVisitRequest {
     pub treatment: Option<String>,
     #[serde(default)]
     pub referred: bool,
+    pub visited_at: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -878,14 +899,18 @@ pub async fn create_health(
             &req.complaint,
         )
     })?;
+    let visited_at = match req.visited_at.as_deref().map(str::trim) {
+        Some(value) if !value.is_empty() => Some(parse_ts(value, "visited_at")?),
+        _ => None,
+    };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
         INSERT INTO m_boarding.edu_health_visits
-            (id, scope_type, scope_id, student_id, complaint, treatment, referred)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, scope_type, scope_id, student_id, complaint, treatment, referred, visited_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, NOW()))
         "#,
     )
     .bind(id)
@@ -900,6 +925,7 @@ pub async fn create_health(
             .filter(|s| !s.is_empty()),
     )
     .bind(req.referred)
+    .bind(visited_at)
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, HealthRow>(

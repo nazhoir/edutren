@@ -70,7 +70,7 @@ erDiagram
 | H-02 | `/modules/payroll/payroll-runs/{id}` | detail (tabel slip, total, tombol Posting) | `FinanceRead` | Belum |
 | H-03 | `/modules/payroll/payslips/{id}` | detail slip + PDF | `FinanceRead` / pegawai pemilik | Belum |
 | H-04 | `/modules/payroll/tarif` (target, view belum ada di konfigurasi) | form tarif honor & pajak | `Manage` | API Ada (UI belum) |
-| H-05 | `/teacher/payslips` (portal guru/staf; API `/portal/payroll/payslips`) | list slip sendiri | `SelfService` | Belum |
+| H-05 | `/teacher/payslips` untuk guru, `/staff/payslips` untuk pegawai lain (portal; API `/portal/payroll/payslips`) | list slip sendiri | `SelfService` | Ada |
 
 **H-02:** kartu total bruto, PPh21, neto, BPJS pemberi kerja, jumlah pegawai; tabel Pegawai, Pokok,
 Jam mengajar, Jam pengganti, Klaim, Bruto, PPh21, Neto; tombol **Tambah slip**, **Hitung semua
@@ -95,7 +95,7 @@ pegawai aktif** (target), **Posting periode**, **Ekspor**.
 | A-05 | Posting periode | `PayrollPost` | ya: total neto | `POST /payroll/runs/{id}/post` | Ada (API) |
 | A-06 | Ubah slip (DRAFT) | `FinanceWrite` | — | `PATCH /payroll/payslips/{id}` | Ada (API) |
 | A-07 | Cetak slip | `FinanceRead`/pemilik | — | target `GET /payroll/payslips/{id}/pdf` | Belum |
-| A-08 | Portal pegawai: slip sendiri | `PortalSelf` + `SelfService` | — | `GET /portal/payroll/payslips` | API Ada |
+| A-08 | Portal pegawai: slip sendiri | `SelfService` | — | `GET /portal/payroll/payslips` (hanya periode yang sudah diposting) | API Ada |
 | A-09 | Hitung semua pegawai aktif | `FinanceWrite` | — | `POST /payroll/runs/{id}/calculate` | Ada (API) |
 | A-10 | Lihat tarif | `FinanceRead`/`HrRead` | — | `GET /payroll/rates` | Ada (API) |
 | A-11 | Atur tarif | `Manage` | — | `POST /payroll/rates` | Ada (API) |
@@ -173,7 +173,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | Prasyarat (informasi, tidak ditegakkan) | `employees`, `attendance`, `time_off`, `expenses` |
 | Peran terkait | — |
 | UI web generik `/modules/payroll` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SmartDetailPanel.svelte` |
 | Jumlah endpoint / tabel | 13 / 4 |
 
 ### A.2 Endpoint
@@ -192,7 +192,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | POST | `/payroll/runs/{id}/payslips` | `create_payslip` | staff | FinanceWrite | PayslipRequest | `PayslipRow` | gateway | — |
 | POST | `/payroll/runs/{id}/post` | `post_run` | staff | PayrollPost | path:Uuid | `RunRow` | domain + gateway | — |
 | POST | `/payroll/runs/{id}/calculate` | `calculate_run` | staff | FinanceWrite | path:Uuid | daftar `PayslipRow` | gateway | — |
-| GET | `/portal/payroll/payslips` | `portal_payslips` | portal | PortalSelf atau SelfService; identitas: current_employee | KeysetQuery | halaman `PayslipRow` | — | — |
+| GET | `/portal/payroll/payslips` | `portal_payslips` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
 
@@ -376,5 +376,6 @@ Judul: **Penggajian** — layar `/payroll/<key>` dirender `DynamicModuleView`.
 |---|---|---|---|
 | `periode` | Periode gaji | `mod_payroll_runs` | ya |
 | `slip` | Slip gaji | `mod_payslips` | ya |
+| `tarif` | Tarif honor & potongan | `mod_payroll_rate_configs` | ya |
 
 <!-- AUTO:END -->

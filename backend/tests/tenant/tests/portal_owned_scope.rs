@@ -83,6 +83,7 @@ fn actor(scope_id: Uuid, person_id: Uuid) -> PortalActor {
     PortalActor {
         scope_type: "INSTITUTION".to_string(),
         scope_id,
+        foundation_id: None,
         person_id,
     }
 }

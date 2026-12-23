@@ -77,6 +77,10 @@
       "description": "Membaca data akademik modul."
     },
     {
+      "key": "course_registration.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
       "key": "course_registration.write",
       "description": "Menulis data akademik modul."
     }

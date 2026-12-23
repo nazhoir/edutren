@@ -8,12 +8,16 @@
 //                 who are already signed in are redirected to their work area.
 // - `protected` : everything else. Deny-by-default: new pages automatically need a session.
 
+import { ROLES } from "../shared/core/permissions";
+
 export type RouteAccess = "public" | "guest" | "protected";
 
 /** The minimal context fields needed to decide the work area. */
 export interface ContextLike {
 	scope_type: string;
 	role_code: string;
+	/** Effective permissions from `/auth/me`; they place roles the school made itself. */
+	permissions?: readonly string[] | null;
 }
 
 /**
@@ -65,9 +69,16 @@ export const isGuestOnlyPath = (path: string) => routeAccess(path) === "guest";
 export const isPublicPath = (path: string) => routeAccess(path) === "public";
 
 /** Work area: decides the home page and the `next` boundary that may be targeted. */
-export type Area = "admin" | "teacher" | "student" | "guardian" | "applicant";
+export type Area =
+	| "admin"
+	| "store"
+	| "teacher"
+	| "student"
+	| "guardian"
+	| "applicant";
 
 const AREA_PREFIXES: readonly (readonly [string, Area])[] = [
+	["/store", "store"],
 	["/teacher", "teacher"],
 	["/student", "student"],
 	["/guardian", "guardian"],
@@ -77,11 +88,66 @@ const AREA_PREFIXES: readonly (readonly [string, Area])[] = [
 /** Account pages (not workspace pages) that may be opened from any area. */
 const ACCOUNT_PREFIXES = ["/profile", "/notifications", "/sso"];
 
+/** Modules a shop runs on; the shop area opens these and no other module. */
+export const STORE_MODULES = ["pos", "parent_shop"] as const;
+
+/** An employee's own attendance, leave, payslips, and so on, for everyone but teachers. */
+export const STAFF_HOME = "/staff";
+
+/** Pages under `/staff`; the teaching room has the same ones under `/teacher`. */
+export const STAFF_PAGES = [
+	"my-attendance",
+	"leave",
+	"claims",
+	"payslips",
+	"performance",
+	"letters",
+	"cards",
+] as const;
+
+const STORE_ROLES = new Set(["CASHIER", "KASIR", "STORE_MANAGER"]);
+const TEACHER_ROLES = new Set(["TEACHER", "GURU"]);
+const TEACHER_PERMISSIONS = new Set([
+	"ACADEMIC_READ",
+	"ACADEMIC_WRITE",
+	"TEACHING_READ",
+	"TEACHING_WRITE",
+	"SELF_SERVICE",
+]);
+const STORE_PERMISSIONS = new Set([
+	"STORE_SELL",
+	"STORE_MANAGE",
+	"SELF_SERVICE",
+]);
+
+/** Shop staff: the built-in roles, or a custom role that may do shop work and nothing else. */
+function worksInStore(ctx: ContextLike): boolean {
+	if (STORE_ROLES.has(ctx.role_code.toUpperCase())) return true;
+	const held = ctx.permissions ?? [];
+	return (
+		held.some((p) => p.startsWith("STORE_")) &&
+		held.every((p) => STORE_PERMISSIONS.has(p))
+	);
+}
+
 export function areaOfPath(path: string): Area {
 	for (const [prefix, area] of AREA_PREFIXES) {
 		if (matchesPrefix(path, prefix)) return area;
 	}
 	return "admin";
+}
+
+/** The teaching room is for teachers, and for a custom role that does a teacher's work. */
+export function mayTeach(ctx: ContextLike | null | undefined): boolean {
+	if (!ctx || ctx.scope_type !== "INSTITUTION") return false;
+	const role = ctx.role_code.toUpperCase();
+	if (TEACHER_ROLES.has(role)) return true;
+	const held = ctx.permissions ?? [];
+	return (
+		!ROLES.some(({ code }) => code === role) &&
+		held.includes("TEACHING_WRITE") &&
+		held.every((p) => TEACHER_PERMISSIONS.has(p))
+	);
 }
 
 export function areaFor(ctx: ContextLike | null | undefined): Area {
@@ -90,15 +156,17 @@ export function areaFor(ctx: ContextLike | null | undefined): Area {
 	if (ctx.scope_type === "GUARDIAN") return "guardian";
 	const role = ctx.role_code.toUpperCase();
 	if (role === "PPDB_APPLICANT") return "applicant";
-	if (role === "TEACHER" || role === "GURU") return "teacher";
+	if (TEACHER_ROLES.has(role)) return "teacher";
 	// Old aliases of portal roles in an institution context.
 	if (role === "STUDENT" || role === "SISWA") return "student";
 	if (role === "GUARDIAN" || role === "WALI") return "guardian";
+	if (worksInStore(ctx)) return "store";
 	return "admin";
 }
 
 const AREA_HOME: Record<Area, string> = {
 	admin: "/",
+	store: "/store",
 	teacher: "/teacher",
 	student: "/student",
 	guardian: "/guardian",
@@ -141,14 +209,39 @@ export function nextAllowedFor(
 	if (ACCOUNT_PREFIXES.some((prefix) => matchesPrefix(path, prefix)))
 		return true;
 	if (routeAccess(path) === "public") return true;
-	const target = areaOfPath(path);
 	const own = areaFor(ctx);
-	if (target === own) return true;
-	// Staff (admin/teacher) may move between staff areas; portals stay in their area.
-	return (
-		(own === "admin" || own === "teacher") &&
-		(target === "admin" || target === "teacher")
-	);
+	if (matchesPrefix(path, STAFF_HOME)) return own === "admin" || own === "store";
+	if (own === "store")
+		return ["/store", ...STORE_MODULES.map((code) => `/modules/${code}`)].some(
+			(prefix) => matchesPrefix(path, prefix),
+		);
+	const target = areaOfPath(path);
+	if (target === "teacher") return mayTeach(ctx);
+	// Teachers may open a module screen as well.
+	return target === own || (own === "teacher" && target === "admin");
+}
+
+/**
+ * Where to go when the active context may not open `path`. The own-data pages of the teaching
+ * room exist for other employees too, so an old link keeps its page.
+ */
+export function redirectFor(
+	path: string,
+	ctx: ContextLike | null | undefined,
+): string {
+	for (const [from, to] of [
+		["/teacher", STAFF_HOME],
+		[STAFF_HOME, "/teacher"],
+	]) {
+		const page = path.startsWith(`${from}/`) && path.slice(from.length + 1);
+		if (
+			page &&
+			(STAFF_PAGES as readonly string[]).includes(page) &&
+			nextAllowedFor(`${to}/${page}`, ctx)
+		)
+			return `${to}/${page}`;
+	}
+	return homeFor(ctx);
 }
 
 /** Destination once the session is proven valid (sign-in, activation, SSO ticket, context switch). */

@@ -176,15 +176,17 @@ pub async fn invoicing_due_reminders(
             SELECT gen_random_uuid(), i.scope_type, i.scope_id, 'admin', 'INSTITUTION_ADMIN',
                    'WARNING',
                    'Tagihan ' || i.invoice_number || ' mendekati jatuh tempo',
-                   'Jatuh tempo ' || to_char(i.due_date, 'DD-MM-YYYY') || '. Sisa Rp'
+                   'Jatuh tempo ' || to_char(due.day, 'DD-MM-YYYY') || '. Sisa Rp'
                        || ((i.total_minor - i.paid_minor) / 100)::text || '.',
                    '/invoicing/' || i.id::text,
                    'invoicing.due_reminder',
-                   'invoice-due:' || i.id::text || ':' || i.due_date::text,
-                   jsonb_build_object('invoice_id', i.id, 'due_date', i.due_date)
+                   'invoice-due:' || i.id::text || ':' || due.day::text,
+                   jsonb_build_object('invoice_id', i.id, 'due_date', due.day)
             FROM m_invoicing.mod_invoices i
+            -- Staff change `due_on`; `due_date` is the fallback every invoice has.
+            CROSS JOIN LATERAL (SELECT COALESCE(i.due_on, i.due_date) AS day) due
             WHERE i.status IN ('UNPAID', 'PARTIAL')
-              AND i.due_date BETWEEN $1 AND $2
+              AND due.day BETWEEN $1 AND $2
               AND i.total_minor > i.paid_minor
             ON CONFLICT DO NOTHING
             "#,

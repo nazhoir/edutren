@@ -47,6 +47,22 @@ export function blockText(content: Record<string, unknown>): string {
 	return "";
 }
 
+/** Image and gallery blocks list addresses one per line; the other lines are the caption. */
+export function blockImages(block: PublicBlock): {
+	images: string[];
+	text: string;
+} {
+	const text = blockText(block.content);
+	if (!["image", "gallery"].includes(block.block_type))
+		return { images: [], text };
+	const lines = text.split("\n").map((line) => line.trim());
+	const isImage = (line: string) => /^https:\/\/\S+$/.test(line);
+	return {
+		images: lines.filter(isImage),
+		text: lines.filter((line) => line && !isImage(line)).join("\n"),
+	};
+}
+
 /** Host context for public pages (`GET /public/host-context`). */
 export interface HostSite {
 	workspace_name: string | null;

@@ -1,6 +1,7 @@
 // Page access classes + destination after signing in (Phase 1 of the navigation/auth audit).
 import { describe, expect, test } from "bun:test";
 
+import { ROLES } from "../shared/core/permissions";
 import {
 	areaFor,
 	bypassGuestRedirect,
@@ -8,6 +9,7 @@ import {
 	landingAfterAuth,
 	loginHref,
 	nextAllowedFor,
+	redirectFor,
 	routeAccess,
 	safeNext,
 } from "./routes";
@@ -131,11 +133,85 @@ describe("next yang aman", () => {
 		expect(nextAllowedFor("/sites/al-hikmah", student)).toBe(true);
 		const admin = ctx("INSTITUTION", "ADMIN");
 		expect(nextAllowedFor("/apps", admin)).toBe(true);
-		expect(nextAllowedFor("/teacher", admin)).toBe(true);
+		expect(nextAllowedFor("/teacher", admin)).toBe(false);
 		expect(nextAllowedFor("/guardian", admin)).toBe(false);
 		const applicant = ctx("INSTITUTION", "PPDB_APPLICANT");
 		expect(nextAllowedFor("/apps", applicant)).toBe(false);
 		expect(nextAllowedFor("/admission/status", applicant)).toBe(true);
+	});
+});
+
+describe("area toko dan ruang pengajar (K-81)", () => {
+	const cashier = ctx("INSTITUTION", "CASHIER");
+	const staff = ctx("INSTITUTION", "STAFF");
+	const teacher = ctx("INSTITUTION", "TEACHER");
+	const custom = (...permissions: string[]) => ({
+		...ctx("INSTITUTION", "PERAN_BARU"),
+		permissions,
+	});
+
+	test("pegawai toko mendarat di toko dan hanya membuka layar toko", () => {
+		for (const role of ["CASHIER", "KASIR", "STORE_MANAGER"])
+			expect(homeFor(ctx("INSTITUTION", role)), role).toBe("/store");
+		for (const path of [
+			"/store",
+			"/modules/pos/cashier",
+			"/modules/parent_shop",
+			"/staff/leave",
+			"/profile",
+			"/notifications",
+		])
+			expect(nextAllowedFor(path, cashier), path).toBe(true);
+		for (const path of [
+			"/teacher",
+			"/reports",
+			"/users",
+			"/modules/academic",
+			"/modules/position",
+		])
+			expect(nextAllowedFor(path, cashier), path).toBe(false);
+		expect(landingAfterAuth({ next: "/reports", active: cashier })).toBe(
+			"/store",
+		);
+	});
+
+	test("peran buatan sendiri yang hanya mengurus toko ikut area toko", () => {
+		expect(areaFor(custom("STORE_SELL", "SELF_SERVICE"))).toBe("store");
+		expect(areaFor(custom("STORE_SELL", "FINANCE_READ"))).toBe("admin");
+		expect(areaFor(custom("SELF_SERVICE"))).toBe("admin");
+		expect(areaFor(custom())).toBe("admin");
+	});
+
+	test("ruang pengajar hanya untuk guru", () => {
+		expect(nextAllowedFor("/teacher/schedule", teacher)).toBe(true);
+		for (const role of ROLES)
+			expect(
+				nextAllowedFor("/teacher", {
+					...ctx("INSTITUTION", role.code),
+					permissions: role.grants,
+				}),
+				role.code,
+			).toBe(role.code === "TEACHER");
+		const honorary = custom("ACADEMIC_READ", "TEACHING_WRITE", "SELF_SERVICE");
+		expect(nextAllowedFor("/teacher", honorary)).toBe(true);
+		expect(
+			nextAllowedFor("/teacher", custom("TEACHING_WRITE", "FINANCE_READ")),
+		).toBe(false);
+	});
+
+	test("halaman toko tertutup bagi peran lain", () => {
+		expect(nextAllowedFor("/store", staff)).toBe(false);
+		expect(nextAllowedFor("/store", teacher)).toBe(false);
+	});
+
+	test("tautan lama ke layanan pribadi tetap sampai ke halamannya", () => {
+		expect(redirectFor("/teacher/leave", cashier)).toBe("/staff/leave");
+		expect(redirectFor("/teacher/letters", staff)).toBe("/staff/letters");
+		expect(redirectFor("/staff/letters", teacher)).toBe("/teacher/letters");
+		expect(redirectFor("/teacher/schedule", staff)).toBe("/");
+		expect(redirectFor("/teacher/leave", ctx("STUDENT", "STUDENT"))).toBe(
+			"/student",
+		);
 	});
 });
 

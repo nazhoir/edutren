@@ -561,8 +561,9 @@ async fn single_row_imports_keep_what_the_file_says() {
     assert_eq!(stored, (Some("8991234567890".into()), 2, "PAK".into()));
     // An outlet of another workspace is refused.
     let other = workspace(&state, &pool).await;
-    let (status, _) = call(&app, &other.token, "POST", "/api/v1/pos/products", product).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = call(&app, &other.token, "POST", "/api/v1/pos/products", product).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "REFERENCE_NOT_FOUND");
 
     let applicant =
         json!({ "wave_id": wave, "nik": nik(), "full_name": "Calon", "birth_date": "2012-01-02" });

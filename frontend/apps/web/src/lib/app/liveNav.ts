@@ -19,10 +19,12 @@ import {
 	type RegisteredModule,
 } from "../shared/modules/index";
 import { facetOfTable } from "../shared/modules/facets";
+import { managersOnly } from "./adapter";
 import { tableModule } from "./capabilities";
 import { hostsModule } from "./hostScope";
 import type { SearchItem } from "./LiveCommandPalette.svelte";
 import { portalHref, portalLinkAvailable } from "./portalRoutes";
+import { mayTeach, STAFF_HOME, STAFF_PAGES, STORE_MODULES } from "./routes";
 import { viewHref } from "./viewSlugs";
 
 export interface LiveNavInput {
@@ -179,6 +181,13 @@ export function canReadView(
 	role: ReturnType<typeof roleByCode>,
 	view: ViewConfig,
 ): boolean {
+	// Custom screens bring their own endpoints.
+	if (
+		!view.custom &&
+		managersOnly(view.table, view.module) &&
+		!role.grants.includes("MANAGE")
+	)
+		return false;
 	if (!view.read) return true;
 	const needed = Array.isArray(view.read) ? view.read : [view.read];
 	return needed.some((permission) => role.grants.includes(permission));
@@ -267,8 +276,8 @@ export function moduleAllowedForScope(
 	return scopeType !== "FOUNDATION" || !INSTITUTION_ONLY_MODULES.has(code);
 }
 
-export function buildLiveNav(input: LiveNavInput): NavSection[] {
-	const active = new Set(input.enabledModules);
+/** The active role with its effective permissions, and whether it runs the workspace. */
+function roleOf(input: LiveNavInput) {
 	const baseRole = roleByCode(
 		input.roleCode ?? (input.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
 	);
@@ -285,6 +294,45 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 		roleCode: input.roleCode,
 		permissions: input.permissions,
 	});
+	return { role, canManage };
+}
+
+/** The screens of a module this role may open here; both the sidebar and the module home use it. */
+export function openViews(
+	input: LiveNavInput,
+	mod: RegisteredModule,
+): ViewConfig[] {
+	const { role } = roleOf(input);
+	const active = new Set(input.enabledModules);
+	return mod.views.filter(
+		(v) =>
+			!v.hidden &&
+			viewAllowedInContext(v, input.institutionCategory, input.scopeType) &&
+			canReadView(role, v) &&
+			// The admin can revoke view access per screen through the "Akses fitur" tab;
+			// the menu disappears too so it does not end in a 403 when opened.
+			featureAllows(input.featureGrants, v.module, v.table, "view") !== false &&
+			// Screens whose table belongs to a disabled module are not offered:
+			// their API would certainly return 403 (`MODULE_NOT_ENABLED`).
+			ownedByActiveModule(v, active),
+	);
+}
+
+/** Every address a menu offers, so other screens link only to what the role can open. */
+export function menuHrefs(sections: readonly NavSection[]): Set<string> {
+	return new Set(
+		sections.flatMap(({ links }) =>
+			links.flatMap((link) => [
+				link.href,
+				...(link.children ?? []).map((child) => child.href),
+			]),
+		),
+	);
+}
+
+export function buildLiveNav(input: LiveNavInput): NavSection[] {
+	const active = new Set(input.enabledModules);
+	const { role, canManage } = roleOf(input);
 	const canApprove = input.isSuperadmin || role.grants.includes("APPROVE");
 
 	const topLinks: NavLink[] = [
@@ -307,9 +355,11 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 		badge: input.unreadCount || undefined,
 	});
 
-	const workspaceLinks: NavLink[] = [
-		{ label: "Profil & lembaga", href: "/onboarding", icon: "building" },
-	];
+	// The workspace profile is for whoever runs or leads the school.
+	const workspaceLinks: NavLink[] =
+		canManage || canApprove
+			? [{ label: "Profil & lembaga", href: "/onboarding", icon: "building" }]
+			: [];
 	if (canManage) {
 		workspaceLinks.push(
 			{ label: "Pengguna & penugasan", href: "/users", icon: "users" },
@@ -358,9 +408,16 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 			icon: "shield",
 		});
 	}
+	/** A built-in role with a job of its own only sees the modules of that job. */
+	const hasJobIn = (code: string) =>
+		canManage || !role.modules || role.modules.includes(code);
 	// `/reports` is an institution-level tool (K-51); `/operations` has been redirected to the modules (P2-3).
 	if (input.scopeType !== "FOUNDATION") {
-		if (active.has("academic")) {
+		if (
+			active.has("academic") &&
+			hasJobIn("academic") &&
+			(canManage || role.grants.includes("ACADEMIC_WRITE"))
+		) {
 			workspaceLinks.push({
 				label: "Periode rapor",
 				href: "/reports",
@@ -372,20 +429,17 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 	}
 
 	// The student/guardian portal is only for student/guardian contexts (the area guard redirects staff),
-	// so it is not offered in the admin menu. The teaching room shows when there are teacher
-	// services whose modules are active (more than Home + Notifications).
-	const teacherSections = buildTeacherNav(
-		input.institutionCategory,
-		0,
-		input.enabledModules,
-	);
-	const portalsSection: NavSection = {
-		title: "Ruang & portal",
-		links:
-			input.scopeType !== "FOUNDATION" && teacherSections.length > 1
-				? [{ label: "Ruang pengajar", href: "/teacher", icon: "school" }]
-				: [],
-	};
+	// so it is not offered here. The teaching room is offered to teachers only (K-81); everyone
+	// else finds their own attendance, leave, and payslips under "Kepegawaian saya".
+	const personalLinks: NavLink[] = mayTeach({
+		scope_type: input.scopeType ?? "",
+		role_code: input.roleCode ?? "",
+		permissions: input.permissions,
+	})
+		? [{ label: "Ruang pengajar", href: "/teacher", icon: "school" }]
+		: input.scopeType === "FOUNDATION"
+			? []
+			: staffLinks(input.enabledModules);
 
 	const moduleSections: NavSection[] = modulesByCategory(active)
 		.map((group) => ({
@@ -409,27 +463,10 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 							input.institutionCategory,
 							input.scopeType,
 						) &&
-						(canManage || !role.modules || role.modules.includes(m.code)),
+						hasJobIn(m.code),
 				)
 				.map((m): NavLink & { children: NavLink[] } => {
-					const views = m.views.filter(
-						(v) =>
-							!v.hidden &&
-							viewAllowedInContext(
-								v,
-								input.institutionCategory,
-								input.scopeType,
-							) &&
-							canReadView(role, v) &&
-							// The admin can revoke view access per screen through the "Akses fitur" tab;
-							// the menu disappears too so it does not end in a 403 when opened.
-							featureAllows(input.featureGrants, v.module, v.table, "view") !==
-								false &&
-							// Screens whose table belongs to a disabled module are not offered:
-							// their API would certainly return 403 (`MODULE_NOT_ENABLED`).
-							ownedByActiveModule(v, active) &&
-							!shownUnderFacet(v),
-					);
+					const views = openViews(input, m).filter((v) => !shownUnderFacet(v));
 					return {
 						label: m.label,
 						href: `/modules/${m.code}`,
@@ -466,9 +503,93 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 	return [
 		{ links: topLinks },
 		{ title: "Ruang kerja", links: workspaceLinks },
-		...(portalsSection.links.length > 0 ? [portalsSection] : []),
+		...(personalLinks.length > 0
+			? [{ title: "Untuk saya", links: personalLinks }]
+			: []),
 		...moduleSections,
 	];
+}
+
+/**
+ * Menu of the shop (`/store`): what a cashier or shop manager may open, one tap each. Shop staff
+ * are often not teachers, so nothing of the school's other work is in it (K-81).
+ */
+export function buildStoreNav(input: LiveNavInput): NavSection[] {
+	const active = new Set(input.enabledModules);
+	const groups = new Map<string, NavLink[]>();
+	for (const code of STORE_MODULES) {
+		const mod = moduleByCode(code);
+		if (!mod || !active.has(code)) continue;
+		for (const view of openViews(input, mod)) {
+			const group = view.group ?? mod.label;
+			groups.set(group, [
+				...(groups.get(group) ?? []),
+				{
+					label: liveViewLabel(view, input.institutionCategory),
+					href: viewHref(code, view.key),
+					icon: view.icon ?? mod.icon,
+				},
+			]);
+		}
+	}
+	const own = staffLinks(input.enabledModules);
+	return [
+		{
+			links: [
+				{ label: "Beranda toko", href: "/store", icon: "home", exact: true },
+				{
+					label: "Notifikasi",
+					href: "/notifications",
+					icon: "bell",
+					badge: input.unreadCount || undefined,
+				},
+			],
+		},
+		...[...groups].map(([title, links]) => ({ title, links })),
+		...(own.length > 0 ? [{ title: "Untuk saya", links: own }] : []),
+	];
+}
+
+const STAFF_SERVICES: Record<
+	(typeof STAFF_PAGES)[number],
+	{ label: string; icon: string }
+> = {
+	"my-attendance": { label: "Presensi saya", icon: "map-pin" },
+	leave: { label: "Cuti & izin", icon: "calendar-off" },
+	claims: { label: "Klaim biaya", icon: "wallet-card" },
+	payslips: { label: "Slip gaji", icon: "banknote" },
+	performance: { label: "Penilaian kinerja", icon: "award" },
+	letters: { label: "Ajukan surat", icon: "file-signature" },
+	cards: { label: "Kartu digital", icon: "id-card" },
+};
+
+/** An employee's own pages under `home`, only those whose module is active. */
+export function staffServices(
+	home: string,
+	enabledModules?: readonly string[],
+): (NavLink & { icon: string })[] {
+	return availableLinks(
+		STAFF_PAGES.map((page) => ({
+			...STAFF_SERVICES[page],
+			href: portalHref(`${home}/${page}`),
+		})),
+		enabledModules,
+	);
+}
+
+/** One menu entry that opens to the employee's own pages. */
+function staffLinks(enabledModules: readonly string[]): NavLink[] {
+	const children = staffServices(STAFF_HOME, enabledModules);
+	return children.length > 0
+		? [
+				{
+					label: "Kepegawaian saya",
+					href: STAFF_HOME,
+					icon: "id-card",
+					children,
+				},
+			]
+		: [];
 }
 
 /**
@@ -507,43 +628,7 @@ function buildTeacherNavAll(
 	};
 	const staff: NavSection = {
 		title: "Kepegawaian saya",
-		links: [
-			{
-				label: "Presensi saya",
-				href: portalHref("/teacher/my-attendance"),
-				icon: "map-pin",
-			},
-			{
-				label: "Cuti & izin",
-				href: portalHref("/teacher/leave"),
-				icon: "calendar-off",
-			},
-			{
-				label: "Klaim biaya",
-				href: portalHref("/teacher/claims"),
-				icon: "wallet-card",
-			},
-			{
-				label: "Slip gaji",
-				href: portalHref("/teacher/payslips"),
-				icon: "banknote",
-			},
-			{
-				label: "Penilaian kinerja",
-				href: portalHref("/teacher/performance"),
-				icon: "award",
-			},
-			{
-				label: "Ajukan surat",
-				href: portalHref("/teacher/letters"),
-				icon: "file-signature",
-			},
-			{
-				label: "Kartu digital",
-				href: portalHref("/teacher/cards"),
-				icon: "id-card",
-			},
-		],
+		links: staffServices("/teacher"),
 	};
 	if (cat === "PESANTREN" || cat === "DINIYAH") {
 		return [

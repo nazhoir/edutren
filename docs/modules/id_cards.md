@@ -189,7 +189,7 @@ dicabut/diterbitkan ulang.
 | DELETE | `/id_cards/templates/{id}` | `delete_template` | staff | HrWrite | path:Uuid | `Value` | domain + gateway | — |
 | POST | `/id_cards/templates/{id}/duplicate` | `duplicate_template` | staff | HrWrite | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/id_cards/print-data` | `print_data` | staff | HrRead | PrintDataQuery | daftar `PrintCard` | — | — |
-| POST | `/id_cards/{id}/revoke` | `revoke` | staff | HrWrite | path:Uuid | `Value` | gateway | — |
+| POST | `/id_cards/{id}/revoke` | `revoke` | staff | HrWrite | path:Uuid, bytes:Bytes | `Value` | domain + gateway | — |
 | GET | `/portal/id_cards` | `portal_cards` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 
 ### A.3 DTO request
@@ -307,7 +307,7 @@ dicabut/diterbitkan ulang.
 
 ### A.4 DTO response
 
-- **`CardRow`**: `id`, `holder_name`, `card_uid`?, `qr_payload`, `qr_token`, `public_token`?, `card_version`, `valid_until`?, `status`, `issued_at`
+- **`CardRow`**: `id`, `holder_name`, `card_uid`?, `qr_payload`, `qr_token`, `public_token`?, `card_version`, `valid_until`?, `status`, `issued_at`, `template_id`?
 - **`CardCandidateDto`**: `person_id`, `full_name`, `role`, `number`?, `unit`?, `status`, `joined_at`, `photo_url`?
 - **`CardAssetRow`**: `id`, `kind`, `name`, `mime_type`, `size_bytes`, `sha256_hex`, `storage_ref`?, `data_url`, `created_at`
 - **`PrintCard`**: `id`, `template_id`?, `holder_name`, `card_uid`?, `qr_payload`, `public_token`?, `verify_url`?, `card_version`, `valid_until`?, `status`, `role`, `number`?, `unit`?, `joined_at`?, `photo_url`?

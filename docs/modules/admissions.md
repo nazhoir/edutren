@@ -137,7 +137,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | POST | `/students/ppdb-waves` | `create_wave` | staff | AcademicWrite | CreateWaveRequest | `PpdbWaveRow` | gateway | — |
 | GET | `/students/ppdb-applications` | `list_apps` | staff | AcademicRead | KeysetQuery | halaman `PpdbApplicationRow` | — | — |
 | POST | `/students/ppdb-applications` | `create_app` | staff | AcademicWrite | CreateApplicationRequest | `PpdbApplicationRow` | gateway | — |
-| PATCH | `/students/ppdb-applications/{id}` | `update_app_status` | staff | AcademicWrite | UpdateStatusRequest | `PpdbApplicationRow` | gateway | — |
+| PATCH | `/students/ppdb-applications/{id}` | `update_app` | staff | AcademicWrite | UpdateApplicationRequest | `PpdbApplicationRow` | gateway | — |
 
 ### A.3 DTO request
 
@@ -173,17 +173,30 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | `study_program_id` | `Option<Uuid>` | tidak | — |
 | `guardian_name` | `Option<String>` | tidak | — |
 | `guardian_phone` | `Option<String>` | tidak | — |
+| `test_score` | `Option<f64>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
 
-**`UpdateStatusRequest`** — dipakai `PATCH /students/ppdb-applications/{id}`
+**`UpdateApplicationRequest`** — dipakai `PATCH /students/ppdb-applications/{id}`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `status` | `String` | ya | — |
+| `wave_id` | `Option<Uuid>` | tidak | — |
+| `nik` | `Option<String>` | tidak | — |
+| `full_name` | `Option<String>` | tidak | — |
+| `birth_date` | `Option<NaiveDate>` | tidak | — |
+| `gender` | `Option<Option<String>>` | tidak | — |
+| `origin_school` | `Option<Option<String>>` | tidak | — |
+| `guardian_name` | `Option<Option<String>>` | tidak | — |
+| `guardian_phone` | `Option<Option<String>>` | tidak | — |
+| `study_program_id` | `Option<Option<Uuid>>` | tidak | — |
+| `test_score` | `Option<Option<f64>>` | tidak | — |
+| `note` | `Option<Option<String>>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
 - **`PpdbWaveRow`**: `id`, `name`, `track`, `opens_on`, `closes_on`, `quota`, `form_fee_minor`, `status`
-- **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `status`
+- **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `guardian_name`?, `guardian_phone`?, `study_program_id`?, `test_score`?, `note`?, `status`
 
 ### A.5 Tabel dan kolom
 
@@ -197,6 +210,7 @@ _Tidak ada FK._
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `APPLICATION_INVALID` | — | — | PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications |
 | `INVALID_DATE_RANGE` | — | Tanggal tutup harus setelah atau sama dengan tanggal buka. | POST /students/ppdb-waves |
 | `NOT_FOUND` | — | Pendaftaran PPDB tidak ditemukan. | PATCH /students/ppdb-applications/{id} |
 | `STUDENT_REFERENCE_UNKNOWN` | — | — | POST /students/ppdb-applications |

@@ -10,6 +10,7 @@ import {
 	type TerminologyDictionary,
 } from "@edutren/i18n-terms";
 import { signalApiError } from "../app/moduleSignals";
+import { timetableReadOnly } from "../shared/core/timetableRoles";
 import {
 	mayWrite,
 	mayWriteTable,
@@ -57,6 +58,14 @@ class SessionStore {
 			this.activeContext?.institution_category,
 			this.terminology ?? undefined,
 		),
+	);
+
+	/** The active context with its permissions: what decides the work area (`routes.ts`). */
+	readonly workContext = $derived(
+		this.activeContext && {
+			...this.activeContext,
+			permissions: this.permissions,
+		},
 	);
 
 	constructor() {
@@ -209,6 +218,8 @@ class SessionStore {
 			return false;
 		}
 		if (this.isSuperadmin) return true;
+		if (action !== "view" && timetableReadOnly(this.activeContext?.role_code, table))
+			return false;
 		return featureAllows(this.featureGrants, module, table, action);
 	}
 

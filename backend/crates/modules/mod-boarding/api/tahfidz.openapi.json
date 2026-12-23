@@ -26,6 +26,150 @@
     }
   ],
   "paths": {
+    "/api/v1/boarding/halaqah-members": {
+      "get": {
+        "operationId": "get_tahfidz_list_halaqah_members",
+        "summary": "list halaqah members",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_tahfidz_create_halaqah_member",
+        "summary": "create halaqah member",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/boarding/halaqah-members/{id}": {
+      "get": {
+        "operationId": "get_tahfidz_show_halaqah_member",
+        "summary": "show halaqah member",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_tahfidz_update_halaqah_member",
+        "summary": "update halaqah member",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_tahfidz_delete_halaqah_member",
+        "summary": "delete halaqah member",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/boarding/halaqahs": {
       "get": {
         "operationId": "get_tahfidz_list_halaqahs",
@@ -84,6 +228,66 @@
         ]
       }
     },
+    "/api/v1/boarding/halaqahs/{id}/members": {
+      "patch": {
+        "operationId": "patch_tahfidz_save_halaqah_members",
+        "summary": "save halaqah members",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/boarding/halaqahs/{id}/roster": {
+      "get": {
+        "operationId": "get_tahfidz_show_halaqah_roster",
+        "summary": "show halaqah roster",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/boarding/tahfidz": {
       "get": {
         "operationId": "get_tahfidz_list_tahfidz",
@@ -122,6 +326,150 @@
         "x-edutren-module": "tahfidz",
         "responses": {
           "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/boarding/tahfidz-exams": {
+      "get": {
+        "operationId": "get_tahfidz_list_tahfidz_exams",
+        "summary": "list tahfidz exams",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_tahfidz_create_tahfidz_exam",
+        "summary": "create tahfidz exam",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/boarding/tahfidz-exams/{id}": {
+      "get": {
+        "operationId": "get_tahfidz_show_tahfidz_exam",
+        "summary": "show tahfidz exam",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_tahfidz_update_tahfidz_exam",
+        "summary": "update tahfidz exam",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "tahfidz.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_tahfidz_delete_tahfidz_exam",
+        "summary": "delete tahfidz exam",
+        "tags": [
+          "tahfidz"
+        ],
+        "x-edutren-module": "tahfidz",
+        "responses": {
+          "204": {
             "description": "OK"
           },
           "400": {

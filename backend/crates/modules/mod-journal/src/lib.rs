@@ -394,6 +394,7 @@ pub struct CreateSubmissionRequest {
     pub journal_id: Uuid,
     pub issue_id: Option<Uuid>,
     pub title: String,
+    #[serde(alias = "abstract")]
     pub abstract_text: String,
     pub author_name: String,
     pub author_email: String,
@@ -406,6 +407,7 @@ pub struct SubmissionRow {
     pub journal_id: Uuid,
     pub issue_id: Option<Uuid>,
     pub title: String,
+    #[serde(rename = "abstract")]
     pub abstract_text: String,
     pub author_name: String,
     pub author_email: String,

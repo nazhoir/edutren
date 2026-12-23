@@ -2,8 +2,10 @@
 // Portal peserta didik — kerangka mobile-first.
 import type { Snippet } from "svelte";
 import { session } from "#lib";
+import { page } from "$app/state";
 import LivePortalShell from "../../lib/app/LivePortalShell.svelte";
 import { buildStudentPortalNav } from "../../lib/app/liveNav";
+import { portalTarget } from "../../lib/app/portalRoutes";
 
 const { children }: { children: Snippet } = $props();
 // The menu is filtered by the institution's active modules; services of disabled modules are not offered.
@@ -13,10 +15,17 @@ const nav = $derived(
 		session.enabledModules,
 	),
 );
+// An exam fills the screen, without menus to tap by accident.
+const inExam = $derived(
+	portalTarget(page.url.pathname)?.kind === "exam-room",
+);
 const userName = $derived(session.userName ?? "Peserta didik");
 const workspace = $derived(session.activeContext?.workspace_name ?? "");
 </script>
 
+{#if inExam}
+	{@render children()}
+{:else}
 <LivePortalShell
 	areaLabel="Portal Peserta Didik"
 	home="/student"
@@ -28,3 +37,4 @@ const workspace = $derived(session.activeContext?.workspace_name ?? "");
 >
 	{@render children()}
 </LivePortalShell>
+{/if}

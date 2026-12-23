@@ -4,7 +4,7 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { dateTimeShortId } from "../shared/core/format";
 import { Banner, Button, StatusBadge } from "../shared/ui/index";
-import { controlMonoClass } from "../shared/ui/form/control";
+import { controlClass } from "../shared/ui/form/control";
 
 interface VersionState {
 	current_version: string;
@@ -24,6 +24,12 @@ interface VersionState {
 }
 
 let info = $state<VersionState | null>(null);
+/** Stored as cron in UTC; the labels are in WIB. */
+const SCHEDULES = [
+	{ cron: "0 * * * *", label: "Setiap jam" },
+	{ cron: "0 2 * * *", label: "Setiap hari pukul 09.00 WIB" },
+	{ cron: "0 2 * * 1", label: "Setiap Senin pukul 09.00 WIB" },
+];
 let cronInput = $state("0 2 * * *");
 let loading = $state(true);
 let checking = $state(false);
@@ -84,9 +90,9 @@ async function saveCron(e: SubmitEvent) {
 		}
 		info = res.data;
 		cronInput = info.cron;
-		notice = "Jadwal cron pengecekan versi disimpan.";
+		notice = "Jadwal pemeriksaan versi disimpan.";
 	} catch (err) {
-		error = err instanceof Error ? err.message : "Pola cron tidak valid atau gagal disimpan.";
+		error = err instanceof Error ? err.message : "Jadwal gagal disimpan.";
 	} finally {
 		saving = false;
 	}
@@ -100,7 +106,7 @@ onMount(() => void load());
 		<div>
 			<h2 id="version-card-title" class="text-sm font-semibold text-slate-900">Versi aplikasi &amp; sinkronisasi skema</h2>
 			<p class="mt-1 text-xs text-slate-600">
-				Bandingkan versi yang terpasang dengan rilis terbaru serta atur jadwal pengecekan otomatis (cron UTC).
+				Bandingkan versi yang terpasang dengan rilis terbaru dan atur kapan pemeriksaan otomatis berjalan.
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
@@ -122,7 +128,7 @@ onMount(() => void load());
 	{#if loading}
 		<p class="text-xs text-slate-500">Memuat informasi versi…</p>
 	{:else if info}
-		<dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+		<dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
 			<div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
 				<dt class="text-xs text-slate-500">Versi terpasang</dt>
 				<dd class="mt-1 font-mono text-lg font-semibold text-slate-900">{info.current_version}</dd>
@@ -155,21 +161,23 @@ onMount(() => void load());
 		{/if}
 
 		<form class="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3" onsubmit={saveCron}>
-			<label class="min-w-52 flex-1 text-xs">
-				<span class="mb-1 block font-medium text-slate-700">Jadwal cek otomatis (5 kolom cron UTC)</span>
-				<input class={controlMonoClass} required placeholder="0 2 * * *" bind:value={cronInput} />
+			<label class="min-w-52 flex-1 text-xs sm:max-w-sm">
+				<span class="mb-1 block font-medium text-slate-700">Periksa versi baru</span>
+				<select class={controlClass} bind:value={cronInput}>
+					{#each SCHEDULES as option (option.cron)}
+						<option value={option.cron}>{option.label}</option>
+					{/each}
+					{#if !SCHEDULES.some((option) => option.cron === info?.cron)}
+						<option value={info.cron}>Jadwal khusus ({info.cron})</option>
+					{/if}
+				</select>
 			</label>
-			<div class="flex flex-wrap gap-1.5">
-				<Button size="sm" variant="ghost" onclick={() => (cronInput = "0 * * * *")}>Per jam</Button>
-				<Button size="sm" variant="ghost" onclick={() => (cronInput = "0 2 * * *")}>Harian</Button>
-				<Button size="sm" variant="ghost" onclick={() => (cronInput = "0 2 * * 1")}>Mingguan</Button>
-				<Button type="submit" size="sm" variant="primary" loading={saving}>Simpan cron</Button>
-			</div>
+			<Button type="submit" variant="primary" loading={saving} disabled={cronInput === info.cron}>Simpan jadwal</Button>
 		</form>
 
 		<p class="text-[11px] text-slate-500">
 			Cek terakhir: {info.checked_at ? dateTimeShortId(info.checked_at) : "belum pernah"} ·
-			Jadwal berikutnya: {info.next_run_at ? dateTimeShortId(info.next_run_at) : "menunggu scheduler"}
+			Jadwal berikutnya: {info.next_run_at ? dateTimeShortId(info.next_run_at) : "menunggu giliran"}
 		</p>
 	{/if}
 </section>

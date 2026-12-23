@@ -11,6 +11,7 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
+    refs::ensure_reference,
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
@@ -33,6 +34,7 @@ pub struct CreateRequest {
     /// Reader enrollment identifier (K-68); `fingerprint_id` is the preferred name.
     #[serde(alias = "fingerprint_id")]
     pub fingerprint_template: Option<String>,
+    pub daily_limit_minor: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,11 +96,26 @@ pub struct WithdrawalRow {
 pub struct WalletRow {
     pub id: Uuid,
     pub person_id: Uuid,
+    pub person_name: Option<String>,
     pub person_type: String,
     pub balance_minor: i64,
     pub card_uid: Option<String>,
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub daily_limit_minor: i64,
+    pub spent_today_minor: i64,
+}
+
+/// Wallet columns with the owner's name; the wallet is `w`.
+const WALLET_COLUMNS: &str = "w.id, w.person_id,
+    (SELECT p.full_name FROM core_persons p WHERE p.id = w.person_id) AS person_name,
+    w.person_type, w.balance_minor, w.card_uid, w.status, w.created_at, w.daily_limit_minor,
+    w.spent_today_minor";
+
+/// Page of wallets; `q` looks in the owner's name and the card number.
+#[derive(Debug, Deserialize)]
+pub struct WalletQuery {
+    pub q: Option<String>,
 }
 
 fn valid_pin(pin: &str) -> bool {
@@ -148,8 +165,10 @@ pub async fn portal_wallets(
     let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
-        SELECT to_jsonb(w) AS row
+        SELECT to_jsonb(w) - 'pin_hash' - 'fingerprint_hash'
+               || jsonb_build_object('person_name', p.full_name) AS row
         FROM m_wallet.mod_wallets w
+        LEFT JOIN core_persons p ON p.id = w.person_id
         WHERE w.scope_type = $1 AND w.scope_id = $2
           AND (w.person_id = $3
                OR w.person_id IN (
@@ -169,12 +188,7 @@ pub async fn portal_wallets(
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["id"]
-            .as_str()
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default()
-    })))
+    edutren_core::portal_self::page_of(&state, &actor, rows, limit).await
 }
 
 pub fn router() -> Router<AppState> {
@@ -186,7 +200,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/limit", patch(set_limit))
         .route("/{id}/internal-transfer", post(internal_transfer))
         .route("/{id}/pin", post(enroll_pin))
-        .route("/{id}/savings", post(create_savings))
+        .route("/{id}/savings", get(list_savings).post(create_savings))
         .route("/{id}/savings/{savings_id}/save", post(save))
         .route("/{id}/savings/withdrawals", get(list_withdrawals))
         .route(
@@ -209,9 +223,11 @@ pub async fn export_wallets(
         &state,
         &auth,
         "dompet.csv",
-        &["jenis_pemilik", "saldo", "kartu_masked", "status"],
+        &["pemilik", "jenis_pemilik", "saldo", "kartu_masked", "status"],
         r#"
-        SELECT id, person_type,
+        SELECT id,
+               (SELECT p.full_name FROM core_persons p WHERE p.id = person_id) AS owner,
+               person_type,
                (balance_minor / 100)::text AS balance,
                CASE WHEN card_uid IS NULL THEN NULL
                     ELSE '****' || right(card_uid, 4) END AS card_masked,
@@ -229,24 +245,34 @@ pub async fn export_wallets(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
+    Query(query): Query<WalletQuery>,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<WalletRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, WalletRow>(
+    let needle = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| format!("%{q}%"));
+    let rows = sqlx::query_as::<_, WalletRow>(&format!(
         r#"
-        SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
-        FROM m_wallet.mod_wallets WHERE scope_type = $1 AND scope_id = $2
-        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_wallet.mod_wallets WHERE id = $3))
-        ORDER BY created_at DESC, id DESC LIMIT $4
-        "#,
-    )
+        SELECT {WALLET_COLUMNS}
+        FROM m_wallet.mod_wallets w WHERE w.scope_type = $1 AND w.scope_id = $2
+        AND ($3::uuid IS NULL OR (w.created_at, w.id) < (SELECT created_at, id FROM m_wallet.mod_wallets WHERE id = $3))
+        AND ($5::text IS NULL OR w.card_uid ILIKE $5 OR EXISTS (
+            SELECT 1 FROM core_persons p WHERE p.id = w.person_id AND p.full_name ILIKE $5))
+        ORDER BY w.created_at DESC, w.id DESC LIMIT $4
+        "#
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(needle)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
@@ -267,6 +293,12 @@ pub async fn create(
             "Jenis orang harus GTK atau STUDENT.",
         ));
     }
+    let owners = if person_type == "GTK" {
+        "employee-persons"
+    } else {
+        "student-persons"
+    };
+    ensure_reference(&state.pool, owners, "person_id", &auth, Some(req.person_id)).await?;
     if let Some(uid) = req.card_uid.as_deref()
         && !uid.trim().is_empty()
         && !HardwareBridge::valid_card_uid(uid)
@@ -277,6 +309,13 @@ pub async fn create(
         ));
     }
 
+    let daily_limit_minor = req.daily_limit_minor.unwrap_or(0);
+    if daily_limit_minor < 0 {
+        return Err(AppError::bad_request(
+            "INVALID_DAILY_LIMIT",
+            "Batas belanja harian tidak boleh kurang dari 0.",
+        ));
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let fingerprint_hash = req
@@ -287,8 +326,8 @@ pub async fn create(
     let result = sqlx::query(
         r#"
         INSERT INTO m_wallet.mod_wallets
-            (id, scope_type, scope_id, person_id, person_type, card_uid, fingerprint_hash)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, scope_type, scope_id, person_id, person_type, card_uid, fingerprint_hash, daily_limit_minor)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, person_id, person_type) DO NOTHING
         "#,
     )
@@ -304,6 +343,7 @@ pub async fn create(
             .filter(|s| !s.is_empty()),
     )
     .bind(fingerprint_hash)
+    .bind(daily_limit_minor)
     .execute(&state.pool)
     .await?;
     if result.rows_affected() == 0 {
@@ -843,6 +883,48 @@ pub async fn enroll_pin(
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "status": "ok" }),
     )))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct SavingsRow {
+    pub id: Uuid,
+    pub wallet_id: Uuid,
+    pub name: String,
+    pub target_minor: i64,
+    pub saved_minor: i64,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// The savings pockets of one wallet, by name.
+pub async fn list_savings(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<SavingsRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    let rows = sqlx::query_as::<_, SavingsRow>(
+        r#"
+        SELECT s.id, s.wallet_id, s.name, s.target_minor, s.saved_minor, s.created_at
+        FROM m_wallet.mod_savings s
+        JOIN m_wallet.mod_wallets w ON w.id = s.wallet_id
+        WHERE s.wallet_id = $1 AND w.scope_type = $2 AND w.scope_id = $3
+        AND ($4::uuid IS NULL OR (s.name, s.id) > (SELECT name, id FROM m_wallet.mod_savings WHERE id = $4))
+        ORDER BY s.name, s.id LIMIT $5
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
 }
 
 pub async fn create_savings(
@@ -1393,12 +1475,10 @@ async fn fetch_wallet(
     id: Uuid,
 ) -> Result<WalletRow, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let row = sqlx::query_as::<_, WalletRow>(
-        r#"
-        SELECT id, person_id, person_type, balance_minor, card_uid, status, created_at
-        FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
-    )
+    let row = sqlx::query_as::<_, WalletRow>(&format!(
+        "SELECT {WALLET_COLUMNS} FROM m_wallet.mod_wallets w
+         WHERE w.id = $1 AND w.scope_type = $2 AND w.scope_id = $3"
+    ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)

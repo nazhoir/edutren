@@ -5,7 +5,7 @@ use axum::{
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, SequenceNumberEngine};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -20,14 +20,22 @@ pub struct AccountRequest {
 #[derive(Debug, Deserialize)]
 pub struct JournalLine {
     pub account_id: Uuid,
+    /// A line fills one side; the other side may be left out or `null`.
+    #[serde(default, deserialize_with = "zero_when_null")]
     pub debit_minor: i64,
+    #[serde(default, deserialize_with = "zero_when_null")]
     pub credit_minor: i64,
+}
+
+fn zero_when_null<'de, D: serde::Deserializer<'de>>(value: D) -> Result<i64, D::Error> {
+    Ok(Option::deserialize(value)?.unwrap_or_default())
 }
 
 #[derive(Debug, Deserialize)]
 pub struct JournalRequest {
     pub description: String,
     pub lines: Vec<JournalLine>,
+    pub journal_date: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +59,9 @@ pub struct JournalRow {
     pub journal_number: String,
     pub description: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub journal_date: chrono::NaiveDate,
+    pub status: String,
+    pub reversed_by_journal_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -65,6 +76,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/accounts", get(list_accounts).post(create_account))
         .route("/mappings", get(list_mappings).post(upsert_mapping))
+        .route("/mappings/standard", post(use_standard_accounts))
         .route("/journals", get(list_journals).post(create_journal))
         .route("/journals/{id}/reverse", post(reverse_journal))
         .route("/budgets", get(list_budgets).post(create_budget))
@@ -78,6 +90,28 @@ pub const MAPPING_KEYS: &[&str] = &[
     "SALARY_EXPENSE",
     "SALARY_PAYABLE",
     "TAX_PAYABLE",
+    "INVENTORY",
+    "ACCOUNTS_PAYABLE",
+    "COGS",
+];
+
+/// The account each key gets when a workspace asks for the standard ones: code, name, category.
+const STANDARD_ACCOUNTS: &[(&str, &str, &str, &str)] = &[
+    ("CASH", "1101", "Kas dan bank", "ASSET"),
+    ("INVENTORY", "1301", "Persediaan barang toko", "ASSET"),
+    ("ACCOUNTS_PAYABLE", "2101", "Utang usaha", "LIABILITY"),
+    ("SALARY_PAYABLE", "2102", "Utang gaji", "LIABILITY"),
+    ("TAX_PAYABLE", "2103", "Utang pajak", "LIABILITY"),
+    (
+        "WALLET_LIABILITY",
+        "2104",
+        "Titipan saldo dompet",
+        "LIABILITY",
+    ),
+    ("REVENUE", "4101", "Pendapatan", "REVENUE"),
+    ("COGS", "5101", "Harga pokok penjualan", "EXPENSE"),
+    ("SALARY_EXPENSE", "5201", "Beban gaji", "EXPENSE"),
+    ("EXPENSE", "5301", "Beban operasional", "EXPENSE"),
 ];
 
 #[derive(Debug, Deserialize)]
@@ -157,6 +191,127 @@ pub async fn upsert_mapping(
         mapping_key: key,
         account_id: req.account_id,
     })))
+}
+
+/// Gives every key that has no account yet its standard account, creating the account when the
+/// chart does not have it. Choices someone made before stay as they are.
+pub async fn use_standard_accounts(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<MappingRow>>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // Two people pressing the button together get the same accounts.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("journal-mappings:{scope_id}"))
+        .execute(&mut *tx)
+        .await?;
+    let mapped: Vec<String> = sqlx::query_scalar(
+        "SELECT mapping_key FROM m_accounting.mod_journal_account_mappings
+         WHERE scope_type = $1 AND scope_id = $2",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut added = Vec::new();
+    for (key, code, name, category) in STANDARD_ACCOUNTS {
+        if mapped.iter().any(|mapped| mapped == key) {
+            continue;
+        }
+        let account_id = standard_account(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            (code, name, category),
+        )
+        .await?;
+        sqlx::query(
+            "INSERT INTO m_accounting.mod_journal_account_mappings
+                (id, scope_type, scope_id, mapping_key, account_id)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(key)
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+        added.push(*key);
+    }
+    if !added.is_empty() {
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "mod_journal_account_mappings",
+                entity_id: scope_id,
+                action: "STANDARD_ACCOUNTS_USED",
+                before_state: None,
+                after_state: Some(serde_json::json!({ "mapping_keys": added })),
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    list_mappings(State(state), auth).await
+}
+
+/// The account with this name and category, or a new one under the first free code.
+async fn standard_account(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: &str,
+    scope_id: Uuid,
+    (code, name, category): (&str, &str, &str),
+) -> Result<Uuid, AppError> {
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_accounting.mod_accounts
+         WHERE scope_type = $1 AND scope_id = $2 AND LOWER(name) = LOWER($3) AND category = $4
+         ORDER BY code LIMIT 1",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(name)
+    .bind(category)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    // The chart may use this code for something else, so "1101" may become "1101-2".
+    for nth in 1..100 {
+        let code = if nth == 1 {
+            code.to_string()
+        } else {
+            format!("{code}-{nth}")
+        };
+        let id: Option<Uuid> = sqlx::query_scalar(
+            "INSERT INTO m_accounting.mod_accounts (id, scope_type, scope_id, code, name, category)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (scope_id, code) DO NOTHING RETURNING id",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope_type)
+        .bind(scope_id)
+        .bind(code)
+        .bind(name)
+        .bind(category)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some(id) = id {
+            return Ok(id);
+        }
+    }
+    Err(AppError::conflict(
+        "ACCOUNT_EXISTS",
+        None,
+        format!("Kode akun {code} sudah dipakai. Pilih akunnya sendiri."),
+    ))
 }
 
 pub async fn list_accounts(
@@ -248,7 +403,7 @@ pub async fn list_journals(
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR id < $3)
+        "SELECT id, journal_number, description, created_at, COALESCE(journal_date, (created_at AT TIME ZONE 'Asia/Jakarta')::date) AS journal_date, status, reversed_by_journal_id FROM m_accounting.mod_journals WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR id < $3)
         ORDER BY id DESC LIMIT $4",
     )
     .bind(scope_type.as_str())
@@ -298,13 +453,14 @@ pub async fn create_journal(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let number = SequenceNumberEngine::next_formatted(&mut tx, scope_id, "journal", "JRN").await?;
     sqlx::query(
-        "INSERT INTO m_accounting.mod_journals (id, scope_type, scope_id, journal_number, description) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO m_accounting.mod_journals (id, scope_type, scope_id, journal_number, description, journal_date) VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(&number)
     .bind(req.description.trim())
+    .bind(req.journal_date)
     .execute(&mut *tx)
     .await?;
     for line in &req.lines {
@@ -322,7 +478,7 @@ pub async fn create_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id, journal_number, description, created_at, COALESCE(journal_date, (created_at AT TIME ZONE 'Asia/Jakarta')::date) AS journal_date, status, reversed_by_journal_id FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -400,7 +556,7 @@ pub async fn reverse_journal(
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, JournalRow>(
-        "SELECT id, journal_number, description, created_at FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id, journal_number, description, created_at, COALESCE(journal_date, (created_at AT TIME ZONE 'Asia/Jakarta')::date) AS journal_date, status, reversed_by_journal_id FROM m_accounting.mod_journals WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(reversal_id)
     .bind(scope_type.as_str())

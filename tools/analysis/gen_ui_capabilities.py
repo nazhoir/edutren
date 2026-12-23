@@ -14,7 +14,9 @@ import re
 ROOT = 'backend/crates'
 MAIN = 'backend/bins/edutren-server/src/main.rs'
 OUT = 'frontend/apps/web/src/lib/app/capabilities.ts'
+ADAPTER = 'frontend/apps/web/src/lib/app/adapter.ts'
 CORE = os.path.join(ROOT, 'edutren-core', 'src')
+COLUMNS_RE = re.compile(r'\(\s*"([a-z0-9_]+)",\s*&\[([^\]]*)\]')
 
 # `Router<AppState>` may be written with a full path (`axum::Router<AppState>`).
 ROUTER_RE = re.compile(r'pub fn (\w+)\(\)\s*->\s*(?:\w+::)*Router<AppState>\s*\{')
@@ -83,6 +85,8 @@ def parse_body(entry, body):
         if not methods:
             methods = sorted(set(re.findall(r'routing::(get|post|put|patch|delete)', expr)))
         entry['routes'].append((pm.group(1), methods or ['get']))
+        for hm in re.finditer(r'\b(post|patch|put)\s*\(\s*((?:\w+::)*\w+)', expr):
+            entry['handlers'].append((pm.group(1), hm.group(1), hm.group(2)))
     for cm in re.finditer(r'\.merge\(\s*(?:([a-z_]+)::)?(\w+)\(\)', body):
         if nested(cm.start()):
             continue
@@ -98,7 +102,7 @@ def scan(paths):
         src = read(p)
         for m in ROUTER_RE.finditer(src):
             body = brace(src, src.index('{', m.end() - 1))
-            entry = out.setdefault((modname, m.group(1)), {'routes': [], 'nests': [], 'merges': []})
+            entry = out.setdefault((modname, m.group(1)), {'routes': [], 'handlers': [], 'nests': [], 'merges': []})
             parse_body(entry, body)
     return out
 
@@ -121,6 +125,93 @@ def expand(modname, fn, prefix, fns, seen):
     return out
 
 
+def expand_handlers(modname, fn, prefix, fns, seen):
+    """Like `expand`, but yields `(path, method, handler)`, the handler with its file module."""
+    key = (modname, fn, prefix)
+    if key in seen:
+        return
+    seen.add(key)
+    spec = fns.get((modname, fn))
+    if not spec:
+        return
+    for path, method, handler in spec['handlers']:
+        yield prefix + path, method, handler if '::' in handler else f'{modname}::{handler}'
+    for pre, submod, sub in spec['nests']:
+        yield from expand_handlers(submod or modname, sub, prefix + pre, fns, seen)
+    for submod, sub in spec['merges']:
+        yield from expand_handlers(submod or modname, sub, prefix, fns, seen)
+
+
+def by_module(paths):
+    out = {}
+    for p in sorted(paths):
+        name = os.path.splitext(os.path.basename(p))[0]
+        if name == 'mod':
+            name = os.path.basename(os.path.dirname(p))
+        key = '' if name == 'lib' else name
+        out[key] = out.get(key, '') + '\n' + read(p)
+    return out
+
+
+def find(pattern, files, first):
+    """First match in the file module `first`, then in the crate's other files."""
+    for modname in sorted(files, key=lambda name: (name != first, name)):
+        m = re.search(pattern, files[modname])
+        if m:
+            return m, files[modname]
+    return None, ''
+
+
+def struct_fields(name, files, home):
+    """`(JSON name, required)` per field of a request struct, `None` when it takes any shape."""
+    m, src = find(r'struct ' + name + r'\s*\{', files, home)
+    if not m:
+        return None
+    before = src[:m.start()].rsplit('}', 1)[-1]
+    if 'rename_all' in before:
+        return None
+    out, attrs = [], ''
+    for line in brace(src, m.end() - 1).split('\n'):
+        line = line.strip()
+        if line.startswith('#'):
+            attrs += line
+            continue
+        fm = re.match(r'(?:pub(?:\([a-z]+\))?\s+)?(\w+):\s*(.+?),?$', line)
+        if line.startswith('//') or not fm:
+            continue
+        if 'flatten' in attrs:
+            inner = struct_fields(re.findall(r'\w+', fm.group(2))[-1], files, home)
+            if inner is None:
+                return None
+            out += inner
+        else:
+            renamed = re.search(r'rename\s*=\s*"([^"]+)"', attrs)
+            aliases = re.findall(r'alias\s*=\s*"([^"]+)"', attrs)
+            needed = not (fm.group(2).startswith('Option<') or 'default' in attrs)
+            # The form uses the column name, which is the alias when there is one.
+            out.append((renamed.group(1) if renamed else fm.group(1), needed and not aliases))
+            out += [(alias, needed) for alias in aliases]
+        attrs = ''
+    return out
+
+
+def body_fields(handler, files):
+    """The fields a handler reads from its JSON body, or `None` when that cannot be told."""
+    home, name = handler.split('::')[-2:]
+    m, src = find(r'fn ' + name + r'\s*\(', files, home)
+    if not m:
+        return None
+    args, _ = balanced(src, m.end() - 1)
+    jm = re.search(r':\s*(?:\w+::)*Json<\s*(?:\w+::)*(\w+)\s*>', args)
+    if jm:
+        return struct_fields(jm.group(1), files, home)
+    if 'Json' in args or 'Multipart' in args:
+        return None
+    # No body, or an optional one read by `edutren_core::input::note_in_body`.
+    body = brace(src, src.index('{', m.end()))
+    return [(name, False) for name in re.findall(r'note_in_body\(&\w+,\s*"(\w+)"', body)]
+
+
 def main():
     main_src = read(MAIN)
     mounts = []
@@ -136,15 +227,28 @@ def main():
 
     routes = {}
     cache = {}
+    sources = {}
+    bodies = {}
+
+    def add_bodies(found, files):
+        for path, method, handler in found:
+            fields = body_fields(handler, files)
+            if fields is not None:
+                bodies[(path.rstrip('/'), method)] = sorted(set(fields))
+
     for prefix, crate, fn in mounts:
         if crate not in cache:
             pattern = os.path.join(ROOT, 'modules', 'mod-' + crate.replace('_', '-'), 'src', '**', '*.rs')
-            cache[crate] = scan(glob.glob(pattern, recursive=True))
+            files = glob.glob(pattern, recursive=True)
+            cache[crate] = scan(files)
+            sources[crate] = by_module(files)
         for path, methods in expand('', fn, '/api/v1' + prefix, cache[crate], set()).items():
             routes.setdefault(path, set()).update(methods)
+        add_bodies(expand_handlers('', fn, '/api/v1' + prefix, cache[crate], set()), sources[crate])
 
     core_fns = {}
-    for p in glob.glob(os.path.join(CORE, '**', '*.rs'), recursive=True):
+    core_files = glob.glob(os.path.join(CORE, '**', '*.rs'), recursive=True)
+    for p in core_files:
         rel = os.path.relpath(p, CORE).replace('\\', '/')
         modname = '' if rel == 'lib.rs' else rel[:-3]
         if modname.endswith('/mod'):
@@ -152,10 +256,11 @@ def main():
         src = read(p)
         for m in ROUTER_RE.finditer(src):
             body = brace(src, src.index('{', m.end() - 1))
-            entry = core_fns.setdefault((modname, m.group(1)), {'routes': [], 'nests': [], 'merges': []})
+            entry = core_fns.setdefault((modname, m.group(1)), {'routes': [], 'handlers': [], 'nests': [], 'merges': []})
             parse_body(entry, body)
     for path, methods in expand('', 'api_v1_router', '/api/v1', core_fns, set()).items():
         routes.setdefault(path, set()).update(methods)
+    add_bodies(expand_handlers('', 'api_v1_router', '/api/v1', core_fns, set()), by_module(core_files))
 
     # normalisasi: trailiing slash -> tanpa slash; akar '/' -> prefix
     normalized = {}
@@ -166,14 +271,22 @@ def main():
     # Tables readable through `/api/v1/rows`; edit/delete only when listed in
     # `UPDATABLE_TABLES` (child/transaction rows in `READ_ONLY_TABLES` are read-only).
     generic_src = read(os.path.join(ROOT, 'edutren-core', 'src', 'generic_crud.rs'))
-    # `UPDATABLE_TABLES` sits between `const UPDATABLE_TABLES` and `const READ_ONLY_TABLES`;
-    # `READ_ONLY_TABLES` between that const and the next comment/fn. Do not scan
-    # the whole file: unit tests also hold ("table", "column") pairs.
-    up_src = generic_src.split('const UPDATABLE_TABLES')[1].split('const READ_ONLY_TABLES')[0]
-    rest = generic_src.split('const READ_ONLY_TABLES')[1]
-    ro_src = rest.split('];', 1)[0]
-    writable = set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', up_src))
-    readable_only = set(re.findall(r'\("([a-z_]+)",\s*"([a-z_]+)"\)', ro_src))
+    # Read each const on its own. Do not scan the whole file: unit tests also hold
+    # ("table", "column") pairs.
+    def const_body(name):
+        return generic_src.split(f'const {name}:')[1].split('];', 1)[0]
+
+    def pairs(name):
+        return set(re.findall(r'\(\s*"([a-z_]+)",\s*"([a-z0-9_]+)",?\s*\)', const_body(name)))
+
+    writable = pairs('UPDATABLE_TABLES')
+    readable_only = pairs('READ_ONLY_TABLES')
+    not_creatable = pairs('NOT_CREATABLE')
+    # Only the conditions on the row's own status can be shown before saving.
+    status_locks = re.findall(
+        r'\(\s*"([a-z0-9_]+)",\s*&\[([^\]]*)\],\s*"t\.status IN \(([^)]*)\)",\s*"([^"]*)"',
+        const_body('EDITABLE_WHILE'),
+    )
     generic = sorted(writable | readable_only)
 
     with open(OUT, 'w', encoding='utf8') as f:
@@ -209,16 +322,73 @@ def main():
             '\n'
             'function matches(target: string[], pattern: string[]): boolean {\n'
             '\tif (target.length !== pattern.length) return false;\n'
-            '\treturn pattern.every((segment, index) =>\n'
-            '\t\tsegment.startsWith("{") || target[index]?.startsWith("{") || segment === target[index],\n'
+            '\t// A placeholder asked for never matches a fixed segment: `/invoicing/{id}` is not `/invoicing/export`.\n'
+            '\treturn pattern.every(\n'
+            '\t\t(segment, index) => segment.startsWith("{") || segment === target[index],\n'
             '\t);\n'
             '}\n'
         )
+        # Only the endpoints a form posts to; `adapter.ts` maps them per table.
+        forms = set(re.findall(r'"(/api/v1/[^"]+)"', read(ADAPTER)))
+        f.write(
+            '\n/**\n'
+            ' * Body fields the form endpoints read, keyed by method and path. The server ignores any\n'
+            ' * other field without an error, so a form must not offer it.\n'
+            ' */\n'
+        )
+        f.write('export const BODY_FIELDS: Record<string, readonly string[]> = {\n')
+        shown = [
+            (f'{method} {path}', fields)
+            for (path, method), fields in sorted(bodies.items())
+            if (path[: -len('/{id}')] if method == 'patch' and path.endswith('/{id}') else path) in forms
+        ]
+        for key, fields in shown:
+            f.write(f'\t"{key}": [' + ','.join(f'"{name}"' for name, _ in fields) + '],\n')
+        f.write('};\n')
+        f.write('\n/** The fields of `BODY_FIELDS` that must be present; checked against the forms by a test. */\n')
+        f.write('export const BODY_REQUIRED: Record<string, readonly string[]> = {\n')
+        for key, fields in shown:
+            if any(needed for _, needed in fields):
+                f.write(f'\t"{key}": [' + ','.join(f'"{name}"' for name, needed in fields if needed) + '],\n')
+        f.write('};\n')
+        f.write(
+            '\n/** What the row actions may send: every write route on one row. For a test only. */\n'
+            'export const ACTION_BODY: Record<\n\tstring,\n\t{ reads: readonly string[]; needs: readonly string[] }\n> = {\n'
+        )
+        for (path, method), fields in sorted(bodies.items()):
+            if '/{id}' in path:
+                names = [json.dumps([name for name, _ in fields]), json.dumps([name for name, needed in fields if needed])]
+                f.write(f'\t"{method} {path}": {{ reads: {names[0]}, needs: {names[1]} }},\n')
+        f.write('};\n')
         f.write('\n/** Generic path tables that have write routes (PATCH/DELETE) in the backend. */\n')
         f.write('export const GENERIC_WRITABLE_TABLES: Record<string, string> = {\n')
         for module, table in generic:
             if (module, table) in writable:
                 f.write(f'\t"{table}": "{module}",\n')
+        f.write('};\n')
+        # `writable_columns.rs` is the allowlist the server checks; run gen_writable_columns.py first.
+        columns = {
+            table: re.findall(r'"([a-z0-9_]+)"', names)
+            for table, names in COLUMNS_RE.findall(read(os.path.join(CORE, 'writable_columns.rs')))
+        }
+        f.write('\n/** Columns the generic path accepts per table; any other column is refused with a 422. */\n')
+        f.write('export const GENERIC_WRITABLE_COLUMNS: Record<string, readonly string[]> = {\n')
+        for module, table in generic:
+            if (module, table) in writable:
+                names = ','.join(f'"{c}"' for c in columns.get(table, []))
+                f.write(f'\t"{table}": [{names}],\n')
+        f.write('};\n')
+        f.write('\n/** Generic path tables whose rows are only added by a module action, so there is no add form. */\n')
+        f.write('export const GENERIC_NOT_CREATABLE = new Set<string>([\n')
+        for _, table in sorted(not_creatable):
+            f.write(f'\t"{table}",\n')
+        f.write(']);\n')
+        f.write('\n/** Columns that become final once the row leaves these statuses; the server refuses them after that. */\n')
+        f.write('export const GENERIC_STATUS_LOCKS: Record<\n\tstring,\n\t{ columns: readonly string[]; statuses: readonly string[]; message: string }\n> = {\n')
+        for table, names, statuses, message in sorted(status_locks):
+            cols = ', '.join(f'"{c}"' for c in re.findall(r'"([a-z0-9_]+)"', names))
+            kept = ', '.join(f'"{v}"' for v in re.findall(r"'([A-Z_]+)'", statuses))
+            f.write(f'\t{table}: {{\n\t\tcolumns: [{cols}],\n\t\tstatuses: [{kept}],\n\t\tmessage: "{message}",\n\t}},\n')
         f.write('};\n')
         f.write('\n/** All tables readable through the generic path `/api/v1/rows`. */\n')
         f.write('export const GENERIC_READABLE_TABLES: Record<string, string> = {\n')

@@ -37,5 +37,4 @@
   - Tombol di riwayat penjualan terdorong keluar layar. Kolom outlet, pemesan, dan tersinkron pindah ke rincian.
 
 ### Belum Dikerjakan
-- Penjualan titipan sebelum migrasi 145 tidak masuk layar Utang titipan, karena penitipnya tidak tercatat saat itu.
-- Uang diterima dan kembalian belum ada di kasir dan struk (G-01 di `docs/modules/pos.md`).
+- Tidak ada. Utang titipan lama serta uang diterima dan kembalian dikerjakan di [1798056008](./1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md) (K-84).

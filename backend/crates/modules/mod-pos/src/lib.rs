@@ -12,7 +12,9 @@ use axum::{
 use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, require_read_permission,
 };
-use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_core::{
+    db::begin_tenant_tx, input::field_error, middleware::AuthContext, state::AppState,
+};
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
 };
@@ -44,6 +46,8 @@ pub struct SaleRequest {
     #[serde(alias = "fingerprint_id")]
     pub fingerprint_template: Option<String>,
     pub pin: Option<String>,
+    /// Cash the buyer handed over; left out when it was the exact amount.
+    pub cash_received_minor: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,6 +76,8 @@ pub struct SaleRow {
     pub buyer_name: Option<String>,
     pub synced_at: Option<chrono::DateTime<chrono::Utc>>,
     pub shift_id: Option<Uuid>,
+    /// What the buyer handed over in cash; the rest above the total was given back.
+    pub cash_received_minor: Option<i64>,
 }
 
 struct ResolvedItem {
@@ -123,7 +129,7 @@ pub async fn list(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SaleRow>(
         r#"
-        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id
+        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id, cash_received_minor
         FROM m_pos.mod_pos_sales WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_pos.mod_pos_sales WHERE id = $3))
         AND ($5::uuid IS NULL OR shift_id = $5)
@@ -184,7 +190,7 @@ pub async fn show_sale(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let mut sale: SaleDetail = sqlx::query_as(
         "SELECT s.id, s.sale_number, s.payment_method, s.total_minor, s.client_nonce, s.status,
-                s.created_at, s.outlet_id, s.buyer_name, s.synced_at, s.shift_id,
+                s.created_at, s.outlet_id, s.buyer_name, s.synced_at, s.shift_id, s.cash_received_minor,
                 o.name AS outlet_name, o.location AS outlet_location,
                 u.full_name AS cashier_name, s.voided_at, s.void_reason
          FROM m_pos.mod_pos_sales s
@@ -357,6 +363,15 @@ pub async fn create_sale(
             })
     })?;
 
+    let cash_received = req.cash_received_minor.filter(|_| method == "CASH");
+    if cash_received.is_some_and(|received| received < total) {
+        return Err(field_error(
+            "cash_received_minor",
+            "POS_CASH_SHORT",
+            "Uang yang diterima kurang dari total belanja.",
+        ));
+    }
+
     let wallet_id = if method.starts_with("WALLET_") {
         let wallet_id = req.wallet_id.ok_or_else(|| {
             AppError::bad_request("WALLET_REQUIRED", "Pembayaran dompet memerlukan wallet_id.")
@@ -397,8 +412,8 @@ pub async fn create_sale(
         r#"
         INSERT INTO m_pos.mod_pos_sales
             (id, scope_type, scope_id, sale_number, payment_method, total_minor, client_nonce,
-             wallet_id, outlet_id, shift_id, synced_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+             wallet_id, outlet_id, shift_id, cash_received_minor, synced_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
         ON CONFLICT (scope_id, client_nonce) DO NOTHING
         "#,
     )
@@ -412,6 +427,7 @@ pub async fn create_sale(
     .bind(wallet_id)
     .bind(outlet_id)
     .bind(shift_id)
+    .bind(cash_received)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -498,7 +514,7 @@ pub async fn create_sale(
 
     let row = sqlx::query_as::<_, SaleRow>(
         r#"
-        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id
+        SELECT id, sale_number, payment_method, total_minor, client_nonce, status, created_at, outlet_id, buyer_name, synced_at, shift_id, cash_received_minor
         FROM m_pos.mod_pos_sales
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,

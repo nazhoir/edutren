@@ -2,16 +2,19 @@
 // Cashier: sells the shop's own products (`/api/v1/pos/products`). A shop that has none yet and
 // uses Inventaris keeps selling the goods listed there.
 import { onMount } from "svelte";
+import { EdutrenApiError } from "@edutren/api-client";
 import { session } from "#lib";
-import { rupiah, timeId } from "../../shared/core/format";
+import { num, rupiah, timeId } from "../../shared/core/format";
 import { Banner, Button, EmptyState, PageHeader } from "../../shared/ui/index";
 import { controlClass, controlMonoClass } from "../../shared/ui/form/control";
+import MoneyInput from "../../shared/ui/form/MoneyInput.svelte";
 import EntityPicker from "../EntityPicker.svelte";
 import { everyPage } from "../pages";
 import { areaFor } from "../routes";
 import { drawer, type Shift } from "../shopShift";
 import { viewHref } from "../viewSlugs";
 import { holds } from "../writeAccess";
+import { changeFor, likelyCash } from "../cash";
 import CloseShift from "./shop/CloseShift.svelte";
 import OpenShift from "./shop/OpenShift.svelte";
 import Receipt from "./shop/Receipt.svelte";
@@ -69,13 +72,19 @@ let cart = $state<CartLine[]>([]);
 let query = $state("");
 let method = $state<"CASH" | "QRIS" | "WALLET_CARD">("CASH");
 let cardUid = $state("");
+/** Cash the buyer hands over; empty when it is the exact amount. */
+let received = $state<number | null>(null);
 let pin = $state("");
 let loading = $state(true);
 let busy = $state(false);
+/** Names this cart to the server, which records it once however often it is sent. */
+let nonce = "";
 let notice = $state<string | null>(null);
 /** The sale that was just paid, for its receipt. */
 let sold = $state<{ id: string } | null>(null);
 let printing = $state(false);
+/** What the buyer of the last sale gets back. */
+let giveBack = $state(0);
 let error = $state<string | null>(null);
 
 const filtered = $derived.by(() => {
@@ -87,6 +96,9 @@ const filtered = $derived.by(() => {
 	);
 });
 const total = $derived(cart.reduce((sum, l) => sum + l.product.price_minor * l.qty, 0));
+
+const change = $derived(method === "CASH" ? changeFor(total, received) : null);
+const cashShort = $derived(cart.length > 0 && change !== null && change < 0);
 
 const outletName = $derived(
 	outlets.find((outlet) => outlet.id === shift?.outlet_id)?.name ?? "outlet",
@@ -117,6 +129,7 @@ function unsellable(product: CatalogItem): string | null {
 }
 
 function add(product: CatalogItem) {
+	if (cart.length === 0) nonce = makeNonce();
 	const existing = cart.find((l) => l.product.id === product.id);
 	if (existing) {
 		if (!atLimit(product, existing.qty)) existing.qty += 1;
@@ -218,7 +231,7 @@ async function findWallet(): Promise<WalletLite | null> {
 }
 
 async function checkout() {
-	if (cart.length === 0) return;
+	if (cart.length === 0 || cashShort) return;
 	let paying: WalletLite | null = null;
 	if (method === "WALLET_CARD") {
 		try {
@@ -255,21 +268,30 @@ async function checkout() {
 						: { product_id: l.product.id, quantity: l.qty },
 				),
 				payment_method: method,
-				client_nonce: makeNonce(),
+				client_nonce: nonce,
 				wallet_id: paying?.id,
 				card_uid: paying ? finalCardUid : undefined,
 				pin: paying ? pin.trim() || undefined : undefined,
+				cash_received_minor:
+					method === "CASH" ? (received ?? undefined) : undefined,
 			}),
 		});
 		notice = `Penjualan ${rupiah(total)} ${PAID_WITH[method]} berhasil dicatat.`;
+		giveBack = change ?? 0;
 		sold = reply.data;
 		cart = [];
+		received = null;
 		cardUid = "";
 		wallet = null;
 		pin = "";
 		await load();
 	} catch (e) {
-		error = e instanceof Error ? e.message : "Gagal memproses transaksi kasir.";
+		if (e instanceof EdutrenApiError && e.body.code === "DUPLICATE_SALE")
+			error =
+				"Penjualan ini sudah tercatat pada percobaan sebelumnya. Periksa di Riwayat penjualan, lalu kosongkan keranjang.";
+		else
+			error =
+				e instanceof Error ? e.message : "Gagal memproses transaksi kasir.";
 		// Another register may have sold the last goods or changed a price.
 		await load();
 		cart = cart.flatMap((line) => {
@@ -304,6 +326,7 @@ onMount(() => void load());
 	{#if notice}
 		<Banner tone="success" onDismiss={() => (notice = null)}>
 			{notice}
+			{#if sold && giveBack > 0}<strong class="mt-1 block text-lg tabular-nums">Kembalian {rupiah(giveBack)}</strong>{/if}
 			{#snippet actions()}
 				{#if sold}<Button icon="printer" onclick={() => (printing = true)}>Cetak struk</Button>{/if}
 			{/snippet}
@@ -372,7 +395,7 @@ onMount(() => void load());
 		<section class="rounded-xl border border-slate-200 bg-white p-4">
 			<div class="flex min-h-11 items-center justify-between gap-2">
 				<h2 class="text-base font-semibold text-slate-900">Keranjang ({cart.length})</h2>
-				{#if cart.length > 0}<Button size="sm" onclick={() => (cart = [])}>Kosongkan</Button>{/if}
+				{#if cart.length > 0}<Button size="sm" onclick={() => { cart = []; received = null; }}>Kosongkan</Button>{/if}
 			</div>
 			{#if cart.length === 0}
 				<p class="py-6 text-sm text-slate-500">Pilih produk untuk memasukkannya ke keranjang.</p>
@@ -406,6 +429,26 @@ onMount(() => void load());
 						<option value="WALLET_CARD">Kartu Non-Tunai / Uang Saku</option>
 					</select>
 				</label>
+				{#if method === "CASH" && cart.length > 0}
+					<div>
+						<label class="mb-1 block text-xs font-medium text-slate-700" for="pos-received">Uang diterima</label>
+						<MoneyInput id="pos-received" value={received} onChange={(minor) => (received = minor)} invalid={cashShort} describedBy="pos-change" />
+						<div class="mt-2 grid grid-cols-3 gap-2">
+							{#each likelyCash(total) as amount (amount)}
+								<Button full label="Uang diterima {rupiah(amount)}" onclick={() => (received = amount)}>{num(amount / 100)}</Button>
+							{/each}
+						</div>
+						<p id="pos-change" class="mt-2 text-sm {cashShort ? 'font-medium text-rose-700' : 'text-slate-700'}" aria-live="polite">
+							{#if change === null}
+								Kosongkan bila uangnya pas.
+							{:else if change < 0}
+								Uangnya kurang {rupiah(-change)}.
+							{:else}
+								<span class="flex items-baseline justify-between gap-2">Kembalian <strong class="text-lg text-slate-900 tabular-nums">{rupiah(change)}</strong></span>
+							{/if}
+						</p>
+					</div>
+				{/if}
 				{#if method === "WALLET_CARD"}
 					<div class="text-xs">
 						<label class="mb-1 block font-medium text-slate-700" for="pos-wallet">Pemilik dompet</label>
@@ -438,7 +481,7 @@ onMount(() => void load());
 						<input class={controlMonoClass} type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Isi bila kartu memakai PIN" bind:value={pin} />
 					</label>
 				{/if}
-				<Button variant="primary" full loading={busy} disabled={cart.length === 0} onclick={() => void checkout()}>
+				<Button variant="primary" full loading={busy} disabled={cart.length === 0} reason={cashShort ? "Uang yang diterima masih kurang" : null} onclick={() => void checkout()}>
 					Proses pembayaran
 				</Button>
 			</div>

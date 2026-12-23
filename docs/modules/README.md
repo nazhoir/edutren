@@ -64,7 +64,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 16 | Aset & Pemeliharaan | `assets` | Plugin | Operasional | 6 | 4 | ya | [assets.md](./assets.md) |
 | 17 | Buku Tamu | `front_office` | Plugin | Operasional | 4 | 1 | ya | [front_office.md](./front_office.md) |
 | 18 | Inventaris | `inventory` | Plugin | Operasional | 6 | 3 | ya | [inventory.md](./inventory.md) |
-| 19 | Kasir & Kantin | `pos` | Plugin | Operasional | 49 | 13 | ya | [pos.md](./pos.md) |
+| 19 | Kasir & Kantin | `pos` | Plugin | Operasional | 51 | 13 | ya | [pos.md](./pos.md) |
 | 20 | Penginapan Tamu | `guest_house` | Plugin | Operasional | 6 | 2 | ya | [guest_house.md](./guest_house.md) |
 | 21 | Toko Online Wali | `parent_shop` | Plugin | Operasional | 9 | 3 | ya | [parent_shop.md](./parent_shop.md) |
 | 22 | Cuti | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |

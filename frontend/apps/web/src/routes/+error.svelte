@@ -4,8 +4,21 @@
 // when it is informative; default messages (`Not Found`) are replaced with a sentence
 // users understand. There is always a way back home; the module catalogue is for managers.
 import { page } from "$app/state";
+import { session } from "#lib";
+import BrandedPage from "../lib/app/BrandedPage.svelte";
 import { managesWorkspace } from "../lib/app/sessionNav";
+import { usesAdminShell } from "../lib/app/shell";
+import { Button } from "../lib/shared/ui/index";
 
+/** Inside the sidebar frame the logo is on screen already. */
+const framed = $derived(
+	usesAdminShell({
+		path: page.url.pathname,
+		authenticated: session.authenticated,
+		hasActiveContext: Boolean(session.activeContext),
+		enabledModules: session.enabledModules,
+	}),
+);
 const status = $derived(page.status ?? 500);
 const notFound = $derived(status === 404);
 const raw = $derived(page.error?.message?.trim() ?? "");
@@ -22,26 +35,22 @@ const message = $derived(
 	<title>{notFound ? "Halaman tidak ditemukan" : `Galat ${status}`} · Edutren</title>
 </svelte:head>
 
-<div class="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-3 px-4 py-16 text-center">
-	<p class="text-xs font-semibold tracking-wide text-teal-800 uppercase">Galat {status}</p>
-	<h1 class="text-2xl font-semibold tracking-tight text-slate-900">
-		{notFound ? "Halaman tidak ditemukan" : "Halaman tidak dapat ditampilkan"}
-	</h1>
-	<p class="max-w-md text-sm text-slate-600">{message}</p>
-	<div class="mt-2 flex flex-wrap justify-center gap-2">
-		<a
-			href="/"
-			class="inline-flex min-h-10 items-center rounded-md bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800"
-		>
-			Kembali ke beranda
-		</a>
-		{#if managesWorkspace()}
-			<a
-				href="/apps"
-				class="inline-flex min-h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
-			>
-				Katalog modul
-			</a>
-		{/if}
+{#snippet body()}
+	<div class="flex max-w-xl flex-col items-center gap-3">
+		<p class="text-xs font-semibold text-teal-800">Galat {status}</p>
+		<h1 class="text-2xl font-semibold tracking-tight text-slate-900">
+			{notFound ? "Halaman tidak ditemukan" : "Halaman tidak dapat ditampilkan"}
+		</h1>
+		<p class="max-w-md text-sm text-slate-600">{message}</p>
+		<div class="mt-2 flex flex-wrap justify-center gap-2">
+			<Button variant="primary" href="/">Kembali ke beranda</Button>
+			{#if managesWorkspace()}<Button href="/apps">Katalog modul</Button>{/if}
+		</div>
 	</div>
-</div>
+{/snippet}
+
+{#if framed}
+	<div class="grid min-h-[60vh] place-items-center text-center">{@render body()}</div>
+{:else}
+	<BrandedPage>{@render body()}</BrandedPage>
+{/if}

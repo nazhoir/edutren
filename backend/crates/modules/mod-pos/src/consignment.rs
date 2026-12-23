@@ -3,16 +3,17 @@
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
-    input::{not_in_future, optional_text, today},
+    input::{field_error, not_in_future, optional_text, today},
     middleware::AuthContext,
     permissions::{Permission, require_any_permission, require_permission},
     rbac::FeatureAction,
-    records::{Records, id_of, require_status, text_in},
+    records::{Records, deleted, id_of, require_status, text_in, uuid_in},
+    refs::ensure_reference,
     state::AppState,
 };
 use edutren_shared::{
@@ -25,7 +26,10 @@ use serde_json::Value;
 use sqlx::{FromRow, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{purchases::SUPPLIERS, stock::Product};
+use crate::{
+    purchases::{MAX_COST_MINOR, SUPPLIERS},
+    stock::{MAX_STOCK, Product},
+};
 
 const PAYOUTS: Records = Records {
     module: "pos",
@@ -34,10 +38,19 @@ const PAYOUTS: Records = Records {
     duplicate: "Nomor pembayaran ini sudah dipakai. Coba bayar sekali lagi.",
 };
 const JOURNAL: &str = "pos_consignment_payout";
+const DUES: Records = Records {
+    module: "pos",
+    table: "pos_consignment_dues",
+    stamped: false,
+    duplicate: "",
+};
+const ENTRY_JOURNAL: &str = "pos_consignment_entry";
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/consignment", get(list_dues))
+        .route("/consignment/entries", post(create_entry))
+        .route("/consignment/entries/{id}", delete(delete_entry))
         .route(
             "/consignment-payouts",
             get(list_payouts).post(create_payout),
@@ -57,13 +70,23 @@ pub struct SoldGoods {
     pub amount_minor: i64,
 }
 
+/// One line of the list of dues.
+#[derive(Debug, Serialize, FromRow)]
+pub struct DueLine {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub goods: SoldGoods,
+    /// Set when it was entered by hand instead of by a sale; such a line can be removed.
+    pub entry_id: Option<Uuid>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ConsignorDue {
     /// Empty for goods whose owner is not filled in yet; those cannot be paid.
     pub supplier_id: Option<Uuid>,
     pub supplier_name: Option<String>,
     pub total_minor: i64,
-    pub items: Vec<SoldGoods>,
+    pub items: Vec<DueLine>,
 }
 
 #[derive(FromRow)]
@@ -71,7 +94,7 @@ struct DueRow {
     supplier_id: Option<Uuid>,
     supplier_name: Option<String>,
     #[sqlx(flatten)]
-    goods: SoldGoods,
+    line: DueLine,
 }
 
 /// What every consignor is owed now, with the goods it is for.
@@ -84,14 +107,15 @@ async fn list_dues(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows: Vec<DueRow> = sqlx::query_as(
         "SELECT d.supplier_id, s.name AS supplier_name, d.product_id, p.name AS product_name,
-                SUM(d.quantity)::bigint AS quantity, SUM(d.amount_minor)::bigint AS amount_minor
+                SUM(d.quantity)::bigint AS quantity, SUM(d.amount_minor)::bigint AS amount_minor,
+                CASE WHEN d.sale_id IS NULL THEN d.id END AS entry_id
          FROM m_pos.pos_consignment_dues d
          JOIN m_pos.pos_products p ON p.id = d.product_id
          LEFT JOIN m_pos.pos_suppliers s ON s.id = d.supplier_id
          WHERE d.scope_type = $1 AND d.scope_id = $2 AND d.payout_id IS NULL
-         GROUP BY d.supplier_id, s.name, d.product_id, p.name
+         GROUP BY d.supplier_id, s.name, d.product_id, p.name, entry_id
          HAVING SUM(d.quantity) <> 0 OR SUM(d.amount_minor) <> 0
-         ORDER BY s.name NULLS FIRST, d.supplier_id, p.name, d.product_id",
+         ORDER BY s.name NULLS FIRST, d.supplier_id, p.name, d.product_id, entry_id NULLS FIRST",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -107,18 +131,152 @@ fn by_consignor(rows: Vec<DueRow>) -> Vec<ConsignorDue> {
     for row in rows {
         match dues.last_mut() {
             Some(due) if due.supplier_id == row.supplier_id => {
-                due.total_minor += row.goods.amount_minor;
-                due.items.push(row.goods);
+                due.total_minor += row.line.goods.amount_minor;
+                due.items.push(row.line);
             }
             _ => dues.push(ConsignorDue {
                 supplier_id: row.supplier_id,
                 supplier_name: row.supplier_name,
-                total_minor: row.goods.amount_minor,
-                items: vec![row.goods],
+                total_minor: row.line.goods.amount_minor,
+                items: vec![row.line],
             }),
         }
     }
     dues
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EntryRequest {
+    pub supplier_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i64,
+    /// What the consignor gets for one of them.
+    pub cost_minor: i64,
+}
+
+#[derive(Serialize)]
+struct EntryValues {
+    supplier_id: Uuid,
+    product_id: Uuid,
+    quantity: i64,
+    amount_minor: i64,
+}
+
+/// Goods that were sold before the shop kept track of their consignor. Those sales name no product,
+/// so somebody has to say what is still owed. The books get the cost and the debt a sale adds now.
+async fn create_entry(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<EntryRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::StoreManage)?;
+    if !(1..=i64::from(MAX_STOCK)).contains(&req.quantity) {
+        return Err(field_error(
+            "quantity",
+            "POS_QUANTITY_INVALID",
+            format!("Isi 1 sampai {MAX_STOCK}."),
+        ));
+    }
+    if !(1..=MAX_COST_MINOR).contains(&req.cost_minor) {
+        return Err(field_error(
+            "cost_minor",
+            "POS_COST_INVALID",
+            "Isi harga pokok lebih dari Rp 0.",
+        ));
+    }
+    let mut tx = DUES.begin(&state, &auth, FeatureAction::Create).await?;
+    let supplier = SUPPLIERS.lock(&mut tx, &auth, req.supplier_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_pos.pos_products",
+        "product_id",
+        &auth,
+        Some(req.product_id),
+    )
+    .await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (product, consigned): (String, bool) = sqlx::query_as(
+        "SELECT name, is_consignment FROM m_pos.pos_products
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(req.product_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !consigned {
+        return Err(field_error(
+            "product_id",
+            "POS_PRODUCT_NOT_CONSIGNED",
+            "Pilih produk yang bertanda Barang titipan.",
+        ));
+    }
+    let amount_minor = req.quantity.saturating_mul(req.cost_minor);
+    let row = DUES
+        .insert(
+            &mut tx,
+            &auth,
+            &EntryValues {
+                supplier_id: req.supplier_id,
+                product_id: req.product_id,
+                quantity: req.quantity,
+                amount_minor,
+            },
+        )
+        .await?;
+    post_journal_in_tx(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        ENTRY_JOURNAL,
+        id_of(&row),
+        &format!(
+            "Utang titipan lama {product}, {}",
+            text_in(&supplier, "name")
+        ),
+        &JournalEntryLine::pair("COGS", "ACCOUNTS_PAYABLE", amount_minor),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// Remove a debt that was entered by mistake; what a sale owes goes away by voiding that sale.
+async fn delete_entry(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::StoreManage)?;
+    let mut tx = DUES.begin(&state, &auth, FeatureAction::Delete).await?;
+    let before = DUES.lock(&mut tx, &auth, id).await?;
+    if uuid_in(&before, "sale_id").is_some() {
+        return Err(AppError::conflict(
+            "POS_CONSIGNMENT_FROM_SALE",
+            None,
+            "Utang ini berasal dari penjualan. Batalkan penjualannya bila keliru.",
+        ));
+    }
+    if uuid_in(&before, "payout_id").is_some() {
+        return Err(AppError::conflict(
+            "STATUS_FINAL",
+            None,
+            "Utang ini sudah dibayar. Batalkan pembayarannya dulu bila keliru.",
+        ));
+    }
+    DUES.delete(&mut tx, &auth, &before).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    undo_source_journal_in_tx(
+        &mut tx,
+        scope_type.as_str(),
+        scope_id,
+        ENTRY_JOURNAL,
+        id,
+        "Utang titipan lama dihapus",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(deleted())
 }
 
 #[derive(Debug, Deserialize)]
@@ -437,7 +595,10 @@ mod tests {
         let row = |supplier: Option<u128>, goods| DueRow {
             supplier_id: supplier.map(Uuid::from_u128),
             supplier_name: supplier.map(|n| format!("Penitip {n}")),
-            goods,
+            line: DueLine {
+                goods,
+                entry_id: None,
+            },
         };
         let dues = by_consignor(vec![
             row(None, sold(9, 1, 100)),

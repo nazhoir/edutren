@@ -111,6 +111,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /pos/consignment/entries/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /pos/purchase-items/{id}": {
     "role": "ROLE",
     "audit": true
@@ -1372,6 +1376,10 @@
     "audit": true
   },
   "POST /pos/consignment-payouts/{id}/cancel": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/consignment/entries": {
     "role": "ROLE",
     "audit": true
   },

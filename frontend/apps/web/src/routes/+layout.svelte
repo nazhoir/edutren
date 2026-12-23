@@ -3,6 +3,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import "../app.css";
 import { session } from "#lib";
+import BrandedPage from "../lib/app/BrandedPage.svelte";
 import LiveShell from "../lib/app/LiveShell.svelte";
 import { buildStoreNav } from "../lib/app/liveNav";
 import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/moduleSignals";
@@ -17,6 +18,7 @@ import {
 } from "../lib/app/routes";
 import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
 import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell";
+import Logo from "../lib/shared/ui/Logo.svelte";
 import ConfirmHost from "../lib/shared/ui/ConfirmHost.svelte";
 
 const { children, data } = $props();
@@ -118,11 +120,13 @@ $effect(() => {
 		{/if}
 	</LiveShell>
 {:else if !allowed}
-	<div class="grid min-h-svh place-items-center bg-slate-50 text-sm text-slate-500">
-		Memeriksa sesi…
-	</div>
+	<BrandedPage><p class="text-sm text-slate-600" role="status">Memeriksa sesi…</p></BrandedPage>
 {:else if bareWithPadding}
 	<div class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
+		<!-- The wizard for the first workspace brings its own logo. -->
+		{#if path !== "/setup/workspace"}
+			<a href="/" class="mb-5 inline-flex min-h-11 items-center" aria-label="Edutren, beranda"><Logo class="h-8 w-auto" /></a>
+		{/if}
 		{@render children()}
 	</div>
 {:else}

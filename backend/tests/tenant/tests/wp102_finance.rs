@@ -916,6 +916,7 @@ async fn pos_harga_master_dan_void_approval() {
             price_minor: price,
         }],
         payment_method: "WALLET_CARD".into(),
+        cash_received_minor: None,
         client_nonce: nonce.into(),
         wallet_id: Some(wallet),
         card_uid: Some("A1B2C3D4".into()),

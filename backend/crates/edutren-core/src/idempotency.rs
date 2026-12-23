@@ -31,6 +31,7 @@ fn key_required(method: &Method, path: &str) -> bool {
     ) || path.trim_end_matches('/').ends_with("/expenses")
         || path.trim_end_matches('/').ends_with("/attendance")
         || path.trim_end_matches('/').ends_with("/pos")
+        || path.trim_end_matches('/').ends_with("/consignment/entries")
 }
 
 fn body_hash(method: &Method, path: &str, body: &[u8]) -> String {
@@ -213,6 +214,10 @@ mod tests {
         assert!(key_required(&Method::POST, "/api/v1/invoicing/abc/pay"));
         assert!(key_required(&Method::POST, "/api/v1/expenses"));
         assert!(key_required(&Method::POST, "/api/v1/pos"));
+        assert!(key_required(
+            &Method::POST,
+            "/api/v1/pos/consignment/entries"
+        ));
         assert!(!key_required(&Method::GET, "/api/v1/wallet/abc/topup"));
         assert!(!key_required(&Method::POST, "/api/v1/letters"));
     }

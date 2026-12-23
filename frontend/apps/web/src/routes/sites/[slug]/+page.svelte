@@ -16,7 +16,7 @@ const headTitle = $derived(
 	{/if}
 </svelte:head>
 
-<main class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
+<div class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
 <article class="space-y-8">
 	<header class="rounded-xl border border-slate-200 bg-white p-6">
 		<h1 class="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">{data.site.name}</h1>
@@ -54,4 +54,4 @@ const headTitle = $derived(
 		</section>
 	{/if}
 </article>
-</main>
+</div>

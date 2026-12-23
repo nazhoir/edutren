@@ -6,7 +6,7 @@ const due = (id: string | null, total: number): ConsignorDue => ({
 	supplier_name: id,
 	total_minor: total,
 	items: [
-		{ product_id: `p-${id}`, product_name: "Kue", quantity: 1, amount_minor: total },
+		{ product_id: `p-${id}`, product_name: "Kue", quantity: 1, amount_minor: total, entry_id: null },
 	],
 });
 

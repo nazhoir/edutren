@@ -1,16 +1,19 @@
 <script lang="ts">
-// Shared subtle attribution shown across Edutren web frames.
+// Shared attribution shown across Edutren web frames. The logo is the link's text.
+import Logo from "./Logo.svelte";
+
 const { class: extra = "" }: { class?: string } = $props();
 </script>
 
-<p class="text-xs text-slate-500 {extra}">
+<p class="flex items-center gap-1 text-xs text-slate-600 {extra}">
 	Ditenagai oleh
 	<a
 		href="https://edutren.com"
 		target="_blank"
 		rel="noopener noreferrer"
-		class="font-medium text-teal-800 hover:underline"
+		class="inline-flex min-h-11 items-center rounded px-1 hover:opacity-80"
+		title="Buka edutren.com"
 	>
-		Edutren - edutren.com
+		<Logo class="h-5 w-auto" title="Edutren, buka edutren.com" />
 	</a>
 </p>

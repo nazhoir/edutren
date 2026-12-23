@@ -6,6 +6,7 @@ const sale: SaleDetail = {
 	sale_number: "POS/2026/12/00001",
 	payment_method: "CASH",
 	total_minor: 1_300_000,
+	cash_received_minor: null,
 	status: "COMPLETED",
 	created_at: "2026-12-24T03:15:00Z",
 	outlet_name: "Koperasi",
@@ -31,6 +32,13 @@ describe("struk", () => {
 		expect(text.paidWith).toBe("Tunai");
 		expect(text.facts.map((fact) => fact.value)).toContain("Bu Sari");
 		expect(text.voided).toBeNull();
+	});
+
+	test("uang diterima dan kembalian tampil bila diisi kasir", () => {
+		expect(receiptText(sale).cash).toBeNull();
+		const { cash } = receiptText({ ...sale, cash_received_minor: 2_000_000 });
+		expect(cash?.received.replace(/\s/g, "")).toBe("Rp20.000");
+		expect(cash?.change.replace(/\s/g, "")).toBe("Rp7.000");
 	});
 
 	test("penjualan tanpa shift tidak menulis nama kasir", () => {

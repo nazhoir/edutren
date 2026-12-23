@@ -9,9 +9,11 @@ import {
 	EmptyState,
 	PageHeader,
 } from "../../../shared/ui/index";
-import { type ConsignorDue, type SoldGoods, sortDues } from "../../consignment";
+import { confirmDialog } from "../../../shared/ui/confirm.svelte";
+import { type ConsignorDue, type DueLine, sortDues } from "../../consignment";
 import { viewHref } from "../../viewSlugs";
 import { holds } from "../../writeAccess";
+import OlderDebt from "./OlderDebt.svelte";
 import PayConsignor from "./PayConsignor.svelte";
 import SetConsignor from "./SetConsignor.svelte";
 
@@ -24,7 +26,10 @@ let rows = $state<ConsignorDue[]>([]);
 let loading = $state(true);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
-let naming = $state<SoldGoods | null>(null);
+/** An entry that could not be removed; the list itself is still fine. */
+let failed = $state<string | null>(null);
+let naming = $state<DueLine | null>(null);
+let adding = $state(false);
 let paying = $state<(ConsignorDue & { supplier_id: string }) | null>(null);
 
 const dues = $derived(sortDues(rows));
@@ -44,21 +49,45 @@ async function load() {
 	}
 }
 
+async function remove(item: DueLine) {
+	const accepted = await confirmDialog({
+		title: `Hapus catatan ${item.product_name}?`,
+		message: `Utang ${rupiah(item.amount_minor)} ini dihapus, dan jurnalnya dibalik.`,
+		confirmLabel: "Hapus catatan",
+		tone: "danger",
+	});
+	if (!accepted) return;
+	notice = null;
+	failed = null;
+	try {
+		await session.client.apiWrite(
+			`/pos/consignment/entries/${item.entry_id}`,
+			{ method: "DELETE" },
+		);
+		notice = `Catatan ${item.product_name} dihapus.`;
+	} catch (e) {
+		failed = e instanceof Error ? e.message : "Catatan gagal dihapus.";
+	}
+	void load();
+}
+
 onMount(() => void load());
 </script>
 
-{#snippet goods(items: SoldGoods[], unowned: boolean)}
+{#snippet goods(items: DueLine[], unowned: boolean)}
 	<ul class="divide-y divide-slate-100 text-sm">
-		{#each items as item (item.product_id)}
+		{#each items as item (item.entry_id ?? item.product_id)}
 			<li class="flex items-center justify-between gap-3 px-4 py-2.5">
 				<span class="min-w-0">
 					<span class="font-medium text-slate-900">{item.product_name}</span>
-					<span class="block text-slate-600">{item.quantity < 0 ? `${num(-item.quantity)} batal terjual` : `${num(item.quantity)} terjual`}</span>
+					<span class="block text-slate-600">{item.quantity < 0 ? `${num(-item.quantity)} batal terjual` : `${num(item.quantity)} terjual`}{item.entry_id ? ", dicatat manual" : ""}</span>
 				</span>
 				<span class="flex shrink-0 flex-col items-end gap-2 text-slate-900 tabular-nums sm:flex-row sm:items-center sm:gap-4">
 					{rupiah(item.amount_minor)}
 					{#if unowned && manages}
 						<Button label="Isi penitip {item.product_name}" onclick={() => (naming = item)}>Isi penitip</Button>
+					{:else if item.entry_id && manages}
+						<Button label="Hapus catatan {item.product_name}" onclick={() => void remove(item)}>Hapus</Button>
 					{/if}
 				</span>
 			</li>
@@ -73,11 +102,13 @@ onMount(() => void load());
 		icon="notebook"
 	>
 		{#snippet actions()}
+			{#if manages}<Button onclick={() => (adding = true)}>Catat utang lama</Button>{/if}
 			<Button href={viewHref(code, "pembayaran-titipan")}>Riwayat pembayaran</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if failed}<Banner tone="danger" onDismiss={() => (failed = null)}>{failed}</Banner>{/if}
 
 	{#if loading && rows.length === 0}
 		<p class="py-10 text-center text-sm text-slate-600" role="status">Memuat utang titipan…</p>
@@ -160,6 +191,21 @@ onMount(() => void load());
 		onClose={() => (naming = null)}
 		onSaved={(message) => {
 			naming = null;
+			notice = message;
+			void load();
+		}}
+	/>
+{/if}
+
+{#if adding}
+	<OlderDebt
+		onClose={() => {
+			adding = false;
+			// An entry whose reply got lost shows up here, so nobody enters it again.
+			void load();
+		}}
+		onSaved={(message) => {
+			adding = false;
 			notice = message;
 			void load();
 		}}

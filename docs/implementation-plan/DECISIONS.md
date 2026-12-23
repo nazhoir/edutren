@@ -89,6 +89,7 @@ Prinsip pemilihan, berurutan:
 | K-81 | Toko punya area sendiri; menu mengikuti pekerjaan, bukan status pegawai | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02 |
 | K-82 | Shift kasir ditutup dengan hitungan laci; nilai punya izin sendiri di server | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
 | K-83 | Penitip dibayar dari layar toko; struk kasir; pembatalan setelah tutup shift dicatat | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
+| K-84 | Uang diterima dan kembalian di kasir; utang titipan lama dicatat manual; logo dan tinggi kerangka seragam | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -906,7 +907,21 @@ Prinsip pemilihan, berurutan:
   8. **Log remedial memakai `TEACHING_READ`** dan tidak memuat nilai pertama.
 - **Alasan**: penitip menanyakan rincian barangnya, dan kasir yang salah memasukkan barang perlu dapat memintanya dibatalkan.
 - **Rujukan**: `mod-pos/src/{consignment,shifts}.rs`, `mod-academic/src/lib.rs`, migrasi `20261223000145`, [1798054515](../1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).
-- **Celah yang diterima**: penjualan titipan sebelum migrasi 145 tidak masuk layar Utang titipan karena penitipnya tidak tercatat. Uang diterima dan kembalian belum ada di kasir.
+- **Celah yang diterima**: utang titipan lama serta uang diterima dan kembalian. Ditutup K-84.
+
+### K-84 — Uang diterima, utang titipan lama, dan kerangka halaman
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta sisa K-83 dikerjakan serta logo, tinggi header, dan footer dirapikan; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Uang diterima boleh dikosongkan** dan berarti uangnya pas, supaya antrean tidak melambat. Bila diisi, server menolak jumlah yang kurang (`POS_CASH_SHORT`). QRIS dan kartu tidak menyimpannya.
+  2. **Kembalian tidak disimpan.** Nilainya selalu uang diterima dikurangi total. Hitungan laci tetap memakai total penjualan.
+  3. **Utang lama dicatat pengelola toko.** Penjualan lama tidak menyimpan barang mana yang terjual, jadi sistem tidak menebaknya. Catatan masuk jurnal harga pokok pada utang dan dibayar bersama utang lain.
+  4. **Catatan manual dapat dihapus selama belum dibayar**, dan jurnalnya dibalik. Utang dari penjualan hanya berkurang lewat pembatalan penjualan.
+  5. **Mencoba lagi tidak mencatat dua kali.** Catatan utang lama memakai kunci permintaan yang sama selama isiannya sama. Satu keranjang memakai satu `client_nonce`, jadi percobaan ulang ditolak `DUPLICATE_SALE` bila penjualannya sudah masuk.
+  6. **Header dan bilah bawah setinggi 64px** di sidebar dan di halaman. Footer memuat nama ruang kerja dan logo Edutren.
+  7. **Halaman publik lembaga memakai logo lembaga.** Bila belum diunggah, dipakai simbol Edutren. Domain utama memakai logo Edutren.
+- **Alasan**: kembalian yang dihitung sendiri mudah keliru, dan penitip lama tetap perlu dibayar dari layar yang sama.
+- **Rujukan**: `mod-pos/src/{lib,consignment}.rs`, `AppFooter.svelte`, `PublicShell.svelte`, migrasi `20261224000146`, [1798056008](../1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md).
+- **Celah yang diterima**: kasir belum memindai barcode.
 
 ## Riwayat konsolidasi
 

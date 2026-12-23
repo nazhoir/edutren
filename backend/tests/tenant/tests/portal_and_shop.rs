@@ -652,6 +652,214 @@ async fn paying_a_purchase_leaves_out_goods_on_consignment() {
     w.ok(&w.shop, "PATCH", &path, dearer).await;
 }
 
+/// Sold goods on consignment are owed to their owner until a payout; a void takes the debt back,
+/// also after it was paid. The payable account says the same as the list.
+#[tokio::test]
+async fn consignors_are_paid_for_what_was_sold() {
+    let Some(w) = world().await else { return };
+    let standard = "/accounting/mappings/standard";
+    w.ok(&w.treasurer, "POST", standard, json!({})).await;
+    let id = |row: &Value| row["id"].as_str().unwrap().to_string();
+    let outlet = w
+        .seed("m_pos.pos_outlets", "name, kind", "'Koperasi', 'KOPERASI'")
+        .await;
+    let mut suppliers = Vec::new();
+    for name in ["Bu Ani", "Pak Budi"] {
+        let body = json!({ "name": name, "kind": "KONSINYASI" });
+        suppliers.push(id(&w.ok(&w.shop, "POST", "/pos/suppliers", body).await));
+    }
+    let product = |sku: &str, more: Value| {
+        let mut body = json!({ "outlet_id": outlet, "sku": sku, "name": sku, "cost_minor": 800,
+                               "price_minor": 1000, "is_consignment": true });
+        for (key, value) in more.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let add = async |sku: &str, more: Value| {
+        id(&w
+            .ok(&w.shop, "POST", "/pos/products", product(sku, more))
+            .await)
+    };
+    let chips = add("KERIPIK", json!({ "consignor_id": suppliers[0] })).await;
+    let cakes = add("KUE", json!({})).await;
+    let own = json!({ "is_consignment": false, "consignor_id": suppliers[0] });
+    assert_eq!(
+        w.refused(&w.shop, "POST", "/pos/products", product("BUKU", own))
+            .await,
+        "POS_CONSIGNOR_NOT_NEEDED"
+    );
+    let stranger = json!({ "consignor_id": Uuid::now_v7() });
+    let (status, _) = w
+        .send(&w.shop, "POST", "/pos/products", product("X", stranger))
+        .await;
+    assert!(status.is_client_error());
+
+    w.ok(
+        &w.cashier,
+        "POST",
+        "/pos/shifts",
+        json!({ "outlet_id": outlet }),
+    )
+    .await;
+    let sell = async |product: &str, quantity: i64| {
+        let body = json!({ "items": [{ "product_id": product, "quantity": quantity }],
+                           "payment_method": "CASH", "client_nonce": Uuid::now_v7().to_string() });
+        w.ok(&w.cashier, "POST", "/pos", body).await
+    };
+    let dues = async || w.ok(&w.shop, "GET", "/pos/consignment", Value::Null).await;
+    let owed = async || -> Vec<(Value, i64)> {
+        let rows = dues().await;
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|due| {
+            (
+                due["supplier_name"].clone(),
+                due["total_minor"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+    };
+    let first = sell(&chips, 2).await;
+    sell(&chips, 3).await;
+    sell(&cakes, 1).await;
+    assert_eq!(
+        owed().await,
+        [(Value::Null, 800), (json!("Bu Ani"), 4000)],
+        "kue belum punya penitip"
+    );
+    assert_eq!(dues().await[1]["items"][0]["quantity"], 5);
+    assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -4800);
+
+    // The receipt: goods, outlet, and cashier, open to the cashier.
+    let receipt = format!("/pos/{}", id(&first));
+    let receipt = w.ok(&w.cashier, "GET", &receipt, Value::Null).await;
+    assert_eq!(receipt["outlet_name"], "Koperasi");
+    assert_eq!(receipt["cashier_name"], "Bu Rina");
+    assert_eq!(receipt["items"][0]["item_name"], "KERIPIK");
+    assert_eq!(receipt["items"][0]["price_minor"], 1000);
+    let elsewhere = format!("/pos/{}", Uuid::now_v7());
+    assert_eq!(
+        w.refused(&w.cashier, "GET", &elsewhere, Value::Null).await,
+        "SALE_NOT_FOUND"
+    );
+
+    // Filling in the consignor later hands over what was sold before.
+    let path = format!("/pos/products/{cakes}");
+    let given = json!({ "consignor_id": suppliers[1] });
+    w.ok(&w.shop, "PATCH", &path, product("KUE", given)).await;
+    assert_eq!(
+        owed().await,
+        [(json!("Bu Ani"), 4000), (json!("Pak Budi"), 800)]
+    );
+    // Left out of a change, the consignor stays.
+    let kept = w
+        .ok(&w.shop, "PATCH", &path, product("KUE", json!({})))
+        .await;
+    assert_eq!(kept["consignor_id"], json!(suppliers[1]));
+
+    let payouts = "/pos/consignment-payouts";
+    let pay = |expected: i64| json!({ "supplier_id": suppliers[0], "expected_minor": expected });
+    for (who, body, code) in [
+        (&w.cashier, pay(4000), "PERMISSION_DENIED"),
+        (&w.treasurer, pay(4000), "PERMISSION_DENIED"),
+        (&w.shop, pay(3000), "POS_CONSIGNMENT_CHANGED"),
+    ] {
+        assert_eq!(w.refused(who, "POST", payouts, body).await, code);
+    }
+    let cash = w.balance("CASH").await;
+    // Pressed twice at the same moment: paid once.
+    let (a, b) = tokio::join!(
+        w.send(&w.shop, "POST", payouts, pay(4000)),
+        w.send(&w.shop, "POST", payouts, pay(4000))
+    );
+    assert_eq!(
+        [a.0, b.0].iter().filter(|code| code.is_success()).count(),
+        1,
+        "{a:?} {b:?}"
+    );
+    let paid = if a.0.is_success() { a.1 } else { b.1 }["data"].clone();
+    assert!(paid["payout_number"].as_str().unwrap().starts_with("BT/"));
+    assert_eq!(paid["items"][0]["quantity"], 5);
+    assert_eq!(owed().await, [(json!("Pak Budi"), 800)]);
+    assert_eq!(w.balance("CASH").await, cash - 4000);
+    assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -800);
+    assert_eq!(
+        w.refused(&w.shop, "POST", payouts, pay(0)).await,
+        "POS_CONSIGNMENT_NOTHING_DUE"
+    );
+
+    // Voided after it was paid: the next payout is lower.
+    w.approve_void(&first).await;
+    assert_eq!(owed().await[0], (json!("Bu Ani"), -1600));
+    assert_eq!(
+        w.refused(&w.shop, "POST", payouts, pay(-1600)).await,
+        "POS_CONSIGNMENT_NOTHING_DUE"
+    );
+    sell(&chips, 4).await;
+    let second = w.ok(&w.shop, "POST", payouts, pay(1600)).await;
+    assert_eq!(second["items"][0]["quantity"], 2);
+
+    // A payout that did not happen is owed again, and can be paid anew.
+    let one = format!("{payouts}/{}", id(&second));
+    let cancel = format!("{one}/cancel");
+    let undone = w.ok(&w.shop, "POST", &cancel, json!({})).await;
+    assert_eq!(undone["status"], "CANCELLED");
+    assert_eq!(
+        w.refused(&w.shop, "POST", &cancel, json!({})).await,
+        "STATUS_FINAL"
+    );
+    assert_eq!(
+        owed().await,
+        [(json!("Bu Ani"), 1600), (json!("Pak Budi"), 800)]
+    );
+    assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -2400);
+    w.ok(&w.shop, "POST", payouts, pay(1600)).await;
+    let listed = format!("{payouts}?supplier_id={}", suppliers[0]);
+    let listed = w.ok(&w.treasurer, "GET", &listed, Value::Null).await;
+    assert_eq!(listed.as_array().unwrap().len(), 3);
+    let kept = w.ok(&w.treasurer, "GET", &one, Value::Null).await;
+    assert_eq!(
+        kept["items"][0]["quantity"], 2,
+        "rincian yang batal tetap ada"
+    );
+
+    // Someone else's goods under the same product would leave open whom to pay.
+    let order = async |product: &str, supplier: &str| {
+        let body = json!({ "outlet_id": outlet, "supplier_id": supplier,
+                           "items": [{ "product_id": product, "quantity": 5 }] });
+        let row = w.ok(&w.shop, "POST", "/pos/purchases", body).await;
+        format!("/pos/purchases/{}/status", id(&row))
+    };
+    let received = json!({ "status": "RECEIVED" });
+    let other = order(&chips, &suppliers[1]).await;
+    assert_eq!(
+        w.refused(&w.shop, "POST", &other, received.clone()).await,
+        "POS_OTHER_CONSIGNOR"
+    );
+    let bread = add("ROTI", json!({})).await;
+    let sale = sell(&bread, 1).await;
+    let delivered = order(&bread, &suppliers[1]).await;
+    w.ok(&w.shop, "POST", &delivered, received).await;
+    assert_eq!(
+        owed().await,
+        [(json!("Pak Budi"), 1600)],
+        "yang mengantar barang menjadi penitipnya"
+    );
+
+    // Whoever sold it asks for the void; nothing moves before an approver agrees.
+    let ask = format!("/pos/{}/void", id(&sale));
+    let why = json!({ "reason": "Salah barang" });
+    w.ok(&w.cashier, "POST", &ask, why.clone()).await;
+    assert_eq!(w.refused(&w.shop, "POST", &ask, why).await, "VOID_PENDING");
+    assert_eq!(owed().await, [(json!("Pak Budi"), 1600)]);
+
+    let gone = format!("/pos/suppliers/{}", suppliers[1]);
+    assert_eq!(
+        w.refused(&w.shop, "DELETE", &gone, Value::Null).await,
+        "ROW_IN_USE"
+    );
+}
+
 /// Questions and answers stay with teachers (K-82); the office still sees which exams run.
 #[tokio::test]
 async fn exam_questions_and_answers_are_for_teachers() {
@@ -750,7 +958,7 @@ async fn a_cashier_shift_ends_with_a_count_someone_else_agrees_with() {
 
     // Only cash lands in the drawer.
     let cash_sale = w.ok(&w.cashier, "POST", "/pos", sell("CASH")).await;
-    w.ok(&w.cashier, "POST", "/pos", sell("QRIS")).await;
+    let qris_sale = w.ok(&w.cashier, "POST", "/pos", sell("QRIS")).await;
     let open = w.ok(&w.cashier, "GET", current, Value::Null).await;
     assert_eq!(
         (&open["sales_total_minor"], &open["expected_cash_minor"]),
@@ -805,12 +1013,29 @@ async fn a_cashier_shift_ends_with_a_count_someone_else_agrees_with() {
         "POS_SHIFT_REQUIRED"
     );
 
-    // Counted once: a later cancellation leaves the count alone.
+    // Counted once: a later cancellation leaves the count alone, but its cash is no longer there.
     w.approve_void(&cash_sale).await;
+    w.approve_void(&qris_sale).await;
     let after = w.ok(&w.cashier, "GET", &one, Value::Null).await;
-    assert_eq!(after["expected_cash_minor"], 13_000);
+    let seen = |row: &Value| {
+        [
+            "sales_total_minor",
+            "expected_cash_minor",
+            "difference_minor",
+            "voided_total_minor",
+            "voided_cash_minor",
+        ]
+        .map(|column| row[column].as_i64().unwrap())
+    };
+    assert_eq!(seen(&after), [6000, 13_000, -500, 6000, 3000]);
+    assert_eq!(open["voided_total_minor"], 0);
+    let too_much = json!({ "deposited_minor": 9_501 });
+    assert_eq!(
+        w.refused(&w.cashier, "POST", &hand_over, too_much).await,
+        "POS_DEPOSIT_INVALID"
+    );
 
-    let handed = json!({ "deposited_minor": 10_000 });
+    let handed = json!({ "deposited_minor": 9_500 });
     let deposited = w.ok(&w.cashier, "POST", &hand_over, handed).await;
     assert_eq!(deposited["status"], "DEPOSITED");
     assert_eq!(w.balance("EXPENSE").await, 0, "belum diperiksa");

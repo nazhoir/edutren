@@ -999,6 +999,12 @@ export const REVISION_COLUMNS: Record<string, Col[]> = {
 		c("buyer_name", "text"),
 	],
 	mod_pos_sale_items: [c("product_id", "uuid", ref("pos_products"))],
+	// The server adds the pupil and the component of the mark, and the name of the goods.
+	grd_remedial_logs: [
+		c("student_id", "uuid", { ...ref("mod_students"), target: false }),
+		c("component_id", "uuid", { ...ref("grd_components"), target: false }),
+	],
+	pos_consignment_dues: [c("product_name", "text", { target: false })],
 	mod_letters: [
 		c("template_id", "uuid", ref("ltr_templates")),
 		c("recipient", "text"),

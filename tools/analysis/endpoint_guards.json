@@ -1367,6 +1367,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /pos/consignment-payouts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/consignment-payouts/{id}/cancel": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /pos/outlets": {
     "role": "ROLE",
     "audit": true

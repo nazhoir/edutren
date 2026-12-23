@@ -1947,6 +1947,21 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     ("pos_categories", &["description", "name"]),
     (
+        "pos_consignment_dues",
+        &["payout_id", "product_id", "sale_id"],
+    ),
+    (
+        "pos_consignment_payouts",
+        &[
+            "as",
+            "note",
+            "paid_on",
+            "payout_number",
+            "product_name",
+            "supplier_id",
+        ],
+    ),
+    (
         "pos_outlets",
         &[
             "kind",

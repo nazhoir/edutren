@@ -55,6 +55,7 @@ export const CUSTOM_SCREENS: Record<
 	"approvals/inbox": () => import("./screens/ApprovalInbox.svelte"),
 	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
 	"pos/cashier": () => import("./screens/PosCashier.svelte"),
+	"pos/consignment": () => import("./screens/shop/ConsignmentDues.svelte"),
 	"library/circulation": () => import("./screens/LibraryCirculation.svelte"),
 	"invoicing/billing-items": () => import("./screens/BillingItems.svelte"),
 	"accounting/mappings": () =>

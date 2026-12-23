@@ -469,6 +469,36 @@
       ]
      }
     },
+    "/api/v1/academic/remedial-logs": {
+     "get": {
+      "operationId": "get_academic_list_remedial_logs",
+      "summary": "list remedial logs",
+      "tags": [
+       "academic"
+      ],
+      "x-edutren-module": "academic",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "academic.teaching_read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/academic/report-templates": {
      "get": {
       "operationId": "get_academic_list_report_templates",
@@ -16145,6 +16175,154 @@
       ]
      }
     },
+    "/api/v1/pos/consignment": {
+     "get": {
+      "operationId": "get_pos_list_dues",
+      "summary": "list dues",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.role_access",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/pos/consignment-payouts": {
+     "get": {
+      "operationId": "get_pos_list_payouts",
+      "summary": "list payouts",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_pos_create_payout",
+      "summary": "create payout",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.store_manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/pos/consignment-payouts/{id}": {
+     "get": {
+      "operationId": "get_pos_show_payout",
+      "summary": "show payout",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.role_access",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/pos/consignment-payouts/{id}/cancel": {
+     "post": {
+      "operationId": "post_pos_cancel_payout",
+      "summary": "cancel payout",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.store_manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/pos/outlets": {
      "get": {
       "operationId": "get_pos_list_outlets",
@@ -17160,6 +17338,36 @@
        }
       },
       "x-edutren-permission": "pos.store_manage",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/pos/{id}": {
+     "get": {
+      "operationId": "get_pos_show_sale",
+      "summary": "show sale",
+      "tags": [
+       "pos"
+      ],
+      "x-edutren-module": "pos",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "pos.read",
       "security": [
        {
         "bearer_auth": []

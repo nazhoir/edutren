@@ -55,6 +55,8 @@ const MODULE_SLUG: Record<string, string> = {
 	"academic/laporan": "reports",
 	"accounting/laporan": "reports",
 	"pos/laporan": "reports",
+	"pos/titipan": "consignment",
+	"pos/pembayaran-titipan": "consignment-payouts",
 	"counseling/laporan": "reports",
 	"attendance/rekap": "summary",
 	"courses/rekap-kompetensi": "competency-summary",

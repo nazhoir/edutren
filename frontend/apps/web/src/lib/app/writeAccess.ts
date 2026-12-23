@@ -32,6 +32,7 @@ const STAFF_TABLES: Record<string, Permission> = {
 	pos_suppliers: "STORE_MANAGE",
 	pos_purchases: "STORE_MANAGE",
 	pos_purchase_items: "STORE_MANAGE",
+	pos_consignment_payouts: "STORE_MANAGE",
 };
 
 /** The generic `/rows` path is for managers, whatever the table. */

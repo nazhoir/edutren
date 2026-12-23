@@ -14,6 +14,7 @@ import { viewHref } from "../viewSlugs";
 import { holds } from "../writeAccess";
 import CloseShift from "./shop/CloseShift.svelte";
 import OpenShift from "./shop/OpenShift.svelte";
+import Receipt from "./shop/Receipt.svelte";
 
 interface CatalogItem {
 	id: string;
@@ -72,6 +73,9 @@ let pin = $state("");
 let loading = $state(true);
 let busy = $state(false);
 let notice = $state<string | null>(null);
+/** The sale that was just paid, for its receipt. */
+let sold = $state<{ id: string } | null>(null);
+let printing = $state(false);
 let error = $state<string | null>(null);
 
 const filtered = $derived.by(() => {
@@ -236,8 +240,9 @@ async function checkout() {
 	busy = true;
 	error = null;
 	notice = null;
+	sold = null;
 	try {
-		await session.client.apiWrite("/pos", {
+		const reply = await session.client.apiWrite<{ id: string }>("/pos", {
 			method: "POST",
 			body: JSON.stringify({
 				items: cart.map((l) =>
@@ -257,6 +262,7 @@ async function checkout() {
 			}),
 		});
 		notice = `Penjualan ${rupiah(total)} ${PAID_WITH[method]} berhasil dicatat.`;
+		sold = reply.data;
 		cart = [];
 		cardUid = "";
 		wallet = null;
@@ -295,7 +301,14 @@ onMount(() => void load());
 		{/snippet}
 	</PageHeader>
 
-	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if notice}
+		<Banner tone="success" onDismiss={() => (notice = null)}>
+			{notice}
+			{#snippet actions()}
+				{#if sold}<Button icon="printer" onclick={() => (printing = true)}>Cetak struk</Button>{/if}
+			{/snippet}
+		</Banner>
+	{/if}
 	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
 
 	{#if fromInventory && products.length > 0}
@@ -318,6 +331,7 @@ onMount(() => void load());
 			outlets={openOutlets}
 			onOpened={() => {
 				notice = null;
+				sold = null;
 				void load();
 			}}
 		/>
@@ -433,6 +447,10 @@ onMount(() => void load());
 	{/if}
 </div>
 
+{#if printing && sold}
+	<Receipt row={{ ...sold }} onClose={() => (printing = false)} onDone={() => (printing = false)} />
+{/if}
+
 {#if closing && shift}
 	<CloseShift
 		row={{ ...shift }}
@@ -440,6 +458,7 @@ onMount(() => void load());
 		onDone={(message) => {
 			closing = false;
 			shift = null;
+			sold = null;
 			notice = message;
 			void load();
 		}}

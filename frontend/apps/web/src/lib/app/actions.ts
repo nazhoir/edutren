@@ -72,7 +72,7 @@ export interface RowAction {
 	hideWhen?: (row: Row, parent?: Row) => boolean;
 	/** The route, when it is not `POST …/{id}/<key>` on the table's own endpoint. */
 	request?: {
-		method: "post" | "patch" | "put" | "delete";
+		method: "get" | "post" | "patch" | "put" | "delete";
 		path: string;
 		/** Values for the names in `path`; without it `{id}` is the row itself. */
 		params?: (row: Row) => Record<string, unknown>;
@@ -166,6 +166,9 @@ const note = (label = "Catatan"): ActionField => ({
 /** Cashiers close their own drawer; the shop manager may help with anyone's. */
 const ownDrawer = (row: Row, rights: Rights): boolean =>
 	holds(rights, "STORE_MANAGE") || row.cashier_user_id === rights.userId;
+/** Cash of a counted drawer that did not go back to buyers since. */
+const leftToDeposit = (row: Row): number =>
+	Number(row.closing_cash_minor ?? 0) - Number(row.voided_cash_minor ?? 0);
 const money = (name = "amount_minor", label = "Jumlah"): ActionField => ({
 	name,
 	label,
@@ -620,12 +623,27 @@ const ACTIONS: Record<string, RowAction[]> = {
 	mod_pos_sales: [
 		{
 			table: "mod_pos_sales",
+			key: "receipt",
+			label: "Cetak struk",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: ["STORE_SELL", "STORE_MANAGE", "FINANCE_READ"],
+			request: { method: "get", path: "/api/v1/pos/{id}" },
+			dialog: () => import("./screens/shop/Receipt.svelte"),
+			fields: [],
+		},
+		{
+			table: "mod_pos_sales",
 			key: "void",
 			label: "Batalkan penjualan",
 			statusAction: true,
 			from: ["COMPLETED"],
 			tone: "danger",
 			statusColumn: "status",
+			permission: ["STORE_SELL", "STORE_MANAGE", "FINANCE_WRITE"],
+			confirm:
+				"Permintaan ini dikirim ke admin. Stok, saldo, dan jurnal kembali setelah disetujui.",
 			successMessage:
 				"Permintaan pembatalan dikirim. Stok dan saldo kembali setelah disetujui.",
 			request: { method: "post", path: "/api/v1/pos/{id}/void" },
@@ -2094,8 +2112,8 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: true,
 			tone: "primary",
 			from: ["CLOSED"],
-			// Closed by the system without a count: there is nothing to hand over.
-			hideWhen: (row) => !row.closing_cash_minor,
+			// Closed by the system without a count, or everything went back to buyers.
+			hideWhen: (row) => leftToDeposit(row) <= 0,
 			allowed: ownDrawer,
 			statusColumn: "status",
 			permission: "STORE_SELL",
@@ -2103,8 +2121,8 @@ const ACTIONS: Record<string, RowAction[]> = {
 			fields: [
 				{
 					...money("deposited_minor", "Uang yang disetor"),
-					initial: (row) => row.closing_cash_minor,
-					hint: "Kurangi bila sebagian ditinggal di laci untuk kembalian.",
+					initial: leftToDeposit,
+					hint: "Kurangi bila sebagian ditinggal di laci untuk kembalian. Uang yang dikembalikan ke pembeli setelah shift ditutup sudah dipotong.",
 				},
 			],
 		},
@@ -2122,6 +2140,23 @@ const ACTIONS: Record<string, RowAction[]> = {
 			// Someone else counts along: never the cashier of the shift.
 			allowed: (row, rights) => row.cashier_user_id !== rights.userId,
 			successMessage: "Shift sudah diverifikasi.",
+			fields: [],
+		},
+	],
+	pos_consignment_payouts: [
+		{
+			table: "pos_consignment_payouts",
+			key: "cancel",
+			label: "Batalkan pembayaran",
+			statusAction: true,
+			tone: "danger",
+			from: ["PAID"],
+			confirm:
+				"Pakai ini bila uangnya ternyata belum diserahkan. Barangnya kembali menjadi utang, dan jurnalnya dibalik.",
+			statusColumn: "status",
+			permission: "STORE_MANAGE",
+			successMessage:
+				"Pembayaran dibatalkan. Barangnya kembali ke menu Utang titipan.",
 			fields: [],
 		},
 	],
@@ -2173,7 +2208,7 @@ const ACTIONS: Record<string, RowAction[]> = {
 			tone: "neutral",
 			from: ["ORDERED", "RECEIVED"],
 			hideWhen: (row) => row.payment_status === "PAID",
-			confirm: "Pembelian ini ditandai lunas dan kas berkurang di jurnal. Barang titipan tidak ikut dihitung, karena baru menjadi utang setelah terjual.",
+			confirm: "Pembelian ini ditandai lunas dan kas berkurang di jurnal. Barang titipan tidak ikut dihitung: bayar yang sudah terjual lewat menu Utang titipan.",
 			statusColumn: "status",
 			permission: "STORE_MANAGE",
 			successMessage: "Pembelian ditandai lunas.",

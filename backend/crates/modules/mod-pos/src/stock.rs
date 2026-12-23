@@ -81,6 +81,8 @@ pub(crate) struct Product {
     pub stock_qty: i32,
     pub track_stock: bool,
     pub is_consignment: bool,
+    /// Who put the goods on consignment.
+    pub consignor_id: Option<Uuid>,
     status: String,
 }
 
@@ -102,7 +104,7 @@ pub(crate) async fn hold(
     // One order for everyone, so two sales of the same goods do not wait for each other.
     let products: Vec<Product> = sqlx::query_as(
         "SELECT id, outlet_id, name, price_minor, cost_minor, stock_qty, track_stock,
-                is_consignment, status
+                is_consignment, consignor_id, status
          FROM m_pos.pos_products
          WHERE id = ANY($1) AND scope_type = $2 AND scope_id = $3
          ORDER BY id FOR UPDATE",

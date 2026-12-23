@@ -9015,6 +9015,14 @@
           "pii": "none"
         },
         {
+          "name": "pos_consignment_dues",
+          "pii": "none"
+        },
+        {
+          "name": "pos_consignment_payouts",
+          "pii": "none"
+        },
+        {
           "name": "pos_outlets",
           "pii": "personal"
         },
@@ -9164,12 +9172,30 @@
             "permission": "pos.store_manage"
           },
           {
+            "id": "titipan",
+            "label": {
+              "id": "Utang titipan"
+            },
+            "route": "/modules/pos/consignment",
+            "order": 10,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembayaran-titipan",
+            "label": {
+              "id": "Pembayaran titipan"
+            },
+            "route": "/modules/pos/consignment-payouts",
+            "order": 11,
+            "permission": "pos.store_manage"
+          },
+          {
             "id": "pemasok",
             "label": {
               "id": "Pemasok"
             },
             "route": "/modules/pos/suppliers",
-            "order": 10,
+            "order": 12,
             "permission": "pos.store_manage"
           },
           {
@@ -9178,7 +9204,7 @@
               "id": "Outlet"
             },
             "route": "/modules/pos/outlets",
-            "order": 11,
+            "order": 13,
             "permission": "pos.sell"
           },
           {
@@ -9187,7 +9213,7 @@
               "id": "Laporan toko"
             },
             "route": "/modules/pos/reports",
-            "order": 12,
+            "order": 14,
             "permission": "pos.store_manage"
           }
         ],
@@ -9253,6 +9279,20 @@
             "type": "list",
             "route": "/modules/pos/purchase-items",
             "entity": "pos_purchase_items",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "titipan",
+            "type": "list",
+            "route": "/modules/pos/consignment",
+            "entity": "pos_consignment_payouts",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembayaran-titipan",
+            "type": "list",
+            "route": "/modules/pos/consignment-payouts",
+            "entity": "pos_consignment_payouts",
             "permission": "pos.store_manage"
           },
           {

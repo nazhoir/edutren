@@ -471,6 +471,8 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("time_off", "mod_substitute_triggers"),
     ("wallet", "mod_wallet_mandates"),
     ("wallet", "mod_wallet_transactions"),
+    ("pos", "pos_consignment_dues"),
+    ("pos", "pos_consignment_payouts"),
     ("pos", "pos_purchase_items"),
     ("pos", "pos_purchases"),
     ("pos", "pos_stock_moves"),

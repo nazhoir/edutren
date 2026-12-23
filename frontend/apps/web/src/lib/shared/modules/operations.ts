@@ -198,6 +198,8 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					closing_cash_minor: { label: "Uang dihitung" },
 					difference_minor: { label: "Selisih" },
 					deposited_minor: { label: "Disetor" },
+					voided_total_minor: { label: "Dibatalkan setelah tutup" },
+					voided_cash_minor: { label: "Tunai yang dikembalikan" },
 					note: { label: "Sebab selisih" },
 				},
 				children: [
@@ -226,11 +228,8 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 				columns: [
 					"sale_number",
 					"created_at",
-					"outlet_id",
-					"buyer_name",
 					"payment_method",
 					"total_minor",
-					"synced_at",
 					"status",
 				],
 				search: ["sale_number", "buyer_name"],
@@ -244,6 +243,7 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 						table: "mod_pos_sale_items",
 						fk: "sale_id",
 						label: "Barang terjual",
+						from: "items",
 						columns: ["item_name", "quantity", "price_minor"],
 					},
 				],
@@ -290,6 +290,11 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					track_stock: { label: "Stok dihitung", readonly: true },
 					min_stock: { label: "Stok minimum" },
 					is_consignment: { label: "Barang titipan (konsinyasi)" },
+					consignor_id: {
+						label: "Penitip",
+						hint: "Pemilik barang ini. Setelah barangnya terjual, harga pokoknya dibayar lewat menu Utang titipan.",
+						showWhen: { field: "is_consignment", in: ["true"] },
+					},
 				},
 				children: [
 					{
@@ -446,6 +451,62 @@ export const OPERATIONS_MODULES: ModuleUi[] = [
 					quantity: { min: 1 },
 					cost_minor: { label: "Harga beli satuan" },
 				},
+			},
+			{
+				key: "titipan",
+				table: "pos_consignment_payouts",
+				label: "Utang titipan",
+				singular: "Utang titipan",
+				icon: "notebook",
+				group: "Pembelian",
+				custom: "pos/consignment",
+				readonly: true,
+				read: ["STORE_MANAGE", "FINANCE_READ"],
+				write: "STORE_MANAGE",
+			},
+			{
+				key: "pembayaran-titipan",
+				table: "pos_consignment_payouts",
+				label: "Pembayaran titipan",
+				singular: "Pembayaran titipan",
+				icon: "banknote",
+				group: "Pembelian",
+				columns: [
+					"payout_number",
+					"paid_on",
+					"supplier_id",
+					"total_minor",
+					"status",
+				],
+				filters: ["supplier_id", "status"],
+				search: ["payout_number"],
+				sort: { field: "paid_on", dir: "desc" },
+				description:
+					"Uang yang sudah diserahkan ke penitip. Pembayaran baru dicatat dari menu Utang titipan.",
+				readonly: true,
+				read: ["STORE_MANAGE", "FINANCE_READ"],
+				write: "STORE_MANAGE",
+				fields: {
+					supplier_id: { label: "Penitip" },
+					total_minor: { label: "Dibayar" },
+					// Shown as a table in its own tab.
+					items: { hidden: true },
+					status: {
+						options: [
+							{ value: "PAID", label: "Dibayar" },
+							{ value: "CANCELLED", label: "Dibatalkan" },
+						],
+					},
+				},
+				children: [
+					{
+						table: "pos_consignment_dues",
+						fk: "payout_id",
+						label: "Barang yang dibayar",
+						from: "items",
+						columns: ["product_name", "quantity", "amount_minor"],
+					},
+				],
 			},
 			{
 				key: "pemasok",

@@ -247,6 +247,7 @@ pub fn router() -> Router<AppState> {
             get(group_roster::show_group_roster).put(group_roster::save_group_roster),
         )
         .route("/scores", get(list_all_scores))
+        .route("/remedial-logs", get(list_remedial_logs))
         .route(
             "/report-templates",
             get(list_report_templates).post(create_report_template),
@@ -2695,6 +2696,69 @@ pub async fn list_all_scores(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
+    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
+        row.id
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RemedialFilter {
+    pub score_id: Option<Uuid>,
+    pub student_id: Option<Uuid>,
+}
+
+/// A mark that was changed after the first one: what it was, what was entered, what it became.
+#[derive(Debug, Serialize, FromRow)]
+pub struct RemedialRow {
+    pub id: Uuid,
+    pub score_id: Uuid,
+    pub student_id: Uuid,
+    pub component_id: Uuid,
+    pub previous_score: f64,
+    /// The mark of this attempt, before the remedial policy of the component.
+    pub raw_score: f64,
+    pub new_score: f64,
+    pub note: Option<String>,
+    pub source_type: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The first mark of a pupil is logged too, but it is not a remedial and stays out of this list.
+pub async fn list_remedial_logs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Query(filter): Query<RemedialFilter>,
+    Query(page): Query<KeysetQuery>,
+) -> Result<Json<PaginatedResponse<RemedialRow>>, AppError> {
+    require_permission(&auth, Permission::TeachingRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let limit = page.clamped_limit();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let rows = sqlx::query_as::<_, RemedialRow>(
+        r#"
+        SELECT l.id, l.score_id, s.student_id, s.component_id,
+               l.previous_score::float8 AS previous_score, l.raw_score::float8 AS raw_score,
+               l.new_score::float8 AS new_score, l.note, l.source_type, l.created_at
+        FROM m_academic.grd_remedial_logs l
+        JOIN m_academic.grd_scores s ON s.id = l.score_id
+        WHERE l.scope_type = $1 AND l.scope_id = $2
+          AND ($3::uuid IS NULL OR l.score_id = $3)
+          AND ($4::uuid IS NULL OR s.student_id = $4)
+          AND EXISTS (SELECT 1 FROM m_academic.grd_remedial_logs e
+                      WHERE e.score_id = l.score_id AND (e.created_at, e.id) < (l.created_at, l.id))
+        AND ($5::uuid IS NULL OR (l.created_at, l.id) < (SELECT created_at, id FROM m_academic.grd_remedial_logs WHERE id = $5))
+        ORDER BY l.created_at DESC, l.id DESC LIMIT $6
+        "#,
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(filter.score_id)
+    .bind(filter.student_id)
+    .bind(page.cursor)
+    .bind(limit + 1)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))

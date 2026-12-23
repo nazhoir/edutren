@@ -25,9 +25,9 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::stock::record_move;
+use crate::{consignment, stock::record_move};
 
-const SUPPLIERS: Records = Records {
+pub(crate) const SUPPLIERS: Records = Records {
     module: "pos",
     table: "pos_suppliers",
     stamped: true,
@@ -457,6 +457,7 @@ async fn set_purchase_status(
                 "Tambahkan barang yang dibeli dulu.",
             ));
         }
+        ensure_same_consignor(&mut tx, &before).await?;
         if status == "RECEIVED" {
             let day = not_in_future(req.received_on.unwrap_or_else(today), "received_on")?;
             if text_in(&before, "ordered_on")
@@ -514,6 +515,35 @@ async fn purchase_lines(
     .await?)
 }
 
+/// Goods on consignment have one owner, otherwise a sale would not know whom to pay.
+async fn ensure_same_consignor(
+    tx: &mut Transaction<'_, Postgres>,
+    purchase: &Value,
+) -> Result<(), AppError> {
+    let other: Option<(String, String)> = sqlx::query_as(
+        "SELECT p.name, s.name
+         FROM m_pos.pos_purchase_items i
+         JOIN m_pos.pos_products p ON p.id = i.product_id
+         JOIN m_pos.pos_suppliers s ON s.id = p.consignor_id
+         WHERE i.purchase_id = $1 AND p.is_consignment AND p.consignor_id <> $2
+         ORDER BY p.name LIMIT 1",
+    )
+    .bind(id_of(purchase))
+    .bind(uuid_in(purchase, "supplier_id"))
+    .fetch_optional(&mut **tx)
+    .await?;
+    match other {
+        None => Ok(()),
+        Some((product, consignor)) => Err(AppError::conflict(
+            "POS_OTHER_CONSIGNOR",
+            None,
+            format!(
+                "{product} adalah barang titipan {consignor}. Buat barang sendiri untuk pemasok ini, atau ganti penitipnya di data barang."
+            ),
+        )),
+    }
+}
+
 /// Add the goods to the stock, take over the new cost, write the stock movement, and book what
 /// the shop now owns and owes. Consigned goods stay the supplier's until they are sold.
 async fn receive(
@@ -524,11 +554,14 @@ async fn receive(
 ) -> Result<(), AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let number = text_in(purchase, "purchase_number");
+    let supplier_id = uuid_in(purchase, "supplier_id").unwrap_or_default();
     let mut bought = 0;
     for (product_id, quantity, cost_minor) in lines {
         let consigned: bool = sqlx::query_scalar(
             "UPDATE m_pos.pos_products
-             SET stock_qty = stock_qty + $1, cost_minor = $2, track_stock = TRUE, updated_at = NOW()
+             SET stock_qty = stock_qty + $1, cost_minor = $2, track_stock = TRUE,
+                 consignor_id = CASE WHEN is_consignment THEN COALESCE(consignor_id, $6) END,
+                 updated_at = NOW()
              WHERE id = $3 AND scope_type = $4 AND scope_id = $5
              RETURNING is_consignment",
         )
@@ -537,9 +570,12 @@ async fn receive(
         .bind(product_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(supplier_id)
         .fetch_one(&mut **tx)
         .await?;
-        if !consigned {
+        if consigned {
+            consignment::adopt(tx, auth, *product_id, supplier_id).await?;
+        } else {
             bought += i64::from(*quantity) * cost_minor;
         }
         record_move(tx, auth, *product_id, "PEMBELIAN", *quantity, number, None).await?;

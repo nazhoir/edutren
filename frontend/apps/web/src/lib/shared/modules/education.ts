@@ -1116,7 +1116,13 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "grd_remedial_logs",
 						fk: "score_id",
 						label: "Riwayat remedial",
-						columns: ["created_at", "previous_score", "new_score", "note"],
+						columns: [
+							"created_at",
+							"previous_score",
+							"raw_score",
+							"new_score",
+							"note",
+						],
 					},
 				],
 			},
@@ -1129,14 +1135,32 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				group: "Penilaian",
 				units: [...SCHOOLS],
 				readonly: true,
+				description:
+					"Nilai yang berubah setelah nilai pertama. Nilai akhirnya mengikuti kebijakan remedial di komponen nilai.",
 				columns: [
 					"created_at",
-					"score_id",
+					"student_id",
+					"component_id",
 					"previous_score",
+					"raw_score",
 					"new_score",
+					"source_type",
 					"note",
 				],
+				filters: ["student_id"],
+				sort: { field: "created_at", dir: "desc" },
 				read: "TEACHING_READ",
+				fields: {
+					student_id: { kind: "person", ref: "mod_students" },
+					source_type: {
+						label: "Asal nilai",
+						options: [
+							{ value: "MANUAL", label: "Diisi guru" },
+							{ value: "CBT", label: "Ujian CBT" },
+							{ value: "LMS", label: "Tugas e-learning" },
+						],
+					},
+				},
 			},
 			{
 				key: "kokurikuler",

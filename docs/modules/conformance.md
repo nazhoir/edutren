@@ -6,7 +6,7 @@ Ringkasan: **63/63 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [academic](./academic.md) | 48 | 80 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [academic](./academic.md) | 48 | 81 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [admissions](./admissions.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -50,7 +50,7 @@ Ringkasan: **63/63 modul lulus**.
 | [payroll](./payroll.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [pddikti_connector](./pddikti_connector.md) | 3 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [permits](./permits.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [pos](./pos.md) | 11 | 43 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [pos](./pos.md) | 13 | 49 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

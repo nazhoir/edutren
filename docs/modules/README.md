@@ -50,7 +50,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 2 | GTK | `employees` | Inti | SDM | 29 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 13 | 4 | ya | [students.md](./students.md) |
-| 5 | SIAKAD | `academic` | Inti | Pendidikan | 80 | 48 | ya | [academic.md](./academic.md) |
+| 5 | SIAKAD | `academic` | Inti | Pendidikan | 81 | 48 | ya | [academic.md](./academic.md) |
 | 6 | Akuntansi | `accounting` | Plugin | Keuangan | 10 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
@@ -64,7 +64,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 16 | Aset & Pemeliharaan | `assets` | Plugin | Operasional | 6 | 4 | ya | [assets.md](./assets.md) |
 | 17 | Buku Tamu | `front_office` | Plugin | Operasional | 4 | 1 | ya | [front_office.md](./front_office.md) |
 | 18 | Inventaris | `inventory` | Plugin | Operasional | 6 | 3 | ya | [inventory.md](./inventory.md) |
-| 19 | Kasir & Kantin | `pos` | Plugin | Operasional | 43 | 11 | ya | [pos.md](./pos.md) |
+| 19 | Kasir & Kantin | `pos` | Plugin | Operasional | 49 | 13 | ya | [pos.md](./pos.md) |
 | 20 | Penginapan Tamu | `guest_house` | Plugin | Operasional | 6 | 2 | ya | [guest_house.md](./guest_house.md) |
 | 21 | Toko Online Wali | `parent_shop` | Plugin | Operasional | 9 | 3 | ya | [parent_shop.md](./parent_shop.md) |
 | 22 | Cuti | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |

@@ -52,6 +52,10 @@ pub struct ShiftRow {
     pub difference_minor: Option<i64>,
     pub deposited_minor: Option<i64>,
     pub note: Option<String>,
+    /// Sales of this shift that were voided after it was closed.
+    pub voided_total_minor: i64,
+    /// The part of those that was paid in cash, so it is handed back out of this shift's money.
+    pub voided_cash_minor: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -130,7 +134,7 @@ async fn list_shifts(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ShiftRow>(
-        "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status, opened_at, closed_at, expected_cash_minor, closing_cash_minor, difference_minor, deposited_minor, note FROM m_pos.pos_shifts
+        "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status, opened_at, closed_at, expected_cash_minor, closing_cash_minor, difference_minor, deposited_minor, note, voided_total_minor, voided_cash_minor FROM m_pos.pos_shifts
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (opened_at, id) < (SELECT opened_at, id FROM m_pos.pos_shifts WHERE id = $3))
         ORDER BY opened_at DESC, id DESC LIMIT $4",
     )
@@ -155,7 +159,7 @@ async fn current_shift(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, ShiftRow>(
-        "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status, opened_at, closed_at, expected_cash_minor, closing_cash_minor, difference_minor, deposited_minor, note FROM m_pos.pos_shifts
+        "SELECT id, outlet_id, cashier_user_id, opening_cash_minor, sales_total_minor, status, opened_at, closed_at, expected_cash_minor, closing_cash_minor, difference_minor, deposited_minor, note, voided_total_minor, voided_cash_minor FROM m_pos.pos_shifts
          WHERE scope_type = $1 AND scope_id = $2 AND cashier_user_id = $3 AND status = 'OPEN'",
     )
     .bind(scope_type.as_str())
@@ -247,15 +251,20 @@ fn require_own_or_manager(auth: &AuthContext, shift: &Value) -> Result<(), AppEr
     ))
 }
 
-/// What is handed over cannot be more than what was counted.
-fn deposit(amount: i64, counted: i64) -> Result<i64, AppError> {
-    if (1..=counted).contains(&amount) {
+/// What is handed over cannot be more than what is left in the drawer: the counted money, less the
+/// cash that went back to buyers since.
+fn deposit(amount: i64, counted: i64, given_back: i64) -> Result<i64, AppError> {
+    if (1..=counted - given_back).contains(&amount) {
         return Ok(amount);
     }
     Err(field_error(
         "deposited_minor",
         "POS_DEPOSIT_INVALID",
-        "Setoran harus lebih dari 0 dan tidak melebihi uang yang dihitung di laci.",
+        if given_back > 0 {
+            "Setoran harus lebih dari 0 dan tidak melebihi uang di laci setelah dikurangi penjualan yang dibatalkan."
+        } else {
+            "Setoran harus lebih dari 0 dan tidak melebihi uang yang dihitung di laci."
+        },
     ))
 }
 
@@ -287,7 +296,7 @@ async fn close_shift(
     let deposited = req
         .deposited_minor
         .filter(|amount| *amount != 0)
-        .map(|amount| deposit(amount, counted))
+        .map(|amount| deposit(amount, counted, 0))
         .transpose()?;
     let row = SHIFTS
         .update(
@@ -327,10 +336,14 @@ async fn deposit_shift(
         &["CLOSED"],
         "Setoran hanya dicatat sekali, setelah shift ditutup.",
     )?;
-    let counted = before["closing_cash_minor"].as_i64().unwrap_or_default();
+    let amount = |column: &str| before[column].as_i64().unwrap_or_default();
     let values = DepositValues {
         status: "DEPOSITED",
-        deposited_minor: deposit(req.deposited_minor, counted)?,
+        deposited_minor: deposit(
+            req.deposited_minor,
+            amount("closing_cash_minor"),
+            amount("voided_cash_minor"),
+        )?,
     };
     let row = SHIFTS.update(&mut tx, &auth, &before, &values).await?;
     tx.commit().await?;
@@ -420,8 +433,7 @@ pub(crate) async fn hold_own(
     }
 }
 
-/// Count a sale (or, with a negative amount, its cancellation) into a shift that is still open.
-/// A closed shift was already counted, so it keeps its numbers.
+/// Count a sale into the open shift that [`hold_own`] returned.
 pub(crate) async fn count_sale(
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
@@ -430,7 +442,6 @@ pub(crate) async fn count_sale(
     amount_minor: i64,
 ) -> Result<(), AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let cash = if method == "CASH" { amount_minor } else { 0 };
     sqlx::query(
         "UPDATE m_pos.pos_shifts
          SET sales_total_minor = sales_total_minor + $4,
@@ -441,7 +452,42 @@ pub(crate) async fn count_sale(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(amount_minor)
-    .bind(cash)
+    .bind(cash_part(method, amount_minor))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+fn cash_part(method: &str, amount_minor: i64) -> i64 {
+    if method == "CASH" { amount_minor } else { 0 }
+}
+
+/// Take a voided sale out of its shift. A closed shift keeps the numbers its drawer was counted
+/// with; what was voided since stands next to them.
+pub(crate) async fn count_void(
+    tx: &mut Transaction<'_, Postgres>,
+    auth: &AuthContext,
+    shift_id: Uuid,
+    method: &str,
+    amount_minor: i64,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    sqlx::query(
+        "UPDATE m_pos.pos_shifts
+         SET sales_total_minor = sales_total_minor - CASE WHEN status = 'OPEN' THEN $4 ELSE 0 END,
+             expected_cash_minor =
+                 expected_cash_minor - CASE WHEN status = 'OPEN' THEN $5 ELSE 0 END,
+             voided_total_minor =
+                 voided_total_minor + CASE WHEN status = 'OPEN' THEN 0 ELSE $4 END,
+             voided_cash_minor = voided_cash_minor + CASE WHEN status = 'OPEN' THEN 0 ELSE $5 END,
+             updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(shift_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(amount_minor)
+    .bind(cash_part(method, amount_minor))
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -453,9 +499,16 @@ mod tests {
 
     #[test]
     fn a_deposit_comes_out_of_the_counted_money() {
-        assert_eq!(deposit(500, 500).unwrap(), 500);
-        assert!(deposit(501, 500).is_err());
-        assert!(deposit(0, 500).is_err());
-        assert!(deposit(-1, 500).is_err());
+        assert_eq!(deposit(500, 500, 0).unwrap(), 500);
+        assert!(deposit(501, 500, 0).is_err());
+        assert!(deposit(0, 500, 0).is_err());
+        assert!(deposit(-1, 500, 0).is_err());
+    }
+
+    #[test]
+    fn cash_given_back_is_not_deposited_anymore() {
+        assert_eq!(deposit(300, 500, 200).unwrap(), 300);
+        assert!(deposit(301, 500, 200).is_err());
+        assert!(deposit(1, 500, 600).is_err());
     }
 }

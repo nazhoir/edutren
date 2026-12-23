@@ -34,5 +34,4 @@
   - Layar khusus ikut memuat daftar umum di belakangnya.
 
 ### Belum Dikerjakan
-- Log remedial hanya terbaca admin karena belum punya endpoint modul; tidak ditawarkan ke guru.
-- Struk kasir belum ada (G-02 di `docs/modules/pos.md`).
+- Tidak ada. Log remedial dan struk kasir selesai di [1798054515](1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).

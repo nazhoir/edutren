@@ -110,6 +110,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cur_curricula: "/api/v1/academic/curricula",
 	grd_components: "/api/v1/academic/grade-components",
 	grd_scores: "/api/v1/academic/scores",
+	grd_remedial_logs: "/api/v1/academic/remedial-logs",
 	edu_teaching_assignments: "/api/v1/academic/teaching-assignments",
 	rpt_report_periods: "/api/v1/academic/report-periods",
 	rpt_cards: "/api/v1/academic/report-cards",
@@ -133,6 +134,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	pos_purchases: "/api/v1/pos/purchases",
 	pos_purchase_items: "/api/v1/pos/purchase-items",
 	pos_stock_moves: "/api/v1/pos/stock-moves",
+	pos_consignment_payouts: "/api/v1/pos/consignment-payouts",
 	mod_pos_sales: "/api/v1/pos",
 	// pesantren (Islamic boarding school)
 	pst_halaqahs: "/api/v1/boarding/halaqahs",
@@ -418,6 +420,8 @@ export class UnmappedTableError extends Error {
 /** Tables that only have a read endpoint; writes go through their parent screen. */
 const READ_ONLY_TABLES = new Set([
 	"grd_scores",
+	"grd_remedial_logs",
+	"pos_consignment_payouts",
 	"pst_prayer_attendance",
 	"mod_payslips",
 	"cbt_student_attempts",

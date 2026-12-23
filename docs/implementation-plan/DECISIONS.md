@@ -88,6 +88,7 @@ Prinsip pemilihan, berurutan:
 | K-80 | Toko punya satu angka stok dan jurnal sendiri; surat dan ujian dikerjakan dari portal | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
 | K-81 | Toko punya area sendiri; menu mengikuti pekerjaan, bukan status pegawai | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02 |
 | K-82 | Shift kasir ditutup dengan hitungan laci; nilai punya izin sendiri di server | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
+| K-83 | Penitip dibayar dari layar toko; struk kasir; pembatalan setelah tutup shift dicatat | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -858,14 +859,14 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. **Toko menjual produk toko.** Kasir memakai `pos_products`; penjualan, pembatalan, penerimaan, dan koreksi mengubah satu angka dan meninggalkan mutasi. `inventory` adalah barang gudang. Kasir memakainya hanya bila toko belum punya produk.
   2. **Stok boleh tidak dihitung.** Produk tanpa hitungan, misalnya makanan siap saji, dijual tanpa batas. Hitungan mulai berlaku setelah stok awal diisi, barang diterima, atau stok dihitung.
-  3. **Jurnal toko.** Penerimaan: persediaan pada utang. Pelunasan: utang pada kas. Penjualan: pendapatan, lalu harga pokok pada persediaan di jurnal terpisah. Barang titipan baru menjadi utang saat terjual, jadi pelunasan pembelian tidak menghitungnya; pembayaran ke penitip dicatat bendahara lewat jurnal manual (utang pada kas). Jenis titipan tidak dapat diubah setelah barangnya dipesan. Barang rusak atau kurang menjadi beban operasional.
+  3. **Jurnal toko.** Penerimaan: persediaan pada utang. Pelunasan: utang pada kas. Penjualan: pendapatan, lalu harga pokok pada persediaan di jurnal terpisah. Barang titipan baru menjadi utang saat terjual, jadi pelunasan pembelian tidak menghitungnya; pembayaran ke penitip dijurnal utang pada kas (sejak K-83 dari layar Utang titipan). Jenis titipan tidak dapat diubah setelah barangnya dipesan. Barang rusak atau kurang menjadi beban operasional.
   4. **Akun kosong tidak menahan transaksi.** Transaksinya tersimpan tanpa jurnal dan tidak disusulkan. Layar Akun jurnal otomatis menyebut akun yang kosong dan dapat mengisinya dengan akun standar.
   5. **Ajuan surat dari portal.** Pemohon diambil dari token; wali hanya untuk anaknya; hanya templat aktif yang ditandai dapat diajukan. Petugas menjawab dengan status dan pesan; penolakan wajib beralasan; pemohon diberi notifikasi.
   6. **Ujian di web.** Token wajib dan acak. Tenggat dihitung server; jawaban disimpan berkala dan diantrekan di peramban saat koneksi putus. Percobaan yang lewat tenggat dikumpulkan server saat dibaca atau saat sesi ditutup.
   7. **Nilai ujian.** Tiap soal 0–100 dan nilai akhir rata-ratanya. Poin guru mengalahkan penilaian otomatis. Lembar jawaban memuat kunci, jadi butuh `AcademicWrite`.
 - **Alasan**: kasir dan bagian pembelian memegang barang yang sama. Dua angka stok membuat keduanya salah.
 - **Rujukan**: `mod-pos/src/stock.rs`, `mod-letters/src/requests.rs`, `mod-cbt/src/{exam_room,grading}.rs`, migrasi `…140` sampai `…142`, [1798036168](../1798036168_STOK_JURNAL_SURAT_UJIAN.md).
-- **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Pelunasan ke penitip belum punya layar sendiri. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
+- **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Pelunasan ke penitip ditutup K-83. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
 
 ### K-81 — Area toko sendiri dan menu menurut pekerjaan
 - **Status**: BERLAKU (2026-12-23). Pemilik meminta tampilan toko dipisah dan menu guru tidak tampil bagi yang bukan guru; rincian di bawah dipilih pelaksana.
@@ -890,7 +891,22 @@ Prinsip pemilihan, berurutan:
   6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya.
 - **Alasan**: uang di laci perlu dapat dicocokkan, dan orang yang memegang uang tidak memeriksa dirinya sendiri. Nilai siswa adalah pekerjaan guru, bukan semua pemegang izin akademik.
 - **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
-- **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup tidak mengubah hitungan shift itu.
+- **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup dicatat terpisah sejak K-83.
+
+### K-83 — Pembayaran titipan, struk, dan pembatalan setelah tutup shift
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta sisa pekerjaan K-80 dan K-82 ditambahkan; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Satu barang titipan, satu penitip.** Penitip disimpan di produk. Setiap penjualan menyimpan penitipnya sendiri, jadi mengganti penitip hanya berlaku ke depan.
+  2. **Bayar sekaligus lunas.** Pembayaran mengambil semua barang yang belum dibayar. Bila ada penjualan baru setelah layar dibuka, server menolak dan jumlahnya dimuat ulang.
+  3. **Pembatalan mengurangi utang.** Bila penitip sudah dibayar, kelebihannya dipotong dari pembayaran berikutnya.
+  4. **Pengelola toko yang mencatat, bendahara yang membaca.** Uangnya di luar laci kasir dan dijurnal utang pada kas.
+  5. **Struk lewat dialog cetak peramban**, kertas 58 atau 80 mm. Tidak perlu driver atau layanan tambahan.
+  6. **Hitungan laci tidak berubah setelah ditutup.** Pembatalan sesudahnya dicatat di kolom sendiri dan menurunkan batas setoran.
+  7. **Kasir dan pengelola toko boleh mengajukan pembatalan.** Yang menyetujui tetap admin lembaga.
+  8. **Log remedial memakai `TEACHING_READ`** dan tidak memuat nilai pertama.
+- **Alasan**: penitip menanyakan rincian barangnya, dan kasir yang salah memasukkan barang perlu dapat memintanya dibatalkan.
+- **Rujukan**: `mod-pos/src/{consignment,shifts}.rs`, `mod-academic/src/lib.rs`, migrasi `20261223000145`, [1798054515](../1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).
+- **Celah yang diterima**: penjualan titipan sebelum migrasi 145 tidak masuk layar Utang titipan karena penitipnya tidak tercatat. Uang diterima dan kembalian belum ada di kasir.
 
 ## Riwayat konsolidasi
 

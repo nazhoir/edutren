@@ -378,7 +378,7 @@ Tanda: "Ada" = endpoint ada; "Belum" = target sesuai konvensi standar §8.
 | Guru pengganti | Ada | Belum (daftar per jadwal) | — | Belum | Belum (batal) |
 | Komponen nilai | Ada | Ada (filter rombel) | — | Belum | hapus hanya bila belum ada nilai |
 | Nilai | Ada (upsert) | Ada | — | Ada (upsert; FINAL belum dikunci) | **Tidak boleh** (log remedial) |
-| Log remedial | otomatis | Belum | — | Tidak boleh | Tidak boleh |
+| Log remedial | otomatis | Ada `GET /academic/remedial-logs` (`TeachingRead`) | — | Tidak boleh | Tidak boleh |
 | Templat rapor | Ada | Ada | Belum | Belum | arsip Belum |
 | Rapor | Ada | Ada (filter periode/siswa) | Belum | Belum (hanya DRAFT) | Tidak boleh setelah terbit |
 | Dispensasi | Ada | — | — | — | Belum (cabut) |
@@ -491,7 +491,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/app/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/app/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/app/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/app/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/lib/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 80 / 48 |
+| Jumlah endpoint / tabel | 81 / 48 |
 
 ### A.2 Endpoint
 
@@ -525,6 +525,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | GET | `/academic/teaching-assignments/{id}/roster` | `show_group_roster` | staff | AcademicRead | path:Uuid | `Roster` | — | — |
 | PUT | `/academic/teaching-assignments/{id}/roster` | `save_group_roster` | staff | AcademicWrite | SaveRoster | `Roster` | gateway | — |
 | GET | `/academic/scores` | `list_all_scores` | staff | TeachingRead | ScoreFilter | halaman `ScoreRow` | — | — |
+| GET | `/academic/remedial-logs` | `list_remedial_logs` | staff | TeachingRead | RemedialFilter | halaman `RemedialRow` | — | — |
 | GET | `/academic/report-templates` | `list_report_templates` | staff | AcademicRead | KeysetQuery | halaman `ReportTemplateRow` | — | — |
 | POST | `/academic/report-templates` | `create_report_template` | staff | AcademicWrite | CreateReportTemplateRequest | `ReportTemplateRow` | gateway | — |
 | GET | `/academic/years` | `list_years` | staff | AcademicRead | — | daftar `AcademicYearRow` | — | — |
@@ -726,6 +727,13 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `component_id` | `Option<Uuid>` | tidak | — |
+| `student_id` | `Option<Uuid>` | tidak | — |
+
+**`RemedialFilter`** — dipakai `GET /academic/remedial-logs`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `score_id` | `Option<Uuid>` | tidak | — |
 | `student_id` | `Option<Uuid>` | tidak | — |
 
 **`CreateReportTemplateRequest`** — dipakai `POST /academic/report-templates`
@@ -989,6 +997,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`ScoreRow`**: `id`, `component_id`, `student_id`, `score`, `letter`?, `narrative`?, `status`, `created_at`, `mark`?
 - **`TeachingAssignmentRow`**: `id`, `period_id`, `employee_id`, `subject_id`, `study_group_id`, `weekly_hours`, `sk_number`?, `group_label`?, `member_count`, `status`, `created_at`
 - **`TeachingGroupMemberRow`**: `id`, `assignment_id`, `student_id`, `full_name`, `nis`?, `created_at`
+- **`RemedialRow`**: `id`, `score_id`, `student_id`, `component_id`, `previous_score`, `raw_score`, `new_score`, `note`?, `source_type`, `created_at`
 - **`ReportTemplateRow`**: `id`, `name`, `format`, `layout`, `created_at`
 - **`AcademicYearRow`**: `id`, `name`, `starts_on`, `ends_on`, `status`, `scope_type`
 - **`SubjectRow`**: `id`, `code`, `name`, `category`, `weekly_hours`, `kktp_default`, `status`, `scope_type`, `framework_type`?, `stage`?, `cluster`?, `subject_group`?, `phases`?, `grade_hours`?, `shown_in`, `report_order`?, `levels`?

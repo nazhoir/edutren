@@ -57,6 +57,8 @@ const TITLES: Record<string, Title> = {
 		`Shift ${name("pos_outlets", r.outlet_id)} · ${dateId(r.opened_at)}`,
 	pos_stock_moves: (r, name) =>
 		`${enumLabel(r.kind)} · ${name("pos_products", r.product_id)}`,
+	pos_consignment_payouts: (r) => s(r.payout_number),
+	pos_consignment_dues: (r) => `${s(r.product_name)} × ${s(r.quantity)}`,
 	mod_invoice_payment_charges: (r) =>
 		`${enumLabel(r.channel)} ${rupiah(r.amount_minor)}`,
 	pt_bap_logs: (r) => `BAP ${dateId(r.held_on)} · ${s(r.topic)}`,

@@ -17,12 +17,12 @@ use edutren_core::{
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, ListQuery, PaginatedResponse};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 use sqlx::{FromRow, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{purchases::MAX_COST_MINOR, stock::MAX_STOCK};
+use crate::{consignment, purchases::MAX_COST_MINOR, stock::MAX_STOCK};
 
 const OUTLETS: Records = Records {
     module: "pos",
@@ -132,6 +132,8 @@ pub struct ProductRow {
     pub unit: String,
     pub min_stock: i32,
     pub is_consignment: bool,
+    /// Who owns the goods and gets paid once they are sold.
+    pub consignor_id: Option<Uuid>,
     /// `false`: sold without a limit because nobody counts it (food made to order).
     pub track_stock: bool,
 }
@@ -150,6 +152,7 @@ pub struct CreateProductRequest {
     pub unit: Option<String>,
     pub min_stock: Option<i32>,
     pub is_consignment: Option<bool>,
+    pub consignor_id: Option<Uuid>,
 }
 
 /// A change to a product. Its stock is corrected through `/pos/products/{id}/stock`.
@@ -165,7 +168,19 @@ pub struct ProductRequest {
     pub unit: Option<String>,
     pub min_stock: Option<i32>,
     pub is_consignment: Option<bool>,
+    /// Counts from the next sale on; what was sold before is still owed to the previous one.
+    #[serde(default, deserialize_with = "sent")]
+    pub consignor_id: Option<Option<Uuid>>,
     pub status: Option<String>,
+}
+
+/// Tells a field that was left out from one that was sent as `null`.
+fn sent<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 /// Fields left out of a change keep what the product has.
@@ -185,6 +200,8 @@ struct ProductValues {
     min_stock: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     is_consignment: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    consignor_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<&'static str>,
 }
@@ -249,6 +266,7 @@ impl ProductRequest {
                 .map(|least| count(least, "min_stock"))
                 .transpose()?,
             is_consignment: self.is_consignment,
+            consignor_id: self.consignor_id,
             status: self
                 .status
                 .as_deref()
@@ -258,7 +276,7 @@ impl ProductRequest {
     }
 }
 
-/// The outlet and the category must be this workspace's own.
+/// The outlet, the category, and the consignor must be this workspace's own.
 async fn check_places(
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
@@ -279,7 +297,31 @@ async fn check_places(
         auth,
         product.category_id,
     )
+    .await?;
+    ensure_reference(
+        &mut **tx,
+        "m_pos.pos_suppliers",
+        "consignor_id",
+        auth,
+        product.consignor_id.flatten(),
+    )
     .await
+}
+
+/// Only goods on consignment have a consignor.
+fn ensure_consigned(consigned: bool, values: &mut ProductValues) -> Result<(), AppError> {
+    if consigned {
+        return Ok(());
+    }
+    if values.consignor_id.flatten().is_some() {
+        return Err(field_error(
+            "consignor_id",
+            "POS_CONSIGNOR_NOT_NEEDED",
+            "Penitip hanya diisi untuk barang titipan.",
+        ));
+    }
+    values.consignor_id = Some(None);
+    Ok(())
 }
 
 pub fn router() -> Router<AppState> {
@@ -450,7 +492,7 @@ async fn list_products(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ProductRow>(
-        "SELECT id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status, category_id, barcode, unit, min_stock, is_consignment, track_stock FROM m_pos.pos_products
+        "SELECT id, outlet_id, sku, name, cost_minor, price_minor, stock_qty, status, category_id, barcode, unit, min_stock, is_consignment, consignor_id, track_stock FROM m_pos.pos_products
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_pos.pos_products WHERE id = $3))
          ORDER BY name, id LIMIT $4",
@@ -473,7 +515,27 @@ async fn show_product(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_any_permission(&auth, &[Permission::StoreSell, Permission::StoreManage])?;
-    PRODUCTS.show(&state, &auth, id).await
+    let mut body = PRODUCTS.show(&state, &auth, id).await?;
+    // Cashiers may not read suppliers, so the name comes along.
+    let consignor = body.0.data["consignor_id"]
+        .as_str()
+        .and_then(|id| id.parse::<Uuid>().ok());
+    if let Some(consignor) = consignor {
+        let (scope_type, scope_id) = auth.active_module_scope()?;
+        let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+        let name: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM m_pos.pos_suppliers
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(consignor)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        body.0.data["consignor_name"] = json!(name);
+    }
+    Ok(body)
 }
 
 async fn create_product(
@@ -498,13 +560,18 @@ async fn create_product(
         unit: req.unit,
         min_stock: req.min_stock,
         is_consignment: req.is_consignment,
+        consignor_id: Some(req.consignor_id),
         status: None,
     };
-    let values = NewProductValues {
+    let mut values = NewProductValues {
         product: product.values()?,
         stock_qty: stock.unwrap_or(0),
         track_stock: stock.is_some(),
     };
+    ensure_consigned(
+        values.product.is_consignment.unwrap_or(false),
+        &mut values.product,
+    )?;
     check_places(&mut tx, &auth, &values.product).await?;
     let row = PRODUCTS.insert(&mut tx, &auth, &values).await?;
     tx.commit().await?;
@@ -544,7 +611,11 @@ async fn update_product(
     require_permission(&auth, Permission::StoreManage)?;
     let mut tx = PRODUCTS.begin(&state, &auth, FeatureAction::Edit).await?;
     let before = PRODUCTS.lock(&mut tx, &auth, id).await?;
-    let values = req.values()?;
+    let mut values = req.values()?;
+    let consigned = values
+        .is_consignment
+        .unwrap_or(before["is_consignment"] == true);
+    ensure_consigned(consigned, &mut values)?;
     check_places(&mut tx, &auth, &values).await?;
     if values
         .is_consignment
@@ -553,6 +624,9 @@ async fn update_product(
         ensure_never_bought(&mut tx, id).await?;
     }
     let row = PRODUCTS.update(&mut tx, &auth, &before, &values).await?;
+    if let Some(consignor) = values.consignor_id.flatten() {
+        consignment::adopt(&mut tx, &auth, id, consignor).await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }

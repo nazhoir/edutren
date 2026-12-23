@@ -74,11 +74,12 @@ TYPED_VALUES = {
 }
 # Who is in which class is written by `edutren_core::classes`, which keeps the quota and one home
 # class per semester. The columns on the student follow that record through a trigger.
-# The stock of a shop product only moves with a stock movement next to it.
+# The stock of a shop product only moves with a stock movement next to it, and its consignor takes
+# over the unpaid sales that had none.
 KEPT_BY_MODULE = {
     'edu_study_group_memberships': {'student_id', 'study_group_id'},
     'mod_students': {'grade', 'study_group_id'},
-    'pos_products': {'stock_qty'},
+    'pos_products': {'consignor_id', 'stock_qty'},
 }
 TABLE_RE = re.compile(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)\s*\(', re.I)
 ALTER_RE = re.compile(r'ALTER TABLE\s+(?:IF EXISTS\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)', re.I)

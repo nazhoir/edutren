@@ -1,3 +1,4 @@
+pub mod consignment;
 pub mod purchases;
 pub mod shifts;
 pub mod stock;
@@ -84,11 +85,13 @@ struct ResolvedItem {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create_sale))
+        .route("/{id}", get(show_sale))
         .route("/{id}/void", post(request_void))
         .merge(store::router())
         .merge(shifts::router())
         .merge(stock::router())
         .merge(purchases::router())
+        .merge(consignment::router())
 }
 
 fn valid_method(method: &str) -> bool {
@@ -137,6 +140,74 @@ pub async fn list(
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))
+}
+
+/// A sale with its goods and the names a receipt carries.
+#[derive(Debug, Serialize, FromRow)]
+pub struct SaleDetail {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub sale: SaleRow,
+    pub outlet_name: Option<String>,
+    pub outlet_location: Option<String>,
+    /// Known for sales made inside a cashier shift.
+    pub cashier_name: Option<String>,
+    pub voided_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub void_reason: Option<String>,
+    #[sqlx(skip)]
+    pub items: Vec<SoldItem>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct SoldItem {
+    pub id: Uuid,
+    pub product_id: Option<Uuid>,
+    pub item_name: String,
+    pub quantity: i64,
+    pub price_minor: i64,
+}
+
+pub async fn show_sale(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<SaleDetail>>, AppError> {
+    require_read_permission(
+        &auth,
+        &[
+            Permission::StoreSell,
+            Permission::StoreManage,
+            Permission::FinanceRead,
+        ],
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let mut sale: SaleDetail = sqlx::query_as(
+        "SELECT s.id, s.sale_number, s.payment_method, s.total_minor, s.client_nonce, s.status,
+                s.created_at, s.outlet_id, s.buyer_name, s.synced_at, s.shift_id,
+                o.name AS outlet_name, o.location AS outlet_location,
+                u.full_name AS cashier_name, s.voided_at, s.void_reason
+         FROM m_pos.mod_pos_sales s
+         LEFT JOIN m_pos.pos_outlets o ON o.id = s.outlet_id
+         LEFT JOIN m_pos.pos_shifts h ON h.id = s.shift_id
+         LEFT JOIN core_users u ON u.id = h.cashier_user_id
+         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("SALE_NOT_FOUND", "Penjualan tidak ditemukan."))?;
+    sale.items = sqlx::query_as(
+        "SELECT id, product_id, item_name, quantity, price_minor
+         FROM m_pos.mod_pos_sale_items WHERE sale_id = $1 ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(sale)))
 }
 
 pub async fn create_sale(
@@ -370,6 +441,7 @@ pub async fn create_sale(
             let cost = item.quantity.saturating_mul(product.cost_minor);
             if product.is_consignment {
                 consigned_cost = consigned_cost.saturating_add(cost);
+                consignment::owe(&mut tx, &auth, id, product, item.quantity, cost).await?;
             } else if product.owned() {
                 own_cost = own_cost.saturating_add(cost);
             }
@@ -447,7 +519,15 @@ pub async fn request_void(
     Path(id): Path<Uuid>,
     Json(req): Json<VoidRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    require_permission(&auth, Permission::FinanceWrite)?;
+    // Only a request: nothing comes back until an approver agrees.
+    require_any_permission(
+        &auth,
+        &[
+            Permission::StoreSell,
+            Permission::StoreManage,
+            Permission::FinanceWrite,
+        ],
+    )?;
     let reason = req.reason.trim();
     if reason.is_empty() {
         return Err(AppError::bad_request(
@@ -646,8 +726,9 @@ pub async fn apply_void_decision(
         }
     }
     stock::put_back(&mut tx, auth, &sale_number).await?;
+    consignment::take_back(&mut tx, auth, sale_id).await?;
     if let Some(shift_id) = shift_id {
-        shifts::count_sale(&mut tx, auth, shift_id, &method, -total_minor).await?;
+        shifts::count_void(&mut tx, auth, shift_id, &method, total_minor).await?;
     }
     if method.starts_with("WALLET_") {
         let wallet_id = wallet_id.ok_or_else(|| {

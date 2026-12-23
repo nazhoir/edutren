@@ -36,7 +36,7 @@ import { routeAllows } from "./capabilities";
 import AddRowDialog from "./AddRowDialog.svelte";
 import { childForm, childView } from "./childForm";
 import { detailPanel } from "./customScreens";
-import { detailColumns, liveColumns, typedField } from "./form";
+import { detailColumns, liveColumns, typedField, visibleFields } from "./form";
 import { liveViewLabel, viewAllowedInContext } from "./liveNav";
 import { everyPage } from "./pages";
 import { panelField } from "./panels/panelSpecs";
@@ -521,7 +521,7 @@ $effect(() => {
 		{#if activeTab === ""}
 			<section class="rounded-xl border border-slate-200 bg-white p-5">
 				<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{#each fields.filter(({ name }) => name in record && name !== panelField(view.detailPanel)) as field (field.name)}
+					{#each visibleFields(fields, record).filter(({ name }) => name in record && name !== panelField(view.detailPanel)) as field (field.name)}
 						<div class="text-sm">
 							<dt class="text-xs text-slate-500">{field.label}</dt>
 							<dd class="mt-0.5 text-slate-900"><TypedCell {field} row={record} /></dd>

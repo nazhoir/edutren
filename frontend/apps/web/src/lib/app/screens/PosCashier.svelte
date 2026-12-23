@@ -2,6 +2,7 @@
 // Cashier: sells the shop's own products (`/api/v1/pos/products`). A shop that has none yet and
 // uses Inventaris keeps selling the goods listed there.
 import { onMount } from "svelte";
+import { EdutrenApiError } from "@edutren/api-client";
 import { session } from "#lib";
 import { num, rupiah, timeId } from "../../shared/core/format";
 import { Banner, Button, EmptyState, PageHeader } from "../../shared/ui/index";
@@ -76,6 +77,8 @@ let received = $state<number | null>(null);
 let pin = $state("");
 let loading = $state(true);
 let busy = $state(false);
+/** Names this cart to the server, which records it once however often it is sent. */
+let nonce = "";
 let notice = $state<string | null>(null);
 /** The sale that was just paid, for its receipt. */
 let sold = $state<{ id: string } | null>(null);
@@ -126,6 +129,7 @@ function unsellable(product: CatalogItem): string | null {
 }
 
 function add(product: CatalogItem) {
+	if (cart.length === 0) nonce = makeNonce();
 	const existing = cart.find((l) => l.product.id === product.id);
 	if (existing) {
 		if (!atLimit(product, existing.qty)) existing.qty += 1;
@@ -264,7 +268,7 @@ async function checkout() {
 						: { product_id: l.product.id, quantity: l.qty },
 				),
 				payment_method: method,
-				client_nonce: makeNonce(),
+				client_nonce: nonce,
 				wallet_id: paying?.id,
 				card_uid: paying ? finalCardUid : undefined,
 				pin: paying ? pin.trim() || undefined : undefined,
@@ -282,7 +286,12 @@ async function checkout() {
 		pin = "";
 		await load();
 	} catch (e) {
-		error = e instanceof Error ? e.message : "Gagal memproses transaksi kasir.";
+		if (e instanceof EdutrenApiError && e.body.code === "DUPLICATE_SALE")
+			error =
+				"Penjualan ini sudah tercatat pada percobaan sebelumnya. Periksa di Riwayat penjualan, lalu kosongkan keranjang.";
+		else
+			error =
+				e instanceof Error ? e.message : "Gagal memproses transaksi kasir.";
 		// Another register may have sold the last goods or changed a price.
 		await load();
 		cart = cart.flatMap((line) => {

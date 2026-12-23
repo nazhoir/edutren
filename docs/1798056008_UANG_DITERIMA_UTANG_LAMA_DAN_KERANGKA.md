@@ -35,6 +35,7 @@
 - Diperbaiki sekalian:
   - Halaman "Masuk lewat Edutren" kosong saat permintaannya diproses. Sekarang ada logo dan keterangan.
   - Situs lembaga di `/sites/...` tidak punya header dan footer. Sekarang memakai kerangka publik yang sama.
+  - Bila jawaban server hilang, menekan tombol lagi mencatat penjualan atau utang lama dua kali. Sekarang percobaan ulang dikenali (`lib/app/attempt.ts`, `PosCashier.svelte`, `idempotency.rs`).
 
 ### Belum Dikerjakan
 - Pindai barcode di layar kasir (G-01 di `docs/modules/pos.md`).

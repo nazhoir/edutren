@@ -916,8 +916,9 @@ Prinsip pemilihan, berurutan:
   2. **Kembalian tidak disimpan.** Nilainya selalu uang diterima dikurangi total. Hitungan laci tetap memakai total penjualan.
   3. **Utang lama dicatat pengelola toko.** Penjualan lama tidak menyimpan barang mana yang terjual, jadi sistem tidak menebaknya. Catatan masuk jurnal harga pokok pada utang dan dibayar bersama utang lain.
   4. **Catatan manual dapat dihapus selama belum dibayar**, dan jurnalnya dibalik. Utang dari penjualan hanya berkurang lewat pembatalan penjualan.
-  5. **Header dan bilah bawah setinggi 64px** di sidebar dan di halaman. Footer memuat nama ruang kerja dan logo Edutren.
-  6. **Halaman publik lembaga memakai logo lembaga.** Bila belum diunggah, dipakai simbol Edutren. Domain utama memakai logo Edutren.
+  5. **Mencoba lagi tidak mencatat dua kali.** Catatan utang lama memakai kunci permintaan yang sama selama isiannya sama. Satu keranjang memakai satu `client_nonce`, jadi percobaan ulang ditolak `DUPLICATE_SALE` bila penjualannya sudah masuk.
+  6. **Header dan bilah bawah setinggi 64px** di sidebar dan di halaman. Footer memuat nama ruang kerja dan logo Edutren.
+  7. **Halaman publik lembaga memakai logo lembaga.** Bila belum diunggah, dipakai simbol Edutren. Domain utama memakai logo Edutren.
 - **Alasan**: kembalian yang dihitung sendiri mudah keliru, dan penitip lama tetap perlu dibayar dari layar yang sama.
 - **Rujukan**: `mod-pos/src/{lib,consignment}.rs`, `AppFooter.svelte`, `PublicShell.svelte`, migrasi `20261224000146`, [1798056008](../1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md).
 - **Celah yang diterima**: kasir belum memindai barcode.

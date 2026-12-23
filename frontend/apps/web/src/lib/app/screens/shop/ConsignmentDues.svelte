@@ -199,7 +199,11 @@ onMount(() => void load());
 
 {#if adding}
 	<OlderDebt
-		onClose={() => (adding = false)}
+		onClose={() => {
+			adding = false;
+			// An entry whose reply got lost shows up here, so nobody enters it again.
+			void load();
+		}}
 		onSaved={(message) => {
 			adding = false;
 			notice = message;

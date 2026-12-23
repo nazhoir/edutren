@@ -7,6 +7,7 @@ import type { Row } from "../../../shared/core/types";
 import { controlClass } from "../../../shared/ui/form/control";
 import MoneyInput from "../../../shared/ui/form/MoneyInput.svelte";
 import { Banner, Button, Dialog } from "../../../shared/ui/index";
+import { attemptKeys } from "../../attempt";
 import EntityPicker from "../../EntityPicker.svelte";
 
 const {
@@ -22,6 +23,7 @@ let busy = $state(false);
 let error = $state<string | null>(null);
 let problems = $state<Record<string, string>>({});
 
+const keyFor = attemptKeys();
 const total = $derived((quantity ?? 0) * (cost ?? 0));
 
 function pick(row: Row | null) {
@@ -57,14 +59,16 @@ async function save(event: SubmitEvent) {
 	busy = true;
 	error = null;
 	try {
+		const body = JSON.stringify({
+			product_id: product?.id,
+			supplier_id: consignor,
+			quantity,
+			cost_minor: cost,
+		});
 		await session.client.apiWrite("/pos/consignment/entries", {
 			method: "POST",
-			body: JSON.stringify({
-				product_id: product?.id,
-				supplier_id: consignor,
-				quantity,
-				cost_minor: cost,
-			}),
+			headers: { "idempotency-key": keyFor(body) },
+			body,
 		});
 		onSaved(`Utang lama ${product?.name}, ${rupiah(total)}, tercatat.`);
 	} catch (e) {
